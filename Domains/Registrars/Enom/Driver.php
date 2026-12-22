@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEv
     DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult, TransferStatus, RejectionBasis, RequestContext, ResultReason, SendState, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand};
-use Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 
 /** Named read adapter only; no admission, charging, persistence or account adoption. */
 final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Domains\Contracts\AcquisitionPriceReader
@@ -292,7 +292,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
             Renewal::assess($query, $domain, $reply, $extend, $check, $expired, $now, $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'), $lifecycle, $parts['TLD'], $bracket));
     }
     /** Actual charge read for an original attempt plus retained successful execution, never a purchase path. */
-    public function orderCharge(AttemptEvidence $attempt, #[\SensitiveParameter] \Paymenter\Extensions\Servers\Domains\Data\PersistedExecution $execution,
+    public function orderCharge(AttemptEvidence $attempt, #[\SensitiveParameter] \Paymenter\Extensions\Servers\Domains\Operations\PersistedExecution $execution,
         #[\SensitiveParameter] RequestContext $context): DriverResult
     {
         $this->binding()->requireMatch($context->binding); $this->binding()->requireMatch($attempt->binding);
@@ -364,7 +364,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
                 // The general read wrapper neutralizes RuntimeException; optional enrichment must expose unexpected failures.
                 $reply = $this->client->read(ReadCommand::Nameservers, $this->parts($attempt->query->name), $context);
             } catch (\Paymenter\Extensions\Servers\Domains\Data\RequestDeadlineReached
-                |\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred|\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit) {
+                |\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred|\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit) {
                 // Expected local admission failures cannot discard proven completion.
             } catch (\DomainException $error) {
                 // RequestContext throws this for a refused provider read.

@@ -12,8 +12,10 @@ use Illuminate\Support\Facades\{Cache,DB,Route};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainObservation,ReadDeferred,ReadFailure};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork,HoldingReadRetry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    DomainObservation, HoldingObservationWork, HoldingReadRetry,
+};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords,ReadNotices};
 /** Registrar reads can outlive a web request, so manual sync uses the existing queue worker. */
 final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
@@ -66,7 +68,7 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
         if (!in_array($connection['driver']??null,['database','redis'],true)||(int)($connection['retry_after']??0)<=self::TIMEOUT) { throw new \DomainException(self::WORKER); }
         $cache=config('cache.stores.'.config('cache.default').'.driver');
         if (!in_array($cache,['redis','database','memcached'],true)) { throw new \DomainException('Sync now needs a shared cache to prevent duplicate reads. Ask your site admin to configure Redis, database or Memcached cache, then try again.'); }
-        if ($d->status!=='active'&&!($departure&&\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($d))) { throw new \DomainException('Domain is no longer active. Reload this page.'); }
+        if ($d->status!=='active'&&!($departure&&\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d))) { throw new \DomainException('Domain is no longer active. Reload this page.'); }
         // The worker also yields to a live lease; this refusal only explains it before queueing.
         if (HoldingObservationWork::leased($d,app(Clock::class)->now())) { throw new \DomainException(self::RUNNING); }
         $job=new self($actor,(int)$d->id,$d->authority_generation,$d->account_fingerprint,$departure);
@@ -84,7 +86,7 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
         try {
             if (!Staff::allows(User::find($this->actor),'admin.domains.manage')) { $this->notice('Sync stopped','The staff permission to sync this domain was removed.'); return; }
             $d=Domain::find($this->domain);
-            if (!$d||($d->status!=='active'&&!($this->departure&&\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($d)))||$d->authority_generation!==$this->generation||$d->account_fingerprint!==$this->fingerprint) { $this->notice('Sync stopped','Domain changed. Reload its page before trying Sync now again.'); return; }
+            if (!$d||($d->status!=='active'&&!($this->departure&&\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)))||$d->authority_generation!==$this->generation||$d->account_fingerprint!==$this->fingerprint) { $this->notice('Sync stopped','Domain changed. Reload its page before trying Sync now again.'); return; }
             $clock=app(Clock::class); $work=0; $claim=''; $lost=false;
             try {
                 // Take the scheduler's lease so a scheduled read and this one never overlap; never take a live one.
@@ -102,7 +104,7 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
                     $code=ReadFailure::code($error);if(!$lost&&in_array($code,HoldingReadRetry::TRANSIENT,true)){HoldingReadRetry::completedManually($d,$code,$claim,$credential);}
                     throw $error;
                 }
-                if($this->departure){$this->departure=false;app(\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::class)->registry($d->fresh());}
+                if($this->departure){$this->departure=false;app(\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::class)->registry($d->fresh());}
                 if($result!=='read_deferred'){HoldingReadRetry::completedManually($d,$result,$claim,$credential);}
                 if ($result==='records_disabled') { $this->notice(ReadNotices::RECORDS_PAUSED,'Record checks are paused or not set up for this registrar account. Check the DNS, nameservers and contacts row on the registrar account page, then use '.$retryAction.'.'); return; }
                 $failed=ObservationRecords::held($d->refresh())||in_array($result,ReadFailure::CODES,true)||$result==='read_deferred';
@@ -124,7 +126,7 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
                 if ($lost) { $this->notice('Sync stopped','The registrar read ran past its time limit. Press '.$retryAction.'.'); return; }
                 $this->notice(ReadNotices::LOOKUP_FAILED,'Check the registrar account, then try '.$retryAction.'.');
             } finally {
-                try{if($this->departure&&!$lost&&$work>0&&HoldingObservationWork::ownsManual($work,$claim,$clock->now())){app(\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::class)->registry($d->fresh());}}
+                try{if($this->departure&&!$lost&&$work>0&&HoldingObservationWork::ownsManual($work,$claim,$clock->now())){app(\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::class)->registry($d->fresh());}}
                 finally{HoldingObservationWork::releaseManual($work,$claim);}
             }
         } finally { Cache::forget($this->pendingKey()); }

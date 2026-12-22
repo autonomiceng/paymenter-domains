@@ -6,8 +6,10 @@ namespace Paymenter\Extensions\Servers\Domains\Tests;
 
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AdmittedOperation, AttemptEvidence,
-    Capabilities, DriverResult, Query, ReconciliationResult, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, AttemptEvidence, Capabilities, DriverResult, Query, ReconciliationResult, RequestContext,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 
 final class FakeRegistrar implements RegistrarDriver
 {

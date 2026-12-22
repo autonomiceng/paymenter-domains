@@ -6,11 +6,14 @@ require __DIR__.'/native-paid-cases.php';
 use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ContactRecovery, ContactSetup, Refunds};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, ContactSetup, UnpaidAcquisitionProof,
+};
 // Lost Paid listener: native siblings continue; fair scheduler recovers only retained work.
 Event::forget(App\Events\Invoice\Paid::class);expect(str_contains(NativePaidHooks::notices()['Start after payment'],'Paused'),'Missing exact Paid listener is visible');
 $lost=$new(placeholderComFixtureName('paid-lost-event-placeholder.com'),paid:false);$queue=Queue::getFacadeRoot();Queue::fake();$paid($lost);StoredWait::paidUnclaimed($lost)->check('Missing event leaves recoverable operation');
@@ -50,7 +53,7 @@ $notice='Required Service listeners are missing in this process: Service saving 
 same($notice,NativePaidHooks::notices()['Paymenter payment events'],'Payment events notice describes current process');
 Illuminate\Support\Facades\Auth::login($staff);
 expect(!isset(Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($missing->domain)['Paymenter payment events']),'Process notice lives with registrar setup, not on each domain');
-$paymentEvents=array_values(array_filter(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::system()['failing'],fn(array $row)=>$row['label']==='Payment events'));
+$paymentEvents=array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system()['failing'],fn(array $row)=>$row['label']==='Payment events'));
 expect(count($paymentEvents)===1&&$paymentEvents[0]['tone']==='danger'&&is_string($paymentEvents[0]['cause'])&&$paymentEvents[0]['cause']!=='','Missing service listeners fail the Payment events system check with a fix');
 $check=$paymentEvents[0]['cause'];
 $setup=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$missing->server_id])->assertSeeInOrder(['System checks','Payment events',$check])->assertSeeInOrder(['System checks','Payment events',\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed->label()]);

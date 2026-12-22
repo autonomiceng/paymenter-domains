@@ -4,11 +4,12 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
-use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalRedemption;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, OwnedDomains, RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalRedemption};
 /** Owner renewal request: creates or returns this cycle's renewal invoice; never sends a registrar request. */
 final readonly class OwnerRenewalController
 {

@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, DispatchReadiness};
+use Paymenter\Extensions\Servers\Domains\Data\Action;
+use Paymenter\Extensions\Servers\Domains\Operations\DispatchReadiness;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 interface WriteGate
 {

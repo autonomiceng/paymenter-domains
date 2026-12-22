@@ -26,16 +26,16 @@ foreach(['{'=>$unreadable,'{"action":"renew","term":"bad"}'=>$unreadable,'"inval
         $r=new $review($actor->id,$good->server_id,$good->id,'seller',$review::ticket($actor->id,$good->server_id,$good->id,'seller',$commands::stamp($good->server_id,$good->id)),'Choose this registrar for new orders');
         try{(new $commands(new Paymenter\Extensions\Servers\Domains\Catalogue\Writer(new Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,static fn()=>null,static fn()=>true),static fn()=>null))->run($r,['seller'=>$bad->server_id,'register'=>true]);expect(false,'Malformed renewal evidence cannot be selected');}
         catch(DomainException $e){same($refusal,$e->getMessage(),'Staff dispatch names the price problem');}
-        same($reason,Paymenter\Extensions\Servers\Domains\Admin\Support\TldRegistrar::choices($good->id)[$bad->server_id]['reason'],'Registrar choice names the price problem');
+        same($reason,\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldRegistrar::choices($good->id)[$bad->server_id]['reason'],'Registrar choice names the price problem');
         expect(str_contains(html_entity_decode($page->effects['partials']['action-modals.0']??'',ENT_QUOTES),$reason),'Dialog gives the price problem');
-        same($reason,Paymenter\Extensions\Servers\Domains\Admin\Support\TldRegistrar::refusal($e,['seller'=>$bad->server_id],$good->id),'Refused save gives the same reason');
+        same($reason,\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldRegistrar::refusal($e,['seller'=>$bad->server_id],$good->id),'Refused save gives the same reason');
     }catch(Throwable $e){$errors[]=$e::class.': '.$e->getMessage();}
 }
 expect($errors===[],implode("\n",$errors));
 // The fix the reason names works: the next price sync replaces the damaged cost.
 $query()->update([...costColumns('{')]);$account=Account::where('server_id',$bad->server_id)->sole();
 same(SellerAvailability::UNREADABLE,SellerAvailability::state($account,$bad->fresh()),'Damaged cost is reported as unreadable');
-$b=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);$fresh=$clock->now();
+$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);$fresh=$clock->now();
 $ports->apply(new Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($b,'com',[new Paymenter\Extensions\Servers\Domains\Catalogue\Cost('renew',1,true,'8.0000',Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$fresh,$fresh->modify('+1 day'))]),
     Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::revision($bad->fresh(),Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($account->catalogue_defaults),DB::table('domains_sales_policies')->where('tld','com')->first()));
 same('8.0000',Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode(costEvidence($query()->first()))['total'],'Price sync replaces the damaged cost');
@@ -46,13 +46,13 @@ expect(SellerAvailability::state(Account::where('server_id',$bad->server_id)->so
 $row=fn(object $t,string $action,int $term)=>DB::table('domains_prices')->where('server_id',$t->server_id)->where('action',$action)->where('term',$term);
 $transfer=costEvidence($row($bad,'transfer',1)->first());$row($bad,'transfer',1)->update([...costColumns('{')]);
 same(SellerAvailability::UNREADABLE,SellerAvailability::state(Account::where('server_id',$bad->server_id)->sole(),$bad->fresh()),'A damaged annual transfer is named even beside healthy registration and renewal');
-same(['reason'=>$unreadable[1],'disabled'=>true],array_intersect_key(Paymenter\Extensions\Servers\Domains\Admin\Support\TldRegistrar::choices($good->id)[$bad->server_id],['reason'=>1,'disabled'=>1]),'Registrar choice distinguishes the damaged transfer from an absent price');
+same(['reason'=>$unreadable[1],'disabled'=>true],array_intersect_key(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldRegistrar::choices($good->id)[$bad->server_id],['reason'=>1,'disabled'=>1]),'Registrar choice distinguishes the damaged transfer from an absent price');
 expect(SellerAvailability::state(Account::where('server_id',$good->server_id)->sole(),$good->fresh())===SellerAvailability::READY,'The healthy sibling account stays selectable');
 $row($bad,'transfer',1)->update([...costColumns($transfer)]);
 // A feed that repairs the renewal persists although a different saved cost it leaves out is damaged. That one stays closed.
 $codec=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::class;
 foreach([[$bad,$good,'transfer',1],[$good,$bad,'register',3]] as [$t,$sibling,$action,$term]){
-    $t=$t->fresh();$account=Account::where('server_id',$t->server_id)->sole();$b=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
+    $t=$t->fresh();$account=Account::where('server_id',$t->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
     $kept=costEvidence($row($t,$action,$term)->first());
     $row($t,$action,$term)->update([...costColumns('{')]);$row($t,'renew',1)->update([...costColumns('{')]);
     $damaged=$row($t,$action,$term)->first();$siblingPrices=DB::table('domains_prices')->where('server_id',$sibling->server_id)->orderBy('id')->get()->toJson();
@@ -63,7 +63,7 @@ foreach([[$bad,$good,'transfer',1],[$good,$bad,'register',3]] as [$t,$sibling,$a
     same((array)$damaged,(array)$row($t,$action,$term)->first(),'The damaged '.$action.' cost it left out is unchanged');
     $offers=$ports->displayBatch([new Paymenter\Extensions\Servers\Domains\Catalogue\Query($b,['com'],$action)])[0]['com']??[];
     expect(!($offers[$action.':'.$term]->decision->available??false),'The damaged '.$action.' offer stays closed');
-    $sb=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$sibling->server_id)->sole());
+    $sb=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$sibling->server_id)->sole());
     expect(isset($ports->displayBatch([new Paymenter\Extensions\Servers\Domains\Catalogue\Query($sb,['com'],$action)])[0]['com'][$action.':'.$term]),'The healthy sibling account still reads its '.$action.' offer');
     same($siblingPrices,DB::table('domains_prices')->where('server_id',$sibling->server_id)->orderBy('id')->get()->toJson(),'The healthy sibling account keeps its prices');
     $row($t,$action,$term)->update([...costColumns($kept)]);

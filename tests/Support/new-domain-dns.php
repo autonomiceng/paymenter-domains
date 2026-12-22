@@ -5,7 +5,7 @@ require_once __DIR__.'/site-dns-default.php';
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionSetup,NewDomainDns,OwnerSetup};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{AcquisitionSetup, NewDomainDns, OwnerSetup};
 // Native checkout and owner forms must prove persisted payloads and provider requests together.
 $nativeSuccessful=false;
 $account=Account::where('server_id',$binding->serverId)->sole();
@@ -14,7 +14,7 @@ $template=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Registration names
     'nameservers'=>['ns1.provider.example','ns2.provider.example'],
     'edited_by'=>$user->id,'reason'=>'Synthetic registration default']));
 siteDnsFixture($template->id);
-same($template->id,\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::profile()->id,'Selected template is the site default');
+same($template->id,\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::profile()->id,'Selected template is the site default');
 if($binding->registrarKey==='namesilo'){
     $invalidName=placeholderComFixtureName('template-in-zone-placeholder.com');$outside=$template->nameservers;
     foreach([$invalidName,'ns1.'.$invalidName]as$inZone){
@@ -50,7 +50,7 @@ $op=$binding->registrarKey==='enom'?$new($name):$nsNew($name);
 same($template->nameservers,$op->payload['nameservers'],'Checkout freezes the site template without customer input');
 $origin=['source'=>'site_default','profile_id'=>(int)$template->id,'profile_revision'=>(int)$template->fresh()->revision];
 same($origin,$op->payload['nameservers_origin']??null,'Checkout retains inherited nameserver provenance for both registrars');
-$registration->query=\Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op,$op->domain);
+$registration->query=\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op,$op->domain);
 $result=$engine->execute($op->id);same('pending',$result->state,'Default registration reaches financial observation: '.$result->safe_code);$assertRetained($result,[]);
 if($binding->registrarKey==='enom'){
     same(['Purchase','ModifyNS','GetDNS'],$registration->calls,'Template reuses the existing post-purchase nameserver path');
@@ -66,7 +66,7 @@ $registration->expectedNameservers=$chosen;
 same($chosen,$op->fresh()->payload['nameservers'],'Finish setup customer choice replaces the template');
 same(['source'=>'customer'],$op->fresh()->payload['nameservers_origin']??null,'Explicit owner setup replaces inherited provenance');
 $makeEngine($binding,$captureExchange);
-$registration->query=\Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op->fresh(),$op->domain);
+$registration->query=\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op->fresh(),$op->domain);
 $result=$engine->execute($op->id);same('pending',$result->state,'Customer choice reaches financial observation: '.$result->safe_code);$assertRetained($result,[]);
 $wire=$purchaseWire[$binding->registrarKey==='enom'?'ModifyNS':'registerDomain'];
 same($chosen,$binding->registrarKey==='enom'?[$wire['NS1'],$wire['NS2']]:[$wire['ns1'],$wire['ns2']],'Customer choice reaches the provider instead of the template');

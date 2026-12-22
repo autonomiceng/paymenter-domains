@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 
 $registrarsPart='list';require __DIR__.'/Support/registrar-pages.php';
 $nativeSuccessful=false;

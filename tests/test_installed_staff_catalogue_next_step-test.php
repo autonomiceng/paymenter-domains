@@ -8,12 +8,13 @@ require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/staff-tlds.php';
 require __DIR__.'/Support/offer-commerce.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{SellTable,Sheet};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SellTable;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{FeedObserved,OfferState,Revision,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget;
 extract(offerCommerceFixture());tldPanel();pinStaffClock($now);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $calls=0;$readable=true;
@@ -52,7 +53,7 @@ $GLOBALS['nextStepSource']=$source;
 class NextStepStaffPage extends \Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell
 {
     protected function catalogue():?StaffCatalogue{return $GLOBALS['nextStepSource'];}
-    public function binding():?\Paymenter\Extensions\Servers\Domains\Data\AccountBinding {return \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$this->account)->sole());}
+    public function binding():?\Paymenter\Extensions\Servers\Domains\Data\AccountBinding {return \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$this->account)->sole());}
 }
 \Livewire\Livewire::component('next-step-staff-page',NextStepStaffPage::class);
 $failures=[];
@@ -417,7 +418,7 @@ if(!$canRead){same('Check account setup on Registrar account.',$cell['next'],'Re
 }
 try {
 $reset();
-$nt=$tlds[1]->fresh();$ns=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$nt->server_id)->sole());
+$nt=$tlds[1]->fresh();$ns=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$nt->server_id)->sole());
 $q=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($ns,['com'],'register');
 $rev=static fn()=>$ports->readOffers($q,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision;
 $nf=new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day'));

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php'; require __DIR__.'/Support/staff-panel.php';
 // DNS resolver settings also present the extension-owned site DNS default.
-\Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::install();
+\Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();
 
 use App\Models\Setting;
 use GuzzleHttp\Handler\MockHandler;
@@ -15,8 +15,10 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\DnsResolver as Page;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
-use Paymenter\Extensions\Servers\Domains\Dns\{DohEndpoint,DohTransport,NativeDnsReader,DnsQuery,DnsContext};
-use Paymenter\Extensions\Servers\Domains\Services\{DnsResolverSettings,Runtime};
+use Paymenter\Extensions\Servers\Domains\Dns\{
+    DnsContext, DnsQuery, DnsResolverSettings, DohEndpoint, DohTransport, NativeDnsReader,
+};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 $calls = $nativeCalls = 0; $response = ['status' => 200, 'body' => '{"Status":0,"Question":[{"name":"example.com","type":1}],"Answer":[{"name":"example.com","type":1,"TTL":60,"data":"192.0.2.1"}]}'];
 $transport = new DohTransport(function ($request, $options) use (&$calls, &$response) { $calls++; if ($response instanceof Throwable) { throw $response; } return (new MockHandler([new Response($response['status'], [], $response['body'])]))($request, $options); });
 $settings = new DnsResolverSettings($transport, new NativeDnsReader(function () use (&$nativeCalls) { $nativeCalls++; return []; }));
@@ -105,6 +107,6 @@ same([null, 'Turn off SSLKEYLOGFILE on the server to use a custom resolver.', tr
 putenv('SSLKEYLOGFILE');
 // Automatic actions show the scheduler's own timings, so the panel can't drift from the code.
 $auto=Livewire::actingAs($staff)->test(Page::class);
-foreach([\Paymenter\Extensions\Servers\Domains\Presentation\Fact::waits(\Paymenter\Extensions\Servers\Domains\Services\ContactStepRetries::WAITS)->text,
-    \Paymenter\Extensions\Servers\Domains\Presentation\Fact::waits([\Paymenter\Extensions\Servers\Domains\Services\FundsWaits::WAIT_DAYS*86400])->text] as $wait){$auto->assertSee($wait);}
+foreach([\Paymenter\Extensions\Servers\Domains\Presentation\Fact::waits(\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries::WAITS)->text,
+    \Paymenter\Extensions\Servers\Domains\Presentation\Fact::waits([\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::WAIT_DAYS*86400])->text] as $wait){$auto->assertSee($wait);}
 echo "Encrypted resolver settings, native binding, staff permissions, validation and bounded check states passed.\n"; $nativeSuccessful = true;

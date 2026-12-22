@@ -7,8 +7,8 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{DB,Queue};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,NativeServiceRefusal};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeDomainGuard, NativeServiceRefusal};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 require_once dirname(__DIR__).'/native-app.php';
@@ -25,7 +25,7 @@ require __DIR__.'/operation-fixture.php';
 require __DIR__.'/staff-panel.php';
 Queue::fake();
 $guard??=new NativeDomainGuard(new HolderPricing(),$clock);
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$invoiceBinding);
 if($guardFirst){$guard->boot();NativeIdentity::boot();}else{NativeIdentity::boot();$guard->boot();}
 $guardOrder=[];
 foreach(Service::getEventDispatcher()->getRawListeners()['eloquent.updating: App\\Models\\Service']??[] as $listener){

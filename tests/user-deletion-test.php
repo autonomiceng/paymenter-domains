@@ -8,10 +8,10 @@ PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Bui
 use App\Models\{Invoice,Order,Service,User};
 use Illuminate\Support\Facades\{DB,Event,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,UserDeletionSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeDomainGuard, UserDeletionSchema};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentityLock,NativeIdentity,NativeUserDeletion};
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$invoiceBinding);
 (new NativeDomainGuard(new HolderPricing(),$clock))->boot();NativeIdentity::boot();
 $op=$new(placeholderComFixtureName('delete-retained-placeholder.com'));
 $reject=static function(callable $call,string $message):void {

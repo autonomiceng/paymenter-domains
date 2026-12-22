@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/owner-records.php';
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain;
 $out=$argv[1];$shell=file_get_contents($argv[2]);storefrontViews();ObservationSchema::install();
 [$d,$driver]=$holding(placeholderComFixtureName((str_repeat('a',51).'-placeholder').'.com'));

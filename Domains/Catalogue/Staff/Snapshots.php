@@ -7,11 +7,11 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{StaffGrants,TldFacts,TldTerms};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Tld, Money\MoneyDisplay};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
 /** One staff table page of TLD snapshots over bound identities: prices, sales state, seller and refresh. */
 final class Snapshots
@@ -129,7 +129,7 @@ final class Snapshots
             $dns=($all['register:1']??null)?->siteNameservers()??false;
             if(($block=StaffCatalogue::startFor($t,$raw,$d,$facts,$this->clock->now(),$policy,$dns)['block'])!==null){$reason=$block;}
             elseif($reason==='staff_stopped'&&($raw['sell']??null)===null&&!($d['defaultSell']??true)&&($raw['stops']??[])===[]
-                &&!\Paymenter\Extensions\Servers\Domains\Services\EndingChoices::hidden($t->tld)){$reason='not_sold_by_default';}
+                &&!\Paymenter\Extensions\Servers\Domains\Catalogue\Publication\EndingChoices::hidden($t->tld)){$reason='not_sold_by_default';}
         }
         return [$chosen,$reason,$sold,$facts,$stopped];
     }

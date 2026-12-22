@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PriceSource;
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 
 /** Preserve per-year rounding, including exact totals not divisible into four-place annual rates.
  * Rational numerators use decimal integers throughout, avoiding overflow and floating point. */

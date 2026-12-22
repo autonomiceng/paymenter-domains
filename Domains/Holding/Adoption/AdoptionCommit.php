@@ -11,8 +11,10 @@ use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{RefusalCode, StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ComplimentaryAccounts, NativeCancellation, OperationClaims};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeCancellation, NativeDomainGuard};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 
 /** Local adoption only. No checkout, funding or provider mutation. */

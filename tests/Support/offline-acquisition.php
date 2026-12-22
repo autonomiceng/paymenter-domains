@@ -1,7 +1,12 @@
 <?php
 // Real action ports with explicitly supplied offline exchanges. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AcquisitionPort,AcquisitionPorts,OperationClaims,ProfileContactOperations,Rdap,RegistrationProfiles,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
+    AcquisitionPort, AcquisitionPorts, ProfileContactOperations, RegistrationProfiles,
+};
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};

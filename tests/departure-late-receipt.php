@@ -7,9 +7,11 @@ require_once __DIR__.'/Support/staff-panel.php';
 use App\Models\{Credit,Service,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,MoneyOutcome,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyOutcome;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureProof, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 
 $nativeSuccessful=false;

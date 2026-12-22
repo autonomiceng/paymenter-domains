@@ -9,7 +9,7 @@
     $name = ($instead ?? false) ? 'Add '.$result['domain'].' instead' : 'Add to cart, '.$result['domain'];
     // The button is named by its action, shown under the name; its price, term and Test tag are read after it.
     $id = 'domains-tile-'.str_replace('.', '-', $result['domain']);
-    $test = \Paymenter\Extensions\Servers\Domains\Services\Storefront::tagged($result, $testEnvironment ?? false);
+    $test = \Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($result, $testEnvironment ?? false);
 @endphp
 <li class="domains-tile" data-domains-result data-register-tile @if (isset($result['term'])) data-term="{{ $result['term'] }}" @endif data-domain="{{ $result['domain'] }}" data-state="{{ $result['status'] }}" @unless ($shown) aria-hidden="true" @endunless>
 @if ($shown)

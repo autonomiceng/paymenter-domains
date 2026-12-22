@@ -6,7 +6,7 @@ use App\Models\{User, Invoice};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, CatalogueActivation, OfferScheduler, Capabilities, CallerPorts};
-use Paymenter\Extensions\Servers\Domains\Services\{Runtime};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 
 // A new Domains install may share Paymenter with unrelated customers and financial history.
 $user = User::create(['first_name'=>'Synthetic','last_name'=>'Owner','email'=>'fresh-owner@example.com','password'=>'test-password']);

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\RequestContext;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, ReadToken};
 

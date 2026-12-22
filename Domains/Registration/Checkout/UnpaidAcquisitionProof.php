@@ -7,7 +7,9 @@ use App\Models\{Invoice,InvoiceTransaction};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceBinding, InvoiceMoney, OperationFailure, OperationRefused, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 final class UnpaidAcquisitionProof
 {

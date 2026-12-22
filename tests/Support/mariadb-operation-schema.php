@@ -5,10 +5,9 @@ declare(strict_types=1);
 require __DIR__.'/mariadb-bootstrap.php';
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Installation\SchemaVerifier;
+use Paymenter\Extensions\Servers\Domains\Installation\{FoundationSchema, SchemaVerifier};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationSchema, OperationWriter, SealTerms, StepKey, Transition};
-use Paymenter\Extensions\Servers\Domains\Services\FoundationSchema;
 
 same(getenv('DB_SOCKET'), DB::connection()->getConfig('unix_socket'), 'Resolved socket belongs to this disposable fixture');
 $database = DB::connection()->getDatabaseName();

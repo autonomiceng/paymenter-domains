@@ -9,17 +9,18 @@ use App\Models\{Credit, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter;
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, Refunds};
 \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 
 $refunds=new Refunds($clock); $staff=commerceUser();
 // Native SQLite is needed to exercise Paid/afterCommit against the retained invoice and operation bindings.
-$presenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter(
-    new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts),$native,
-    new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing());
+$presenter=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter(
+    new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts),$native,
+    new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing());
 $role=Role::create(['name'=>'Renewal refunds','permissions'=>['admin.domains.manage','admin.invoices.update']]); $staff->update(['role_id'=>$role->id]);
 $credit=static fn()=>PricingRule::minor((string)(Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));
 $correction=static fn($op,string $amount)=>InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$amount,'fee'=>'0.00','status'=>'succeeded']);
@@ -65,7 +66,7 @@ same($nativeBeforeReplay, nativeFinancialSnapshot($corrected), 'Replay preserves
 $state->expiry='2028-10-18'; $state->charge='8.00'; same('succeeded',$completion->run($corrected->id)->state,'Corrected renewal completes');
 // Unsuitable fixed multiyear grace, with full native payment: refund retains holding and expiry.
 $ordinaryTwoYears=static function($d)use($ports,$clock):void {
-    $binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole());
+    $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole());
     $q=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');
     $revision=static fn()=>$ports->readOffers($q,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision;
     $clock->instant=$clock->now()->modify('+1 second');
@@ -115,7 +116,7 @@ $before=$credit(); $refunds->refundHeld($staff,$op->id,'service_cancelled');
 same($before+PricingRule::minor($op->amount),$credit(),'Proven prewire refusal credited'); same($attempt,renewalRecord($op),'Sealed audit untouched');
 // Retired cancelled debt is never dispatched on late payment. Credit once to resolve financial conflict.
 [$retired,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-late-retired-placeholder.com'),false); $cycles->retireUnpaid($retired->id);
-expect(Paymenter\Extensions\Servers\Domains\Services\RefundProof::retired($retired->fresh(),$d->fresh()),'An unpaid closure stays retired on its rows');
+expect(\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::retired($retired->fresh(),$d->fresh()),'An unpaid closure stays retired on its rows');
 same('cancelled',$bill->fresh()->status,'Retired debt stays cancelled');
 same(0,InvoiceTransaction::where('invoice_id',$bill->id)->count(),'Retired debt has no transaction');
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
@@ -208,7 +209,7 @@ $gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Money rec
 InvoiceTransaction::create(['invoice_id'=>$overBill->id,'amount'=>'2.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_overpaid']);
 MoneyReceiptGateway::automatic($overBill,'receipt_overpaid',200);
 \Paymenter\Extensions\Servers\Domains\Renewal\PaymentClearance::run((int)$overDomain->user_id,static function()use($over,$overDomain,$clock):void{
-    $l=HoldingLocks::take($overDomain->fresh());\Paymenter\Extensions\Servers\Domains\Services\FundsWaits::closeRenewal($l['operations']->firstWhere('id',$over->id),$l,$clock->now());});
+    $l=HoldingLocks::take($overDomain->fresh());\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::closeRenewal($l['operations']->firstWhere('id',$over->id),$l,$clock->now());});
 $refunds->creditRejected($over->id);$overOutcome=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($over->fresh());
 same([PricingRule::minor($over->amount),0],[$overOutcome->returned(),$overOutcome->refunded()],'The payment AE returned is not the closed renewal\'s line return');
 MoneyReceiptGateway::$sends=0; // The cases below count their own gateway sends.
@@ -276,7 +277,7 @@ $sent->refresh()->update(['state'=>'held','safe_code'=>'renewal_definitely_unsen
 commerceReject(fn()=>$refunds->refundHeld($staff,$sent->id,'service_cancelled'));
 // Three delayed retries share the same paid invoice; each consumes only exact prewire proof.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);
 [$retry,$retryDomain,$retryBinding,$retryInvoice]=$makeRenewal(placeholderComFixtureName('renew-unsent-retry-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
 $correction($retry,'-1.00');$correction($retry,'1.00');
 [$engine,$writer]=$compose($retryBinding);
@@ -446,7 +447,7 @@ $reversals=array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Money
 same(1,count($reversals),'Repeated receipt observations appear once in staff context');
 same([100,0,0],[$reversals[0]['domains_credited_minor'],$reversals[0]['domains_unattributed_minor'],$reversals[0]['credit_balance_minor']],'Only the reversed receipt gets its exact Domains credit, including a spent zero balance');
 $role->update(['permissions'=>['admin.domains.view','admin.domains.costs']]);\Illuminate\Support\Facades\Auth::setUser($staff);
-$facts=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($reversed->fresh());
+$facts=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($reversed->fresh());
 expect(str_contains($facts['refund_sub'],'$1.00')&&str_contains($facts['refund_sub'],'$0.00'),'Staff credit row shows the attributed amount and current balance');
 same($before,$nativeMoney(),'Reading a reversal never debits or returns money');same($services,\App\Models\Service::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all(),'Reading a reversal never changes native service state');same($operations,Operation::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all(),'Reading a reversal never rewrites Domains obligations');
 // Native gateway dispatch and the rendered permission boundary need the existing SQLite/Filament fixture.

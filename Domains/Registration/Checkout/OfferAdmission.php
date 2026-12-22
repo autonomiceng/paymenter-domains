@@ -5,14 +5,16 @@ namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, CatalogueActivation, Context, Cost, OfferState, Pricing, Query, Retail, Revision};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AcquisitionPriceReader, Clock};
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin, SaleSelection};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Action, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin,
+};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CheckoutRefreshBudget, CheckoutRefreshTimeout,
-    OrderQuoteRefused, PaymentPriceChanged, PricingRule, RetailLine, Runtime};
 
 /** Registration and transfer share the same seller, quote and price checks. Native checkout takes its locks
  * before admit() locks the catalogue for the whole batch. */
@@ -74,7 +76,7 @@ final readonly class OfferAdmission
                     $context = new RequestContext($b,
                         RequestOrigin::Interactive, $deadline,
                         new RequestBudget(3), $clock, Runtime::limiter());
-                    $result = \Paymenter\Extensions\Servers\Domains\Services\LiveReservations::forConsumer(
+                    $result = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations::forConsumer(
                         \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Cart,
                         fn () => $driver instanceof AcquisitionPriceReader ? $driver->acquisitionQuote($q, $context) : $driver->quote($q, $context));
                     $batch->remainingMilliseconds();

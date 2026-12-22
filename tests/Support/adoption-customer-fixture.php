@@ -6,10 +6,12 @@ require __DIR__.'/storefront.php';
 require_once __DIR__.'/fixture-cases.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, OwnedDomains, OwnerPorts, Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerRenewalController};
@@ -59,10 +61,10 @@ same('staff',\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::of
 $l['domain']->renewal_policy=[...$policy,'owner_auto_renew'=>false];
 expect(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::blocked($l),'Original adopted do-not-renew is a hard stop without cancellation');
 same('adopted',\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::offReason($l),'Adopted reason when no cancellation or staff stop');
-try{\Paymenter\Extensions\Servers\Domains\Services\DomainBilling::requireAuthority($l,$bindings,true);expect(false,'Adopted manual authority refused');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Services\RuntimeReason::LifecycleNotReady,$e->reason,'Adopted authority refuses for lifecycle');}
+try{\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling::requireAuthority($l,$bindings,true);expect(false,'Adopted manual authority refused');}
+catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::LifecycleNotReady,$e->reason,'Adopted authority refuses for lifecycle');}
 });
-$preference=new \Paymenter\Extensions\Servers\Domains\Services\OwnerAutoRenew($clock);
+$preference=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRenew($clock);
 $refused=false;try{$preference->set($owner,$d->id,true);}catch(DomainException){$refused=true;}expect($refused,'Adopted DNR switch cannot be toggled');
 same([],$owners->present($d)->autoRenew,'Adopted hard stop hides switch');same([],$owners->present($d)->renewNow,'Adopted hard stop hides manual request');
 $text=strip_tags(preg_replace('~<(script|style)\b[^>]*>.*?</\1>~si','',$html));foreach(['Enom','NameSilo','account-enom','synthetic-secret','provider_domain_id','account_fingerprint']as$private){expect(!str_contains($text,$private),'Customer excludes registrar/private identity');}
@@ -87,7 +89,7 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clo
 foreach (['2027-10-13T00:30:00+05:30'=>null,'2027-10-12T23:30:00-07:00'=>'2027-10-13'] as $local=>$due) {
  $clock->time=new DateTimeImmutable($local);$projected=$owners->present($d->fresh(),false);
  same($due,$projected->plannedRenewalDue,'Presentation uses actual billing clock date '.$local);
- $listed=(new Paymenter\Extensions\Servers\Domains\Services\DomainSummaries)->one($owner,$d->id,$clock->now()->getTimestamp());
+ $listed=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($owner,$d->id,$clock->now()->getTimestamp());
  same([$due===null,$due],[($projected->renewalInvoice['state']??null)==='review',$projected->plannedRenewalDue],'Detail reads the billing clock date '.$local);
  same([$due===null,$due],[$listed->renewalInvoiceReview,$listed->renewalDueAt],'Domains list agrees with the domain page at '.$local);
 }

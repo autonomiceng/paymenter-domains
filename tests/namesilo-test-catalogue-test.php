@@ -11,7 +11,14 @@ app('view')->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views')
 require_once __DIR__.'/Support/FakeRegistrar.php';
 use App\Models\{Category,Currency,Invoice,Setting};
 use Illuminate\Support\Facades\{Auth, DB, Queue};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions, RequestHoldReasons};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities,CallerPorts,CallerRouting,Context,Edit,Intent,OfferReadiness,OfferScheduler,Query,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferPorts;
@@ -19,8 +26,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, PricingRule, Refunds, Runtime, RuntimeDispatch, RuntimePorts, RuntimeWork, Storefront};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestHoldReasons, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -61,7 +67,7 @@ function curl_exec($h): bool {
 $clock=new FakeClock(new \DateTimeImmutable('2026-11-03T12:00:00Z'));app()->instance(Clock::class,$clock);$now=$clock->now();$GLOBALS['nsCatalogueClock']=$clock;CallerRouting::reset();
 Currency::firstOrCreate(['code'=>'USD'],['name'=>'US Dollar','format'=>'1,000.00','prefix'=>'$','suffix'=>'']);
 Category::create(['name'=>'Domains','slug'=>'domains']);
-fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\PricingRules::KEY,PricingRule::DEFAULT);
+fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRules::KEY,PricingRule::DEFAULT);
 auth()->login($staff);$binding=AccountBindings::binding($account->fresh());$bindings=app(AccountBindings::class);
 same('active',CatalogueActivation::routeState()['state'],'Real fresh installation has already activated current catalogue');
 // This commerce fixture needs a reviewed renewal path, including both billing switches.
@@ -110,18 +116,18 @@ $read=$ports->loadBatch([new Query($binding,['com'],'register',10)],Context::Pub
 expect($read->forOrder($read->pricingInputs(),['register:10'=>$lockedTen->retail],$clock->now())->decision->available,
     'Rechecking an order price keeps the site nameservers required by NameSilo');
 same($before,count($GLOBALS['nsCatalogueCalls']),'Local readiness and locked sale admission never send');
-$checklist=\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]);
+$checklist=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]);
 $rows=array_column($checklist,null,'label');
 $processing=$account->fresh()->processing_enabled;
 try {
     foreach([false,true] as $on){
         DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$on]);
-        $states=array_column(\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]),null,'label');
+        $states=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]),null,'label');
         same($states['Orders']['value'],$states['Registrations']['value'],'Registration availability follows the account Orders state');
     }
 } finally { DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$processing]); }
 same('On',$rows['Transfers (Experimental)']['value'],'Checklist accepts installed TEST transfer gate');
-$summary=\Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::summary($account->fresh(),['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>true]);
+$summary=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::summary($account->fresh(),['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>true]);
 same([10,1,2],array_values($summary['counts']),'Shared activation summary reads each retained NS16 action');
 same(2,$summary['tlds'],'Renewals include both annual endings');
 same('Cost + 30%',$rows['Customer pays']['value'],'Shared pricing summary uses the current default rule');

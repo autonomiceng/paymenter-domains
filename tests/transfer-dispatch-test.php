@@ -7,7 +7,7 @@ require __DIR__.'/Support/transfer-dispatch-fixture.php';
 // An unpaid-input sweep cannot suppress the wake after the customer saves the code.
 \Illuminate\Support\Facades\Queue::fake();
 $waiting=$newTransfer(placeholderComFixtureName('dispatch-code-race-placeholder.com'),0,true,false);
-$dispatch=new \Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock);
+$dispatch=new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch($clock);
 $job=\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class;
 $dispatch->enqueue($waiting->id);\Illuminate\Support\Facades\Queue::assertNotPushed($job);
 $inputs->submitCode(Illuminate\Http\Request::create('/','POST',['transfer_code'=>'SyntheticOnly'])->setUserResolver(fn()=>$user),$waiting->id);

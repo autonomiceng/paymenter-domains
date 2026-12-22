@@ -3,11 +3,11 @@
 declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion;
 
@@ -101,16 +101,16 @@ $recover=new RenewalCompletion(new AccountBindings($denseRegistry),$clock); $mon
 config(['domains.enom_identity.environment'=>'test']);
 $clock->instant=$sent->modify('+2 days'); Cache::flush();
 same('uncertain',$recover->run($stuck->id)->state,'The 24-hour contract no longer covers the two-day-old reply');
-same([[],null],[$dense->forms,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($stuck->fresh(),$clock->now(),true,true)],'An uncovered exhausted reply reads no history and does not wake');
+same([[],null],[$dense->forms,\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($stuck->fresh(),$clock->now(),true,true)],'An uncovered exhausted reply reads no history and does not wake');
 HistoryAcceptances::save(new HistoryAcceptance($b2,'America/Los_Angeles',0,2592000,'enom_renewal_v1'));
-Cache::flush(); same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($stuck->fresh(),$clock->now(),true,true),'New contract permits a wake'); $first=$recover->run($stuck->id)->fresh();
+Cache::flush(); same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($stuck->fresh(),$clock->now(),true,true),'New contract permits a wake'); $first=$recover->run($stuck->id)->fresh();
 same(['uncertain',1,5,21],[$first->state,$first->policy['renewal_polls'],$first->policy['history_resumption']['prior_polls'],count($dense->forms)],'The new contract resumes the exhausted reads once; the first turn reads both pages and 19 orders and counts');
 same(['resolved'=>19,'complete'=>false],array_intersect_key($first->policy['history_scan']['state'],['resolved'=>1,'complete'=>1]),'Scan progress is saved in the operation policy');
 same($clock->now()->getTimestamp()+60,$stuck->fresh()->policy['status_check']['next_at'],'The scan continues on the next turn');
 $first->update(['policy'=>[...$first->policy,'renewal_polls'=>5]]); $dense->forms=[]; Cache::flush();
 $again=$recover->run($stuck->id)->fresh();
 same($first->policy['history_resumption'],$again->policy['history_resumption'],'The same contract never resumes the same attempt twice');
-same(['uncertain',[],null],[$again->state,$dense->forms,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($again,$clock->now(),true,true)],'Checks stop at the read limit: no read runs after it');
+same(['uncertain',[],null],[$again->state,$dense->forms,\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($again,$clock->now(),true,true)],'Checks stop at the read limit: no read runs after it');
 $again->update(['policy'=>[...$again->policy,'renewal_polls'=>4]]); Cache::flush();
 same('succeeded',$recover->run($stuck->id)->state,'A turn within the limit finishes the scan and completes the renewal');
 same(14,count($dense->forms),'Both pages, the 11 remaining orders and the saved match by its ID');

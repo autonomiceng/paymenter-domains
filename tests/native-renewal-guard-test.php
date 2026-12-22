@@ -5,7 +5,9 @@ require __DIR__.'/Support/reconciliation-fixture.php';
 use App\Models\{Coupon, Invoice, Service};
 use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Price};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 

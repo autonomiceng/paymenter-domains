@@ -5,12 +5,17 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\{Operations\Reconciliation\OperationTerminalProof, Catalogue\TermSupport};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, ExpiryPrecision, Money, RenewalCode, RenewalRequest};
+use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, ExpiryPrecision, Money};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalPhase};
+use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalEligibility, RenewalPhase, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FreshTransaction, ManagementEvidence, MoneyDecisions, OperationClaims, ReconciliationEvidence, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
@@ -153,7 +158,7 @@ final readonly class RenewalAuthority
                 || !ReconciliationEvidence::processedWithin($attempt, $processed, $p['order_reference'] ?? null,
                     settledLag: $p['source'] === 'accepted_history' ? ($p['history_lag'] ?? 0) : 0)) { return false; }
             if (in_array($p['source'],['captured_order','staff_answer'],true)) {
-                if(($p['source']==='staff_answer')!==($attempt->execution===\Paymenter\Extensions\Servers\Domains\Data\ExecutionRecord::StaffAnswer)){return false;}
+                if(($p['source']==='staff_answer')!==($attempt->execution===\Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord::StaffAnswer)){return false;}
                 if (!$attempt->executionFacts) { return false; }
                 $attempt->executionFacts->requireAttempt($attempt);
             }

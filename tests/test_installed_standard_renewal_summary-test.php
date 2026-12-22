@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Native issued debt and owner/list projections must agree; a DTO-only fixture misses invoice membership.
 require __DIR__.'/Support/renewal-execution.php';
 require __DIR__.'/Support/owner-pages.php';
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow,DomainPage};
 [$op,$d,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('standard-summary-placeholder.com'));
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');

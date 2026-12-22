@@ -4,20 +4,24 @@ declare(strict_types=1);
 require __DIR__.'/Support/registration-fixture.php';
 require __DIR__.'/Support/enom-wire.php';
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Labels;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountReadBudget, BalanceReads, WriteAcceptance, WriteFeatures,
+};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationClaims, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, OperationClaims, Rdap, Runtime, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 app()->instance(Clock::class,$clock);app()->instance(Runtime::class,new Runtime);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new AccountReadBudget($clock));
-\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 $binding=$bindingFor(0);
 $op=$new(placeholderComFixtureName('guard-held-placeholder.com'));
 BalanceReads::record($binding,new \Paymenter\Extensions\Servers\Domains\Data\Money('100.00','USD'),$clock->now(),'manual');
@@ -32,12 +36,12 @@ $exchange=(new ReflectionMethod($wire,'exchange'))->invoke($wire,'registration')
 $preflightRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $read=static fn($b,$c)=>$registry->reader($b,$c);
 $preflightRegistry->register('enom',['token'],$verifier,$read,registrationPreflightFactory:$read);
-$preflightBindings=new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($preflightRegistry);
+$preflightBindings=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($preflightRegistry);
 $features=new WriteFeatures(registration:true);$accepted=new WriteAcceptance($binding,true,true,25,catalogue: $GLOBALS['caps']??null);
 $protocol=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration($binding,$exchange);
 $fresh=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight($preflightBindings,$features,$accepted);
-$bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);
-$engine=new \Paymenter\Extensions\Servers\Domains\Services\DomainOperations($claims,$fresh,$bridge,$clock);
+$bridge=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);
+$engine=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations($claims,$fresh,$bridge,$clock);
 Cache::forget('domains-write-slot:'.$binding->fingerprint);
 $events=[];config(['domains.provider_send_guard'=>static function($registrar,$environment,$command,$at)use(&$events,$op):void {
     same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Guard runs after durable financial seal');

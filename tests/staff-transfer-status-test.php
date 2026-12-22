@@ -10,12 +10,16 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Evidence, HistoryAcceptance, ResultReason, SendState, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Disposition, DriverResult, Evidence, ResultReason, SendState, TransferStatus,
+};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances, ObligationAlerts};
 
 $viewer = staffUser([Staff::VIEW]); Auth::setUser($viewer);
 $account = Account::where('server_id', $tlds[0]->server_id)->sole();

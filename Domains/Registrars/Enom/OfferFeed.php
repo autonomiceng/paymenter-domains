@@ -3,9 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, Facts, FactsObserved, FeedObserved, PricedFeed};
-use Paymenter\Extensions\Servers\Domains\Data\{CatalogueFreshness, CostUnit, RequestContext};
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{
+    CatalogueFreshness, Cost, Facts, FactsObserved, FeedObserved, PricedFeed,
+};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, RequestContext};
 
 /** Five account reads. Bucket membership is evidence, never interpolation from an annual price. */
 final class OfferFeed implements PricedFeed

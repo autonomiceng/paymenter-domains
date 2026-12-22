@@ -9,17 +9,18 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,LiveReservationPolicy};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation, LiveReservations, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 (new Installation)->install();
 $clock=new FakeClock(new DateTimeImmutable('2026-11-01T23:59:59Z'));app()->instance(Clock::class,$clock);
 $account=static function(string $provider,string $identity,string $environment='live'): AccountBinding {
     $s=Server::create(['name'=>'Synthetic reservation account','type'=>'server','extension'=>'Domains','enabled'=>true]);
     $a=Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$s->id,'registrar_key'=>$provider,'environment'=>$environment,'stable_identity'=>$identity]));
-    return \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);
+    return \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 };
 $enom=$account('enom','shared-local-account');$other=$account('namesilo','shared-local-account');
 config(['app.url'=>'https://billing.example.com','domains.enom_identity.environment'=>'live','domains.enom_live.site'=>'https://billing.example.com',
@@ -44,7 +45,7 @@ same('2026-11-01',$calls->reserveCall($other, 'registerDomain', new Money('0.75'
 same(['used'=>1,'spend_micros'=>750000],$calls->usage($other),'Providers with equal local identities keep separate counters');
 same(['used'=>1, 'commands'=>['registerDomain'=>1], 'consumers'=>['Registration'=>1]], $calls->dailyCalls($other), 'The UTC ledger attributes each NameSilo call by command and consumer');
 same(2,DB::table(EnomLiveCallSchema::TABLE)->count(),'Enom historical rows are retained alongside namespaced provider rows');
-$sameAccount=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$other->serverId)->sole());$calls=new LiveReservations($policy);
+$sameAccount=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$other->serverId)->sole());$calls=new LiveReservations($policy);
 $refuses(fn()=>$calls->reserve($sameAccount,new Money('0.250001','USD')));
 same(['used'=>1,'spend_micros'=>750000],$calls->usage($sameAccount),'A reconstructed binding cannot reset account spend');
 $calls->reserve($sameAccount,new Money('0.25','USD'));

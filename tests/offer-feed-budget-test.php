@@ -9,7 +9,9 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\FeedReadBudget;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, Installation, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 (new Installation)->install();
 $clock = new class implements Clock {
     public DateTimeImmutable $at;
@@ -20,7 +22,7 @@ app()->instance(Clock::class, $clock);
 $binding = static function (string $provider): AccountBinding {
     $s = Server::create(['name' => 'Synthetic feed account', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]);
     $a = Account::withVerifiedBindingWrite(fn () => Account::create(['server_id' => $s->id, 'registrar_key' => $provider, 'environment' => 'test', 'stable_identity' => 'synthetic-'.$provider.'-'.$s->id]));
-    return \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);
+    return \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 };
 $refuses = static function (callable $work): void {
     try { $work(); } catch (ReadDeferred|DomainException|InvalidArgumentException $e) { return; }

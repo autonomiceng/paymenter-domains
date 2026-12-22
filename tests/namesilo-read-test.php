@@ -6,9 +6,12 @@ ini_set('zend.exception_ignore_args', '0');
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\Cost;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock, AdmittedRegistrarDriver};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, CostUnit, Disposition, DriverResult, Environment,
-    Evidence, ExecutionRecord, ExpiryPrecision, Money, Query, QuoteEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason,
-    SendState, Support, RenewalStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, AttemptEvidence, CostUnit, Disposition, DriverResult, Environment, Evidence,
+    ExpiryPrecision, Money, Query, QuoteEvidence, RenewalStatus, RequestBudget, RequestContext, RequestOrigin,
+    ResultReason, SendState, Support,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, PurchaseMapping, ReadNotSent,
     RegistrarRequest, RequestContext as WireContext, TransportResponse};

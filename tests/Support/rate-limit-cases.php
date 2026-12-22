@@ -5,7 +5,7 @@ require_once __DIR__.'/stored-waits.php';
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 require_once __DIR__.'/reserved-fixtures.php';
 
-Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
+\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::install();
 $queueRoot = Illuminate\Support\Facades\Queue::getFacadeRoot();
 try {
     foreach (['queued', 'checkout'] as $case) {
@@ -16,7 +16,7 @@ try {
         else { StoredWait::paidUnclaimed($op)->check('Paid checkout waits for its worker'); }
         $entry = $clock->now(); $writer->blockedUntil = $entry->modify('+60 seconds');
         $before = $writer->calls; $reads = $preflight->calls; $money = $nativeMoney();
-        $runtime = new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock);
+        $runtime = new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch($clock);
         $runtime->enqueue($op->id);
         same(1, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Initial work is queued');
         // The first paid wake records the new account decision; the rate refusals below change nothing.

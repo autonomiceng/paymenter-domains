@@ -3,8 +3,11 @@
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
-use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,HistoryAcceptances,Runtime};
+use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 $op=$prepare('manual-admission');$deadline=TransferPolling::deadline($op);HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,9*86400,'namesilo_transfer_v1'));
 $observe->status='Pending at Registry';$clock->instant=new DateTimeImmutable('@'.TransferPolling::deadline($op));$r=$reconcile->run($op->id);
@@ -27,7 +30,6 @@ same($deadline,TransferPolling::deadline($r),'Manual recovery and its capacity r
 
 // Workers missed the entire automatic window, including the final check.
 require_once __DIR__.'/Support/staff-panel.php';
-use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
@@ -45,7 +47,7 @@ $ticket = StaffOperationReview::ticket($staff->id, $r->domain_id, $r->id, 'resum
 (new StaffOperations($clock))->run($staff, $r->domain_id, $r->id, 'resume_reads', $ticket, 'Review overdue transfer');
 $resumed = $r->fresh();
 same([true, null, TransferPolling::schedule($resumed, $clock->now()->getTimestamp())['next_read_at']],
-    [TransferPolling::applies($resumed), $resumed->policy['status_check']['next_at'] ?? null, Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::nextAt($resumed)],
+    [TransferPolling::applies($resumed), $resumed->policy['status_check']['next_at'] ?? null, \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::nextAt($resumed)],
     'A staff resume of a watched transfer keeps one next read time, its read schedule');
 $observe->status = 'Pending at Registry';
 $observe->fault = 'reject';
@@ -55,5 +57,5 @@ same('resume_reads', $r->policy['staff_actions'][0]['action'], 'The staff action
 same(1, count($r->policy['reconciliation_resumptions']), 'The staff read consumes one resumption');
 same(null, TransferPolling::schedule($r, $clock->now()->getTimestamp())['next_read_at'], 'Manual recovery leaves the automatic window closed');
 // The toast and History share this event, so neither says the stopped checks restarted.
-same('Status check requested', Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::event($r, $r->policy['staff_actions'][0]), 'A one-shot check after the cutoff is named as one check');
+same('Status check requested', \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::event($r, $r->policy['staff_actions'][0]), 'A one-shot check after the cutoff is named as one check');
 echo "Manual recovery survives capacity refusals without spending unused resumptions.\n";$nativeSuccessful=true;

@@ -2,16 +2,20 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Two native processes, no provider calls.
 declare(strict_types=1);
 $deferDomainsBootstrap=true;require __DIR__.'/mariadb-bootstrap.php';
-expect(!app()->bound(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class),'One scoped extension hook set per process');
+expect(!app()->bound(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class),'One scoped extension hook set per process');
 require __DIR__.'/commerce.php';require __DIR__.'/native-commerce.php';
 PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());
 
 use App\Models\{User,Service};
 use Illuminate\Support\Facades\{Artisan,DB,Event,Queue,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CheckoutEligibility, HolderPricing, InvoiceBinding, PriceCatalogue, PricingRules, UserDeletionSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEligibility, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeDomainGuard, UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{
+    HolderPricing, NativeCatalogue, PriceCatalogue, PricingRules,
+};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeIdentity, NativeUserDeletion};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\{FakeClock,FakeRegistrar};

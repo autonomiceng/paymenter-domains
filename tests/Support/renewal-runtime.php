@@ -1,7 +1,10 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Real runtime composition with the fixture's admitted renewal transport.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Services\{RuntimeComposition,RuntimeDispatch,RuntimePorts,RuntimeSchema,RuntimeWork,WriteAcceptance,WriteFeatures,Rdap};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{RuntimeComposition, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeSchema, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 $renewalRuntime=static function($b,$engine,$writer,$completion)use($renewBindings,$clock):RuntimeWork {

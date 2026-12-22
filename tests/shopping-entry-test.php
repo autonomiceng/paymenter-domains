@@ -6,7 +6,7 @@ require __DIR__.'/Support/owned.php';
 require __DIR__.'/Support/web-visit.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,Route};
-use Paymenter\Extensions\Servers\Domains\Services\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 $store=activeFixtureStorefront($offers, $native,$bindings,activeFixtureEligibility($bindings,$clock, $offers),$clock);
 app()->instance(Storefront::class,$store);storefrontViews();
 $route=Route::getRoutes()->getByName('domains.domains.transfer');

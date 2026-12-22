@@ -15,7 +15,7 @@ $app=require $fixture.'/bootstrap/app.php';$app->make(\Illuminate\Contracts\Cons
 same($cachedRoutes,$app->routesAreCached(),'Fresh bootstrap uses the expected native route cache');
 config(['audit.enabled'=>false,'settings.mail_disabled'=>true,'settings.default_currency'=>'USD','settings.theme'=>'default']);
 \Illuminate\Support\Facades\Http::preventStrayRequests();
-expect(app()->bound(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class),'Native provider discovers installed server runtime');
+expect(app()->bound(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class),'Native provider discovers installed server runtime');
 same(1,count(\Illuminate\Support\Facades\Event::getListeners('navigation')),'Fresh native provider has one navigation authority');
 $router=app('router');$router->getRoutes()->refreshNameLookups();
 $panel=\Filament\Facades\Filament::getPanel('admin');\Filament\Facades\Filament::setCurrentPanel($panel);$panel->viteTheme([])->theme(new \Illuminate\Support\HtmlString('<style>'.file_get_contents($fixture.'/vendor/filament/filament/dist/theme.css').'</style>'));

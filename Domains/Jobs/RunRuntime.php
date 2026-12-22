@@ -14,5 +14,5 @@ final class RunRuntime implements ShouldQueue,ShouldBeUnique
     public int $tries=1;
     public bool $failOnTimeout=true;
     public function uniqueId(): string {return 'domains-runtime';}
-    public function handle(\Paymenter\Extensions\Servers\Domains\Services\RuntimeWork $work): void {$work->tick();}
+    public function handle(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork $work): void {$work->tick();}
 }

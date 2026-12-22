@@ -12,8 +12,10 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, TransferState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, RegistrationCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLiveActivation, EnomTestManagement,
-    NameSiloFeatureSettings, StorefrontCatalogueCache, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, EnomLiveActivation, EnomTestManagement, NameSiloFeatureSettings, TestCatalogue,
+};
+use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;

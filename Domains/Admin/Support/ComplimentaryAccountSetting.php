@@ -23,7 +23,8 @@ use Livewire\Component;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccountChanged,ComplimentaryAccounts,HookRegistration};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{ComplimentaryAccountChanged, ComplimentaryAccounts};
 /**
  * Make domains complimentary / Make domain prices standard, in the native customer editor's header actions, through the
  * public header actions hook only; all writes stay extension-owned. A page that lists actions() in its own header (for

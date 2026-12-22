@@ -7,7 +7,8 @@ require __DIR__.'/paired-driver.php';
 use App\Models\{Invoice, Order, Service};
 use Illuminate\Support\Facades\{DB, Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, SalesPolicy};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 
 // Deterministic schedules; concurrent database locking needs separate InnoDB acceptance.
 $sellerLifecycle = static function (int $i, string $action) use ($fixturePorts, $tlds, $user, $native,
@@ -35,7 +36,7 @@ $sellerLifecycle = static function (int $i, string $action) use ($fixturePorts, 
     $scenarioCompose($i, $action); $state->calls = [];
     $debt = Invoice::findOrFail($op->invoice_id)->getRawOriginal();
     scenarioRetained($op->domain, static fn () => scenarioSwitch($fixturePorts, $tlds[1 - $i]->server_id));
-    (new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts)->operation($op->fresh());
+    (new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts)->operation($op->fresh());
     StoredWait::unpaid($op,'pending')->check('Native runtime leaves unpaid obligation dispatchable after future payment');
     same([], $scenarioSends(), 'Unpaid original obligation never dispatches');
     same($debt, Invoice::findOrFail($op->invoice_id)->getRawOriginal(), 'Seller change leaves unpaid debt frozen');

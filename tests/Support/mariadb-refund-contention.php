@@ -12,8 +12,11 @@ use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Data\RenewalRequest;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits,NativeIntentSchema,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIntentSchema;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 // Every native process of this scenario opens the seeded tables under its prefix.
 config(['database.connections.mysql.prefix'=>(string)getenv('SCHEMA_PREFIX')]);DB::purge('mysql');
@@ -56,7 +59,7 @@ if($role==='holder'){
 }
 expect($role==='victim','Known role');
 require __DIR__.'/mariadb-commerce.php';
-app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
+app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock));
 // The base revision reaches its first defect instead of a missing class.
 NativeIntentSchema::install();
 DB::statement('SET SESSION innodb_lock_wait_timeout=1');
@@ -109,18 +112,18 @@ Operation::updating(static function(Operation $row)use(&$armed,$contend):void {
 $orders=[];foreach($cases as $case=>$rounds){$orders[$case]=$order(placeholderComFixtureName('refund-'.$case.'-contention-placeholder.com'));}
 // Holding locks route through the installed catalogue contract, which names the real adapters, not the checkout fixture subclasses.
 $fixtures=[];foreach([
-    \Paymenter\Extensions\Servers\Domains\Services\CartAdmission::class,
-    \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility::class,
-    \Paymenter\Extensions\Servers\Domains\Services\Storefront::class,
-    \Paymenter\Extensions\Servers\Domains\Services\PayCheck::class,
+    \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission::class,
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility::class,
+    \Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class,
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class,
     \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class,
     \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,
-    \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::class,
+    \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue::class,
 ] as $type){
     if(app()->bound($type)){$fixtures[$type]=app($type);app()->offsetUnset($type);}
 }
-$ports=new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;app()->instance(Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,$ports);
-$ports->registerInitialManagedRecordObservations(Paymenter\Extensions\Servers\Domains\Services\Runtime::initialManagedRecordObservations(...));
+$ports=new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class,$ports);
+$ports->registerInitialManagedRecordObservations(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::initialManagedRecordObservations(...));
 DB::transaction(static fn()=>Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($orders['retry']->domain));
 foreach($fixtures as $type=>$fixture){app()->instance($type,$fixture);}
 $proofs=[];

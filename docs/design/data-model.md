@@ -58,7 +58,7 @@ New time columns use Unix seconds for schedules and leases and a UTC `dateTime` 
 
 Owner is the class that defines the write rules for the table. "Also written by" names other direct writers today.
 
-### Holdings and accounts (`Services/FoundationSchema.php`)
+### Holdings and accounts (`Installation/FoundationSchema.php`)
 
 | Table | Holds | Owner and writers |
 | --- | --- | --- |
@@ -90,9 +90,9 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 
 | Table | Holds | Owner and writers |
 | --- | --- | --- |
-| `domains_read_budgets` (`Services/ObservationSchema.php`) | Per-account read window, leases and next daily and manual read times | `AccountReadBudget` |
+| `domains_read_budgets` (`Holding/Observation/ObservationSchema.php`) | Per-account read window, leases and next daily and manual read times | `AccountReadBudget` |
 | `domains_observation_work` (same file) | Due holding reads per domain, generation and phase, with claim and lease | `HoldingObservationWork` |
-| `domains_runtime_turns` (`Services/RuntimeSchema.php`) | Resumable scan position per producer and server | `Operations/FairDueScan` |
+| `domains_runtime_turns` (`Operations/Work/RuntimeSchema.php`) | Resumable scan position per producer and server | `Operations/FairDueScan` |
 | `domains_enom_live_calls` (`Registrars/Enom/Accounts/EnomLiveCallSchema.php`) | Enom live calls and spend per account (hashed identity) and UTC day | `LiveReservations` |
 | `domains_public_read_pool` (`Storefront/Search/PublicQuotaSchema.php`) | Public RDAP and DNS lookup quota per scope | `Storefront/Search/RdapQuota`, `PublicDnsQuota` |
 
@@ -103,8 +103,8 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 | `domains_obligation_alerts` (`Renewal/Reminders/ReminderSchema.php`) | Staff alerts keyed by `alert_key`: code, domain, generation, request, first and last seen, resolved | `ObligationAlerts`. Also written by `Money/Returns/DisputeRecoveries`, `Money/Returns/RefundRepairs`, `Renewal/Reminders/NoticeReviews`, `FundsWaits`, `AcquisitionRetirement`, `AcquisitionPaymentReviews`, `HoldingDeparture` and `Reminders` |
 | `domains_events` (`Audit/EventSchema.php`) | Encrypted audit events per subject, and keyed customer notices | `Audit/Audit`. `Holding/Retention/EventRetention` marks ordinary events older than 13 months `cold:`; after 3 years it deletes an event without a `notice_key` and replaces a keyed one with an `expired` remnant (`Audit::remnant`) that keeps the key |
 | `domains_dns_templates` (`Management/Records/DnsTemplatesSchema.php`) | Staff DNS templates: name, nameservers, revision, enabled, editor and encrypted reason | `Management/Records/DnsTemplateWrites` |
-| `domains_native_intents` (`Services/NativeIntentSchema.php`) | One row per native service Domains is cancelling or retiring, so the native lifecycle guard allows it | `NativeCancellation` |
-| `domains_user_deletions` (`Services/UserDeletionSchema.php`) | One row per customer whose deletion Domains accepted | `NativeUserDeletion` |
+| `domains_native_intents` (`Holding/Identity/NativeIntentSchema.php`) | One row per native service Domains is cancelling or retiring, so the native lifecycle guard allows it | `NativeCancellation` |
+| `domains_user_deletions` (`Holding/Identity/UserDeletionSchema.php`) | One row per customer whose deletion Domains accepted | `NativeUserDeletion` |
 
 ## Encrypted fields
 
@@ -140,7 +140,7 @@ Settings live in five stores. The class named owns the key and its default.
 | --- | --- |
 | `domains_business_choices` row | Default pricing rule (`PricingRules`), card fee (`CardFee`), site DNS template (`SiteDnsDefault`) |
 | Paymenter site settings (no `settingable`) | `domains_schema_verified` (`Installation/Verification`), `domains_catalogue_activation` (`Catalogue/CatalogueActivation`), `domains_new_account_limits` (`Registration/Checkout/NewAccountLimits`), `domains_suggested_endings` (`Storefront/Search/SuggestedEndings`), `domains_dns_resolver` (`DnsResolverSettings`) |
-| Paymenter server settings, per Domains server | Credentials: `domains_credentials` (encrypted), `domains_verified_credentials`, `domains_setup_note` (`AccountBindings`). Enrolment: `domains_local_account_enrollment` (`LocalAccountEnrollment`), `domains_namesilo_sandbox_enrollment` (`NameSiloSandbox`). Write acceptance: `domains_live_activation` (`LiveActivation`), `domains_history_acceptance*` (`HistoryAcceptances`), `domains_enom_test_{transfer,renewal,management,late_renewal}` (`EnomTest*`), `domains_enom_bill_zone` (`EnomBillZones`), `domains_namesilo_{renewal,management,transfer}` (`NameSiloFeatureSettings`). Renewal billing: `domains_billing_enabled`, `domains_manual_renewals_enabled`, `domains_issue_days`, `domains_due_days` (`RenewalBillingSettings`). Others: `domains_unpaid_hold_minutes` (`UnpaidHoldSetting`), `domains_privacy_price` (`Management/Changes/ManagementPrivacy`), `domains_dns_tools` (`Registrars/Dispatch/Accounts`), `domains_price_freshness_hours` (`Data/CatalogueFreshness`), `domains_transfer_endings`, `domains_transfer_creation_lock_days`, `domains_transfer_previous_lock_days` (`TransferPrecheck`), `domains_staff_settings_audit*` (`StaffSettingsReview`) |
+| Paymenter server settings, per Domains server | Credentials: `domains_credentials` (encrypted), `domains_verified_credentials`, `domains_setup_note` (`AccountBindings`). Enrolment: `domains_local_account_enrollment` (`LocalAccountEnrollment`), `domains_namesilo_sandbox_enrollment` (`NameSiloSandbox`). Write acceptance: `domains_live_activation` (`LiveActivation`), `domains_history_acceptance*` (`HistoryAcceptances`), `domains_enom_test_{transfer,renewal,management,late_renewal}` (`EnomTest*`), `domains_enom_bill_zone` (`EnomBillZones`), `domains_namesilo_{renewal,management,transfer}` (`NameSiloFeatureSettings`). Renewal billing: `domains_billing_enabled`, `domains_manual_renewals_enabled`, `domains_issue_days`, `domains_due_days` (`RenewalBillingSettings`). Others: `domains_unpaid_hold_minutes` (`UnpaidHoldSetting`), `domains_privacy_price` (`Management/Changes/ManagementPrivacy`), `domains_dns_tools` (`Registrars/Dispatch/Accounts`), `domains_price_freshness_hours` (`Catalogue/CatalogueFreshness`), `domains_transfer_endings`, `domains_transfer_creation_lock_days`, `domains_transfer_previous_lock_days` (`TransferPrecheck`), `domains_staff_settings_audit*` (`StaffSettingsReview`) |
 | Native product, service and user rows | Product settings `domains_catalogue`, `domains_tld_id`, `domains_action`, `domains_registrar` mark a Domains product (`Catalogue/Projection` writes them; `NativeCatalogue` reads them). Invoice property `domains_pre_cancel_note_id`: the highest adjustment note ID when the invoice was cancelled, written by `NativeDomainGuard` (staff cancel) and `AcquisitionRetirement::reissue` (if not yet set) and read by `AcquisitionRetirement` and `UnpaidAcquisitionProof`. User property `domains_dispute_release:<key>` (`AccountMoneyHolds`) |
 | Laravel config `domains.*` | Deployment choices, not staff settings: adoption, provider environments and write switches, send limits, support URL, time zone, hidden endings. Listed with defaults in the [release runbook](../release-runbook.md) |
 

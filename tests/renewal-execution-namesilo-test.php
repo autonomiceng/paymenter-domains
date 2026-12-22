@@ -4,9 +4,13 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, Evidence, ExpiryPrecision, HistoryAcceptance, Money, OrderEvidence};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    DateEvidence, DomainSnapshot, Evidence, ExpiryPrecision, Money, OrderEvidence,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{ReconciliationEvidence, RegistrarCheck};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{HistoryAcceptances, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalAuthority};
-use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, ReconciliationEvidence, RegistrarCheck, WriteFeatures};
 
 require __DIR__.'/Support/namesilo-renewal-fixture.php';
 // Management for the holding's automatic corrections, over a registrar whose auto-renew starts on.
@@ -23,7 +27,7 @@ $managementDriver=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\M
     return json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'synthetic']+$reply]);
 });
 $managementEngine=new Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($renewBindings,$clock,new WriteFeatures(management:true),true);
-$produceCorrection=static fn()=>Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($holding->fresh(),$managementEngine,$managementDriver);
+$produceCorrection=static fn()=>\Paymenter\Extensions\Servers\Domains\Management\Changes\CorrectionWork::produce($holding->fresh(),$managementEngine,$managementDriver);
 // The registration's own auto-renew correction, from its purchase evidence, ran before the first renewal.
 $registrationCorrection=$produceCorrection();
 same(['auto_renew_off',$result->operation_key],[$registrationCorrection?->action,$registrationCorrection?->policy['management']['correction']??null],'The registration schedules its own auto-renew correction');
@@ -52,12 +56,12 @@ for ($cycle=0;$cycle<2;$cycle++) {
         same($heldFinance,nativeFinancialSnapshot($renewal),'Held renewal replay preserves native finance and holding state');
         app()->instance(Clock::class,$clock);
         expect(app(Clock::class)===$clock,'Release offer and writer share the existing fixture clock');
-        $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($renewal->fresh());
+        $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($renewal->fresh());
         same('release',$notice['action']??null,'Unsent notice names release rather than completion reads');
         $fresh=$renewal->fresh();$ticket=Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ticket($staff->id,$holding->id,$fresh->id,'release',Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($fresh,$holding->fresh()),$clock);
         (new Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$holding->id,$fresh->id,'release',$ticket,'Corrected provider auto-renew and reviewed unsent renewal');
         same('queued',$renewal->fresh()->state,'NameSilo staff release queues original paid renewal');same(null,$renewal->fresh()->safe_code,'NameSilo refusal cleared');
-        expect(!isset(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($renewal->fresh())['auto_renew']),'Queued virgin renewal has no sent-attempt recovery instruction');
+        expect(!isset(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($renewal->fresh())['auto_renew']),'Queued virgin renewal has no sent-attempt recovery instruction');
         expect(!isset($renewal->fresh()->policy['renewal_execution']),'Released renewal has no stale hold alert or credit-candidate flag');
         same(0,$writes,'NameSilo release grants no dispatch');$wire->auto='No';$wire->commands=[];Cache::flush();Illuminate\Support\Facades\Auth::login($user);
     }
@@ -84,14 +88,14 @@ for ($cycle=0;$cycle<2;$cycle++) {
     if($cycle===0){
         $environment=config('domains.namesilo_account.environment');
         config(['domains.namesilo_account.environment'=>'live']);
-        $calls=$wire->calls;$unreadable=$completion->run($renewal->id);same([$calls,null],[$wire->calls,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($unreadable,$clock->now(),true,true)],'No history means no wire or automatic wake');
+        $calls=$wire->calls;$unreadable=$completion->run($renewal->id);same([$calls,null],[$wire->calls,\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($unreadable,$clock->now(),true,true)],'No history means no wire or automatic wake');
         // The local check cannot supply a registrar read time, even after the waiting period.
         $previous=$clock->instant;
         $clock->instant=$previous->modify('+25 hours');
         $notice=RegistrarCheck::step($unreadable);
         same(['enom_answer',null],[$notice['primary']??null,$notice['last_check']??null],'A local check does not count as a registrar read');
         $clock->instant=$previous;
-        same(null,Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::statusAction($unreadable),'An acknowledgement without order history offers no Check status');
+        same(null,\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::statusAction($unreadable),'An acknowledgement without order history offers no Check status');
         // Before an answer opens, the request still shows that the registrar accepted the renewal.
         staffPanel();Livewire\Livewire::actingAs(staffUser(['admin.domains.view','admin.domains.manage']))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$unreadable->id])
             ->assertSee('Registrar reply')->assertSee('Acknowledged');
@@ -101,15 +105,15 @@ for ($cycle=0;$cycle<2;$cycle++) {
     if($cycle===0){
         HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',900,86400,'namesilo_renewal_v1'));
         $ready=RenewalAttempt::of($renewal->fresh())->windowEnd()->getTimestamp()+900;
-        same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($renewal->fresh(),$clock->now(),true,true),'New history makes the attempt due');
-        same('recheck',Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::statusAction($renewal->fresh()),'Accepted history keeps Check status');$before=RegistrarCheck::status($renewal->fresh());
+        same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($renewal->fresh(),$clock->now(),true,true),'New history makes the attempt due');
+        same('recheck',\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::statusAction($renewal->fresh()),'Accepted history keeps Check status');$before=RegistrarCheck::status($renewal->fresh());
         $calls=$wire->calls;$early=$completion->run($renewal->id);
         $saved=$early->policy['status_check'];$after=RegistrarCheck::status($early);
         same([false,'deferred','scheduled',false],[
             ($before['outcome']??null)==='awaiting_answer',$saved['outcome'],$saved['reason'],($after['outcome']??null)==='awaiting_answer',
         ],'Accepted history lag defers renewal and neither status read asks for a registrar answer');
         expect($saved['next_at'] >= $ready,'Renewal next read is scheduled after the accepted history lag');
-        same(null,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($early,$clock->now(),true,true),'Read is not due before saved history delay');
+        same(null,\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($early,$clock->now(),true,true),'Read is not due before saved history delay');
         same([$calls,0],[$wire->calls,$early->policy['renewal_polls']??0],'History lag consumes neither a provider read nor a poll');
         $clock->instant=$clock->now()->setTimestamp($saved['next_at']);
         require __DIR__.'/Support/namesilo-renewal-readback.php';

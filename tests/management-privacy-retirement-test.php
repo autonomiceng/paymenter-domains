@@ -6,14 +6,15 @@ require __DIR__.'/Support/management.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 use App\Models\{Credit,Invoice,InvoiceItem,InvoiceTransaction,Role};
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,ManagementRequest,ManagementResult,RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{
+    ManagementEvidence, ManagementRequest, ManagementResult, PrivacyRetirement,
+};
 use Illuminate\Support\Facades\{Auth,Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, PrivacyRetirement, RefundProof, Refunds};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, RefundProof, Refunds};
 $product->server->settings()->create(['key'=>'domains_privacy_price','value'=>'5.00','type'=>'string']);
 $refunds=new Refunds($clock);app()->instance(Refunds::class,$refunds);
 $role=Role::create(['name'=>'Privacy credit','permissions'=>['admin.domains.view','admin.domains.manage','admin.invoices.update','admin.domains.operations.credit']]);
@@ -21,7 +22,7 @@ $staff=commerceUser();$staff->update(['role_id'=>$role->id]);$staffOps=new Staff
 $staffCredit=static function($op,?string $ticket=null)use($staff,$staffOps,$clock){$op=$op->fresh();$d=$op->domain->fresh();
     $ticket??=StaffOperationReview::ticket($staff->id,$d->id,$op->id,'credit',StaffOperationReview::stamp($op,$d),$clock);
     $staffOps->run($staff,$d->id,$op->id,'credit',$ticket,'Reviewed late privacy payment');return $ticket;};
-$balance=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)(Credit::where('user_id',$user->id)->value('amount')??'0.00'));
+$balance=static fn()=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)(Credit::where('user_id',$user->id)->value('amount')??'0.00'));
 $payment=static fn($op,$amount=null,$status='succeeded')=>\App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$amount??$op->amount,'0.00',status:\App\Enums\InvoiceTransactionStatus::from($status));
 $seq=0;
 $seedCredit=static fn()=>Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'3.00']);
@@ -48,10 +49,10 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         $prepare=static function () use ($op,$deferred,$clock,&$preparations,&$observed): void {
             $preparations++;
             $entered=$op->fresh(); $claim=$entered->managementAttempt()?->facts; $observed=[$claim?->claiming($clock->now()),$claim?get_object_vars($claim->token):null];
-            if($deferred){throw new \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred('Synthetic local deferral');}
+            if($deferred){throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred('Synthetic local deferral');}
             throw new RuntimeException('Synthetic preparation failure');
         };
-        $enteredDriver=new class(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$op->server_id)->sole()),$driver,$prepare) extends ManagementProtocol {
+        $enteredDriver=new class(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$op->server_id)->sole()),$driver,$prepare) extends ManagementProtocol {
             public function __construct(AccountBinding $b,private ManagementProtocol $real,private Closure $prepare){parent::__construct($b,static fn()=>throw new LogicException('Unused exchange'));}
             public function capabilities():Capabilities{return $this->real->capabilities();}
             public function validate(string $a,array $p,string $n):array{return $this->real->validate($a,$p,$n);}
@@ -89,7 +90,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         $item=InvoiceItem::findOrFail($op->invoice_item_id);commerceReject(fn()=>$item->update(['description'=>'Changed pending privacy line']));$item->refresh();$itemBytes=$item->getRawOriginal();$serviceBytes=$d->service->getRawOriginal();
         if($mode==='staff'){$op->update(['policy'=>[...$op->policy,'staff_actions'=>[['action'=>'hold','phase'=>'completed','actor_id'=>$staff->id,'reason'=>'[redacted]','at'=>$clock->now()->format(DATE_ATOM)]]]]);}
         $calls=count($state->calls);$op=$management->retire($user,$op->id);$attempt=managementEvidence($op);expect(PrivacyRetirement::safe($op,$d),'Exact new retirement is independently verified');
-        same('Cancelled by customer',\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($op)['reason'],'Retired privacy names the customer who cancelled it');
+        same('Cancelled by customer',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::requestStatus($op)['reason'],'Retired privacy names the customer who cancelled it');
         same('cancelled',Invoice::findOrFail($op->invoice_id)->status,'Retirement cancels untouched native invoice');
         $visible($op);
         if($mode==='staff'){Auth::setUser($staff);same([['time'=>'2026-10-18T12:00:00+00:00','event'=>'Put on hold','sub'=>'[redacted]','by'=>'Staff']],StaffReviewHistory::rows($op),'Privacy-charge retirement preserves an already-redacted reason without actor lookup');}
@@ -99,12 +100,12 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         $before=$balance();
         if($mode==='staff'){$ticket=$staffCredit($op);commerceReject(fn()=>$staffCredit($op,$ticket));}
         else{same(['amount'=>$op->amount,'currency'=>'USD'],$refunds->creditRejected($op->id),'Retired privacy full native funding becomes account credit');}
-        $after=$balance();same($before+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),$after,'One exact account credit');
+        $after=$balance();same($before+\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($op->amount),$after,'One exact account credit');
         same(null,$refunds->creditRejected($op->id),'Repeat automatic credit is inert');commerceReject(fn()=>$staffCredit($op));$refunds->retryPending();same($after,$balance(),'Staff/automatic retries never credit twice');
         $op=$op->fresh();same('rejected',$op->state,'Retirement stays rejected');same('management_retired',$op->safe_code,'Retirement reason retained');same($attempt,managementEvidence($op),'Complete claim/deferral/retirement history retained');
         same($itemBytes,$item->fresh()->getRawOriginal(),'Issued invoice line retained byte-for-byte');same($serviceBytes,$d->service->fresh()->getRawOriginal(),'Acquired native service retained');
         same($tx->id,InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole()->id,'Native payment history retained');
-        same(-\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->sole()->amount),'Signed credit returned exactly once');same('account_credit',MoneyFacts::returnOf($op)['to'],'Plain retained account credit');
+        same(-\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($op->amount),\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor(InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->sole()->amount),'Signed credit returned exactly once');same('account_credit',MoneyFacts::returnOf($op)['to'],'Plain retained account credit');
         same($op->id,$management->run($op->id,$driver)->id,'Retired operation never reopens');same(true,ManagementEvidence::resolved($op,$d),'Retirement remains peer-resolved');same($calls,count($state->calls),'Retirement/payment/credit/retries never call registrar');
         commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>array_replace($op->policy,['privacy'=>[]])]));
     }

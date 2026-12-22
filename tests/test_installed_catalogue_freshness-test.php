@@ -9,10 +9,11 @@ require __DIR__.'/Support/staff-tlds.php';
 require __DIR__.'/Support/offer-commerce.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,OfferState,Query,StaffCommands};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{
+    CatalogueFreshness, Context, Edit, Intent, OfferState, Query, StaffCommands,
+};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
-use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
-use Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 extract(offerCommerceFixture());tldPanel();pinStaffClock($now);
@@ -24,11 +25,11 @@ foreach(DB::table('domains_prices')->where('server_id',$binding->serverId)->get(
 }
 $q=new Query($binding,['com'],'register');
 $rev=fn()=>$ports->readOffers($q,Context::Staff)[0]->revision;
-$ports->apply(Edit::override($binding,'com',new Intent(sell:true,longest:3,transfers:true),[...\Paymenter\Extensions\Servers\Domains\Services\PricingRule::DEFAULT,'mode'=>'fixed','fixed'=>['register'=>'20.00','renew'=>'20.00','transfer'=>'20.00']]),$rev());
+$ports->apply(Edit::override($binding,'com',new Intent(sell:true,longest:3,transfers:true),[...\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::DEFAULT,'mode'=>'fixed','fixed'=>['register'=>'20.00','renew'=>'20.00','transfer'=>'20.00']]),$rev());
 $product=$native->product($tlds[0],'register');$plan=$product->plans()->where('billing_period',1)->sole();
 $nativeId=$plan->prices()->where('currency_code','USD')->sole()->id;
 // The native plan holds the published price even while the stale cost keeps it off sale.
-same('20.00',\Paymenter\Extensions\Servers\Domains\Services\RetailLine::decimal($plan->prices()->whereKey($nativeId)->sole()->price),'Stale publication writes the new price to the native plan');
+same('20.00',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine::decimal($plan->prices()->whereKey($nativeId)->sole()->price),'Stale publication writes the new price to the native plan');
 $worker=new OfferWork($ports->writer(),$clock,new AccountReadBudget($clock,25),static fn()=>throw new LogicException('Freshness repair must stay local'),static fn()=>0);
 $worker->accountTurn($binding->serverId);
 $setting=\App\Models\Server::findOrFail($binding->serverId)->settings()->create(['key'=>CatalogueFreshness::KEY,'type'=>'integer','value'=>48,'encrypted'=>false]);

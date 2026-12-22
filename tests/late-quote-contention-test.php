@@ -7,7 +7,8 @@ use App\Models\Invoice;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, RuntimeCandidates};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 
 $target = null; $attempts = 0; $failures = 0; $inject = false; $error = null;
 Domain::retrieved(static function (Domain $domain) use (&$target, &$attempts, &$failures, &$inject, &$error): void {

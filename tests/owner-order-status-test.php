@@ -33,7 +33,7 @@ DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'registratio
 $closed=$controller->orderStatus($request,$d->id)->getData(true);
 same(false,$closed['pending'],'A terminal registration stops customer polling');expect($closed['state']!==$progress['state'],'A local status change reloads the open page');
 // Open pages read status on their own limit, so status reads never use up the limit for owner forms.
-require __DIR__.'/Support/web-visit.php';app()->instance(Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::class,$owners);
+require __DIR__.'/Support/web-visit.php';app()->instance(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class,$owners);
 // A fresh in-memory limiter: only the requests below count, and nothing earlier can use up or refill either allowance.
 config(['cache.limiter'=>'array','settings.mail_must_verify'=>false]);app()->forgetInstance(Illuminate\Cache\RateLimiter::class);
 $help=webVisit($user,'/domains/help');same(200,$help->getStatusCode(),'The owner opens a page under the owner form limit');

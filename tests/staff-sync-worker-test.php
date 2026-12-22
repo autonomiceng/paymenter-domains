@@ -8,8 +8,10 @@ use Illuminate\Support\Facades\{Artisan,Auth,Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    DomainObservation, HoldingObservationWork, ObservationSchema,
+};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 ObservationSchema::install();[$d,$driver]=$holding(placeholderComFixtureName('staff-sync-placeholder.com'));
 staffPanel();$actor=staffUser([Staff::VIEW,'admin.domains.manage']);Auth::setUser($actor);

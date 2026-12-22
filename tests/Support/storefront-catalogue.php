@@ -3,17 +3,19 @@
 declare(strict_types=1);
 use App\Models\{Product, Server};
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Data\{CatalogueRate, Environment};
+use Paymenter\Extensions\Servers\Domains\Data\Environment;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CatalogueRate, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Facts,FactsObserved,Intent,OfferState,Query};
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Models\{Price, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{CheckoutEligibility, Rdap, Storefront};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** Arrange the active typed command; retired TLD pricing columns confer no authority. */
 function storefrontFixtureEdit(CallerPorts $ports, Tld $tld, ?array $intent = null, ?array $rule = null): void
 {
-    $b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tld->server_id)->sole());
+    $b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tld->server_id)->sole());
     $saved=OfferState::decode($tld->fresh()->catalogue_intent);$raw=array_intersect_key($saved,get_object_vars(new Intent));$rule??=$saved['pricing_rule']??null;
     $q=new Query($b,[$tld->tld],'register');
     $ports->apply(Edit::override($b,$tld->tld,new Intent(...array_replace($raw,$intent??[])),$rule),$ports->readOffers($q,Context::Staff)[0]->revision);

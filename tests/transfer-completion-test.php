@@ -6,12 +6,13 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 use Illuminate\Support\Facades\{Crypt,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
-use Paymenter\Extensions\Servers\Domains\Data\{Environment,HistoryAcceptance};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema,PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances, RefundProof};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling, TransferRejections};
@@ -28,7 +29,7 @@ $nativeMoney = static function (): array {
 $proofCommands = ['GetDomainInfo', 'GetRenew', 'GetRegLock', 'GetWPPSInfo', 'GetDomainInfo', 'GetDomainExp', 'TP_GetOrder', 'GetOrderList', 'GetOrderDetail'];
 // Limiter admission is outside Client's transport catch. Driver must preserve programmer failures.
 $op = $prepare(placeholderComFixtureName('dns-programmer-transfer-placeholder.com'));
-$attempt = \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($op, $op->domain, $binding);
+$attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding);
 foreach ([new Error('DNS admission error'), new TypeError('DNS admission type error'),
     new LogicException('DNS admission logic error'), new RuntimeException('DNS admission runtime error'),
     new DomainException('Unexpected DNS admission refusal'), new DomainException('Other provider refusal'),
@@ -48,7 +49,7 @@ foreach ([new Error('DNS admission error'), new TypeError('DNS admission type er
         'Transfer reaches optional admission only after proof, without a DNS wire or purchase');
 }
 $op = $prepare(placeholderComFixtureName('dns-refusal-transfer-placeholder.com'));
-$attempt = \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($op, $op->domain, $binding);
+$attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding);
 foreach (['refused', 'refused-strict', 'transport', 'malformed', 'duplicate', 'shape'] as $fault) {
     $observe->fault = 'dns-'.$fault; $observe->calls = [];
     $limiter = new WireLimit(10);
@@ -57,7 +58,7 @@ foreach (['refused', 'refused-strict', 'transport', 'malformed', 'duplicate', 's
         new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock, $limiter, stopOnReadFailure: $fault === 'refused-strict');
     $money = $nativeMoney(); $writes = $state->calls;
     $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
-    $proof = \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::completion($attempt, $facts, $clock->now());
+    $proof = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now());
     expect($proof !== null, 'Transfer retains proof after expected DNS failure: '.$fault);
     same(['9001', ['amount' => '8.95', 'currency' => 'USD'], '2028-01-01', '456', null],
         [$proof['order_reference'], $proof['charge'], $proof['expiry'], $proof['provider_domain_id'], $facts->domain->nameservers],
@@ -77,7 +78,7 @@ foreach (['budget', 'deadline'] as $fault) {
         new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget($fault === 'budget' ? 9 : 25), $clock, $limiter);
     $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
     $clock->instant = $instant;
-    expect(\Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::completion($attempt, $facts, $clock->now()) !== null, 'Transfer retains proof after expected local '.$fault.' exhaustion');
+    expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now()) !== null, 'Transfer retains proof after expected local '.$fault.' exhaustion');
     same(null, $facts->domain->nameservers, 'Local capacity failure supplies no nameserver evidence');
     same([$proofCommands, $fault === 'budget' ? 9 : 10, $fault === 'budget' ? 9 : 10],
         [$observe->calls, $limiter->calls, $limiter->released], 'Local exhaustion occurs after proof without DNS transport');
@@ -87,13 +88,13 @@ $restoreTransfer=nativeRegistrarCheckpoint($clock,$observe);
 foreach (['cap', 'deferred', 'observed'] as $fault) {
     $restoreTransfer();$op=$dnsTransfer->fresh();
     $observe->fault = 'dns-'.$fault;
-    $attempt = \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($op, $op->domain, $binding);
+    $attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding);
     $limiter = new WireLimit($fault === 'deferred' ? 9 : 10);
     $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
         \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $clock->now()->modify('+250 seconds'),
         new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock, $limiter);
     $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
-    $proof = \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::completion($attempt, $facts, $clock->now());
+    $proof = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now());
     expect($proof !== null, 'Optional transfer DNS '.$fault.' retains completion proof');
     same(['9001', ['amount' => '8.95', 'currency' => 'USD'], '2028-01-01', '456', 'accepted_history'],
         [$proof['order_reference'], $proof['charge'], $proof['expiry'], $proof['provider_domain_id'], $proof['source']], 'Transfer retains original financial and domain proof: '.$fault);
@@ -104,7 +105,7 @@ foreach (['cap', 'deferred', 'observed'] as $fault) {
     if ($fault === 'observed') { same(['observed', 'enom_getdns'], [$facts->domain->nameservers->state, $facts->domain->nameservers->source], 'GetDNS provenance retained'); }
     $observe->calls = []; $limiter = new WireLimit($fault === 'deferred' ? 9 : 10);
     $savedBindings = app()->getBindings();
-    $runtimeClass = \Paymenter\Extensions\Servers\Domains\Services\Runtime::class;
+    $runtimeClass = \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class;
     $limiterClass = \Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class;
     $savedInstances = [];
     foreach ([$runtimeClass, $limiterClass] as $class) { if (app()->bound($class)) { $savedInstances[$class] = app($class); } }
@@ -135,20 +136,20 @@ foreach (['cap', 'deferred', 'observed'] as $fault) {
 }
 $op = $prepare(placeholderComFixtureName('dns-unproven-transfer-placeholder.com'));
 $observe->fault = 'charge';
-$attempt = \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($op, $op->domain, $binding);
+$attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding);
 $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding, \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,
     $clock->now()->modify('+250 seconds'), new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock);
 $facts = $readBindings->reader($binding->serverId)->reconcile($attempt, $context)->result()->evidence();
-same(null, \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::completion($attempt, $facts, $clock->now()), 'Missing charge cannot prove completion');
+same(null, \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::completion($attempt, $facts, $clock->now()), 'Missing charge cannot prove completion');
 same(null, $facts->domain->nameservers, 'Unproven completion never enriches DNS');
 expect(!in_array('GetDNS', $observe->calls, true), 'Missing financial proof never reads DNS');
 $op = $prepare(placeholderComFixtureName('dns-preproof-transfer-placeholder.com'));
-$attempt = \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($op, $op->domain, $binding); $limiter = new WireLimit(8);
+$attempt = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($op, $op->domain, $binding); $limiter = new WireLimit(8);
 $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,
     \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $clock->now()->modify('+250 seconds'),
     new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock, $limiter);
 try { $readBindings->reader($binding->serverId)->reconcile($attempt, $context); throw new LogicException('Pre-proof refusal was swallowed'); }
-catch (\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) {}
+catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred) {}
 same([array_slice($proofCommands, 0, 8), 9, 8], [$observe->calls, $limiter->calls, $limiter->released], 'Pre-proof transfer refusal still escapes before order/DNS');
 $op=$prepare(placeholderComFixtureName('full-transfer-placeholder.com'));$r=$reconcile->run($op->id);
 expect(isset($op->payload['epp']) && !array_key_exists('epp', $r->fresh()->payload), 'Confirmed completion clears the saved transfer code');
@@ -193,11 +194,11 @@ foreach (['pending','status','charge','duplicate','short','owner','expiry','late
 }
 $op=$prepare(placeholderComFixtureName('sent-rejected-transfer-placeholder.com')); $observe->fault='reject'; $r=$reconcile->run($op->id);
 same('uncertain',$r->state,'Rejected status and empty history cannot prove finality or the failed fee'); same('transfer_pending',$r->domain->status,'No invented terminal transfer observation');
-same(null,$refunds->creditRejected($r->id),'Unproved finality cannot return money'); commerceReject(fn()=>Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($r->domain->domain));
+same(null,$refunds->creditRejected($r->id),'Unproved finality cannot return money'); commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($r->domain->domain));
 same(null,MoneyFacts::returnOf($r->fresh()),'Sent rejection never credited'); same($r->domain->domain,$r->domain->fresh()->reservation_name,'Sent rejection retains reservation');
 // Existing native fixture is needed for audited account/attempt locks and the real payment-return lifecycle.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-app()->instance(AccountBindings::class,$readBindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class,$refunds);
+app()->instance(AccountBindings::class,$readBindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class,$refunds);
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=\App\Models\Role::create(['name'=>'Transfer answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
 $settings=new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites($readBindings);
@@ -208,18 +209,18 @@ $staffCredit = static function ($op) use ($staff, $clock): void {
 };
 $review=static fn($row)=>new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($staff->id,$row->server_id,null,'enom_answer',
     \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($staff->id,$row->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp($row->server_id,null)),'Record final synthetic transfer answer');
-$answer=static fn($row)=>['operation_id'=>$row->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::reviewIdentity($row),
+$answer=static fn($row)=>['operation_id'=>$row->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::reviewIdentity($row),
     'outcome'=>'transfer_rejected','order_reference'=>'7001','case_reference'=>'synthetic-transfer-case','evidence'=>'Enom checked this account and transfer attempt: finally rejected; no later completion; USD charge and settled refund as recorded.',
     'confirmed'=>true,'final_confirmed'=>true,'charge'=>'8.95','registrar_refund'=>'3.00'];
 $answerChecks=[];$observe->fault='down';
 foreach(['+1 day','+8 days'] as $delay){
     $clock->instant=$now->modify($delay);$r=$reconcile->run($r->id);$poll=$r->policy['reconciliation'];
-    $answerChecks[]=[$poll['transfer_status'],$poll['reason'],$poll['final_check']??null,\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::eligible($r,$clock->now())];
+    $answerChecks[]=[$poll['transfer_status'],$poll['reason'],$poll['final_check']??null,\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::eligible($r,$clock->now())];
 }
 $changed=clone $r;$changed->policy=[...$changed->policy,'reconciliation'=>[...$changed->policy['reconciliation'],'reason'=>'transfer_authority_changed']];
 same([['rejected','transfer_status_unavailable',null,true],['rejected','transfer_deadline_passed','done',true],false],
-    [...$answerChecks,\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::eligible($changed,$clock->now())],'A failed read, including the final check, keeps the rejected-transfer answer available; changed authority does not');
-\Illuminate\Support\Facades\Auth::setUser($staff->fresh());same(\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::eligible($changed,$clock->now()),\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($changed,'stamp')->isVisible(),'Enter Enom\'s answer shows only on a request that can\'t settle itself');
+    [...$answerChecks,\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::eligible($changed,$clock->now())],'A failed read, including the final check, keeps the rejected-transfer answer available; changed authority does not');
+\Illuminate\Support\Facades\Auth::setUser($staff->fresh());same(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::eligible($changed,$clock->now()),\Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction::make($changed,'stamp')->isVisible(),'Enter Enom\'s answer shows only on a request that can\'t settle itself');
 $observe->fault='reject';
 $writes=$state->calls;$attempt=$r->acquisitionAttempt()?->attempt();$beforeCredit=\App\Models\Credit::where('user_id',$user->id)->sum('amount');
 $clock->instant=$now->modify('+8 days');same(null,$refunds->creditRejected($r->id),'Elapsed time never settles a sent rejection');
@@ -247,15 +248,15 @@ same($attempt,$r->acquisitionAttempt()?->attempt(),'Sent attempt is preserved, n
 same(['amount'=>'5.95','currency'=>'USD'],$r->cost['actual'],'One net failed fee is absorbed and retained');
 $final = \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::latest($r->acquisitionAttemptFacts())?->answer;
 same($staff->id,$final['actor_id'],'Finality and fee evidence retain staff attribution');
-same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($r->amount),MoneyFacts::returnOf($r)['minor'],'Full customer payment returned without deducting the registrar fee');
-same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$beforeCredit)+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($r->amount),
-    \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)\App\Models\Credit::where('user_id',$user->id)->sum('amount')),'Credit bridge returns exact retail once');
+same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($r->amount),MoneyFacts::returnOf($r)['minor'],'Full customer payment returned without deducting the registrar fee');
+same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$beforeCredit)+\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($r->amount),
+    \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)\App\Models\Credit::where('user_id',$user->id)->sum('amount')),'Credit bridge returns exact retail once');
 commerceReject(fn()=>$settings->run($review($r),$answer($r),$clock->now()));
 same(null,$refunds->creditRejected($r->id),'Repeated recovery never funds a second return');
-commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($r,$r->domain));
+commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($r,$r->domain));
 commerceReject(fn()=>$inputs->submitCode(tap(\Illuminate\Http\Request::create('/transfer','POST',['transfer_code'=>'Changed']),fn($q)=>$q->setUserResolver(fn()=>$user)),$r->id));
 $engine->execute($r->id);same($writes,$state->calls,'Settlement never replays awaiting_code or another purchase');
-commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($r->domain->domain));
+commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($r->domain->domain));
 commerceReject(fn()=>operationWrite($r->fresh(),['policy'=>[...$r->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));
 // The same finality proof uses the existing original-receipt port, including recovery after a lost refund reply.
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
@@ -373,11 +374,11 @@ $clock->instant=$now; $op=$newTransfer(placeholderComFixtureName('missing-transf
 $observe->name=$op->domain->domain; $observe->fault=''; $clock->instant=$now->modify('+6 minutes');
 same('uncertain',$reconcile->run($op->id)->state,'Missing original expiry cannot establish added year');
 // Renewal authority accepts the exact completed transfer anchor.
-$renewalFacts=(new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null))->capture(new Paymenter\Extensions\Servers\Domains\Data\RenewalRequest($completed->domain_id,$completed->authority_generation,$completed->domain->confirmed_revision,'2028-01-01','456'));
+$renewalFacts=(new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null))->capture(new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($completed->domain_id,$completed->authority_generation,$completed->domain->confirmed_revision,'2028-01-01','456'));
 same($completed->domain->domain,$renewalFacts[1],'Transfer anchor admitted by execution consumer');
 // The renewal billing consumer creates one native annual renewal debt from the transfer anchor.
 App\Models\Server::find($completed->server_id)->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
-$billing=new Paymenter\Extensions\Servers\Domains\Services\DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
+$billing=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
 $invoice=$billing->invoice($completed->domain_id,$user); $renew=Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$invoice->id)->sole();
 same('2028-01-01',$renew->base_expires_at->format('Y-m-d'),'Transfer full-term anchor starts next billing cycle');
 same('2029-01-01',$renew->expected_expires_at->format('Y-m-d'),'One complete renewal year'); StoredWait::unpaid($renew,'pending')->check('Billing grants no write authority');same('pending',$invoice->fresh()->status,'Billing grants no write authority');
@@ -387,7 +388,7 @@ same(null,$invoice->items->sole()->reference_id,'Renewal debt has no native serv
 Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 $raised=static function($op)use($clock):bool {
     $d=$op->domain->fresh();$now=$clock->now()->getTimestamp();
-    return Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::retained(['domain'=>$d,'operations'=>$d->operations()->get()],$now)!==[];
+    return \Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::retained(['domain'=>$d,'operations'=>$d->operations()->get()],$now)!==[];
 };
 // A pending recovery must not manufacture the separate changed-charge anomaly.
 $op=$prepare(placeholderComFixtureName('quiet-wait-placeholder.com'));$observe->charge=$op->acquisitionAttempt()?->authorizedCost()['amount'];$observe->fault='pending';$reconcile->run($op->id);
@@ -430,6 +431,6 @@ $day=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCall
 DB::table(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE)->insert(['account'=>hash('sha256',$uid),'day'=>$day,'used'=>50,'spend_micros'=>0]);
 $pollBudget=new \Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferReadBudget($clock);
 try{$pollBudget->acquire($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);expect(false,'Transfer must leave daily headroom');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred){}
+catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){}
 same($day,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls::reserve($binding),'Other paid/read work retains the shared daily allowance');
 echo "Transfer unique-charge completion, native funding races, terminal refusal and renewal anchors passed.\n"; $nativeSuccessful=true;

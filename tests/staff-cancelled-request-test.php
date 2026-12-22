@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 staffPanel();
 foreach(['admin.domains.operations.credit','admin.domains.operations.disposition'] as $permission){$permissions[]=$permission;}
 $staff->role->update(['permissions'=>[...$permissions,'admin.domains.costs','admin.invoices.update']]);$staff->refresh();

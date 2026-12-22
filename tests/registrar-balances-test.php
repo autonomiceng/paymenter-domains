@@ -24,7 +24,10 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,Dispo
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Price};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, BalanceForecast, BalanceReads, ObservationSchema, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, AccountReadBudget, BalanceForecast, BalanceReads, RegistrarBalances,
+};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 extract(commerceFixture(true));
@@ -32,7 +35,7 @@ extract(commerceFixture(true));
 App\Models\User::where('email','fixture-enrollment@example.test')->sole()->role->update(['permissions'=>[]]);
 app()->instance(AccountBindings::class,$bindings);ObservationSchema::install();
 $a=Account::where('server_id',$tlds[0]->server_id)->sole();$b=Account::where('server_id',$tlds[1]->server_id)->sole();
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);$other=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($b);
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);$other=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($b);
 $row=static fn($a)=>fixtureBalance((int)$a->server_id);
 $pace=static fn()=>DB::table('domains_read_budgets')->where('server_id',$a->server_id);
 $forecast=static fn()=>BalanceForecast::for($a,$clock->now());
@@ -95,7 +98,7 @@ $failedReader=new FakeRegistrar($binding,new Capabilities($binding,[]),$failed);
 $context=new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock);
 expect(BalanceReads::read($failedReader,$context,'preflight')===$failed,'Recording preserves the exact failed driver result for existing guards');
 same(['balance'],$failedReader->calls,'Failed balance result is read exactly once');same('7.99',$row($a)->amount,'Failed provider result retains the last balance');
-foreach ([new \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred('Synthetic deferred'),
+foreach ([new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred('Synthetic deferred'),
     new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit, new RuntimeException('Synthetic failure')] as $failure) {
     BalanceReads::record($binding,new Money('7.99','USD'),$clock->now(),'manual'); $before=(array)$row($a);
     $throwing=new class($binding,$failure) implements \Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver {
@@ -172,7 +175,7 @@ $management=new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management(
         default=>throw new LogicException('Unexpected balance fixture command'),
     };return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$body.'</interface-response>';
 });
-$privacy=new Paymenter\Extensions\Servers\Domains\Data\ManagementRequest($binding,'synthetic-balance','privacy.example','privacy_purchase',[],providerId:'456');
+$privacy=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest($binding,'synthetic-balance','privacy.example','privacy_purchase',[],providerId:'456');
 foreach(['budget','cap','throw','malformed','success'] as $mode){
     BalanceReads::record($binding,new Money('7.99','USD'),$clock->now(),'manual');$before=(array)$row($a);$managementCalls=[];$managementFailure=$mode;
     $refused=false;try{$management->prepare($privacy,new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget($mode==='budget'?2:3),$clock));}catch(RuntimeException|DomainException){$refused=true;}
@@ -344,7 +347,7 @@ try{
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 $shown=RegistrarBalances::facts($a,$clock->now());$serverName=App\Models\Server::findOrFail($a->server_id)->name;
 $render=Livewire::actingAs($staff)->test(RegistrarSetup::class)->assertSee('Registrars')->assertSee('Add funds')->assertSee($serverName)->assertSee($shown['balance']??$shown['missing']->label());
-$account=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$a->server_id])->assertSee('Check balance')->assertSee('Add funds')->assertSee($shown['balance']??$shown['missing']->label())->assertSee(Paymenter\Extensions\Servers\Domains\Services\UnpaidHoldSetting::minutes((int)$a->server_id).' minutes');
+$account=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$a->server_id])->assertSee('Check balance')->assertSee('Add funds')->assertSee($shown['balance']??$shown['missing']->label())->assertSee(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting::minutes((int)$a->server_id).' minutes');
 $html=$render->html().$account->html();foreach(['https://cp.enom.com/','https://ote.namesilo.com/cart/add-funds','noopener noreferrer'] as $needle){expect(str_contains($html,$needle),'Rendered account structure and official external links: '.$needle);}
 expect(!str_contains($html,'https://www.namesilo.com/cart/add-funds'),'OTE accounts never link to live funding');
 $liveServer=App\Models\Server::create(['name'=>'Synthetic live balance','extension'=>'Domains','type'=>'server','enabled'=>true]);
@@ -442,13 +445,13 @@ $pace()->update(['daily_due_at'=>0]);$replacedLimiter=new class($a,$replacement)
     public function __construct(private Account $account,private int $replacement){}
     public function acquire(AccountBinding $binding,RequestOrigin $origin):string{
         DB::table('domains_read_budgets')->where('server_id',$this->account->server_id)->update(['daily_due_at'=>$this->replacement]);
-        throw new Paymenter\Extensions\Servers\Domains\Services\ReadDeferred('Synthetic quota refusal');
+        throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred('Synthetic quota refusal');
     }
     public function release(AccountBinding $binding,RequestOrigin $origin,string $token):void{}
 };
 (new RegistrarBalances($manualBindings,$clock,$replacedLimiter))->daily($a);same($replacement,(int)$pace()->value('daily_due_at'),'Quota refusal cannot release replacement claim');
 $role=$staff->role;$role->update(['permissions'=>[]]);try{$balances->refresh($a->server_id);expect(false,'Permission revoked between renders must refuse');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Current permission reloaded');}
-\Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::install();same('6.00',$row($a)->amount,'Schema reinstall retains balance');
+\Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();same('6.00',$row($a)->amount,'Schema reinstall retains balance');
 (new Domains([]))->uninstalled();
 same('6.00',$row($a)->amount,'Uninstall retains saved balance');
 echo "Registrar balances, forecast, exact money, permissions, daily spacing and Filament rendering passed\n";$nativeSuccessful=true;

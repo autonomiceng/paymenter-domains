@@ -2,9 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, DriverResult, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, OperationClaims, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 /** Final admitted entry. Every real sender MUST extend RegistrationProtocol with its bound bridge/preflight.
  * Direct subclasses are synthetic seams only. Descriptors/payloads/receipts alone cannot reach real senders.
@@ -30,8 +33,8 @@ abstract class RegistrationTransport
             $operation->binding->requireMatch($result->binding); return $result;
         } catch (EnomTestCallLimit) {
             throw new EnomTestCallLimit;
-        } catch (\Paymenter\Extensions\Servers\Domains\Data\SendFailure $error) {
-            throw new \Paymenter\Extensions\Servers\Domains\Data\SendFailure($error->category,$error->timeoutMs);
+        } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
+            throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure($error->category,$error->timeoutMs);
         } catch (\Throwable) { throw new \RuntimeException('Registrar registration outcome is unresolved.'); }
         finally { $this->flight = null; }
     }

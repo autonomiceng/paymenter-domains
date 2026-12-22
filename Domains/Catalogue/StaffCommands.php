@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{ReviewedPublicat
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CardFee,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 
 /** Writer owns the reviewed transaction. */
@@ -45,7 +46,7 @@ final class StaffCommands
             $raw(DB::table('settings')->where('settingable_type',(new Server)->getMorphClass())->whereIn('settingable_id',$ids)
                 ->whereRaw("`key` NOT LIKE ? ESCAPE '!'",[str_replace('_','!_',Review::KEY).'%'])->orderBy('id')),
             $staff(DB::table('domains_tlds')->when($ending,fn($q)=>$q->where('tld',$ending),fn($q)=>$q->when($server!==Review::ALL_ACCOUNTS,fn($q)=>$q->where('server_id',$server)))->orderBy('id')),
-            $raw(DB::table('domains_sales_policies')->whereIn('tld',$names)->orderBy('tld')),\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::stamp(DB::transactionLevel()>0),$server,$tld]));
+            $raw(DB::table('domains_sales_policies')->whereIn('tld',$names)->orderBy('tld')),\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::stamp(DB::transactionLevel()>0),$server,$tld]));
     }
     public function publish(int $id,?Review $review=null): void
     {

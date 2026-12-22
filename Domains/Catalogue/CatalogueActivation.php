@@ -7,7 +7,7 @@ use App\Models\{Server, Setting};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Installation\Installer;
-use Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache;
+use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 
 final class CatalogueActivation
 {
@@ -74,7 +74,7 @@ final class CatalogueActivation
         DB::table('domains_read_budgets')->lockForUpdate()->orderBy('id')->chunk(250, static function ($rows): void {
             foreach ($rows as $row) {
                 // A waiting search marker is not a reservation.
-                if (array_diff_key(json_decode($row->leases, true, 32, JSON_THROW_ON_ERROR), [\Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget::WAITING => true]) !== []) {
+                if (array_diff_key(json_decode($row->leases, true, 32, JSON_THROW_ON_ERROR), [\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget::WAITING => true]) !== []) {
                     throw new \DomainException('Catalogue activation requires released read reservations.');
                 }
             }

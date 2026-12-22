@@ -4,7 +4,7 @@
     $facts = $result['facts'];
     $term = $result['term'];
     $id = 'domains-replace-'.$result['domain'];
-    $test = \Paymenter\Extensions\Servers\Domains\Services\Storefront::tagged($result, $testEnvironment ?? false);
+    $test = \Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($result, $testEnvironment ?? false);
     $current = isset($replace['compare']) && $replace['facts']->currency === $facts->currency ? $replace['compare'] : null;
 @endphp
 <li class="domains-replacement" data-domains-result data-domain="{{ $result['domain'] }}" data-state="available" @if ($tile ?? false) data-register-tile @endif>

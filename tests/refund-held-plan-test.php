@@ -7,9 +7,14 @@ require __DIR__.'/Support/money-receipt.php';
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,AcquisitionRetirement,InvoiceMoney,NativeIntentSchema,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIntentSchema;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, RefundCandidates, RefundPayment};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{
+    AccountMoneyHolds, DisputeRecoveries, RefundCandidates, RefundPayment, Refunds,
+};
 
 class HeldPlanGateway extends MoneyReceiptGateway
 {
@@ -39,7 +44,7 @@ $check = static function(bool $condition, string $message) use (&$failures): voi
 $equal = static fn($expected, $actual, string $message) => $check($expected === $actual, $message);
 $staffFacts = static function($op) use ($staff): array {
     $prior = Illuminate\Support\Facades\Auth::user(); Illuminate\Support\Facades\Auth::setUser($staff);
-    try { return Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($op->fresh()); } finally { $prior ? Illuminate\Support\Facades\Auth::setUser($prior) : Illuminate\Support\Facades\Auth::forgetUser(); }
+    try { return \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($op->fresh()); } finally { $prior ? Illuminate\Support\Facades\Auth::setUser($prior) : Illuminate\Support\Facades\Auth::forgetUser(); }
 };
 $creditWrites = 0;
 Credit::saving(static function() use (&$creditWrites): void { $creditWrites++; });
@@ -113,7 +118,7 @@ $equal([$original->id,200],[$plan['allocations'][0]['transaction_id'],$plan['all
     'Card allocation has the correct receipt identity and amount');
 $refunds->creditRejected($op->id);
 $equal($before+$gross-200,$balance(),'Pending card retry cannot duplicate bridge credit');
-$equal(null,Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::refundLimit($op->fresh(),false),'A return of the full line has no limit reason');
+$equal(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::refundLimit($op->fresh(),false),'A return of the full line has no limit reason');
 
 // Credit-only fallback retains held shares after a partial loss, rather than gross receipts.
 [$op,$invoice]=$held('held-plan-credit-only-placeholder.com');$gross=PricingRule::minor($op->amount);
@@ -125,7 +130,7 @@ $equal(['amount'=>PricingRule::decimal($gross-100),'currency'=>'USD'],$refunds->
 $plan=MoneyFacts::returnOf($op->fresh());
 $equal('account_credit',$plan['to'],'Credit-only fallback destination is account credit');
 $equal($gross-100,$plan['minor'],'Credit-only plan amount equals held funds');
-$equal(true,str_contains((string)(Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order($op->domain->fresh(),$op->fresh(),null)['credit']??''),Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($gross-100)),'The customer page shows the recorded partial credit');
+$equal(true,str_contains((string)(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($op->domain->fresh(),$op->fresh(),null)['credit']??''),Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($gross-100)),'The customer page shows the recorded partial credit');
 $equal([$first->id=>100,$second->id=>$gross-200],$plan['paid'],'Credit-only plan retains exact held receipt shares');
 $equal($before+$gross-100,$balance(),'Credit-only fallback credits exactly the held amount');
 $funding=MoneyFacts::stored($op);
@@ -134,7 +139,7 @@ $equal($before+$gross-100,$balance(),'Credit-only retries never duplicate credit
 $equal($writes+1,$creditWrites,'Credit-only fallback saves credit exactly once across retries');
 $equal($funding,MoneyFacts::stored($op),'Credit-only retries retain the immutable plan');
 $equal($sends,MoneyReceiptGateway::$sends,'Credit-only fallback never sends a card return');
-$limit=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::refundLimit($op->fresh(),false);
+$limit=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::refundLimit($op->fresh(),false);
 $check($limit!==null&&str_contains((string)($staffFacts($op)['refund_sub']??''),$limit),'Staff see why the return is smaller than the line');
 
 // Approval survives an unreadable ledger, with no money or plan, for the ordinary retry.

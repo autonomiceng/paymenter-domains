@@ -6,7 +6,7 @@ require __DIR__.'/Support/commerce.php';
 use App\Models\{Plan, Product, Server};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Query};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 extract(commerceFixture());

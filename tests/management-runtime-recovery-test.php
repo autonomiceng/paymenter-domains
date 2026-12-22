@@ -7,8 +7,9 @@ require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence,RuntimeDispatch,RuntimePorts,RuntimeSchema,RuntimeWork};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeSchema, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementProgress};
 RuntimeSchema::install();[$d,$driver]=$holding(placeholderComFixtureName('runtime-recovery-placeholder.com'));
 $op=$submit($d,$driver,'lock',['locked'=>false]);
 $b=$driver->capabilities()->binding;
@@ -17,10 +18,10 @@ $runtimePorts=new RuntimePorts;
 $builds=0;
 $runtimePorts->register($b->fingerprint,static function()use(&$builds,$b,$bindings,$clock,$offline,$driver){
     $builds++;
-    return Paymenter\Extensions\Servers\Domains\Services\RuntimeComposition::make(
-    $b,$bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(management:true),
-    new Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($b),new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($b),
-    new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap($offline)),
+    return \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimeComposition::make(
+    $b,$bindings,$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(management:true),
+    new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($b),new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($b),
+    new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap($offline)),
     new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration($b,$offline),new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Transfer($b,$offline),$offline,$driver,true);
 });
 app()->instance(RuntimeDispatch::class,new RuntimeDispatch($clock));

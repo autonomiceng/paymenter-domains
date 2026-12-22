@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars;
 
-use Paymenter\Extensions\Servers\Domains\Data\SendFailure;
 
 /** Only tests bind this interface. Production uses cURL, with DNS validation, pinning and a post-DNS deadline for RDAP. */
 interface Transport

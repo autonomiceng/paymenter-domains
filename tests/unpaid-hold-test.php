@@ -15,18 +15,25 @@ use App\Models\{Credit,Invoice,InvoiceTransaction,Server,Service};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{DB,Event,Mail,Queue};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Data\CatalogueRate;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CatalogueRate, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeSchema, RuntimeWork};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, NativeServiceRefusal, OwnedDomains, PayCheck, PricingRule, Refunds, RuntimePorts, RuntimeSchema, RuntimeWork, UnpaidHoldSetting, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, CheckoutEvidence, PayCheck, UnpaidAcquisitionProof, UnpaidHoldSetting,
+};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 
 require dirname(__DIR__).'/Domains/routes/web.php';app('router')->getRoutes()->refreshNameLookups();
 if(class_exists(RuntimeSchema::class)){RuntimeSchema::install();}
 Queue::fake();PayCheck::boot();
-app()->instance(Refunds::class,new Refunds($clock));app()->instance(Paymenter\Extensions\Servers\Domains\Services\OperationClaims::class,$claims);
+app()->instance(Refunds::class,new Refunds($clock));app()->instance(\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::class,$claims);
 $serverId=(int)$tlds[0]->server_id;$runtime=new RuntimeWork($clock,new RuntimePorts);
 $later=static function(int $minutes)use($clock):void {
     $clock->instant=$clock->now()->modify('+'.$minutes.' minutes');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
@@ -94,7 +101,7 @@ foreach (['premium_name', 'order_not_supported'] as $code) {
 
 // A form left open pays a closed order. Each path ends in credit for each payment, once, and nothing starts.
 Mail::fake();$paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});
-(new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new Paymenter\Extensions\Servers\Domains\Services\HolderPricing(),$clock))->boot();AcquisitionRetirement::boot();app()->instance(Reminders::class,new Reminders($clock,$bindings));
+(new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing(),$clock))->boot();AcquisitionRetirement::boot();app()->instance(Reminders::class,new Reminders($clock,$bindings));
 $mails=static fn()=>Mail::queued(DomainNotice::class)->filter(fn($m)=>$m->emailTemplate->key==='domains_domain_order_refunded')->count();
 $plus=static fn(string $cash,string ...$more)=>PricingRule::decimal(array_sum(array_map(PricingRule::minor(...),[$cash,...$more])));
 $alerts=static fn($op)=>DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','acquisition_late_money')->count();
@@ -146,7 +153,7 @@ DB::table('invoices')->where('id',$stale->invoice_id)->update(['status'=>'paid']
 same([$before,$sent,1],[$cash(),$mails(),$alerts($stale)],'An invoice already Paid gets no credit and staff are told');
 
 // Real checkout across two accounts: both sweeps see the one payment, which credits once.
-$other=$tlds[1];$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$other->server_id)->sole());$kept=fixtureOfferFacts($binding);
+$other=$tlds[1];$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$other->server_id)->sole());$kept=fixtureOfferFacts($binding);
 $net=Tld::create(tldColumns(['server_id'=>$other->server_id,'registrar_key'=>$other->registrar_key,'account_fingerprint'=>$other->account_fingerprint,'tld'=>'net','catalogue_intent'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json(new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:true,longest:1,transfers:true)),'enabled'=>true,'min_years'=>1,'max_years'=>1]));
 $accepted=fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$kept->endings+['net'=>['register'=>[1],'renew'=>[1],'transfer'=>[1],'registry'=>true,'renewal_safe'=>true]]);
 $rates=array_map(fn($a)=>new CatalogueRate($a,1,'6.00','synthetic',$clock->now(),$clock->now()->modify('+1 day')),['register','renew','transfer']);

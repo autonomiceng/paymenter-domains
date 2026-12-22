@@ -2,7 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, ObligationAlerts, OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB,Schema};

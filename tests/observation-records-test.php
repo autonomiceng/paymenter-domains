@@ -4,11 +4,17 @@ declare(strict_types=1);
 $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/observation-records-ready.php';
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationProjection, ObservationSchema, ObservationWork, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    DomainObservation, ObservationProjection, ObservationRecords, ObservationSchema, ObservationWork,
+};
 // Run the queued worker through the real observer and fake wire, then revoke its staff permission.
 require_once __DIR__.'/Support/staff-panel.php';
 $syncActor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
@@ -140,7 +146,7 @@ same('domain_not_in_account',$observer->run($d->id,readRecords:true),'Exact Enom
 DB::table('domains_observation_work')->where('id',$readJob->id)->update(['safe_code'=>'domain_not_in_account','tries'=>1,'claim'=>null,'lease_until'=>0]);
 same(true,$d->fresh()->observation['facts']['owned'],'The failed read keeps the older ownership facts');
 same('No',$membership(),'Membership follows the current not-found read, not older facts');
-same('Domain is not in the registrar account.',\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($d->fresh())['title'],'Staff see the absence notice');
+same('Domain is not in the registrar account.',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($d->fresh())['title'],'Staff see the absence notice');
 expect(\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::absent($d->fresh()),'The not-found read is current absence');
 foreach(['provider_domain_id'=>'999','authority_generation'=>2] as $field=>$value){$copy=clone $d->fresh();$copy->$field=$value;
     expect(!\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::absent($copy),'Absence for another '.$field.' does not apply');}
@@ -157,7 +163,7 @@ same('refreshed',$observer->run($d->id,readRecords:true),'Newer owned read with 
 same('domain_not_in_account',$d->fresh()->observation['record_failure']['code'],'Incomplete families keep the saved read failure');
 expect(ObservationRecords::held($d->fresh()),'The incomplete family keeps its record hold');
 same('Yes',$membership(),'Membership follows the newer ownership read');
-same(null,\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($d->fresh()),'Queued record recovery does not need a staff warning');
+same(null,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($d->fresh()),'Queued record recovery does not need a staff warning');
 $status=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::status($d->fresh());
 same([null,false],[$status['read_code'],$status['read_stopped']],'The queued recovery is no longer a stopped absence');
 expect(!\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::absent($d->fresh()),'Newer ownership proof ends absence');

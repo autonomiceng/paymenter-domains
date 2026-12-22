@@ -5,12 +5,16 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Command, Edit, FeedObserved, Intent, OfferState, Pricing, Projection, Revision, StaffCommands};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{
+    CatalogueFreshness, Command, Edit, FeedObserved, Intent, OfferState, Pricing, Projection, Revision,
+    StaffCommands,
+};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceWriter;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness};
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StorefrontCatalogueCache};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 /** One offer group's write inside the caller's transaction: locks, revision check, mutation, native publication and audit. */

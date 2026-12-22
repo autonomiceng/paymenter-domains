@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
-use Paymenter\Extensions\Servers\Domains\Services\{FreshInstallation, Installation};
+use Paymenter\Extensions\Servers\Domains\Installation\{FreshInstallation, Installation};
 
 // Uploading over the installed package runs its Domains class and lifecycle in the same process after the new
 // files are in place, and the host panel calls the same entry points. Each member they call must stay callable.

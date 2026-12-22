@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, Retail};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee, PricingRule, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule, RetailLine};
 
 $rule = PricingRule::DEFAULT;
 $at = new DateTimeImmutable('2026-01-01T00:00:00+00:00');
@@ -72,8 +72,8 @@ foreach (['validate', 'describe', 'price'] as $method) {
     $reject(static fn()=>$method==='price'?$price('6',$missingFee,'register'):PricingRule::$method($missingFee));
 }
 $reject(static fn()=>PricingRule::validate([...$feeRule,'card_fee'=>'invalid']));
-same('0.6032', \Paymenter\Extensions\Servers\Domains\Services\CardFee::profit('2.99','2.0000',$feeRule['card_fee']), 'Rough profit includes fee on final price');
-same(true, \Paymenter\Extensions\Servers\Domains\Services\CardFee::losesMoney('2.00','2.0000',$feeRule['card_fee']), 'Separate fee loss above registrar cost');
+same('0.6032', \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CardFee::profit('2.99','2.0000',$feeRule['card_fee']), 'Rough profit includes fee on final price');
+same(true, \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CardFee::losesMoney('2.00','2.0000',$feeRule['card_fee']), 'Separate fee loss above registrar cost');
 same('100000000.00', $price('99999999.9999', [...$feeRule,'markup'=>'0','round_up'=>'none','card_fee'=>['percent'=>'0','fixed'=>'0']], 'register'), 'Large supported cost rounds safely');
 same('2.9% + $0.30',CardFee::describe(['percent'=>'2.9','fixed'=>'0.3']),'Shared fee description validates and canonicalizes input');
 same('0% + $0.00',CardFee::describe(['percent'=>'0','fixed'=>'0']),'Zero fee description');

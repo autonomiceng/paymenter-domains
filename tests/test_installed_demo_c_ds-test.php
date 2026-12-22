@@ -11,12 +11,12 @@ app()->instance(Clock::class, new FakeClock(new DateTimeImmutable(NATIVE_FIXTURE
 $failures=[];
 $check=static function(bool $ok,string $message)use(&$failures):void{if(!$ok){$failures[]=$message;}};
 $same=static function($expected,$actual,string $message)use($check):void{$check($expected===$actual,$message);};
-(new Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 storefrontViews();require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
 $d=new Domain(['id'=>1,'domain'=>'orbit-placeholder.com','status'=>'active','registrar_key'=>'namesilo','authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64),'observation'=>[]]);
 $check(DsState::off($d),'Empty deployment map holds NameSilo DS Off');
 $base=new OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-20',renewal:'On',renewalPrice:'$14.00',actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false);
-$page=DsState::owner($base,$d,true);$html=view('domains::partials.owner-management',['domain'=>$page,'caps'=>['ds']])->render();
+$page=DsState::owner($base,$d,true);$html=view('domains::management.owner-management',['domain'=>$page,'caps'=>['ds']])->render();
 $dom=storefrontDom($html);
 $button=$dom->query('//button[@aria-disabled="true" and not(@disabled)]')->item(0);
 $reason=$button?->getAttribute('aria-describedby');
@@ -24,10 +24,10 @@ $same(DsState::CUSTOMER,$dom->query('//*[@id="'.$reason.'"]')->item(0)?->textCon
 $check(!str_contains($html,'domains-missing')&&!str_contains($html,'<form')&&!str_contains($html,'Registry'),'Off has no missing mark, editor or staff reason');
 // A blocked action does not determine the DS read state.
 $unreadDs=new OwnedDomain(...[...get_object_vars($page),'management'=>['ds'=>[...$page->management['ds'],'family'=>['kind'=>'ds','state'=>'unknown','at'=>null,'last_good_at'=>null]]]]);
-$same(1,substr_count(view('domains::partials.owner-management',['domain'=>$unreadDs,'caps'=>['ds']])->render(),'data-record-family="ds"'),'An unread DS family shows its state once in the DS row');
+$same(1,substr_count(view('domains::management.owner-management',['domain'=>$unreadDs,'caps'=>['ds']])->render(),'data-record-family="ds"'),'An unread DS family shows its state once in the DS row');
 // A blocked DS change cannot prove that DNSSEC itself is off.
 $unreadDs=new OwnedDomain(...[...get_object_vars($page),'management'=>['ds'=>[...$page->management['ds'],'family'=>['kind'=>'ds','state'=>'unsupported','value'=>'Unsupported','customer'=>'','at'=>null,'last_good_at'=>null]]]]);
-$dsRow=view('domains::partials.owner-management',['domain'=>$unreadDs,'caps'=>['ds']])->render();
+$dsRow=view('domains::management.owner-management',['domain'=>$unreadDs,'caps'=>['ds']])->render();
 $same(1,substr_count($dsRow,'data-record-family="ds"'),'An unread DS family shows its state once');
 $check(str_contains($dsRow,State::NotSupported->label())&&!str_contains(strip_tags($dsRow),Plain::Off->label()),'External nameservers do not prove DNSSEC is off');
 $check(str_starts_with(DsState::staff($d)['sub'],$d->tld?str_replace('this TLD','.'.$d->tld,DsState::STAFF):DsState::STAFF),'Staff sees why DS changes are off');
@@ -61,13 +61,13 @@ $held->update(['status'=>'active']);
 Operation::create(['domain_id'=>$held->id,'service_id'=>$held->service_id,'server_id'=>$held->server_id,'registrar_key'=>$held->registrar_key,'authority_generation'=>$held->authority_generation,'account_fingerprint'=>$held->account_fingerprint,'operation_key'=>'ds-before-send-ui','action'=>'ds_add','state'=>'queued','policy'=>['management'=>['action'=>'ds_add']]]);
 $same('Waiting',DsState::progress($held)['ds']['state'],'Customer polling waits before the first read');
 $unknown=DsState::owner(new OwnedDomain(...[...get_object_vars($base),'name'=>$held->domain]),$held,true);
-$html=view('domains::partials.owner-management',['domain'=>$unknown,'caps'=>['ds']])->render();
+$html=view('domains::management.owner-management',['domain'=>$unknown,'caps'=>['ds']])->render();
 $check(str_contains($html,'data-ds-state>Waiting</strong>')&&str_contains($html,'Nothing was sent'),'Real stored pre-send operation renders Unknown in the customer row');
 $tuple=['key_tag'=>12345,'algorithm'=>13,'digest_type'=>2,'digest'=>str_repeat('A',64)];
 $inventory=clone $held;$inventory->registrar_key='namesilo';$inventory->user_id=10;
 $inventory->observation=['records'=>['identity'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($inventory),'at'=>now()->toIso8601String(),'sequence'=>0,'format'=>1,'capability_revision'=>'namesilo-records-1','expected_families'=>['dns'=>'supported','srv'=>'unsupported','ds'=>'supported','glue'=>'supported'],'families'=>['ds'=>['state'=>'complete','records'=>[$tuple]]]]];
 $observed=DsState::owner($base,$inventory,true);
-$html=view('domains::partials.owner-management',['domain'=>$observed,'caps'=>['ds']])->render();
+$html=view('domains::management.owner-management',['domain'=>$observed,'caps'=>['ds']])->render();
 $check(str_contains($html,'12345')&&str_contains($html,str_repeat('A',64))&&!str_contains($html,'<form'),'Policy Off keeps observed DS tuples read-only');
 $staffFact=DsState::staff($inventory);$check(str_contains($staffFact['sub'],'12345'),'Staff Off policy retains observed DS tuple');
 $by=DsState::owner($base,$active,true)->progress;

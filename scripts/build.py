@@ -123,7 +123,7 @@ def runtime_directories(members):
         found = references.setdefault(root, set())
         for match in re.finditer(re.escape(PREFIX) + r'([A-Za-z_][A-Za-z0-9_]*)\\', code):
             found.add(match[1])
-        for match in re.finditer(r"dirname\(__DIR__\)\s*\.\s*['\"]/([A-Za-z_][A-Za-z0-9_]*)/", code):
+        for match in re.finditer(r"dirname\(__DIR__(?:, \d+)?\)\s*\.\s*['\"]/([A-Za-z_][A-Za-z0-9_]*)/", code):
             found.add(match[1])
     # Paymenter's Filament provider discovers this namespace without a PHP reference.
     roots = {'Admin'} if any(name.startswith('Admin/') for name in members) else set()

@@ -5,8 +5,8 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';requ
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
 use App\Models\NotificationTemplate;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController,OwnerHelpController,OwnerRenewalController};
-use Paymenter\Extensions\Servers\Domains\Presentation\{OwnedDomain,TransferNotice};
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceDescription,OwnerHelp};
+use Paymenter\Extensions\Servers\Domains\Presentation\{OwnedDomain, OwnerHelp, TransferNotice};
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceDescription;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 config(['settings.company_name'=>'Example Hosting']);
 storefrontViews();
@@ -83,7 +83,7 @@ expect(str_contains($price,'.net') && str_contains($price,'By request') && !str_
 $none($plain($transfer),['ending','Ending','transfer code','auth or EPP','registrar lock','includes 1 year'],'Transfer page');
 // Exercise the real controller and Blade with only the public display rows it consumes.
 // Catalogue policy/price writers are outside this copy regression and need no commerce fixture.
-$transferStore = new class extends \Paymenter\Extensions\Servers\Domains\Services\Storefront {
+$transferStore = new class extends \Paymenter\Extensions\Servers\Domains\Storefront\Storefront {
     public function __construct() {}
     public function catalogueEndings(): array
     {
@@ -154,11 +154,11 @@ $none($owner,['transfer code','Check Activity','Domain privacy','is not availabl
 $renewal=$source(OwnerRenewalController::class);
 expect(str_contains($renewal,"'You can’t renew online right now. Contact support to renew this domain.'")&&str_contains($renewal,"'Auto-renew is off for this domain. Contact support if you want to renew it.'"),'Renewal refusals');
 $none($renewal,['is not available','Renewal is turned off'],'Owner renewal controller');
-$cart=$source(\Paymenter\Extensions\Servers\Domains\Services\CartAdmission::class);
+$cart=$source(\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission::class);
 foreach(["'Enter the auth code after checkout.'","'Registrar changed. Search again.'"] as $s){expect(str_contains($cart,$s),'Cart message '.$s);}
 $none($cart,['Seller changed','TEST domains','TEST transfer','unavailable','transfer code after'],'Cart admission');
-expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Services\NativeCancellation::class),"'Can’t cancel this domain right now. Contact support.'"),'Native cancellation refusal');
+expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation::class),"'Can’t cancel this domain right now. Contact support.'"),'Native cancellation refusal');
 expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController::class),'Contact support for help transferring this domain.'),'Transfer refusal gives a next step');
 expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation::class),'We may ask for the auth code from your current registrar.'),'Activation information');
-expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class),"['name'=>'Domain prices',"),'Client nav names the prices page by its title');
+expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class),"['name'=>'Domain prices',"),'Client nav names the prices page by its title');
 $nativeSuccessful=true;echo "Glossary sweep checks passed.\n";

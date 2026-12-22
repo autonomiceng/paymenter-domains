@@ -8,8 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\{EditConfiguration,ListConfiguration,ViewConfiguration};
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
-use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
-use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites as Writes, SiteDnsDefault};
 $make=fn(string $name)=>DB::transaction(fn()=>DnsTemplate::create(['name'=>$name,'enabled'=>true,
     'nameservers'=>['ns1.spare.test','ns2.spare.test'],
     'edited_by'=>$manager->id,'reason'=>'Synthetic template setup']));

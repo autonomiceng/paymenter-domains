@@ -10,8 +10,8 @@ use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Edit, Intent, Query, Context};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, NativeCancellation, NativeIntentSchema, PayCheck};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, PayCheck};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeCancellation, NativeIdentity, NativeIntentSchema};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
 require __DIR__.'/Support/offer-commerce.php';
 extract(offerCommerceFixture());
@@ -50,7 +50,7 @@ $registry->register('enom', ['token'], new class implements Paymenter\Extensions
     };
     return $driver;
 });
-$pay = new class(new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry), $clock) extends PayCheck { use OfferCommerceRoute; };
+$pay = new class(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry), $clock) extends PayCheck { use OfferCommerceRoute; };
 $pay->fixtureOffers = $offers;
 $new = static function ($name) use ($user, $public): Operation {
     $cart = commerceCart($user); commerceAdd($cart, $public['product'], $name); commerceCheckout($user, $cart);
@@ -89,11 +89,11 @@ $op = $new('definite-retire-placeholder.com'); $invoice = Invoice::findOrFail($o
 same('taken', $pay->stop($invoice)['why'] ?? null, 'Definite current provider refusal closes the unpaid acquisition');
 same(['cancelled', 'rejected', null], [$invoice->fresh()->status, $op->fresh()->state, $op->domain->fresh()->reservation_name], 'Retirement releases only the proved unpaid name');
 InvoiceTransaction::withoutEvents(static fn () => InvoiceTransaction::create(['invoice_id' => $invoice->id, 'amount' => '1.00', 'fee' => '0.00', 'status' => 'succeeded']));
-$returns = new Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);
+$returns = new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
 $account = Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $binding->serverId)->sole();
 $credited = $returns->creditRetired($account); $returns->creditRetired($account);
 $credit = App\Models\Credit::where('user_id', $user->id)->sole()->amount;
-same('1.00', Paymenter\Extensions\Servers\Domains\Services\RetailLine::decimal($credit), 'Late payment is credited exactly once');
+same('1.00', \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine::decimal($credit), 'Late payment is credited exactly once');
 same(1, count(MoneyFacts::lateReturns($op->fresh())), 'Repeated inspection retains one credit ledger entry');
 // Existing money, attempted and uncertain work bypass current offer changes without repricing.
 $live->available = true;

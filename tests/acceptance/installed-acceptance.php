@@ -15,7 +15,7 @@ use Illuminate\Support\{Facades\Artisan, Facades\Auth, Facades\DB, Facades\Schem
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Registrars\Transport;
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 
 $live ??= false;
 $environment = $live ? 'live' : 'test';

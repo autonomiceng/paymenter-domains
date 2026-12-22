@@ -7,7 +7,7 @@ require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\ComplimentaryAccountSetting;
-use Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 staffPanel();ComplimentaryAccountSetting::boot();
 $staff=staffUser(['admin.domains.fund']);$plain=staffUser(['admin.users.update']);
 $line=static fn($actor,int $target)=>Livewire::actingAs($actor)->test(ComplimentaryAccountSetting::class,['customer'=>$target]);
@@ -64,7 +64,7 @@ same($disabled,$rows(),'Unknown customer cannot create an audit entry');
 $priorTimezone=date_default_timezone_get();$priorAppZone=config('app.timezone');
 try{
  foreach(['America/Los_Angeles','UTC']as$zone){date_default_timezone_set($zone);config(['app.timezone'=>$zone]);
-  app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Data\SystemClock);
+  app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Support\SystemClock);
   $on=(bool)(ComplimentaryAccounts::current($user->id)['enabled']??false);
   $start=now()->getTimestamp();$changed=$line($staff,$user->id)->callAction($on?'turnOff':'turnOn',['reason'=>'Storage timezone check'])->assertHasNoErrors();$end=now()->getTimestamp();
   expect(preg_match_all('/datetime="([^"]+)"/',$last($changed),$shown)===1,'Actual action renders one change time: '.$zone);

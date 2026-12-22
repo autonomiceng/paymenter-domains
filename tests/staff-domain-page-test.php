@@ -13,22 +13,24 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{AcquisitionActions, DomainEditActions, DomainNotices, HoldingActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\{AcquisitionActions, DomainEditActions, HoldingActions};
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, ExpiryPrecision, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
-use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, ObservationProjection};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    HoldingReadRetry, ObservationProjection, ObservationRecords,
+};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 // Saving global settings reloads Paymenter settings from the table.
 App\Models\Setting::updateOrCreate(['key'=>'company_name','settingable_type'=>null,'settingable_id'=>null],['value'=>'Example Hosting','type'=>'string','encrypted'=>false]);config(['settings.company_name'=>'Example Hosting']);
 
-(new Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 // Keep the saved October reads and history earlier than the page's current time.
 $instant = (new DateTimeImmutable(NATIVE_FIXTURE_INSTANT))->modify('+14 days');
 $timestamp = $instant->getTimestamp();
@@ -104,9 +106,9 @@ $dom=new DOMDocument;@$dom->loadHTML($gluePage);
 // The head tags a test domain Test only where it differs from the store: an all-Test store says Test once (Test mode ruling, Dec 17).
 $headTest=static function(string $html):int{$doc=new DOMDocument;@$doc->loadHTML($html);return (new DOMXPath($doc))->query('//*[@data-piece="head-title"]/following-sibling::*[contains(@class,"domains-demo-tag--test")]')->length;};
 same(1,$headTest($gluePage),'A test domain in a store that is not all Test keeps its Test tag');
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class,new class extends Paymenter\Extensions\Servers\Domains\Services\Storefront { public function __construct() {} public function testMode(): bool|string { return true; } });
+app()->instance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class,new class extends \Paymenter\Extensions\Servers\Domains\Storefront\Storefront { public function __construct() {} public function testMode(): bool|string { return true; } });
 same(0,$headTest(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html()),'An all-Test store tags no domain head Test');
-app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class);
+app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 $times=(new DOMXPath($dom))->query('//*[@data-piece="row"][starts-with(normalize-space(.),"Glue records")]//time');
 same([$hostAt->getTimestamp()],array_map(fn($t)=>strtotime($t->getAttribute('datetime')),iterator_to_array($times)),'Glue keeps the later host confirmation in a localizable time');
 // One record projection serves DNS, glue rows, timestamps and drift; lock/privacy retain their own reads.
@@ -129,7 +131,7 @@ same([null,'Fills in by itself within a day'],[$f['Last sync']['value'],$f['Last
 $dnsSetting=App\Models\Server::findOrFail($active->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $beforeDns=$active->fresh()->observation;$dnsMissing=[[$value($active,'DNS records'),$sub($active,'DNS records')]];
 $coreObservation=$beforeDns;unset($coreObservation['followup']);$active->fresh()->update(['observation'=>$coreObservation]);
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$active->server_id)->firstOrFail());
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$active->server_id)->firstOrFail());
 ObservationProjection::save($active->fresh(),new DomainSnapshot($binding,$active->domain,owned:true,
     expiry:new DateEvidence($active->provider_expires_at->format('Y-m-d'),ExpiryPrecision::Date,'synthetic_read'),
     providerAutoRenew:false,privacy:false,locked:true,active:true),TransferStatus::Unknown,new DateTimeImmutable('2026-10-20T15:05:00+00:00'));

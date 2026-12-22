@@ -2,7 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/commerce.php';require __DIR__.'/Support/native-commerce.php';require __DIR__.'/Support/offer-commerce.php';
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission,CartCheckoutRefresh,CartLinesRemoved,CartNotice};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{
+    CartAdmission, CartCheckoutRefresh, CartLinesRemoved, CartNotice,
+};
 extract(offerCommerceFixture());$user=commerceUser();$cart=commerceCart($user);
 $line=commerceAdd($cart,$storefront->offer('com','register',3)['product'],'kept-price-placeholder.com',3);
 Illuminate\Support\Once::flush();app('request')->cookies->set('cart',$cart->ulid);

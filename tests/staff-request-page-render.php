@@ -20,7 +20,7 @@ $setupPanel=\Filament\Facades\Filament::getPanel('admin');
     ->group(fn()=>Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::registerRoutes($setupPanel));
 app('router')->getRoutes()->refreshNameLookups(); app('router')->getRoutes()->refreshActionLookups();
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
-app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Data\SystemClock);
+app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Support\SystemClock);
 [$first,$done]=Operation::orderBy('id')->get()->all();
 DB::table('domains_operations')->update(['created_at'=>'2026-10-20 15:05:00']);
 // Request #1 is not sent for a real cause; the other states are copies of it.

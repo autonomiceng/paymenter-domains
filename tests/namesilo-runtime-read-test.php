@@ -8,9 +8,17 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, AttemptEvidence, Environment, Query, RequestBudget, RequestContext, RequestOrigin,
+    SendState, TransferStatus,
+};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, LiveReservations, LocalAccountEnrollment,
+};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Installation, LiveReservations, LocalAccountEnrollment, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -42,7 +50,7 @@ $server=Server::create(['name'=>'Synthetic runtime','type'=>'server','extension'
 $identity=LocalAccountEnrollment::PREFIX.'runtime-account';
 $account=Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','environment'=>'live','stable_identity'=>$identity]));
 Account::withVerifiedBindingWrite(fn()=>$account->update(['live_site'=>'https://billing.example.com']));
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);$credentials=['api_key'=>'placeholder-runtime-key'];
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);$credentials=['api_key'=>'placeholder-runtime-key'];
 $facts=LocalAccountEnrollment::facts($binding,$identity,$credentials);
 $save=static function(string $key,string $value)use($server):void {
     $setting=$server->settings()->firstOrNew(['key'=>$key]);$setting->encrypted=true;$setting->type='string';$setting->value=$value;$setting->save();
@@ -106,7 +114,7 @@ $polled=$reader->reconcile($attempt, $context(), StatusRead::Poll);
 same(TransferStatus::Pending,$polled->result()->evidence()->transfer,'Existing pending transfer vocabulary retained');
 same($before+1,count($GLOBALS['runtimeWire']['calls']),'Pending poll is one physical status read');
 $before=count($GLOBALS['runtimeWire']['calls']);$beforeUsage=$usage();
-$balances=new \Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances($bindings,$clock,new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
+$balances=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances($bindings,$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock));
 $balances->daily($account);
 same($before+1,count($GLOBALS['runtimeWire']['calls']),'Existing daily worker uses the installed reader');
 same('/apibatch/getAccountBalance',end($GLOBALS['runtimeWire']['calls'])[0],'Daily balance uses batch route');

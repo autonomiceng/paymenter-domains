@@ -3,8 +3,13 @@
 declare(strict_types=1);
 require __DIR__.'/Support/registration-enom.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, Money, NameserverEvidence, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, DomainSummaries, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Action, DriverResult, Money, NameserverEvidence, Query, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 $makeEngine($binding,$exchange);
 // Protected scope is shared by sibling subclasses: concrete guard must reject before the first port call.
 $attacker = new class extends RegistrationTransport {

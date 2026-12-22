@@ -2,10 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Records;
-use Paymenter\Extensions\Servers\Domains\Services\{GlueDiscoveryLimit, ObservationProjection};
 use Illuminate\Support\Facades\Schema;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,DnsTemplate};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 /** Glue discovery candidates and saved read evidence. Never writes registrar state or templates. */
 final class GlueRecords
 {

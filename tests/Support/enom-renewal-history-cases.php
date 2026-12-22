@@ -3,7 +3,10 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, Refunds, RuntimePorts, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
@@ -24,9 +27,9 @@ expect(!str_contains(json_encode(\Paymenter\Extensions\Servers\Domains\Renewal\E
 $s->after=true;$s->bill=(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->sentAt())->setTimezone(new DateTimeZone('America/Denver'))->format('n/j/Y g:i:s A');$clock->at=$clock->at->modify('+10 minutes');
 // The held request offers the history read in one click, only where it can clear this hold.
 $request=fn()=>Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$op->id]);
-$recovery=Paymenter\Extensions\Servers\Domains\Admin\Support\HistoryRecovery::class;$rights=$staff->role->permissions;
+$recovery=\Paymenter\Extensions\Servers\Domains\Admin\Actions\HistoryRecovery::class;$rights=$staff->role->permissions;
 // A TEST deployment already reads 30 days of order history through the built-in contract, so there is nothing to turn on.
-expect(Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances::builtIn(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole()),Paymenter\Extensions\Servers\Domains\Data\Action::Renew),'TEST deployment renewal history is built in');
+expect(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::builtIn(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole()),Paymenter\Extensions\Servers\Domains\Data\Action::Renew),'TEST deployment renewal history is built in');
 $request()->assertActionHidden($recovery::NAME);
 // The one-click action remains for a TEST account outside a TEST deployment, where no history is built in.
 $deployment=config('domains.enom_identity.environment');config(['domains.enom_identity.environment'=>null]);
@@ -35,7 +38,7 @@ $other=$op->fresh();$other->action='register';expect(!$recovery::offered($other)
 DB::table('domains_accounts')->where('server_id',$server->id)->update(['environment'=>'live']);expect(!$recovery::offered($op->fresh()),'Live history values are not confirmed');DB::table('domains_accounts')->where('server_id',$server->id)->update(['environment'=>'test']);
 // Past the read window the hold stays and the page says what is left. Check status still reads what Enom shows for the domain.
 // After the domain read, the answer step is what is left; it replaces the too-old line.
-$sent=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->sentAt();$now=$clock->at;$answerStep=fn():bool=>(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh())['primary']??null)==='enom_answer';
+$sent=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->sentAt();$now=$clock->at;$answerStep=fn():bool=>(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['primary']??null)==='enom_answer';
 $clock->at=$sent->modify('+86399 seconds');$request()->assertActionVisible($recovery::NAME);expect(!$answerStep(),'Inside the read window the notice offers the history read, not the support answer');
 $clock->at=$sent->modify('+86400 seconds');$request()->assertActionHidden($recovery::NAME)->assertSee('Check status');expect($answerStep(),'Past the read window the notice leads with the support answer');$clock->at=$now;
 $request()->assertSee('Enom’s reply was lost.')->assertActionVisible($recovery::NAME)->callAction($recovery::NAME);

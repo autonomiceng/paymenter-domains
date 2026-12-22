@@ -7,7 +7,7 @@ require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/offer-commerce.php';
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 extract(offerCommerceFixture());
 $q = new Query($binding, ['com'], 'register');
 $rev = static fn () => offerCommerceAsStaff(static fn () => $ports->readOffers($q, Context::Staff)[0]->revision);

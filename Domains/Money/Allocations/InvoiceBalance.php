@@ -6,7 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Allocations;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter;
-use Paymenter\Extensions\Servers\Domains\Services\{OperationFailure, OperationRefused, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 
 /** Bind signed payments to returns and calculate the remaining shares without reading or writing storage. */
 final class InvoiceBalance

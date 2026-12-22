@@ -5,7 +5,8 @@ $fixtureTransferRegistrars=['namesilo'];
 require __DIR__.'/Support/management-namesilo.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
 // Each case starts from the one prepared NameSilo fixture with its own completed holding: profile staging and
 // association, delayed association, lost write and lost email acknowledgements, and a write-slot race retry.

@@ -29,5 +29,5 @@ final class RunOperation implements ShouldQueue,ShouldBeUnique
     public bool $failOnTimeout=true;
     public function __construct(public readonly int $operationId, public readonly ?int $revision = null) {}
     /** A wake requests work against current authority, regardless of its queue deduplication revision. */
-    public function handle(\Paymenter\Extensions\Servers\Domains\Services\RuntimeWork $work): void {$work->operation($this->operationId);}
+    public function handle(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork $work): void {$work->operation($this->operationId);}
 }

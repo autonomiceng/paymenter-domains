@@ -6,7 +6,7 @@ $fixtureRetainedTransfer = true;
 require __DIR__.'/Support/transfer-fixture.php';
 
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 
 foreach (['enom', 'namesilo'] as $i => $registrar) {
     foreach (['first' => ['99.00', 1], 'second' => ['99.00', 2], 'fraction' => ['7.000001', 1],

@@ -2,9 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Records;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;

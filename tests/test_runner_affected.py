@@ -14,8 +14,8 @@ spec = importlib.util.spec_from_file_location('domains_affected', ROOT/'scripts/
 affected = importlib.util.module_from_spec(spec); spec.loader.exec_module(affected)
 
 FILES = {
-    'Domains/Services/Clock.php': '<?php\nfinal class Clock {}\n',
-    'Domains/Services/Billing.php': '<?php\nfinal class Billing { public function __construct(private Clock $clock) {} }\n',
+    'Domains/Support/Clock.php': '<?php\nfinal class Clock {}\n',
+    'Domains/Support/Billing.php': '<?php\nfinal class Billing { public function __construct(private Clock $clock) {} }\n',
     'tests/clock-test.php': '<?php\n$clock = new Clock();\n',
     'tests/billing-test.php': '<?php\n$billing = new Billing(new Clock());\n',
     'scripts/test.py': 'print("runner")\n',
@@ -23,7 +23,7 @@ FILES = {
     **{f'tests/other-{n}-test.php': '<?php\n' for n in range(7)},
 }
 MAP = {'scan': ['Domains', 'tests', 'scripts'], 'depth': 1, 'core': ['scripts/test.py'],
-       'explicit': {'Domains/Services/Billing.php': ['tests/other-0-test.php']}, 'no_tests': ['*.md']}
+       'explicit': {'Domains/Support/Billing.php': ['tests/other-0-test.php']}, 'no_tests': ['*.md']}
 
 
 class AffectedTests(unittest.TestCase):
@@ -45,8 +45,8 @@ class AffectedTests(unittest.TestCase):
         return affected.pick(list(files), MAP, self.tests, tests or self.tests)
 
     def test_class_users_within_depth_and_explicit_tests_are_affected(self):
-        self.assertEqual(self.pick('Domains/Services/Clock.php'), (['tests/billing-test.php', 'tests/clock-test.php'], 2, []))
-        self.assertEqual(self.pick('Domains/Services/Billing.php'),
+        self.assertEqual(self.pick('Domains/Support/Clock.php'), (['tests/billing-test.php', 'tests/clock-test.php'], 2, []))
+        self.assertEqual(self.pick('Domains/Support/Billing.php'),
                          (['tests/other-0-test.php', 'tests/billing-test.php'], 2, []))
 
     def test_changed_test_runs_itself_and_docs_run_nothing(self):
@@ -61,7 +61,7 @@ class AffectedTests(unittest.TestCase):
     def test_shared_file_widens_to_two_hops(self):
         (self.root/'tests/other-1-test.php').write_text('<?php\n$billing = new Billing(new Clock());\n')
         (self.root/'tests/other-2-test.php').write_text('<?php\nnew Billing();\n')
-        ranked, count, notes = self.pick('Domains/Services/Clock.php')
+        ranked, count, notes = self.pick('Domains/Support/Clock.php')
         self.assertEqual(ranked[:count], ['tests/billing-test.php', 'tests/clock-test.php', 'tests/other-1-test.php'])
         self.assertEqual(ranked[count:], ['tests/other-2-test.php'])
         self.assertIn('shared (4 of 9 tests within 2 hops); widened', notes[0])
@@ -93,8 +93,8 @@ class InstalledSelection(unittest.TestCase):
         return affected.select(list(files), spec, all_tests, set(manifest['native']), cap), spec, all_tests, manifest
 
     def test_class_references_never_takes_a_capped_plan_slot(self):
-        (tests, notes), spec, all_tests, manifest = self.select('Domains/Services/RuntimeWork.php')
-        ranked, count, _ = affected.pick(['Domains/Services/RuntimeWork.php'], spec, all_tests, set(manifest['native']))
+        (tests, notes), spec, all_tests, manifest = self.select('Domains/Operations/Work/RuntimeWork.php')
+        ranked, count, _ = affected.pick(['Domains/Operations/Work/RuntimeWork.php'], spec, all_tests, set(manifest['native']))
         self.assertGreater(len(ranked), 120)
         self.assertIn('capped at 120', notes[-1])
         self.assertEqual(len(tests), 121)

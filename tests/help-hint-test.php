@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{HelpHint,RegistrarFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\HelpHint;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$t=$tlds[0];
 $u=staffUser([Staff::VIEW,Staff::COSTS]);Auth::setUser($u);
@@ -25,9 +26,9 @@ $help($page->html(),RegistrarFacts::DUE_HELP,'Entry hint');
 // Help on the prices table, the one place that drew its own grey "?".
 $page=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$t->id])->assertSuccessful();
 $help($page->html(),'Registrations and transfers below cost are held.','TLD prices table',true);
-// One shared way: nothing else in Admin draws a question mark.
+// One shared way: nothing else in the staff panel draws a question mark.
 $root=dirname(__DIR__).'/Domains';$drawn=[];
-foreach(array_filter(['Admin','resources/views/admin','resources/views/staff'],fn(string $dir)=>is_dir($root.'/'.$dir)) as $dir){
+foreach(array_filter(['Admin','Staff','Catalogue/Staff','resources/views/admin','resources/views/staff'],fn(string $dir)=>is_dir($root.'/'.$dir)) as $dir){
     foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$dir,FilesystemIterator::SKIP_DOTS)) as $file){
         $code=file_get_contents($file->getPathname());
         if($file->getFilename()!=='HelpHint.php'&&(str_contains($code,'question-mark-circle')||str_contains($code,'>?</'))){$drawn[]=substr($file->getPathname(),strlen($root)+1);}

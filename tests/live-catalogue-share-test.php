@@ -12,7 +12,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,Clock,Creden
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom\EnomLiveReservationPolicy,NameSilo\NameSiloLiveReservationPolicy};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, Installation, LiveReservations, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, AccountReadBudget, LiveReservations, LocalAccountEnrollment,
+};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;

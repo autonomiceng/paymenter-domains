@@ -13,7 +13,7 @@ if ($mode === '--read') {
     try {
         $cost = new \Paymenter\Extensions\Servers\Domains\Data\Money($readPrices->catalogueRows()['com']['registration'] ?? '', 'USD');
         $funds = new \Paymenter\Extensions\Servers\Domains\Data\Money($readBalance->value('balance', ''), 'USD');
-        $sufficient = \Paymenter\Extensions\Servers\Domains\Services\WriteMoney::sufficient($funds, $cost);
+        $sufficient = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney::sufficient($funds, $cost);
     } catch (Throwable) { $sufficient = false; }
     $wire->check('single_name_price_balance_preflight', $sufficient);
 }

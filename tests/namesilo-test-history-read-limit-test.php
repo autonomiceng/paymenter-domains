@@ -8,9 +8,10 @@ use Paymenter\Extensions\Servers\Domains\Data\{Discrepancy, Disposition, DriverR
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, OperationClaims, RegistrarCheck};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationReconciliation, RegistrarCheck};
 config(['domains.namesilo_account.environment' => 'test']);
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
 $cart = commerceCart($user); commerceAdd($cart, $native->product($tlds[1], 'register'), 'test-history-limit-placeholder.com'); commerceCheckout($user, $cart);

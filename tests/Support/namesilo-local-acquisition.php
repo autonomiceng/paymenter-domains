@@ -3,8 +3,9 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Auth, Cache};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries, LocalAccountEnrollment, OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LocalAccountEnrollment;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 

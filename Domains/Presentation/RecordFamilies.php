@@ -4,8 +4,10 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,ObservationProjection};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords,ReadProjection};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    ObservationProjection, ObservationRecords, ReadProjection,
+};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
 /** No inferred completeness or edit grants. Last-good evidence remains historical after a failed read. */
 final class RecordFamilies

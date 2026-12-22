@@ -1,6 +1,6 @@
 # Local Live activation engine
 
-`Services/LiveActivation` owns deployment/feature readiness, dated USD history,
+`Registrars/Accounts/LiveActivation` owns deployment/feature readiness, dated USD history,
 balance freshness, worker/payment hooks, schedule checks, review stamps and retained
 activation receipts. `Contracts/LiveActivationEvidence` supplies provider policy
 without transport. Readiness takes a required price-check closure: no prices are

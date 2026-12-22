@@ -3,7 +3,10 @@
 declare(strict_types=1);
 require __DIR__.'/Support/observation-records-ready.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,DomainStates,ObligationAlerts,PublicRegistryReader};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicRegistryReader;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork,HoldingReadRetry};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -56,7 +59,7 @@ $departureRows=array_values(array_filter(\Paymenter\Extensions\Servers\Domains\S
 same(3,count($departureRows),'Activity lists the two reads that opened reviews and the later absent read, not the unanswered read');
 same(['departure-2','departure-1','departure-0'],array_column($departureRows,'__key'),'Activity identifies each absence read newest first');
 same([$clock->now()->getTimestamp(),$at->getTimestamp(),$first],array_map(static fn($row)=>$row['time']->getTimestamp(),$departureRows),'Each Activity row carries its own read time');
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::class,$owners);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class,$owners);
 $actor=staffUser([Staff::VIEW,'admin.domains.manage']);Auth::setUser($actor);
 $beforeList=$clock->instant;
 foreach([0,172800] as $elapsed){
@@ -73,7 +76,7 @@ foreach([0,172800] as $elapsed){
 $clock->instant=$beforeList;
 $page=Livewire\Livewire::actingAs($actor)->test(ViewDomain::class,['record'=>$d->id]);
 $page->assertActionVisible('check_departure')->assertActionEnabled('check_departure');
-$observation->fault='';app()->instance(\Paymenter\Extensions\Servers\Domains\Services\DomainObservation::class,$observer);
+$observation->fault='';app()->instance(\Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation::class,$observer);
 Illuminate\Support\Facades\Schema::create('cache',function($t){$t->string('key')->primary();$t->mediumText('value');$t->integer('expiration');});
 Illuminate\Support\Facades\Schema::create('cache_locks',function($t){$t->string('key')->primary();$t->string('owner');$t->integer('expiration');});
 Illuminate\Support\Facades\Queue::fake();config(['queue.default'=>'database','queue.connections.database.driver'=>'database','queue.connections.database.retry_after'=>900,'cache.default'=>'database']);
@@ -88,7 +91,7 @@ foreach(['lock'=>['locked'=>false],'auth_code_email'=>[],'contacts'=>[],'ds_add'
 }
 $allowed=$management->available($user,$d->fresh(),$driver,['dns','lock','nameservers','contacts','auth_code_email']);
 same(['dns'],$allowed,'DNS stays available while registrar changes pause');
-$dnsOp=$management->request($user,$d->id,'dns',['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8']],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Services\ManagementPayload::digest(\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::forDomain($d->fresh())['dns'],'dns')],hash('sha256','suspected-dns'),$driver);
+$dnsOp=$management->request($user,$d->id,'dns',['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8']],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest(\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::forDomain($d->fresh())['dns'],'dns')],hash('sha256','suspected-dns'),$driver);
 same('queued',$dnsOp->state,'DNS request is admitted while suspected');
 // A saturated public quota cannot postpone the one registrar recheck or make it repeat.
 $clock->instant=$clock->now()->modify('+61 seconds');

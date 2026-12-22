@@ -12,7 +12,12 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environme
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ComplimentaryCosts, FreshTransaction, FundsWaits, RefundProof, WriteHeld, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 

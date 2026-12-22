@@ -17,8 +17,14 @@ use Illuminate\Support\Facades\{Auth,Blade,Log};
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\{Locked,Url};
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice,HelpHint,SellTable,SettingsActions,Sheet,StaffGrants,StaffTabs,StatusMark,TableColumns,TldFacts,TldTerms};
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{
+    CatalogueSalesNotice, HelpHint, Sheet, StaffTabs, StatusMark, TableColumns,
+};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{PriceList, SellTable, TldFacts, TldTerms};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\SetUpSales;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,State};
@@ -26,13 +32,11 @@ use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,OfferRow};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EndingChoices,PriceList};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-use Paymenter\Extensions\Servers\Domains\Services\Storefront;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{EndingChoices, OfferTerms};
 /** Both catalogue views use the same account price table and saved settings. */
 class WhatYouSell extends Page implements HasTable
 {
@@ -170,7 +174,7 @@ class WhatYouSell extends Page implements HasTable
             ??($status==='matched'?'Its credentials are verified, but its price list could not be read.':'Its saved credentials could not be verified.');
     }
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue
-    {return \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed() ?? throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::MESSAGE);}
+    {return \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed() ?? throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE);}
     private function reads(): SellTable
     {
         return $this->reads??=new SellTable(
@@ -491,10 +495,10 @@ class WhatYouSell extends Page implements HasTable
         // A saved null term reads back as 0: no own term, so the default applies.
         $tld=$one===null?null:\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$one->server_id)->where('tld',$one->tld)->first();
         if($tld!==null){
-            try{$transfer=\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::savedTransfers($tld,$rule);}
+            try{$transfer=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::savedTransfers($tld,$rule);}
             catch(\JsonException|\TypeError){$transfer=null;} // Leave unreadable intent unchanged; the save still refuses it.
         }
-        $readiness=$one===null?[]:\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termReadiness($this->bindingOf((int)$one->server_id),$one->tld);
+        $readiness=$one===null?[]:\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::termReadiness($this->bindingOf((int)$one->server_id),$one->tld);
         $years=TermSupport::years();
         $keep=static fn(?string $now)=>[self::KEEP=>$now===null?'Leave as is':'Leave as is ('.$now.')'];
         return [
@@ -503,7 +507,7 @@ class WhatYouSell extends Page implements HasTable
             Select::make('longest')->label('Longest term')->inlineLabel()->required()->selectablePlaceholder(false)->default(self::KEEP)
                 ->options($keep($longest===null?null:$longest.' '.($longest===1?'year':'years'))+array_map(fn(int $y)=>$y.' '.($y===1?'year':'years'),array_combine($years,$years))),
             Select::make('transfer')->label('Transfers')->inlineLabel()->required()->selectablePlaceholder(false)->default(self::KEEP)->options($keep($transfer===null?null:($transfer?'On':'Off'))+['on'=>'On','off'=>'Off']),
-            ...($tld!==null?[Html::make(fn()=>view('domains::admin.term-prices',['prices'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termPrices($tld),'refresh'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::snapshot($tld)['refresh']??[]]))]:[]),
+            ...($tld!==null?[Html::make(fn()=>view('domains::admin.term-prices',['prices'=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::termPrices($tld),'refresh'=>\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::snapshot($tld)['refresh']??[]]))]:[]),
             ...($readiness?[Html::make(fn()=>view('domains::admin.term-readiness',['readiness'=>$readiness]))]:[]),
         ];
     }

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use App\Models\{Category,ConfigOption,Coupon,CustomProperty,Extension,Product,Service,User};
-use Paymenter\Extensions\Servers\Domains\Services\{HookRegistration, NativeServerGuard};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{HookRegistration, NativeServerGuard};
 
 /** Retains currently routed children. User deletion records intent before native SQL. */
 final class NativeIdentityParents

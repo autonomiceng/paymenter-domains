@@ -4,10 +4,10 @@
 declare(strict_types=1);
 require __DIR__.'/Support/management-namesilo.php';
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest,RequestBudget,RequestContext,RequestOrigin,Support};
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, Support};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
-use Paymenter\Extensions\Servers\Domains\Services\OwnerRecordInput;
-use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{OwnerRecordInput, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 [$d,$driver]=$holding('glue'); $host='ns1.'.$d->domain;
 same(Support::Supported,$driver->capabilities()->get('glue')->support,'NameSilo glue supported');

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/native-app.php';
 // Prepare retained C6 catalogue behavior before exercising the extension lifecycle.
-(new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 (new \Paymenter\Extensions\Servers\Domains\Domains)->installed();
 $fixtureActivation=static fn()=>null;
 $fixtureRegistrars=['enom'];
@@ -11,8 +11,9 @@ require __DIR__.'/owner-records.php';
 require __DIR__.'/installed.php';
 require_once __DIR__.'/staff-panel.php';
 require_once __DIR__.'/offline-acquisition.php';
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RuntimePorts, PriceCatalogue, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PriceCatalogue};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -20,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 // Installation may already have resolved the limiter with the previous app clock. Rebuild it with the same scoped fixture clock and unchanged native background ceiling.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock,48));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock,48));
 installedPanel();
 [$d,$driver,$original]=$holding(placeholderComFixtureName('record-runtime-placeholder.com'));
 // Prepare the Enom fixture before installing its runtime read composition.
@@ -30,12 +31,12 @@ $runtimeNative=new NativeCatalogue();
 foreach([AccountBindings::class=>$readBindings,NativeCatalogue::class=>$runtimeNative,PriceCatalogue::class=>$runtimePrices] as $type=>$value){app()->instance($type,$value);}
 // Install the real producer and rebuild services after changing the scoped account reader/clock.
 app()->instance(RuntimePorts::class,new RuntimePorts);
-app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);
-app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimeWork::class);
-\Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
+app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);
+app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class);
+\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
 \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
-$a=Account::where('server_id',$d->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);
+$a=Account::where('server_id',$d->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 $nativePage=$page;$page=static function()use($nativePage):string { storefrontViews();app('view')->getFinder()->flush();return $nativePage(); };
 $runtimePorts=app(RuntimePorts::class);$compositionReady=true;
 $registerRecords=static function()use($runtimePorts,$b,$bindings,$clock,$engine,$reconcile,$management,&$driver,&$compositionReady):void {

@@ -6,7 +6,7 @@ require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Do
 use Illuminate\Pagination\LengthAwarePaginator;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainSummary;
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 storefrontViews();$out=$argv[1]??'';expect(is_dir($out),'Output directory required');
 $strings=DomainSummaryStrings::all();
 $dto=static fn(string $name,string $kind,array $more)=>new DomainSummary($name,null,$kind,'domain.registration.unknown',[],$strings,...[

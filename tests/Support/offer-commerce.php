@@ -4,7 +4,9 @@ declare(strict_types=1);
 require_once __DIR__.'/OfferFixture.php';
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Facts, FactsObserved, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, CartAdmission, CheckoutEligibility, InvoiceBinding, Storefront};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, CheckoutEligibility, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -35,8 +37,8 @@ function offerCommerceFixture(): array
     // One protected composition: every returned adapter and owner registration uses the installed staff rule.
     $installed = InstalledCommerceFixture::prepare();
     extract(offerCommerceAsStaff(static fn () => commerceFixture(true, active: true, authorize: offerCommerceAuthorize(), installed: $installed)));
-    $binding = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
-    foreach (Account::all() as $account) { (new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account)); }
+    $binding = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
+    foreach (Account::all() as $account) { (new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account)); }
     $q = new Query($binding, ['com'], 'register');
     $rev = static fn () => offerCommerceAsStaff(static fn () => $ports->readOffers($q, Context::Staff)[0]->revision);
     $ports->apply(new FactsObserved($binding, 'com', new Facts(['register' => [1, 3], 'renew' => [1], 'transfer' => [1]],
@@ -44,7 +46,7 @@ function offerCommerceFixture(): array
     $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true)), $rev());
     $ports->apply(Edit::seller($binding, 'com', ['register', 'transfer']), $rev());
     App\Models\Server::find($binding->serverId)->settings()->create(['key' => 'domains_transfer_endings', 'value' => 'com']);
-    $transfer = new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn () => throw new RuntimeException('Synthetic offline lookup')));
+    $transfer = new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap(static fn () => throw new RuntimeException('Synthetic offline lookup')));
     $eligibility = new class($bindings, $clock, $transfer) extends CheckoutEligibility { use OfferCommerceRoute; };
     $eligibility->fixtureOffers = $offers;
     $admission = new class($native, $eligibility) extends CartAdmission { use OfferCommerceRoute; };
@@ -63,7 +65,7 @@ function offerCommerceSecond(array $fixture): array
     $server = App\Models\Server::create(['name' => 'Synthetic second account', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]);
     $b = $bindings->configure($server->id, 'enom', Paymenter\Extensions\Servers\Domains\Data\Environment::Test, ['token' => 'second-enom']);
     $server->settings()->updateOrCreate(['key' => 'domains_pricing_default_rule'],
-        ['type' => 'array', 'encrypted' => false, 'value' => Paymenter\Extensions\Servers\Domains\Services\PricingRule::DEFAULT]);
+        ['type' => 'array', 'encrypted' => false, 'value' => \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::DEFAULT]);
     $bindings->setProcessing($server->id, true, syntheticActivation());
     // New feed/facts commands create an independent converted offer and permanent native projection.
     $q = new Query($b, ['net'], 'register');
@@ -89,7 +91,7 @@ function offerCommerceRotate($binding, string $token): void
         public function __construct(private string $identity) {}
         public function verify($env, array $credentials): string { return $this->identity; }
     }, static fn () => throw new RuntimeException('Rotation never resolves a reader'));
-    $bindings = new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry);
+    $bindings = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry);
     $bindings->configure($binding->serverId, 'enom', $binding->environment, ['token' => $token]);
     $bindings->setProcessing($binding->serverId, true, syntheticActivation());
 }

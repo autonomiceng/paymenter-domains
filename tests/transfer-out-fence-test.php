@@ -7,11 +7,14 @@ use App\Helpers\ExtensionHelper;
 use App\Models\{BillingAgreement, Gateway, Invoice};
 use Illuminate\Support\Facades\{DB, Mail, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, DomainBilling, DomainObservation, HolderPricing, ObligationAlerts, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationRecords, ObservationSchema};
 
 require __DIR__.'/Support/money-receipt.php';
 class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
@@ -70,7 +73,7 @@ $check(0,$alerts($gone)->count(),'Positive read resolves absence review');
 
 // Failure before any negative proof is not absence; billing and payment-time authority stay usable.
 $timeout=$holder('timeout');
-try{$read($timeout,'timeout');throw new LogicException('Expected read deadline');}catch(RuntimeException $e){same('read_deadline',\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::code($e),'The fixture reached an actual registrar read deadline');}
+try{$read($timeout,'timeout');throw new LogicException('Expected read deadline');}catch(RuntimeException $e){same('read_deadline',\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure::code($e),'The fixture reached an actual registrar read deadline');}
 $invoice=$billing->invoice($timeout->id); $context=$auto->renewalAutoPayContext($invoice->id);
 expect(is_array($context),'Transport failure permits the ordinary Auto Pay context');
 same(true,DB::transaction(fn()=>$auto->renewalAutoPayStillAllowed($invoice->id,$context)),'Transport failure does not refuse collection');

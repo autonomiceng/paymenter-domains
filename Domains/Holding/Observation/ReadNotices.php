@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffAlert;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffAlert;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 /** Bell notices about a condition of one domain's registrar read, sent by SyncDomainRecords and, for the departure review,
  * RenewalOwnership. The code that resolves each condition marks its notices read for every staff member; they stay in View

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Console;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
 
 /** Local verification only: never publishes, repairs, or contacts a registrar. */
 final class PriceMatch extends \Illuminate\Console\Command

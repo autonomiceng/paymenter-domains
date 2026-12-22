@@ -6,9 +6,10 @@ require __DIR__.'/Support/staff-operation-fixture.php';
 use Filament\Notifications\Notification;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{MoneyDecisions,  RegistrarCheck};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion;
 
 $target = null; $failures = 0; $attempts = 0; $failCapture = false;

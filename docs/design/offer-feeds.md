@@ -64,7 +64,7 @@ and billing skips those holdings.
 The registrar account Overview shows “Prices stay current for”, in hours (default 48, range
 24–168), using the neighbouring account row and Edit dialog. The setting uses the existing
 configure permission, actor-bound revision ticket and encrypted audit. No environment override
-exists. `Data/CatalogueFreshness` reads the setting; feeds and normalized bulk-price checks apply
+exists. `Catalogue/CatalogueFreshness` reads the setting; feeds and normalized bulk-price checks apply
 the same policy to the original observation time. Enom metadata retains its independent lifetime.
 The account feed remains daily, leaving room for one missed run at the default age.
 Staff can record selling intent while metadata is unknown or expired; the offer stays closed.

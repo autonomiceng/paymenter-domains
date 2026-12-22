@@ -8,7 +8,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, DomainSnapshot, OrderEvidence};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptFacts, OperationAttempts, OperationWriter, ReadToken, StepKey, Transition};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FreshTransaction, MoneyDecisions, RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 
 /** The sealed attempt's registrar read claim and the first positive observation retained from its replies. */
 final class RenewalProof

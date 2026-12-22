@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Catalogue\TermSupport, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{Review, StaffContext, Target};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 
 /** Preview-only consumer of retained evidence. No holding, invoice or operation mutation. */
 final class AdoptionReader

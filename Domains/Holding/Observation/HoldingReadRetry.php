@@ -2,9 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailed;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadFailed, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, ObservationProjection, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Read-only recovery policy. It grants no financial or registrar-write authority. */
 final class HoldingReadRetry

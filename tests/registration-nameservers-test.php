@@ -4,9 +4,12 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/registration-fixture.php';
 use App\Models\{Credit, Role};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Labels;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundProof, Refunds};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, PricingRule, RefundProof, Refunds, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 
@@ -32,7 +35,7 @@ foreach (['enom', 'namesilo'] as $index => $registrar) {
         Illuminate\Support\Facades\DB::table('invoices')->where('id', $op->invoice_id)->update(['status' => 'paid']);
         App\Models\InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded']);
         $op->update(['payload' => array_replace($op->payload, ['nameservers' => $servers, 'privacy' => $case === 'privacy-first'])]);
-        $registration->query = \Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op, $op->domain);
+        $registration->query = \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op, $op->domain);
         $before = [$writer->calls, $registration->reads]; $money = $nativeMoney();
         $result = $engine->execute($op->id);
         if ($case === 'valid') {

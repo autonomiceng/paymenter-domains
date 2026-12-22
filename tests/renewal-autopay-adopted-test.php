@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/adoption-confirm.php';
 use App\Models\{BillingAgreement, Gateway, Invoice, ServiceCancellation};
-use Paymenter\Extensions\Servers\Domains\Services\DomainBilling;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 extract(adoptionCommitFixture());
 class AdoptedAutoPayGateway
 {

@@ -16,7 +16,8 @@ namespace {
 require __DIR__.'/bootstrap.php';
 foreach (['Shapes', 'ParserDiagnostics', 'PurchaseAttempt', 'RenewalProbe', 'RenewalContinuation', 'GuardedTransport'] as $class) { require __DIR__.'/contract/'.$class.'.php'; }
 use OteContract\{GuardedTransport, PurchaseAttempt, RenewalContinuation, RenewalProbe};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, SystemClock};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
+use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse;
 

@@ -10,11 +10,14 @@ use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup,RegistrarBalances as BalancesPage};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,RegistrarFacts,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{NativeServerGuard, Runtime};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceReads,NativeServerGuard,RegistrarBalances,Runtime};
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{
+    AccountChecklist, RegistrarFacts, StaffSettingsReview as Review,
+};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 
 // Reuse the installed schema before any fixture rows or the settings clock are changed.
@@ -40,7 +43,7 @@ $configure=static function(Server $s,string $registrar,string $secret)use($staff
 };
 $configure($first,'enom','PRIVATE-ORIGINAL-ENOM');$configure($second,'namesilo','PRIVATE-ORIGINAL-NAMESILO');
 foreach([$first,$second] as $server){
-    $a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);
+    $a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
     same(false,$a->processing_enabled,'Owned verified configuration starts paused');
     $work=json_decode(DB::table('domains_accounts')->where('server_id',$server->id)->value('offer_work')??'{}',true,flags:JSON_THROW_ON_ERROR);
     same($clock->now()->getTimestamp(),$work['feed_due']??null,'Verified account save queues its first background price read');

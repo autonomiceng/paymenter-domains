@@ -9,8 +9,8 @@ $loader->addPsr4('Paymenter\\Extensions\\Others\\BecoAdmin\\',$themeRoot.'/exten
 (new Paymenter\Extensions\Others\BecoAdmin\BecoAdmin)->boot();
 app('router')->getRoutes()->refreshNameLookups();
 require_once $fixture.'/app/Classes/helpers.php';
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\CartAdmission::class,$admission);
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class,$storefront);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission::class,$admission);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class,$storefront);
 app('view')->prependLocation($theme.'/views');
 Illuminate\Support\Facades\Blade::anonymousComponentPath($theme.'/views/components');
 app('translator')->getLoader()->addPath($fixture.'/lang');

@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__).'/Support/enom-history.php';
 
-use Paymenter\Extensions\Servers\Domains\Data\SendFailure;
-use Paymenter\Extensions\Servers\Domains\Registrars\Transport;
+use Paymenter\Extensions\Servers\Domains\Registrars\{SendFailure, Transport};
 
 /** Synthetic registrar replies feed the installed driver's real readers and writers. */
 final class AcceptanceRegistrar implements Transport

@@ -7,7 +7,7 @@ require __DIR__.'/Support/management.php';
 
 [$d,$driver]=$holding(placeholderComFixtureName('customer-refused-placeholder.com'));
 require __DIR__.'/Support/owner-pages.php';
-app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class);
+app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 $op=$submit($d,$driver,'nameservers',['nameservers'=>['ns1.example.net','ns2.example.net']]);
 $state->fault='refused'; same('rejected',$management->run($op->id,$driver)->state,'Registrar refusal is terminal');
 $expected='The registrar didn’t accept these nameservers. Check them or contact support.';
@@ -31,7 +31,7 @@ expect(str_contains($row->textContent,'Contact support'),'Rendered row shows the
 $saved=$d->fresh()->observation??[];
 foreach(['-1 minute','+0 seconds'] as $offset){
     $at=$op->fresh()->updated_at->modify($offset)->format(DATE_ATOM);
-    $d->forceFill(['observation'=>array_replace_recursive($saved,['sections'=>['nameservers'=>Paymenter\Extensions\Servers\Domains\Services\ObservationProjection::section($d,
+    $d->forceFill(['observation'=>array_replace_recursive($saved,['sections'=>['nameservers'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::section($d,
         ['operation_key'=>'observation','at'=>$at,'facts'=>['nameservers'=>['dns1.registrar.example','dns2.registrar.example']]])]])])->save();
     $dto=$owners->present($d->fresh(),true);$row=$dto->management['nameservers']['progress'];
     same(['err',true,false],[$row['tone'],$row['support'],$row['settled']],'Only a strictly newer read clears refusal: '.$offset);
@@ -52,7 +52,7 @@ expect(str_contains($row['text'],'Not changed:')&&str_contains($row['text'],'try
 
 // A later registrar read of the nameservers ends the row's notice. History keeps the refusal.
 $at=$op->fresh()->updated_at->modify('+1 minute')->format(DATE_ATOM);
-$d->forceFill(['observation'=>array_replace_recursive($d->fresh()->observation??[],['sections'=>['nameservers'=>Paymenter\Extensions\Servers\Domains\Services\ObservationProjection::section($d->fresh(),
+$d->forceFill(['observation'=>array_replace_recursive($d->fresh()->observation??[],['sections'=>['nameservers'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::section($d->fresh(),
     ['operation_key'=>'observation','at'=>$at,'facts'=>['nameservers'=>['dns1.registrar.example','dns2.registrar.example']]])]])])->save();
 $dto=$owners->present($d->fresh(),true);
 same(null,$dto->management['nameservers']['progress']??null,'A read after the refusal clears the row');

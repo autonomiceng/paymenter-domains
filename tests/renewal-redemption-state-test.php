@@ -7,10 +7,13 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
-use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 // An active row past expiry whose late renewal reads say the domain is in redemption.
 [$old,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-redemption-placeholder.com'),false);

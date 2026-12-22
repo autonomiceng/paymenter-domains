@@ -45,7 +45,7 @@ $dns=new Paymenter\Extensions\Servers\Domains\Tests\FakeDnsReader([
     'data.iana.org|CNAME'=>static fn($q)=>Paymenter\Extensions\Servers\Domains\Dns\DnsAnswer::negative($q,0,'nodata'),
     'data.iana.org|A'=>static fn($q)=>Paymenter\Extensions\Servers\Domains\Dns\DnsAnswer::rrset($q,[['host'=>'data.iana.org','class'=>'IN','type'=>'A','ttl'=>60,'ip'=>'8.8.8.8']])]);
 for($i=0;$i<5;$i++) {
-    $at=$now+$i*60;$reader=new Paymenter\Extensions\Servers\Domains\Services\PublicRegistryReader($dns,null,static function($url,$timeout,$pins)use(&$bootstrapCalls,&$bootstrapRequests){$bootstrapCalls++;$bootstrapRequests[]=[$url,$pins];return ['status'=>200,'body'=>'{}'];});
+    $at=$now+$i*60;$reader=new \Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicRegistryReader($dns,null,static function($url,$timeout,$pins)use(&$bootstrapCalls,&$bootstrapRequests){$bootstrapCalls++;$bootstrapRequests[]=[$url,$pins];return ['status'=>200,'body'=>'{}'];});
     $context=new Paymenter\Extensions\Servers\Domains\Dns\RegistryContext(static fn()=>$at,fn($u)=>$q->reserve($u,$at),function($u,$r)use($q,$at,&$bootstrapCompleted){$bootstrapCompleted[]=[$u,$r];$q->complete($u,$r,$at);});
     same('deferred',$reader->read('example.com',$context)['reason'],'Malformed bootstrap defers the registry lookup');
     same($i+1,$bootstrapCalls,'Malformed bootstrap reaches HTTP exactly once per admitted probe');

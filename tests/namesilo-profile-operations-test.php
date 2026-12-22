@@ -7,8 +7,11 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,ProfileAttempt,SealTerms,Transition};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims,ProfileContactOperations,RegistrationProfiles,WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
+    OperationClaims, OperationWriter, ProfileAttempt, SealTerms, Transition,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ProfileContactOperations, RegistrationProfiles};
 $grants=new OfflineProfileReservation($binding,'registration_contact');
 $mode='ok';$writes=0;$reads=0;$nativeExchange=$exchange;$afterReply=null;
 $profileExchange=static function($origin,$command,$parameters,$timeout)use(&$mode,&$writes,&$reads,$grants,$nativeExchange,&$afterReply):string {
@@ -113,7 +116,7 @@ $readback($clock->now());
 expect($makeProfiles()->hasProof($op),'A later absolute observation can have an earlier wall-clock hour');$clock->instant=$saved;
 // Current parent authority is rechecked before allocating any profile ledger entry.
 $op=$claim('profile-drift-placeholder.com');$op->fresh()->update(['policy'=>[...$op->policy,'synthetic_drift'=>true]]);
-try{$makeProfiles()->prepare($op,$context());throw new LogicException('Expected parent authority refusal');}catch(\Paymenter\Extensions\Servers\Domains\Services\ProfileAuthorityMismatch){}
+try{$makeProfiles()->prepare($op,$context());throw new LogicException('Expected parent authority refusal');}catch(\Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileAuthorityMismatch){}
 same(null,ProfileAttempt::load($op->id),'Stale parent cannot create a ledger authority');
 // The same owner can prove the same ID on a second order while the first keeps the unique claim.
 $first=Operation::whereNotNull('profile_fingerprint')->firstOrFail();$providerId=ProfileAttempt::load($first->id)->providerId;

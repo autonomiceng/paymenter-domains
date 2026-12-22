@@ -3,10 +3,12 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, Facts, FactsObserved, FeedObserved, PricedFeed, TermSupport};
-use Paymenter\Extensions\Servers\Domains\Data\{Action, CatalogueFreshness, CostUnit, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{
+    CatalogueFreshness, Cost, Facts, FactsObserved, FeedObserved, PricedFeed, TermSupport,
+};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Data\{Action, CostUnit, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource};
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Both environments use the account getPrices list. See docs/design/offer-feeds.md for pricing and exceptions. */
 final class OfferFeed implements PricedFeed

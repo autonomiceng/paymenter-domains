@@ -6,7 +6,7 @@ require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/transfer-fixture.php';
 require_once __DIR__.'/money-receipt.php';
 
-use Paymenter\Extensions\Servers\Domains\Services\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$makeTransfer,&$engine,$refunds,$user,&$bridge,&$binding,$clock): void {
     foreach (['ok','301','302','lost','malformed'] as $mode) {
         $state->mode=$mode; $state->calls=[]; $state->reads=0; $before=$state->rdap; $op=$newTransfer(placeholderComFixtureName('send-'.$i.'-'.$mode.'-placeholder.com'),$i); $makeTransfer($i);
@@ -21,7 +21,7 @@ $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$mak
         $calls=$state->calls; $engine->execute($op->id); same($calls,$state->calls,'No replay');
         commerceReject(fn()=>RefundProof::requireUnsent($r,$r->domain)); commerceReject(fn()=>$refunds->refundHeld($user,$r->id,'staff_review'));
         commerceReject(fn()=>operationWrite($r->fresh(),['payload'=>[...$r->payload,'epp'=>null]]));
-        commerceReject(fn()=>$bridge->transferIn(new Paymenter\Extensions\Servers\Domains\Data\AdmittedOperation($binding,$state->query,$op->operation_key,($r->acquisitionAttempt()?->attempt() ?? [])['claim_key'],1,'operation:'.$r->id.':seal',Paymenter\Extensions\Servers\Domains\Services\OperationClaims::payloadDigest($r),new Paymenter\Extensions\Servers\Domains\Data\Money('7.00','USD')),
+        commerceReject(fn()=>$bridge->transferIn(new \Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation($binding,$state->query,$op->operation_key,($r->acquisitionAttempt()?->attempt() ?? [])['claim_key'],1,'operation:'.$r->id.':seal',\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::payloadDigest($r),new Paymenter\Extensions\Servers\Domains\Data\Money('7.00','USD')),
             new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+25 seconds'),new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock)));
     }
 };
@@ -41,7 +41,7 @@ $assertTransferGuards=static function(int $i)use($state,$newTransfer,$makeTransf
             try{commerceReject(fn()=>$offers->selection('com','transfer',1));}
             finally{\Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('id',$policy->id)->update(['transfer_enabled'=>$policy->transfer_enabled]);}
         }
-        $makeTransfer($i,$fault==='deployment'?new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures:null);
+        $makeTransfer($i,$fault==='deployment'?new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures:null);
         $accounts=\Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$op->server_id);
         $before=$accounts->first();$reservation=$op->domain->reservation_name;
         if($fault==='account'){$accounts->update(['account_fingerprint'=>str_repeat('0',64)]);}

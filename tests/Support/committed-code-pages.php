@@ -13,7 +13,9 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerActionController};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery,HolderPricing,NativePresenter};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 // The parent fixture's code POST service, native session and both-holder checkout are used unchanged.
 $assertSessionCodeAbsent=static function(array $values,string $code):void {
     $encoded=json_encode($values,JSON_THROW_ON_ERROR);

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceWriter;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferMutation;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\{Price, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 (new Installation)->install();
 $now = new DateTimeImmutable('2026-11-06T12:00:00+00:00');
 $clock = new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now);

@@ -21,7 +21,7 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCat
 // and the reviewed renewal and transfer protocols, then rebuild that composition with this fixture's account bindings.
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,
     'domains.enom_writes.renewal'=>true,'domains.enom_writes.transfer'=>true]);
-$enom=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
+$enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
 App\Models\Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::KEY],
     ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$enom->fingerprint,...Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::protocol($enom)])]);
 App\Models\Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($enom,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::KEY)],
@@ -40,7 +40,7 @@ Livewire::actingAs($u)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\Re
 $page->mountAction('override')->setActionData(['pricing'=>'custom','mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed_register'=>'20.00','fixed_renew'=>'21.00','fixed_transfer'=>'22.00','reason'=>'Reviewed retail change'])->callMountedAction()->assertHasNoActionErrors();
 // The approved pricing UX publishes on save. This notice must agree with either writer.
 $clock=app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);
-$store=activeFixtureStorefront($offers, $native,$bindings,new Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility($bindings,$clock),$clock);
+$store=activeFixtureStorefront($offers, $native,$bindings,new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility($bindings,$clock),$clock);
 Illuminate\Support\Facades\Cache::flush();
 expect(str_contains($head($page),'For sale'),'Successful override publishes registration for sale');
 $ending=collect($store->endings())->firstWhere('tld',$tlds[0]->tld);
@@ -60,7 +60,7 @@ expect(str_contains($head(Livewire::actingAs($u)->test(ViewTld::class,['record'=
 $published=collect(Review::historyRows(App\Models\Server::findOrFail($tlds[0]->server_id)))->reject(fn($r)=>in_array($r['key'],$auditBefore,true))->sole();
 same(['catalogue_republish',null,$tlds[0]->tld],[$published['action'],$published['actor_id'],$published['tld']],'The new audit entry is this system publication');
 $publishedAt=Carbon\CarbonImmutable::parse($published['at'])->utc()->toIso8601String();
-$history=collect(Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::history($tlds[0]->server_id,$tlds[0]->id))->first(fn($r)=>$r['time']===$publishedAt&&$r['change']==='Prices published');
+$history=collect(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::history($tlds[0]->server_id,$tlds[0]->id))->first(fn($r)=>$r['time']===$publishedAt&&$r['change']==='Prices published');
 same(['Prices published','System'],[$history['change'],$history['by']],'The audit log shows the system did it');
 $product=$native->product($tlds[0],'register');
 $edit=Livewire::actingAs($u)->test(App\Admin\Resources\ProductResource\Pages\EditProduct::class,['record'=>$product->id])->assertStatus(200);

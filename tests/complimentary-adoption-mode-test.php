@@ -3,7 +3,9 @@
 declare(strict_types=1);
 require __DIR__.'/Support/adoption-confirm.php';
 use Paymenter\Extensions\Servers\Domains\Models\{Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,DomainBilling,HolderPricing};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 extract(adoptionCommitFixture());
 ComplimentaryAccounts::set($owner->id,$staff,true,'Cover future imported renewals',$clock);

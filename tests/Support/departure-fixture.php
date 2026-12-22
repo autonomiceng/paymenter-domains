@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/observation-records-ready.php';
 use App\Models\{BillingAgreement, Gateway, Invoice};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, DomainObservation};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 
 class MissingHoldingGateway
 {

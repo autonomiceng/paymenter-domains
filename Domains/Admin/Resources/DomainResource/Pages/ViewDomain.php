@@ -8,16 +8,20 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{AcquisitionActions,AcquisitionPaymentReview,DepartedPage,DomainEditActions,DomainNotices,DomainRows,HoldingActions,NoticeReview,OperationActions,RegistrarRows,Sheet};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedPage, DomainRows, RegistrarRows, Sheet};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\{
+    AcquisitionActions, AcquisitionPaymentReview, DomainEditActions, HoldingActions, NoticeReview, OperationActions,
+};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Reader, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,OwnedDomains,Storefront};
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
@@ -130,7 +134,7 @@ class ViewDomain extends RecordDetailPage
             }
             if (($facts['Renewal']['value']??null)==='On') { $facts['Renewal']=[...$facts['Renewal'],'value'=>'Paused','sub'=>'Set to On. Resumes if the domain is still ours.','tone'=>null,'alert'=>false]; } $facts['Next invoice']=['value'=>'Paused','sub'=>($facts['Next invoice']['value']??null)==='Paused'?$facts['Next invoice']['sub']:DepartureChecks::RENEWAL_WAITS,'url'=>null,'tone'=>null];
             // Rows that confirmation changes say so in their own helper, for staff who may confirm.
-            if (\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::allowed()) { $facts=\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::pageFacts($d,$facts); } }
+            if (\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()) { $facts=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::pageFacts($d,$facts); } }
         if ($this->edits()['held']) { $facts=DomainDecisions::whileHeld($facts,$this->edits()['first']??null); }
         return $this->facts=DomainDecisions::withProgress($facts,$progress,DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()));
     }
@@ -147,7 +151,7 @@ class ViewDomain extends RecordDetailPage
     {
         $d=$this->getRecord();
         // Import domain for a pending import sits in the page notice.
-        return [\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),self::complimentaryRenewal($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d)];
+        return [\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::action($d),$this->approveComplimentaryCost($d),self::complimentaryRenewal($d),...(($this->notice()['sync']??false)?[]:[$this->sync_nowAction()]),...AcquisitionActions::make($d),...AcquisitionPaymentReview::actions($d),$this->customerView($d)];
     }
     /** A held order's Release hold and Cancel and refund, the same actions as its request page. They act on that request,
      * so they sit on its own row under the Registration notice, which keeps its one link. */
@@ -165,7 +169,7 @@ class ViewDomain extends RecordDetailPage
         $op=null;$message=null;
         if(Staff::can('admin.domains.fund')&&Staff::can('admin.domains.manage')&&Staff::can(Staff::COSTS)){
             foreach($d->operations()->where('state','held')->where('safe_code','registrar_price_increased')->latest('id')->get() as $candidate){
-                try{$message=\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::message($candidate,true);}
+                try{$message=\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::message($candidate,true);}
                 catch(\Throwable){continue;}
                 if($message!==null){$op=$candidate;break;}
             }
@@ -180,7 +184,7 @@ class ViewDomain extends RecordDetailPage
             ->action(function(array $data)use($op,$d):void {
                 try{
                     if(!hash_equals($this->complimentaryCostStamp,\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($op,$d))){throw new \DomainException('The reviewed registrar cost changed.');}
-                    \Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::approve($op->id,Auth::user(),$op->policy['complimentary_cost_review']['amount'],$data['reason'],app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));
+                    \Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::approve($op->id,Auth::user(),$op->policy['complimentary_cost_review']['amount'],$data['reason'],app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));
                     \Filament\Notifications\Notification::make()->success()->title('Registrar cost approved')->send();
                 }catch(\Throwable){\Filament\Notifications\Notification::make()->danger()->title('Could not approve registrar cost')->body('Reload the domain and check the current registrar cost and hold.')->send();}
             });
@@ -205,7 +209,7 @@ class ViewDomain extends RecordDetailPage
         if (isset($this->cachedActions['stop'])) { return; }
         foreach (HoldingActions::make($this->getRecord()) as $action) { $this->cacheAction(Sheet::button($action)); /* Quiet, like every row button; red only in its confirm. */ }
         // Release hold sits in the Billing notice of the account hold it releases.
-        foreach (\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::actions($this->getRecord()) as $action) { $this->cacheAction(Sheet::button($action)); }
+        foreach (\Paymenter\Extensions\Servers\Domains\Admin\Actions\AccountMoneyHoldActions::actions($this->getRecord()) as $action) { $this->cacheAction(Sheet::button($action)); }
     }
     public function sync_nowAction(): Action
     {
@@ -365,20 +369,20 @@ class ViewDomain extends RecordDetailPage
             'not_registered'=>Value::fact($fact::entered('Not registered')),null=>Value::state(State::NotReadYet,Reader::Staff),default=>Value::state(State::CouldntRead,Reader::Staff,'The public registry got no clear answer.')};
         // The next step stays after the automatic recheck: only a person can look at the registrar and settle it (phase B).
         $step=Row::make('Departure check',Value::fact($fact::entered('Next step: look for the domain at '.$registrar),'Then use Check again on the Recheck row.'))
-            ->actions(Sheet::link('departure_registrar','Open registrar',\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::accountUrl((int)$d->server_id))));
+            ->actions(Sheet::link('departure_registrar','Open registrar',\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$d->server_id))));
         // Staff who may confirm see the first blocking line here, or the confirm step; it describes the muted head action.
-        if (\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::allowed()) {
-            $block=\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::preview($d)['block'];
+        if (\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()) {
+            $block=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::preview($d)['block'];
             if ($block!==null) {
-                [$state,$text,$links]=\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::line($block,$d);
+                [$state,$text,$links]=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::line($block,$d);
                 $step=Row::make('Departure check',Value::state($state,Reader::Staff,$text))->actions(...array_map(fn($l)=>Sheet::link(...$l),$links));
             } else {
                 $step=Row::make('Departure check',Value::fact($fact::entered('Next step: check '.$registrar.', then confirm transferred away'),"Rows that say “on confirm” show what Confirm changes. Confirming can't be undone."))
-                    ->actions(Sheet::link('departure_registrar','Open registrar',\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::accountUrl((int)$d->server_id))));
+                    ->actions(Sheet::link('departure_registrar','Open registrar',\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::url(fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$d->server_id))));
             }
         }
         // Name carries the re-entry fact, so it stays on the page when a block replaces the step.
-        $outcome=\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::allowed()?array_values(array_filter(array_intersect_key(\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::rows($d),['name'=>1,'email'=>1]))):[];
+        $outcome=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()?array_values(array_filter(array_intersect_key(\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::rows($d),['name'=>1,'email'=>1]))):[];
         return [$step->key('row-departure-next-step'),Row::make('First read',$first)->key('row-first-read'),Row::make('Recheck',$recheck)->actions($this->cachedActions['check_departure']??$this->check_departureAction()),Row::make('Public registry',$registryValue),...$outcome];
     }
     /** The rail: the newest history, with the History tab holding the rest. */
@@ -390,7 +394,7 @@ class ViewDomain extends RecordDetailPage
     }
     /** Every open account hold in Billing, the first as its notice, each with Release hold when this reader may release it. @return list<Row> */
     private function accountHolds(Domain $d): array
-    { return \Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::notices($d,fn(string $name)=>($a=$this->cachedActions[$name]??null)?->isVisible()?$a:null); }
+    { return \Paymenter\Extensions\Servers\Domains\Admin\Actions\AccountMoneyHoldActions::notices($d,fn(string $name)=>($a=$this->cachedActions[$name]??null)?->isVisible()?$a:null); }
     /** The notice that says why changes are held, so the rows it blocks point to it. */
     private ?Row $heldNotice=null;
     private ?Row $transferHoldNotice=null;
@@ -401,15 +405,15 @@ class ViewDomain extends RecordDetailPage
         $op=$request===null?null:\Paymenter\Extensions\Servers\Domains\Models\Operation::find($request);
         if ($op===null) { return null; }
         $op->setRelation('domain',$d);
-        $url=\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::requestUrl(['request'=>$op->id]);
+        $url=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request'=>$op->id]);
         $link=$url?Sheet::link('held_request','Open request #'.$op->id,$url):null;
         $kind=['renew'=>'renewal ','register'=>'registration ','transfer'=>'transfer '][$op->action]??'';
-        $who=\Paymenter\Extensions\Servers\Domains\Admin\Support\PaidUncertainty::registrar($op);
+        $who=\Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty::registrar($op);
         $held='Changes to Registrar records and Registration wait for '.$kind.'request #'.$op->id;
-        $stand=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::answerState($op); $next=null;
+        $stand=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::answerState($op); $next=null;
         if ($stand==='checking') {
-            $next=\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::status($op)['next_at']??null;
-            $state=\Paymenter\Extensions\Servers\Domains\Admin\Support\PaidUncertainty::waitState($op);
+            $next=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::status($op)['next_at']??null;
+            $state=\Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty::waitState($op);
             $line=$held.', which '.$who.' has not confirmed yet.';
         } elseif ($stand!==null) { $state=State::UnderReview; $line=$held.', which needs '.$who.'’s answer recorded.'; }
         else { $state=State::UnderReview; $line='Changes are on hold until request #'.$op->id.' is checked.'; }
@@ -428,7 +432,7 @@ class ViewDomain extends RecordDetailPage
         $items=[];
         if ($notice!==null) {
             $request=DomainNotices::headRequest($d,$status,$held,$notice);
-            if (($notice['resume']??false)&&$request&&!$held&&!$requestLinked) { $notice['action']=['label'=>'Check request #'.$request,'url'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::requestUrl(['request'=>$request])]; }
+            if (($notice['resume']??false)&&$request&&!$held&&!$requestLinked) { $notice['action']=['label'=>'Check request #'.$request,'url'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request'=>$request])]; }
             $links=array_values(array_filter([$notice['action']??null,$notice['link']??null],fn(?array $l)=>$l!==null&&($l['url']??null)!==null));
             $state=match($notice['tone']??null){'danger'=>($notice['title']??null)===DomainDecisions::UNREADABLE?State::CouldntRead:State::Failed,'warning'=>$word->tone(Reader::Staff)===\Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention?$word:State::NeedsReview,default=>$word};
             $action=($notice['sync']??false)?Sheet::button($this->getAction('sync_now',false)):(isset($links[0])?Sheet::link('notice_link',$links[0]['label'],$links[0]['url']):null);
@@ -454,7 +458,7 @@ class ViewDomain extends RecordDetailPage
     {
         $out=[]; $edits=$this->edits();
         if(Staff::can('admin.domains.fund')||Staff::can(Staff::COSTS)){foreach($d->operations()->where('state','held')->get() as $op){
-            try{if($message=\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::message($op,Staff::can(Staff::COSTS)&&Staff::can('admin.domains.fund')&&Staff::can('admin.domains.manage'))){
+            try{if($message=\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::message($op,Staff::can(Staff::COSTS)&&Staff::can('admin.domains.fund')&&Staff::can('admin.domains.manage'))){
                 if(!Staff::can(Staff::COSTS)){$message='Registrar cost approval is needed. Ask staff with access to domain costs to review it.';}
                 $out['Renewal'][]=[State::ActionRequired,$message,null];
             }}
@@ -482,7 +486,7 @@ class ViewDomain extends RecordDetailPage
     private function recordFamilies(Domain $d, array $facts, array $edits, ?Row $notice): Section
     {
         $state=$this->familyState();
-        $view=fn(string $part)=>Partial::make('domains::partials.record-families',['recordFamilies'=>$state,'staff'=>true,'part'=>$part,'readScheduling'=>!DomainDecisions::ended($d),'summarised'=>$this->recordsLate($d)],'record-families-'.$part);
+        $view=fn(string $part)=>Partial::make('domains::management.record-families',['recordFamilies'=>$state,'staff'=>true,'part'=>$part,'readScheduling'=>!DomainDecisions::ended($d),'summarised'=>$this->recordsLate($d)],'record-families-'.$part);
         $own=array_intersect_key($facts,array_flip(DomainDecisions::SECTIONS[self::HELD_SECTION]));$own['DS records']=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($d,$state['initial_read_pending']);
         $rows=[...($notice?[$notice]:[]),$view('head'),...($this->departureSuspected()?$this->departureCheck():[])];$shown=[];
         // SRV has no row of its own in the facts, so its change line comes straight from the stored progress.
@@ -557,7 +561,7 @@ class ViewDomain extends RecordDetailPage
         $row=DomainRows::row($label,$fact,$side,self::SHOWN[$label]??null);
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
             // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit and Edit SRV are muted.
-            if ($label==='DNS records'&&\Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::allowed()&&($stopped=DepartureChecks::dnsStopped($this->getRecord()))!==null) { return $row->blocked($stopped." Confirm doesn't change DNS."); } if ($label==='Renewal'&&($this->cachedActions['resume']??null)?->isVisible()) { return $row->blocked('Auto-renew can turn on once this domain is back in our registrar account.'); } }
+            if ($label==='DNS records'&&\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()&&($stopped=DepartureChecks::dnsStopped($this->getRecord()))!==null) { return $row->blocked($stopped." Confirm doesn't change DNS."); } if ($label==='Renewal'&&($this->cachedActions['resume']??null)?->isVisible()) { return $row->blocked('Auto-renew can turn on once this domain is back in our registrar account.'); } }
         if (isset($this->transferHeld[$label])) {
             return $this->transferHoldNotice?$row->blockedBy($this->transferHoldNotice):$row->blocked($this->transferHeld[$label]);
         }
@@ -591,7 +595,7 @@ class ViewDomain extends RecordDetailPage
                 try{$options=app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::class)->complimentaryOptions((int)$d->id,Auth::user());}catch(\Throwable){$options=['terms'=>[]];}
                 $terms=self::complimentaryTerms($d);$company=\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
                 // The domain's linked service owns its displayed annual price, even when owner requests are closed.
-                try{$service=$d->service;$annual=$service?->currency_code==='USD'?\Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::retail((string)$service->price):null;}catch(\Throwable){$annual=null;}
+                try{$service=$d->service;$annual=$service?->currency_code==='USD'?\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue::retail((string)$service->price):null;}catch(\Throwable){$annual=null;}
                 $term=fn(\Filament\Schemas\Components\Utilities\Get $get)=>$terms[(int)$get('years')]??null;
                 $facts=static fn(array $rows)=>\Filament\Schemas\Components\Html::make(fn()=>view('domains::admin.renewal-facts',['facts'=>$rows]));
                 return [$facts(['Domain'=>['value'=>$d->domain],'Expires'=>['value'=>StaffTime::day($d->provider_expires_at)??'Missing']]),

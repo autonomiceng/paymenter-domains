@@ -16,14 +16,21 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit,
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, ComplimentaryAccounts, ContactDetails, ContactRecovery, ContactValidation, DomainReservations, HolderPricing, LocalAccountEnrollment, PricingRule, ObservationProjection, PayCheck, Runtime};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, CheckoutEvidence, PayCheck, UnpaidAcquisitionProof,
+};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{DomainReservations, HoldingLocks};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, NativeCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;

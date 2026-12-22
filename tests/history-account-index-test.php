@@ -4,7 +4,7 @@ declare(strict_types=1);
 // The installed fixture proves upgrade order, retained bytes and real query plans without provider access.
 require __DIR__.'/native-app.php';
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Services\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 $indexes=[
     'domains_events'=>['subject_type','subject_id','kind','id'],
     'domains_domains'=>['server_id','id'],

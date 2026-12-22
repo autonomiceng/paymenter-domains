@@ -4,11 +4,13 @@
 declare(strict_types=1);
 require __DIR__.'/Support/held-contact-fixture.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{RequestFacts,RequestRows,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactProfileHold, ContactStepRetries};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane,AcquisitionResult,OperationWriter,ProfileAttempt,Transition};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries,ContactProfileHold,ContactStepRetries};
 
 // A new paid order with saved nameservers, ready for its contact step.
 $order=static function(string $name)use($nsNew):Operation {
@@ -138,7 +140,7 @@ $sent->kill=true;$killed=new Fiber(fn()=>$execute($op));$killed->start();$sent->
 expect($killed->isSuspended()&&ProfileAttempt::load($op->id)->state()==='sealed','The worker stopped during contactAdd');
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
 $clock->instant=$clock->now()->modify('+'.(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::LEASE_SECONDS+60).' seconds');
-$dispatch=new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock);
+$dispatch=new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch($clock);
 same(null,$dispatch->route($op->fresh(),false),'Orders off routes no work');
 same(['held',ContactProfileHold::CODE,'uncertain',AcquisitionLane::ContactWait],[$op->fresh()->state,$op->fresh()->safe_code,ProfileAttempt::load($op->id)->state(),
     AcquisitionResult::continuation($op->fresh())?->lane],'The tick holds the unanswered contact step and schedules its one retry');

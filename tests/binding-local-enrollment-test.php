@@ -9,10 +9,11 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Disposition, DriverResult, Environment, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainReservations, FoundationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
-use Paymenter\Extensions\Servers\Domains\Services\LocalAccountEnrollment;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -141,7 +142,7 @@ foreach (Server::findOrFail(10)->settings()->get() as $setting) {
 }
 $facts = json_decode(Server::findOrFail(10)->settings()->where('key', LocalAccountEnrollment::KEY)->sole()->value, true, 8, JSON_THROW_ON_ERROR);
 same(false, $facts['provider_confirmed_account'], 'Authentication makes no provider identity assertion');
-$guardClock = new \Paymenter\Extensions\Servers\Domains\Data\SystemClock;
+$guardClock = new \Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 $guardContext = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($localBinding,
     \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, $guardClock->now()->modify('+10 seconds'),
     new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1), $guardClock);

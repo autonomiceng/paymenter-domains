@@ -6,14 +6,15 @@ require __DIR__.'/staff-panel.php';
 use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,DomainReservations,NativeCancellation,NativeIntentSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionActions;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{
+    DomainReservations, HoldingLocks, NativeCancellation, NativeIntentSchema,
+};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionActions;
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$invoiceBinding);
 NativeIntentSchema::install();ReminderSchema::install();NativeIdentity::boot();NativeCancellation::boot();
 $retirement=new AcquisitionRetirement($clock);app()->instance(AcquisitionRetirement::class,$retirement);app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 $permissions=['admin.domains.view','admin.domains.manage',AcquisitionRetirement::PERMISSION];$staff=staffUser($permissions);

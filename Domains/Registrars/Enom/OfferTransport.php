@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment, ReadCommand, Transport};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, OperationClaims, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, TestCatalogue};
 
 /** Revalidate the accepted credential revision before each offer read. */
 final class OfferTransport implements Transport

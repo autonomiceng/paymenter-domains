@@ -9,9 +9,10 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionPaymentReview;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts,ObservationSchema};
 // Late payment review cases share one retirement fixture, reviewer and review service; each case makes its own
 // unpaid order and the reset restores rows, schema, listeners, container, auth, clock and the review service after it.
 $rights=[Staff::VIEW,Staff::POLICY,AcquisitionPaymentReviews::PERMISSION,'admin.invoices.view'];
@@ -99,12 +100,12 @@ $cases['orphan']=static function()use($fixture):void{extract($fixture);
 };
 $cases['reactivation']=static function()use($fixture):void{extract($fixture);
     // Real status-change hooks distinguish a new reactivation from another observation.
-    Paymenter\Extensions\Servers\Domains\Services\AcquisitionRetirement::boot();
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement::boot();
     foreach([false,true]as$paid){
     $reactivated=$new(placeholderComFixtureName(($paid?'refunded':'unpaid').'-reactivation-review-placeholder.com'),paid:$paid);
     if($paid){
         $refundStaff=staffUser(['admin.domains.manage','admin.invoices.update']);$reactivated->update(['state'=>'held','safe_code'=>'staff_review']);
-        expect((new Paymenter\Extensions\Servers\Domains\Services\Refunds($clock))->refundHeld($refundStaff,$reactivated->id,'customer_cancelled')!==null,'Genuine account refund closes the paid fixture');
+        expect((new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock))->refundHeld($refundStaff,$reactivated->id,'customer_cancelled')!==null,'Genuine account refund closes the paid fixture');
     }else{$retirement->retire($reactivated->domain_id,$staff,$ticket($reactivated),'Close unpaid reactivation fixture');}
     $service=App\Models\Service::findOrFail($reactivated->service_id);
     $service->update(['status'=>'active']);same(1,$pending($reactivated),'First reactivation alerts');

@@ -221,8 +221,8 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
             if ($command === 'contactAdd') { $state->profile = $p; $r['contact_id'] = '101'; }
             elseif ($command === 'contactList') {
                 if (str_starts_with((string) getenv('OTE_SELF_TEST_SCENARIO'), 'profile-read')) {
-                    $state->profile = \Paymenter\Extensions\Servers\Domains\Services\RegistrationProfiles::parameters(
-                        \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::validate('namesilo', $op->payload['contacts'])['registrant']);
+                    $state->profile = \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationProfiles::parameters(
+                        \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::validate('namesilo', $op->payload['contacts'])['registrant']);
                 }
                 $fields = ['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'];
                 $r['contact'] = [array_combine($fields, array_values($state->profile)) + ['contact_id' => '101', 'default_profile' => '0', 'nickname' => '', 'fax' => '']];

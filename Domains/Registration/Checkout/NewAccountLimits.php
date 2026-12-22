@@ -2,13 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 
 use App\Models\{InvoiceTransaction, Setting, User};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, StripeGateway};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations};
-use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, InvoiceMoney, PricingRule};
 
 /** Paid acquisition admission, under the native owner lock. No registrar calls. */
 final class NewAccountLimits

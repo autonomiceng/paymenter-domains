@@ -9,9 +9,10 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema, PricingRule, RefundProof};
 $createOperation=$new;
 $new=static function(string $name,bool $paid=true,bool $setup=true,string $action='register',int $term=1)use($createOperation){
     return $createOperation(reservedFixtureName($name),$paid,$setup,$action,$term);
@@ -30,7 +31,7 @@ $purchaseRefusal='<interface-response><RRPCode>541</RRPCode><RRPText>Data manage
 // Each response starts from the same untouched paid fixture. Only test setup restores its raw operation row.
 $negative = $new('saved-response.example.com');
 $restore = nativeFixtureCheckpoint();
-$refunds=new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);
+$refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
 // Error evidence survives the real driver, sealed finish and later recovery without authorizing a replay or credit.
 $diagnostics=[];
 $badCounts=['missing_errors_count','empty_errors_count','absent_count','incomplete','missing_response','zero_count','invalid_count','padded_errcount','nested_contact_control','contact_list','contact_attributes','contact_text'];
@@ -70,7 +71,7 @@ foreach ([...$badCounts,'refusal','contradictory','lost'] as $case) {
         default=>['code'=>'545','text'=>'Error 545 - Name server does not exist']};
     $diagnostics[] = [$case, $expected, $result->acquisitionAttempt()?->reply()['evidence']['evidence']['registrarReply'] ?? null];
     same(null,$refunds->creditRejected($result->id),'Ambiguous reply cannot enter the credit path');
-    commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireReturnable($result,$result->domain));
+    commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireReturnable($result,$result->domain));
     $saved=$result->fresh()->acquisitionAttempt()?->attempt();
     $ciphertext = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $result->id, 'kind' => 'reply'])->value('evidence');
     expect(is_string($ciphertext) && !str_contains($ciphertext, 'Name server'), 'Reply is retained inside encrypted attempt storage');
@@ -87,7 +88,7 @@ foreach ([...$badCounts,'refusal','contradictory','lost'] as $case) {
 $calls=[];
 $makeEngine($binding,static function($origin,$command,$parameters,$timeout)use(&$calls,$purchaseRefusal):string{$calls[]=$command;return $purchaseRefusal;});
 $op=$new('confirmed-order-refusal.example.com'); $money=$nativeMoney();
-$creditBefore=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)App\Models\Credit::sum('amount'));
+$creditBefore=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)App\Models\Credit::sum('amount'));
 $op->update(['payload' => $op->payload + ['nameservers' => ['ns1.provider.example', 'ns2.provider.example'], 'privacy' => false]]);
 $claim = $claims->claim($op->id);
 expect($claim !== null, 'Paid registration obtains its original claim');
@@ -105,7 +106,7 @@ same(['rejected','sent'],[$result->acquisitionAttempt()?->reply()['evidence']['e
     'A registrar refusal is sent provider proof, never definitely unsent');
 same(['Purchase'],$calls,'Definite refusal performs one original Purchase and no ancillary send');
 same($money,$nativeMoney(),'Refusal recording preserves native invoice and payment history');
-commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($result,$result->domain));
+commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($result,$result->domain));
 foreach (['missing', 'claim_key', 'account_fingerprint', 'operation_key'] as $changed) {
     $foreign = static function (array $proof) use ($changed, $worker): array {
         if ($changed === 'missing') { unset($proof['evidence']['registrationRefusal']); }
@@ -123,15 +124,15 @@ $page=$owners->present($result->domain->fresh());
 $expires=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::expires($page,null,null);
 same('Not registered',$expires['value']??null,'Rejected registration has a final expiry value');
 same(null,\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($page,null,null),'Rejected registration predicts no future renewal invoice');
-$refunds=new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);
+$refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
 $account = Account::where('server_id', $result->server_id)->sole();
 $observe = fixtureCandidates('refund')[$account->server_id] ?? [];
 $retry = $refunds->retryPending($result->id - 1, 1);
 same([true, 1], [in_array($result->id, $observe, true), $retry], 'Observation selection and the refund retry return a proven refusal with no staff step');
 same(PricingRule::minor($result->amount), MoneyFacts::returnOf($result->fresh())['minor'] ?? null, 'The refund retry returns the paid line');
 same(false, RefundCandidates::waitsForStaff($result->fresh()), 'A proven refusal never waits for Staff Credit');
-same($creditBefore+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($result->amount),
-    \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)App\Models\Credit::sum('amount')),'One exact native account credit');
+same($creditBefore+\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($result->amount),
+    \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)App\Models\Credit::sum('amount')),'One exact native account credit');
 $after=$nativeMoney(); $history=$after;
 $payment=collect($money['invoice_transactions'])->where('invoice_id',$result->invoice_id)->sole();
 $return=MoneyReceiptGateway::signedCredit($result,'refund',[$payment['id']=>PricingRule::minor($result->amount)]);
@@ -148,7 +149,7 @@ foreach(['invoices','invoice_items','invoice_transactions','credits'] as $table)
 same($refund,MoneyFacts::returnRecords($result->fresh())['refund'],'Replay preserves the exact return record');
 same('registration_rejected',$result->domain->fresh()->status,'Existing credit recovery retains the rejected registration');
 expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($result->fresh(),$result->domain->fresh()),'Terminal provider proof stays bound to its original holding');
-\Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($result->domain->domain);
+\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($result->domain->domain);
 same(null,$result->domain->fresh()->reservation_name,'Only completed refusal and credit can release the name');
 
 // Check the terminal outcome before diagnostics, so the old behavior fails on its unresolved paid order.

@@ -14,8 +14,13 @@ use App\Helpers\ExtensionHelper;
 use App\Models\{Invoice,Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AcquisitionRetirement,HolderPricing,InvoiceMoney,PayCheck,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, PayCheck, UnpaidAcquisitionProof,
+};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 // No event, raw cancelled fixtures model missed wake-ups and privileged bulk changes.
 // Money, send and sibling refusals, then age and native cancellation cases, share one retirement fixture;

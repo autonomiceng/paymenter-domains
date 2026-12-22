@@ -13,14 +13,14 @@ use Illuminate\Support\{Arr, Collection, Facades\Auth, Facades\Crypt, Facades\Lo
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\EndingChoices;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Partial};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage, Section};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{SalesSetup, SalesSetupDraft};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader};
-use Paymenter\Extensions\Servers\Domains\Services\EndingChoices;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 

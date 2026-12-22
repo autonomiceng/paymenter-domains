@@ -6,7 +6,8 @@ use App\Models\Service;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence,ObservationProjection};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
 
 /** Customer notice facts. Domains decides whether a notice is due; the sender chooses the template and commits mail and marker. */
 final class Notices

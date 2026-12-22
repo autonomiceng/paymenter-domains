@@ -4,12 +4,12 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use App\Models\{Server,Setting};
 use Illuminate\Support\Facades\{Auth,Crypt,DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Audit\{Audit,EventSchema};
-use Paymenter\Extensions\Servers\Domains\Services\Installation;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(commerceFixture());Carbon\Carbon::setTestNow($now);$t=$tlds[0];
 $u=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('default_rule'),Review::permission('publish')]);Auth::setUser($u);
@@ -126,7 +126,7 @@ foreach(['org','com'] as $name){
     DB::transaction(fn()=>Review::append($server,[...$base,'key'=>'display-'.$name,'action'=>'Edit what you sell','tld_id'=>null,'reason'=>'','at'=>'2026-10-31T02:00:00+00:00',
         'input'=>['rule_changed'=>false,'changes'=>[],'rows'=>[$name=>['old'=>['choice'=>'sell','longest'=>1,'transfer'=>true],'new'=>['choice'=>null,'longest'=>3,'transfer'=>false]]]] ]));
 }
-$visible=Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::history($server->id,$t->id);
+$visible=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::history($server->id,$t->id);
 expect($visible!==null&&str_contains($visible[0]['reason'],'.com: Use default rule; up to 3 years; transfers off'),'TLD history names the effective edit');
 expect(!str_contains(json_encode($visible),'.org:'),'Other TLD edits stay out of this history');
 same('2026-10-31T02:00:00+00:00',$visible[0]['time'],'History retains the full instant for browser time zones');

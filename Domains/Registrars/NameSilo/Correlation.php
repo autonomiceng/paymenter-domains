@@ -3,8 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AttemptEvidence, DateEvidence, Evidence, ExecutionRecord, ExpiryPrecision, HistoryAcceptance, Money, OrderEvidence, RequestContext};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Action, AttemptEvidence, DateEvidence, Evidence, ExpiryPrecision, Money, OrderEvidence, RequestContext,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, HistoryAcceptance};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarRequest as Request};
 
 /** Incomplete, synthetic-contract candidate search. Completeness requires explicit account acceptance. */

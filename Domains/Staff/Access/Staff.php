@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Access;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants;
 /** Dormant permission catalogue. Gate39 registers these with Paymenter's permissions event. */
 final class Staff
 {
@@ -16,7 +15,7 @@ final class Staff
     public const POLICY = 'admin.domains.manage-policy';
     public static function permissions(): array
     {
-        $permissions = [\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::MANAGE=>'Change default nameservers',\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews::PERMISSION => 'Review late domain payments', self::ADOPT => 'Import domains', \Paymenter\Extensions\Servers\Domains\Services\AcquisitionRetirement::PERMISSION => 'Retire unpaid domain orders', self::ADOPT_PREVIEW => 'Preview domain import', self::VIEW => 'View domains', self::COSTS => 'View domain costs',
+        $permissions = [\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::MANAGE=>'Change default nameservers',\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews::PERMISSION => 'Review late domain payments', self::ADOPT => 'Import domains', \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement::PERMISSION => 'Retire unpaid domain orders', self::ADOPT_PREVIEW => 'Preview domain import', self::VIEW => 'View domains', self::COSTS => 'View domain costs',
             self::METADATA => 'View domain secret metadata', self::POLICY => 'Manage domain policy',
             'admin.domains.dns.view' => 'View DNS templates and resolver settings',
             'admin.domains.dns.manage' => 'Manage DNS templates and resolver settings',
@@ -52,6 +51,6 @@ final class Staff
         return self::allows($user instanceof User ? $user : null, $permission);
     }
     public static function canEditDefaultDns(): bool
-    { return self::can(self::POLICY) && self::can(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::MANAGE); }
+    { return self::can(self::POLICY) && self::can(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::MANAGE); }
     public static function requireView(): StaffGrants { return StaffGrants::current(); }
 }

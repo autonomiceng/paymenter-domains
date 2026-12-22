@@ -14,8 +14,12 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, ContactDetails,
-    ContactRecovery, ContactSetup, ContactValidation, InvoiceBinding, RegistryInputs};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    CheckoutEligibility, ContactSetup, InvoiceBinding, RegistryInputs,
+};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 $fixtureEnding = 'test';
 extract(commerceFixture(true, ending: $fixtureEnding));
@@ -23,7 +27,7 @@ $clock ??= new FakeClock($now); $admission = activeFixtureAdmission($native, $of
 $admission->boot(); $invoiceBinding=new InvoiceBinding($admission,$native,$clock);$invoiceBinding->boot();app()->instance(InvoiceBinding::class,$invoiceBinding);
 $user = commerceUser(); $user->update(['email' => 'contact@example.com']); $other = commerceUser();
 $staff = commerceUser(); $role = Role::create(['name' => 'Domain manager', 'permissions' => ['admin.domains.manage']]); $staff->update(['role_id' => $role->id]);
-app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Services\Runtime::register();tldPanel();app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);$panel = Filament\Facades\Filament::getCurrentPanel();
+app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();tldPanel();app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);$panel = Filament\Facades\Filament::getCurrentPanel();
 Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(fn () => App\Admin\Resources\CustomPropertyResource::registerRoutes($panel));
 app('router')->getRoutes()->refreshNameLookups();
 DB::beginTransaction();
@@ -78,7 +82,7 @@ $input = $contacts; $input['registrant']['first_name'] = str_repeat('é', 17);
 try { ContactDetails::validate('namesilo', $input); expect(false, 'A 34-byte first name must be refused'); }
 catch (ContactValidation $error) {
     same(['contacts.registrant.first_name'], $error->fields, 'Multibyte refusal identifies the first name');
-    $messages = (new \Paymenter\Extensions\Servers\Domains\Services\OwnerFormValidation(['contact.first_name']))->messages('example.com', [], 'namesilo');
+    $messages = (new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormValidation(['contact.first_name']))->messages('example.com', [], 'namesilo');
     same('Enter your first name. Use 32 or fewer characters. Accented and non-Latin letters count as 2 or more.', $messages['contact.first_name'], 'Length guidance explains the byte-based character count');
 }
 function contactReject(callable $call): void
@@ -132,7 +136,7 @@ foreach (['enom', 'namesilo'] as $registrar) {
     foreach ([null, [['name' => 'us_nexus', 'required' => true]]] as $schema) { contactReject(static fn () => RegistryInputs::validate($registrar, 'com', $schema, [])); }
     contactReject(static fn () => RegistryInputs::validate($registrar, 'com', [], ['command' => 'override']));
 }
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
 $facts=fixtureOfferFacts($binding);$unsupported=$facts->endings;$unsupported[$fixtureEnding]['registry']=false;
 fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$unsupported);
 contactReject(static fn () => $caps->requireOrder($binding,$fixtureEnding,'register',1));
@@ -145,15 +149,15 @@ $nsName=reservedFixtureName('site-nameservers.test');$nsProduct=$native->product
 contactReject(static fn()=>commerceAdd(commerceCart($user),$nsProduct,$nsName));
 $siteDns=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>'Site DNS',
     'nameservers'=>['ns1.site.example.net','ns2.site.example.net'],'enabled'=>true,'edited_by'=>$staff->id,'reason'=>'Synthetic site default']));
-fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::KEY,(string)$siteDns->id);
+fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY,(string)$siteDns->id);
 $nsCart=commerceCart($user);commerceAdd($nsCart,$nsProduct,$nsName);
 checkedAttempt([1],fn()=>commerceCheckout($user,$nsCart)->assertHasNoErrors(),fn()=>[Domain::where('domain',$nsName)->count()],'Checkout reserves the required-nameserver registration');
 $nsOp=Domain::where('domain',$nsName)->sole()->operations()->sole();
 StoredWait::unpaid($nsOp,'pending')->check('Required-nameserver checkout waits for payment');
 same(['ns1.site.example.net','ns2.site.example.net'],$nsOp->payload['nameservers'],'The registration freezes the site default hosts');
-$held=null;try{$caps->requireOrder($binding,$fixtureEnding,'register',1);}catch(\Paymenter\Extensions\Servers\Domains\Services\WriteHeld $e){$held=$e->reason;}
+$held=null;try{$caps->requireOrder($binding,$fixtureEnding,'register',1);}catch(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld $e){$held=$e->reason;}
 same('nameservers_required',$held,'Paid acceptance without frozen nameservers holds for them');
-fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::KEY);
+fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY);
 DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['catalogue_facts'=>$savedFacts]);
 // Native checkout binds the real snapshot, no customer contact/EPP/profile IDs enter the cart.
 $frozenName = reservedFixtureName('frozen-contact.test');

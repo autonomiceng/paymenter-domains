@@ -1,7 +1,7 @@
 <?php
 // Synthetic cURL and DNS only. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Services {
+namespace Paymenter\Extensions\Servers\Domains\Storefront\Search {
     function dns_get_record($host, $type): array { return [['ip' => '8.8.8.8']]; }
     function curl_init($url) { return $url; }
     function curl_setopt_array($handle, $options): bool { $GLOBALS['rdapOptions'] = $options; return true; }

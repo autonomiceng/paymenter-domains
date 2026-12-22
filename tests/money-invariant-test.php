@@ -7,7 +7,11 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\{Services\FundsWaits, Holding\Identity\HoldingLocks, Services\InvoiceMoney, Services\PricingRule, Services\Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 
 // The AE owner uses process-local observations. The native runner disables network I/O.
@@ -441,10 +445,10 @@ expect($unexpected === [] && $missing === [], 'Caller violation baseline changed
 expect($projectionFailures === [], 'Projection checks failed: '.count($projectionFailures));
 
 // Recovery oracle: native Credit deltas and immutable peer shares, independently of the recovery calculation.
-use Paymenter\Extensions\Servers\Domains\{Services\AccountMoneyHolds, Staff\Requests\StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchema,ReminderSchedules,ReminderTemplates};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{AccountMoneyHolds, DisputeRecoveries};
 require __DIR__.'/Support/reminder-mail.php';
 ReminderSchema::install();ReminderTemplates::ensure();
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
@@ -581,7 +585,7 @@ $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount'
 MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]));
 $beforeLocks=InvariantReceiptGateway::$ledgerLocks;
 $pageOp=clone $op;$pageOp->forceFill(['state'=>'rejected','action'=>'register','safe_code'=>'refund_approved']);
-same(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$pageOp,null)['return']??null),'Page ledger includes a lost payment before the account hold exists');
+same(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$pageOp,null)['return']??null),'Page ledger includes a lost payment before the account hold exists');
 same($beforeLocks,InvariantReceiptGateway::$ledgerLocks,'Advisory ledger never requests a lock even in a transaction');
 $credit->refresh()->update(['amount'=>'1.00']);$notices=fixtureNoticeEvents()->count();
 $record=DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($op->domain),(int)$op->invoice_id));

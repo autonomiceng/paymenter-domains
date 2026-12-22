@@ -8,12 +8,11 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DnsTemplateActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\DnsTemplateActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
-use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites, SiteDnsDefault};
 /** A DNS template: its nameservers and availability for new registrations. Edit and Delete are
  * the page's native header actions. */
 class ViewConfiguration extends RecordDetailPage

@@ -11,13 +11,12 @@ require __DIR__.'/Support/staff-panel.php';
 require_once __DIR__.'/Support/money-receipt.php';
 use App\Models\ServiceCancellation;
 use Illuminate\Support\Facades\{Auth,DB,View};
-use Paymenter\Extensions\Servers\Domains\Services\{NativeCancellation,NativeIntentSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\HoldingActions;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeCancellation, NativeIntentSchema};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\HoldingActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$invoiceBinding);
 NativeIntentSchema::install();NativeIdentity::boot();NativeCancellation::boot();
 View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 app()->instance(Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class,$guard);
@@ -80,7 +79,7 @@ foreach(['immediate','suspended']as$mutation){
     same('pending',$sentEngine->run($sent->id,$sentWriter)->state,'Original renewal sent once before native lifecycle change');$sentWrites=$state->writes;$state->expiry='2028-10-18';
     if($mutation==='immediate'){$row=ServiceCancellation::create(['service_id'=>$sentDomain->service_id,'type'=>'immediate','reason'=>'Native cancellation after send']);(new App\Listeners\CancellationCreatedListener)->handle(new App\Events\ServiceCancellation\Created($row));}
     else{$sentDomain->service->update(['status'=>'suspended']);}
-    if($mutation==='immediate'){$tx=App\Models\InvoiceTransaction::where('invoice_id',$sent->invoice_id)->sole();MoneyReceiptGateway::observe(['invoice_id'=>$sent->invoice_id,'payment_intent_id'=>$tx->transaction_id,'allocation_key'=>'stripe:refund:synthetic','state'=>'refunded','amount_minor'=>Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($tx->amount)]);}
+    if($mutation==='immediate'){$tx=App\Models\InvoiceTransaction::where('invoice_id',$sent->invoice_id)->sole();MoneyReceiptGateway::observe(['invoice_id'=>$sent->invoice_id,'payment_intent_id'=>$tx->transaction_id,'allocation_key'=>'stripe:refund:synthetic','state'=>'refunded','amount_minor'=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($tx->amount)]);}
     $sentDomain->fresh()->update(['status'=>'redemption']);same('pending',$sentCompletion->run($sent->id)->state,'Sent reconciliation retains registrar status eligibility');$sentDomain->fresh()->update(['status'=>'active']);
     $state->expiry='2028-10-18';same('succeeded',$sentCompletion->run($sent->id)->state,'Post-send original proof reconciles despite cancellation or suspension');
     if($mutation==='immediate'){same([$tx->amount,$tx->amount],[$tx->fresh()->amount,$tx->fresh()->refunded_amount],'Sent completion preserves original payment and subsequent refund');}
@@ -88,9 +87,9 @@ foreach(['immediate','suspended']as$mutation){
 }
 // Customer renewal labels use the same stop policy, including native end-of-period rows.
 require_once __DIR__.'/Support/storefront.php';require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
-$ownerPresenter=new Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new Paymenter\Extensions\Servers\Domains\Services\OwnerPorts);
+$ownerPresenter=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts);
 same('Off',$ownerPresenter->present($compDomain->fresh(),false)->renewal,'Owned stop is Off on customer page');
-Auth::login($staff);Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();$fact=fn(Paymenter\Extensions\Servers\Domains\Models\Domain $x,string $label)=>array_values(array_intersect_key(DomainDecisions::for($x->fresh())[$label],['value'=>1,'sub'=>1]));
+Auth::login($staff);\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();$fact=fn(Paymenter\Extensions\Servers\Domains\Models\Domain $x,string $label)=>array_values(array_intersect_key(DomainDecisions::for($x->fresh())[$label],['value'=>1,'sub'=>1]));
 [, $paymentDetails]=$fact($d,'Renewal');
 ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Customer renewal display control']);same('Off',$ownerPresenter->present($d->fresh(),false)->renewal,'Native future cancellation is Off on customer page');
 same(['Off','Cancels at period end'],$fact($d,'Renewal'),'Staff facts reflect native customer stop');expect(!isset(DomainDecisions::for($d->fresh())['Next invoice']),'Period-end cancellation reads as one state');
@@ -98,7 +97,7 @@ $review->run($staff,$d->id,'resume',$ticket($d,'resume'),'Resume customer displa
 same(['On',$paymentDetails],$fact($d,'Renewal'),'Resume restores the payment details for staff');same(['Off','Service cancellation pending'],$fact($pending->domain,'Renewal'),'Staff facts retain intent review');
 Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$pending->domain_id)->update(['status'=>'cancelled']);expect(!isset(DomainDecisions::for($pending->domain->fresh())['Renewal']),'Auto-renew does not apply once the domain is cancelled');Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$pending->domain_id)->update(['status'=>'registration_pending']);
 // Real owned action modals and refusal/success copy, with no sensitive model form fill.
-Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 staffPanel();Auth::login($staff);$pageClass=Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class;
 $page=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->assertSuccessful();
 $page->assertActionDoesNotExist('reprice');$page->assertActionVisible('stop')->mountAction('stop')->assertActionMounted('stop');$page->unmountAction();

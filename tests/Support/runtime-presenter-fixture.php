@@ -5,8 +5,10 @@ require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/runtime-native.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,HolderPricing,NativePresenter,OwnedDomains,OwnerPorts};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{NativePresenter, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, NativeCatalogue};
 $presenter=app(NativePresenter::class);$user=commerceUser();$user->update(['email'=>'native-owner@example.com']);$foreign=commerceUser();foreach(['address'=>'1 Synthetic Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'US','phone'=>'(206) 555-0100'] as $key=>$value){$user->properties()->create(['key'=>$key,'name'=>$key,'value'=>$value]);}$pairs=[];
 foreach($tlds as $i=>$t){
     if($i){$p=DB::table('domains_sales_policies')->where('tld','com')->sole();activeFixtureSeller($fixturePorts,'com',$p->revision,$t->server_id,true,true);}
@@ -30,10 +32,10 @@ foreach($tlds as $i=>$t){
     commerceCheckout($user,$cart)->assertHasNoErrors();$d=Domain::where('domain',$item->checkout_config['domain'])->sole();$op=$d->operations()->sole();
     $op->update(['state'=>'held','safe_code'=>'staff_review_required']);$dto=$presenter->service($user,$d->service_id);same(['Under review',null],[$dto->status,$dto->statusReason],'Customer held registration stays under review');
     $class='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($i?'NameSilo':'Enom').'\\Management';$actionable=new OwnedDomains($clock,new OwnerPorts(static fn($b)=>new $class($b,static fn()=>throw new RuntimeException('No presenter I/O.'))));
-    $op->update(['safe_code'=>'contact_details_required']);same(['Action required','Finish setup'],[$actionable->present($d->fresh())->status,$actionable->present($d->fresh())->statusReason],'Actionable held registration requests attention');\Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['safe_code'=>'staff_review_required']));
+    $op->update(['safe_code'=>'contact_details_required']);same(['Action required','Finish setup'],[$actionable->present($d->fresh())->status,$actionable->present($d->fresh())->statusReason],'Actionable held registration requests attention');\Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['safe_code'=>'staff_review_required']));
     // A paid Enom registration goes ahead with default nameservers. Its nameserver choice is optional, so the service row reads as pending, not as waiting for the customer.
     $invoiceStatus=DB::table('invoices')->where('id',$op->invoice_id)->value('status');DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
-    \Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'queued','safe_code'=>null]));
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'queued','safe_code'=>null]));
     $paid=$actionable->present($d->fresh());$row=(new NativePresenter($actionable,app(NativeCatalogue::class),app(HolderPricing::class)))->service($user,$d->service_id);
     if(!$i){
         expect(isset($paid->actions['setup'])&&$paid->setup['defaults'],'Fixture: the paid Enom registration offers an optional nameserver choice');
@@ -41,7 +43,7 @@ foreach($tlds as $i=>$t){
         expect(isset($row->actions['show']),'The service row still links to the domain page');
     }else{ same(isset($paid->actions['setup']),isset($row->actions['setup']),'A required setup stays on the service row'); }
     DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>$invoiceStatus]);
-    \Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'held','safe_code'=>'staff_review_required']));
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'held','safe_code'=>'staff_review_required']));
     same(null,$presenter->service($foreign,$d->service_id),'Foreign service denied');same([],$presenter->invoice($foreign,$op->invoice_id),'Foreign invoice denied');
     expect(isset($presenter->invoice($user,$op->invoice_id)[$op->invoice_item_id]),'Exact invoice-item binding projected');
     \App\Models\Currency::firstOrCreate(['code'=>'EUR'],['name'=>'Euro','format'=>'1,000.00','prefix'=>'€','suffix'=>'']);DB::table('invoices')->where('id',$op->invoice_id)->update(['currency_code'=>'EUR']);same([],$presenter->invoice($user,$op->invoice_id),'Changed invoice currency refused');DB::table('invoices')->where('id',$op->invoice_id)->update(['currency_code'=>'USD']);

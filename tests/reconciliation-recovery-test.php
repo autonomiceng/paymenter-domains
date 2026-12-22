@@ -5,9 +5,10 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 $fixtureReadyRegistration = true;
 require __DIR__.'/Support/reconciliation-fixture.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 $acceptedWriter = new class($writer) implements \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver {
@@ -22,7 +23,7 @@ $acceptedWriter = new class($writer) implements \Paymenter\Extensions\Servers\Do
     public function renew($op, $ctx): \Paymenter\Extensions\Servers\Domains\Data\DriverResult { throw new LogicException; }
     public function transferIn($op, $ctx): \Paymenter\Extensions\Servers\Domains\Data\DriverResult { throw new LogicException; }
 };
-$crashEngine = new \Paymenter\Extensions\Servers\Domains\Services\DomainOperations($claims, $preflight, $acceptedWriter, $clock); $writer->engine = $crashEngine;
+$crashEngine = new \Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations($claims, $preflight, $acceptedWriter, $clock); $writer->engine = $crashEngine;
 foreach (['unique', 'zero', 'multiple'] as $case) {
     $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z');
     $op = $new(placeholderComFixtureName('lost-completion-'.$case.'-placeholder.com')); $failures = 0;
@@ -37,7 +38,7 @@ foreach (['unique', 'zero', 'multiple'] as $case) {
     same($before + 1, $writer->calls, 'Exactly one original send');
     $op = $op->fresh(); same('sealed', ($op->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Original seal survives both rollbacks');
     expect(!array_key_exists('execution', $op->acquisitionAttempt()?->attempt()), 'No returned execution facts persisted');
-    $binding = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $op->server_id)->sole());
+    $binding = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $op->server_id)->sole());
     HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 0, 86400, 'enom_registration_v1'));
     $observation->name = $op->domain->domain; $observation->fault = $case === 'unique' ? '' : $case;
     $observation->calls = []; $clock->instant = new DateTimeImmutable('2026-10-18T12:06:01Z');
@@ -49,13 +50,13 @@ foreach (['unique', 'zero', 'multiple'] as $case) {
 }
 // A support answer after the bounded history window only unlocks exact reads or one payment return.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=\App\Models\Role::create(['name'=>'Support answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
 $settings=new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites($bindings);
 $review=static fn($op)=>new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($staff->id,$op->server_id,null,'enom_answer',
     \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($staff->id,$op->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp($op->server_id,null)),'Record final synthetic Enom answer');
-$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::reviewIdentity($op),
+$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::reviewIdentity($op),
     'outcome'=>$outcome,'order_reference'=>$outcome==='accepted'?'9001':'','case_reference'=>'synthetic-case-123','evidence'=>'Enom checked the exact account, domain and attempt time. Final answer as selected.','confirmed'=>true];
 foreach(['accepted','not_processed'] as $outcome){
     [$op]=$prepare(placeholderComFixtureName('support-'.str_replace('_','-',$outcome).'-placeholder.com'),'absent');$attempt=$op->acquisitionAttempt()?->attempt();$before=$writer->calls;
@@ -77,7 +78,7 @@ foreach(['accepted','not_processed'] as $outcome){
     if($outcome==='accepted'){
         same('succeeded',$reconcile->run($op->id)->state,'Exact supported order read settles old uncertainty');
         same('staff_answer',$op->fresh()->acquisitionAttempt()?->reconciliation()['source'],'Completion distinguishes staff evidence from a captured wire reply');
-        expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority::completed($op->fresh(),$op->domain->fresh(),\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole())),'Supported completion independently reconstructs its evidence');
+        expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority::completed($op->fresh(),$op->domain->fresh(),\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole())),'Supported completion independently reconstructs its evidence');
         expect(!in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Orders,$observation->calls,true),'Support order never searches outside the history window');
     }else{
         same(null, MoneyFacts::returnOf($op), 'Final no-order/no-charge answer leaves the payment for Staff Credit');
@@ -86,7 +87,7 @@ foreach(['accepted','not_processed'] as $outcome){
         (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed Enom purchase');
         $op->refresh();
         same(PricingRule::minor($op->amount), MoneyFacts::returnOf($op)['minor'] ?? null, 'Staff Credit settles the original payment');
-        same(null,app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id),'Payment returns once');
+        same(null,app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class)->creditRejected($op->id),'Payment returns once');
         expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($op,$op->domain),'Exact supported negative answer is terminal');
     }
     same($before,$writer->calls,'Neither answer resends a purchase');
@@ -100,7 +101,7 @@ foreach (['', 'wrong-charge'] as $fault) {
     $clock->instant = $clock->now()->modify('+25 hours');
     // A saved order can be read, so staff record the registrar's answer only after a read of this exact attempt.
     $unread = static function (string $why) use ($op, $settings, $review, $input, $clock, $staff): void {
-        \Illuminate\Support\Facades\Auth::setUser($staff->fresh()); expect(!\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op->fresh(), 'stamp')->isVisible(), $why.' hides the answer button');
+        \Illuminate\Support\Facades\Auth::setUser($staff->fresh()); expect(!\Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction::make($op->fresh(), 'stamp')->isVisible(), $why.' hides the answer button');
         $kept = $op->fresh()->getRawOriginal(); $refusal = null;
         try { $settings->run($review($op), $input($op, 'accepted'), $clock->now()); } catch (DomainException $error) { $refusal = $error->getMessage(); }
         same('Use Check status to read this attempt first, then record the registrar’s answer.', $refusal, $why.' refuses the answer');
@@ -112,7 +113,7 @@ foreach (['', 'wrong-charge'] as $fault) {
     $observation->fault = 'transport'; $reconcile->run($op->id);
     same([true, 'unavailable'], [$op->fresh()->policy['status_check']['read_attempted'], $op->fresh()->policy['status_check']['outcome']], 'A failed read of this attempt still counts as read');
     expect(isset($op->fresh()->policy['status_check']['next_at']), 'A failed read schedules the next check');
-    expect(\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op->fresh(), 'stamp')->isVisible(), 'After a failed read of this attempt the answer button shows while checks continue');
+    expect(\Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction::make($op->fresh(), 'stamp')->isVisible(), 'After a failed read of this attempt the answer button shows while checks continue');
     commerceReject(fn() => $settings->run($review($op), $input($op, 'not_processed'), $clock->now()));
     $wrong = $input($op, 'accepted'); $wrong['order_reference'] = '9002';
     commerceReject(fn() => $settings->run($review($op), $wrong, $clock->now()));
@@ -127,16 +128,16 @@ foreach (['', 'wrong-charge'] as $fault) {
 // A check names its attempt before any early return, and an older check never replaces a newer result.
 [$op] = $prepare(placeholderComFixtureName('check-order-placeholder.com'), 'captured');
 DB::table('domains_domains')->where('id', $op->domain_id)->update(['authority_generation' => 2]); $reconcile->run($op->id);
-same(\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::identity($op->fresh()), $op->fresh()->policy['status_check']['attempt_identity'] ?? null, 'A check that stops before reading still names its attempt');
+same(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::identity($op->fresh()), $op->fresh()->policy['status_check']['attempt_identity'] ?? null, 'A check that stops before reading still names its attempt');
 DB::table('domains_domains')->where('id', $op->domain_id)->update(['authority_generation' => $op->authority_generation]);
 $observation->fault = 'wrong-charge';
-$observation->during = static function () use ($op, $clock): void { \Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::resumed($op->fresh(), $clock->now()->getTimestamp()); };
+$observation->during = static function () use ($op, $clock): void { \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::resumed($op->fresh(), $clock->now()->getTimestamp()); };
 $reconcile->run($op->id); same('scheduled', $op->fresh()->policy['status_check']['outcome'], 'A resume saved during a read keeps its status');
 $started = $clock->now()->getTimestamp(); $seen = []; $observation->during = static function () use ($op, $clock, $observation, $reconcile, &$seen): void {
     $check = $op->fresh()->policy['status_check']; $seen[] = $check['next_at'];
     $clock->instant = $clock->now()->modify('+60 seconds'); $calls = $observation->calls;
     $reconcile->run($op->id); $seen[] = [$calls, $check] === [$observation->calls, $op->fresh()->policy['status_check']];
-    $clock->instant = $clock->now()->modify('+191 seconds'); $seen[] = \Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::due($op->fresh(), $clock->now());
+    $clock->instant = $clock->now()->modify('+191 seconds'); $seen[] = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::due($op->fresh(), $clock->now());
     $clock->instant = $clock->now()->modify('+49 seconds'); $observation->fault = 'send_guard';
     $reconcile->run($op->id); $observation->fault = 'wrong-charge';
 };
@@ -145,7 +146,7 @@ same([$started + 300, true, false, 'deferred', $started + 900], [...$seen, $succ
 $clock->instant = new DateTimeImmutable('@'.($successor['next_at'] - 100)); $observation->during = static function () use ($clock): void { $clock->instant = $clock->now()->modify('+101 seconds'); };
 $reconcile->run($op->id); $checked = $op->fresh()->policy['status_check']; same(['checked', $clock->now()->getTimestamp() + 1200], [$checked['outcome'], $checked['next_at']], 'The next check saves its result and doubles when finishing across the prior deadline');
 $sameSecond = static function (bool $laterFirst) use ($op, $clock): string {
-    $earlier = new \Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck($clock); $later = new \Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck($clock);
+    $earlier = new \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck($clock); $later = new \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck($clock);
     $clock->instant = $clock->now()->modify('+1 second'); $prior = $op->fresh()->policy['status_check']; foreach ([$earlier, $later] as $check) { DB::transaction(fn () => $check->capture(Operation::whereKey($op->id)->lockForUpdate()->sole())); }
     same($prior, $op->fresh()->policy['status_check'], 'Capture alone does not book a read');
     $later->deferred = 'read_limit';
@@ -155,7 +156,7 @@ $sameSecond = static function (bool $laterFirst) use ($op, $clock): string {
 same('deferred', $sameSecond(false), 'A later check in the same second replaces an earlier check that finished first');
 same('deferred', $sameSecond(true), 'An earlier check in the same second never replaces a later one');
 // A deferral or restart is not a read, so Last check keeps the time of the read before them.
-\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::resumed($op->fresh(), $clock->now()->getTimestamp());
+\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::resumed($op->fresh(), $clock->now()->getTimestamp());
 same(['scheduled', $checked['at']], [$op->fresh()->policy['status_check']['outcome'], $op->fresh()->policy['status_check']['read_at'] ?? null], 'A restart keeps the last read time');
 // A late check that finds the request already complete leaves the saved result alone.
 [$late] = $prepare(placeholderComFixtureName('late-check-placeholder.com'), 'captured'); $armed = true;
@@ -170,7 +171,7 @@ same(['succeeded', 'checked'], [$late->fresh()->state, $late->fresh()->policy['s
 // A lost reply whose order history becomes readable during the read counts that read once.
 [$lag, $binding] = $prepare(placeholderComFixtureName('history-lag-placeholder.com'), 'absent');
 HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 600, 86400, 'enom_registration_v1'));
-$ready = \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($lag->fresh(), $lag->domain->fresh(), $binding)->windowEnd->modify('+600 seconds');
+$ready = \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence::attempt($lag->fresh(), $lag->domain->fresh(), $binding)->windowEnd->modify('+600 seconds');
 $clock->instant = $ready->modify('-5 seconds'); $observation->fault = 'history-zero'; $observation->during = static function () use ($clock, $ready): void { $clock->instant = $ready; };
 $reconcile->run($lag->id); $observation->fault = '';
 same(true, in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Orders, $observation->calls, true), 'The read reaches the order history');
@@ -198,7 +199,7 @@ $day = new class($wire, $observation) implements \Paymenter\Extensions\Servers\D
 };
 $denseRegistry = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $denseRegistry->register('enom', ['token'], $verify, fn ($b, $c) => new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b, 'account-enom', $c['token'], $day), ['com']));
-$denseReconcile = new \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation($claims, new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($denseRegistry), $clock);
+$denseReconcile = new \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation($claims, new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($denseRegistry), $clock);
 $observation->reference = '7049'; $before = $writer->calls;
 $clock->instant = $clock->now()->modify('+3 days'); config(['domains.enom_identity.environment' => 'test']);
 HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 60, 2592000, 'enom_registration_v1'));

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 function withNameSiloGuardLimiter(int $allowed,Closure $run): mixed
 {
-    $runtime=Paymenter\Extensions\Servers\Domains\Services\Runtime::class;
+    $runtime=\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class;
     $contract=Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class;
     $previousRuntime=app()->bound($runtime)?app($runtime):null;
     $previousLimiter=app()->bound($contract)?app($contract):null;
@@ -12,7 +12,7 @@ function withNameSiloGuardLimiter(int $allowed,Closure $run): mixed
         public function __construct(public int $remaining){}
         public function acquire(Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin $origin): string
         {
-            $this->calls++;if($this->remaining--<=0){throw new Paymenter\Extensions\Servers\Domains\Services\ReadDeferred('Synthetic local capacity refusal');}
+            $this->calls++;if($this->remaining--<=0){throw new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred('Synthetic local capacity refusal');}
             return 'synthetic-lease';
         }
         public function release(Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin $origin,string $token): void {}

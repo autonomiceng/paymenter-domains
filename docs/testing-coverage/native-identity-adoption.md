@@ -23,7 +23,7 @@ They fail suite/CI qualification against the installed Paymenter tree, and impos
 runtime version check, enablement refusal, dispatch refusal or staff banner.
 
 Owned transfer-code and DNS/SRV handlers decode the raw POST body with `Http/RawPost`.
-The shipping Blade forms (`resources/views/partials/transfer-code.blade.php` and
+The shipping Blade forms (`resources/views/management/transfer-code.blade.php` and
 `resources/views/partials/owner-{dns,srv}.blade.php`) use ordinary POST forms with
 no enctype override or JavaScript submission: browsers send form-urlencoded bodies.
 JSON object bodies are also decoded explicitly; JSON form keys use Laravel's normal

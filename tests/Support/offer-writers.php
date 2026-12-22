@@ -3,7 +3,8 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,SalesPolicy,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AcquisitionOffers};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 function activeFixtureSeller(CallerPorts $ports,string $tld,int $selection,?int $server,bool $register,bool $transfer): void
@@ -27,18 +28,18 @@ function activeFixtureRepublish(CallerPorts $ports,FakeClock $clock,Tld|int $end
     $ports->apply(Edit::republish($b,$t->tld),$ports->readOffers($q,Context::Staff)[0]->revision);
 }
 
-function activeFixtureEligibility($bindings,$clock,AcquisitionOffers $offers,$transfers=null): \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility
+function activeFixtureEligibility($bindings,$clock,AcquisitionOffers $offers,$transfers=null): \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility
 {
-    $port=new class($bindings,$clock,$transfers) extends \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility {
-        public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-        protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
+    $port=new class($bindings,$clock,$transfers) extends \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility {
+        public \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers $fixtureOffers;
+        protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers {return $this->fixtureOffers;}
     };$port->fixtureOffers=$offers;return $port;
 }
-function activeFixtureAdmission($native,AcquisitionOffers $offers,$eligibility): \Paymenter\Extensions\Servers\Domains\Services\CartAdmission
+function activeFixtureAdmission($native,AcquisitionOffers $offers,$eligibility): \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission
 {
-    $port=new class($native,$eligibility) extends \Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
-        public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-        protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
+    $port=new class($native,$eligibility) extends \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission {
+        public \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers $fixtureOffers;
+        protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers {return $this->fixtureOffers;}
     };$port->fixtureOffers=$offers;return $port;
 }
 function activeFixtureStops(CallerPorts $ports,Tld $t,array $stops): void
@@ -83,13 +84,13 @@ function fixtureObserveOfferEntry(CallerPorts $ports,FakeClock $clock,\Paymenter
     $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,$tld,$costs),$ports->readOffers($q,Context::Staff)[0]->revision);
 }
 
-function activeFixtureStorefront(AcquisitionOffers $offers,$native,$bindings,$eligibility,$clock): \Paymenter\Extensions\Servers\Domains\Services\Storefront
+function activeFixtureStorefront(AcquisitionOffers $offers,$native,$bindings,$eligibility,$clock): \Paymenter\Extensions\Servers\Domains\Storefront\Storefront
 {
     // Validate and construct installed routing before replacing its Storefront with this synthetic adapter.
     // A real native holding checkout otherwise inspects the fixed fixture override as an installed route.
-    \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers::class);
-    $port=new class($native,$bindings,$eligibility,$clock) extends \Paymenter\Extensions\Servers\Domains\Services\Storefront {
-        public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-        protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
+    \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers::class);
+    $port=new class($native,$bindings,$eligibility,$clock) extends \Paymenter\Extensions\Servers\Domains\Storefront\Storefront {
+        public \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers $fixtureOffers;
+        protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers {return $this->fixtureOffers;}
     };$port->fixtureOffers=$offers;return $port;
 }

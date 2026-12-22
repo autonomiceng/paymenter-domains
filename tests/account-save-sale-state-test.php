@@ -7,12 +7,16 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';require __DIR__.'/Support/native-commerce.php';require __DIR__.'/Support/staff-tlds.php';
 require __DIR__.'/Support/offer-commerce.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,RegistrarFacts,SettingsActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{RuntimeComposition, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,Pricing,Projection,StaffCatalogue,StaffCommands,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{Rdap,RuntimeComposition,RuntimePorts,WriteAcceptance,WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{
+    AccountChecklist, RegistrarFacts, StaffSettingsReview as Review,
+};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -101,7 +105,7 @@ same('Active',$staff(fn()=>RegistrarFacts::status($server,$account()))['label'],
 $result=$writes->run($review('price_freshness'),['hours'=>96],$now);
 same(['failed'=>[],'pending'=>false,'left'=>1],$result,'A freshness change leaves the sold TLD past the limit for the background turn');
 commerceReject(fn()=>$lastPrice());
-$worker=new Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($ports->writer(),$clock,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock,25),
+$worker=new Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($ports->writer(),$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock,25),
     static fn()=>throw new LogicException('Republication must not resolve a provider.'),static fn()=>throw new LogicException('Republication must not request provider allowance.'));
 $worker->accountTurn($binding->serverId);
 same($before,$lastPrice(),'One background turn publishes the sold TLD before the unsold rows ahead of it');

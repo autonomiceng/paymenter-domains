@@ -4,11 +4,17 @@ declare(strict_types=1);
 $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/observation-records.php';
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationProjection, ObservationSchema, ObservationWork, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    DomainObservation, ObservationProjection, ObservationRecords, ObservationSchema, ObservationWork,
+};
 require_once __DIR__.'/Support/staff-panel.php';
 \Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplatesSchema::install();
 // The combined child-host limit is a specific hold; reducing its sources makes retry work.

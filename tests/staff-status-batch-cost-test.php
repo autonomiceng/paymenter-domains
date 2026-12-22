@@ -10,14 +10,13 @@ use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
-use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainQueries, StaffDomainInputs};
 
 $instant=new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);
 staffPanel(); [$namesilo, $seed]=staffData(); $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);

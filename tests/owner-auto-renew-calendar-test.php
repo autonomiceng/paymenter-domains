@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owner-auto-renew.php';
 require_once __DIR__.'/Support/fixture-cases.php';
-use Paymenter\Extensions\Servers\Domains\Services\{RuntimeIneligible,RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
 // Scheduled billing keeps its due-date cutoff; manual requests remain available until expiry.
 // One case per calendar day, each on its own holding of the same owner.
 $calendarDay=static function(string $day)use($holder,$clock,$save,$billing,$owners):void {

@@ -8,9 +8,11 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureBlocked,DepartureChecks,DepartureProof,MoneyOutcome};
+use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyOutcome;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\{
+    DepartureBlocked, DepartureChecks, DepartureProof, HoldingDeparture,
+};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
@@ -51,7 +53,7 @@ DB::table('invoice_items')->where('id',$renewal->invoice_item_id)->update(['pric
 same(HoldingDeparture::RENEWAL_REVIEW,HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp())['block']['line'],'The preview shows line 8');
 // The blocking line links its records: the invoice and the renewal request.
 Illuminate\Support\Facades\Auth::setUser($staff);
-$links=Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::line(HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp())['block'],$d->fresh())[2];
+$links=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::line(HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp())['block'],$d->fresh())[2];
 same(['departure_invoice','departure_request'],array_column($links,0),'Line 8 links the invoice and the request');
 same(true,str_contains((string)$links[1][2],'/'.$renewal->id),'The request link opens the blocking renewal request');
 $page($staff)->assertActionDisabled('confirm_departure');
@@ -95,8 +97,8 @@ $follow=$d->fresh()->observation['followup']??[];
 DB::table('domains_observation_work')->updateOrInsert(['domain_id'=>$d->id,'generation'=>$d->authority_generation,
     'phase'=>isset($follow['operation_key'])?hash('sha256',$follow['operation_key']):'holding'],
     ['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'due_at'=>0,'safe_code'=>'domain_not_in_account']);
-Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($d->fresh(),'observation_review',$clock->now()->getTimestamp());
-Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($d->fresh(),'unknown_expiry',$clock->now()->getTimestamp());
+\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($d->fresh(),'observation_review',$clock->now()->getTimestamp());
+\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($d->fresh(),'unknown_expiry',$clock->now()->getTimestamp());
 $page($staff)->callAction('confirm_departure',['reason'=>'other_account','note'=>'Checked the registrar account.'])->assertHasNoActionErrors();
 $held=$d->fresh();
 $openAlert=static fn(string $code)=>DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',$code)->whereNull('resolved_at')->count();

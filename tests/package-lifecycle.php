@@ -24,10 +24,11 @@ if(getenv('PACKAGE_TIMINGS')==='1'){
     });
 }
 use Illuminate\Support\Facades\{Artisan,DB,Event,Schema};
-use Paymenter\Extensions\Servers\Domains\Services\{Installation,Runtime,AccountBindings,PriceCatalogue};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PriceCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Installation\Verification;
+use Paymenter\Extensions\Servers\Domains\Installation\{Installation, Verification};
 $phase=(string)getenv('PACKAGE_PHASE');$receipt=(string)getenv('PACKAGE_RETAINED');
 const TEMPLATE_UPGRADE_AT='2026-10-23 12:00:00';
 const TEMPLATE_BEFORE_AT='2026-10-22 12:00:00';
@@ -254,7 +255,7 @@ if($phase==='server-delete'){
 }elseif($phase==='catalogue-retained'){
     assertRetained($receipt);
     $before=retained();
-    $rows=app(Paymenter\Extensions\Servers\Domains\Services\Storefront::class)->endings();
+    $rows=app(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class)->endings();
     same([],$rows,'Reinstalled paused catalogue remains unavailable to new sales');
     expect(\Paymenter\Extensions\Servers\Domains\Models\Tld::where('tld','com')->whereNotNull('catalogue_facts')->exists(),'Reinstall retains independent active facts');
     same($before,retained(),'Reinstalled page projection changes no retained data');
@@ -267,7 +268,7 @@ if($phase==='server-delete'){
     require __DIR__.'/Support/enom-wire.php';require __DIR__.'/Support/enom-exchange.php';
 }elseif($phase==='namesilo-renewal'){
     $installedFixture=true;$fixtureActivation=static fn()=>null;
-    foreach([\Paymenter\Extensions\Servers\Domains\Services\RegistryInputs::class,
+    foreach([\Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs::class,
         \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Registration::class,
         \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution::class,
         \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion::class,
@@ -347,7 +348,7 @@ if($phase==='server-delete'){
         same(false,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::requested(),'Upgrade keeps every live opt-in off');
         same(0,DB::table(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE)->count(),'Upgrade creates no live call or spend authority');
         foreach(Account::all() as $account){foreach(['catalogue','registration','renewal','management'] as $action){
-            expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account),$action),'Retained account gains no live action');
+            expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account),$action),'Retained account gains no live action');
         }}
         config(['domains.enom_live'=>$oldLiveConfig,'domains.enom_identity.environment'=>$oldIdentity,'app.url'=>$oldUrl]);
     }

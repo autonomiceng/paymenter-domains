@@ -7,7 +7,7 @@ use Filament\Support\Facades\FilamentView;
 use Filament\Tables\Columns\TextColumn;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Support\HtmlString;
-use Paymenter\Extensions\Servers\Domains\Services\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** Staff Demo tag and banner. A helper, not a macro: macros are global changes to Filament classes. */
 final class DemoTag

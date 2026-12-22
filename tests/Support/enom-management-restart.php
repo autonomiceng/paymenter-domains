@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/enom-wire.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{RuntimePorts,RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 $data=json_decode(file_get_contents($receipt.'.management'),true,512,JSON_THROW_ON_ERROR);$op=Operation::findOrFail($data['operation']);
 $clock=new class implements Paymenter\Extensions\Servers\Domains\Contracts\Clock {public function now():DateTimeImmutable{return new DateTimeImmutable('2026-10-22T02:00:00Z');}};
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);

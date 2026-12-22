@@ -13,6 +13,6 @@ Route::middleware('web')->group(function (): void {
     Route::get('/domains/search', [Storefront::class, 'searchAlias'])->name('domains.domains.search.alias');
     Route::get('/domains/pricing', [Storefront::class, 'pricing'])->name('domains.domains.pricing');
     // The session lock outlasts the search's read deadline, plus the typed name's transfer read and rendering.
-    Route::post('/domains/check', [Storefront::class, 'check'])->name('domains.domains.check')->block(\Paymenter\Extensions\Servers\Domains\Services\Storefront::SEARCH_SECONDS + 10, 10);
+    Route::post('/domains/check', [Storefront::class, 'check'])->name('domains.domains.check')->block(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::SEARCH_SECONDS + 10, 10);
     Route::post('/domains/order', [Storefront::class, 'order'])->name('domains.domains.order')->block(10, 10);
 });

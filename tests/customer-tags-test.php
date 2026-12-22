@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainSummary;
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 $controller=new OwnedDomainController($owners);$session=app('request')->session();
 $request=static function()use($user,$session){$r=Request::create('/domains','GET');$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);return $r;};
@@ -43,7 +43,7 @@ foreach(['none'=>[false,false,false],'Test'=>[false,true,false],'Test in an all-
     // Setup is offered while a held transfer waits for contact details and the registrar binding resolves (test accounts here).
     $was=$op->only(['state','safe_code']);$op->update(['state'=>'held','safe_code'=>'contact_details_required']);
     if(isset($owners->present($d->fresh())->actions['setup'])){$pages['setup']=$controller->setup($request(),$d->id)->render();}
-    Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update($was));
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update($was));
     if($test){expect(isset($pages['setup']),'Setup page is covered: '.$case);}
     foreach($pages as $page=>$html){$expectTags($html,$d->domain,$tag,$page.' ('.$case.')');}
     same(0,storefrontDom($pages['list'])->query('//*[@class="domains-testbar"]')->length,'The list uses tags, not a banner: '.$case);

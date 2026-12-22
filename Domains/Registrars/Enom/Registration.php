@@ -3,8 +3,15 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, Discrepancy, Disposition, DriverResult, Evidence, NameserverEvidence, RegistrationEvidence, RequestContext, ResultReason, SendState, RejectionBasis, RegistrarReply, RegistrationRefusal};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, RegistryInputs};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Discrepancy, Disposition, DriverResult, Evidence, NameserverEvidence, RegistrationEvidence,
+    RejectionBasis, RequestContext, ResultReason, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarReply;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{RegistrationCommand, ResponseParser};
 final class Registration extends RegistrationProtocol
 {

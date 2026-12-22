@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\{DB, Cache};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\OwnerSetup;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 $setup=new OwnerSetup($clock,$ports); $management=new DomainManagement($bindings,$clock);
 $action=new OwnerActionController($owners,$setup,$inputs,$management,$ports);

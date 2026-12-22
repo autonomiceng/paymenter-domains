@@ -6,7 +6,10 @@ use App\Admin\Resources\{OrderResource, UserResource};
 use Filament\Actions\Action;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction, Facts, HistoryRecovery, Labels, ListNote, OperationActions, PaidUncertainty, RegistrarFacts, RequestFacts, RequestRows, Sheet, StaffReviewHistory, SupportDetails};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts, ListNote, RequestRows, Sheet, SupportDetails};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\{EnomAnswerAction, HistoryRecovery, OperationActions};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
@@ -15,11 +18,12 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
+    Labels, PaidUncertainty, RequestFacts, RequestReads, StaffReviewHistory,
+};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, RequestStatus, State};
-use Paymenter\Extensions\Servers\Domains\Services\{RegistrarAnswers,Storefront};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** A registrar request: its notice and facts in the sheet, its history on the rail. */
 class ViewOperation extends RecordDetailPage
@@ -214,7 +218,7 @@ class ViewOperation extends RecordDetailPage
                 if (($hold['state']??null)==='open') {
                     $bill=$hold['bill_invoice_id'];
                     $words=rtrim((string)$words).' Customer’s account on hold.'.($bill?' '.Facts::invoiceName($bill).' is unpaid.':'');
-                    $holdUrl=Facts::url(fn()=>DomainResource::getUrl('view',['record'=>$domain->id]).'#'.\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR);
+                    $holdUrl=Facts::url(fn()=>DomainResource::getUrl('view',['record'=>$domain->id]).'#'.\Paymenter\Extensions\Servers\Domains\Admin\Actions\AccountMoneyHoldActions::ANCHOR);
                 }
                 $paymentRow=Row::make('Payment',$words===null?RequestRows::text(null,cause:'Could not read refunds and disputes. Check the invoice payments.')
                     :($facts['payment_reversed']['act']?Value::state(State::NeedsReview,Reader::Staff,RequestRows::sentence($words))
@@ -315,7 +319,7 @@ class ViewOperation extends RecordDetailPage
     /** What the stopped checks found before staff record the registrar's answer. */
     private static function noReply(Operation $op, bool $acknowledged): Value
     {
-        $check=\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::status($op)??[];
+        $check=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::status($op)??[];
         $last=isset($check['read_at'])?\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$check['read_at']):null;
         $history=$op->registrar_key==='enom'?'Enom’s order history':'the registrar';
         return match (RequestFacts::answerState($op)) {

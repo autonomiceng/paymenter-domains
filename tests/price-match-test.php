@@ -7,7 +7,8 @@ require __DIR__.'/Support/commerce.php';
 use Illuminate\Support\Facades\{Cache, DB, Log};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, FactsObserved, FeedObserved, OfferState, Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 
 extract(commerceFixture(true, ending: 'net', registrars: ['enom']));
@@ -116,7 +117,7 @@ DB::statement('CREATE TRIGGER drift_native_price AFTER UPDATE ON prices WHEN NEW
     " BEGIN UPDATE prices SET setup_fee = '1.00' WHERE id = NEW.id; END");
 $feedCalls = 0;
 $worker = new Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($ports->writer(), $clock,
-    new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock, 25),
+    new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock, 25),
     static function () use (&$feedCalls) { ++$feedCalls; throw new LogicException('No additional provider reads allowed.'); }, static fn () => 0);
 same('worked', $worker->accountTurn($b->serverId), 'Existing account job finishes its buffered publication');
 same(2, count(array_filter($offers->priceMatches(), fn ($r) => $r['mismatch'] !== null)), 'Full check still detects touched and untouched drift');

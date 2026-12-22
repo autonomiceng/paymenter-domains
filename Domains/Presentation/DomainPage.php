@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
-use Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible;
 /** The client domain page: its one notice and the Renewal card rows, from the page DTOs alone. */
 final class DomainPage
 {

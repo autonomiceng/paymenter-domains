@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, StripeGateway};
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit,Invoice};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 /** Local gateway observations plus Domains' outside-gateway credit evidence. No money or service writes. */
 final class ReceiptReversals
 {
@@ -18,7 +18,7 @@ final class ReceiptReversals
             ->orderBy('id')->limit(251)->get();
         if($ops->isEmpty()){return [];}
         if($ops->count()>250){throw new \DomainException('Invoice domain history needs review.');}
-        $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project($invoice);
+        $money=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project($invoice);
         foreach($ops as $op){
             foreach(ReceiptReturns::creditShares($op,$money,false) as $id=>$shares){$credits[$id]=($credits[$id]??0)+array_sum($shares);}
         }

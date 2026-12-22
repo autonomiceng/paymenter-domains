@@ -19,7 +19,7 @@ foreach ($original as $row) {
     $cost['fresh_until'] = $now->modify('-1 hour')->format(DATE_ATOM);
     DB::table('domains_prices')->where('id', $row['id'])->update([...costColumns(json_encode($cost))]);
 }
-$batch = new \Paymenter\Extensions\Servers\Domains\Services\CheckoutRefreshBudget;
+$batch = new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutRefreshBudget;
 $offers->checkoutSelection('first-line-placeholder.com', 'com', 'register', 1, null, $batch, $binding->serverId, $binding->fingerprint);
 $wire->mode = 'changed';
 $offers->checkoutSelection('second-line-placeholder.com', 'com', 'register', 1, null, $batch, $binding->serverId, $binding->fingerprint);
@@ -53,12 +53,12 @@ foreach ($original as $row) {
 }
 $publication->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding, 'com', $costs), $revision());
 $clock->instant = $now->modify('+6 minutes'); $wire->mode = 'same';
-$pay = new class($bindings, $clock) extends \Paymenter\Extensions\Servers\Domains\Services\PayCheck { use OfferCommerceRoute; };
+$pay = new class($bindings, $clock) extends \Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck { use OfferCommerceRoute; };
 $pay->fixtureOffers = $offers;
 same(null, $pay->stop($invoice), 'Unchanged published prices keep an expired-quote invoice payable');
 same($frozen, [$op->fresh()->policy, $op->fresh()->cost, $op->fresh()->amount], 'Payment refresh leaves frozen invoice authority intact');
 $clock->instant = $now->modify('+7 minutes');
-$publication->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($binding, 'com', new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell: true, longest: 3, transfers: true), [...\Paymenter\Extensions\Servers\Domains\Services\PricingRule::DEFAULT, 'mode' => 'fixed', 'fixed' => ['register' => '7.80', 'renew' => '12.00', 'transfer' => '9.10']]), $revision());
+$publication->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($binding, 'com', new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell: true, longest: 3, transfers: true), [...\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::DEFAULT, 'mode' => 'fixed', 'fixed' => ['register' => '7.80', 'renew' => '12.00', 'transfer' => '9.10']]), $revision());
 same(null, $pay->stop($invoice), 'A changed follow-on renewal retail keeps the issued invoice payable');
 same($frozen, [$op->fresh()->policy, $op->fresh()->cost, $op->fresh()->amount], 'Payment after a renewal retail save preserves the issued debt');
 $nativeSuccessful = true;

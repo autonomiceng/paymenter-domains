@@ -5,13 +5,14 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileRes
 use Filament\Actions\Action;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DefaultNameservers,StaffTabs,DnsTemplateActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DefaultNameservers, StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\DnsTemplateActions;
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column,RecordListPage,Section};
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
 /** Domains > DNS templates, a List page: the default nameservers for new domains on top, the templates they come from below. */
 class ListConfiguration extends RecordListPage
 {

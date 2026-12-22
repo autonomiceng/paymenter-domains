@@ -6,7 +6,7 @@ require __DIR__.'/namesilo-settings-fixture.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 // Edit API credentials: a refused key, an unclear reply and no reply each keep their own words, and nothing is saved.
-$revision=app(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class)->credentialRevision(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account->fresh()));
+$revision=app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class)->credentialRevision(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account->fresh()));
 foreach([
     'refused key'=>['ok','wrong-key','NameSilo refused this API key. Nothing was saved. Check the key, its account type and any IP limit set on it.'],
     'unclear reply'=>['missing_balance','synthetic-unclear-key','Registrar key could not be confirmed. Nothing was saved. Check the API details and try again.'],
@@ -23,7 +23,7 @@ foreach([
         ->setActionData(['registrar'=>'namesilo','environment'=>'test','api_key'=>$key,'reason'=>'Check the saved key'])
         ->callMountedAction()->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't save")->body($words));
     same($calls+1,$GLOBALS['enrollmentCalls'],ucfirst($case).' sends one key check');
-    same($revision,app(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class)->credentialRevision(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account->fresh())),ucfirst($case).' keeps the saved key');
+    same($revision,app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class)->credentialRevision(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account->fresh())),ucfirst($case).' keeps the saved key');
     unset($page);gc_collect_cycles();gc_mem_caches();
 }
 $GLOBALS['enrollmentMode']='ok';

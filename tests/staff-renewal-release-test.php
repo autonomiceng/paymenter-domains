@@ -5,11 +5,14 @@ require __DIR__.'/Support/renewal-execution.php';
 require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth,Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{RuntimeComposition, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeSchema, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{Rdap,RuntimeComposition,RuntimeDispatch,RuntimePorts,RuntimeSchema,RuntimeWork,WriteAcceptance,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -26,7 +29,7 @@ $release=static function($op)use($staff,$clock):void {
 $state->hold='unknown';same('held',$engine->run($op->id,$writer)->state,'Unconfirmed provider state holds before dispatch');
 same('renewal_state_unconfirmed',$op->fresh()->safe_code,'Exact admission refusal');same(null,renewalAttempt($op),'No original attempt');
 Auth::login($staff);
-$notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
+$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
 same('release',$notice['action']??null,'Unsent admission hold names normal readmission');
 $baseline=$op->fresh()->getRawOriginal();
 // Raw fixture writes model retained/adversarial evidence without manufacturing a new obligation.
@@ -57,10 +60,10 @@ foreach([
     ['confirmed_expires_at'=>'2028-10-18'],['policy'=>[...$op->fresh()->policy,'dispatch_attempted_at'=>$clock->now()->format(DATE_ATOM)]],
 ] as $evidence){$restore();
     $check=static function()use($op,$refuse,$evidence):void{$refuse('non-virgin '.implode(',',array_keys($evidence)));
-        if(!Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::virgin($op->fresh())){expect(!isset(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($op->fresh())['admission']),'Non-virgin request has no release instruction');}};
+        if(!Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::virgin($op->fresh())){expect(!isset(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($op->fresh())['admission']),'Non-virgin request has no release instruction');}};
     // The temporary seal is removed with the rest of the row, so no later case runs on a leftover seal.
     if($evidence===$lostReply){$rows=$attemptRows();
-        withSealedRenewal($op,static function()use($op,$check):void{same(Paymenter\Extensions\Servers\Domains\Data\ExecutionRecord::RecordedNull,renewalAttempt($op)?->replyRecord(),'The sealed renewal records its lost reply');$check();},at:$clock->now(),reply:RenewalReply::unknown());
+        withSealedRenewal($op,static function()use($op,$check):void{same(\Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord::RecordedNull,renewalAttempt($op)?->replyRecord(),'The sealed renewal records its lost reply');$check();},at:$clock->now(),reply:RenewalReply::unknown());
         same($rows,$attemptRows(),'The temporary seal puts back every earlier step, attempt and evidence row');}
     // A sealed attempt with no reply yet is possibly sent.
     elseif($evidence===$sealedOnly){withSealedRenewal($op,static fn()=>$check(),at:$clock->now());}
@@ -79,7 +82,7 @@ DB::transaction(static fn()=>(new Paymenter\Extensions\Servers\Domains\Operation
 $release($op);same('queued',$op->fresh()->state,'Staff release queues existing paid obligation');
 expect(Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts::current((int)$op->id,Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew())===null,'Release removes retained admission claim');
 expect(!isset($op->fresh()->policy['renewal_execution']),'Release removes stale hold guidance and alert flags');
-expect(!isset(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($op->fresh())['admission']),'Queued request has no held-release instruction');
+expect(!isset(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($op->fresh())['admission']),'Queued request has no held-release instruction');
 same(0,$state->writes,'Staff release grants no send');
 $offline=static fn()=>throw new LogicException('No unrelated exchange permitted');$features=new WriteFeatures(renewal:true);
 $composition=RuntimeComposition::make($b,$renewBindings,$clock,$features,new WriteAcceptance($b,true,true,25,catalogue: $GLOBALS['caps']??null),new RenewalAcceptance($b,true,true,25,true),

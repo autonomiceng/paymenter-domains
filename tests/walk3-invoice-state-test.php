@@ -2,11 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 require __DIR__.'/Support/staff-request-invoice-cases.php';
 $nativeSuccessful=false;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Illuminate\Support\Facades\{Auth,DB};
 $assertRefundedInvoice=static function($op):void {
@@ -25,7 +26,7 @@ foreach(['partial'=>['amount_minor'=>500],'open'=>['status'=>'open'],'failed'=>[
 StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=$row(['kind'=>'refund','status'=>'refunded','amount_minor'=>$own]);
 StaffInvoiceReversalGateway::$ledger=[['invoice_id'=>$invoice->id,'user_id'=>$invoice->user_id,'currency'=>'USD','payment_intent_id'=>'pi_staff_invoice','allocation_key'=>'stripe:refund:re_staff','refund_id'=>'re_staff','state'=>'refunded','amount_minor'=>$own]];
 MoneyReceiptGateway::observe(StaffInvoiceReversalGateway::$ledger[0]);
-$record=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project($invoice->fresh());same($own,array_sum(array_column($record['receipts'],'cashRefunded')),'Actual full cash refund');
+$record=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project($invoice->fresh());same($own,array_sum(array_column($record['receipts'],'cashRefunded')),'Actual full cash refund');
 $reversed=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::forInvoice($invoice);
 same($own,$reversed[0]['actual_minor'],'The displayed refund binds to actual cash');
 same('Refunded',RequestFacts::for($op->fresh())['invoice_state'],'The staff request reports a full webhook refund');
@@ -48,7 +49,7 @@ $assertRefundedInvoice($op);
 // the Refund row carries this domain's amount and where it went.
 [$second,$secondPaid]=\Illuminate\Support\Facades\DB::transaction(fn()=>[App\Models\InvoiceItem::create(['invoice_id'=>$op->invoice_id,'description'=>'second-cart-placeholder.com','price'=>'12.49','quantity'=>1]),
     App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'12.49','fee'=>'0.00','status'=>'succeeded','transaction_id'=>'synthetic-second-cart'])]);
-$cart=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
+$cart=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id);
 expect(array_sum(array_column($cart['receipts'],'gross'))>MoneyFacts::returnOf($op->fresh())['minor'],'The cart payment is larger than this request\'s own return');
 $facts=RequestFacts::for($op->fresh());
 same(['Paid','Refund','Refunded'],[$facts['invoice_state'],$facts['refund_label']??null,$facts['refund']??null],'A cart refund of one domain keeps the invoice Paid and shows the refund on its own row');
@@ -76,10 +77,10 @@ $staffFacts=static function($op)use($staff):array{Illuminate\Support\Facades\Aut
 // Only part went back, so the invoice stays Paid and staff see the smaller return.
 // $money returns the money record and the native credit split each return posts: increment => [payment id => minor, Credit].
 $returnSetup=static function(string $name,\Closure $money)use($held,$gateway):array {
-    $op=$held($name);$gross=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$op->amount);
+    $op=$held($name);$gross=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$op->amount);
     App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>$name.'-a','amount'=>'5.00']);
     $a=App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole();
-    $b=App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($gross-500),'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>$name.'-b']);
+    $b=App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal($gross-500),'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>$name.'-b']);
     [$record,$native]=$money($op,$a,$b,$gross);
     foreach($native as $increment=>[$split,$credit]){MoneyReceiptGateway::local($op,$increment,-array_sum($split),$split,$credit);}
     $op->update(['state'=>'rejected',...$record]);return [$op->fresh(),$a,$b,$gross];
@@ -97,22 +98,22 @@ $observeLoss($op,$a->transaction_id,500);
 $facts=$staffFacts($op);$limit=RequestFacts::refundLimit($op->fresh(),false);
 same('Refunded',$facts['refund']??null,'The refunded share settled to the original payment');
 $want('Paid'===$facts['invoice_state'],'A request with only part of its line returned stays Paid');
-$want($limit!==null&&str_contains($limit,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($gross-500)))
+$want($limit!==null&&str_contains($limit,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal($gross-500)))
     &&str_contains((string)($facts['refund_sub']??''),$limit),'Staff see the smaller amount actually returned');
 MoneyReceiptGateway::$disputes=[]; // Independent invoice case, after the previous dispute is closed.
 // A late payment on this request already has a gateway return in progress, so nothing is held yet nothing is lost:
 // staff see no reason until the return finishes.
 $op=$held('request-invoice-late-return-placeholder.com');$op->update(['state'=>'rejected']);$invoice=App\Models\Invoice::findOrFail($op->invoice_id);
 App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-late-return']);
-MoneyReceiptGateway::automatic($invoice,'synthetic-late-return',Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole()->amount),'pending');
-same(0,Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id)['held'],'The return in progress leaves nothing held');
+MoneyReceiptGateway::automatic($invoice,'synthetic-late-return',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole()->amount),'pending');
+same(0,\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id)['held'],'The return in progress leaves nothing held');
 $facts=$staffFacts($op);
 $want(['No credit added',null]===[$facts['refund']??null,$facts['refund_sub']??null],'A return still in progress gives staff no lost or returned reason');
 // A rejected provider transfer is never refunded by Domains, so a lost payment gives staff no refund wait reason.
 $op=$held('request-invoice-provider-rejected-placeholder.com');$op->update(['state'=>'rejected','safe_code'=>'transfer_provider_rejected']);
 App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-provider-rejected']);
-$observeLoss($op,'synthetic-provider-rejected',Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount));
-same(0,Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id)['held'],'The lost payment leaves nothing held');
+$observeLoss($op,'synthetic-provider-rejected',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($op->amount));
+same(0,\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id)['held'],'The lost payment leaves nothing held');
 $facts=$staffFacts($op);
 $want(['No credit added',null]===[$facts['refund']??null,$facts['refund_sub']??null],'A request no refund runs for gives staff no refund wait reason');
 MoneyReceiptGateway::$disputes=[];
@@ -129,7 +130,7 @@ expect($capped!==null&&str_contains((string)($staffFacts($op)['refund_sub']??'')
 MoneyReceiptGateway::$disputes=[];
 Illuminate\Support\Facades\DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('is_credit_transaction',false)->where('amount','<',0)->delete();StaffInvoiceReversalGateway::$ledger=array_values(array_filter(StaffInvoiceReversalGateway::$ledger,fn($e)=>$e['invoice_id']!==$op->invoice_id));$owner=MoneyFacts::returnOf($op->fresh())['credit'];
 MoneyFacts::retainLate($op,MoneyFacts::credit($owner,[(int)$b->id=>$gross-500],'2026-11-02T00:00:00+00:00'));
-same(0,Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id)['held'],'The later credit returned the rest');
+same(0,\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id)['held'],'The later credit returned the rest');
 $want(RequestFacts::refundLimit($op->fresh(),false)===null&&!str_contains((string)($staffFacts($op)['refund_sub']??''),$capped),'Money returned later as account credit counts toward the return');
 // A closed return can be kept only as a late credit, with no refund record. A part of the price returned that way still says why it is smaller.
 [$op]=$returnSetup('request-invoice-late-only-placeholder.com',static function($op,$a,$b,$gross){
@@ -150,7 +151,7 @@ foreach(['external','return','loss','shared-loss'] as $case){
         if($case==='loss'){ // Prepare both carts before the first lost payment holds the owner.
             $cart=commerceCart($user);$names=['shared-debit-a-placeholder.com','shared-debit-b-placeholder.com'];
             foreach($names as $name){commerceAdd($cart,$product,$name);}
-            $runtime=app(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);app()->offsetUnset($runtime::class);
+            $runtime=app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);app()->offsetUnset($runtime::class);
             try{commerceCheckout($user,$cart)->assertHasNoErrors();}finally{app()->instance($runtime::class,$runtime);}
             $shared=Operation::whereHas('domain',fn($q)=>$q->whereIn('domain',$names))->orderBy('invoice_item_id')->get();same(2,$shared->count(),'Native two-domain cart');same(1,$shared->pluck('invoice_id')->unique()->count(),'Shared invoice');
         }
@@ -178,7 +179,7 @@ foreach(['external','return','loss','shared-loss'] as $case){
     }
     Auth::setUser($staff);
     foreach($ops as $peer){
-        app(Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->refundHeld($staff,$peer->id,'customer_cancelled');
+        app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class)->refundHeld($staff,$peer->id,'customer_cancelled');
         same($case==='shared-loss'?1500:800,MoneyFacts::waiver($peer->refresh())['minor'],'Adjusted line waived');
     }
     $op->refresh();

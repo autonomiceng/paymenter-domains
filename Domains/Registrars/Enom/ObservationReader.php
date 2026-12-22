@@ -3,9 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\ObservationReader as ReadPort;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,ManagementRequest,RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment,ReadCommand as R,ResponseParser,ProtocolResult};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims,ReadDeferred,ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 /** Dormant read-only composition over the accepted identity/record discovery contract. */
 final class ObservationReader implements ReadPort

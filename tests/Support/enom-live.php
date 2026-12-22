@@ -7,11 +7,21 @@ use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{Auth,Cache,DB,Queue};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,DispatchSeal,Environment,ExecutionRecord,HistoryAcceptance,Query,RequestOrigin,SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, AttemptEvidence, Environment, Query, RequestOrigin, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomTestManagement};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, EnomTestManagement, Installation, ObservationWork, Runtime, RuntimePorts, RuntimeWork, Storefront};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
@@ -29,7 +39,7 @@ app()->instance(Clock::class,$clock);Carbon\Carbon::setTestNow($clock->now());Ca
 $session=app('session')->driver();$session->start();app('request')->setLaravelSession($session);app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
 $hot=storage_path('framework/domains-assets-hot');file_put_contents($hot,'http://assets.example.test');app(Illuminate\Foundation\Vite::class)->useHotFile($hot);
 require_once app_path('Classes/helpers.php');tldPanel();
-$rdap=new Paymenter\Extensions\Servers\Domains\Services\Rdap(static function(string $url):array{$path=parse_url($url,PHP_URL_PATH);$data=str_ends_with($path,'dns.json')?['services'=>[[['com'],['https://rdap.example.com/']]]]:['objectClassName'=>'domain','ldhName'=>basename($path),'status'=>['active'],'events'=>[['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2027-10-21T00:00:00Z']]];return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];});
+$rdap=new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap(static function(string $url):array{$path=parse_url($url,PHP_URL_PATH);$data=str_ends_with($path,'dns.json')?['services'=>[[['com'],['https://rdap.example.com/']]]]:['objectClassName'=>'domain','ldhName'=>basename($path),'status'=>['active'],'events'=>[['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2027-10-21T00:00:00Z']]];return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];});
 app()->instance(Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class,new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck($rdap));
 $staff=staffUser([...array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()),'admin.invoices.update']);Auth::setUser($staff);
 Currency::firstOrCreate(['code'=>'USD'],['name'=>'US Dollar','format'=>'1,000.00','prefix'=>'$','suffix'=>'']);
@@ -68,7 +78,7 @@ $write=static function(string $action,array $data=[],?int $tld=null)use($setting
     $settings->run($r,$data);
 };
 $write('configure',['registrar'=>'enom','environment'=>'live','uid'=>'live-uid','token'=>'LIVE-SECRET-TOKEN']);
-$a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);
+$a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 $bindings->confirmLiveSite($server->id,'https://billing.example.com');
 $deny=static function(callable $work):void {try{$work();throw new LogicException('Expected refusal');}catch(DomainException){}};
 $actions=['catalogue','registration','renewal','management'];
@@ -102,7 +112,7 @@ same($wireBefore,count($GLOBALS['enomWire']['forms']),'Physical guards send no f
 
 // The LIVE reservation is booked before the guard, but expires if UTC rolls after timeout configuration.
 $readTransport = Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter::transport();
-$usage = static fn () => (new Paymenter\Extensions\Servers\Domains\Services\LiveReservations(
+$usage = static fn () => (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations(
     new Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy))->usage($binding)['used'];
 $used = $usage();
 $oldTime = $clock->at;
@@ -205,7 +215,7 @@ $refusedCheckout->assertDispatched('notify',fn($event,$params)=>$params[0]['type
 $write('activate',['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>false,'confirmed'=>true]);
 foreach(['before_activate','evidence_removed'] as $missing){
     $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('live-'.str_replace('_','-',$missing).'-placeholder.com'));
-    $receiptRow=$server->settings()->where('key',Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::KEY)->sole();
+    $receiptRow=$server->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::KEY)->sole();
     if($missing==='before_activate'){$receiptRow->delete();}else{config(['domains.enom_live.accounts.live-uid.evidence'=>null]);}
     $debtBefore=[App\Models\Order::count(),App\Models\Invoice::count(),Operation::count()];
     $blockedCheckout=commerceCheckout($user,$cart);
@@ -222,19 +232,19 @@ same([$orders,$invoices],[App\Models\Order::count(),App\Models\Invoice::count()]
 $pendingSale=$new(placeholderComFixtureName('live-pay-gate-placeholder.com'),false);
 App\Models\Credit::updateOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'500.00']);
 // A cached successful name check cannot authorize payment after the Live receipt stops applying.
-app(Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id));
+app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id));
 $paymentBefore=[(string)App\Models\Credit::where('user_id',$user->id)->value('amount'),App\Models\InvoiceTransaction::where('invoice_id',$pendingSale->invoice_id)->count(),App\Models\Invoice::findOrFail($pendingSale->invoice_id)->status];
 config(['domains.enom_live.accounts.live-uid.evidence'=>null]);
-$paymentNotice=app(Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id));
+$paymentNotice=app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id));
 expect($paymentNotice!==null,'Removed evidence must stop payment on an already issued registration invoice');
-$paymentWait=$pendingSale->fresh()->only(['state','safe_code']);$pendingSale->update(['state'=>'held']);expect(app(Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id))!==null,'An unsent held invoice also refuses payment');
+$paymentWait=$pendingSale->fresh()->only(['state','safe_code']);$pendingSale->update(['state'=>'held']);expect(app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id))!==null,'An unsent held invoice also refuses payment');
 $payCalls=count($GLOBALS['enomWire']['forms']);
 Livewire::actingAs($user)->test(App\Livewire\Invoices\Show::class,['invoice'=>App\Models\Invoice::findOrFail($pendingSale->invoice_id)])->set('selectedMethod','credit')->call('processPayment')
     ->assertDispatched('notify',fn($event,$params)=>$params[0]===['message'=>'Domains can’t be ordered right now. Please try again later.','type'=>'error']);
 same($paymentBefore,[(string)App\Models\Credit::where('user_id',$user->id)->value('amount'),App\Models\InvoiceTransaction::where('invoice_id',$pendingSale->invoice_id)->count(),App\Models\Invoice::findOrFail($pendingSale->invoice_id)->status],'Refused payment keeps credit and invoice unchanged');
 same($payCalls,count($GLOBALS['enomWire']['forms']),'Local payment refusal makes no provider request');
 config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
-$pendingSale->update($paymentWait);same(null,app(Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id)),'Restored acceptance lets the unchanged unpaid invoice proceed');
+$pendingSale->update($paymentWait);same(null,app(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id)),'Restored acceptance lets the unchanged unpaid invoice proceed');
 $unpaid=$new(placeholderComFixtureName('live-unpaid-placeholder.com'),false);$before=count($GLOBALS['enomWire']['forms']);$worker->operation($unpaid->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Live unpaid invoice refuses before send');
 $blocked=$new(placeholderComFixtureName('live-off-placeholder.com'));config(['domains.enom_live.registration'=>false]);$before=count($GLOBALS['enomWire']['forms']);$worker->operation($blocked->id);same($before,count($GLOBALS['enomWire']['forms']),'Registration off sends no request');expect(!isset(($blocked->fresh()->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Registration off remains unsealed');config(['domains.enom_live.registration'=>true]);
@@ -297,15 +307,15 @@ $before=count($GLOBALS['enomWire']['forms']);$worker->operation($change->id);sam
 $clock->at=new DateTimeImmutable('2027-09-30T12:00:00Z');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());Cache::flush();
 $server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
 Auth::setUser($staff);installedRenewalFacts($binding,$clock->now(),$clock->now()->modify('+30 days'));
-$billing=new Paymenter\Extensions\Servers\Domains\Services\DomainBilling($bindings,app(Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class),$clock,catalogue: $GLOBALS['caps']??null);
-config(['domains.enom_live.renewal'=>false]);try{$billing->invoice($op->domain_id,$user);throw new LogicException('Site off refuses a new Live invoice');}catch(Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible $e){same(Paymenter\Extensions\Servers\Domains\Services\RuntimeReason::BillingOff,$e->reason,'Live with the site flag off gets no new invoice');}config(['domains.enom_live.renewal'=>true]);
+$billing=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($bindings,app(Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class),$clock,catalogue: $GLOBALS['caps']??null);
+config(['domains.enom_live.renewal'=>false]);try{$billing->invoice($op->domain_id,$user);throw new LogicException('Site off refuses a new Live invoice');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff,$e->reason,'Live with the site flag off gets no new invoice');}config(['domains.enom_live.renewal'=>true]);
 // A Live holding on a TEST site never sends either.
-config(['domains.enom_identity.environment'=>'test']);try{$billing->invoice($op->domain_id,$user);throw new LogicException('Other environment refuses a new Live invoice');}catch(Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible $e){same(Paymenter\Extensions\Servers\Domains\Services\RuntimeReason::BillingOff,$e->reason,'Live holding on a TEST site gets no new invoice');}config(['domains.enom_identity.environment'=>'live']);
+config(['domains.enom_identity.environment'=>'test']);try{$billing->invoice($op->domain_id,$user);throw new LogicException('Other environment refuses a new Live invoice');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff,$e->reason,'Live holding on a TEST site gets no new invoice');}config(['domains.enom_identity.environment'=>'live']);
 $renewalSwitch=$server->settings()->where('key','domains_enom_live_renewal')->sole();$renewalValue=$renewalSwitch->value;
 foreach(['feature_off','evidence_removed'] as $missing){
     if($missing==='feature_off'){$renewalSwitch->value='null';$renewalSwitch->save();}else{config(['domains.enom_live.accounts.live-uid.evidence'=>null]);}
     $debts=App\Models\Invoice::count();
-    try{$billing->invoice($op->domain_id,$user);throw new LogicException('Inactive renewal must not create debt');}catch(Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible $e){same(Paymenter\Extensions\Servers\Domains\Services\RuntimeReason::BillingOff,$e->reason,'Renewal acceptance guards invoicing despite retained billing flags');}
+    try{$billing->invoice($op->domain_id,$user);throw new LogicException('Inactive renewal must not create debt');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff,$e->reason,'Renewal acceptance guards invoicing despite retained billing flags');}
     same($debts,App\Models\Invoice::count(),$missing.' creates no renewal invoice');
     $renewalSwitch->value=$renewalValue;$renewalSwitch->save();config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 }

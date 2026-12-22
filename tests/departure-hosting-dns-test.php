@@ -5,7 +5,10 @@ require __DIR__.'/Support/departure-fixture.php';
 $invoice=$issueDepartureRenewal();
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,ObservationProjection,RegistrationDns,SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 
 $nativeSuccessful=false;
 // The suspected holding's last registrar read lists our site nameservers, and its owner has no hosting service for it.

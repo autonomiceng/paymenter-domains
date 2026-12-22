@@ -5,10 +5,10 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Cost,Edi
 use Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,OperationClaims,PricingRule,Refunds};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{Refunds, ReturnOutcome};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 function installedFreshCommerceFixture(): array
@@ -32,15 +32,15 @@ function installedFreshCommerceFixture(): array
     $registry->register('namesilo',['token'],$verifier,$reader,authenticator:new class implements CredentialAuthenticator {
         public function authenticate(Environment $environment,#[SensitiveParameter] array $credentials): void {}
     });
-    $bindings=new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry);
-    $prices=new Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue();
+    $bindings=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry);
+    $prices=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue();
     $native=new Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue();
     $now=installedFreshTime();
     app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now));
-    foreach([Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class=>$bindings,Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class=>$native,
-        Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::class=>$prices]as$type=>$instance){app()->instance($type,$instance);}
+    foreach([\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class=>$bindings,Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class=>$native,
+        \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue::class=>$prices]as$type=>$instance){app()->instance($type,$instance);}
     // Active routing composes the installed scheduler as well as checkout readers.
-    Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
+    \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
     $server=App\Models\Server::create(['name'=>'Synthetic active Enom','type'=>'server','extension'=>'Domains','enabled'=>true]);
     $binding=$bindings->configure($server->id,'enom',Paymenter\Extensions\Servers\Domains\Data\Environment::Test,['token'=>'account-enom']);
     $bindings->setProcessing($server->id,true,static fn()=>null);

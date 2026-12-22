@@ -3,7 +3,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\{Admin\Support\OperationActions,Admin\Support\PricingEditorNotice,Admin\Support\StaffGrants,Staff\Access\Staff,Staff\Requests\StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\{Admin\Support\PricingEditorNotice, Staff\Access\Staff, Staff\Requests\StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureProof;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants;
 
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
@@ -14,8 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Money\{Allocations\AccountCredit, Strip
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, RefundPayment};
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, DepartureProof, HolderPricing, HookRegistration, InvoiceMoney, NativeExpiry, NativeServiceRefusal, RefundProof, Refunds, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, RefundPayment, RefundProof, Refunds};
 
 /** Dormant native adapters; boot once in 39, before checkout/binding. No financial/provider execution. */
 final class NativeDomainGuard
@@ -200,7 +206,7 @@ final class NativeDomainGuard
         $id=(int)$invoice->getKey();$invoice->status=$invoice->getRawOriginal('status');
         DB::afterCommit(static function()use($id,$message):void {
             try{logger()->warning('Invoice status not changed. '.$message,['invoice_id'=>$id]);}catch(\Throwable){}
-            try{\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffAlert::send('Invoice not marked Paid',$message,'filament.admin.resources.invoices.view','admin.invoices.view',parameters:['record'=>$id]);}catch(\Throwable){}
+            try{\Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffAlert::send('Invoice not marked Paid',$message,'filament.admin.resources.invoices.view','admin.invoices.view',parameters:['record'=>$id]);}catch(\Throwable){}
         });
         return false;
     }

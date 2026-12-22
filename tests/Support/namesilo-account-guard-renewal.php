@@ -24,7 +24,7 @@ $runGuard=static function($case)use($releaseGuard,$engine,$writer,$renewal,&$wri
 };
 // This account is locally enrolled; corrupt each credential authority independently instead.
 $server=App\Models\Server::findOrFail($binding->serverId);
-foreach(['domains_credentials','domains_verified_credentials',Paymenter\Extensions\Servers\Domains\Services\LocalAccountEnrollment::KEY] as $key){
+foreach(['domains_credentials','domains_verified_credentials',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LocalAccountEnrollment::KEY] as $key){
     $releaseGuard();$saved=$server->settings()->where('key',$key)->sole()->getRawOriginal();
     $financial=nativeFinancialSnapshot($renewal);$sent=$writes;$reads=$wire->calls;
     Illuminate\Support\Facades\DB::table('settings')->where('id',$saved['id'])->update(['value'=>'synthetic-invalid-ciphertext','encrypted'=>true]);
@@ -35,7 +35,7 @@ foreach(['domains_credentials','domains_verified_credentials',Paymenter\Extensio
                 Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+25 seconds'),
                 new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(0),$clock));
             expect(false,'Corrupt local configuration must refuse the account guard');
-        }catch(Paymenter\Extensions\Servers\Domains\Services\WriteHeld $error){same('namesilo_account_guard',$error->reason,'Local configuration refuses through the typed account guard');}
+        }catch(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld $error){same('namesilo_account_guard',$error->reason,'Local configuration refuses through the typed account guard');}
         $held=$runGuard($key);
         same(['queued','renewal_acceptance_required'],[$held->state,$held->safe_code],'Renewal configuration refusal stays retryable before admission');
         expect(Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts::current((int)$held->id,Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew())===null,'Unavailable local configuration creates no renewal admission');

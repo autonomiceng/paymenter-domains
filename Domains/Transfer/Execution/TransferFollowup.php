@@ -6,7 +6,9 @@ namespace Paymenter\Extensions\Servers\Domains\Transfer\Execution;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RegistrarAnswers, RuntimeDispatch};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch;
 
 /** The second week observes only a known pending transfer of the original funded claim. */
 final class TransferFollowup

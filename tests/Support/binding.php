@@ -9,12 +9,14 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Disposition, DriverResult, Environment, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainReservations, FoundationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 
-(new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
-app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
+app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);
 $reject = static function (callable $call): void {
     try { $call(); expect(false, 'Binding safety refusal escaped'); }
     catch (DomainException|InvalidArgumentException|Illuminate\Database\QueryException|LogicException $e) { /* expected */ }

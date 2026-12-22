@@ -7,10 +7,18 @@ require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use App\Models\{AdjustmentNote, Credit, Invoice};
 use Illuminate\Support\Facades\{Auth, Cache, Crypt, DB};
-use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Evidence, Money, RegistrationRefusal, RejectionBasis, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Disposition, DriverResult, Evidence, Money, RejectionBasis, ResultReason, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundProof, Refunds};
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusal;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationSchema, StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, PricingRule, RefundProof, Refunds, RuntimeCandidates, WriteAcceptance, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperations, StaffOperationWrites};

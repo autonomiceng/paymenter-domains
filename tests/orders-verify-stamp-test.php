@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-test-activation.php';
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Services\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 $key='domains_schema_verified';
 $record=static fn()=>DB::table('settings')->whereNull('settingable_type')->whereNull('settingable_id')->where('key',$key);
 $sourceVersion=\Paymenter\Extensions\Servers\Domains\Installation\Registry::version();

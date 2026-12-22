@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing};
 use Paymenter\Extensions\Servers\Domains\Models\Price;
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PriceCatalogue,PricingRule,PricingRules};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PriceCatalogue, PricingRule, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 $f=commerceFixture(true);extract($f);tldPanel();Carbon\Carbon::setTestNow($now);$t=$tlds[0];
@@ -47,7 +47,7 @@ $before=$rows();
 try{$writer->run(pricingReview($u->id),pricingForm(['fee_percent'=>'100','fee_fixed'=>'0']),$now);expect(false,'A 100% card fee must be refused');}
 catch(InvalidArgumentException $e){same('Enter a card fee below 100% and a fixed amount from 0 to 100000.',$e->getMessage(),'Exact current card-fee validation');
     same('Enter a card fee from 0% to 99.99% and a fixed amount from $0 to $100,000, with up to two decimal places. Nothing was changed.',
-        Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::refusal($e,'default_pricing'),'Staff see the card fee range');}
+        \Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal($e,'default_pricing'),'Staff see the card fee range');}
 try{$writer->run(pricingReview($u->id),pricingForm(['fee_percent'=>'2.999','fee_fixed'=>'0']),$now);expect(false,'A three-decimal card fee must be refused');}
 catch(InvalidArgumentException $e){same('Enter a card fee below 100% and a fixed amount from 0 to 100000.',$e->getMessage(),'A malformed card fee gets the same refusal');}
 same($before,$rows(),'Invalid fee leaves publications alone');same(['percent'=>'10.00','fixed'=>'1.00'],CardFee::read(),'Invalid fee leaves setting alone');
@@ -76,10 +76,10 @@ same(['published'=>1,'failed'=>['Synthetic #'.$t->server_id=>['.com']],'skipped'
 same(['percent'=>'22.00','fixed'=>'2.00'],CardFee::read(),'Fee still commits when publication cost is missing');same($before,$rows(),'Failed publication retains every old revision');
 $renewal->update([...costColumns($cost),'revision'=>$renewal->revision+1]);
 // Register a real postcommit race on the matching fee save, after the completed audit and before fanout.
-$server=App\Models\Server::findOrFail($t->server_id);$default=\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row(PricingRules::KEY)->value;
+$server=App\Models\Server::findOrFail($t->server_id);$default=\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::row(PricingRules::KEY)->value;
 $pending=true;$raced=false;
 DB::listen(static function($query)use($server,&$pending,&$raced):void{
-    if(!$pending||!str_starts_with($query->sql,'update "domains_business_choices" set "'.CardFee::KEY.'"')||(\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row(CardFee::KEY)->value['percent']??null)!=='12.00'){return;}
+    if(!$pending||!str_starts_with($query->sql,'update "domains_business_choices" set "'.CardFee::KEY.'"')||(\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::row(CardFee::KEY)->value['percent']??null)!=='12.00'){return;}
     $pending=false;
     DB::afterCommit(static function()use($server,&$raced):void{
         same(0,DB::transactionLevel(),'Fault occurs after fee transaction commits');
@@ -97,7 +97,7 @@ pinStaffClock($now);app()->instance(StaffSettingsWrites::class,$writer);
 $own->update(['catalogue_intent'=>OfferState::json([...OfferState::decode($own->catalogue_intent),'pricing_rule'=>PricingRule::validate([...PricingRule::DEFAULT,'mode'=>'markup_fee_percent','markup'=>'100','card_fee'=>CardFee::NONE])])]);
 fixtureBusinessChoice(CardFee::KEY,'unreadable');
 $brokenFee=fixtureBusinessRaw(CardFee::KEY);$before=$rows();$historyBefore=Review::historyRows($server);
-$display=new \Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));
+$display=new \Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));
 $display->remember(static fn()=>['retained display']);
 $mountFee=static fn()=>Livewire::actingAs($u)->test(WhatYouSell::class)->assertSuccessful()->mountAction('default_pricing')->assertActionMounted('default_pricing');
 $page=$mountFee();$defaults=$page->get('mountedActions.0.data');

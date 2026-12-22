@@ -6,7 +6,7 @@ use App\Enums\InvoiceTransactionStatus;
 use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 final class TransferPayments
 {
     /** Current full funding is checked separately; never recover an edited transaction's first-success time. */

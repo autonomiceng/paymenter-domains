@@ -6,10 +6,21 @@ use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{Auth,Cache,DB,Queue};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,DispatchSeal,Environment,ExecutionRecord,HistoryAcceptance,Query,RequestOrigin,SendState};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, AttemptEvidence, Environment, Query, RequestOrigin, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundProof, Refunds};
+use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Installation, ObservationWork, RefundProof, Refunds, Runtime, RuntimePorts, RuntimeWork, Storefront};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
@@ -30,7 +41,7 @@ $before=count($GLOBALS['enomWire']['forms']);$worker->operation($capOp->id);same
 same(1,count(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']??[]),'Refused claim retained as retryable cap evidence');expect(!isset(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']),'No uncertain or sealed attempt remains');
 same('purchase',$capOp->fresh()->acquisitionAttempt()?->history()['test_call_refusals'][0]['phase']??null,'The limit refused the Purchase itself, at send');
 same(1,count(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']??[]),'Cap refusal history remains append-only');
-same('Not sent: stopped by our test send check',Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::reason('enom_test_call_cap'),'Staff wording directs safe cap recovery and states the USD evidence requirement');
+same('Not sent: stopped by our test send check',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('enom_test_call_cap'),'Staff wording directs safe cap recovery and states the USD evidence requirement');
 expect(str_contains(EnomTestSendLimit::facts('test-uid'),'Limit reached. Try again later.'),'Staff sees the reached limit');
 $capViewer=Auth::user();Auth::setUser($staff);
 expect(OperationActions::relevant('release',$capOp->fresh()),'Retained registration cap proof offers release');

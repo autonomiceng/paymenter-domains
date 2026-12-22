@@ -8,10 +8,12 @@ use Filament\Navigation\NavigationItem;
 use Filament\Forms\Components\Hidden;
 use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarFacts,Sheet,TldFacts,TldRegistrar,SettingsActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldRegistrar};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsReview as Review};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Head;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Reader, Presentation\State};
@@ -143,8 +145,8 @@ trait TldSalesPage
             return rtrim($reason,'.').'. '.TldFacts::ASK_SELLER;
         }
         if(TldFacts::needsNameservers($reason)){return rtrim($reason,'.').'. '.TldFacts::fixText($reason);}
-        if(($this->snap()['selected']??false)&&!\Paymenter\Extensions\Servers\Domains\Admin\Support\TldTerms::read($this->getRecord())&&!str_contains($reason,'registrar terms')){
-            return ($reason===''?'':rtrim($reason,'.').'. ').(\Paymenter\Extensions\Servers\Domains\Admin\Support\TldTerms::stale($this->getRecord())
+        if(($this->snap()['selected']??false)&&!\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldTerms::read($this->getRecord())&&!str_contains($reason,'registrar terms')){
+            return ($reason===''?'':rtrim($reason,'.').'. ').(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldTerms::stale($this->getRecord())
                 ?'Registrar terms are out of date.':"Registrar terms couldn't be read.");
         }
         return match($reason){
@@ -169,7 +171,7 @@ trait TldSalesPage
         $t=$this->getRecord();$key=md5((string)$t->catalogue_intent.'|'.(string)$t->catalogue_facts);
         if(($this->start[0]??null)!==$key){
             try{
-                $catalogue=StaffCatalogue::routed()??throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::MESSAGE);
+                $catalogue=StaffCatalogue::routed()??throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE);
                 $start=$catalogue->start($t);$on=static fn(string $key):bool=>(bool)$catalogue->setting($t,$key);
                 $stopped=!$on('enabled')||!$on('renew')||array_filter($start['actions'],static fn(string $action):bool=>!$on($action))!==[];
                 $start['can']=$stopped&&$start['actions']!==[]&&$start['block']===null;
@@ -196,7 +198,7 @@ trait TldSalesPage
                 try{
                     $t=$this->getRecord()->fresh();
                     if((TldFacts::snapshot($t)['seller']??null)===null){Notification::make()->warning()->title('Choose a registrar for new orders.')->send();return;}
-                    $start=(StaffCatalogue::routed()??throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Services\FreshInstallation::MESSAGE))->start($t);
+                    $start=(StaffCatalogue::routed()??throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE))->start($t);
                     if($start['actions']===[]){throw new \DomainException('No acquisition actions to resume.');}
                     if($start['block']!==null){throw new \DomainException(OfferTerms::WIDENING_REQUIRED);}
                     $input=['min_years'=>1,'max_years'=>$start['years'],'sales'=>'start','verified'=>true];

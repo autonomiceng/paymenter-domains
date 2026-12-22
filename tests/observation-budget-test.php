@@ -4,12 +4,14 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php'; require __DIR__.'/Support/commerce.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, ObservationSchema, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture()); ObservationSchema::install(); ObservationSchema::verify();
 $clock=new FakeClock($now); $budget=new AccountReadBudget($clock); $other=new AccountReadBudget($clock);
-$b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[1]->server_id)->sole());
-$e=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
+$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[1]->server_id)->sole());
+$e=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
 $held=static function(callable $fn):void {try{$fn();expect(false,'Expected durable budget refusal');}catch(ReadDeferred){}};
 $t=$budget->acquire($b,RequestOrigin::Interactive); $held(fn()=>$other->acquire($b,RequestOrigin::Interactive));
 $budget->release($b,RequestOrigin::Interactive,$t); $held(fn()=>$other->acquire($b,RequestOrigin::Interactive));
@@ -58,7 +60,7 @@ $drivers=[new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(new \
 \Illuminate\Support\Facades\Schema::rename('domains_read_budgets','unavailable_read_budgets');
 try{foreach($drivers as $driver){foreach([false,true] as $stop){
     $ctx=new RequestContext($driver->binding(),RequestOrigin::Background,$clock->now()->modify('+1 minute'),new RequestBudget(5),$clock,$budget,stopOnReadFailure:$stop);$code=null;
-    try{$result=$driver->readDomain('example.com',$ctx);}catch(Throwable $error){$code=\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::code($error);}
+    try{$result=$driver->readDomain('example.com',$ctx);}catch(Throwable $error){$code=\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure::code($error);}
     same($stop?'storage_unavailable':null,$code,'Provider wrapper preserves observation budget-storage cause: '.$driver->binding()->registrarKey);
     if(!$stop){same(\Paymenter\Extensions\Servers\Domains\Data\Disposition::Unknown,$result->disposition,'Ordinary read keeps unknown-result contract');}
 }}}finally{\Illuminate\Support\Facades\Schema::rename('unavailable_read_budgets','domains_read_budgets');}

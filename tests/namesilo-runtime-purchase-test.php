@@ -10,8 +10,11 @@ use App\Models\{Credit,Role};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation,LiveReservations,OperationClaims,PricingRule,RefundProof,Refunds};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundProof, Refunds};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
 expect(method_exists(\Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol::class,'useReservation'),'Genuine acquisition protocol must bind a pre-seal reservation');
 (new Installation)->install();
 $installedFixture=true;$fixtureEnvironment=Environment::Live;
@@ -43,7 +46,7 @@ $GLOBALS['purchaseReply'] = static fn ($command) => json_encode(['request'=>['op
 $checkoutTransport = new AdmittedTransport($binding, static fn () => ['api_key'=>'placeholder-api-key']);
 $checkoutRegistry = clone $registry;
 $checkoutRegistry->registerBoundReader($binding, static fn () => new Driver(new Client($binding, 'placeholder-api-key', $checkoutTransport)));
-$checkout = activeFixtureEligibility(new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($checkoutRegistry), $clock, $offers);
+$checkout = activeFixtureEligibility(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($checkoutRegistry), $clock, $offers);
 $checkout->observe($name, $offers->selection('com', 'register', 1), ['cart'=>1]);
 same(['used'=>1, 'commands'=>['checkRegisterAvailability'=>1], 'consumers'=>['Cart and checkout'=>1]],
     $ledger->dailyCalls($binding), 'A fresh cart registration check is counted under checkout');
@@ -72,10 +75,10 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
     commerceReject(fn()=>$protocol->useReservation(new SendReservation($bindingFor(0),new NameSiloLiveReservationPolicy)));
     $protocol->useReservation($transport->reservation);
     commerceReject(fn()=>$protocol->useReservation($transport->reservation));
-    $bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features=new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(registration:true),$acceptance,static function()use(&$engine){return $engine;},$protocol);
+    $bridge=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationBridge($binding,$features=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(registration:true),$acceptance,static function()use(&$engine){return $engine;},$protocol);
     // Use the exact preflight policy objects required by DomainOperations::consume.
     $fresh=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight($freshBindings,$features,$acceptance,$profiles);
-    $engine=new \Paymenter\Extensions\Servers\Domains\Services\DomainOperations($claims,$fresh,$bridge,$clock);
+    $engine=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations($claims,$fresh,$bridge,$clock);
     if($mode==='unsent'){
         config(['domains.provider_send_guard'=>static function()use($registration):void {
             $op=Operation::where('operation_key',$GLOBALS['purchaseOperation'])->sole();
@@ -86,7 +89,7 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
 foreach(['success','unsent','timeout','cap','off'] as $mode){
     $prepare($mode);$op=$nsNew(placeholderComFixtureName('writer-'.$mode.'-placeholder.com'));$GLOBALS['purchaseOperation']=$op->operation_key;
     $foreign=clone $op;$foreign->server_id+=1000;$entered=false;
-    try{$protocol->withinReservation($foreign,static function()use(&$entered):void {$entered=true;});}catch(\Paymenter\Extensions\Servers\Domains\Services\WriteHeld){}
+    try{$protocol->withinReservation($foreign,static function()use(&$entered):void {$entered=true;});}catch(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld){}
     same(false,$entered,'Cross-account operation cannot enter the reservation scope');
     $before=$ledger->usage($binding);$money=$nativeMoney();
     if($mode==='cap'){config([$accountKey.'.daily_spend_limit_usd'=>'0.00']);}

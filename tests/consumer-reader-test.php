@@ -9,12 +9,13 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Disposition, DriverResult, Environment, Evidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, ReadAdapter};
-use Paymenter\Extensions\Servers\Domains\Services\{Installation, Runtime};
 use Paymenter\Extensions\Servers\Domains\Tests\{ConsumerFixtures as Fixtures, FakeRegistrar};
 
 $credentials = ['uid'=>'demo-enom', 'token'=>'fixture-only'];

@@ -10,25 +10,31 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction,OperationActions,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\{EnomAnswerAction, OperationActions};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationSchema, ObservationWork, ReconciliationEvidence, RegistrarAnswers, RegistrarCheck, RuntimeCandidates, Refunds};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffSyncReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
+    OperationReconciliation, ReconciliationEvidence, RegistrarAnswers, RegistrarCheck,
+};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt,RenewalCompletion};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,OperationSchema,OperationWriter,PurchaseFinalAnswer,ReadToken,StepKey};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-\Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    DomainObservation, ObservationRecords, ObservationSchema, ObservationWork,
+};
+\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::install();
 // Rows that differ only in a decision input read the page's own action objects instead of mounting the page again.
 // Like a page test, the reader acts as staff: checkout fixtures sign the customer in.
 $shown=static function(Paymenter\Extensions\Servers\Domains\Models\Operation $op,string $name)use($staff):bool{
@@ -118,7 +124,7 @@ same([null,null],[$lastPoll->fresh()->policy['status_check']['next_at'],RuntimeC
 expect((($check->fresh()->acquisitionAttempt()?->attempt() ?? [])['execution']??null)!==null,'Completed fixture retains a known send response');
 $closed=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->assertDontSee('More')
     ->assertSee('Completed')->assertDontSee('has not confirmed');
-$notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($check->fresh());
+$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($check->fresh());
 same([null,'domain'],[$notice['action']??null,$notice['link']??null],'Completed request with details to fix offers no request action, only the domain');
 $before=[$check->fresh()->getRawOriginal(),$check->domain->fresh()->getRawOriginal()];
 foreach(array_keys(StaffOperationReview::ACTIONS) as $action){
@@ -460,7 +466,7 @@ same($before,[renewalRecord($lostRenew),MoneyFacts::evidence($lostRenew->fresh()
 // When the answer leads, Check status stays on the page: staff can read again before answering.
 same('enom_answer',RequestFacts::notice($lostRenew->fresh())['primary']??null,'An unconfirmed renewal past the answer wait leads with the answer');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lostRenew->id])->assertActionVisible('recheck')->assertActionVisible('enom_answer')
-    ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::button($lostRenew))->assertSee('Check status')
+    ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction::button($lostRenew))->assertSee('Check status')
     // Whoever can record the answer can copy the request's facts for the support ticket; nothing else on the page offers them.
     ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\SupportDetails::LABEL)->assertSee('Our reference: Request #'.$lostRenew->id);
 $renewalAnswerOptions = static function () use ($staff, $lostRenew): array {
@@ -522,7 +528,7 @@ $repeat=[...$entry,'at'=>$clock->now()->modify('+1 minute')->format(DATE_ATOM)];
 $changed=[...$repeat,'at'=>$clock->now()->modify('+2 minutes')->format(DATE_ATOM),'check'=>[...$repeat['check'],'facts'=>['owned'=>true]]];
 $history=new Paymenter\Extensions\Servers\Domains\Models\Operation(['policy'=>['staff_actions'=>[$entry,$repeat,$changed]]]);
 $times=array_map(static fn($entry)=>gmdate(DATE_ATOM,(new DateTimeImmutable($entry['at']))->getTimestamp()),[$entry,$changed]); // Each row carries its instant; the page shows it in the viewer's zone.
-$rows=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::rows($history);
+$rows=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::rows($history);
 same($times,array_column($rows,'time'),'History retains the original and changed ownership answers in recorded order');
 same([$entry,$repeat,$changed],$history->policy['staff_actions'],'The complete status-check audit remains unchanged');
 $nativeSuccessful=true;

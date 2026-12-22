@@ -6,7 +6,8 @@ require __DIR__.'/Support/reminder-mail.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Query};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,ObligationAlerts};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 
@@ -44,7 +45,7 @@ $later->fill(['operation_key'=>hash('sha256','later-cancelled-'.$op->id),'state'
     'policy'=>['price'=>$op->policy['price']]])->save();
 ObligationAlerts::record($d->fresh(),'below_cost',$clock->now()->getTimestamp()-300,(int)$later->id);
 $sweep();
-$costSub=static fn($request)=>(string)Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($request->fresh())['cost_sub'];
+$costSub=static fn($request)=>(string)\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($request->fresh())['cost_sub'];
 expect(str_contains($costSub($op),ObligationAlerts::LABELS['below_cost']),'The completed loss keeps its Cost row warning');
 expect(!str_contains($costSub($later),ObligationAlerts::LABELS['below_cost']),'The cancelled renewal has no margin warning of its own: '.$costSub($later));
 same(1,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','below_cost')->whereNull('resolved_at')->count(),'Only the completed loss stays open');

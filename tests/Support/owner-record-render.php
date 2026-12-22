@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic real-Blade record states.
 require_once __DIR__.'/reserved-fixtures.php';
 use Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain;
-use Paymenter\Extensions\Servers\Domains\Services\ManagementPayload;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 $records=['dns'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],['name'=>'mail','type'=>'MX','address'=>str_repeat('m',63).'.example.com.','mx_pref'=>10],['name'=>'verify','type'=>'TXT','address'=>str_repeat('synthetic-text ',12),'mx_pref'=>10]],
     'srv'=>[['service'=>'sip','protocol'=>'tcp','target'=>'sip.example.com.','priority'=>0,'weight'=>5,'port'=>443]],
     'ds'=>[['key_tag'=>27578,'algorithm'=>13,'digest_type'=>2,'digest'=>str_repeat('A',64)]],
@@ -27,7 +27,7 @@ foreach(['dns','srv','ds','glue']as$kind){
     if(in_array($kind,['dns','srv'],true)){$draft=$records[$kind];if($kind==='dns'){$draft[0]['name']='bad host';$draft[0]['address']='bad-address';}else{$draft[0]['service']='_sip';$draft[0]['port']='bad-port';}$errorSection['retry']=['action'=>$kind,'values'=>['records'=>$draft,'digest'=>$errorSection['digest']]];}
     if($kind==='glue'){$errorSection['retry']=['action'=>'glue_update','values'=>['host'=>$records['glue'][0]['host'],'ip'=>'bad-address']];}
     if($kind==='ds'){$errorSection['retry']=['action'=>'ds_add','values'=>['ds'=>['key_tag'=>'65536','algorithm'=>'13','digest_type'=>'2','digest'=>'bad-digest']]];}
-    $pages[$group.'-errors']=$draw([$kind=>$errorSection],(new \Paymenter\Extensions\Servers\Domains\Services\OwnerFormValidation($fields))->messages($enom->name));
+    $pages[$group.'-errors']=$draw([$kind=>$errorSection],(new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormValidation($fields))->messages($enom->name));
 }
 $rows=array_map(fn($i)=>['name'=>'record'.$i,'type'=>'TXT','address'=>'synthetic text','mx_pref'=>10],range(1,50));
 $pages['dns-records-max']=$draw(['dns'=>$section('dns',$rows)]);

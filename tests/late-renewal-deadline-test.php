@@ -8,14 +8,14 @@ use Illuminate\Support\Facades\{Cache,Mail};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal,EnomTestRenewal};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAutoPay};
 // Review reproductions: switch pause/resume and the exact frozen funds deadline.
 require __DIR__.'/Support/reminder-mail.php';
 $cash=static fn()=>PricingRule::minor((string)(\App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));
-$refunds=new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);
+$refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole();
 $observed=[];$expected=[];
 // The sealed history of an unresolved renewal: its raw ledger rows, its sealed token, its invoice and line, and the money on that invoice.

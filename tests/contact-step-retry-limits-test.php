@@ -7,15 +7,20 @@ use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth,Cache};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
+    ContactStepRetries, DomainOperations, ProfileContactOperations, RegistrationProfiles,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationClaims};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries,ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,RegistrationProfiles,WriteAcceptance,WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationWrites;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 staffPanel();
@@ -38,7 +43,7 @@ $compose=static function()use($binding,$claims,$clock,$grants,$wire,$freshBindin
     $profiles=new RegistrationProfiles($binding,new ProfileContactOperations($binding,$claims,$clock,$grants,$wire));
     $acceptance=new WriteAcceptance($binding,true,true,25,$profiles,catalogue:$GLOBALS['caps']??null);
     $protocol=new NameSilo\Registration($binding,$profiles,$wire);
-    $bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,$acceptance,static function()use(&$engine){return $engine;},$protocol);
+    $bridge=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationBridge($binding,$features,$acceptance,static function()use(&$engine){return $engine;},$protocol);
     $engine=new DomainOperations($claims,new RegistrationPreflight($freshBindings,$features,$acceptance,$profiles),$bridge,$clock);
     Cache::forget('domains-write-slot:'.$binding->fingerprint);return $engine;
 };

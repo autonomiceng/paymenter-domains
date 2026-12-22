@@ -3,8 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/departure-email.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DepartedHistory;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, DomainHistory};
 
 $nativeSuccessful=false;
 $amount='$'.number_format((float)$invoice->items->sole()->price,2);

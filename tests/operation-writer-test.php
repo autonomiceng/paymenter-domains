@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionSealFunding, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, ReadToken, SealTerms, StepKey, Transition, WireOutcome};
-use Paymenter\Extensions\Servers\Domains\Services\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 
 // Registry does not install the operation tables yet; this test installs them beside the foundation.
 FoundationSchema::install(); OperationSchema::install();

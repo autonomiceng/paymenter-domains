@@ -6,7 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/Support/namesilo-test-activation.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,RequestBudget,RequestContext,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, LiveReservations, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 function curl_init(): object {return new \stdClass;}
@@ -55,7 +56,7 @@ $refuses(fn()=>(new AdmittedTransport($binding,static fn()=>['api_key'=>'synthet
 same($before,$GLOBALS['testRuntimeCalls'],'A TEST handle cannot select a Live origin');
 $writes->run($review('configure'),['registrar'=>'namesilo','environment'=>Environment::Test->value,'credentials'=>['api_key'=>'synthetic-rotated-key']]);
 $reader->balance($context());same($before,$GLOBALS['testRuntimeCalls'],'Previously constructed readers refuse a credential rotation');
-same('OK',\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::runtime($account->fresh())['value'],'Fresh authenticated key can compose a new TEST runtime');
+same('OK',\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::runtime($account->fresh())['value'],'Fresh authenticated key can compose a new TEST runtime');
 config(['domains.namesilo_account.environment'=>'live']);
 expect(!$ports->accepted($account->fresh()),'Changing deployment to Live cannot reuse TEST authority');
 same($before,$GLOBALS['testRuntimeCalls'],'All refusal checks are socket free');

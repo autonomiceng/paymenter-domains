@@ -12,7 +12,10 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Query}
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, Query as OrderQuery, QuoteEvidence, ReconciliationResult, RequestContext, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CartAdmission, CheckoutEligibility, InvoiceBinding, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionOffers, CheckoutEligibility, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 extract(commerceFixture(true));
 $wire = (object)['mode' => 'same', 'quotes' => [], 'availability' => 0];
@@ -60,7 +63,7 @@ foreach ([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTes
 $ports = CallerPorts::routed();
 expect($ports instanceof CallerPorts, 'Real installed customer catalogue composition');
 $offers = new AcquisitionOffers($ports, $bindings, $native);
-$transfer = new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn() => throw new RuntimeException('Synthetic offline lookup')));
+$transfer = new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap(static fn() => throw new RuntimeException('Synthetic offline lookup')));
 $eligibility = new class($bindings, $clock, $transfer) extends CheckoutEligibility { use OfferCommerceRoute; }; $eligibility->fixtureOffers = $offers;
 $admission = new class($native, $eligibility) extends CartAdmission { use OfferCommerceRoute; }; $admission->fixtureOffers = $offers; $admission->boot();
 $invoiceBinding = new InvoiceBinding($admission, $native, $clock); app()->instance(InvoiceBinding::class, $invoiceBinding); $invoiceBinding->boot();
@@ -112,7 +115,7 @@ foreach (($quoteAction === 'register' ? ['fresh', 'renew_only', 'same', 'changed
             same([$quoteAction === 'transfer' ? '7.0000' : '6.0000', $quoteAction === 'transfer' ? '9.10' : '7.80', '10.40'], [Operation::latest('id')->first()->cost['estimated'], Operation::latest('id')->first()->policy['price']['retail'], Operation::latest('id')->first()->domain->renewal_policy['retail']], 'Same-price invoice freezes the bound quote and annual renewal');
             if ($case === 'same' && $quoteAction === 'register') {
                 $op = Operation::latest('id')->first(); $invoice = App\Models\Invoice::findOrFail($op->invoice_id); $frozen = [$op->policy, $op->cost, $op->amount];
-                $pay = new class($bindings, $clock) extends \Paymenter\Extensions\Servers\Domains\Services\PayCheck { use OfferCommerceRoute; }; $pay->fixtureOffers = $offers;
+                $pay = new class($bindings, $clock) extends \Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck { use OfferCommerceRoute; }; $pay->fixtureOffers = $offers;
                 $clock->instant = $now->modify('+6 minutes'); $beforeQuotes = count($wire->quotes);
                 same(null, $pay->stop($invoice), 'Expired cart quote is rechecked before paying the unchanged invoice');
                 expect(count($wire->quotes) > $beforeQuotes, 'Payment obtains fresh order evidence after the cart quote expires');

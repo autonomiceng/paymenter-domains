@@ -27,11 +27,11 @@ $registry->register('enom', ['token'], new class implements \Paymenter\Extension
     public function confirmRenewalExpiry(string $name, \Paymenter\Extensions\Servers\Domains\Data\RequestContext $context): bool { return false; }
     public function reconcile($a, $c, \Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead $mode = \Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead::Full): \Paymenter\Extensions\Servers\Domains\Data\ReconciliationResult { throw new LogicException; }
 });
-$boundedBindings = new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry);
-$bounded = new class($boundedBindings, $clock, $transfer) extends \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility { use OfferCommerceRoute; };
+$boundedBindings = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry);
+$bounded = new class($boundedBindings, $clock, $transfer) extends \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility { use OfferCommerceRoute; };
 $bounded->fixtureOffers = $offers;
 $selected = $offers->selection('com', 'transfer', 1);
-foreach ([null, new \Paymenter\Extensions\Servers\Domains\Services\CheckoutRefreshBudget] as $budget) {
+foreach ([null, new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutRefreshBudget] as $budget) {
     try { $bounded->observe('deadline-placeholder.com', $selected, [1, 2, 3], batch: $budget); }
     catch (RuntimeException $error) { same('Captured transfer deadline', $error->getMessage(), 'Only the synthetic deadline probe aborts'); }
     expect($deadline->value !== null, 'Transfer reaches the guarded registrar boundary');

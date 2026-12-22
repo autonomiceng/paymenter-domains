@@ -12,14 +12,24 @@ use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use App\Models\{Credit, Role, Server, Service};
 use Illuminate\Support\Facades\{Auth, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestHoldReasons};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\{ExecutionRecord, OperationFailure, OperationRefused, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, AccountReadBudget, LiveActivation, LiveReservations, LocalAccountEnrollment, RegistrarBalances,
+};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Money,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Action, AttemptEvidence, Environment, Money, Query, RequestBudget, RequestContext,
+    RequestOrigin, SendState, TransferStatus,
+};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, ContactStepRetries, Installation, LiveActivation, LiveReservations, LocalAccountEnrollment, OperationClaims, OperationFailure, OperationRefused, PricingRule, RegistrarBalances, RuntimePorts, WriteHeld};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestHoldReasons, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -246,7 +256,7 @@ $registrationId = $orders['register']['allowed'];
 $before = count($GLOBALS['liveCalls']);
 try {
     config(['domains.namesilo_live.management' => false]);
-    (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock, $ports))->operation($registrationId);
+    (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock, $ports))->operation($registrationId);
     $held = Operation::findOrFail($registrationId);
     same(['held', 'write_disabled'], [$held->state, $held->safe_code], 'Worker saves a no-send hold');
     expect(OperationActions::relevant('release', $held), 'Staff can otherwise release this held purchase');
@@ -385,8 +395,8 @@ expect(is_array($credentialCheck(true)),'Current cached credentials allow writes
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
 expect(is_array($credentialCheck(false)),'Orders Off retains current read credentials');
 $processingRefused=false;
-try{$credentialCheck(true);}catch(\Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible $e){
-    same(\Paymenter\Extensions\Servers\Domains\Services\RuntimeReason::ProcessingOff,$e->reason,'Final credential guard refuses Orders Off');
+try{$credentialCheck(true);}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e){
+    same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::ProcessingOff,$e->reason,'Final credential guard refuses Orders Off');
     $processingRefused=true;
 }
 expect($processingRefused,'Final credential guard requires processing independently of reservation policy');

@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Environment,HistoryAcceptance};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 /** TEST fallback for orders without a usable reference. Interpreted as UTC, the OTE registration
  * was dated within seconds of dispatch and the renewal three seconds after its send window.
  * Saved settings take precedence. Live requires configured order history. */

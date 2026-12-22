@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,Disposition,DriverResult,Environment,Evidence,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Services\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Tests\{ConsumerFixtures as Fixtures,FakeRegistrar};
 $verifier=new class implements AccountVerifier {
@@ -67,7 +67,7 @@ $facts=json_decode(trim($artisan->output()),true,16,JSON_THROW_ON_ERROR);
 expect($facts['local_enrollment'] && count($facts['accounts'])===2,'Local enrollment is retained in site facts');
 // Register-only saved-work path reconstructs declared production reader composition, never its transports.
 app()->offsetUnset(RegistrarRegistry::class);
-app()->offsetUnset(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class);
+app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class);
 config(['domains.namesilo_account.environment'=>'test']);
 same(0,$artisan->call('domains:test-facts',['server'=>$local->id]),'Saved-work reads the declared composition');
 $facts=json_decode(trim($artisan->output()),true,16,JSON_THROW_ON_ERROR);

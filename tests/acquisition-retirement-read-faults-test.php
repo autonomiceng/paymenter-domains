@@ -5,13 +5,14 @@ require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,DomainReservations,NativeCancellation,NativeIntentSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AcquisitionActions;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{
+    DomainReservations, HoldingLocks, NativeCancellation, NativeIntentSchema,
+};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionActions;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
 // Late-money read faults cannot suppress either unpaid closure or the review fallback.
 $lateFault=false;$lateFaults=0;$lateLogs=[];
 DB::connection()->beforeExecuting(static function($sql)use(&$lateFault,&$lateFaults):void {
@@ -33,7 +34,7 @@ foreach([false,true] as $processing){
 same(2,$lateFaults,'Both late-money paths tested');same(2,count($lateLogs),'One diagnostic per failed inspection');
 // An unreadable retained operation must not abort expiry of independent unpaid invoices.
 $corrupt=$new(placeholderComFixtureName('review-decrypt-placeholder.com'));
-\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($corrupt->domain,'acquisition_retirement_review',$clock->now()->getTimestamp());
+\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($corrupt->domain,'acquisition_retirement_review',$clock->now()->getTimestamp());
 MoneyFacts::forge($corrupt,'unreadable');$unreadable=MoneyFacts::stored($corrupt);
 $expiring=$new(placeholderComFixtureName('review-decrypt-expiring-placeholder.com'),paid:false);
 DB::table('domains_operations')->where('id',$expiring->id)->update(['created_at'=>$clock->now()->modify('-2 hours')]);

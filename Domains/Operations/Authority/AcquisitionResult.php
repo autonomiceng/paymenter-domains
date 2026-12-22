@@ -7,7 +7,10 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactRecovery, ContactStepRetries, FundsWaits};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
+    ContactProfileHold, ContactRecovery, ContactStepRetries,
+};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Admission, pre-seal holds and retry schedules for an acquisition. Writes hold the operation lock. */

@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
 use Paymenter\Extensions\Servers\Domains\Dns\{DnsAnswer,DnsQuery,DnsContext,RegistryContext};
-use Paymenter\Extensions\Servers\Domains\Services\PublicRegistryReader;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicRegistryReader;
 $dns = new class implements DnsReader {
     public array $calls = []; public bool $private = false; public array $aliases = []; public ?string $cnameFailure = null; public bool $unknown6 = false; public bool $mixed = false;
     public function read(DnsQuery $q, DnsContext $c): DnsAnswer {
@@ -66,7 +66,7 @@ $dns->aliases['final.example.com']='extra.example.com';same('unknown',$reader->r
 $dns->aliases=['rdap.example.com'=>'rdap.example.com'];same('unknown',$reader->read('example.com',new RegistryContext())['result'],'Alias loop refused');
 $dns->aliases=[];$dns->unknown6=true;same('facts',$reader->read('example.com',new RegistryContext())['result'],'Known public IPv4 is sufficient with ambiguous IPv6 absence');$dns->unknown6=false;
 $dns->mixed=true;same('unknown',$reader->read('example.com',new RegistryContext())['result'],'Mixed public private answers refused');$dns->mixed=false;
-foreach ([[],['127.0.0.1'],['::ffff:8.8.8.8'],['100.64.0.1']] as $pins) { $threw=false;try{(new Paymenter\Extensions\Servers\Domains\Services\Rdap())->pinned('https://rdap.example.com',1,$pins);}catch(Throwable){$threw=true;}expect($threw,'Invalid pins refused before curl'); }
+foreach ([[],['127.0.0.1'],['::ffff:8.8.8.8'],['100.64.0.1']] as $pins) { $threw=false;try{(new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap())->pinned('https://rdap.example.com',1,$pins);}catch(Throwable){$threw=true;}expect($threw,'Invalid pins refused before curl'); }
 $done=[];$ctx=new RegistryContext(fn()=>10.0,null,function($url,$r)use(&$done){$done[]=$r;});(new PublicRegistryReader($dns,$bootstrap,fn()=>throw new RuntimeException()))->read('example.com',$ctx);same([null],$done,'Failed transport completes endpoint quota without raw data');
 $body=$good;$body['ldhName']='example.com.';same('unknown',$reader->read('example.com',new RegistryContext())['result'],'Trailing dot identity is not exact');
 foreach ([[],['services'=>[]],['services'=>[...$bootstrap['services'],...$bootstrap['services']]]] as $bad) { same('endpoint_failed',(new PublicRegistryReader($dns,$bad,$transport))->read('example.com',new RegistryContext())['reason'],'Malformed bootstrap is retryable'); }

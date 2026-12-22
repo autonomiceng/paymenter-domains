@@ -5,7 +5,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/owner-records.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\ManagementPayload;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 foreach(['custom','unconfirmed'] as $delegation){
     $ns=['ns1.customer.example','ns2.customer.example'];
     $proof=$delegation==='custom'?\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::observed($ns,'enom_getdns',$clock->now()):\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::requested($ns,'registration_request',$clock->now());
@@ -34,8 +34,8 @@ same('Add DS record',trim((string)$dom->query('//li[@id="ds"]/span[@class="domai
 same(0,$dom->query('//form[contains(@action,"/manage/ds_add")]')->length,'Unknown DS has no addition form before the first read');
 same(0,$dom->query('//form[contains(@action,"/manage/ds_delete")]')->length,'Unknown DS cannot imply deletable records');
 expect(!str_contains($html,'Register your own nameservers, like ns1.example.com, with their IP addresses.'),'The glue editor and its intro wait for the first read');same('Manage',trim((string)$dom->query('//li[@id="glue"]/span[@class="domains-row__a"]/button[@disabled]')->item(0)?->textContent),'Unknown glue shows Manage, turned off until the first read');same(0,$dom->query('//form[contains(@action,"/manage/glue_add")]')->length,'Unknown glue has no addition form before the first read');same(0,$dom->query('//form[contains(@action,"/manage/glue_update")]')->length,'Unknown glue never fabricates editable hosts');
-\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
-$observer=new \Paymenter\Extensions\Servers\Domains\Services\DomainObservation($readBindings,$clock,new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock),$ports);
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
+$observer=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation($readBindings,$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock),$ports);
 same('refreshed',$observer->run($d->id),'Initial producer proves complete empty records before editing');
 $cases=[
     'dns'=>['records'=>[['name'=>'@','type'=>'TXT','address'=>' exact + % é雪  text ','mx_pref'=>''],[]],'preimage_digest'=>ManagementPayload::digest([])],

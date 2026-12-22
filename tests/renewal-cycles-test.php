@@ -14,7 +14,10 @@ use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, PricingRule, RefundProof, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 // Every case starts from the same batch of paid, registered and unsent original holdings and buys its renewals from
@@ -91,7 +94,7 @@ $cases['credit']=static function()use($fixed):void {extract($fixed);
     config(['settings.credits_auto_use'=>false]);
     [$op, $d, $b, $offBill] = $makeRenewal(placeholderComFixtureName('renew-credit-global-off-placeholder.com'),false, 1, true, static fn () => config(['settings.credits_auto_use'=>false]));
     same('pending',$offBill->status,'Native global credit opt-out respected'); same(0,$offBill->transactions()->count(),'No global opt-out settlement');
-    same(10000,Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$user->credits()->where('currency_code','USD')->sole()->amount),'Global opt-out credit untouched');
+    same(10000,\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$user->credits()->where('currency_code','USD')->sole()->amount),'Global opt-out credit untouched');
     $product->server->settings()->where('key','credits_auto_use')->sole()->update(['value'=>false]);
     $creditBalance = static fn (): int => PricingRule::minor((string) $user->credits()->where('currency_code', 'USD')->sole()->amount);
     $creditBefore = $creditBalance();
@@ -167,9 +170,9 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
     $clock->instant=$at('2027-08-08T12:00:00Z');$cycles->closeEarlyUnpaid($earlyDomain->id);$early=$early->fresh();
     same(['cancelled','rejected','renewal_cancelled_unpaid','Early renewal not paid'],[$earlyInvoice->fresh()->status,$early->state,$early->safe_code,$early->policy['unpaid_retirement']['reason']],'Unpaid early renewal closes');
     same($sent,[$state->calls,$state->writes],'Closing an early renewal sends nothing to the registrar');
-    $invoicePresenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter(new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts),$native,new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing());
+    $invoicePresenter=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts),$native,new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing());
     same('renewal_cancelled_unpaid',$invoicePresenter->invoiceOutcome($user,(int)$earlyInvoice->id)->kind,'Closed early renewal is available without a late-credit note');
-    same(null,\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::renewalCycle($earlyDomain->fresh(),true),'The customer sees no closed invoice and can renew again');
+    same(null,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::renewalCycle($earlyDomain->fresh(),true),'The customer sees no closed invoice and can renew again');
     [$dropped,$droppedDomain,,$droppedInvoice]=$earlyRenewal('renew-dropped-placeholder.com','2027-08-09T12:00:00Z');$clock->instant=$at('2027-08-09T12:00:00Z');
     DB::transaction(fn()=>$droppedInvoice->update(['status'=>'cancelled']));$cycles->closeEarlyUnpaid($droppedDomain->id);
     same(['rejected','renewal_cancelled_unpaid'],[$dropped->fresh()->state,$dropped->fresh()->safe_code],'An early invoice staff cancel closes its renewal at once');
@@ -201,7 +204,7 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
     same(['pending',$failed->operation_key.':replacement:1'],[$failedReplacement->status,$failedNext->operation_key],'Scheduled replacement has one new cycle obligation');
     same($failedReplacement->id,$billing->invoice($failedDomain->id)->id,'Repeated scheduled billing retains one replacement');
     // Staff and customer read the same billing date: at the issue date the invoice is the normal one for both.
-    [$edge]=$earlyRenewal('renew-early-edge-placeholder.com','2027-09-20T12:00:00Z');app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);$edgeLabel=static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($edge->fresh())['reason'];
+    [$edge]=$earlyRenewal('renew-early-edge-placeholder.com','2027-09-20T12:00:00Z');app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);$edgeLabel=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::requestStatus($edge->fresh())['reason'];
     $clock->instant=$at('2027-09-20T12:00:00Z');same(RequestStatus::earlyRenewal($edge->policy['calendar']['due']),$edgeLabel(),'Before the issue date staff read the early words');
     $clock->instant=$at($edge->policy['calendar']['issue'].'T00:00:00Z');same(null,\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::early($edge->fresh(),$clock->now()),'On the issue date it is the normal invoice');
     expect($edgeLabel()!==RequestStatus::earlyRenewal($edge->policy['calendar']['due']),'Staff stop saying early on the same date');
@@ -214,7 +217,7 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     // Scheduled replacement cases retain the original scheduled-billing setup.
     $product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
     // Money can land after the week: Stripe writes no local row until its first webhook, so a closed invoice can still be paid. It all becomes credit.
-    config(['settings.credits_auto_use'=>true]);$refunds=new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);$cash=static fn()=>PricingRule::minor((string)($user->credits()->first()?->amount??'0.00'));$pay=App\Helpers\ExtensionHelper::class;
+    config(['settings.credits_auto_use'=>true]);$refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);$cash=static fn()=>PricingRule::minor((string)($user->credits()->first()?->amount??'0.00'));$pay=App\Helpers\ExtensionHelper::class;
     $closed=static function(string $name)use($earlyRenewal,$cycles,$clock,$at,$user):array {
         $user->credits()->update(['amount'=>'0.00']);$made=$earlyRenewal($name,'2027-08-01T12:00:00Z');config(['settings.credits_auto_use'=>true]);$clock->instant=$at('2027-08-08T12:00:00Z');$cycles->closeEarlyUnpaid($made[1]->id);same('cancelled',$made[3]->fresh()->status,'The week closes the invoice');
         $clock->instant=$at('2027-08-09T12:00:00Z');return $made;
@@ -225,7 +228,7 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     $pay::addPayment($lateInvoice->id,null,'1.00');$refunds->retryPending();
     same(100,$cash(),'A $1 payment on a closed invoice becomes $1 of credit');
     same([$words('$1.00')],$notes($lateDomain),'The closed request shows the amount and where it goes');
-    same($words('$1.00'),\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($late->fresh())['reason'],'Staff read the same words');
+    same($words('$1.00'),\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::requestStatus($late->fresh())['reason'],'Staff read the same words');
     same(0,$refunds->retryPending(),'The next sweep changes nothing');same(100,$cash(),'A payment is credited once');
     same(1,Operation::where('domain_id',$lateDomain->id)->where('action','renew')->count(),'Late money starts no renewal');
     // A late credit row that names an unknown payment, or whose amount differs from its shares, reads as a check on every page, with nothing written.
@@ -236,9 +239,9 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
         MoneyFacts::restore($late,$validLate);MoneyFacts::forge($late,...$fault);
         $before=$rows();
         same([$review],$notes($lateDomain),'A closed renewal with '.$kind.' credit coverage shows the check note');
-        same($review,\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($late->fresh())['reason'],'Staff lists read the check note for '.$kind.' coverage');
-        same($review,\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($late->fresh())['reason'],'The staff request page reads the check note for '.$kind.' coverage');
-        $page=(new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts))->present($lateDomain->fresh());
+        same($review,\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::requestStatus($late->fresh())['reason'],'Staff lists read the check note for '.$kind.' coverage');
+        same($review,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($late->fresh())['reason'],'The staff request page reads the check note for '.$kind.' coverage');
+        $page=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($lateDomain->fresh());
         same([['Renewal','Cancelled',$review]],array_map(static fn($row)=>[$row['label'],$row['state'],$row['note']??null],array_values(array_filter($page->progress,static fn($row)=>$row['label']==='Renewal'))),'The customer domain page reads the check note for '.$kind.' coverage');
         same($before,$rows(),'Reading '.$kind.' credit coverage writes no money or request row');
     }
@@ -248,8 +251,8 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     foreach([1,2] as $n){$pay::addPayment($twiceInvoice->id,null,$twice->amount);$refunds->retryPending();same($n*$amount,$cash(),'Full payment '.$n.' on a closed invoice becomes credit');}
     same([$words(\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::notice(PricingRule::decimal(2*$amount)))],$notes($twiceDomain),'The note adds up what was credited');
     // A retained refund record already covers the first payment; its after-commit credit never ran.
-    [$frozen,,,$frozenInvoice]=$closed('renew-late-frozen-placeholder.com');app()->bind(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class,static fn()=>throw new RuntimeException('Synthetic lost worker'));
-    $first=$pay::addPayment($frozenInvoice->id,null,$frozen->amount);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);
+    [$frozen,,,$frozenInvoice]=$closed('renew-late-frozen-placeholder.com');app()->bind(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class,static fn()=>throw new RuntimeException('Synthetic lost worker'));
+    $first=$pay::addPayment($frozenInvoice->id,null,$frozen->amount);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class);
     $paid=[(int)$first->id=>PricingRule::minor($frozen->amount)];
     $credit=App\Models\Credit::firstOrCreate(['user_id'=>$frozen->domain->user_id,'currency_code'=>'USD'],['amount'=>'0.00']);
     $credit->update(['amount'=>$frozen->amount]);
@@ -273,7 +276,7 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     Livewire\Livewire::actingAs($user)->test(App\Livewire\Invoices\Show::class,['invoice'=>$open->fresh()])->set('selectedMethod','credit')->call('processPayment');
     same(['paid',0,1],[$open->fresh()->status,$cash(),$open->transactions()->count()],'The customer applies the credit on the invoice');
     // The check the registrar step runs before it sends the renewal.
-    Illuminate\Support\Facades\DB::transaction(function()use($open,$openDomain){$l=Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($openDomain->fresh());Paymenter\Extensions\Servers\Domains\Services\RenewalFunding::requireCurrent($l['operations']->firstWhere('invoice_id',$open->id),$l);});
+    Illuminate\Support\Facades\DB::transaction(function()use($open,$openDomain){$l=Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($openDomain->fresh());\Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding::requireCurrent($l['operations']->firstWhere('invoice_id',$open->id),$l);});
     $consumed('late');
 };
 

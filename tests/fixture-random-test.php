@@ -33,6 +33,6 @@ $next = bin2hex(NativeFixtureRandom::bytes(16, 'domains'));
 NativeFixtureRandom::reseed('other');
 NativeFixtureRandom::resumeSnapshot("-- random-stream: ".json_encode($position)."\nCREATE TABLE t (id int);");
 same($next, bin2hex(NativeFixtureRandom::bytes(16, 'domains')), 'A loaded snapshot continues from its exported position');
-same('Paymenter\\Extensions\\Servers\\Domains\\Services\\random_bytes', (new ReflectionFunction('Paymenter\\Extensions\\Servers\\Domains\\Services\\random_bytes'))->getName(),
-    'The Services shim is defined');
+same('Paymenter\\Extensions\\Servers\\Domains\\Registrars\\Accounts\\random_bytes', (new ReflectionFunction('Paymenter\\Extensions\\Servers\\Domains\\Registrars\\Accounts\\random_bytes'))->getName(),
+    'The Registrars\Accounts shim is defined');
 echo "fixture random stream passed\n";

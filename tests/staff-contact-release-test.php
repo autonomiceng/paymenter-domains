@@ -6,13 +6,12 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory;
-use Paymenter\Extensions\Servers\Domains\Services\ContactRecovery;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 same('Missing: phone, city, contact details. The customer can finish setup on the order page.',
-    (new \Paymenter\Extensions\Servers\Domains\Services\ContactValidation(['phone','contacts.registrant.phone','city','unrecognized']))->missingMessage(),'Undotted and dotted contact fields keep their complete leaf and deduplicate');
+    (new \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation(['phone','contacts.registrant.phone','city','unrecognized']))->missingMessage(),'Undotted and dotted contact fields keep their complete leaf and deduplicate');
 
 // Decode failures inside contact eligibility retain the saved-data repair notice.
 $user->properties()->where('key','phone')->update(['value'=>'']);
@@ -23,9 +22,9 @@ foreach([[$damaged,'payload'],[$damaged->domain,'snapshot']] as [$record,$field]
     $query->update([$field=>'not-encrypted']);
     try{
         \Illuminate\Support\Facades\Auth::setUser($staff);
-        $row=$damaged->fresh();$facts=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($row);
+        $row=$damaged->fresh();$facts=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($row);
         expect($facts['unreadable']??false,'Unreadable contact '.$field.' remains a decode failure');
-        Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$row->id])->assertActionHidden('release')->assertSeeText(\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($row,$facts)['title']);
+        Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$row->id])->assertActionHidden('release')->assertSeeText(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($row,$facts)['title']);
     }finally{$query->update([$field=>$saved]);}
 }
 
@@ -37,7 +36,7 @@ foreach(['register','transfer'] as $kind){
     $before=$op->getRawOriginal();$deadline=TransferInputs::deadline($op,$clock->now())?->format(DATE_ATOM);$money=nativeFinancialSnapshot($op);$key=$ticket($op,'release');
     try{$run($op,'release');throw new RuntimeException('Expected incomplete contact refusal.');}
     catch(DomainException $error){same('Missing: phone. The customer can finish setup on the order page.',$error->getMessage(),'Incomplete contact refusal names fields');}
-    Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('release')->assertSeeText(\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($op)['contact_missing']);
+    Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('release')->assertSeeText(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::for($op)['contact_missing']);
     same($before,$op->fresh()->getRawOriginal(),'Incomplete contact refusal leaves no audit or snapshot change');
     $user->properties()->where('key','city')->update(['value'=>'']);
     try{$run($op,'release');throw new RuntimeException('Expected multiple missing fields.');}
@@ -46,7 +45,7 @@ foreach(['register','transfer'] as $kind){
     $user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);
     same('',$op->fresh()->payload['contacts']['registrant']['phone'],'Profile edit alone never changes checkout contacts');
     $restricted=Livewire::actingAs(staffUser(['admin.domains.view']))->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('release');
-    $notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh());
+    $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());
     expect(isset($notice['fallback']), 'A reader without release needs a handoff when the customer has fixed the contact');
     $restricted->assertSeeText($notice['fallback'])->assertDontSeeText($notice['title']);
     Illuminate\Support\Facades\Auth::setUser($staff);
@@ -74,7 +73,7 @@ foreach(['register','transfer'] as $kind){
     $after=$op->fresh();same($kind==='transfer'?['held','transfer_setup_review_required']:['queued',null],[$after->state,$after->safe_code],'Design recovery state: '.$kind);
     same('+1.2025550100',$after->payload['contacts']['registrant']['phone'],'Recollect owner, never staff contacts');
     same(false,$after->payload['setup_required'],'Recollected contacts are ready');
-    same([$staff->id,$user->id,'Use updated account details','contact_details_required'],array_values(array_intersect_key(\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::readmissions($after)[0],array_flip(['actor_id','owner_id','reason','previous_code']))),'Bound contact audit');
+    same([$staff->id,$user->id,'Use updated account details','contact_details_required'],array_values(array_intersect_key(\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::readmissions($after)[0],array_flip(['actor_id','owner_id','reason','previous_code']))),'Bound contact audit');
     same(['release'],array_column($after->policy['staff_actions'],'action'),'Staff review audit records recovery');
     $history=StaffReviewHistory::rows($after);
     same('Contact details updated',$history[0]['event'],'History names the actual recovery');
@@ -127,13 +126,13 @@ commerceReject(fn()=>$run($late->fresh(),'release'));
 activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);
 activeCommerceCostObservations($clock->now(),$clock->now()->modify('+30 days'),$ports);
 $held=static function(string $name)use($new):\Paymenter\Extensions\Servers\Domains\Models\Operation {$op=$new(placeholderComFixtureName($name),true,true);DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'held','safe_code'=>'processing']);return $op->fresh();};
-\Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();$dispatch=app(\Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class);
+\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::install();$dispatch=app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class);
 $ready=$held('staff-orders-ready-placeholder.com');\Illuminate\Support\Facades\Auth::setUser($staff);
-$notice=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($ready);
+$notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($ready);
 expect(!isset($notice['link_label']),'Automatic readmission has no Orders switch');
 $dispatch->enqueue($ready->id);same(['queued',null],[$ready->fresh()->state,$ready->fresh()->safe_code],'Orders on readmits a paid request stopped by Orders off');
 $suspended=$held('staff-orders-suspended-placeholder.com');\Illuminate\Support\Facades\Auth::setUser($staff);\App\Models\Service::findOrFail($suspended->service_id)->update(['status'=>'suspended']);
-same('Not sent. This hold can’t be released. Cancel and refund it.',\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::reason($suspended),'A suspended service cannot return, so staff are not told to wait');
+same('Not sent. This hold can’t be released. Cancel and refund it.',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($suspended),'A suspended service cannot return, so staff are not told to wait');
 $dispatch->enqueue($suspended->id);same(['held','processing'],[$suspended->fresh()->state,$suspended->fresh()->safe_code],'The tick agrees with the words');
 $run($suspended->fresh(),'refund');same('rejected',$suspended->fresh()->state,'Cancel and refund works, so the line is a real way out');
 $user->properties()->where('key','phone')->update(['value'=>'']);

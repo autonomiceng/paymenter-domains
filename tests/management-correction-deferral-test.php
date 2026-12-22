@@ -7,13 +7,15 @@ require __DIR__.'/Support/renewal-execution.php';
 require_once __DIR__.'/Support/native-financial-snapshot.php';
 require_once __DIR__.'/Support/attempt-phase.php';
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, DomainManagement, ManagementEvidence};
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainInputs;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey;
-use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork,ManagementEvidence,ObligationAlerts,SiteDnsDefault,WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs;
 
 // The site default differs from the nameservers each registration was sent with, so every holding owes a correction.
 $profile=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Correction DNS','nameservers'=>['ns1.example.com','ns2.example.com'],

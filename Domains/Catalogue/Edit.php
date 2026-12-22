@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 
 /** Privileged local commands. Authorization belongs to the injected caller, never form input.
  * Defaults use an existing offer as their revision anchor; republication is bounded per offer. */

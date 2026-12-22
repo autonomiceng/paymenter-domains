@@ -17,8 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\NativeEditorNotice;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\DomainReservations;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{DomainReservations, NativeDomainGuard};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
 require __DIR__.'/native-app.php';

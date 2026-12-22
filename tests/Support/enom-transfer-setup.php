@@ -6,7 +6,9 @@ use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{Auth,Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLiveActivation, Installation, Rdap};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation};
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
@@ -37,12 +39,17 @@ if ($withTransfer) {
     });
 }
 app()->instance(Clock::class,$clock);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Rdap::class,$rdap);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap::class,$rdap);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class,new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck($rdap));
 $session=app('session')->driver();$session->start();app('request')->setLaravelSession($session);app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
 $hot=storage_path('framework/domains-assets-hot');file_put_contents($hot,'http://assets.example.test');app(Illuminate\Foundation\Vite::class)->useHotFile($hot);require_once app_path('Classes/helpers.php');tldPanel();
 // Fresh install's contract inspected these adapters before this fixture supplied its offline RDAP.
-if(!isset($resumeTransfer)){foreach(['CheckoutEligibility','CartAdmission','InvoiceBinding','Storefront'] as $adapter){app()->forgetInstance('Paymenter\\Extensions\\Servers\\Domains\\Services\\'.$adapter);}}
+if(!isset($resumeTransfer)){foreach([
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility::class,
+    \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission::class,
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,
+    \Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class,
+] as $adapter){app()->forgetInstance($adapter);}}
 $staff=isset($resumeTransfer)?App\Models\User::findOrFail($resumeTransfer['staff']):staffUser([...array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()),'admin.invoices.update']);Auth::setUser($staff);
 Currency::firstOrCreate(['code'=>'USD'],['name'=>'US Dollar','format'=>'1,000.00','prefix'=>'$','suffix'=>'']);
 $scenario = $withTransfer ? 'transfer' : 'Purchase';
@@ -66,7 +73,7 @@ $setupReply=static function(array $p)use($scenarioReply):string {
 resetWire(['reply'=>$setupReply]);
 $reason = $withTransfer ? 'Review synthetic TEST transfer' : 'Review synthetic Live Purchase';
 $settings=app(StaffSettingsWrites::class);$write=static function(string $action,array $data=[],?int $tld=null)use($settings,$staff,$server,$reason):void{Auth::setUser($staff);$r=new Review($staff->id,$server->id,$tld,$action,Review::ticket($staff->id,$server->id,$tld,$action,Review::stamp($server->id,$tld)),$reason);$settings->run($r,$data);};
-if(!isset($resumeTransfer)){$write('configure',['registrar'=>'enom','environment'=>$transferEnvironment,'uid'=>$transferUid,'token'=>'TEST-SECRET-TOKEN']);}$a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);
+if(!isset($resumeTransfer)){$write('configure',['registrar'=>'enom','environment'=>$transferEnvironment,'uid'=>$transferUid,'token'=>'TEST-SECRET-TOKEN']);}$a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 if ($live) {
     $site = 'https://billing.example.com';
     app(AccountBindings::class)->confirmLiveSite($server->id,$site);

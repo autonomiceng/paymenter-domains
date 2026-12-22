@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
+use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 
 return static function ($fixturePorts, $fixtureClock, $binding, Closure $check, Closure $refresh, Closure $calls, Closure $during): void {
     $accepted = fixtureOfferFacts($binding);

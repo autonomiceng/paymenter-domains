@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport, DeadlineTransport, Environment as WireEnvironment,
     RegistrarClient, RegistrarRequest, RegistrarResult, ReplyState, RequestContext as WireContext};
-use Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard;
 
 /** @internal Only an accepted AccountBindings reader factory may bind credentials. No identity probe exists here. */
 final class Client

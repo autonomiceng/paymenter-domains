@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\NoticeReviews;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
-use Paymenter\Extensions\Servers\Domains\Services\{Runtime,RuntimeSchema,RuntimeWork,RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeSchema, RuntimeWork};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
@@ -23,7 +24,7 @@ foreach($tlds as $i=>$t){
     same(false,$reminders->remind($op->domain_id),'Mandatory notices deduplicate');
     $clock->instant=$now->modify('+23 days');same(false,$reminders->remind($op->domain_id),'Optional final-week reminder remains off');
     $beforeCredit=App\Models\Credit::where('user_id',$user->id)->sum('amount');$clock->instant=$now->modify('+30 days')->modify('+'.($i*10000).' seconds');for($turn=0;$turn<6;$turn++){Illuminate\Support\Facades\Cache::flush();$runtime->tick();$clock->instant=$clock->now()->modify('+301 seconds');}
-    same('transfer_code_timeout',$op->fresh()->safe_code,'Scheduled timeout closes missing-code order');$minor=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(...);same($minor((string)$beforeCredit)+$minor($op->amount),$minor((string)App\Models\Credit::where('user_id',$user->id)->sum('amount')),'Scheduled timeout returns exactly the paid amount');expect(fixtureNoticeEvents($op->domain_id,'domains_domain_order_refunded')->where('kind','notice_accepted')->count()===1&&!$reminders->remind($op->domain_id),'Scheduled return sends one recorded credit notice with schedules off');
+    same('transfer_code_timeout',$op->fresh()->safe_code,'Scheduled timeout closes missing-code order');$minor=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor(...);same($minor((string)$beforeCredit)+$minor($op->amount),$minor((string)App\Models\Credit::where('user_id',$user->id)->sum('amount')),'Scheduled timeout returns exactly the paid amount');expect(fixtureNoticeEvents($op->domain_id,'domains_domain_order_refunded')->where('kind','notice_accepted')->count()===1&&!$reminders->remind($op->domain_id),'Scheduled return sends one recorded credit notice with schedules off');
     same('domains_domain_order_refunded',Mail::queued(DomainNotice::class)->last()->emailTemplate->key,'Actual credit notice only');
 }
 // Rotation retains every prior audit row and permits the101st edit.
@@ -51,7 +52,7 @@ $reviewedAt=$now->modify('first day of next month');$clock->instant=$reviewedAt;
 $before=Mail::queued(DomainNotice::class)->count();$reviews->review($staff,$d->id,$offer(),true);
 same('notice_reviewed',DB::table(Audit::TABLE)->find($id)->kind,'Original claim retained as reviewed');same($before,Mail::queued(DomainNotice::class)->count(),'Manual review does not resend');
 expect(!Audit::closeNotice($id,'notice_accepted',$reviewedAt->getTimestamp()+1),'Late acceptance cannot overwrite review');same(null,$offer(),'Closed notice no longer offers review');$rejectUnchanged($key);
-$alerts=Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::class;
+$alerts=\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::class;
 $key=$alerts::record($d,'reminder_failed',$now->getTimestamp());$alert=DB::table('domains_obligation_alerts')->where('alert_key',$key);
 $otherKey=$alerts::record($d,'unknown_expiry',$now->getTimestamp());$otherAlert=DB::table('domains_obligation_alerts')->where('alert_key',$otherKey);
 $clock->instant=$reviewedAt;$ticket=$offer();$alert->update(['last_seen'=>$reviewedAt->getTimestamp()]);
@@ -60,7 +61,7 @@ $used=$offer();$reviews->review($staff,$d->id,$used,true);expect($alert->sole()-
 same(null,$otherAlert->sole()->resolved_at,'Unrelated alert remains open');same(null,$offer(),'No current notification evidence remains');
 same(['Review notification outcome','Review notification check','Review notification check'],array_values(array_filter(array_column(Review::historyRows(App\Models\Server::findOrFail($t->server_id)),'action'),static fn($action)=>in_array($action,['Review notification outcome','Review notification check'],true))),'Both independent notification reviews retain audit rows alongside the retained enrollment history');
 // A clean pass closes a failed reminder; a failed template stays open until its retry succeeds.
-$alerts=Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::class;$open=static fn(string $code)=>DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code',$code)->whereNull('resolved_at')->count();
+$alerts=\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::class;$open=static fn(string $code)=>DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code',$code)->whereNull('resolved_at')->count();
 $alerts::record($op->domain,'reminder_failed',$now->getTimestamp());$alerts::record($op->domain,'template_failed',$now->getTimestamp());
 $alerts::finish($op->domain->fresh(),[],$now->getTimestamp());same([0,1],[$open('reminder_failed'),$open('template_failed')],'Clean pass closes the failed reminder only');
 $boundary=$reviewedAt->modify('+13 months')->getTimestamp();

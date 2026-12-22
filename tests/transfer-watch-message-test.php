@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 require __DIR__.'/Support/owner-pages.php';
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 $op=$prepare('shared-message');app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 foreach([
     ['pending','reconciliation_required','transfer_pending','pending','keep checking'],
@@ -17,7 +17,7 @@ foreach([
     $times=$reason!=='transfer_deadline_passed'?['read_at'=>$now-600,'next_at'=>$now+3600]:[];
     $op->update(['state'=>$stateName,'safe_code'=>$safe,'policy'=>[...$op->policy,'reconciliation'=>[...$times,'reason'=>$reason,'transfer_status'=>$status,'staff_alert'=>$reason!=='transfer_pending','final_check'=>$reason==='transfer_deadline_passed'?'done':null]]]);
     $dto=$owners->present($op->domain->fresh(),false);
-    $html=view('domains::partials.transfer-code',['domain'=>$dto,'keys'=>[]])->render();
+    $html=view('domains::management.transfer-code',['domain'=>$dto,'keys'=>[]])->render();
     $text=html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5,'UTF-8');
     expect(str_contains(strtolower($text),$words),'Customer receives the actual transfer reason and next step: '.$reason);
     if ($status==='needs_action') {

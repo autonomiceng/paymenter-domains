@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
+use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord, PersistedExecution};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryAcceptance, HistoryScan};
 
 /** Immutable reconciliation input; operation keys are never provider idempotency claims. */
 final readonly class AttemptEvidence

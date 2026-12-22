@@ -8,7 +8,8 @@ use App\Models\Role;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork,LiveReservations,ManagementEvidence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, ManagementEvidence};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
 expect(method_exists(ManagementProtocol::class,'useReservation'),'Management needs its own pre-seal reservation scope');
 $transferEnvironment=Environment::Live;
 require __DIR__.'/Support/management-namesilo.php';require __DIR__.'/Support/namesilo-write-wire.php';$ms->live=true; // Live keeps every call on the batch route.

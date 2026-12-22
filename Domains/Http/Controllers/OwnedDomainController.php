@@ -5,8 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow,DomainStatus};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries,Storefront};
-use Paymenter\Extensions\Servers\Domains\Services\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaries, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 /** Owner pages; creation and writes have distinct controllers. Dormant until39. */
 final readonly class OwnedDomainController
 {
@@ -64,15 +64,15 @@ final readonly class OwnedDomainController
         $recordFamilies=$holding->status==='active'&&!$domain->setupPending?\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($holding,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()):null;
         if($recordFamilies){$domain=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($domain,$recordFamilies);}
         $renewalChoices=[];
-        if(isset($domain->renewNow['url'])){try{$renewalChoices=app(\Paymenter\Extensions\Servers\Domains\Services\DomainBilling::class)->renewalChoices($holding);}catch(\Throwable){}}
+        if(isset($domain->renewNow['url'])){try{$renewalChoices=app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling::class)->renewalChoices($holding);}catch(\Throwable){}}
         abort_if($page==='code'&&!isset($domain->actions['code']),404);
         abort_if($page==='setup'&&!isset($domain->actions['setup']),404);
         $keys=[];
         foreach (['setup','recovery','code','renew','auto-renew',...OwnerActionController::ACTIONS] as $action) {
             $keys[$action]=\Paymenter\Extensions\Servers\Domains\Http\FormKeys::issue($request,'owner:'.$id.':'.$action);
         }
-        $recoveryContact=\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($request->user())['registrant'];
-        $recoveryLimits=\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::limits($holding->registrar_key);
+        $recoveryContact=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($request->user())['registrant'];
+        $recoveryLimits=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits($holding->registrar_key);
         $recoveryStateRequired=$holding->registrar_key==='namesilo';
         $storeMode=$domain->testEnvironment?app(Storefront::class)->testMode():false;
         return view('domains::'.$page,compact('domain','summary','departed','recordFamilies','renewalChoices','keys','recoveryContact','recoveryLimits','recoveryStateRequired','storeMode'));

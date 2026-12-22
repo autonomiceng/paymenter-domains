@@ -6,7 +6,7 @@ use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Presentation\{State,StatusPill};
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 
 $nativeSuccessful=false;
 // The synthetic registration was charged a different amount. Staff reviewed that charge here, so the departure leaves
@@ -19,7 +19,7 @@ expect($row!==null,'The departed domain stays with its owner');
 $pill=StatusPill::summary($row);
 same(['Transferred away','Moved to another registrar'],[$pill['label']??null,$pill['reason']??null],'Customers read the saved departure as transferred away with its reason');
 // The customer list shows it in All and in the Inactive tab.
-foreach(['Audit\\EventSchema','Management\\Records\\DnsTemplatesSchema','Storefront\\Search\\PublicQuotaSchema','Services\\NativeIntentSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\'.$schema)::install();}
+foreach(['Audit\\EventSchema','Management\\Records\\DnsTemplatesSchema','Storefront\\Search\\PublicQuotaSchema','Holding\\Identity\\NativeIntentSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\'.$schema)::install();}
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();view()->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 $listed=static function(string $query)use($owner):array{
     $request=Illuminate\Http\Request::create('/domains'.$query);$request->setUserResolver(static fn()=>$owner);
@@ -38,7 +38,7 @@ Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])-
     // Nothing on the page changes the departed domain: no registrar read, departure step or free renewal is offered.
     ->assertActionHidden('sync_now')->assertActionHidden('check_departure')->assertActionHidden('confirm_departure')
     ->assertActionHidden('resume_observation')->assertActionHidden('complimentary_renewal');
-same([false,[]],[DomainDecisions::syncNow($d->fresh()),array_values(array_filter(Paymenter\Extensions\Servers\Domains\Admin\Support\HoldingActions::make($d->fresh()),fn($a)=>$a->isVisible()))],
+same([false,[]],[DomainDecisions::syncNow($d->fresh()),array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Admin\Actions\HoldingActions::make($d->fresh()),fn($a)=>$a->isVisible()))],
     'A departed domain offers no sync and no renewal invoice action');
 // History keeps the departure's saved outcomes, with the exact saved credit, after the earlier registrar reads.
 $saved=$d->fresh()->renewal_policy['departure'];
@@ -57,9 +57,9 @@ $staff->role->update(['permissions'=>[...$staff->role->permissions,Paymenter\Ext
 $page=Livewire\Livewire::actingAs($staff->fresh())->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful();
 // The request page's Payment row links to the hold's anchor, so Release hold must be drawn there, not only registered.
 $holdDom=new DOMDocument;@$holdDom->loadHTML('<?xml encoding="utf-8"?>'.$page->html());
-$anchor=(new DOMXPath($holdDom))->query('//*[@id="'.Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR.'"]')->item(0);
+$anchor=(new DOMXPath($holdDom))->query('//*[@id="'.\Paymenter\Extensions\Servers\Domains\Admin\Actions\AccountMoneyHoldActions::ANCHOR.'"]')->item(0);
 expect($anchor!==null&&str_contains($holdDom->saveHTML($anchor),"mountAction('release_money_hold_".$hold."'"),'The departed page draws Release hold at the account hold anchor');
 $page->callAction('release_money_hold_'.$hold)->assertHasNoActionErrors();
-expect(!Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::ownerHeld((int)$d->user_id),'Release hold on a departed domain clears its account hold');
+expect(!\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::ownerHeld((int)$d->user_id),'Release hold on a departed domain clears its account hold');
 echo "A confirmed departure reads as transferred away on customer, list and staff pages, with its saved history.\n";
 $nativeSuccessful=true;

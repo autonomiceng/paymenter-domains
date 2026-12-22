@@ -4,21 +4,31 @@
 declare(strict_types=1);
 require __DIR__.'/Support/held-contact-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane,AcquisitionResult,OperationWriter,ProfileAttempt,SealTerms,StepKey,Transition,WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
+    AcquisitionLane, AcquisitionResult, OperationClaims, OperationWriter, ProfileAttempt, SealTerms, StepKey,
+    Transition, WireOutcome,
+};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
+    ContactProfileHold, ContactStepRetries, DomainOperations, ProfileContactOperations, RegistrationProfiles,
+};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount,OperationActions,RequestFacts,RequestRows,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount, RequestRows};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries,ContactProfileHold,ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,Refunds,RegistrationProfiles,WriteAcceptance,WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperations,StaffOperationWrites};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 // Release sends the order once.
@@ -83,7 +93,7 @@ foreach([
     }
     same($destination,$notice['link'],'The page leads to the repair for '.$code);
     if($code==='registry_details_unsupported'){
-        same(null,\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestHoldReasons::releaseBlocked($row),'Safe registry holds defer to the writer no-send proof');
+        same(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestHoldReasons::releaseBlocked($row),'Safe registry holds defer to the writer no-send proof');
     }
 }
 
@@ -99,9 +109,9 @@ $panel=Filament\Facades\Filament::getCurrentPanel();$panel->pages([Paymenter\Ext
 Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::registerRoutes($panel));
 app('router')->getRoutes()->refreshNameLookups();
 same('registrars',RequestFacts::notice($paused)['link'],'The request page leads to the Orders switch');
-same(Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::accountUrl((int)$paused->server_id,'orders'),
-    Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($paused->domain->fresh())['action']['url']??null,'The domain notice opens the registrar Orders switch');
-expect(RequestFacts::reason($paused)!==Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::operationReason($paused),'The saved contact cause is not shown while Orders are off');
+same(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::accountUrl((int)$paused->server_id,'orders'),
+    \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($paused->domain->fresh())['action']['url']??null,'The domain notice opens the registrar Orders switch');
+expect(RequestFacts::reason($paused)!==\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::operationReason($paused),'The saved contact cause is not shown while Orders are off');
 expect(!ContactStepRetries::readmit($paused->id,$clock),'The tick does not release while Orders are off');
 $savedRetry = AcquisitionResult::continuation($paused->fresh());
 same(['held',ContactProfileHold::CODE,0],[$paused->fresh()->state,$paused->fresh()->safe_code,ContactStepRetries::tries($paused->fresh())],'Orders leaves the original contact hold and spends no try');
@@ -203,13 +213,13 @@ same(['rejected','refund_approved'],[$op->fresh()->state,$op->fresh()->safe_code
 same(App\Models\Service::STATUS_CANCELLED,$serviceStatus($op),'The service stays cancelled when the refund fails');
 same(null,MoneyFacts::returnOf($op->fresh()),'No refund was recorded');same($sends,MoneyReceiptGateway::$sends,'No refund was sent');
 same('staff_review',MoneyFacts::authorization($op->fresh()),'The paid held-order cancellation records its close authority');
-$order=\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
+$order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
 same(true,$order['refund_pending']??false,'Only the marked held-order refund projects the pending customer step');
 $viaGateway($op,'receipt_held_contact_retry');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('refund')->assertActionHidden('release')
     ->assertActionVisible('credit')->callAction('credit',['reason'=>'Payment receipt fixed'])->assertHasNoActionErrors()->assertNotified('Refund checked');
 same(['original_payment',$sends+1],[MoneyFacts::returnOf($op->fresh())['to'],MoneyReceiptGateway::$sends],'Retry refund sends one refund');
-$order=\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
+$order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
 expect(!isset($order['refund_pending']),'A recorded return uses its existing customer presentation instead of the early-cancel step');
 $retained=MoneyFacts::evidence($op->fresh());$auditBefore=$op->fresh()->policy['staff_actions'];$retryKey=$ticket($op->fresh(),'credit');
 $refused(fn()=>$run($op->fresh(),'credit',$retryKey),'A settled refund cannot be retried','This payment has already been returned.',true);
@@ -255,7 +265,7 @@ foreach(ContactStepRetries::WAITS as $wait){
     expect(ContactStepRetries::readmit($op->id,$clock),'A due check queues the order');
     $held=$execute($op->fresh())->fresh();
 }
-same(null,(new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock))->route($held,false),'The scheduler stops after the last check');
+same(null,(new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch($clock))->route($held,false),'The scheduler stops after the last check');
 same(null,MoneyFacts::authorization($held),'Automatic contact checks never authorize refunds');
 same(State::UnderReview,RequestRows::state(RequestFacts::status($held),$held),'Staff decide once automatic checks stop');
 $filtered('in_progress')->assertCanNotSeeTableRecords([$held]);
@@ -274,7 +284,7 @@ $sent->unlisted=false;
 // The saved contact step is bound to the original payload, so changed details cannot be released with it.
 $op=$resetHeld();
 $payload=$op->payload;$payload['contacts']['registrant']['first_name']='Changed';
-\Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['payload'=>$payload]));$op=$op->fresh();
+\Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['payload'=>$payload]));$op=$op->fresh();
 $before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt()];
 expect(!HeldRelease::offered($op,$clock->now()),'Changed order details cannot release the saved contact step');
 expect(OperationActions::relevant('refund',$op),'A changed unsent order can still be cancelled and refunded');
@@ -345,13 +355,13 @@ same(['queued',null],[$paused->fresh()->state,$paused->fresh()->safe_code],'Orde
 $clock->instant=$clock->now()->modify('+30 seconds');$resent=$execute($paused->fresh());
 same([$before[0]+1,$before[1]+1],[$sent->contactAdd,$sent->registerDomain],'The resumed order sends once');
 // The retry keeps the first claim's start, so History and the Sent row take the time it was really sent.
-$sentAt=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::time(new DateTimeImmutable(($resent->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']));
-expect($sentAt!==Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::time($resent->acquisitionStart()),'The retried send is later than the first claim');
-$timeline=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::timeline($resent,Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::rows($resent));
-$sentRows=array_values(array_filter($timeline,fn($r)=>$r['event']===Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::SENT));
+$sentAt=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::time(new DateTimeImmutable(($resent->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']));
+expect($sentAt!==\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::time($resent->acquisitionStart()),'The retried send is later than the first claim');
+$timeline=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::timeline($resent,\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::rows($resent));
+$sentRows=array_values(array_filter($timeline,fn($r)=>$r['event']===\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::SENT));
 same([$sentAt],array_column($sentRows,'time'),'History has one Sent to registrar entry at the retried send');
 expect(new DateTimeImmutable(($resent->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at'])>$releasedAt,'The send comes after the release that queued it');
-same($sentAt,Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::time(Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::sentAt($resent)),'The Sent to registrar row shows the retried send');
+same($sentAt,\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::time(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::sentAt($resent)),'The Sent to registrar row shows the retried send');
 echo "Orders off at the contact step resumes when Orders are on.\n";
 
 // Turning Orders on again does not extend a queued contact retry past its saved send window.

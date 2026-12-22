@@ -2,16 +2,19 @@
 // Native locking, durable engine, controller ownership and real Blade cannot be exercised by a protocol unit test.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementProgress};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{
+    ManagementForms, ManagementProgress, ManagementReadRecovery, OwnerPorts,
+};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 require __DIR__.'/Support/management.php';
 require __DIR__.'/Support/owner-pages.php';
 require __DIR__.'/Support/staff-panel.php';
-\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementReadRecovery,ObservationProjection,OwnedDomains,OwnerPorts};
 [$d,$driver]=$holding(placeholderComFixtureName('pending-control-placeholder.com'),
     \Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::observed(['ns1.example.net','ns2.example.net'],'enom_getdns',$clock->now()));
 $op=$submit($d,$driver,'lock',['locked'=>false]);
@@ -150,7 +153,7 @@ $pendingNameservers=$owners->present($d->fresh());
 same('succeeded',$management->run($nameservers->id,$driver)->state,'Nameserver request completes');
 foreach ([$pendingNameservers,$owners->present($d->fresh())] as $dto) {
     $paused=new ($dto::class)(...[...get_object_vars($dto),'syncPaused'=>true]);
-    $row=storefrontDom(view('domains::partials.owner-management',['domain'=>$paused,'caps'=>['nameservers']])->render())->query('//*[@id="nameservers"]')->item(0);
+    $row=storefrontDom(view('domains::management.owner-management',['domain'=>$paused,'caps'=>['nameservers']])->render())->query('//*[@id="nameservers"]')->item(0);
     foreach ($dto->management['nameservers']['current'] as $server) {
         expect(!str_contains($row->textContent,$server),'Paused sync hides stored nameservers even while pending');
     }
@@ -205,7 +208,7 @@ $inventory=static fn()=>['dns'=>['state'=>'complete','records'=>$state->dns],'sr
     'ds'=>['state'=>'complete','records'=>[]],'glue'=>['state'=>'partial','records'=>[]]];
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($dnsDomain->fresh(),$inventory(),$clock->now());
 $dnsOp=$submit($dnsDomain,$dnsDriver,'dns',['records'=>[['name'=>'@','type'=>'TXT','address'=>'saved record','mx_pref'=>10]],
-    'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Services\ManagementPayload::digest([])]);
+    'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest([])]);
 same('succeeded',$management->run($dnsOp->id,$dnsDriver)->state,'DNS change completes before the later failed sync');
 $confirmedAt=$clock->now()->getTimestamp();
 $clock->instant=$clock->now()->modify('+1 minute');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());

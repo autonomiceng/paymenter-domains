@@ -5,7 +5,8 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationEvent, OperationWriter};
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 
 /**
  * The one place tests write and read an operation's money facts. Builders take facts: the Credit owner, each payment's share

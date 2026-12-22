@@ -7,7 +7,7 @@ require __DIR__.'/Support/management.php';
 
 [$d,$driver]=$holding(placeholderComFixtureName('customer-lock-history-placeholder.com'));
 require __DIR__.'/Support/owner-pages.php';
-app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class);
+app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 foreach ([false=>'Off',true=>'On'] as $locked=>$word) {
     Illuminate\Support\Facades\Cache::flush();
     $op=$submit($d,$driver,'lock',['locked'=>(bool)$locked]);

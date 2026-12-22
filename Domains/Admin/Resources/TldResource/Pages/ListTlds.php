@@ -6,7 +6,9 @@ use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarSetup,WhatYouSell};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice,EmptyTable,Sheet,SettingsActions,StaffTabs,TldFacts,TldTerms};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice, EmptyTable, Sheet, StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column,Filter,RecordListPage,Section};
@@ -20,7 +22,7 @@ class ListTlds extends RecordListPage
     /** Request-scoped facts of the visible page and this reader's grants; protected, so never part of the Livewire snapshot. */
     protected ?array $visible=null;
     protected array $demo=[];
-    protected ?\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants $read=null;
+    protected ?\Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants $read=null;
     public function getSubNavigation(): array{return StaffTabs::tlds('All TLDs');}
     public function getBreadcrumbs(): array{return [];}
     protected function head(): Head{$this->grants();return Head::make('TLDs & pricing',Reader::Staff);}
@@ -46,7 +48,7 @@ class ListTlds extends RecordListPage
         }
         return $sections;
     }
-    private function grants(): \Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants{return $this->read??=Staff::requireView();}
+    private function grants(): \Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants{return $this->read??=Staff::requireView();}
     /** The facts of every TLD on the page, read in one batch so extra rows add no queries. */
     private function fact(Tld $t): array
     {

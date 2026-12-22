@@ -8,7 +8,8 @@ use App\Classes\Extension\Server;
 use App\Models\Service;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Installation\Installer;
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission,Runtime};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 #[ExtensionMeta(name: 'Domains', description: 'Sell and manage domains through supported registrars.', version: '0.1.0', author: 'Autonomic Engineering')]
 class Domains extends Server
 {
@@ -20,24 +21,24 @@ class Domains extends Server
     {
         Installer::requireCompatible();
         if ($checkOnly) { return; }
-        Runtime::register(); Installer::installFresh(); \Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::ensure();
+        Runtime::register(); Installer::installFresh(); \Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::ensure();
     }
     public function upgraded($oldVersion = null): void { $this->installed(); }
     public function uninstalled(): void {} // Retain all ownership, billing and operation evidence.
     public function getConfig($values = []): array
     {
-        Runtime::register();app(Services\NativeServerGuard::class)->boot();
+        Runtime::register();app(Installation\Runtime\NativeServerGuard::class)->boot();
         return [['name'=>SettingsInventory::SETUP_NOTE,'type'=>'placeholder','label'=>'Connect accounts and choose TLDs in Domains → Registrars. Staff who can edit servers can see saved credentials.']];
     }
     public function getProductConfig($values = []): array { return []; }
     public function getCheckoutConfig($product, $values = [], $settings = []): array
     { Runtime::register(); return app(CartAdmission::class)->fields($product); }
     public function enabled($record): void { $this->installed(); }
-    public function disabled($record): void { Runtime::register(); app(Services\NativeServerGuard::class)->pause((int)$record->id); }
+    public function disabled($record): void { Runtime::register(); app(Installation\Runtime\NativeServerGuard::class)->pause((int)$record->id); }
     public function updated($record): void {} // The model guard owns relevant lifecycle pauses.
     public function createServer(Service $service, $settings = [], $properties = []): array
     {
-        try{app(Services\RuntimeWork::class)->service((int)$service->id);}
+        try{app(Operations\Work\RuntimeWork::class)->service((int)$service->id);}
         catch(\Throwable $e){logger()->warning('Domains native wake deferred to scheduler.',['service_id'=>(int)$service->id,'exception_class'=>$e::class]);}
         return ['status'=>'Processing. View progress on the Domains page.'];
     }
@@ -46,7 +47,7 @@ class Domains extends Server
     public function terminateServer(Service $service, $settings = [], $properties = []): array { return []; }
     public function getActions(Service $service, $settings = [], $properties = []): array
     {
-        $dto=Auth::user()?app(Services\NativePresenter::class)->service(Auth::user(),(int)$service->id):null;
+        $dto=Auth::user()?app(Holding\Customer\NativePresenter::class)->service(Auth::user(),(int)$service->id):null;
         return $dto ? [['type'=>'button','label'=>'Manage domain','url'=>$dto->actions['show']],['type'=>'text','label'=>'Domain status','text'=>$dto->status]] : [];
     }
 }

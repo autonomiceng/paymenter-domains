@@ -18,7 +18,7 @@ $GLOBALS['selectionSource']=new StaffCatalogue($ports,$clock);
 class SelectionSellPage extends WhatYouSell
 {
     protected function catalogue():?StaffCatalogue{return $GLOBALS['selectionSource'];}
-    public function binding():?AccountBinding{return $this->account?\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$this->account)->sole()):null;}
+    public function binding():?AccountBinding{return $this->account?\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$this->account)->sole()):null;}
 }
 Livewire::component('selection-sell-page',SelectionSellPage::class);
 $commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true));

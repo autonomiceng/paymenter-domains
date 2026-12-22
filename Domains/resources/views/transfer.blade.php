@@ -1,5 +1,5 @@
 {{-- Enom 444f31c transfer view; MIT, Copyright (c) 2026 Autonomic Engineering. --}}
-@use('Paymenter\Extensions\Servers\Domains\Services\Storefront')
+@use('Paymenter\Extensions\Servers\Domains\Storefront\Storefront')
 @use('Paymenter\Extensions\Servers\Domains\Support\DemoData')
 @component('layouts.app', ['title' => ($online ?? $endings) ? 'Transfer - Get a domain' : 'Transfer a domain', 'sidebar' => auth()->check(), 'spa' => false])
 <div class="container mt-14"><div class="domains">

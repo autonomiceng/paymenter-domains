@@ -2,11 +2,16 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Replayed payment and stale RunOperation job.
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver,Clock,OperationPreflight};
-use Paymenter\Extensions\Servers\Domains\Data\{AdmittedOperation,DispatchReadiness,DriverResult,RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{DriverResult, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchReadiness};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 use Illuminate\Support\Facades\Queue;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, OperationClaims, RuntimeDispatch, RuntimePorts, RuntimeWork, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
@@ -19,7 +24,7 @@ require_once __DIR__.'/offline-acquisition.php';
 $exchangeCalls=0;
 $unusedExchange=static function()use(&$exchangeCalls):never {$exchangeCalls++;throw new LogicException('Unexpected provider command.');};
 $claims=new OperationClaims($bindings,$clock);
-$account=Account::where('server_id',$early->server_id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
+$account=Account::where('server_id',$early->server_id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
 $features=new WriteFeatures(true,true,true,true);$acceptance=new RenewalAcceptance($binding,true,true,25);
 $authority=new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null);
 $renewal=new RenewalExecution($bindings,$authority,new RenewalAdmission($authority,$bindings,$acceptance,$clock),$acceptance,$features,$clock);

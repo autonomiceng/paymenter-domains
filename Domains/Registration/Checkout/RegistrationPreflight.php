@@ -3,10 +3,17 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use Paymenter\Extensions\Servers\Domains\Contracts\SealPreflight;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, DispatchReadiness, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Operations\{DispatchReadiness, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
+    AccountBindings, BalanceReads, WriteAcceptance, WriteFeatures, WriteMoney,
+};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
+    AcquisitionSetup, RegistrationProfiles, SetupValidation,
+};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAuthority;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionSetup, BalanceReads, BalanceRetries, ContactSetup, OperationClaims, RegistrationProfiles, SetupValidation, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAuthority, OperationClaims};
 /** Fresh bound reads outside locks; the local acceptance is checked again under seal locks. */
 final readonly class RegistrationPreflight implements SealPreflight
 {

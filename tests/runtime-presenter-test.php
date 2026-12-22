@@ -16,7 +16,7 @@ $batch=$presenter->services($user,Domain::pluck('service_id')->all());same(2,cou
 commerceReject(fn()=>$presenter->services($user,array_fill(0,251,1)));
 // Published reads answer from the owner's records and never for another account.
 use App\Models\Service;
-use Paymenter\Extensions\Servers\Domains\Services\DomainBilling;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\{NoticeChanged,Notices,Reads};
 $service=Service::findOrFail($d->service_id);$op=$op->fresh();
@@ -61,7 +61,7 @@ DB::transaction(function()use($d,$op,$service,$user){
     $other=Service::where('user_id',$user->id)->whereKeyNot($service->id)->firstOrFail();
     same([null,null,null],[Notices::noticeFacts($other,'domain',$d->id),Notices::noticeFacts($service,'renewed',$op->id),Notices::noticeFacts($service,'hosting',$d->id)],'Another service, kind or request gets no facts');
 });
-$seen=[];DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['safe_code'=>'staff_review_required'])));same(1,count($seen),'Each committed change publishes once');
+$seen=[];DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['safe_code'=>'staff_review_required'])));same(1,count($seen),'Each committed change publishes once');
 DB::transaction(fn()=>same(null,Notices::noticeFacts($service,'domain',$d->id),'A staff hold sends no notice'));
 $pricingNoticeScopes();
 // Consumer fixture adapter: each method once, as the consumer's demo seed, flows and paused-site check call it.
@@ -103,7 +103,7 @@ $fixtureProduct=$native->product($tlds[1],'register');$fixtureOrder=\App\Models\
 $fixtureService=Service::withoutEvents(fn()=>Service::create(['user_id'=>$user->id,'order_id'=>$fixtureOrder->id,'product_id'=>$fixtureProduct->id,'plan_id'=>$native->annualPlan($fixtureProduct)->id,'quantity'=>1,'price'=>'10.40','currency_code'=>'USD','status'=>'active']));
 \App\Models\Property::withoutEvents(fn()=>$fixtureService->properties()->create(['key'=>'domain','value'=>'consumer-placeholder.com']));
 $holding=Fixtures::seedHolding($fixtureService->id,'expiring');Fixtures::observeNameservers($holding['holding'],Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::observed(['ns1.example.com'],'enom_getdns',$clock->now()));
-$observed=Paymenter\Extensions\Servers\Domains\Services\ObservationProjection::registrationNameservers(Domain::where('service_id',$fixtureService->id)->sole());
+$observed=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::registrationNameservers(Domain::where('service_id',$fixtureService->id)->sole());
 same(['ns1.example.com'],$observed?->toArray()['nameservers'],'Fixture records observed nameservers under holding identity');
 $request=Fixtures::seedRequest($holding['holding'],'held');
 same(['held','configuration_unavailable'],[$request['state'],$request['safe_code']],'Held demo request seeded');
@@ -162,11 +162,11 @@ $closed=Fixtures::checkoutOutcome((int)$op->invoice_item_id);
 expect(!$closed['reserved'] && $closed['retired_unpaid'] && $beforeCancel!==Fixtures::cancellationStateDigest((int)$op->invoice_id),'Retired checkout releases its reservation and changes the cancellation digest');
 same(['invoice'=>null,'also'=>[$unpaidName]],Fixtures::closeUnpaid((int)$op->invoice_id,'cancelled'),'Replay of already closed unpaid checkout creates no replacement');
 // A payment recorded in a second transaction, after the containment's paid check, finds the order closed and is returned once.
-$credit=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)(\App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$credit();
+$credit=static fn()=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)(\App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$credit();
 DB::transaction(fn()=>\App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,amount:$op->amount));
-$refunds=app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
+$refunds=app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class);$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
 \Illuminate\Support\Facades\Cache::flush();$refunds->creditRetired($account);$refunds->creditRetired($account);$op=$op->fresh();
-same(['rejected','cancelled',$before+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$op->amount),1],
+same(['rejected','cancelled',$before+\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$op->amount),1],
     [$op->state,DB::table('invoices')->where('id',$op->invoice_id)->value('status'),$credit(),count(MoneyFacts::lateReturns($op))],'The late payment returns once as account credit and the order stays closed');
 $digest=Fixtures::invoiceStateDigest((int)$op->invoice_id);
 DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>'staff_review_required']);

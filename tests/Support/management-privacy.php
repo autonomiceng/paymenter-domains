@@ -6,7 +6,8 @@ require __DIR__.'/staff-panel.php';
 
 use App\Models\{Invoice,InvoiceItem,InvoiceTransaction,Role};
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence,Refunds};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 $server=$product->server;$server->settings()->create(['key'=>'domains_privacy_price','value'=>'5.00','type'=>'string']);
 $pay=static function($op){DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded']);};
 $role=Role::create(['name'=>'Privacy refund','permissions'=>['admin.domains.manage','admin.invoices.update']]);$staff=commerceUser();$staff->update(['role_id'=>$role->id]);$refunds=new Refunds($clock);

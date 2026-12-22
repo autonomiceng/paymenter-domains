@@ -7,8 +7,12 @@ use Illuminate\Support\Facades\{Cache, DB, Event, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, PricingRule, Refunds, RuntimeSchema};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, CheckoutEvidence, UnpaidAcquisitionProof,
+};
 RuntimeSchema::install(); Queue::fake();
 $refunds = new Refunds($clock); app()->instance(Refunds::class, $refunds);
 $seed=$new(placeholderComFixtureName('scaling-seed-placeholder.com'),paid:false);

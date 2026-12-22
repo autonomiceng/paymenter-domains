@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 /** What the TLD page's sections say about prices: one section per registrar account that offers the TLD, and the
  * Activity trace. Facts come from TldFacts; this only places them. */
 final class TldRows

@@ -5,14 +5,14 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/commerce.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 
 // Use the installed catalogue and its current retained offer worker.
-(new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 (new Paymenter\Extensions\Servers\Domains\Domains)->installed();extract(commerceFixture(false,static fn()=>null));
 app()->instance(AccountBindings::class,$bindings);
 $server=$tlds[0]->server_id;
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->sole());
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->sole());
 $clock=new class implements Clock {
     public DateTimeImmutable $instant;
     public function __construct(){$this->instant=new DateTimeImmutable('2026-10-22T12:00:00Z');}
@@ -45,10 +45,10 @@ $failures = [];
     static function ($event) use (&$failures): void {
         if ($event->message === 'Domains runtime work failed.') { $failures[] = $event->context; }
     });
-$ports = new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;
+$ports = new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 $independent = 0;
 $ports->registerInitialManagedRecordObservations(static function ($kind=null) use (&$independent,$publicationWorker): void { $independent++;$publicationWorker()->tick(8,$kind); });
-$runtime = new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock, $ports);
+$runtime = new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock, $ports);
 $runtime->tick();
 same($clock->now()->getTimestamp(), \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::finished(),'Operation work completes despite a broken binding');
 same(2, $independent, 'Independent holding and feed producers still run');
@@ -76,7 +76,7 @@ expect((bool)array_filter($failures,static fn($f)=>$f['producer']==='publication
 $rejectPublication=false;
 for($i=0;$i<3;$i++){
     $clock->instant=$clock->now()->modify('+60 seconds');
-    (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,$ports))->tick();
+    (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,$ports))->tick();
 }
 foreach($next as $t){expect($native->product($t,'register')!==null,'Retry publishes every TLD after the scan wraps');}
 // A persistent failure must not starve the next batch, even after a worker restart.
@@ -88,17 +88,17 @@ $persistent=$tail[0];$persistentlyReject=true;$persistentAttempts=0;
 });
 for($i=0;$i<2;$i++){
     $clock->instant=$clock->now()->modify('+60 seconds');
-    (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,$ports))->tick();
+    (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,$ports))->tick();
 }
 expect($native->product($tail[24],'register')!==null,'The 26th TLD publishes despite a persistent first-batch failure');
 same(1,$persistentAttempts,'The first batch attempts the persistent failure');
 $clock->instant=$clock->now()->modify('+60 seconds');
-(new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,$ports))->tick();
+(new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,$ports))->tick();
 same(2,$persistentAttempts,'Failed TLD remains eligible after a complete scan and worker restart');
 $persistentlyReject=false;
 for($i=0;$i<2;$i++){
     $clock->instant=$clock->now()->modify('+60 seconds');
-    (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,$ports))->tick();
+    (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,$ports))->tick();
 }
 expect($native->product($persistent,'register')!==null,'A repaired TLD publishes on a later scan after restart');
 echo "Runtime shared interactive/background request budget passed.\n";$nativeSuccessful=true;

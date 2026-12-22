@@ -9,7 +9,10 @@ use Illuminate\Log\Events\MessageLogged;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,RegistrarAccount};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{RuntimeCandidates,RuntimeDiagnostics,RuntimeIneligible,RuntimeReason,RuntimeWork,RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{
+    RuntimeCandidates, RuntimeDiagnostics, RuntimeIneligible, RuntimeReason, RuntimeWork,
+};
 expect(!is_link(base_path('extensions/Servers/Domains')),'Activation tests use extracted ZIP bytes');
 foreach([ActivationStatus::class,RuntimeCandidates::class,RuntimeDiagnostics::class] as $class){expect(str_starts_with((new ReflectionClass($class))->getFileName(),base_path('extensions/Servers/Domains/')),'Installed activation class');}
 $clock=new class implements Clock {
@@ -72,8 +75,8 @@ $diagnostics->attempt('billing',fn()=>throw new RuntimeException('PRIVATE-EPP PR
 same('warning',$logs[5]['level'],'Unexpected failures remain warnings');expect(!str_contains(json_encode($logs),'PRIVATE-'),'No raw exception or customer data logged');
 $logs=[];
 foreach([
-    [new Paymenter\Extensions\Servers\Domains\Services\WriteHeld('write_acceptance_required'),'write_acceptance_required'],
-    [new Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused(Paymenter\Extensions\Servers\Domains\Data\RenewalCode::Authority),'renewal_authority_invalid'],
+    [new \Paymenter\Extensions\Servers\Domains\Operations\WriteHeld('write_acceptance_required'),'write_acceptance_required'],
+    [new Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused(\Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode::Authority),'renewal_authority_invalid'],
     [new PDOException('PRIVATE-SQL'),'database_failure'],[new InvalidArgumentException('PRIVATE-INPUT'),'invalid_input'],
     [new LogicException('PRIVATE-INVARIANT'),'invariant_failed'],[new DomainException('PRIVATE-GUARD'),'guard_refused'],
     [new Illuminate\Database\Eloquent\ModelNotFoundException,'native_record_missing'],

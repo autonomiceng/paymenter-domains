@@ -13,7 +13,13 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CheckoutEligibility, DomainOperations, InvoiceBinding, OperationClaims, Rdap, Refunds, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEligibility, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -23,8 +29,8 @@ if (($transferEnvironment??Environment::Test)===Environment::Live) { config(['ap
 extract(commerceFixture(true,environment:$transferEnvironment??Environment::Test,active:$activeCommerceFixture??true,registrars:$fixtureTransferRegistrars??['enom','namesilo'],nameSiloLocal:$fixtureNameSiloLocal??true)); $clock ??= new FakeClock($now);
 // NameSilo-only consumers retain the historical slot used by their genuine transfer callbacks.
 if(($fixtureTransferRegistrars??null)===['namesilo']){$tlds=[1=>$tlds[0]];}
-$guard=new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new Paymenter\Extensions\Servers\Domains\Services\HolderPricing(),$clock); $guard->boot();
-Carbon\Carbon::setTestNow($now); Carbon\CarbonImmutable::setTestNow($now); Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+$guard=new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing(),$clock); $guard->boot();
+Carbon\Carbon::setTestNow($now); Carbon\CarbonImmutable::setTestNow($now); \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 $state = (object) ['query'=>null,'calls'=>[],'reads'=>0,'readers'=>[],'premium'=>false,'available'=>true,'funds'=>'100.00','mode'=>'','profile'=>[], 'id'=>100,'during'=>null,'rdap'=>0,'rdapUnknown'=>false,'rdap404'=>false,'createShape'=>'nested','enomOrigin'=>($transferEnvironment??Environment::Test)===Environment::Live?'https://reseller.enom.com/interface.asp':'https://resellertest.enom.com/interface.asp'];
 foreach ($tlds as $tld) { App\Models\Server::find($tld->server_id)->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']); }
 $rdap = new Rdap(static function ($url) use ($state): array {
@@ -52,7 +58,7 @@ $historicalTransfer = static function(string $name,int $i)use($user,$native,$pri
         $price=$prices->current($t->server_id,$t->account_fingerprint,$t->tld,'transfer',1,'USD',$clock->now());
         $renew=$prices->current($t->server_id,$t->account_fingerprint,$t->tld,'renew',1,'USD',$clock->now());
         $snapshot=static fn($p)=>[...get_object_vars($p),'observedAt'=>$p->observedAt->format(DATE_ATOM),'freshUntil'=>$p->freshUntil->format(DATE_ATOM)];
-        $decimal=static fn($v)=>Paymenter\Extensions\Servers\Domains\Services\RetailLine::decimal($v);
+        $decimal=static fn($v)=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine::decimal($v);
         $order=App\Models\Order::withoutEvents(fn()=>App\Models\Order::create(['user_id'=>$user->id,'currency_code'=>'USD']));
         $service=App\Models\Service::withoutEvents(fn()=>App\Models\Service::create(['order_id'=>$order->id,'product_id'=>$product->id,'plan_id'=>$plan->id,
             'user_id'=>$user->id,'currency_code'=>'USD','quantity'=>1,'price'=>$decimal($renew->retail),'status'=>'pending','label'=>$name,'expires_at'=>null]));
@@ -62,14 +68,14 @@ $historicalTransfer = static function(string $name,int $i)use($user,$native,$pri
         $checkout=['total'=>$decimal($price->retail),'tax'=>'0.00','discount'=>'0.00','net'=>$decimal($price->retail),'name'=>$name,
             'user_id'=>(int)$user->id,'order_id'=>(int)$order->id,'service_id'=>(int)$service->id,'product_id'=>(int)$product->id,'plan_id'=>(int)$plan->id,
             'annual_plan_id'=>(int)$plan->id,'annual_price'=>$decimal($renew->retail),'invoice_id'=>(int)$invoice->id,'invoice_item_id'=>(int)$item->id,'term'=>1,'action'=>'transfer','currency'=>'USD'];
-        $domain=Paymenter\Extensions\Servers\Domains\Services\DomainReservations::reserve(['service_id'=>$service->id,'user_id'=>$user->id,'domain'=>$name,
+        $domain=\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::reserve(['service_id'=>$service->id,'user_id'=>$user->id,'domain'=>$name,
             'server_id'=>$t->server_id,'registrar_key'=>$t->registrar_key,'account_fingerprint'=>$t->account_fingerprint,'authority_generation'=>1,
             'status'=>'transfer_pending','snapshot'=>['checkout'=>$checkout],'renewal_policy'=>$snapshot($renew)],[$t->tld]);
         $op=Operation::create(operationRow(['domain_id'=>$domain->id,'service_id'=>$service->id,'server_id'=>$t->server_id,'registrar_key'=>$t->registrar_key,
             'account_fingerprint'=>$t->account_fingerprint,'authority_generation'=>1,'operation_key'=>'invoice-item:'.$item->id,
             'action'=>'transfer','term'=>1,'funding_basis'=>'paid_invoice',...StoredWait::seed('payment'),
             'policy'=>['checkout'=>$checkout,'price'=>$snapshot($price),'seller_revision'=>1],'cost'=>['estimated'=>$price->wholesale,'currency'=>'USD','unit'=>'term_total'],
-            'payload'=>Paymenter\Extensions\Servers\Domains\Services\ContactSetup::capture($user,$t)],$item));
+            'payload'=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::capture($user,$t)],$item));
         InvoiceBinding::requireIdentity($op,$domain,$service,$invoice,$item);return $op;
     });
 };
@@ -96,12 +102,12 @@ $newTransfer = static function ($name, int $i=0, bool $paid=true, bool $code=tru
     if($startsWithRetainedTransfer||Account::where('server_id',$tlds[$i]->server_id)->sole()->environment==='live'){$op=$historicalTransfer($name,$i);}
     else{$cart = commerceCart($user); commerceAdd($cart,$native->product($tlds[$i],'transfer'),$name);
         // Synthetic retained transfers can have incomplete contacts from the former checkout.
-        try { \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::validate($tlds[$i]->registrar_key, \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($user)); $legacyContacts=false; }
-        catch (\Paymenter\Extensions\Servers\Domains\Services\ContactValidation) { $legacyContacts=true; }
+        try { \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::validate($tlds[$i]->registrar_key, \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($user)); $legacyContacts=false; }
+        catch (\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation) { $legacyContacts=true; }
         $legacyContacts?commerceLegacyCheckout($user,$cart):commerceCheckout($user,$cart);
         $op = Domain::where('domain',$name)->sole()->operations()->sole();
         // A complimentary account (set by the test) funds checkout at once, so the transfer waits for its code.
-        $complimentary=\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::authorization($user->id)!==null;}
+        $complimentary=\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::authorization($user->id)!==null;}
     return $prepareTransfer($op, $paid, $code, $complimentary);
 };
 $registry = new RegistrarRegistry;
@@ -151,11 +157,11 @@ $exchange = static function ($origin,$command,$p,$timeout) use ($state): string 
 };
 $caps??=null;
 $makeTransfer = static function (int $i=0, ?WriteFeatures $features=null) use ($tlds,$claims,$clock,$freshBindings,$rdap,$caps,&$exchange,&$engine,&$bridge,&$protocol,&$fresh,&$accepted,&$profiles,&$binding): void {
-    $binding = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$tlds[$i]->server_id)->sole()); $features ??= new WriteFeatures(transfer:true);
+    $binding = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$tlds[$i]->server_id)->sole()); $features ??= new WriteFeatures(transfer:true);
     $profiles = $i === 0 ? null : offlineRegistrationProfiles($binding,$claims,$clock,$exchange); $accepted = new WriteAcceptance($binding,true,true,25,$profiles,catalogue:$caps??null);
     $fresh = new TransferPreflight($freshBindings,$features,$accepted,new TransferPrecheck($rdap),$profiles);
     $class='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($i===0?'Enom':'NameSilo').'\\';
     $protocol=$i===0?new ($class.'Transfer')($binding,$exchange):new ($class.'Transfer')($binding,$profiles,$exchange);
-    $bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);
+    $bridge=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);
     $engine=new DomainOperations($claims,$fresh,$bridge,$clock); Cache::forget('domains-write-slot:'.$binding->fingerprint);
 };

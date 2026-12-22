@@ -2,8 +2,8 @@
 // Adapted from Enom 444f31c/d2c55e2; MIT, Copyright (c) 2026 Autonomic Engineering.
 require_once __DIR__.'/Support/runner-entry.php';
 require_once __DIR__.'/../Domains/Catalogue/TermSupport.php';
-require_once __DIR__.'/../Domains/Services/Rdap.php';
-use Paymenter\Extensions\Servers\Domains\Services\Rdap;
+require_once __DIR__.'/../Domains/Storefront/Search/Rdap.php';
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 
 $checks = 0;
 function verify(bool $ok, string $message): void { global $checks; if (!$ok) { throw new RuntimeException($message); } $checks++; }

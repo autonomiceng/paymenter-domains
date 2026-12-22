@@ -8,17 +8,20 @@ require __DIR__.'/Support/adoption-confirm.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/observation-work.php';
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalReservation;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\{RenewalFunding, RenewalReservation};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest;
 use App\Models\{Invoice, InvoiceItem, ServiceCancellation};
 use Illuminate\Support\Facades\{DB, Queue};
-use Paymenter\Extensions\Servers\Domains\Data\{Money, RenewalRequest};
+use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, RenewalFunding, RuntimeDispatch};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 // Confirmed adoption cases share one committed-fixture preparation; each case restores rows, schema, listeners,
@@ -68,7 +71,7 @@ staffPanel(); \Illuminate\Support\Facades\Auth::login($staff);
 $d->update(['observation' => [...($d->observation ?? []), 'adoption_review' => ['inside_issue_window' => true, 'near_due' => true]]]);
 $facts = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh());
 same(['Off', 'Set at import'], [$facts['Renewal']['value'], $facts['Renewal']['sub']], 'Renewal-off staff fact reflects original intent');
-same(null, \Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($d->fresh()), 'Renewal off at import: no cutoff notice');
+same(null, \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($d->fresh()), 'Renewal off at import: no cutoff notice');
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class, ['record' => $d->id])
     ->assertSee('Set at import')->assertDontSee('Imported after the invoice date');
 same($money, scenarioMoney(), 'Adoption history never rewrites invoice/payment/reference/credit'); same(0, Operation::count(), 'History never fabricates operation/funding/refund candidates');
@@ -89,8 +92,8 @@ $clock->time = new DateTimeImmutable('2027-09-20T00:00:00Z');
 same(null, RenewalReminders::plan($l, $schedule, $clock->now(), $alerts, $bindings), 'Adopted renewal-off suppresses pre-expiry reminders');
 $clock->time = new DateTimeImmutable('2027-10-21T00:00:00Z');
 same(null, RenewalReminders::plan($l, $schedule, $clock->now(), $alerts, $bindings), 'Adopted renewal-off suppresses expired renewal reminders');
-$ports = new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts();
-$presenter = new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock, $ports);
+$ports = new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts();
+$presenter = new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock, $ports);
 same('Expired', $presenter->present($d, false)->status, 'Null-native-expiry adopted display becomes expired without writes');
 same('active', $d->fresh()->status, 'Expired display never terminates ledger holding'); same('example.com', $d->fresh()->reservation_name, 'Expired holding retains name');
 same($money, scenarioMoney(), 'Every renewal-off entry leaves all financial history unchanged'); same(0, Operation::count(), 'No manual or complimentary operation');
@@ -125,7 +128,7 @@ $refuse(fn () => (new RenewalAuthority($bindings, $clock,offers: $GLOBALS['caps'
 $dispatch = new RuntimeDispatch($clock); same(false, $dispatch->current($op), 'Installed renewal dispatch entry suppresses DNR');
 $queued = count(Queue::pushedJobs()); $dispatch->enqueue($op->id, true); same($queued, count(Queue::pushedJobs()), 'DNR enqueue emits no job hint');
 $accepted = new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($binding, true, true, 25);
-$features = new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(renewal: true);
+$features = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(renewal: true);
 $authorityPort = new RenewalAuthority($bindings, $clock,offers: $GLOBALS['caps']??null);
 $admission = new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authorityPort, $bindings, $accepted, $clock);
 $engine = new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution($bindings, $authorityPort, $admission, $accepted, $features, $clock);
@@ -135,7 +138,7 @@ same('held', $engine->run($op->id, $writer)->state, 'Direct installed executor h
 same('renewal_funding_or_authority', $op->fresh()->safe_code, 'Executor reaches current funding/authority refusal');
 same([$calls, 0], [count($wire->calls), $writes], 'No read or monetary command from DNR executor');
 // Inject an exact live grant to exercise consume independently of executor admission.
-$descriptor = new \Paymenter\Extensions\Servers\Domains\Data\AdmittedOperation($binding,
+$descriptor = new \Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation($binding,
     new \Paymenter\Extensions\Servers\Domains\Data\Query($d->domain, \Paymenter\Extensions\Servers\Domains\Data\Action::Renew, 1),
     $op->operation_key, 'synthetic-claim', $d->authority_generation, 'synthetic-funding', str_repeat('a', 64), new Money('8.00', 'USD'),
     new \Paymenter\Extensions\Servers\Domains\Data\DateEvidence($d->provider_expires_at->format('Y-m-d'), \Paymenter\Extensions\Servers\Domains\Data\ExpiryPrecision::Date, 'renewal_base'));

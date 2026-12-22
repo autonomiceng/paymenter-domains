@@ -9,7 +9,7 @@ require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, CallerPorts, Projection};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 ObservationSchema::install();
 [$pending,,$binding]=$makeRenewal(placeholderComFixtureName('offer-paid-renewal-placeholder.com'));
 
@@ -33,7 +33,7 @@ $frozen=static function(): string {
     return serialize($rows);
 };
 $before=$frozen(); $writes=$state->writes;
-foreach(Account::all() as $account){(new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account));}
+foreach(Account::all() as $account){(new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account));}
 $caps=new Capabilities(new CallerPorts(new Projection($native),$clock,$bindings,static fn()=>null,static fn()=>true),$clock,static fn()=>null);
 same('10.40',$caps->holder($binding,'com')->retail,'Renewal holder keeps retained annual retail with unknown facts');
 commerceReject(fn()=>$caps->requireRenewal($binding,'com'));
@@ -45,7 +45,7 @@ expect(method_exists($caps,'identities'),'Historical Enom reconciliation needs i
 $identityRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $identityRegistry->register('enom',['token'],$verify,fn($b,$c)=>new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(
     new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b,'account-enom',$c['token'],$transport),$caps->identities($b)));
-$completion=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion(new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($identityRegistry),$clock);
+$completion=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion(new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($identityRegistry),$clock);
 same('succeeded',$completion->run($pending->id)->state,'Paid pending renewal reconciles its original charge with unknown public facts');
 same($writes,$state->writes,'Renewal completion is read only');
 // Expiry after admission/seal must revoke spending even when no retained row changes.
@@ -56,7 +56,7 @@ DB::table('domains_tlds')->where('server_id',$binding->serverId)->where('tld','c
         ['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$clock->now(),$factsUntil))]);
 $authority=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority($renewBindings,$clock,$caps);
 $accepted=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($binding,true,true,25,true);
-$features=new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(renewal:true);
+$features=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(renewal:true);
 $admission=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority,$renewBindings,$accepted,$clock);
 $engine=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution($renewBindings,$authority,$admission,$accepted,$features,$clock);
 $atBoundary=false;$sends=0;

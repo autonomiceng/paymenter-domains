@@ -168,17 +168,17 @@ $invoiceId=DB::table('invoices')->insertGetId(['user_id'=>$owner->id,'currency_c
 $clone('domains_operations',$active->fresh()->latestAcquisition->id,['action'=>'renew','state'=>'waiting','safe_code'=>null,
     'invoice_id'=>$invoiceId,'operation_key'=>'list-current-renewal','base_expires_at'=>$active->fresh()->provider_expires_at->format('Y-m-d')]);
 [, $records]=$list();
-$accounts=Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::ordersOffAccounts();
-$inputs=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs::for($records->values(),$accounts);
+$accounts=\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::ordersOffAccounts();
+$inputs=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainInputs::for($records->values(),$accounts);
 $renewal=$inputs[$active->id]['renewal'];expect($renewal!==null,'The measured list row has a current renewal');
 DB::flushQueryLog();DB::enableQueryLog();
-$paid=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::paidWaiting($renewal,$accounts);
+$paid=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::paidWaiting($renewal,$accounts);
 $invoiceReads=array_filter(DB::getQueryLog(),static fn(array $q):bool=>str_contains($q['query'],'from "invoices"'));
 DB::disableQueryLog();
 same(0,count($invoiceReads),'Renewal invoice status is batched, never read per cell');
 expect($paid!==null,'A listed paid renewal is distinguished from unpaid');
 DB::table('invoices')->where('id',$invoiceId)->update(['status'=>'pending']);
 [, $records]=$list();
-$inputs=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs::for($records->values(),$accounts);
-same(null,Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::paidWaiting($inputs[$active->id]['renewal'],$accounts),'A later request reads changed payment state');
+$inputs=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainInputs::for($records->values(),$accounts);
+same(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::paidWaiting($inputs[$active->id]['renewal'],$accounts),'A later request reads changed payment state');
 echo "Staff Domains list: Auto-renew on every state, one demo-paused definition and a fixed query count passed.\n";$nativeSuccessful=true;

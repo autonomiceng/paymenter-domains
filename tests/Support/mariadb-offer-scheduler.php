@@ -14,9 +14,10 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, DomainObservation, Installation};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, HoldingObservationWork};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 $phase = getenv('OFFER_PHASE'); $prefix = (string)getenv('SCHEMA_PREFIX');
@@ -40,7 +41,7 @@ if ($phase === 'seed') {
     User::create(['first_name'=>'Synthetic','last_name'=>'Staff','email'=>'race-staff@example.test','password'=>'synthetic-password','role_id'=>$role->id]);
     (new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch($b);
     Schema::create('offer_fixture_reads', static function ($t): void { $t->id(); });
-} else { $b = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::sole()); }
+} else { $b = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::sole()); }
 $generation = CatalogueActivation::generation();
 $guard = static function (?int $server = null) use ($generation): void {
     if (DB::transactionLevel() > 0) {
@@ -74,7 +75,6 @@ elseif ($phase === 'first') { $scheduler->tick(1); }
 elseif ($phase === 'second') {
     $scheduler->sync($b); $out = $scheduler->tick(1);
     same('busy', $out[$b->serverId]['offer'], 'Independent connection cannot steal a live feed claim');
-    expect(!is_file(dirname(__DIR__,2).'/Domains/Services/PriceSync.php'),'Legacy account consumer is deleted');
     $staff = User::sole();
     expect(Staff::allows($staff,'admin.domains.settings.import'),'Old queued job retains actual staff permission');
     $old = new SyncPrices($staff->id,$b->serverId,$b->fingerprint); $old->catalogueGeneration = 0; $old->handle();

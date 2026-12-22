@@ -5,7 +5,7 @@ require __DIR__.'/Support/operation-fixture.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\ContactRecovery;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 $op = $new(placeholderComFixtureName('identity-writer-placeholder.com')); $domain = $op->domain; $service = $domain->service;

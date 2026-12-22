@@ -30,14 +30,14 @@ foreach(DB::table('domains_prices')->where('server_id',$t->server_id)->where('tl
 $problem='Invalid fixed price rule. Use Edit prices to enter all three positive prices.';
 Livewire\Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertSee($problem);
 Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ListTlds::class)->assertSee($problem);
-$fact=\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::snapshot($t->fresh());
+$fact=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::snapshot($t->fresh());
 foreach(['register','renew','transfer'] as $action){
     foreach(['retail','cost'] as $field){
-        $state=\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::priceState($fact,$action,$field);
+        $state=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::priceState($fact,$action,$field);
         same(true,$state['missing'],$action.' '.$field.' needs repair');same($problem,$state['cause'],$action.' '.$field.' keeps repair guidance');
     }
     $ordinary=$fact;$ordinary['invalid_rule']=false;
-    $state=\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::priceState($ordinary,$action);
+    $state=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::priceState($ordinary,$action);
     same(false,$state['missing'],'Ordinary disabled '.$action.' is not missing');same(null,$state['cause'],'Ordinary disabled '.$action.' has no repair warning');
     expect(str_contains($state['value'],'not offered by this registrar'),'Ordinary disabled '.$action.' keeps its label');
 }

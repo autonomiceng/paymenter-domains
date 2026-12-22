@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{CostUnit,Environment,QuoteEvidence};
-use Paymenter\Extensions\Servers\Domains\Services\Rdap;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $writer=(object)['calls'=>0];
@@ -12,7 +12,7 @@ $paidReader=static function($binding)use($clock,$preflight){
     // The reader serves the one order whose worker holds a live claim on this account.
     $op=Paymenter\Extensions\Servers\Domains\Models\Operation::where('server_id',$binding->serverId)->get()
         ->filter(static fn($row)=>$row->acquisitionAttemptFacts()?->claiming($clock->now())===true)->sole();
-    $query=Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op,$op->domain);
+    $query=\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op,$op->domain);
     $quote=new QuoteEvidence($query,new Paymenter\Extensions\Servers\Domains\Data\Money($op->action==='transfer'?'7.00':'6.00','USD'),CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+120 seconds'));
     return new Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar($binding,new Paymenter\Extensions\Servers\Domains\Data\Capabilities($binding,[]),
         new Paymenter\Extensions\Servers\Domains\Data\DriverResult($binding,Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted,
@@ -22,7 +22,7 @@ $paidReader=static function($binding)use($clock,$preflight){
 $paidRegistry->register('enom',['token'],new class implements AccountVerifier {
     public function verify(Environment $environment,array $credentials):string{return $credentials['token'];}
 },$paidReader,registrationPreflightFactory:$paidReader);
-$paidBindings=new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($paidRegistry);
+$paidBindings=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($paidRegistry);
 $paidExchange=static function($origin,$command,$params,$timeout)use($writer):never {
     same(0,Illuminate\Support\Facades\DB::transactionLevel(),'Native payment exchange outside locks');
     expect(in_array($command,['Purchase','TP_CreateOrder'],true),'Only the intended acquisition command');

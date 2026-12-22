@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedTransferController, StorefrontController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
-use Paymenter\Extensions\Servers\Domains\Services\Rdap;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 extract(commerceFixture(true));
 require dirname(__DIR__).'/Domains/routes/web.php';

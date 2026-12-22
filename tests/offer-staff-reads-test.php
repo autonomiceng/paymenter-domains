@@ -8,11 +8,10 @@ require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/staff-tlds.php';
 use App\Models\Server;
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{SellTable,StaffGrants,TldFacts};
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{PriceList, SellTable, TldFacts};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{StaffCatalogue,StaffCommands,Writer,Projection};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\PriceList;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 expect(is_file(dirname(__DIR__).'/Domains/Catalogue/StaffCatalogue.php'),'Staff tables and CSV need the shared offer snapshot adapter');
 require __DIR__.'/Support/offer-commerce.php';
@@ -78,7 +77,7 @@ $GLOBALS['staffSource']=$source;
 class OfferStaffPage extends \Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell
 {protected function catalogue():?StaffCatalogue{return $GLOBALS['staffSource'];}
 // Blade calls binding() on the concrete component; expose the inherited private helper in this fixture only.
-public function binding():?\Paymenter\Extensions\Servers\Domains\Data\AccountBinding{return $this->account?\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$this->account)->sole()):null;}}
+public function binding():?\Paymenter\Extensions\Servers\Domains\Data\AccountBinding{return $this->account?\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$this->account)->sole()):null;}}
 \Livewire\Livewire::component('offer-staff-page',OfferStaffPage::class);
 // Off-page warnings are counted without loading their prices.
 $last=Tld::where('server_id',$binding->serverId)->where('tld','like','scale%')->orderByDesc('tld')->firstOrFail();

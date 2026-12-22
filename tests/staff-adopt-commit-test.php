@@ -10,12 +10,13 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\RefusalCode;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, AdoptionRefused};
 extract(adoptionCommitFixture()); staffPanel();
 app()->instance(AdoptionReader::class, $reader); app()->instance(AdoptionCommit::class, $commit); app()->instance(Clock::class, $clock);
 // The account picker asks the same registry which registrars can import.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class, $bindings);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class, $bindings);
 $viewOnly = staffUser([Staff::VIEW]); Livewire::actingAs($viewOnly)->test(AdoptDomain::class)->assertForbidden();
 config(['domains.adoption.enabled' => false]);
 $page = Livewire::actingAs($staff)->test(AdoptDomain::class)->assertSuccessful();

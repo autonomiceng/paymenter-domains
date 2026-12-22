@@ -2,8 +2,8 @@
 // Native no-ID accepted-history completion; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-no-id-sealed.php';
-use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 // TEST accounts have built-in registration history; a Live deployment has none until it is saved.
 $environment = config('domains.namesilo_account.environment'); config(['domains.namesilo_account.environment' => 'live']);
 for ($i = 0; $i < 6; $i++) { $result = $reconcile->run($op->id); }

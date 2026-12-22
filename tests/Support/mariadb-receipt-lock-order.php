@@ -14,8 +14,14 @@ use Illuminate\Support\Facades\{Artisan,DB,Event,Queue,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,FreshTransaction,FundsWaits,InvoiceMoney,MoneyDecisions,PayCheck,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, PayCheck, UnpaidAcquisitionProof,
+};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 $root=(string)getenv('RECEIPT_BARRIERS');expect(is_dir($root),'Private barriers required');
 $phase=getenv('RECEIPT_PHASE');$case=(string)getenv('RECEIPT_CASE');$name=(string)getenv('RECEIPT_NAME');$prefix=(string)getenv('SCHEMA_PREFIX');
@@ -70,23 +76,23 @@ require $runtime.'/tests/Support/commerce.php';require $runtime.'/tests/Support/
 $ids=json_decode(file_get_contents($root.'/ids.json'),true,512,JSON_THROW_ON_ERROR);
 $op=Operation::findOrFail($ids[$case.'-receipt']);$seed=$op->domain()->firstOrFail();
 require $runtime.'/tests/Support/mariadb-commerce.php';$freeze($clock,$raceAt);
-app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
+app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock));
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 // Checkout subclasses arrange synthetic offers; locking reads verify the installed adapters instead.
 foreach([
-    \Paymenter\Extensions\Servers\Domains\Services\CartAdmission::class,
-    \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility::class,
-    \Paymenter\Extensions\Servers\Domains\Services\Storefront::class,
-    \Paymenter\Extensions\Servers\Domains\Services\PayCheck::class,
+    \Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission::class,
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility::class,
+    \Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class,
+    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::class,
     \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class,
     \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,
-    \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::class,
+    \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue::class,
 ]as$type){
     app()->offsetUnset($type);
 }
-$runtimePorts=new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,$runtimePorts);
-$runtimePorts->registerInitialManagedRecordObservations(Paymenter\Extensions\Servers\Domains\Services\Runtime::initialManagedRecordObservations(...));
+$runtimePorts=new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class,$runtimePorts);
+$runtimePorts->registerInitialManagedRecordObservations(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::initialManagedRecordObservations(...));
 DB::statement('SET SESSION innodb_lock_wait_timeout=20');
 $rc=DB::selectOne('SELECT @@tx_isolation AS level')->level==='READ-COMMITTED';
 // Whether $requester waits on any lock this connection holds.

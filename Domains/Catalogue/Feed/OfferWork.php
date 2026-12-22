@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, OfferSt
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 
 /** Account worker on the shared scheduler.
  * $feed supplies bound adapters using existing admitted transports (including daily wire caps).

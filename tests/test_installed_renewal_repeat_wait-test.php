@@ -6,13 +6,13 @@ require __DIR__.'/Support/staff-panel.php';require __DIR__.'/Support/renewal-run
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, OfferState, Query, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage};
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
 
 // A paid Enom renewal waiting out the 24-hour repeat refusal: its own reason, a fixed time, and the same facts on the
 // staff request page and the customer domain page and list. Two native funded cycles are needed to reach the wait.
@@ -91,7 +91,7 @@ $check(!str_contains($showText.$listText, 'Under review') && !str_contains($show
 expect($failed === [], 'Repeat-renewal wait facts missing: '.implode('; ', $failed));
 
 // The owner's real Off switch stops future renewal invoices but keeps this paid cycle, its fixed time, its money and its send.
-$session=app('request')->session();$switch=new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerAutoRenewController($owners,new \Paymenter\Extensions\Servers\Domains\Services\OwnerAutoRenew($clock));
+$session=app('request')->session();$switch=new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerAutoRenewController($owners,new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRenew($clock));
 $turn=static function(bool $on)use($session,$switch,$d,$user):void {
     $r=Illuminate\Http\Request::create('/domains/'.$d->id.'/auto-renew','POST',['enabled'=>$on?'1':'0','confirmed'=>'1']);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);
     $r->request->set('_request_key',\Paymenter\Extensions\Servers\Domains\Http\FormKeys::issue($r,'owner:'.$d->id.':auto-renew'));$session->forget('errors');

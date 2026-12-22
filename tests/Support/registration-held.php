@@ -7,9 +7,16 @@ require __DIR__.'/commerce.php';require __DIR__.'/native-commerce.php';require _
 use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{Action,AdmittedOperation,Environment,Money,Query,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    Action, Environment, Money, Query, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, OperationClaims, RuntimePorts, RuntimeWork, Storefront, WriteAcceptance, WriteFeatures, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
@@ -56,7 +63,7 @@ $assertRemoved=static function($cart)use($user,$cartName):void {
     \Illuminate\Support\Once::flush();
     $page=\Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(\App\Livewire\Cart::class);
     $removed=$cartName.' is no longer for sale, so we removed it from your cart. Search again to find another domain.';
-    same(['title'=>'Domain removed','text'=>$removed,'toast'=>$removed,'type'=>'warning','names'=>[$cartName],'was'=>[]],\Paymenter\Extensions\Servers\Domains\Services\CartNotice::get($page->instance()),'The closed line has one exact reviewed cart notice');
+    same(['title'=>'Domain removed','text'=>$removed,'toast'=>$removed,'type'=>'warning','names'=>[$cartName],'was'=>[]],\Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartNotice::get($page->instance()),'The closed line has one exact reviewed cart notice');
     if(str_contains($page->html(),'data-domains-cart-notice')){$page->assertSee($removed);}else{$page->assertDispatched('notify',fn($event,$params)=>$params[0]===['message'=>$removed,'type'=>'warning']);}
     same(0,$cart->items()->count(),'MAIN removes the closed line while notifying the customer');
     $page->set('use_credits',false)->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
@@ -96,7 +103,7 @@ commerceReject(fn()=>$ports->operation($op));Queue::assertNothingPushed();
 $features=new WriteFeatures;$exchange=static fn()=>throw new RuntimeException('Default features must precede all wire calls');
 $profiles=offlineRegistrationProfiles($binding,app(OperationClaims::class),app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class),$exchange);
 $protocol=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Registration($binding,$profiles,$exchange);
-$writer=new Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,new WriteAcceptance($binding,catalogue: $GLOBALS['caps']??null),static fn()=>throw new RuntimeException('Default features must precede engine resolution'),$protocol);
+$writer=new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationBridge($binding,$features,new WriteAcceptance($binding,catalogue: $GLOBALS['caps']??null),static fn()=>throw new RuntimeException('Default features must precede engine resolution'),$protocol);
 $admitted=new AdmittedOperation($binding,new Query($queuedName,Action::Register,1),'operation','claim',1,'funding',str_repeat('a',64),new Money('6.00','USD'));
 try{$writer->register($admitted,new RequestContext($binding,RequestOrigin::Background,new DateTimeImmutable('+10 seconds'),new RequestBudget(1)));expect(false,'Default registration must refuse');}
 catch(WriteHeld $held){same('write_disabled',$held->reason,'Default registration feature explicitly disabled');}

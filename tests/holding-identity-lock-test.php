@@ -7,7 +7,7 @@ require __DIR__.'/Support/native-commerce.php';
 use App\Models\{Order, Service};
 use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingIdentityLock;
 // Qualify the adoption lock API with upstream events and its explicitly installed guard below.
@@ -79,7 +79,7 @@ foreach (['orders', 'services'] as $table) {
 $phase = null; $armed = null;
 foreach (['before-guard' => 'saving', 'after-guard-before-sql' => 'updating'] as $point => $event) {
     if ($event === 'updating') {
-        (new NativeDomainGuard(new HolderPricing(), new \Paymenter\Extensions\Servers\Domains\Data\SystemClock))->boot();
+        (new NativeDomainGuard(new HolderPricing(), new \Paymenter\Extensions\Servers\Domains\Support\SystemClock))->boot();
     }
     $listener = static function ($row) use (&$phase, &$armed, $point): void {
         if ($armed === get_class($row) && $phase === $point) { Fiber::suspend($point); }

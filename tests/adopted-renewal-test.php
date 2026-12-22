@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
@@ -135,7 +135,7 @@ $cases['refusals']=static function()use($fixed):void {extract($fixed);
     // The union cannot trust matching current labels after an unverified revision edit.
     $policy = $domain->renewal_policy; $policy['billing_anchor']['confirmed_revision'] = 2;
     $assert('domains_domains', $domain->id, ['confirmed_revision' => 2, 'renewal_policy' => encrypt(json_encode($policy), false)], 'Revision and anchor labels without completion proof');
-    \Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+    \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
     Auth::login($staff);
     $raw = $domain->getRawOriginal('snapshot'); DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => 'not-ciphertext']);
     expect(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::adopted(['domain'=>$domain->fresh()]), 'Unreadable stop fails closed');

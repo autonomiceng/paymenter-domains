@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Services\{OwnerPorts, SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 /** A saved site choice fills ordinary nameservers; it never resets registrar DNS. */
 final class ManagementNameservers
 {

@@ -4,8 +4,8 @@ declare(strict_types=1);
 $fixtureTransferRegistrars = ['namesilo'];
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 $submitted = $prepare('held-status');
-Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances::save(
-    new Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance($binding, 'America/Los_Angeles', 0, 8 * 86400, 'namesilo_transfer_v1')
+\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save(
+    new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding, 'America/Los_Angeles', 0, 8 * 86400, 'namesilo_transfer_v1')
 );
 $restore = nativeRegistrarCheckpoint($clock, $observe, $state);
 $statuses = ['Missing Authorization Code', 'Incorrect Authorization Code', 'Domain is Locked',
@@ -32,7 +32,7 @@ foreach ($statuses as $status) {
     }
     same(null,$r->acquisitionTerminalProof() ?: null,'A status alone never proves transfer finality');
     same(null,$refunds->creditRejected($r->id),'Unproved finality never grants credit');
-    commerceReject(fn()=>Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($r->domain->domain));
+    commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($r->domain->domain));
     same(null,MoneyFacts::returnOf($r->fresh()),'Sent outcomes never credit'); same($r->domain->domain,$r->domain->fresh()->reservation_name,'Reservation retained');
     $nativeBeforeReplay = nativeFinancialSnapshot($r);
     $calls=$state->calls; $engine->execute($r->id); same($calls,$state->calls,'Sent needs-action never replays');

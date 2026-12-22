@@ -14,7 +14,10 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Vi
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,HistoryAcceptances,DomainObservation,ObligationAlerts,ObservationSchema,ObservationWork,Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
@@ -73,16 +76,16 @@ echo "Release guard passed.\n";
 // Authorized native hold and refund confirmations invoke only the engine refund path.
 $holdText='Put on hold by '.trim($staff->first_name.' '.$staff->last_name);
 $actions=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);$hiddenWithout($actions,'hold',$op);
-$actions->callAction('hold')->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['hold'])
+$actions->callAction('hold')->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::DONE['hold'])
     ->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())->assertSee(trim($staff->first_name.' '.$staff->last_name))->assertActionHidden('hold')->assertActionVisible('release');
 echo "Native hold passed.\n"; same('held',$op->fresh()->state,'Native hold action'); $before=$credit();
-$actions->assertActionVisible('refund')->callAction('refund',['reason'=>'Customer cancelled this unsent order'])->assertHasNoActionErrors()->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::DONE['refund'])
+$actions->assertActionVisible('refund')->callAction('refund',['reason'=>'Customer cancelled this unsent order'])->assertHasNoActionErrors()->assertNotified(\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::DONE['refund'])
     ->assertSee('Cancelled')->assertSee('Added to account credit')->assertDontSee('On hold')->assertDontSee($holdText)
     ->assertActionHidden('release')->assertActionHidden('refund')->assertActionHidden('disposition');
 echo "Native refund passed.\n";
 same('rejected',$op->fresh()->state,'Native refund uses engine disposition');expect($credit()>$before,'Exact engine account credit applied');
 same('account_credit',MoneyFacts::returnOf($op->fresh())['to'],'Engine once marker');
-Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($op->domain->domain);
+\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($op->domain->domain);
 same(null,$op->domain->fresh()->reservation_name,'Proven unsent registration releases only after committed credit');
 // A failed native credit keeps the audited rejection; the separately permitted UI retry succeeds once.
 $retry=$held('staff-credit-retry-placeholder.com'); $before=$credit();
@@ -113,7 +116,7 @@ $staleWarning=static fn()=>same('warning',collect(fixtureNotifications())->where
 $stale=$held('staff-stale-placeholder.com');$open=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$stale->id]);$key=$ticket($stale,'release');
 $stale->update(['safe_code'=>'funding']);$open->call('mountAction','release');
 $staleWarning();
-$open->assertSee(\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::MESSAGE)->assertDontSee($holdText);
+$open->assertSee(\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::MESSAGE)->assertDontSee($holdText);
 // A dialog left open while another tab refunds answers its confirm the same way and refunds nothing more.
 $twice=$held('staff-stale-confirm-placeholder.com');$dialog=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$twice->id])->mountAction('refund');
 $run($twice,'refund');$before=$credit();
@@ -138,7 +141,7 @@ $hiddenWithout(Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Do
 // The held row is a real sent transfer the old registrar must approve.
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole();$processing=$account->processing_enabled;
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);$binding=AccountBindings::binding($account->fresh());
-HistoryAcceptances::save(new Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_transfer_v1'));
+HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_transfer_v1'));
 try{$needsAction=needsActionTransfer($engine,$writer,$claims,$clock,$binding,$new(placeholderComFixtureName('staff-needs-action-placeholder.com'),action:'transfer'));}
 finally{DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$processing]);}
 foreach(['uncertain','pending','held','rejected'] as $stateName){
@@ -168,7 +171,7 @@ DB::connection()->beforeExecuting(static function($query)use(&$readFailure,&$sec
     if($readFailure&&str_contains($query,'from "domains_operations"')){++$secondaryReads;throw new RuntimeException('Synthetic secondary read failure');}
 });
 foreach(['read','decrypt'] as $failure){
-    $actions=Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::make($feedback,'synthetic-feedback-stamp');
+    $actions=\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::make($feedback,'synthetic-feedback-stamp');
     $refundAction=collect($actions)->first(fn($action)=>$action->getName()==='refund');
     expect($refundAction!==null,'The refund callback is present');
     app()->bind(StaffOperations::class,static function()use($failure,&$primaryFailures,&$readFailure,$feedback):never {
@@ -179,7 +182,7 @@ foreach(['read','decrypt'] as $failure){
     fixtureNotifications();
     try{($refundAction->getActionFunction())(['review_key'=>'synthetic-feedback-key','reason'=>'Review failed refund feedback']);}
     finally{$readFailure=false;app()->instance(StaffOperations::class,$service);}
-    Notification::assertNotified(Notification::make()->danger()->persistent()->title(Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::FAILED)->body('Reload the page and try again. Ref producer_failed.'));
+    Notification::assertNotified(Notification::make()->danger()->persistent()->title(\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::FAILED)->body('Reload the page and try again. Ref producer_failed.'));
     DB::table('domains_operations')->where('id',$feedback->id)->update(['state'=>'held']);MoneyFacts::restore($feedback,$storedFunding);
 }
 same(2,$primaryFailures,'Both controls reach the original failure handler');

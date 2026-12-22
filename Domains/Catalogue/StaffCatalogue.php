@@ -2,20 +2,20 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, StaffGrants};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{NextSteps, Snapshots};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{NextSteps, PriceList, Snapshots, TldFacts, TldTerms};
 
 use App\Models\Server;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{StaffGrants,TldFacts,TldTerms};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,OfferRow,Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PriceList,PricingRule,PricingRules,SiteDnsDefault};
 
 /** Bounded Staff snapshots over bound identities; recovery only hints the existing read queue. */
 final class StaffCatalogue

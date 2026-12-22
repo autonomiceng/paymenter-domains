@@ -7,9 +7,10 @@ require __DIR__.'/Support/staff-tlds.php';
 use App\Models\{Invoice, InvoiceItem, Order, Product, Server, Service};
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState, Pricing, SalesSetup, StaffCatalogue};
-use Paymenter\Extensions\Servers\Domains\Services\RetailLine;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{
+    CatalogueFreshness, OfferState, Pricing, SalesSetup, StaffCatalogue,
+};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 
 extract(commerceFixture(true));
@@ -355,9 +356,9 @@ same('35.00', $blocked['rows']['com']['retained_after'], 'A refused rule change 
 // A compatible site default lifts the requirement: registrations send its nameservers.
 $siteDns = DB::transaction(fn () => \Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>'Site DNS',
     'nameservers'=>['ns1.site.example.net','ns2.site.example.net'],'enabled'=>true,'edited_by'=>$actor->id,'reason'=>'Synthetic site default']));
-fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::KEY, (string) $siteDns->id);
+fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY, (string) $siteDns->id);
 same('ready', $setup->preview($id, ['com'], $custom)['rows']['com']['status'], 'Required nameservers sell once the site default can be sent');
-fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::KEY);
+fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY);
 
 $mixedNames = ['com','net'];
 $mixed = $setup->preview($id, $mixedNames, $default);

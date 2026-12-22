@@ -7,10 +7,11 @@ require_once __DIR__.'/Support/accounts.php';
 use App\Models\Server;
 use Illuminate\Support\Facades\{DB,Event,RateLimiter};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard as SendGuard;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
-use Paymenter\Extensions\Servers\Domains\Services\Installation;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{ApiCallLimits,EnomLive,EnomLiveCallSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit as Limit;
@@ -28,7 +29,6 @@ $generation=EnomTestCalls::refusalGeneration();
 same([true,true,true,false],[admits($uid),admits($uid),admits($uid,'Purchase'),admits($uid)],'Fourth send in one minute is refused');
 expect(EnomTestCalls::refusedSince($generation),'A refusal is the typed definitely-unsent path');
 // The published contract recognises the refusal typed, wrapped, or replaced after its mark, and nothing else.
-use Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard as SendGuard;
 $mark=SendGuard::mark();try{Limit::admit(Environment::Test,$uid,'GetBalance');}catch(EnomTestCallLimit $refused){}
 same([1,true,true,true,false,false],[SendGuard::CONTRACT,SendGuard::refusedBeforeSend($refused),SendGuard::refusedBeforeSend(new RuntimeException('Wrapped',0,$refused)),
     SendGuard::refusedBeforeSend(new RuntimeException('Replaced'),$mark),SendGuard::refusedBeforeSend(new RuntimeException('Replaced'),SendGuard::mark()),
@@ -93,7 +93,7 @@ echo "Enom TEST send limit: day, minute, accounts, settings, LIVE, transactions 
 require_once __DIR__.'/Support/staff-tlds.php';
 $staff=staffUser(['admin.domains.view','admin.domains.manage-policy',Review::permission('configure')]);
 $server=Server::findOrFail(1);$account=Account::where('server_id',1)->sole();
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
 $review=static function(?string $stamp=null)use($staff): Review {
     return new Review($staff->id,1,null,'call_limits',Review::ticket($staff->id,1,null,'call_limits',$stamp??Review::stamp(1,null)),'Adjust our runaway guard');
 };
@@ -105,7 +105,7 @@ $allowanceRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch
 $allowanceRegistry->register('enom',['uid','token'],new class implements \Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
  public function verify(Environment $environment,array $credentials):string{return $credentials['uid'];}
 },static fn()=>throw new LogicException('Allowance never resolves a provider'));
-$allowanceBindings=new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($allowanceRegistry);
+$allowanceBindings=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($allowanceRegistry);
 $allowanceBindings->configure(1,'enom',Environment::Test,['uid'=>$uid,'token'=>'synthetic-allowance-token']);
 // Feed allowance needs the TEST catalogue on; without it every allowance reads 0.
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true]);
@@ -151,14 +151,14 @@ config(['app.url'=>'https://billing.example.test','domains.enom_live.site'=>'htt
 $liveServer=Server::create(['name'=>'Synthetic live cap','type'=>'server','extension'=>'Domains','enabled'=>true]);
 $live=Account::withVerifiedBindingWrite(static fn()=>Account::create(['server_id'=>$liveServer->id,'registrar_key'=>'enom','environment'=>'live','stable_identity'=>'live-cap-uid']));
 Account::withVerifiedBindingWrite(fn()=>$live->update(['live_site'=>'https://billing.example.test']));
-$liveBinding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($live);
+$liveBinding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($live);
 config(['domains.enom_live.accounts'=>['live-cap-uid'=>['fingerprint'=>$liveBinding->fingerprint,'daily_call_cap'=>6,'daily_spend_limit_usd'=>'25.00']]]);
 EnomLiveCalls::reserve($liveBinding);
 EnomLiveCalls::reserve($liveBinding);
 // Missing, zero and invalid Live limits need a settings fix, not a promise that midnight restores calls.
 foreach([null,0,'invalid'] as $badCap){
     config(['domains.enom_live.accounts.live-cap-uid.daily_call_cap'=>$badCap]);
-    $facts=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::calls($live);
+    $facts=\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::calls($live);
     same('Our saved daily call limit is missing or 0. Ask your site admin to set a limit above 0 using Edit on API calls.',
         $facts['sub'],'An unusable Live call limit names the settings fix instead of waiting for reset');
     try{EnomLiveCalls::reserve($liveBinding);expect(false,'Unusable Live cap allowed a call');}catch(EnomTestCallLimit){}
@@ -168,7 +168,7 @@ $liveReview=new Review($staff->id,$liveServer->id,null,'call_limits',Review::tic
 $write($liveReview,1);
 same(['used'=>2,'limit'=>1],\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::usage($liveBinding),'Live sync capacity uses the same saved cap immediately');
 same('Limit reached. Further calls wait until the count resets.',
-    \Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::calls($live)['sub'],'A positive exhausted Live limit still explains the count reset');
+    \Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::calls($live)['sub'],'A positive exhausted Live limit still explains the count reset');
 try{EnomLiveCalls::reserve($liveBinding);expect(false,'Live send exceeded lowered cap');}catch(EnomTestCallLimit){}
 same('25.00',EnomLive::account($liveBinding)['daily_spend_limit_usd'],'Daily spend is unchanged');
 same(2,(int)DB::table(EnomLiveCallSchema::TABLE)->value('used'),'Lowering never resets reservations');

@@ -10,7 +10,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
-use Paymenter\Extensions\Servers\Domains\Services\BalanceReads;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 $out=$argv[1]??'';expect(is_dir($out)&&is_writable($out),'Output directory required');
 $css=file_get_contents($fixture.'/vendor/filament/filament/dist/theme.css');Filament::getCurrentPanel()->viteTheme([])->theme(new HtmlString(''))->brandName('Paymenter');
@@ -27,13 +27,13 @@ $save=function(string $name,$test)use($out,$css):void{
 $pending=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('sld','registrars-due-placeholder')->sole()->replicate();
 $pending->fill(['domain'=>'pending-alert.example.test','sld'=>'pending-alert','tld'=>'example.test','service_id'=>9001,
     'account_fingerprint'=>$enom->fresh()->account_fingerprint,'status'=>'registration_pending','provider_expires_at'=>null,'last_synced_at'=>null]);$pending->save();
-\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($pending,'unknown_expiry',time());
+\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($pending,'unknown_expiry',time());
 // Show a read balance one cent below Due in 30 days, after the test's failed read.
-$clock->instant=$clock->instant->modify('+2 minutes');BalanceReads::record(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($enom),new Money('7.99','USD'),$clock->now(),'manual');
+$clock->instant=$clock->instant->modify('+2 minutes');BalanceReads::record(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($enom),new Money('7.99','USD'),$clock->now(),'manual');
 $save('list',Livewire::actingAs($staff)->test(RegistrarSetup::class));
 // Accounts render for staff with every setup permission, so all buttons show.
 Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
-app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),true));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class),true));
 $full=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 \Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::registerRoutes(Filament::getCurrentPanel());app('router')->getRoutes()->refreshNameLookups();
 foreach(['account-enom-test'=>$enom->server_id,'account-namesilo-test'=>$silo->server_id,'account-not-connected'=>$empty->id] as $name=>$id){$save($name,Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$id]));}

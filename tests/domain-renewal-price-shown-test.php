@@ -5,7 +5,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/reminders.php';
 require __DIR__.'/Support/owner-pages.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 
 [$d]=$make(placeholderComFixtureName('shown-renewal-placeholder.com'),false);
 $user=$d->service->user;
@@ -21,16 +21,16 @@ staffPanel();Illuminate\Support\Facades\Auth::setUser($staff);
 $staffPrice=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())['Renewal price'];
 same($renewNow.' / year',$staffPrice['value'],'Staff quote the same next renewal price as the customer');
 same($saved,$d->service->fresh()->price,'Reading renewal prices leaves the purchase price unchanged');
-$holder=app(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::class);
-app()->bind(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::class,static fn()=>throw new DomainException('Synthetic missing quote'));
+$holder=app(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing::class);
+app()->bind(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing::class,static fn()=>throw new DomainException('Synthetic missing quote'));
 try{
     same('$10.99',$owners->present($d->fresh())->renewalPrice,'Missing page quote keeps the saved price');
     same('$10.99',(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp())->renewalPrice,'Missing summary quote keeps the saved price');
     same('$10.99 / year',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())['Renewal price']['value'],'Missing staff quote uses the same saved fallback');
-}finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::class,$holder);}
+}finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing::class,$holder);}
 foreach(['custom','complimentary'] as $mode){
     DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>$mode]);
-    $expected=$mode==='complimentary'?\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::LABEL:'$10.99';
+    $expected=$mode==='complimentary'?\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL:'$10.99';
     same($expected,$owners->present($d->fresh())->renewalPrice,$mode.' page contract');
     same($expected,(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp())->renewalPrice,$mode.' summary contract');
 }

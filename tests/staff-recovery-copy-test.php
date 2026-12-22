@@ -3,9 +3,11 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/FakeRegistrar.php';
 use Illuminate\Support\Facades\{Event,RateLimiter};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,SettingsActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\CatalogueImportFailure;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
-use Paymenter\Extensions\Servers\Domains\Services\{CatalogueImportFailure,ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock=new Paymenter\Extensions\Servers\Domains\Tests\FakeClock(new DateTimeImmutable('2026-10-24T12:00:00Z')));
@@ -15,7 +17,7 @@ $problems=[];
 foreach(['name_unavailable'=>'Not sent: name not available.','premium_name'=>'Not sent: premium names not supported.','order_not_supported'=>'Not sent: registrar does not support this order.'] as $code=>$cause){
     same([$cause.' Cancel and refund.',$cause.' Cancel.'],[Labels::reason($code),Labels::reason($code,true)],'Refund words follow the funding: '.$code);
 }
-Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::install();
+\Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();
 same('We stopped this before it reached Enom. Earlier reads may have been sent. Check API calls on the account page.',SettingsActions::refusal(new EnomTestCallLimit,'configure',['environment'=>'live']),'First Live configure refusal uses the submitted environment before an account row exists');
 foreach([new DomainException('Catalogue import unavailable.'),...array_map(fn($code)=>new CatalogueImportFailure($code),ReadFailure::CODES)] as $failure){
     $copy=SettingsActions::refusal($failure,'import');

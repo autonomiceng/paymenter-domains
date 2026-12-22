@@ -4,14 +4,23 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 
 use App\Models\User;
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, Posting};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, FundsWaits, Posting};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\PrivacyRetirement;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
+use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyOutcome;
+use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactRecovery, RegistrationRefusals};
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations, OperationWriter};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
-    FreshTransaction, FundsWaits, InvoiceMoney, MoneyDecisions, MoneyOutcome,
-    OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers, RegistrationRefusals};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationTerminalProof, RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
+    AcquisitionRetryProof, OperationClaims, OperationEvent, Operations, OperationWriter,
+};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionRetirement, PayCheck, UnpaidAcquisitionProof,
+};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;

@@ -5,7 +5,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/write-fixture.php';
 use App\Models\InvoiceTransaction;
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Services\{WriteAcceptance};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
 $rate=$new(placeholderComFixtureName('rate-held-placeholder.com'));$preseal=[];
 foreach(['refund'] as $key){$preseal[$key]=$new(placeholderComFixtureName('preseal-'.str_replace('_','-',$key).'-placeholder.com'));}
 foreach ($preseal as $op) {

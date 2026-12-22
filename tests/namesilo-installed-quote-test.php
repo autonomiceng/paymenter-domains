@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{Action,Environment,Query,RequestBudget,RequestContext as Context,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client,Driver};
-use Paymenter\Extensions\Servers\Domains\Services\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -36,7 +36,7 @@ $clock=new FakeClock(new \DateTimeImmutable('2026-11-03T12:00:00Z'));
 $server=Server::create(['name'=>'Synthetic installed quote','type'=>'server','extension'=>'Domains','enabled'=>true]);
 $account=Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$server->id,'registrar_key'=>'namesilo',
     'environment'=>'live','stable_identity'=>'synthetic-installed-quote-account']));
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
 
 $verifier=new class implements AccountVerifier {
     public function verify(Environment $environment,#[\SensitiveParameter] array $credentials): string {return 'synthetic-installed-quote-account';}

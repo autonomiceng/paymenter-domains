@@ -10,7 +10,7 @@
 // Each term's line total, priced like the cart line itself (TermChoice::cartTotal).
 @endphp
 @php
-$choices=app(\Paymenter\Extensions\Servers\Domains\Services\Storefront::class)->checkoutPlanChoices($item->product);
+$choices=app(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class)->checkoutPlanChoices($item->product);
 $plans=$choices['plans'];$currentAvailable=$plans->contains('id',$item->plan_id);
 @endphp
 @if($choices['persistent'])

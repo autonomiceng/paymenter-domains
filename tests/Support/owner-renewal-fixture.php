@@ -6,8 +6,8 @@ require_once __DIR__.'/reserved-fixtures.php';
 $fixtureRegistrars=['enom'];
 require __DIR__.'/operation-fixture.php';
 // One real native checkout creates independent lines and operations, without rebuilding Livewire per domain.
-$runtime=app()->bound(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class)?app(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class):null;
-app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);
+$runtime=app()->bound(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class)?app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class):null;
+app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);
 try {
     Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
     $cart=commerceCart($user);
@@ -19,13 +19,13 @@ try {
         App\Models\InvoiceTransaction::create(['invoice_id'=>$registration->invoice_id,'amount'=>$registration->amount,'fee'=>'0.00','status'=>'succeeded']);
         $registrations[$name]=$registration;
     }
-} finally {if($runtime!==null){app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class,$runtime);}}
+} finally {if($runtime!==null){app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class,$runtime);}}
 $new=static function(string $name)use(&$registrations){$op=$registrations[$name];unset($registrations[$name]);return $op->fresh();};
 require __DIR__.'/reconciliation-fixture.php';
 $ownerCataloguePorts=$ports;
 require __DIR__.'/owner-pages.php';
 // Preserve the installed routing contract while exercising the real owner renewal path.
-app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Services\Storefront::class);
+app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 use App\Models\Invoice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Queue};
@@ -33,9 +33,11 @@ use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerRenewalController};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, OwnedDomains, RuntimeIneligible, RuntimeReason};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles};
 $guard=new NativeDomainGuard(new HolderPricing(),$clock);$guard->boot();
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);Queue::fake();
 $controller=new OwnerRenewalController($owners,$billing);$session=app('request')->session();$other=commerceUser();

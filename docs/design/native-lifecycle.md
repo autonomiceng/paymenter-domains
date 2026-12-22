@@ -27,7 +27,7 @@ checks remain required; a native status or callback grants no registrar executio
 
 Customers see the owned Domains list/detail, contact setup and transfer-code progress; native
 service actions expose Manage domain and Domain status when native Active makes them available
-(`D/Domains/routes/owned.php:13–17`; `D/Domains/Services/OwnedDomains.php:17–75`;
+(`D/Domains/routes/owned.php:13–17`; `D/Domains/Holding/Customer/OwnedDomains.php:17–75`;
 `D/Domains/Domains.php:33–36`; `P/app/Livewire/Services/Show.php:41–61`). Staff use
 Domains → Domains and Registrar requests, which show owned status, confirmed expiry and request
 state/reason (`D/Domains/Admin/Resources/DomainResource.php:19–23,39–46`;
@@ -49,9 +49,9 @@ Renewal credit follows Paymenter's global 'Use credits automatically' setting, m
 Domains create/unsuspend only wake existing eligible work; suspend/terminate are no-ops
 (`D/Domains/Domains.php:28–32`). Never create a new obligation, release a hold, replay a seal or
 infer success from these hooks. Current service wake-ups select queued or waiting
-operations, excluding held work (`D/Domains/Services/RuntimeWork.php:13–19`). Paid-event and
-bounded scheduler recovery remain independent (`D/Domains/Services/Runtime.php:62–63`;
-`D/Domains/Services/RuntimeWork.php:44–55`). Early synchronous jobs, queue failures, duplicate
+operations, excluding held work (`D/Domains/Operations/Work/RuntimeWork.php:13–19`). Paid-event and
+bounded scheduler recovery remain independent (`D/Domains/Installation/Runtime/Runtime.php:62–63`;
+`D/Domains/Operations/Work/RuntimeWork.php:44–55`). Early synchronous jobs, queue failures, duplicate
 Paid/manual create and late jobs after refund must all be qualified before removing the override.
 
 CreateJob tries once and normally sends the native activation notification after the wake-up;
@@ -82,7 +82,7 @@ identify an arithmetic reassignment destination. Native Paymenter has no numeric
 ServiceCancellation caller; its numeric writes affect stock, credit, affiliate counters and rate
 limiting. Cancellation creation and ordinary reassignment remain guarded. No interception is added.
 
-The scoped saving/updating implementation is `D/Domains/Services/NativeExpiry.php`;
+The scoped saving/updating implementation is `D/Domains/Holding/Identity/NativeExpiry.php`;
 `NativeDomainGuard::boot` and `NativeIdentity::boot` register it before their own save guards.
 Scope original and proposed native identities/routes before applying the guard; native writes
 must not escape by changing an ID or parent. Validate and clear pre-existing non-null managed
@@ -143,7 +143,7 @@ Allowing that mutation can strand reconciliation; a terminate no-op alone is ins
 Unpaid Pending acquisition cancellations normalize to immediate before native persistence.
 For completed holdings, end-of-period cancellation means **stop future renewal**, never registrar
 deletion: null expiry cannot reach dated termination, and the cancellation record stops owned billing
-(`D/Domains/Services/DomainBilling.php:93–99`). Preserve already-paid obligations for their
+(`D/Domains/Renewal/Cycle/DomainBilling.php:93–99`). Preserve already-paid obligations for their
 existing evidence-based disposition; stopping renewal does not authorize a refund.
 
 Late money or re-payment can set even a cancelled native service Active unconditionally;
@@ -156,7 +156,7 @@ late-money or native Active
 discrepancies for staff review. They never reopen registrar work.
 
 Two owners decide refunds. `RefundProof` owns return proof: definitely-unsent negative proof or, after a
-send, the registrar's matched final negative answer (`D/Domains/Services/RefundProof.php:17–85`).
+send, the registrar's matched final negative answer (`D/Domains/Money/Returns/RefundProof.php:17–85`).
 `CreditsRejectedRequests` owns account credits and payment returns, including which need staff review
 (`D/Domains/Money/Returns/CreditsRejectedRequests.php:91–153`). Acquisition credit rejects the owned
 acquisition and cancels its native service (`D/Domains/Money/Returns/CreditsRejectedRequests.php:130–134`;
@@ -166,14 +166,14 @@ acquisition and cancels its native service (`D/Domains/Money/Returns/CreditsReje
 
 Keep credentials in native encrypted server settings, encrypted before first save; no duplicate
 store or credential migration. Verified rotation must preserve the immutable account identity
-and pauses processing (`D/Domains/Services/AccountBindings.php:43–48,157–177`). Native encrypted
+and pauses processing (`D/Domains/Registrars/Accounts/AccountBindings.php:43–48,157–177`). Native encrypted
 settings decrypt on retrieval and Edit Server fills every setting into form state
 (`P/app/Events/Setting/Retrieved.php:19–26`;
 `P/app/Admin/Resources/ServerResource/Pages/EditServer.php:23–29`). Native server-edit admins
 therefore have registrar-secret access, the accepted native secret-key boundary. A placeholder
 is not secrecy; do not claim otherwise. Retain Registrars page permissions, redacted diagnostics,
 account/site binding and verified configuration. A credential digest mismatch holds processing
-until verified reconfiguration (`D/Domains/Services/AccountBindings.php:139–153`); native edits
+until verified reconfiguration (`D/Domains/Registrars/Accounts/AccountBindings.php:139–153`); native edits
 are not identity verification. Preserve key/decryption and retained-history rotation requirements.
 
 Native gateway subscriptions/billing-agreement enrollment for domain services, ServiceUpgrade

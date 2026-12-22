@@ -5,7 +5,7 @@ require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/adoption-confirm.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 extract(adoptionCommitFixture());
 $a=$reader->preview($target,$context);

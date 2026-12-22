@@ -1,15 +1,13 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, OwnerPorts};
 // An auth code email whose send reply was lost stays unconfirmed: never resent and never marked sent. It no longer holds
 // nameserver changes, the customer gets a step instead of an endless wait, and Check status says what the read showed.
 $fixtureTransferRegistrars=['namesilo'];
 require __DIR__.'/Support/management-namesilo.php';
 require __DIR__.'/Support/staff-panel.php';
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{ManagementCheck,StaffReviewHistory};
-use Paymenter\Extensions\Servers\Domains\Services\OwnerPorts;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{ManagementCheck, StaffOperationReview, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 [$d,$driver]=$holding('email-unconfirmed'); $ms->fault='lost'; $op=$submit($d,$driver,'auth_code_email');

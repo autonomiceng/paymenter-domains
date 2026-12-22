@@ -7,7 +7,8 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Services\{NativePresenter, OwnerSetup};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 
 $op=$newTransfer(placeholderComFixtureName('status-pages-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
 

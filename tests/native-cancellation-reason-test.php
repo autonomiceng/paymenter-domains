@@ -20,11 +20,11 @@ foreach(['cancelled','suspended'] as $status){
 staffPanel();
 Illuminate\Support\Facades\Auth::login($staff);
 $op->domain->update(['status'=>'active']);
-Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($op->domain->fresh(),'below_cost',time());
-Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($op->domain->fresh(),'operation_review',time(),$op->id);
+\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($op->domain->fresh(),'below_cost',time());
+\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($op->domain->fresh(),'operation_review',time(),$op->id);
 $domain=$op->domain->fresh();
 $facts=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($domain);
-$head=Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::head($domain,Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($domain));
+$head=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::head($domain,Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($domain));
 // Request review leads over a cost alert, so the head owns the review step and its one request link.
 $step=(string)$head['step'];
 $text=html_entity_decode(strip_tags($step),ENT_QUOTES);

@@ -2,12 +2,15 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/bootstrap.php';
-expect(is_file(__DIR__.'/../Domains/Services/ComplimentaryAccounts.php'),'Account complimentary renewal must be implemented');
+expect(is_file(__DIR__.'/../Domains/Money/Complimentary/ComplimentaryAccounts.php'),'Account complimentary renewal must be implemented');
 // Native checkout, invoice observers and retained financial locks require the real Paymenter fixture.
 require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{Invoice,Role};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,ComplimentaryCosts,ComplimentaryInvoices,RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{
+    ComplimentaryAccounts, ComplimentaryCosts, ComplimentaryInvoices,
+};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 $staff=commerceUser();$role=Role::create(['name'=>'Complimentary funding','permissions'=>['admin.domains.manage','admin.domains.fund','admin.domains.costs']]);$staff->update(['role_id'=>$role->id]);
 $enable=fn()=>ComplimentaryAccounts::set($user->id,$staff,true,'Staff account gift',$clock);
@@ -17,7 +20,7 @@ same(['complimentary','queued','0.00','paid',0.0,0],[$op->funding_basis,$op->sta
 $runRenewal($op,$b);[$engine,$writer,$completion]=$compose($b);$state->expiry='2028-10-18';$state->after='2028-10-18';$state->charge='8.00';
 same('succeeded',$completion->run($op->id)->state,'Real provider proof completes the zero receipt');
 require __DIR__.'/Support/owner-pages.php';
-$presenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter(new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts),$native,new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing());
+$presenter=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts),$native,new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing());
 $read=fn()=>$presenter->invoice($user,$invoice->id);
 expect(isset($read()[$op->invoice_item_id]),'Completed complimentary receipt remains a domain invoice line');
 $offset=$invoice->items()->whereKeyNot($op->invoice_item_id)->sole();

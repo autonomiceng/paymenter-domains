@@ -30,13 +30,13 @@ For the current catalogue rules see [offer feeds](offer-feeds.md).
 
 ## Optional payload readers
 
-`Data/ReviewedFacts` accepts envelopes `['format'=>1,'entries'=>array]`. Missing, malformed or
+`Registrars/NameSilo/ReviewedFacts` accepts envelopes `['format'=>1,'entries'=>array]`. Missing, malformed or
 unknown formats return no entries. Each proof has nonempty `source`, `version`, strict ISO
 `reviewed_at`/`valid_until` instants and is current only for `reviewed_at <= now < valid_until`.
 The DS reader checks only the format and validity period. The source, rule version and
 identity require separate approval before deployment.
 
-`Services/RecordInventory::read` is called by `ObservationRecords::current` after the unchanged
+`Management/Records/RecordInventory::read` is called by `ObservationRecords::current` after the unchanged
 identity check. All three metadata keys must be absent (legacy) or present together:
 `format=1`, `capability_revision=<registrar>-records-1`, `expected_families` containing all four
 families with supported/unsupported expectations. Unknown revisions/formats refuse the snapshot.
@@ -61,7 +61,7 @@ D owns longest-suffix selection, tuple rules, policy version freezing and exact 
 | X / B9 | LiveActivation/EnomLiveActivation, Enom ActivationEvidence, LiveActivationAction, transfer tests | Shared protocol/runtime, catalogue/DS/observation services, AccountChecklist and other UI |
 | C1 | Shared protocol, provider Management/DnsManagement, RuntimePorts/RuntimeComposition/factories, manifests, all schema/install/verifier files | Apply bounded D/O wiring patches serially; do not independently change lane algorithms |
 
-`Data/ReviewedFacts` stays with C1. Test registrations are serialized by C1.
+`Registrars/NameSilo/ReviewedFacts` stays with C1. Test registrations are serialized by C1.
 UI needs separate approval/ownership; WhatYouSell/SellTable remain with the fix lane.
 Packaging `scripts/build.py`, `tests/test_package.py`, `tests/enom-money-test.php` remain with CI.
 No lane adds SQL migrations. Parent owns MariaDB, rebase onto the fixed B top and final acceptance.

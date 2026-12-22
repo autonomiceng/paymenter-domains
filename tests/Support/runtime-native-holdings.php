@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Real installed checkout; synthetic provider evidence.
 declare(strict_types=1);
 require __DIR__.'/runtime-native.php';
-$presenter=app(\Paymenter\Extensions\Servers\Domains\Services\NativePresenter::class);
+$presenter=app(\Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter::class);
 $user=commerceUser();$user->update(['email'=>'native-owner@example.com']);
 foreach(['address'=>'1 Synthetic Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'US','phone'=>'(206) 555-0100'] as $key=>$value){$user->properties()->create(['key'=>$key,'name'=>$key,'value'=>$value]);}
 foreach($tlds as $i=>$t){

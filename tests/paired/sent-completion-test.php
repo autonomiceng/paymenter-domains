@@ -5,8 +5,8 @@ $fixtureEnding = 'example.com';
 require dirname(__DIR__).'/Support/reconciliation-fixture.php';
 require dirname(__DIR__).'/Support/ae-pair.php';
 use Illuminate\Support\Facades\{DB, Queue};
-use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 Queue::fake(); $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']);
 $intents = $disputes = [];
 fakePairedStripe(function ($method, $path) use (&$intents, &$disputes) {

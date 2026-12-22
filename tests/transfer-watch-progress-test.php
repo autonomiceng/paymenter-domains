@@ -3,8 +3,9 @@
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
-use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,HistoryAcceptances,Runtime};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice;
 $op=$prepare(placeholderComFixtureName('full-budget-transfer-placeholder.com'));$sent=$state->calls;

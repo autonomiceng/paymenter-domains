@@ -12,11 +12,12 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, Renew
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationEvent, Operations, OperationWriter, SealTerms, StepKey, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule,RuntimeDispatch};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\HistoryRecovery;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\HistoryRecovery;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 require __DIR__.'/Support/money-receipt.php';
 class RetiredLossGateway extends MoneyReceiptGateway
@@ -176,7 +177,7 @@ RetiredLossGateway::$ledger=[['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$u
     'allocation_key'=>'stripe:dispute:synthetic_retired_loss','state'=>'lost','amount_minor'=>300]];
 MoneyReceiptGateway::observe(RetiredLossGateway::$ledger[0]);
 $beforeLocks=RetiredLossGateway::$locks;
-same([false,$beforeLocks],[\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::outdated((object)['code'=>'operation_review'],$op->fresh(),$d->operations()->get(),$d->fresh()),RetiredLossGateway::$locks],'An unsettled terminal renewal keeps its review alert without locking its receipt ledger');
+same([false,$beforeLocks],[\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::outdated((object)['code'=>'operation_review'],$op->fresh(),$d->operations()->get(),$d->fresh()),RetiredLossGateway::$locks],'An unsettled terminal renewal keeps its review alert without locking its receipt ledger');
 foreach([false,true] as $advisory){
     $read=fn()=>RefundPayment::retiredSettled($op->fresh(),HoldingLocks::take($d->fresh(),advisory:$advisory));
     same(false,$advisory?$read():DB::transaction($read),'Dispute remainder blocks its retired renewal cycle');

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionMapping, AdoptionReader};
 function adoptionFixture(Environment $environment = Environment::Test, array $registrars = ['enom','namesilo'], bool $nameSiloLocal = true): array
@@ -33,7 +33,7 @@ function adoptionFixture(Environment $environment = Environment::Test, array $re
     $registry->register('enom', ['uid', 'token'], new class implements AccountVerifier {
         public function verify(Environment $environment, #[SensitiveParameter] array $credentials): string { return $credentials['uid']; }
     }, fn (AccountBinding $b, array $c) => new Driver(new ReadAdapter($b, $c['uid'], $c['token'], $wire), ['com']),
-        adoptionReaderFactory: fn (AccountBinding $b, array $c, $clock) => new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader($b, $c['uid'], $c['token'], $wire, $clock, \Paymenter\Extensions\Servers\Domains\Services\Runtime::limiter()));
+        adoptionReaderFactory: fn (AccountBinding $b, array $c, $clock) => new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader($b, $c['uid'], $c['token'], $wire, $clock, \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::limiter()));
     $bindings = new AccountBindings($registry);
     $binding = $bindings->configure($tld->server_id, 'enom', $environment, ['uid' => 'account-enom', 'token' => 'synthetic-secret']);
     if ($environment === Environment::Live) { $bindings->confirmLiveSite($tld->server_id, rtrim(config('app.url'), '/')); $bindings->setProcessing($tld->server_id, true, syntheticActivation()); }

@@ -3,18 +3,21 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/bootstrap.php';
-expect(is_file(__DIR__.'/../Domains/Services/ComplimentaryAccounts.php'),'Complimentary account views must be implemented');
+expect(is_file(__DIR__.'/../Domains/Money/Complimentary/ComplimentaryAccounts.php'),'Complimentary account views must be implemented');
 // Native checkout, invoice observers and retained financial locks require the real Paymenter fixture.
 $renderInvoicePdf = true;
 require __DIR__.'/Support/renewal-execution.php';
 require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth,DB,View};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{ComplimentaryAccountSetting,Labels,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\ComplimentaryAccountSetting;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{ComplimentaryAccounts, ComplimentaryCosts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains,ViewDomain};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,ComplimentaryCosts,OwnedDomains,OwnerPorts};
 require dirname(__DIR__).'/Domains/routes/owned.php';
 App\Models\Setting::updateOrCreate(['key'=>'company_name','settingable_type'=>null,'settingable_id'=>null],['type'=>'string','encrypted'=>false,'value'=>'Example Hosting (test)']);
 config(['settings.company_name'=>'Example Hosting (test)']);
@@ -60,7 +63,7 @@ $domainPage->assertActionVisible('complimentary_renewal')->mountAction('complime
 expect(str_contains($domainPage->effects['partials']['action-modals.0']??'','Example Hosting covers the $8.00 registrar renewal cost.'),'Renewal dialog names the configured company');$domainPage->unmountAction();
 $list=Livewire::actingAs($staff)->test(ListDomains::class)->filterTable('price_mode','complimentary');$list->assertCanSeeTableRecords([$d]);
 Auth::login($user);$owner=(new OwnedDomains($clock,new OwnerPorts))->present($d->fresh());same(ComplimentaryAccounts::LABEL,$owner->renewalPrice,'Customer receives account complimentary label');
-$ownerHtml=view('domains::partials.owner-renew',['domain'=>$owner,'support'=>null,'keys'=>array_fill_keys(['auto-renew','renew'],'synthetic-review-key')])->render();expect(str_contains($ownerHtml,ComplimentaryAccounts::LABEL),'Customer domain renders the label');expect(!str_contains($ownerHtml,'We send you an invoice and you pay it'),'Complimentary customer is never asked to pay');
+$ownerHtml=view('domains::management.owner-renew',['domain'=>$owner,'support'=>null,'keys'=>array_fill_keys(['auto-renew','renew'],'synthetic-review-key')])->render();expect(str_contains($ownerHtml,ComplimentaryAccounts::LABEL),'Customer domain renders the label');expect(!str_contains($ownerHtml,'We send you an invoice and you pay it'),'Complimentary customer is never asked to pay');
 $show=Livewire::actingAs($user)->test(App\Livewire\Invoices\Show::class,['invoice'=>$invoice]);
 $show->assertSee('Complimentary')->assertSee('$-8.00')->assertSee('$0.00')->assertSee('Paid');$invoiceHtml=$show->html();
 $beforePayments=App\Models\InvoiceTransaction::count();$show->set('selectedMethod','credit')->call('processPayment');same($beforePayments,App\Models\InvoiceTransaction::count(),'A paid zero receipt cannot start native payment');

@@ -2,11 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, ManagementRequest, ManagementResult, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, ReadDeferred, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestWriteReservation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadFailed};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred, ReadFailed};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementRequest, ManagementResult};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Named capability port. No default exchange, public command execution, purchase or retry path. */
 abstract class ManagementProtocol implements ObservationReader

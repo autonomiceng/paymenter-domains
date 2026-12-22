@@ -3,8 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 
-use Paymenter\Extensions\Servers\Domains\Data\{Action, Evidence, HistoryScan, NameserverEvidence, TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Services\{ReconciliationEvidence, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, Evidence, NameserverEvidence, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryScan;
 
 final readonly class AcquisitionObservation
 {

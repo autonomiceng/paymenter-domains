@@ -12,7 +12,12 @@ use App\Models\{Credit,Invoice,InvoiceTransaction,Role,Service};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,AdmittedRegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{DriverResult,Disposition,SendState,ResultReason,Evidence};
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,ComplimentaryAccounts,DomainOperations,HolderPricing,RegistrarAnswers,Refunds};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
@@ -32,7 +37,7 @@ $expiry=DomainPage::expires($owners->present($held->domain->fresh()),null,'https
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$held->id])->assertActionHidden('refund');
 $ticket=StaffOperationReview::ticket($staff->id,$held->domain_id,$held->id,'refund',StaffOperationReview::stamp($held,$held->domain),$clock);
 $failure=null;try{(new StaffOperations($clock))->run($staff,$held->domain_id,$held->id,'refund',$ticket,'Review complimentary order cancellation');}
-catch(\Paymenter\Extensions\Servers\Domains\Services\OperationRefused $error){$failure=$error;}
+catch(\Paymenter\Extensions\Servers\Domains\Operations\OperationRefused $error){$failure=$error;}
 same('This request has no paid invoice.',$failure?->getMessage(),'The staff refund writer refuses a complimentary order with current permission');
 same($before,[$held->fresh()->getRawOriginal(),$held->domain->fresh()->getRawOriginal(),$nativeMoney()],'A refused complimentary refund changes no order or money');
 same($expiry,DomainPage::expires($owners->present($held->domain->fresh()),null,'https://support.example.com'),'A refused complimentary refund leaves the customer page unchanged');
@@ -80,14 +85,14 @@ foreach(['register','transfer']as$action){
     $failure=null;try{$settings->run($review,$input,$clock->now());}catch(RuntimeException $e){$failure=$e;}
     expect($failService===0&&$failure?->getMessage()==='Synthetic transient closure failure','The final answer reaches a transient native closure failure');
     $op->refresh();same('rejected',$op->state,'Final answer remains committed');
-    expect(\Paymenter\Extensions\Servers\Domains\Services\RefundProof::purchaseReturn($op, $op->domain)['answer_id'] > 0,
+    expect(\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::purchaseReturn($op, $op->domain)['answer_id'] > 0,
         'Retry uses the retained exact final answer');
     expect(Service::findOrFail($op->service_id)->status!=='cancelled','Failed closure has not cancelled the native service');
     same($money,$nativeMoney(),'Failed complimentary closure moves no money');
     $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);
     $page->assertActionVisible('credit')->callAction('credit',['reason'=>'Complete retained complimentary order closure'])->assertHasNoActionErrors()->assertNotified('Order closed')->assertActionHidden('credit');
     $op->refresh();
-    $events=array_column(\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::rows($op),'event');
+    $events=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewHistory::rows($op),'event');
     expect(in_array('Order closed',$events,true)&&!in_array('Refund checked',$events,true),'Actual complimentary Close order history never calls it a refund');
     same(0,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->count(),'Successful staff retry clears its failed-closure alert');
     same(['rejected',$action==='register'?'registration_rejected':'transfer_rejected','cancelled'],[$op->state,$op->domain->status,Service::findOrFail($op->service_id)->status],'The final answer closes the operation, domain and native service');
@@ -98,7 +103,7 @@ foreach(['register','transfer']as$action){
     $dto=$owners->present($op->domain->fresh());$expiry=DomainPage::expires($dto,null,'https://support.example.com');
     $value=$action==='register'?'Not registered':'Not transferred';
     same([false,$value],[$expiry['missing'],$expiry['value']??null],'A closed complimentary '.$action.' keeps its completed expiry wording');
-    expect(str_contains(view('domains::partials.owner-renew',['domain'=>$dto,'summary'=>null,'support'=>null])->render(),$value),'The customer page renders the closed complimentary '.$action.' result');
+    expect(str_contains(view('domains::management.owner-renew',['domain'=>$dto,'summary'=>null,'support'=>null])->render(),$value),'The customer page renders the closed complimentary '.$action.' result');
     $closed=[$op->fresh()->getRawOriginal(),$op->domain->fresh()->getRawOriginal(),Service::findOrFail($op->service_id)->getRawOriginal()];
     app(Refunds::class)->retryPending();
     same($closed,[$op->fresh()->getRawOriginal(),$op->domain->fresh()->getRawOriginal(),Service::findOrFail($op->service_id)->getRawOriginal()],'The paid refund sweep leaves a closed complimentary operation, domain and service untouched');

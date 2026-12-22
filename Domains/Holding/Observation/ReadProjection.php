@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection,OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 /** Display evidence only. A failed primary lookup can coexist with an earlier or later incomplete discovery. */
 final class ReadProjection
 {

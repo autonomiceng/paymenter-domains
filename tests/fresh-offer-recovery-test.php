@@ -9,7 +9,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, CatalogueActivation, OfferScheduler, Capabilities};
 use Paymenter\Extensions\Servers\Domains\Installation\{Registry, Verification};
-use Paymenter\Extensions\Servers\Domains\Services\{Runtime};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 
 final class InitializationInterrupted extends RuntimeException {}
 $entry = new Domains; $commit = false; $competing = false;

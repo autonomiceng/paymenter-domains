@@ -12,9 +12,10 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{L
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Labels,OneLine,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\OneLine;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Policies\DomainPolicy;
@@ -232,7 +233,7 @@ expect(!str_contains($facts['registrar_refund'],'credit'),'Registrar refund does
 $op->state='rejected'; $op->safe_code='transfer_code_timeout';
 expect(!isset(RequestFacts::for($op)['registrar_refund']),'Local unsent rejection does not imply a registrar charge');
 // Check explicit map keys. Passthrough alone must never satisfy mapping coverage.
-$labelsSource=file_get_contents(dirname(__DIR__).'/Domains/Admin/Support/Labels.php');
+$labelsSource=file_get_contents(dirname(__DIR__).'/Domains/Staff/Requests/Labels.php');
 $reasonSource=explode('public static function reason(', $labelsSource, 2)[1];
 same('Domain not found in the registrar account',Labels::reason('domain_not_in_account'),'Staff can identify a domain missing from its registrar account');
 same('SRV records',Labels::reason('srv'),'Staff can identify the affected record family');
@@ -240,11 +241,11 @@ same('Cancelled',Labels::reason('cancelled'),'Staff can identify a cancelled ord
 same('Captured registrar charge approved by staff',Labels::reason('captured_charge_approved'),'Staff can identify an approved captured renewal charge');
 preg_match_all("/'([a-z][a-z0-9_]*)'\\s*=>/",$reasonSource,$mapped);
 $mapped=array_fill_keys($mapped[1],true);$emitted=[];
-foreach (\Paymenter\Extensions\Servers\Domains\Data\RenewalCode::cases() as $reason) { $emitted[$reason->value][]='RenewalCode'; }
-foreach ([\Paymenter\Extensions\Servers\Domains\Services\RuntimeReason::class,\Paymenter\Extensions\Servers\Domains\Services\OperationFailure::class] as $enum) {
+foreach (\Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode::cases() as $reason) { $emitted[$reason->value][]='RenewalCode'; }
+foreach ([\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::class,\Paymenter\Extensions\Servers\Domains\Operations\OperationFailure::class] as $enum) {
     foreach($enum::cases() as $reason){$emitted[$reason->value][]=$enum;}
 }
-foreach(\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::CODES as $code){$emitted[$code][]='ReadFailure::CODES';}
+foreach(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure::CODES as $code){$emitted[$code][]='ReadFailure::CODES';}
 // Driver results and the demo seed's held and uncertain requests store these codes on requests too.
 foreach(\Paymenter\Extensions\Servers\Domains\Data\ResultReason::cases() as $reason){$emitted[$reason->value][]='ResultReason';}
 foreach(['configuration_unavailable','unverified','authority_changed'] as $code){$emitted[$code][]='request safe_code';}
@@ -347,12 +348,18 @@ $excluded=[
     'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by What you sell.
     'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsActions::testRefusal.
 ];
-foreach(['Services','Staff/Requests','Staff/Settings','Catalogue/Pricing','Transfer/Input','Holding','Renewal','Registrars/Dispatch','Registrars/Enom/Accounts','Management','Money'] as $folder){foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__).'/Domains/'.$folder)) as $file){
-    if($file->getExtension()!=='php'){continue;}
+// Screens, labels and state names in these folders. This check has never covered them.
+$ownWords=['AccountChecklist.php','DnsAnswer.php','DomainStatus.php','Labels.php','Missing.php','NextSteps.php','OfferTerms.php','OperationEvent.php',
+    'PaidUncertainty.php','ProfileAttempt.php','RequestFacts.php','RequestStatus.php','SalesSetupReview.php','SellTable.php','SettingsCatalogue.php','Snapshots.php',
+    'StatusPill.php','TermChoice.php','TldFacts.php','TldRegistrar.php'];
+foreach(['Catalogue/Pricing','Catalogue/Publication','Catalogue/Staff','Dns','Holding','Installation','Management','Money',
+    'Operations','Presentation','Registrars/Accounts','Registrars/Contract','Registrars/Dispatch','Registrars/Enom/Accounts','Registration','Renewal',
+    'Staff/Alerts','Staff/Requests','Staff/Settings','Storefront','Support','Transfer'] as $folder){foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__).'/Domains/'.$folder)) as $file){
+    if($file->getExtension()!=='php'||in_array($file->getBasename(),$ownWords,true)){continue;}
     foreach(array_diff($inventory(file_get_contents($file->getPathname())),$excluded[$file->getBasename()]??[]) as $code){$emitted[$code][]=$file->getBasename();}
 }}
 // These services forward codes from closed vocabularies rather than emitting literals at the write.
-foreach(\Paymenter\Extensions\Servers\Domains\Services\WriteHeld::REASONS as $code){$emitted[$code][]='WriteHeld whitelist';}
+foreach(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld::REASONS as $code){$emitted[$code][]='WriteHeld whitelist';}
 $missing=array_diff_key($emitted,$mapped);ksort($missing);
 expect($missing===[],'Service reason codes need explicit staff mappings: '.json_encode($missing));
 echo 'Explicit staff reason mapping coverage: '.count($emitted)." codes.\n";
@@ -378,7 +385,7 @@ $ordinary=Operation::where('action', 'transfer')->where('state', 'succeeded')->f
 $ordinary->safe_code=null; $ordinary->policy=[]; $ordinary->forceFill(MoneyFacts::blank());
 $plain=RequestFacts::for($ordinary); same(null,RequestFacts::notice($ordinary,$plain),'Ordinary rows have no notice');
 // A reason that already ends a sentence does not get a second period.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Data\SystemClock);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Support\SystemClock);
 $guarded=clone $ordinary; $guarded->state='held'; $guarded->safe_code='namesilo_account_guard';
 expect(!str_ends_with(RequestFacts::notice($guarded)['title'],'..'),'Hold notice has one period');
 $guardedRow=$held->operations()->first(); $guardedSaved=$guardedRow->only(['state','safe_code']);

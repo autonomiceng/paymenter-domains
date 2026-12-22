@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Price};
-use Paymenter\Extensions\Servers\Domains\Services\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit;
 config(['app.url' => 'https://domains-tests.invalid']);
 // The alternate-provider contract below uses a synthetic provider identity, not local enrollment lineage.
 extract(adoptionFixture(Environment::Live,nameSiloLocal:false));
-same(false, \Paymenter\Extensions\Servers\Domains\Services\LocalAccountEnrollment::enrolled(
+same(false, \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LocalAccountEnrollment::enrolled(
     \Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key', 'namesilo')->sole()),
     'Alternate-provider fixture retains provider identity without local enrollment lineage');
 // Installed composition exposes the dedicated import reader without making a provider call.
@@ -54,7 +54,7 @@ InvoiceItem::create(['invoice_id' => $hostInvoice->id, 'reference_type' => $host
 $a = $preview(); $refuse(fn () => $confirm($a), 'Activation defaults OFF', 'Import is off on this site.');
 config(['domains.adoption.enabled' => true]);
 // A valid preview cannot acquire a first holding for an owner with deletion requested.
-$intentTable=\Paymenter\Extensions\Servers\Domains\Services\UserDeletionSchema::TABLE;
+$intentTable=\Paymenter\Extensions\Servers\Domains\Holding\Identity\UserDeletionSchema::TABLE;
 DB::table($intentTable)->insert(['user_id'=>$owner->id,'created_at'=>now()]);$before=scenarioMoney();$blocked=false;
 try{$confirm($a);}catch(DomainException $e){same(\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeUserDeletion::PENDING,$e->getMessage(),'Exact adoption deletion refusal');$blocked=true;}
 finally{DB::table($intentTable)->where('user_id',$owner->id)->delete();}
@@ -161,12 +161,12 @@ $promoted->update(['observation' => [...($promoted->observation ?? []), 'adoptio
 $facts = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($promoted->fresh());
 same(['Cost missing', 'danger'], [$facts['Renewal price']['sub'], $facts['Renewal price']['tone']], 'Unknown price review code is a safe label');
 expect(!str_contains(json_encode($facts), 'PRIVATE-PROVIDER-ALERT'), 'Staff facts use safe price labels');
-same(null, \Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($promoted->fresh()), 'Inside the billing window needs no notice: Next invoice shows the date');
-\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+same(null, \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($promoted->fresh()), 'Inside the billing window needs no notice: Next invoice shows the date');
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class, ['record' => $promoted->id])
     ->assertSee('Billing')->assertSee('Cost missing')->assertDontSee('Adoption needs review')->assertDontSee('PRIVATE-PROVIDER-ALERT');
 $promoted->update(['observation' => ['adoption_review' => ['near_due' => true]]]);
-same(['Imported after the invoice date. No renewal invoice was issued.', 'Open service'], [(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($promoted->fresh()) ?? [])['title'] ?? null, (\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::notice($promoted->fresh()) ?? [])['action']['label'] ?? null], 'Reached-cutoff staff notice is readable');
+same(['Imported after the invoice date. No renewal invoice was issued.', 'Open service'], [(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($promoted->fresh()) ?? [])['title'] ?? null, (\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($promoted->fresh()) ?? [])['action']['label'] ?? null], 'Reached-cutoff staff notice is readable');
 // Converted holdings with renewal stopped create native cancellation before holding reads.
 DB::table('domains_domains')->where('id',$promoted->id)->delete();
 DB::table('services')->where('id',$service->id)->update(['status'=>'pending']);

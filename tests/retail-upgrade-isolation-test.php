@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/commerce.php';require __DIR__.'/Support/native-commerce.php';
 use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Retail};
-use Paymenter\Extensions\Servers\Domains\Services\{Installation,NativeServerGuard};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\NativeServerGuard;
 extract(commerceFixture(true));
 foreach($tlds as$t){$p=OfferState::decode($t->fresh()->catalogue_published_revision);unset($p['retailRule']);DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_published_revision'=>OfferState::json($p)]);}
 $unpublished=$tlds[1]->fresh()->replicate();$unpublished->tld='unpublished';$unpublished->catalogue_published_revision=null;$intent=OfferState::decode($unpublished->catalogue_intent);$intent['pricing_rule']=['mode'=>'unreadable'];$unpublished->catalogue_intent=OfferState::json($intent);$unpublished->save();

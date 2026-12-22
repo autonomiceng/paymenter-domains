@@ -9,12 +9,14 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Vi
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainEditActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationSchema, OwnedDomains, OwnerPorts};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
@@ -116,7 +118,7 @@ app('livewire')->flushState();
 [,$overviewEffects]=app('livewire')->update($pageSnapshot,['activeRelationManager'=>null],[]);
 expect(($pageEffects['html']??'')!==''&&str_contains(panelNoticesText($overviewEffects['html']??''),$reason),'After the poll the status notice says the Orders-off reason');
 // With Orders off in the head, a Registrar alert keeps its whole cause and the row drops only the paused words.
-\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($released->domain->fresh(),'renewal_funds',time());
+\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($released->domain->fresh(),'renewal_funds',time());
 $cause=DomainDecisions::alertCause('renewal_funds');
 $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.str_replace('</',' </',Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$released->domain_id])->assertSuccessful()->html()));
 $registrar=(new DOMXPath($dom))->query('//div[@data-domains-row][normalize-space(div[contains(concat(" ",@class," ")," domains-panel-row-k ")])="Registrar"]');

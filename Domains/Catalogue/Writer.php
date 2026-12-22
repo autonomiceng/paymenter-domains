@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\DefaultPricing;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 
 /** Catalogue writer selected by the active installation.

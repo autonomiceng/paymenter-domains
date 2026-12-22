@@ -4,15 +4,16 @@ declare(strict_types=1);
 require __DIR__.'/namesilo-no-id-registered.php';
 // The installed catalogue scheduler is shared by billing and staff release in this explicit fixture composition.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock,48));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock,48));
 require_once __DIR__.'/namesilo-account-guard.php';require_once __DIR__.'/renewal-attempts.php';
 use Illuminate\Support\Facades\{Cache, Queue};
-use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAcceptance};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
 $renewBindings = new AccountBindings($registry); $authority = new RenewalAuthority($renewBindings, $clock,offers: $GLOBALS['caps']??null);
@@ -52,8 +53,8 @@ $observeCompletedRenewal = static function (int $year, string $orderId) use ($wi
     $wire->expiry = ($year+1).'-10-18';
     $wire->historyAction = 'renewal';
     $wire->historyDate = $clock->now()->setTimezone(new DateTimeZone('America/Los_Angeles'))->modify('+1 second')->format('Y-m-d H:i:s');
-    Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'namesilo_renewal_v1'));
-    same('namesilo_registration_v1',Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances::load($binding)->vocabulary,'Renewal acceptance preserves registration recovery');
+    \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'namesilo_renewal_v1'));
+    same('namesilo_registration_v1',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::load($binding)->vocabulary,'Renewal acceptance preserves registration recovery');
     $clock->instant = $clock->now()->modify('+301 seconds');
 };
 $completeRenewal = static function (Operation $renewal) use ($completion,$holding): Operation {

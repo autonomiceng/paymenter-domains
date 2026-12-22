@@ -6,7 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use App\Models\{Order,Plan,Product,Property,Service,ServiceConfig,Setting};
 use Illuminate\Database\Eloquent\Model;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeStock;
-use Paymenter\Extensions\Servers\Domains\Services\{HookRegistration, InvoiceBinding, NativeExpiry, NativeServiceRefusal};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding;
 
 /** Stable model-event refusals. Bulk, event-suppressed and raw maintenance remain privileged. */
 final class NativeIdentity

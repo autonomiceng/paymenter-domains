@@ -7,13 +7,17 @@ use Filament\Actions\Action;
 use Filament\Support\Enums\IconPosition;
 use Illuminate\Database\Eloquent\{Builder,Model};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice,RegistrarFacts,Sheet,StaffDomainStatus,StaffTabs,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice, Sheet, StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainStatus;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column,Filter,QueryListPage,Section};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,ContactDetails};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** Registrars: every registrar account (Domains server) with its status and balance. The slug keeps the old address. */
 class RegistrarSetup extends QueryListPage
@@ -121,7 +125,7 @@ class RegistrarSetup extends QueryListPage
         $a=Account::where('server_id',$s->id)->first();$status=RegistrarFacts::status($s,$a);$connected=RegistrarFacts::connected($a,$status);
         $balance=$connected?RegistrarFacts::balance($a):null;
         return $this->rows[$s->id]=['account'=>$a,'status'=>$status,'connected'=>$connected,'domains'=>Domain::where('server_id',$s->id)->count(),
-            'demo'=>$a!==null&&DemoData::is($a),'balance'=>$balance,'note'=>self::note($status['reason'],$balance,$a,\Paymenter\Extensions\Servers\Domains\Admin\Support\PaidUncertainty::accountStep((int)$s->id),$status['act']??false)];
+            'demo'=>$a!==null&&DemoData::is($a),'balance'=>$balance,'note'=>self::note($status['reason'],$balance,$a,\Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty::accountStep((int)$s->id),$status['act']??false)];
     }
     /** The account's Note: any job (a held request, then its money), each with its step, then why it is in this state, which
      * the Status column already names. The list shows the first clause, so a job such as Low balance leads. @return array{text:?string,act:bool} */

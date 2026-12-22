@@ -14,9 +14,10 @@ use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountMoneyHoldActions, Sheet};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\AccountMoneyHoldActions;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Services\HookRegistration;
 /** The customer's open account holds under the native customer page head, in the domain Billing notice's words, each with
  * Release hold. A public, page-scoped render hook only; the native editor is untouched. */
 final class CustomerAccountHold extends Component implements HasActions,HasSchemas

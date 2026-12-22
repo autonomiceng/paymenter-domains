@@ -9,11 +9,13 @@ require_once __DIR__.'/Support/management-attempts.php';
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations, ViewOperation};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels, RegistrarFacts, RequestFacts, StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
+    Labels, RequestFacts, StaffOperationReview, StaffReviewHistory,
+};
 staffPanel(); [$held,$active,$long]=staffData(ordinaryCompleted:true);
 // Notice links lead to the account page or Registrars, so their routes are registered too.
 $setupPanel=\Filament\Facades\Filament::getPanel('admin');
@@ -21,7 +23,7 @@ $setupPanel=\Filament\Facades\Filament::getPanel('admin');
     ->group(function()use($setupPanel){Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::registerRoutes($setupPanel);Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::registerRoutes($setupPanel);});
 app('router')->getRoutes()->refreshNameLookups(); app('router')->getRoutes()->refreshActionLookups();
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
-app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Data\SystemClock);
+app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Support\SystemClock);
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 [$heldOp,$doneOp,$longOp]=Operation::orderBy('id')->get()->all();
 
@@ -67,10 +69,10 @@ $tableDoc=new DOMDocument();@$tableDoc->loadHTML($list->html());
 $cells=(new DOMXPath($tableDoc))->query('//tbody/tr/td[contains(., "Request #") and .//*[normalize-space(text())="Test"]]');
 same(3,$cells->length,'All three test requests identify the test environment beside the request number');
 // An all-Test store says Test once, so its test requests carry no tag of their own (Test mode ruling, Dec 17).
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class,new class extends Paymenter\Extensions\Servers\Domains\Services\Storefront { public function __construct() {} public function testMode(): bool|string { return true; } });
+app()->instance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class,new class extends \Paymenter\Extensions\Servers\Domains\Storefront\Storefront { public function __construct() {} public function testMode(): bool|string { return true; } });
 $allTest=new DOMDocument();@$allTest->loadHTML(Livewire::actingAs($viewer)->test(ListOperations::class)->html());
 same(0,(new DOMXPath($allTest))->query('//tbody/tr/td[contains(., "Request #") and .//*[normalize-space(text())="Test"]]')->length,'An all-Test store tags no request Test');
-app()->forgetInstance(Paymenter\Extensions\Servers\Domains\Services\Storefront::class);
+app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 same([],array_values($list->instance()->getBreadcrumbs()),'The list has no crumb tail, as the other tab lists');
 // Staff can turn on Created and Registrar account in Columns.
 staffTableStandard($list,'Search domain',['domain.domain','state','note']);staffRowsStandard($list,['created_at','server_id']);
@@ -103,7 +105,7 @@ $page->assertSee('Open account')->assertSeeHtml(e(Paymenter\Extensions\Servers\D
     ->assertSee('Registrar account')->assertSee('NameSilo, Test')->assertSee('Request created')
     ->assertDontSee('Domain not found')->assertDontSee('No time recorded')->assertDontSee('Review actions')->assertDontSee('Saved evidence')->assertDontSee('Request type')->assertDontSee('Customer credit');
 $page->assertActionHidden('release')->assertActionHidden('refund')->assertActionHidden('hold');
-same(['recheck'],array_values(array_filter(['recheck','resume_reads'],fn($a)=>Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::relevant($a,$heldOp->fresh()))),'One Check status at a time');
+same(['recheck'],array_values(array_filter(['recheck','resume_reads'],fn($a)=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::relevant($a,$heldOp->fresh()))),'One Check status at a time');
 // Each account cause names its own fix; provider evidence keeps release hidden.
 $links=[];
 same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$active->server_id]),Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($active)['Registrar']['url'],'Registrar row opens that account');
@@ -255,9 +257,9 @@ $accounts=Paymenter\Extensions\Servers\Domains\Models\Account::query();$ordersWe
 $namesilo=(clone $unsent)->forceFill($heldOp->only(['server_id','registrar_key','account_fingerprint']));$wrong=(clone $unsent)->forceFill(['account_fingerprint'=>str_repeat('0',64)]);
 same([['warning','registrars',null],['warning','registrars',null]],[$step($unsent),$step($namesilo)],'Paused Enom and NameSilo changes send staff to the account, never to a switch');
 $flags=['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true];$flagsWere=array_map('config',array_combine(array_keys($flags),array_keys($flags)));config($flags);
-$b=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('account_fingerprint',$unsent->account_fingerprint)->sole());
-$consent=App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Services\EnomTestManagement::KEY],['encrypted'=>true,'type'=>'string','value'=>json_encode(['fingerprint'=>$b->fingerprint,'feature'=>'management','version'=>1])]);
-expect(Paymenter\Extensions\Servers\Domains\Services\EnomTestManagement::accepted($b),'TEST management is approved for the matching Enom account, so only Orders can stop the change');
+$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('account_fingerprint',$unsent->account_fingerprint)->sole());
+$consent=App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement::KEY],['encrypted'=>true,'type'=>'string','value'=>json_encode(['fingerprint'=>$b->fingerprint,'feature'=>'management','version'=>1])]);
+expect(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement::accepted($b),'TEST management is approved for the matching Enom account, so only Orders can stop the change');
 $line=static fn(Operation $op)=>Labels::requestStatus($op)['reason'];
 same($title,$line($unsent),'Held and never sent reads Not sent');
 foreach([false,true] as $on){
@@ -362,7 +364,7 @@ for($n=0;$n<60;$n++){App\Models\Server::forceCreate(['id'=>500+$n,'name'=>'Pause
 DB::table('domains_accounts')->where('server_id','>=',500)->update(['processing_enabled'=>false]);
 [$page,$manyBindings,$manyBytes]=$statement(['under_review','on_hold']);
 expect($manyBindings<=$fewBindings&&$manyBytes<=$fewBytes+200,"61 paused accounts keep the statement bounded: $fewBindings/$fewBytes then $manyBindings/$manyBytes");
-same(null,Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::ordersOffAccounts(),'Past the limit the list reads the switches live');
+same(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::ordersOffAccounts(),'Past the limit the list reads the switches live');
 $page->assertCanSeeTableRecords([$queued]);
 same('Under review',$page->instance()->getTable()->getColumns()['state']->record($queued->fresh())->getState(),'The row still reads its status');
 $filter('status',['in_progress'])->assertCanNotSeeTableRecords([$queued]);
@@ -390,7 +392,7 @@ $filter('status',['under_review'])->assertCanNotSeeTableRecords([$queued]);
 $saved=DB::table('domains_operations')->orderBy('id')->get(['id','state','safe_code']);
 $holds=static function(): array {
     DB::connection()->flushQueryLog(); DB::connection()->enableQueryLog();
-    $html=(string)Paymenter\Extensions\Servers\Domains\Admin\Support\PaidUncertainty::accounts()?->toHtml();
+    $html=(string)\Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty::accounts()?->toHtml();
     $reads=count(DB::connection()->getQueryLog()); DB::connection()->disableQueryLog();
     return [array_map(fn(string $line)=>trim(html_entity_decode(strip_tags($line))),explode('<br>',$html)),$reads];
 };
@@ -405,7 +407,7 @@ same(['Check 2 requests Paid orders on '.$name($heldOp->server_id).' have no reg
 same($oneAccount,$twoAccounts,'Held accounts are read together, not one by one');
 // The Domains list shows both held accounts, each with the link to its requests.
 $domains=Livewire::actingAs(Auth::user())->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains::class)->assertSuccessful();
-foreach ([RegistrarFacts::requestsUrl((int)$heldOp->server_id,[],paidUncertainty:true),Paymenter\Extensions\Servers\Domains\Admin\Support\DomainNotices::requestUrl(['request'=>$doneOp->id])] as $url) {
+foreach ([RegistrarFacts::requestsUrl((int)$heldOp->server_id,[],paidUncertainty:true),\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request'=>$doneOp->id])] as $url) {
     expect(is_string($url)&&str_contains($domains->html(),'href="'.e($url).'"'),'Each held account links to its requests on the Domains list');
 }
 foreach ($saved as $row) { DB::table('domains_operations')->where('id',$row->id)->update(['state'=>$row->state,'safe_code'=>$row->safe_code]); }

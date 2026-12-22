@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\{Auth,DB,View};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PriceList,PricingRule,PricingRules};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\PriceList;
 extract(commerceFixture());tldPanel();Carbon\Carbon::setTestNow($now);
 View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 $u=staffUser([Staff::VIEW,Staff::COSTS]);Auth::setUser($u);[$t,$healthy]=$tlds;
@@ -45,7 +46,7 @@ foreach($cases as $case){
     $setting($key,$value,$encrypted);$settingsBefore=$rawSettings();$watch=true;
     if($encrypted){
         same('synthetic-invalid-ciphertext',fixtureBusinessRaw($key),'Unreadable bytes are saved as is');
-        same(null,\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row($key)->value,'Owned retrieval cannot decode the saved bytes');
+        same(null,\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::row($key)->value,'Owned retrieval cannot decode the saved bytes');
     }
     $matrix=$service->read();
     same($ids,array_column($matrix['skipped'],'id'),'Every affected TLD is identified: '.$cause);

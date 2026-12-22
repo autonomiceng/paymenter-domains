@@ -3,12 +3,19 @@
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction, SupportDetails};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\SupportDetails;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
+    ReconciliationEvidence, RegistrarAnswers, RegistrarCheck,
+};
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{OrderEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,RegistrarAnswers,PricingRule,ReconciliationEvidence,RefundProof,RegistrarCheck,RuntimeSchema};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
@@ -71,7 +78,7 @@ same([$revisions[0] + 1, $revisions[0] + 1], array_slice($revisions, 1), 'Only f
 $op=$rejected('support');$attempt=$op->acquisitionAttempt()?->attempt();$writes=$state->calls;
 expect(RegistrarAnswers::eligible($op,$clock->now()),'A rejected NameSilo transfer without an invented transfer ID can receive an audited answer');
 Illuminate\Support\Facades\Auth::setUser($staff);
-$action=\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op,Review::stamp($op->server_id,null));
+$action=\Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction::make($op,Review::stamp($op->server_id,null));
 expect($action->isVisible(),'Request answer action is available for NameSilo');
 expect(str_contains($action->getLabel(),'NameSilo'),'Request action names the request registrar');
 $checkHandoff = static function ($request, array $expected): void {
@@ -126,7 +133,7 @@ $before=App\Models\Credit::where('user_id',$user->id)->sum('amount');
 // Through the staff dialog: its one confirmation also states the result and amounts are final, as the writer requires.
 Illuminate\Support\Facades\Auth::setUser($staff->fresh());$stamp=Review::stamp($op->server_id,null);
 $form=[...array_diff_key($answer($op),['final_confirmed'=>true]),'review_key'=>Review::ticket($staff->id,$op->server_id,null,'enom_answer',$stamp)];
-\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op->fresh(),$stamp)->data($form)->call();$op->refresh();
+\Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction::make($op->fresh(),$stamp)->data($form)->call();$op->refresh();
 same(['rejected','transfer_rejected'],[$op->state,$op->domain->status],'Audited finality records the transfer rejection');
 same([$before, null, null], [App\Models\Credit::where('user_id',$user->id)->sum('amount'), MoneyFacts::returnOf($op), MoneyFacts::authorization($op)],
     'Saving a transfer rejection commits no return or authorization');
@@ -281,7 +288,7 @@ $checkHandoff($changed, ['all_orders_reviewed', 'case_reference', 'charge', 'evi
 expect(str_contains(explode("\n\n", SupportDetails::text($changed))[0], $changedAttempt->purchaseEvidence->order['reference']),
     'Support must cite the billing order when resolving conflicting refunds');
 $correctionStamp = Review::stamp($changed->server_id, null);
-$correctionAction = \Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($changed, $correctionStamp);
+$correctionAction = \Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction::make($changed, $correctionStamp);
 expect($correctionAction->isVisible(), 'The existing support action is offered for stale final accounting');
 $correctionAction->data([...array_diff_key($corrected, ['confirmed' => true]),
     'review_key' => Review::ticket($staff->id, $changed->server_id, null, 'enom_answer', $correctionStamp)])->call();
@@ -445,7 +452,7 @@ expect(TransferRejections::proved($finished->fresh(), $finished->domain), 'The r
 same($cashBefore, [$credit(), MoneyReceiptGateway::$sends, InterruptedTransferReceiptGateway::$attempts], 'Recording the replacement does not move funds');
 
 $role->update(['permissions'=>[...$permissions,'admin.domains.fund']]);
-\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($user->id,$staff,true,'Complimentary closure',$clock);
+\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::set($user->id,$staff,true,'Complimentary closure',$clock);
 $comp = $rejected('complimentary-deferred',true);
 same('complimentary',$comp->funding_basis,'Zero receipt transfer fixture');
 $busy = 2;

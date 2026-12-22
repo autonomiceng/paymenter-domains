@@ -9,10 +9,10 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 // Prepare an already installed C6 fixture; its legacy catalogue remains executable until operator activation.
-(new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 $entry=new Paymenter\Extensions\Servers\Domains\Domains;$entry->installed();extract(commerceFixture(true,static fn()=>null));
 // Runtime::register owns its one attachment; replace the explicitly prepared fixture ports first.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts);
 $entry->boot();tldPanel();
 $orphan=Paymenter\Extensions\Servers\Domains\Models\Domain::create(['user_id'=>987654,'service_id'=>987654,'domain'=>'missing-native-placeholder.com','sld'=>'missing-native-placeholder','tld'=>'com','server_id'=>$tlds[0]->server_id,'registrar_key'=>'enom','account_fingerprint'=>$tlds[0]->account_fingerprint,'status'=>'registration_pending']);
 Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies::inspect($orphan,now()->getTimestamp());
@@ -30,11 +30,11 @@ foreach(['Background worker','Payment events','Domain editor','Site setup'] as $
 foreach(['Renewal safety','Adoption readiness','Credentials','Worker cadence','Worker recovery','Binding recovery','Native server settings',...array_keys($site)] as $label){
     same(0,$count($label),'Removed or renamed fact never appears: '.$label);
 }
-same('60, 30, 7, 1',\Paymenter\Extensions\Servers\Domains\Admin\Support\ReminderFacts::schedule($tlds[0]->server_id)['Days before expiry'],'Default reminder display order');
+same('60, 30, 7, 1',\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::schedule($tlds[0]->server_id)['Days before expiry'],'Default reminder display order');
 $schedule=static fn(?array $changes=null)=>fixtureReminderPolicy($tlds[0]->server_id,$changes);
 $schedule(['before_days'=>'[1,7,30,60]','after_days'=>'[7,1,3]']);
 $raw=$schedule();
-$sorted=\Paymenter\Extensions\Servers\Domains\Admin\Support\ReminderFacts::schedule($tlds[0]->server_id);
+$sorted=\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::schedule($tlds[0]->server_id);
 same('60, 30, 7, 1',$sorted['Days before expiry'],'Saved reminders display descending');
 same('1, 3, 7',$sorted['Days after expiry'],'Saved after reminders display ascending');
 same((array)$raw,(array)$schedule(),'Display sorting never changes stored JSON');

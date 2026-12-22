@@ -7,9 +7,11 @@ require __DIR__.'/owner-site-nameservers.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController, OwnedDomainController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains, OwnerPorts, OwnerSetup, Refunds};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 $changed=Operation::create(operationRow(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'authorized_by'=>(int)$user->id,
     'operation_key'=>hash('sha256','owner-contact-change'),'action'=>'contacts','term'=>1,'funding_basis'=>'non_billable_management','state'=>'succeeded','payload'=>['role'=>'registrant','contact'=>[...$registrant,'first_name'=>'Jane','last_name'=>'Doe','email_address'=>'jane@example.com']],'policy'=>[]]));
@@ -31,7 +33,7 @@ foreach(['contacts']as$plain){if(isset($dto->management[$plain])){same(1,$dom->q
 foreach($free?['dns','srv','auth_code_display']:['dns','srv','ds','auth_code_display']as$a){expect(!isset($dto->management[$a]),'Unsupported or disabled advanced/display forms are absent');}
 if($free){same(['label'=>'DNSSEC','off'=>true,'actions'=>[],'url'=>null,'reason'=>\Paymenter\Extensions\Servers\Domains\Presentation\DsState::CUSTOMER,'progress'=>null,'records'=>null],$dto->management['ds'],'Unsupported DS stays visible without change controls');}
 if($free){ // Stopped reads never restart by themselves, so an unknown row names the step instead of a time.
-    $d->update(['observation'=>null]);Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+    $d->update(['observation'=>null]);\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
     // The first registrar read is queued work for this holding; only that can promise Checking.
     $firstRead=Illuminate\Support\Facades\DB::table('domains_observation_work')->insertGetId(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>'holding','due_at'=>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp()]);
     // The state alone; a transfer-out date line may follow it.
@@ -65,6 +67,6 @@ if (!$free) {
     $history=$owners->present($cancelDomain->fresh(),false)->progress;
     same('Cancelled',$history[0]['state'],'Customer history shows the retired privacy purchase as Cancelled');
     same(null,$history[0]['note'],'Cancelled privacy has no failed-change message');
-    same($history[0]['state'],\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($cancelled)['label'],'Customer and staff cancellation status match');
+    same($history[0]['state'],\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::requestStatus($cancelled)['label'],'Customer and staff cancellation status match');
 }
 $nativeSuccessful=true;echo "Owner management presentation, native engine, replay and cancellation passed.\n";

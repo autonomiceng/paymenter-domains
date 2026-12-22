@@ -67,7 +67,7 @@ retain timestamp/ID ordering.
 
 The optional `OwnerPorts` on `DomainObservation` injects the accepted named discovery port; absent composition
 does not produce a record inventory. Existing account-fair work and 25-wire/250-second contexts budget all
-domain and record reads together; the runtime schedule (`Services/Runtime`) runs that work. Enom uses existing GetDomainInfo identity, GetHosts, GetDomainSRVHosts, GetDnsSec and
+domain and record reads together; the runtime schedule (`Installation/Runtime/Runtime`) runs that work. Enom uses existing GetDomainInfo identity, GetHosts, GetDomainSRVHosts, GetDnsSec and
 CheckNSStatus parsers from frozen 444f31c. NameSilo (`Registrars/NameSilo/ObservationReader::discover`) reads
 nameservers, flags, contacts and its complete registered nameserver list (`listRegisteredNameServers`); it reads
 DNS records (`dnsListRecords`) and DS records (`dnsSecListRecords`) only for a domain on NameSilo's nameservers,

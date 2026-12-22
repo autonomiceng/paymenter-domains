@@ -9,13 +9,15 @@ use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, Runtime, Storefront};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true));
 $eligibility = activeFixtureEligibility($bindings, $clock, $offers);
 $store = new class($native, $bindings, $eligibility, $clock) extends Storefront {
-    public Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-    protected function catalogue(): ?Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers { return $this->fixtureOffers; }
+    public \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers $fixtureOffers;
+    protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers { return $this->fixtureOffers; }
     protected function waitForRead(): void {}
 };
 $store->fixtureOffers = $offers;

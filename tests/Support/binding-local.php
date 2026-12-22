@@ -7,7 +7,9 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Disposition, DriverResult, Environment, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainReservations, FoundationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
+use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 
@@ -18,7 +20,6 @@ $localBoot = new RegistrarRegistry;
 \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories::bootstrap($localBoot);
 expect(in_array('namesilo', $localBoot->keys(), true), 'NameSilo local enrollment is composed without an identity verifier');
 require __DIR__.'/staff-panel.php';
-use Paymenter\Extensions\Servers\Domains\Services\LocalAccountEnrollment;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
 \Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema::install(); \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema::install(); \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();

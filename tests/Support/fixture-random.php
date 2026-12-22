@@ -23,7 +23,7 @@ namespace Illuminate\Hashing {
 namespace Illuminate\Support {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length); } }
 }
-namespace Paymenter\Extensions\Servers\Domains\Admin\Support {
+namespace Paymenter\Extensions\Servers\Domains\Admin\Actions {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
 namespace Paymenter\Extensions\Servers\Domains\Audit {
@@ -35,9 +35,6 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Feed {
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
-namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption {
-    if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
-}
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
@@ -47,25 +44,19 @@ namespace Paymenter\Extensions\Servers\Domains\Http {
 namespace Paymenter\Extensions\Servers\Domains\Installation {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
-namespace Paymenter\Extensions\Servers\Domains\Management\Records {
-    if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
-}
 namespace Paymenter\Extensions\Servers\Domains\Models {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
 namespace Paymenter\Extensions\Servers\Domains\Operations\Authority {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
+namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts {
+    if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
+}
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout {
-    if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
-}
-namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution {
-    if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
-}
-namespace Paymenter\Extensions\Servers\Domains\Services {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings {
@@ -75,6 +66,9 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Requests {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
 namespace Paymenter\Extensions\Servers\Domains\Staff\Settings {
+    if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
+}
+namespace Paymenter\Extensions\Servers\Domains\Storefront {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
 namespace Paymenter\Extensions\Servers\Domains\Storefront\Search {

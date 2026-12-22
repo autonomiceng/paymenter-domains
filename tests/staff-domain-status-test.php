@@ -11,13 +11,14 @@ use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Labels,ListNote,PaidUncertainty,RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, PaidUncertainty, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus, State};
-use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementCorrections;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
@@ -333,14 +334,14 @@ $pol=$row('registration_pending','register','held','staff_review_required'); $po
 same(['Under review','warning'],array_values(array_intersect_key(RequestFacts::status($polOp),array_flip(['label','tone']))),'Staff request is Under review in amber');
 same(['Under review','warning'],[DomainDecisions::status($pol)['label'],DomainDecisions::status($pol)['tone']],'Staff domain is Under review in amber');
 same(['Under review','prog'],array_slice(array_values(\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::of('registration_held')),0,2),'Customer domain stays Under review in blue');
-expect(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::query(),['on_hold'])->whereKey($polOp->id)->exists(),'Staff On hold filter includes registration hold');
-expect(!\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::query(),['under_review'])->whereKey($polOp->id)->exists(),'Staff Under review filter excludes registration hold');
+expect(\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::status(Operation::query(),['on_hold'])->whereKey($polOp->id)->exists(),'Staff On hold filter includes registration hold');
+expect(!\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::status(Operation::query(),['under_review'])->whereKey($polOp->id)->exists(),'Staff Under review filter excludes registration hold');
 // A transfer held by staff uses the same status/filter and retained actor as a registration hold.
 $staffTransfer=$row('transfer_pending','transfer','held','staff_review_required');$heldOp=$staffTransfer->operations()->sole();
 $heldOp->update(['policy'=>['staff_actions'=>[['action'=>'hold','phase'=>'completed','actor_name'=>'Saved Operator','at'=>date(DATE_ATOM)]]]]);
 $heldOp=$heldOp->fresh();
 same('Under review',RequestFacts::status($heldOp)['label'],'Staff-held transfer shares Under review');
-expect(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::query(),['on_hold'])->whereKey($heldOp->id)->exists(),'Held-transfer filter matches presentation');
+expect(\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::status(Operation::query(),['on_hold'])->whereKey($heldOp->id)->exists(),'Held-transfer filter matches presentation');
 same('Put on hold by Saved Operator',Labels::requestStatus($heldOp)['reason'],'Retained hold names its recorded actor');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$staffTransfer->id])->assertSee(State::UnderReview->label())->assertSee('Saved Operator');
 // A queued registration that Orders off stop reads On hold on its domain, as on its request and in both Status filters.
@@ -357,7 +358,7 @@ same('warning',DomainDecisions::status($queuedOff->fresh())['tone'],'The held re
 $onHold=DomainQueries::status(Domain::whereKey([$queuedOff->id,$closedOff->id,$setupOff->id]),['on_hold'])->pluck('id')->all();
 same([$queuedOff->id],$onHold,'Domain Status filter: only the stopped registration is On hold');
 expect(in_array($queuedOff->id,DomainQueries::status(Domain::whereKey($queuedOff->id),['under_review'])->pluck('id')->all(),true),'The Under review filter includes the held registration');
-expect(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::query(),['on_hold'])->whereKey($queuedOp->id)->exists(),'Request Status filter: the stopped registration is On hold');
+expect(\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::status(Operation::query(),['on_hold'])->whereKey($queuedOp->id)->exists(),'Request Status filter: the stopped registration is On hold');
 $accounts->update(['processing_enabled'=>true]);
 same(['Pending registration','In progress'],$word($queuedOff),'Orders on: the registration moves again');
 // The list reads the Orders switches once, for its Status filter and its rows, even when a switch changes while it is built.
@@ -397,7 +398,7 @@ $page=$caseList();
 $notes=$page->instance()->getTable()->getColumns()['note'];$built=$page->instance()->getTableRecords()->keyBy('id');
 foreach([$queuedOff,...$moreOff] as $d){$notes->record($built[$d->id])->getState();}
 $switches=array_values(array_filter(DB::getQueryLog(),static fn(array $q)=>str_contains($q['query'],'domains_accounts')&&str_contains($q['query'],'processing_enabled')));DB::disableQueryLog();
-$perRow=array_filter(array_column($switches,'query'),static fn(string $sql)=>!str_contains($sql,'limit '.(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::SNAPSHOT_LIMIT+1)));
+$perRow=array_filter(array_column($switches,'query'),static fn(string $sql)=>!str_contains($sql,'limit '.(\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::SNAPSHOT_LIMIT+1)));
 expect($switches!==[],'The list reads the Orders switches');
 same([],array_values($perRow),'Three queued registrations read the Orders switches from the list snapshot, never per row');
 $accounts->update(['processing_enabled'=>true]);
@@ -412,11 +413,11 @@ same('pending_transfer',$status['key'],'A transfer monitored by the registrar ke
 expect(DomainQueries::status(Domain::whereKey($d->id),['pending_transfer'])->exists(),'The status filter includes the monitored transfer');
 expect(!DomainQueries::status(Domain::whereKey($d->id),['under_review'])->exists(),'The review filter excludes the monitored transfer');
 same('In progress',RequestFacts::status($op->fresh())['label'],'Pending transfer request is in progress');
-expect(!Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::whereKey($op->id),['under_review'])->exists(),'Pending transfer is excluded from staff review filters');
-expect(Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::whereKey($op->id),['in_progress'])->exists(),'Pending transfer is included in its displayed status filter');
+expect(!\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::status(Operation::whereKey($op->id),['under_review'])->exists(),'Pending transfer is excluded from staff review filters');
+expect(\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::status(Operation::whereKey($op->id),['in_progress'])->exists(),'Pending transfer is included in its displayed status filter');
 // The sweep clears its review alert, so an older saved one and the domain page head ask nothing of staff either.
 Auth::setUser($viewer);ObligationAlerts::record($d,'operation_review',$timestamp-60,(int)$op->id);$d=$d->fresh();
-same([],Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs::for([$d])[$d->id]['alerts'],'A saved review alert on the automatic wait is outdated');
+same([],\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainInputs::for([$d])[$d->id]['alerts'],'A saved review alert on the automatic wait is outdated');
 same(null,DomainNotices::notice($d),'The domain page head names no request to check during the automatic wait');
 expect(!DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'The open alerts count leaves the automatic wait out');
 // An accepted transfer before its first status read is the same automatic wait in the sweep, the list and the count.
@@ -428,7 +429,7 @@ same(ObligationAlerts::CLEAR,ObligationAlerts::review($op,$d->operations()->get(
 $status=DomainDecisions::status($d);
 expect(!$status['act'],'The list asks nothing of staff before the first transfer read: '.$status['step']);
 expect(!DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'The open alerts count leaves the first-poll wait out');
-expect(!Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::whereKey($op->id),['under_review'])->exists(),'The request review filter leaves the first-poll wait out');
+expect(!\Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries::status(Operation::whereKey($op->id),['under_review'])->exists(),'The request review filter leaves the first-poll wait out');
 
 // A current record hold with no work row stopped sync: the count, the list and the sweep read it as the domain page does.
 $observation=static fn(Domain $d)=>DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','observation_review')->whereNull('resolved_at')->exists();

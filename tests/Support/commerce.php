@@ -7,10 +7,14 @@ require_once __DIR__.'/offer-writers.php';
 require_once __DIR__.'/commerce-database.php';
 use App\Models\{Category, Currency, Server};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CatalogueRate, Disposition, DriverResult, Environment, Evidence, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Capabilities, Disposition, DriverResult, Environment, Evidence, ResultReason, SendState,
+};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PriceCatalogue, PricingRules};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{
+    CatalogueRate, NativeCatalogue, PriceCatalogue, PricingRules,
+};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 
@@ -26,11 +30,11 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
     $installed ??= InstalledCommerceFixture::prepare($snapshot);
     $installed->consume();
     $catalogue = $installed->catalogue;
-    app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class);
+    app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class);
     // Fresh empty ports keep the installed catalogue contract, without retaining provider factories.
-    $runtimePorts=new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;
-    $runtimePorts->registerInitialManagedRecordObservations(\Paymenter\Extensions\Servers\Domains\Services\Runtime::initialManagedRecordObservations(...));
-    app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,$runtimePorts);
+    $runtimePorts=new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+    $runtimePorts->registerInitialManagedRecordObservations(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::initialManagedRecordObservations(...));
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class,$runtimePorts);
     if ($catalogue === null) {
         Currency::firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'format' => '1,000.00', 'prefix' => '$', 'suffix' => '']);
         Category::create(['name' => 'Domains', 'slug' => 'domains', 'description' => 'Domains']);
@@ -58,7 +62,7 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
     $ports=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,$bindings,$authorize??static fn()=>null,static fn()=>true);
     $caps=new \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities($ports,$clock,static fn()=>null);
     $prices=new PriceCatalogue($caps,$ports);$native=new NativeCatalogue();
-    $offers=new \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers($ports,$bindings,$native);
+    $offers=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionOffers($ports,$bindings,$native);
     app()->instance(AccountBindings::class,$bindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
     if ($catalogue === null) {
         $tlds = seedCommerceCatalogue($bindings, $ports, $now, $environment, $ending, $activation, $registrars, $identities);
@@ -88,7 +92,7 @@ function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions
         }
         $binding = $bindings->configure($server->id, $key, $environment, ['token' => $identities[$key]??'account-'.$key],$review);
         // This shared fixture keeps its explicit historical arithmetic; new-account defaults have an upgrade regression.
-        \Illuminate\Support\Facades\DB::transaction(static fn()=>\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::saveLocked(PricingRules::KEY,\Paymenter\Extensions\Servers\Domains\Services\PricingRule::DEFAULT));
+        \Illuminate\Support\Facades\DB::transaction(static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::saveLocked(PricingRules::KEY,\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::DEFAULT));
         if ($environment === Environment::Live) { $bindings->confirmLiveSite($server->id, rtrim(config('app.url'), '/')); }
         $bindings->setProcessing($server->id, true, $activation ?? syntheticActivation());
         $tld = Tld::create(tldColumns(['server_id' => $server->id, 'registrar_key' => $key, 'account_fingerprint' => $binding->fingerprint,
@@ -99,7 +103,7 @@ function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions
             $rev=fn()=>$ports->readOffers($q,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision;
             $costs=[];
             foreach([['renew',1,'8.0000'],['transfer',1,'7.0000'],...array_map(static fn($n)=>['register',$n,'6.0000'],$terms)] as [$a,$n,$cost]){
-                $costs[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost($a,$n,true,\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::units($cost)*$n,4),\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$now,$now->modify('+1 day'));
+                $costs[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost($a,$n,true,\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::units($cost)*$n,4),\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$now,$now->modify('+1 day'));
             }
             $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,$ending,$costs),$rev());
             $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved($binding,$ending,new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day'))),$rev());
@@ -185,7 +189,7 @@ function fixtureCandidates(string $kind,int $accounts=8,int $limit=25): array
     $out=[];
     foreach($kind==='refund'?['refund','complimentary']:[$kind] as $producer){
         foreach(\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::accounts($producer,$accounts) as $a){
-            $page=$kind==='timeout'?\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::timeoutPage($a,$limit):\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::refundPage($a,$producer==='complimentary',$limit);
+            $page=$kind==='timeout'?\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::timeoutPage($a,$limit):\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::refundPage($a,$producer==='complimentary',$limit);
             $out[$a->server_id]=[...($out[$a->server_id]??[]),...$page];
         }
     }

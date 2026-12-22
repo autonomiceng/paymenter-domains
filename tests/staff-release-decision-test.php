@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 require __DIR__.'/Support/release-decision-rows.php';
-use Paymenter\Extensions\Servers\Domains\Services\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{ReleaseDecision,ReleaseFacts,ReleaseProof,ReleaseRefusal};
 
 // Every hold code on a fresh paid, unsent request. staff-release-reasons-test.php proves the native facts equal these rows.

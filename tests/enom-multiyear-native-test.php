@@ -17,7 +17,7 @@ staffPanel();
 
 $review = static function ($d) use ($ports, $clock, $state): void {
     $state->bracket = '7.00';
-    $b = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $d->server_id)->sole());
+    $b = \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $d->server_id)->sole());
     $q = new Query($b, ['com'], 'renew');
     $ports->apply(new FeedObserved($b, 'com', [new Cost('renew', 2, true, '14.0000', CostUnit::TermTotal,
         'enom_bulk_bucket_2', $clock->now(), $clock->now()->modify('+30 days'))]), $ports->readOffers($q, Context::Staff)[0]->revision);
@@ -31,7 +31,7 @@ same($op->amount, $invoice->items()->sole()->price, 'Native invoice matches froz
 config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.renewal' => true]);
 $accepted = new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($b, true, true, 25);
 $admission = new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority, $renewBindings, $accepted, $clock);
-$request = new \Paymenter\Extensions\Servers\Domains\Data\RenewalRequest($d->id, $d->authority_generation,
+$request = new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($d->id, $d->authority_generation,
     $d->confirmed_revision, '2027-10-18', '456', 2, $op->operation_key);
 $decision = $admission->check($request);
 same(true, $decision->allowed(), 'Paid Enom TEST two-year debt admitted');
@@ -79,7 +79,7 @@ foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['14.00'
     same('uncertain', $held->state, 'Actual charge above quote waits for staff');
     same([$reason, true], [$held->policy['renewal_execution']['reason'], $held->policy['renewal_execution']['staff_alert']], 'Incurred discrepancy retains its cap-specific reason');
     same($reason, $held->safe_code, 'Safe code agrees with captured charge reason');
-    same(0, \Paymenter\Extensions\Servers\Domains\Services\WriteMoney::compare('16.01', $held->cost['actual']['amount']), 'Actual charge is retained for staff');
+    same(0, \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney::compare('16.01', $held->cost['actual']['amount']), 'Actual charge is retained for staff');
     same('2027-10-18', $compDomain->fresh()->provider_expires_at->format('Y-m-d'), 'Discrepancy does not advance the accepted anchor');
     same(true, $compDomain->fresh()->renewal_policy['automatic_spend_paused'], 'Discrepancy pauses future spending');
     $before = $held->getRawOriginal(); $calls = count($state->calls); $writes = $state->writes;
@@ -95,7 +95,7 @@ foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['14.00'
     $heldRow = DB::table('domains_operation_evidence')->where(['operation_id' => $held->id, 'kind' => 'held'])->first();
     DB::table('domains_operation_evidence')->where('id', $heldRow->id)->update(['evidence' => 'synthetic-unreadable-renewal-proof']);
     try {
-        same(false, \Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::relevant('resume_reads', $held->fresh()),
+        same(false, \Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::relevant('resume_reads', $held->fresh()),
             'Unreadable encrypted proof has no eligible read-resume action');
     } catch (\Illuminate\Contracts\Encryption\DecryptException) { $unreadable[] = $reason; }
     finally { DB::table('domains_operation_evidence')->where('id', $heldRow->id)->update(['evidence' => $heldRow->evidence]); }

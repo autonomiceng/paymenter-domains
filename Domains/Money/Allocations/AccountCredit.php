@@ -7,7 +7,9 @@ use App\Helpers\ExtensionHelper;
 use App\Models\{Credit, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, OperationFailure, OperationRefused, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 
 /** The one Domains writer of account credit. A posting changes the locked credit balance and records its native invoice row
  * in the same commit; the caller's locked decision chooses the amount. The row's key is the record of what moved. */

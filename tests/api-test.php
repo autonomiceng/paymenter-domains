@@ -5,7 +5,7 @@ require __DIR__.'/bootstrap.php';
 // Exercise redaction even when the host includes arguments in exception traces.
 ini_set('zend.exception_ignore_args', '0');
 
-use Paymenter\Extensions\Servers\Domains\Services\AcquisitionSetup;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionSetup;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, Outcome, RegistrarClient,
     RegistrarRequest as Request, PurchaseMapping as Purchase, ResponseParser, RejectionScope, RequestContext, Transport, TransportResponse, UsNexus, CurlTransport};
 

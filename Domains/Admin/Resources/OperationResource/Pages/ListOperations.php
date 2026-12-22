@@ -5,12 +5,13 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource
 use Filament\Pages\Enums\SubNavigationPosition;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels, OperationQueries, PaidUncertainty, RequestFacts, StaffTabs};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffTabs;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, OperationQueries, PaidUncertainty, RequestFacts};
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\Storefront;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
 /** Registrars > Registrar requests, a List page: every request with its status, note and registrar account. */
@@ -31,7 +32,7 @@ class ListOperations extends RecordListPage
         if (! array_key_exists('store', $this->read ?? [])) { $this->read['store'] = app(Storefront::class)->testMode(); }
         return $this->read['store'];
     }
-    private function grants(): \Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants { return $this->read['grants'] ??= Staff::requireView(); }
+    private function grants(): \Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants { return $this->read['grants'] ??= Staff::requireView(); }
     /** Null means too many accounts to list; it is kept as the answer so the snapshot is read once. */
     private function off(): ?array
     {

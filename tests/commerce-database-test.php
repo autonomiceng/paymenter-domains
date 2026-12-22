@@ -6,7 +6,8 @@ require __DIR__.'/Support/core-database.php';
 require __DIR__.'/Support/commerce-database.php';
 require __DIR__.'/Support/FakeRegistrar.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation,Runtime};
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 
 $core=tempnam((string)getenv('TMPDIR'),'core-');$installed=tempnam((string)getenv('TMPDIR'),'installed-');
 $booted=static fn()=>array_keys((new ReflectionProperty(Illuminate\Database\Eloquent\Model::class,'booted'))->getValue());

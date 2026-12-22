@@ -4,7 +4,13 @@ declare(strict_types=1);
 require __DIR__.'/Support/current-catalogue.php';$nativeSuccessful=false;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,CallerPorts,Capabilities,Context,Edit,Facts,FactsObserved,Intent,OfferScheduler,Query,Revision,StaffCatalogue,StaffCommands,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, CartAdmission, CheckoutEligibility, InvoiceBinding, PayCheck, Runtime, RuntimePorts, Storefront};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
+    AcquisitionOffers, CheckoutEligibility, InvoiceBinding, PayCheck,
+};
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
@@ -23,7 +29,7 @@ $caps=Capabilities::routed();same(true,$caps instanceof Capabilities,'The checke
 $ports=CallerPorts::routed();$scheduler=OfferScheduler::routed();
 same($scheduler,Runtime::observations(),'Runtime selects the sole shared consumer');
 same($scheduler,OfferScheduler::routed(),'One generation shares one consumer');
-$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sole());
+$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sole());
 $storefront=app(Storefront::class);$admission=app(CartAdmission::class);$admission->boot();
 app(InvoiceBinding::class)->boot();
 commerceReject(fn()=>$storefront->offer('com','register',1));
@@ -31,7 +37,6 @@ commerceReject(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->selection
 same([],app(Storefront::class)->endings(),'Unknown facts withdraw all installed public endings');
 same('10.40',$prices->renewal($binding->serverId,$binding->fingerprint,'com','USD',$now)->retail,'Installed holder route keeps retained annual retail with unknown facts');
 commerceReject(fn()=>$caps->requireRenewal($binding,'com'));
-expect(!is_file(dirname(__DIR__).'/Domains/Services/PublicationEligibility.php'),'Legacy publication policy is deleted');
 // Explicit synthetic TEST deployment gates; protocol proof is independent of new offer facts.
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true]);
 App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>EnomTestRenewal::KEY],['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...EnomTestRenewal::protocol($binding)])]);
@@ -69,7 +74,7 @@ same(null,$tlds[0]->fresh()->catalogue_facts,'Enable records intent without fabr
 same(false,$ports->readOffers($q,Context::Public)[0]->available,'Pending staff intent remains closed');
 same('queued',$scheduler->status($binding,'com')['state'],'Actual staff enable queues selected-set facts');
 $bulkWork = new Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($ports->writer(),$bulkClock,
-    new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($bulkClock,25),fn()=>$bulkFeed,fn()=>25);
+    new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($bulkClock,25),fn()=>$bulkFeed,fn()=>25);
 $bulkWork->sync($binding); $bulkWork->accountTurn($binding->serverId); $bulkWork->accountTurn($binding->serverId);
 // Newly queued hints survive the claim and are consumed on the following bounded turn.
 $bulkWork->accountTurn($binding->serverId);
@@ -93,7 +98,7 @@ $accountPage->mountAction(Filament\Actions\Testing\TestAction::make('price_fresh
 // The saved policy invalidates publication; finish the local republish before checking offers.
 $ports->apply(Edit::republish($binding,'com'),$revision());
 same(true,$ports->readOffers($q,Context::Public)[0]->available,'Saving 72 hours changes freshness of the same original observation');
-same(72,Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::forAccount($binding->serverId)->hours,'Account setting is saved');
+same(72,\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::forAccount($binding->serverId)->hours,'Account setting is saved');
 $bulkClock->instant = $now;
 $ageHistory = StaffSettingsReview::historyRows(App\Models\Server::findOrFail($binding->serverId));
 expect(count(array_filter($ageHistory,fn($h)=>($h['action']??null)===StaffSettingsReview::ACTIONS['price_freshness']))===1,'Setting save records its audited action');
@@ -135,7 +140,7 @@ $financial=[$op->fresh()->getRawOriginal(),$invoice->fresh()->getRawOriginal()];
 auth()->login($staff);
 $review=new StaffSettingsReview((int)$staff->id,$binding->serverId,(int)$tlds[0]->id,'publish',StaffSettingsReview::ticket((int)$staff->id,$binding->serverId,(int)$tlds[0]->id,'publish',StaffCommands::stamp($binding->serverId,(int)$tlds[0]->id)),'Synthetic cutover review');
 app(StaffSettingsWrites::class)->run($review,[],$now);
-expect(str_contains(app(Paymenter\Extensions\Servers\Domains\Services\PriceList::class)->csv(3),'23.40'),'Installed staff CSV uses the same term total');
+expect(str_contains(app(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\PriceList::class)->csv(3),'23.40'),'Installed staff CSV uses the same term total');
 $native->publish($tlds[0]->id,$now);
 same($financial,[$op->fresh()->getRawOriginal(),$invoice->fresh()->getRawOriginal()],'Native publication preserves existing invoice and frozen operation');
 // A formerly valid payment/cart selection cannot survive withdrawn fresh facts or warm display caches.
@@ -144,10 +149,10 @@ $ports->apply(new FactsObserved($binding,'com',new Facts(['register'=>[],'renew'
 commerceReject(fn()=>DB::transaction(fn()=>$display->admit([$public['selection']])));
 same('unavailable',app(PayCheck::class)->stop($invoice)['why'],'Payment refuses a stale saved offer');
 same([],$storefront->endings(),'Withdrawn evidence invalidates the previously warm display');
-$claims=new Paymenter\Extensions\Servers\Domains\Services\OperationClaims($bindings,app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));
-$acceptance=new Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($binding,true,true,25,catalogue: $GLOBALS['caps']??null);$held=false;
+$claims=new \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims($bindings,app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));
+$acceptance=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($binding,true,true,25,catalogue: $GLOBALS['caps']??null);$held=false;
 try{$claims->locked($op->id,fn($locked)=>$acceptance->requireCurrent($binding,new Paymenter\Extensions\Servers\Domains\Data\Query($op->domain->domain,Paymenter\Extensions\Servers\Domains\Data\Action::Register,3),$locked,true,false));}
-catch(Paymenter\Extensions\Servers\Domains\Services\WriteHeld $e){$held=$e->reason==='order_not_supported';}
+catch(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld $e){$held=$e->reason==='order_not_supported';}
 same(true,$held,'Installed locked spending checks current facts rather than legacy accepted terms');
 same('10.40',$prices->renewal($binding->serverId,$binding->fingerprint,'com','USD',$now)->retail,'Withdrawal retains holder retail');
 same([Runtime::class,'initialManagedRecordObservations'],app(RuntimePorts::class)->initialManagedRecordProducer(),'Only the installed named initial-record producer is registered');

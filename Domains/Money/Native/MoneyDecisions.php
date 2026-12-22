@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, MoneyScopeChanged};
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Facades\DB;
 /** One outer transaction under HoldingLocks per money decision. Contention rolls the whole transaction back and retries

@@ -6,7 +6,10 @@ use App\Models\Server;
 use Illuminate\Support\Facades\Log;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, OperationClaims, ReadDeferred, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 /** Before a paid request: the account is still enabled, bound as the request expects and configured. No identity claim. */
 final class AccountGuard
 {

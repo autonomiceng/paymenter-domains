@@ -6,13 +6,12 @@ $invoice=$issueDepartureRenewal();
 require_once __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/reminder-mail.php';
 use Illuminate\Support\Facades\{DB,Mail};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\DepartedHistory;
+use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyOutcome;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, DomainHistory};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureBlocked,MoneyOutcome};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureBlocked, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 
 $nativeSuccessful=false;
@@ -26,13 +25,13 @@ $deliveries=static fn()=>fixtureNoticeEvents($d->id,'domains_domain_departed');
 
 // Before confirming, staff see the Email job row while the departure email will send, and none once it is off.
 $template=\App\Models\NotificationTemplate::where('key','domains_domain_departed')->firstOrFail();
-expect((Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::rows($d->fresh())['email']??null)!==null,'Staff see the Email row while the departure email will send');
+expect((\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::rows($d->fresh())['email']??null)!==null,'Staff see the Email row while the departure email will send');
 $template->update(['enabled'=>false]);
-same(null,Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::rows($d->fresh())['email']??null,'No Email row while the departure email is off');
+same(null,\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::rows($d->fresh())['email']??null,'No Email row while the departure email is off');
 $template->update(['enabled'=>true]);
 // With mail turned off for the site, neither the row nor the confirm dialog promises an email.
 $mailOff=config('settings.mail_disable');config(['settings.mail_disable'=>true]);
-same([null,null],[Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::rows($d->fresh())['email']??null,Paymenter\Extensions\Servers\Domains\Admin\Support\DepartureConfirm::subject($d->fresh(),'other_registrar')],'No email promised while mail is disabled');
+same([null,null],[\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::rows($d->fresh())['email']??null,\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::subject($d->fresh(),'other_registrar')],'No email promised while mail is disabled');
 config(['settings.mail_disable'=>$mailOff]);
 
 // A blocked confirmation rolls back, and its reserved email goes with it.

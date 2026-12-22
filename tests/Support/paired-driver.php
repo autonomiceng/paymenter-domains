@@ -7,7 +7,8 @@ require __DIR__.'/lifecycle-scenarios.php';
 Illuminate\Support\Facades\Queue::fake();
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 
 
@@ -20,7 +21,7 @@ $scenarioNew = static function (int $i, string $action, string $name, bool $paid
     commerceCheckout($user, $cart);
     $op = Domain::where('domain', strtolower(rtrim($name, '.')))->sole()->operations()->sole();
     $op->update(['payload' => [...$op->payload, 'nameservers' => ['ns1.provider.example.net', 'ns2.provider.example.net'], 'privacy' => false]]);
-    $state->query = Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op, $op->domain);
+    $state->query = \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op, $op->domain);
     return $paid ? scenarioFund($op) : $op->fresh();
 };
 $registrationExchange = static function ($origin, $command, $p, $timeout) use ($state, $exchange): string {
@@ -63,11 +64,11 @@ $scenarioCompose = static function (int $i, string $action, bool $enabled = true
     if ($action === 'transfer') { return; }
     $features = new WriteFeatures(registration: $enabled);
     $profiles = $i === 0 ? null : offlineRegistrationProfiles($binding, $claims, $clock, $registrationExchange);
-    $accepted = new Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($binding, true, true, 25, $profiles,catalogue: $GLOBALS['caps']??null);
+    $accepted = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($binding, true, true, 25, $profiles,catalogue: $GLOBALS['caps']??null);
     $fresh = new RegistrationPreflight($freshBindings, $features, $accepted, $profiles);
     $class = 'Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($i === 0 ? 'Enom' : 'NameSilo').'\\';
     $protocol = $i === 0 ? new ($class.'Registration')($binding, $registrationExchange) : new ($class.'Registration')($binding, $profiles, $registrationExchange);
-    $bridge = new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding, $features, $accepted, static function () use (&$engine) { return $engine; }, $protocol);
+    $bridge = new \Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationBridge($binding, $features, $accepted, static function () use (&$engine) { return $engine; }, $protocol);
     $engine = new DomainOperations($claims, $fresh, $bridge, $clock);
     Cache::forget('domains-write-slot:'.$binding->fingerprint);
 };

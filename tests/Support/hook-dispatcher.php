@@ -3,8 +3,10 @@
 declare(strict_types=1);
 use App\Models\Service;
 use Illuminate\Support\Facades\{DB,Event,Log,View};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, CartAdmission, InvoiceBinding, NativeCancellation, NativeExpiry, NativeServerGuard};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\NativeServerGuard;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, InvoiceBinding};
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeCancellation, NativeDomainGuard, NativeExpiry};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingIdentityLock, NativeIdentity, NativeIdentityParents, NativeUserDeletion};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeStock;
@@ -19,7 +21,7 @@ $counts=static function(object $dispatcher):array {
         if($listener instanceof Closure){
             $reflection=new ReflectionFunction($listener);
             $file=$reflection->getFileName();
-            if($file&&(str_contains($file,'/Domains/Services/')||str_contains($file,'/Domains/Holding/Identity/')||str_contains($file,'/Domains/Money/Native/')||str_ends_with($file,'/Domains/Catalogue/Publication/NativeStock.php'))){
+            if($file&&preg_match('~/Domains/(Holding/Identity|Installation/Runtime|Money/Native|Registration/Checkout|Storefront/Checkout)/|/Domains/Catalogue/Publication/NativeStock\.php$~',$file)){
                 $owner=basename($file,'.php');$line=' @'.$reflection->getStartLine();
             }
         }elseif(is_array($listener)&&is_string($listener[0])&&str_starts_with($listener[0],'Paymenter\\Extensions\\Servers\\Domains\\')){

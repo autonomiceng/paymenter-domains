@@ -6,7 +6,10 @@ ini_set('display_errors', '0'); ini_set('log_errors', '0'); ini_set('zend.except
 require_once dirname(__DIR__).'/bootstrap.php';
 require __DIR__.'/PurchaseAttempt.php'; require __DIR__.'/RenewalProbe.php'; require __DIR__.'/RenewalContinuation.php'; require __DIR__.'/ProfileDiagnostics.php'; require __DIR__.'/Shapes.php'; require __DIR__.'/ParserDiagnostics.php'; require __DIR__.'/GuardedTransport.php';
 use OteContract\GuardedTransport;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin, SystemClock};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarRequest, RegistrarResult};
 

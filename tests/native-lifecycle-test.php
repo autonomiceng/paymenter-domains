@@ -5,8 +5,10 @@ require __DIR__.'/Support/reconciliation-fixture.php';
 require __DIR__.'/Support/staff-panel.php';
 use App\Models\{InvoiceTransaction,Service,ServiceCancellation};
 use Illuminate\Support\Facades\{Auth,DB,Queue,View};
-use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing, NativeCancellation, NativeExpiry, NativeIntentSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{
+    HoldingLocks, NativeCancellation, NativeExpiry, NativeIntentSchema,
+};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
@@ -15,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\NativeEditorNotice;
 Queue::fake();NativeIntentSchema::install();
 // Guard-first boot used to clear numeric model attrs while the SQL extras stayed non-null.
 $guard=new NativeDomainGuard(new HolderPricing(),$clock);$guard->boot();
-app()->instance(Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$invoiceBinding);
 NativeIdentity::boot();NativeCancellation::boot();NativeCancellation::boot();
 function lifecycleReject(callable $call,string $message=NativeCancellation::MESSAGE): void
 {

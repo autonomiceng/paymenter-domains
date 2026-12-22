@@ -5,13 +5,14 @@ require_once __DIR__.'/Support/OfferFixture.php';
 // Real frozen attempts/native invoices are required: a pure price test cannot prove retained money.
 require_once __DIR__.'/native-app.php';
 expect(is_file(dirname(__DIR__).'/Domains/Catalogue/Capabilities.php'),'Independent holder capabilities required');
-(new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 $installedFixture=true;$activeCommerceFixture=true;
 require __DIR__.'/Support/reconciliation-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities, CallerPorts, Projection, Facts, OfferState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, LateRenewalQuote};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, LateRenewalQuote};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 expect((new ReflectionMethod(HoldingLocks::class,'take'))->getNumberOfParameters() >= 10, 'Holding consumers need the prepared offer snapshot before operation locks');
@@ -23,7 +24,7 @@ $before = serialize([$frozen($paid),$frozen($uncertain)]);
 DB::table('domains_tlds')->update(['catalogue_facts'=>null]);
 $ports = new CallerPorts(new Projection($native), $clock, $bindings, static fn()=>null, static fn()=>true);
 $caps = new Capabilities($ports, $clock, static fn()=>null);
-foreach (Account::all() as $a) { (new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a)); }
+foreach (Account::all() as $a) { (new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture)->batch(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a)); }
 same('10.40', $caps->holder($binding,'com')->retail, 'Converted holder keeps contractual annual retail');
 same($before, serialize([$frozen($paid),$frozen($uncertain)]), 'Conversion and capability reads preserve frozen money, funding and attempts byte for byte');
 same(null, $claims->claim($uncertain->id), 'Uncertain operation cannot be retried when facts are unknown');
@@ -46,7 +47,7 @@ foreach([
     try{$call();$refused[$case]=false;}catch(DomainException|LogicException $error){$refused[$case]=true;}
 }
 same(['ending'=>true,'fingerprint'=>true,'registrar'=>true,'transaction'=>true],$refused,'Holder preserves requested ending, fingerprint, registrar and locked transaction');
-$preparedPrices=new \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue($caps);
+$preparedPrices=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue($caps);
 commerceReject(fn()=>DB::transaction(fn()=>$preparedPrices->renewal($binding->serverId,$binding->fingerprint,'com','USD',$clock->now(),true,$other)));
 commerceReject(fn()=>$preparedPrices->renewal($binding->serverId,$binding->fingerprint,'com','USD',$clock->now(),true,$locked));
 same('10.40',$preparedPrices->renewal($binding->serverId,$binding->fingerprint,'com','USD',$clock->now())->retail,'Prepared direct catalogue keeps retained holder retail');
@@ -61,7 +62,7 @@ DB::transaction(function () use ($caps,$d,$clock,$prices): void {
     // Default card fee 2.9% + $0.30: $10.40 over $8.00 keeps $1.7984 after the fee, so a $12.00 late cost bills $14.52, not $14.40.
     $late=LateRenewalQuote::price($l,$quote,['annual_net'=>'10.40']);
     same(['14.52','1.7984',null],[$late['annual_net'],$late['margin'],$late['staff_alert']??null],'Late quote preserves the dollar profit after the card fee');
-    commerceReject(fn()=>$caps->requireRenewal(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($l['account']),'com',$l['tld']));
+    commerceReject(fn()=>$caps->requireRenewal(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($l['account']),'com',$l['tld']));
 });
 DB::table('domains_tlds')->where('server_id',$binding->serverId)->update(['catalogue_facts'=>null,'catalogue_intent'=>OfferState::json(['sell'=>false]),'catalogue_published_revision'=>null]);
 DB::table('domains_prices')->where('server_id',$binding->serverId)->update([...costColumns(null),'wholesale'=>'999.0000']);
