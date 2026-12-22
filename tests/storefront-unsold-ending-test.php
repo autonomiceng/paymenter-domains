@@ -71,7 +71,7 @@ seedCommerceCatalogue($bindings, $ports, $now, Environment::Test, 'net', null, [
 seedCommerceCatalogue($bindings, $ports, $now, Environment::Test, 'test', null, ['enom'], ['enom' => 'account-test']);
 $search = static fn (array $input) => $controller->search(tap(Request::create('/domains/register', 'GET', $input),
     fn ($q) => $q->setLaravelSession(app('request')->session())));
-foreach (['www.test' => 'www.test', 'www.my-example' => 'my-example.com', 'https://www.example.net/path' => 'example.net'] as $input => $domain) {
+foreach (['www.test' => 'www.test', 'www.my-placeholder' => 'my-placeholder.com', 'https://www.example.net/path' => 'example.net'] as $input => $domain) {
     same($domain, $search(['name' => $input, 'tld' => 'com'])->getData()['results'][0]['domain'], 'The controller preserves the requested domain');
 }
 $refusal = $search(['name' => 'example.invalid', 'tld' => 'com']);
@@ -79,10 +79,10 @@ $changed = $search(['name' => 'example', 'tld' => 'net']);
 same('example.net', $changed->getData()['results'][0]['domain'], 'A new ending searches the same label');
 same(null, $changed->getData()['notice'], 'A new sold ending clears the refusal');
 // A typed www. goes, unless the rest is an ending the store knows, on sale or not.
-$policy = Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld', 'net')->sole();
-activeFixtureSeller($ports, 'net', (int) $policy->revision, (int) $policy->server_id, false, false);
-expect(!in_array('net', array_column($search([])->getData()['endings'], 'tld'), true), 'The fixture takes .net off sale');
-foreach (['www.net' => 'www', 'www.example' => 'example', 'www.example.net' => 'example'] as $input => $label) {
+$policy = Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld', 'test')->sole();
+activeFixtureSeller($ports, 'test', (int) $policy->revision, (int) $policy->server_id, false, false);
+expect(!in_array('test', array_column($search([])->getData()['endings'], 'tld'), true), 'The fixture takes .test off sale');
+foreach (['www.test' => 'www', 'www.example' => 'example', 'www.example.net' => 'example'] as $input => $label) {
     same($label, $search(['name' => $input, 'tld' => 'com'])->getData()['sld'], 'The search uses the typed name: '.$input);
 }
 if (isset($argv[1])) {
