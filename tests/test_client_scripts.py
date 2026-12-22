@@ -82,7 +82,7 @@ def main():
         consumers = {str(path.relative_to(ROOT/'Domains/resources/views'))[:-10]
                      for path in (ROOT/'Domains/resources/views').rglob('*.blade.php')
                      if re.search(r"@include\s*\(\s*['\"]domains::partials\.client-script['\"]", path.read_text())}
-        expected = consumers | {'partials.client-script', 'replace', 'label-company', 'label-app', 'label-neutral', 'label-quoted', 'show-records', 'show-management-pending', 'show-order-pending'}
+        expected = consumers | {'partials.client-script', 'replace', 'replace-retry', 'label-company', 'label-app', 'label-neutral', 'label-quoted', 'show-records', 'show-management-pending', 'show-order-pending'}
         assert {path.stem for path in paths} == expected, 'Render cases must cover every client-script consumer'
         labels = {
             'label-company': 'Example Hosting nameservers filled in. Save to apply them.',
