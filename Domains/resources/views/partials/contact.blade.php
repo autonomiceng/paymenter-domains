@@ -37,7 +37,7 @@
 <script>
 window.domainsPhone ??= (() => {
     const codes = @json($callingCodes);
-    const compact = value => value.replace(/[ ().-]/g, '');
+    const compact = value => value.replace(/[\s().-]/g, '');
     const international = (digits, code) => /^(\+|00)/.test(digits) || (code === '1' && digits.startsWith('011'));
     const parts = field => {
         const fields = field.closest('.domains-fields');

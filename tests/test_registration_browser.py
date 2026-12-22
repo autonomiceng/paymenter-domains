@@ -63,6 +63,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         const pages = new Map([
             [localUrl('/'), 'search'],
             [localUrl('/replace'), 'replace'],
+            [localUrl('/replace-retry'), 'replace-retry'],
             [localUrl('/checkout'), 'checkout'],
             [localUrl('/checkout-us'), 'checkout-us'],
             [localUrl('/transfer'), 'transfer'],
@@ -73,6 +74,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         ]);
         const refusals = [];
         let retryCount = 0, suggestionFailures = 0, expired = false;
+        const failures = {};
         await context.route('**/*', async route => {
             const request = route.request();
             const method = request.method();
@@ -100,6 +102,7 @@ const localUrl = path => new URL(path, localOrigin).href;
             const {names, replace, mode} = request.postDataJSON();
             if (expired && names.some(row => row.domain === 'retry.test')) return route.fulfill({status: 419});
             return route.fulfill({json: {rows: names.map(({domain, tile}) => {
+                if (failures[domain] > 0 && failures[domain]--) return {status: 'error', message: 'Couldn’t check this name.'};
                 if (domain === 'example.net' && !tile && retryCount++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
                 if (domain === 'retry.test' && suggestionFailures++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
                 const answer = answers[(mode === 'transfer' ? 'transfer:' : replace === '41' ? 'replace:' : tile ? 'tile:' : '') + domain];
@@ -176,6 +179,14 @@ const localUrl = path => new URL(path, localOrigin).href;
         await replaceNet.click();
         assert.deepEqual(await fields(submitted), ['example.net', '3', '2397'], 'The new registration uses the displayed quote');
         assert.equal(new URLSearchParams((await submitted).postData()).get('replace'), '41', 'Replacement retains its cart line');
+        Object.assign(failures, {'example.net': 2, 'example.org': 1});
+        await page.goto(localUrl('/replace-retry'));
+        await page.locator('[data-register-failed]').getByRole('button', {name: 'Retry', exact: true}).click();
+        await replaceOrg.waitFor();
+        assert.equal(await term.inputValue(), '1', 'A name without the requested term shows one it offers');
+        await page.getByRole('button', {name: 'Retry example.net'}).click();
+        await replaceNet.waitFor();
+        assert.equal(await term.inputValue(), '3', 'The requested term returns once a name offers it');
 
         expired = true;
         await page.goto(localUrl('/'));
@@ -250,6 +261,8 @@ const localUrl = path => new URL(path, localOrigin).href;
         await phone.fill('00442079460958');
         await phone.blur();
         assert.deepEqual([await phoneCode.isVisible(), await hasError(phone)], [false, false], 'An international prefix replaces the inferred one');
+        await phone.fill('\u00a0+44 20 7946 0958');
+        assert.equal(await phoneCode.isVisible(), false, 'A copied space before the plus sign keeps the inferred prefix hidden');
         await phone.fill('206 555');
         assert.equal(await phoneCode.textContent(), '+1', 'Local input gets the calling code back');
         await phone.blur();
