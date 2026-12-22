@@ -19,7 +19,7 @@ $sellerLifecycle = static function (int $i, string $action) use ($fixturePorts, 
     $money = scenarioMoney(); $orders = Order::count(); $services = Service::count();
     foreach ([1 - $i, $i] as $seller) {
         scenarioSwitch($fixturePorts, $tlds[$seller]->server_id);
-        $checkout->instance()->checkout();
+        $checkout->call('checkout');
         same($money, scenarioMoney(), 'Old receipt stays stale even after switching back');
         same($orders, Order::count(), 'Stale checkout creates no order'); same($services, Service::count(), 'Stale checkout creates no service');
     }
