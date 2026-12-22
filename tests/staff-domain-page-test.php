@@ -502,6 +502,7 @@ Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->doma
 // Saved data that cannot be decrypted gives one danger notice.
 DB::table('domains_domains')->where('id',$long->id)->update(['observation'=>'not-encrypted']);
 same(["Can't read saved data. Ask your site admin to check the encryption key.",'danger'],[DomainNotices::notice($long->fresh())['title'],DomainNotices::notice($long->fresh())['tone']],'Encryption failure notice');
+Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$long->id])->assertSuccessful()->assertSee('encryption key');
 
 // History: requests, staff renewal changes and owner auto-renew changes, newest first.
 $history=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$active->fresh(),'pageClass'=>ViewDomain::class]);

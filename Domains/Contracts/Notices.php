@@ -68,12 +68,9 @@ final class Notices
         if($op->action==='renew'&&$op->state==='succeeded'&&$op->confirmed_expires_at){return ['notice'=>'renewed','expires'=>$op->confirmed_expires_at->format('M j, Y')];}
         if($op->action==='lock'&&$op->state==='succeeded'&&is_array($input)&&array_key_exists('locked',$input)&&!$input['locked']){return ['notice'=>'lock_off'];}
         if($op->action==='nameservers'&&$op->state==='rejected'&&!RequestStatus::closed($op->state,$op->safe_code)){
-            // The notice itself says the change failed, so NOT_MADE would only say it twice.
-            return ['notice'=>'nameservers_failed','reason'=>match($outcome=ManagementEvidence::outcome($op)){
-                RequestStatus::NAMESERVERS_REFUSED=>$outcome,
-                RequestStatus::UNSENT=>$outcome.ManagementProgress::TRY_AGAIN,
-                default=>ltrim(ManagementProgress::TRY_AGAIN),
-            }];
+            // The notice itself says that nothing changed. Only a refusal has more to say than to try again.
+            $refused=ManagementEvidence::outcome($op)===RequestStatus::NAMESERVERS_REFUSED;
+            return ['notice'=>'nameservers_failed','reason'=>$refused?RequestStatus::NAMESERVERS_REFUSED:ltrim(ManagementProgress::TRY_AGAIN)];
         }
         return null;
     }
