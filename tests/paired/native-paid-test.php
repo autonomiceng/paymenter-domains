@@ -203,6 +203,9 @@ AccountMoneyHolds::release($staff,(int)$user->id,AccountMoneyHolds::key('stripe:
 same([HoldingDeparture::OVERDRAWN,180,0,0],$blocks($renewal,$bill),'The second dispute still blocks while its bill is unpaid');
 $capture(Invoice::findOrFail($bills('du_fixtureSecond')['bill_invoice_id']),180);
 same([HoldingDeparture::STALE,180,0,0],$blocks($renewal,$bill),'Both bills paid opens the check');
+$extra=App\Models\InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'-0.01','status'=>App\Enums\InvoiceTransactionStatus::Succeeded,'transaction_id'=>'synthetic-cent']);
+same([HoldingDeparture::OVERDRAWN,181,0,0],$blocks($renewal,$bill),'A shortfall outside the card payments blocks, however large the closed losses');
+DB::table('invoice_transactions')->where('id',$extra->id)->delete();
 // A renewal refunded before it was sent ends rejected and opens the same way.
 $unsent=$new('refund-unsent-then-dispute-placeholder.com',false);$bill=Invoice::findOrFail($unsent->invoice_id);$line=PricingRule::minor($bill->total);
 $unsent->update(['state'=>'held','safe_code'=>'staff_review']);$id=$capture($bill,$line);
