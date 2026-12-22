@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Storefront\Checkout;
 
+use App\Admin\Resources\OrderResource\Pages\CreateOrder;
 use App\Classes\Cart as NativeCart;
 use App\Models\{CartItem, Order, Product, Service};
 use Illuminate\Support\Facades\{Auth, DB, Event, Log};
@@ -299,8 +300,14 @@ class CartAdmission
             self::refuse(AccountMoneyHolds::refusal($hold), 'The account is on hold. '.AccountMoneyHolds::cause($hold).' '
                 .StaffGrants::step('Use Release hold on the customer page.', Staff::VIEW, 'admin.domains.manage', StaffOperationReview::permission('release')));
         }
+        $page = Livewire::current();
+        // The new order page saves its order before its services, so refuse a domain while nothing is saved.
+        if ($page instanceof CreateOrder
+            && array_filter($this->native->mappings(Product::findMany(array_column($page->data['services'] ?? [], 'product_id'))))) {
+            NativeServiceRefusal::notifyOrder('Domains can’t be ordered here. The customer searches for the domain on the site and checks out.');
+        }
         // Only the cart checkout orders the cart's domains. Staff, the API and imports order without one.
-        if (!Livewire::current() instanceof \App\Livewire\Cart) { return; }
+        if (!$page instanceof \App\Livewire\Cart) { return; }
         $cart = NativeCart::get(); $lines = $selections = $names = [];
         // Use the SAME cached native items which checkout just locked; never reload a different batch here.
         foreach ($cart->items as $item) {
