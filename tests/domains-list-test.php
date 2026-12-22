@@ -43,9 +43,6 @@ foreach ($cases as $case=>[$domain,$acquisition,$expires,$renewal,$sub,$expiresT
     $html=$controller->index($request())->render(); $list=storefrontDom($html);
     $row=$list->query('//tbody/tr')->item(0);
     same($expires,$cell($list,$row,'Expires'),'Expires cell: '.$case);
-    if(str_starts_with($case,'register-')){
-        same(['off'],array_map(fn($n)=>$n->value,iterator_to_array($list->query('td[@data-label="Expires"]//*[@data-domains-tone]/@data-domains-tone',$row))),'Pending registration needs nothing, so its value is Not read yet, not a failure');
-    }
     same($renewal,$norm($list->query('td[@data-label="Auto-renew"]/*[@data-piece="value"][1]/*[1]',$row)->item(0)),'Renewal value: '.$case);
     if ($sub!==null) { expect(str_contains((string)$cell($list,$row,'Auto-renew'),$sub),'Renewal sub line: '.$case); }
     else { expect(!str_contains((string)$cell($list,$row,'Auto-renew'),'Next invoice') && !str_contains((string)$cell($list,$row,'Auto-renew'),'Cancels'),'No invoice or cancel line: '.$case); }

@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
 };
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
-    DomainManagement, ManagementForms, OwnerConfirmRequired, OwnerFormValidation, OwnerNameservers, OwnerPorts,
+    DomainManagement, ManagementForms, ManagementProgress, OwnerConfirmRequired, OwnerFormValidation, OwnerNameservers, OwnerPorts,
 };
 /** Owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
 final readonly class OwnerActionController

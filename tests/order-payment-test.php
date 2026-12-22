@@ -115,8 +115,7 @@ foreach (['registration','transfer'] as $kind) {
 $list=DomainListRow::expires($summary($paid));
 same($list,DomainPage::expires($owned($paid),$summary($paid),'/tickets/create'),'List and page share Expires');
 same($list,DomainPage::expires($owned($paid),null,'/tickets/create'),'The page says the same with no summary');
-expect(!empty($list['cause']),'Explain a pending registration');
-same(null,$list['fix'],'No step when nothing is owed');
+same([DomainListRow::AFTER['registration'],false,null],[$list['value'],$list['support'],$list['note']],'A pending registration says when the date shows and asks for nothing');
 
 // The page notice.
 same(['Paid. Finish setup to start the registration.',null],[($e=DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required'],'/tickets/create'))['cause'],$e['fix']],'Expires names the owner\'s step');

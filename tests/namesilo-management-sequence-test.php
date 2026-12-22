@@ -206,7 +206,8 @@ $post=static function(array $contact,?string $digest)use($d,$user,$session):Requ
 };
 $changed=[...$original->payload['contacts']['registrant'],'first_name'=>'Changed'];
 $controller=new OwnerActionController($owners,new OwnerSetup($clock,$ports),new TransferInputs($clock,new Refunds($clock)),$management,$ports);
-$controller->manage($post($changed,$opened),$d->id,'contacts');
+$response=$controller->manage($post($changed,$opened),$d->id,'contacts');
+same(route('domains.domains.show',$d->id).'#contacts',$response->getTargetUrl(),'A saved change opens the page at the row that shows it sending');
 $op=$d->operations()->where('action','contacts')->sole();
 same('queued',$op->state,'One save queues the contact change');same([],$ms->calls,'The POST performs no registrar calls');
 $queuedCount=$d->operations()->count();$queuedPayload=$op->payload;$queuedPolicy=$op->policy;
