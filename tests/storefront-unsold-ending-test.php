@@ -78,6 +78,13 @@ $refusal = $search(['name' => 'example.invalid', 'tld' => 'com']);
 $changed = $search(['name' => 'example', 'tld' => 'net']);
 same('example.net', $changed->getData()['results'][0]['domain'], 'A new ending searches the same label');
 same(null, $changed->getData()['notice'], 'A new sold ending clears the refusal');
+// A typed www. goes, unless the rest is an ending the store knows, on sale or not.
+$policy = Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld', 'net')->sole();
+activeFixtureSeller($ports, 'net', (int) $policy->revision, (int) $policy->server_id, false, false);
+expect(!in_array('net', array_column($search([])->getData()['endings'], 'tld'), true), 'The fixture takes .net off sale');
+foreach (['www.net' => 'www', 'www.example' => 'example', 'www.example.net' => 'example'] as $input => $label) {
+    same($label, $search(['name' => $input, 'tld' => 'com'])->getData()['sld'], 'The search uses the typed name: '.$input);
+}
 if (isset($argv[1])) {
     writeRenderArtifact($argv[1].'/refused.html', $refusal->render());
     writeRenderArtifact($argv[1].'/changed.html', $changed->render());
