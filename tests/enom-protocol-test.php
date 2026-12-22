@@ -61,7 +61,7 @@ same('rejected',$parser->parse(RegistrationCommand::Purchase,$twoErrors)->status
 
 $hundredErrors=str_replace('<ErrCount>1</ErrCount>','<ErrCount>100</ErrCount>',preg_replace('~<errors>.*?</errors>~s','<errors>'.implode('',array_map(static fn($n)=>'<Err'.$n.'>Validation error. Failed to create order.</Err'.$n.'>',range(1,100))).'</errors>',$purchaseRefusal));
 $boundary=$parser->parse(RegistrationCommand::Purchase,$hundredErrors);
-same('rejected',$boundary->status,'One hundred matching errors retain the exact refusal boundary');expect($boundary->value('purchase_refusal')!==null,'Complete boundary carries refusal proof');
+same('rejected',$boundary->status,'One hundred matching errors retain the exact refusal boundary');
 
 // The recorded 541 has ResponseCount=1; synthetic response-only and errors-only
 // controls remain complete only with their explicit matching response count.
@@ -89,9 +89,9 @@ foreach ([
     'empty_response'=>preg_replace('~<responses>.*?</responses>~s','<responses/>',$purchaseRefusal),
 ] as $case=>$body){
     $result=$parser->parse(RegistrationCommand::Purchase,$body);
-    $countRuns++;if([$result->status,$result->value('purchase_refusal')]!==['unknown',null]){$countFailures[]=$case;echo 'FAIL refusal envelope: '.$case."\n";}else{echo 'PASS refusal envelope: '.$case."\n";}
+    $countRuns++;if($result->status!=='unknown'){$countFailures[]=$case;echo 'FAIL refusal envelope: '.$case."\n";}else{echo 'PASS refusal envelope: '.$case."\n";}
 }
-foreach(['recorded'=>$purchaseRefusal,'response_only'=>$onlyResponse,'errors_only'=>$errorsOnly,'multiple_errors'=>$twoErrors]as$case=>$body){$result=$parser->parse(RegistrationCommand::Purchase,$body);$countRuns++;if($result->status!=='rejected'||$result->value('purchase_refusal')===null){$countFailures[]=$case;}echo 'POSITIVE refusal envelope: '.$case."\n";}
+foreach(['recorded'=>$purchaseRefusal,'response_only'=>$onlyResponse,'errors_only'=>$errorsOnly,'multiple_errors'=>$twoErrors]as$case=>$body){$result=$parser->parse(RegistrationCommand::Purchase,$body);$countRuns++;if($result->status!=='rejected'){$countFailures[]=$case;}echo 'POSITIVE refusal envelope: '.$case."\n";}
 echo 'Refusal envelope cases run: '.$countRuns."\n";expect($countFailures===[],'Refusal envelope mismatches: '.implode(', ',$countFailures));
 
 foreach ([str_replace(['<Err1>','</Err1>'],['<Err2>','</Err2>'],$purchaseRefusal),str_replace('<RRPCode>541</RRPCode>','<RRPCode>451</RRPCode>',$purchaseRefusal),

@@ -7,16 +7,15 @@ require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use App\Models\{AdjustmentNote, Credit, Invoice};
 use Illuminate\Support\Facades\{Auth, Cache, Crypt, DB};
-use Paymenter\Extensions\Servers\Domains\Data\{
-    Disposition, DriverResult, Evidence, Money, RejectionBasis, ResultReason, SendState,
-};
+use Paymenter\Extensions\Servers\Domains\Data\{Disposition, Money};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundProof, Refunds};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RefusalKind;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusals;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationSchema, StepKey};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -70,8 +69,7 @@ $cases['money-readmission'] = static function () use ($new,$engine,$claims,$writ
     $op=$new('discounted-purchase.example.com',false);$bill=Invoice::findOrFail($op->invoice_id);
     $bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','status'=>'active','description'=>'Order discount']);
     App\Helpers\ExtensionHelper::addPayment($bill->fresh(),null,$bill->fresh()->total);
-    $writer->during=static fn()=>new DriverResult($writer->last->binding,Disposition::Rejected,SendState::Sent,ResultReason::ProvenRejected,
-        new Evidence(registrationRefusal:RegistrationRefusal::fromReply($writer->last,['err_count'=>1,'rrp_code'=>'541','text'=>'Validation error. Failed to create order.','order_id'=>null,'done'=>true])),rejectionBasis:RejectionBasis::ProviderProof);
+    $writer->during=static fn()=>RegistrationRefusals::result($writer->last,RefusalKind::Order,null);
     $credit=fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));$before=[$writer->calls,$credit()];
     $result=$engine->execute($op->id);$writer->during=null;
     if($result->state==='rejected'){

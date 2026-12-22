@@ -38,9 +38,11 @@ Only explicitly needed reply fields are accessible in memory; unknown results di
 Source: [API reference, Response Codes tab](https://www.namesilo.com/api-reference).
 This table records provider meanings; command pages generally show only 300. The per-operation
 policy below determines which refusals are authoritative for each mapped command.
-An inapplicable code leaves the outcome unknown. For `registerDomain`, only 101–114, 116–120,
-263 and 267 in a matching reply containing only `code` and `detail` prove rejection. The sealed
-attempt retains the code. As for Enom, once the locked writer verifies the refusal again,
+An inapplicable code leaves the outcome unknown. Each driver sorts a refused registration into one
+[kind](../../Domains/Registrars/Contract/RefusalKind.php), and `RegistrationRefusals` decides by kind alone, the same
+for both registrars. Only a refused order proves rejection: for `registerDomain`, 114, 263 or 267 in a matching reply
+containing only `code` and `detail`. The other codes are about our request, key or balance, so the paid order waits
+with Check status. The sealed attempt retains the kind and code. Once the locked writer verifies a refused order again,
 Domains starts the return automatically. Eligible AE Stripe funds go back through the original
 payment and the rest becomes account credit. If Domains cannot verify the gateway owner of an
 AE Stripe receipt with a card share, the return stops before allocation or account credit.

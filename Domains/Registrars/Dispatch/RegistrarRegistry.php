@@ -7,7 +7,6 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, AdoptionSou
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementRead;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\ResponseParser;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Dns, DnsSequence, Driver as NameSiloDriver, Glue};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{IdentityRefused, LocalAccountEnrollment};
@@ -29,9 +28,6 @@ final class RegistrarRegistry
     {
         return new Accounts($binding);
     }
-
-    public static function nameSiloRegistrationRefused(int $code): bool
-    { return ResponseParser::refusal('registerDomain', $code); }
 
     /** The last moment an ordinary renewal can be sent when only its expiry date is known. Enom sends until the expiry itself. */
     public static function renewalUntil(string $registrar, string $expiry): \DateTimeImmutable

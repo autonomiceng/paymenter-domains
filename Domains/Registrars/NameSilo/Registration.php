@@ -5,12 +5,13 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, DateEvidence, Discrepancy, Disposition, DomainSnapshot, DriverResult, Evidence, ExpiryPrecision,
-    Money, NameserverEvidence, Query, RegistrationEvidence, RejectionBasis, RequestContext, ResultReason, SendState,
+    Money, NameserverEvidence, Query, RegistrationEvidence, RequestContext, ResultReason, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchReadiness};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\{RegistrationProfiles, RegistrationRefusal};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, RegistrarRequest, ResponseParser};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{RegistrationProfiles, RegistrationRefusals};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{RefusalKind, RegistrarReply};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, RegistrarRequest, RegistrarResult, RejectionScope, ResponseParser};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 final class Registration extends RegistrationProtocol
 {
@@ -32,6 +33,17 @@ final class Registration extends RegistrationProtocol
         $nexus = \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs::nameSiloNexus(end($parts), $payload['registry'] ?? null);
         return PurchaseMapping::register($query->name, $query->years, $privacy, $roles['registrant'], $payload['nameservers'] ?? [], $nexus);
     }
+    /** Only a refused name, term or ending is about the order; the other documented codes are our request, key or balance. */
+    private static function refusal(RegistrarResult $purchase): RefusalKind
+    {
+        return match (true) {
+            $purchase->code === null => RefusalKind::NoAnswer,
+            $purchase->outcome !== Outcome::Rejected => RefusalKind::Unknown,
+            in_array($purchase->code, [114, 263, 267], true) => RefusalKind::Order,
+            $purchase->scope === RejectionScope::Funds => RefusalKind::Funds,
+            default => RefusalKind::Account,
+        };
+    }
     protected function sendRegistration(AdmittedOperation $op, RequestContext $ctx, #[\SensitiveParameter] array $payload, string $origin, int $timeoutMs): DriverResult
     {
         $this->requireInFlight($op, $ctx, $payload, $origin, $timeoutMs);
@@ -40,13 +52,8 @@ final class Registration extends RegistrationProtocol
         $parser = new ResponseParser;
         $submittedAt = $ctx->now();
         $purchase = $parser->parse($this->request($op, $ctx, $origin, $mapping->command, $mapping->parameters()), $mapping, '');
-        if ($purchase->outcome === Outcome::Rejected) {
-            $proof = RegistrationRefusal::fromReply($op, ['code' => $purchase->code]);
-            return new DriverResult($op->binding, Disposition::Rejected, SendState::Sent, ResultReason::ProvenRejected,
-                new Evidence(registrationRefusal: $proof), rejectionBasis: RejectionBasis::ProviderProof);
-        }
         if (!in_array($purchase->outcome, [Outcome::Success, Outcome::Fallback], true)) {
-            return new DriverResult($op->binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved);
+            return RegistrationRefusals::result($op, self::refusal($purchase), RegistrarReply::capture($purchase->code === null ? null : (string) $purchase->code, null));
         }
         // Capture accepted 300/301/302 first. Follow-up errors may only add correction work.
         $corrections = $purchase->code === 301 ? ['nameservers'] : ($purchase->code === 302 ? ['contacts'] : []);

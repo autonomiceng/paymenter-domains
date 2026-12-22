@@ -10,18 +10,14 @@ final class ProtocolResult implements \JsonSerializable
 {
     private static ?\WeakMap $facts = null;
     public function __construct(public readonly string $status, public readonly ?string $code = null,
-        #[\SensitiveParameter] array $data = [], public readonly ?int $responseBytes = null, ?array $purchaseRefusal = null)
+        #[\SensitiveParameter] array $data = [], public readonly ?int $responseBytes = null)
     {
         if (!in_array($status, ['success', 'rejected', 'unknown'], true)
             || ($code !== null && !preg_match('/^(?:[0-9]{1,6}|[a-z][a-z_]{0,63})$/D', $code))) {
             throw new \InvalidArgumentException('Invalid protocol result.');
         }
         $facts = self::$facts ??= new \WeakMap;
-        $facts[$this] = match ($status) {
-            'success' => $data,
-            'rejected' => $purchaseRefusal === null ? [] : ['purchase_refusal' => $purchaseRefusal],
-            'unknown' => [],
-        };
+        $facts[$this] = $status === 'success' ? $data : [];
     }
     public function value(string $path, mixed $default = null): mixed
     {

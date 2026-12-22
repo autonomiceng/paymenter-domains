@@ -5,20 +5,31 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Discrepancy, Disposition, DriverResult, Evidence, NameserverEvidence, RegistrationEvidence,
-    RejectionBasis, RequestContext, ResultReason, SendState,
+    RequestContext, ResultReason, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarReply;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{RefusalKind, RegistrarReply};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusal;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{RegistrationCommand, ResponseParser};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefusals;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, RegistrationCommand, ResponseParser};
 final class Registration extends RegistrationProtocol
 {
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange)
     {
         if ($binding->registrarKey !== 'enom') { throw new \InvalidArgumentException('Wrong registration registrar.'); }
         parent::__construct($binding, $exchange);
+    }
+    /** The parser rejects a purchase only for the recorded "failed to create order" reply. */
+    private static function refusal(ProtocolResult $purchase, ?RegistrarReply $reply): RefusalKind
+    {
+        return match (true) {
+            $purchase->status === 'rejected' => RefusalKind::Order,
+            $reply === null => RefusalKind::NoAnswer,
+            $reply->text === 'Insufficient funds' => RefusalKind::Funds,
+            $reply->text === 'Bad User name or Password' => RefusalKind::Account,
+            default => RefusalKind::Unknown,
+        };
     }
     protected function sendRegistration(AdmittedOperation $op, RequestContext $ctx, #[\SensitiveParameter] array $payload, string $origin, int $timeoutMs): DriverResult
     {
@@ -43,10 +54,7 @@ final class Registration extends RegistrationProtocol
             static function (?string $code, #[\SensitiveParameter] mixed $message) use (&$diagnostic): void {
                 $diagnostic = RegistrarReply::capture($code, $message);
             });
-        if ($purchase->status === 'rejected') { return new DriverResult($op->binding, Disposition::Rejected, SendState::Sent, ResultReason::ProvenRejected,
-            new Evidence(registrarReply:$diagnostic,registrationRefusal:RegistrationRefusal::fromReply($op,$purchase->value('purchase_refusal'))),rejectionBasis:RejectionBasis::ProviderProof); }
-        if ($purchase->status !== 'success') { return new DriverResult($op->binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved,
-            new Evidence(registrarReply:$diagnostic)); }
+        if (!$purchase->succeeded()) { return RegistrationRefusals::result($op, self::refusal($purchase, $diagnostic), $diagnostic); }
         $reference = $purchase->value('orderid');
         $reference = is_string($reference) && preg_match('/^[1-9][0-9]{0,19}$/D', $reference) ? $reference : null;
         $expiry = Expiry::read($purchase, $expiryIssue); $status = $purchase->value('orderstatus');

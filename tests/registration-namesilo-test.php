@@ -21,24 +21,40 @@ $nameSiloModes = ['300', '301', '302', 'amount', 'badns', 'mismatch',
 $paid = $nsNew(placeholderComFixtureName('ns-registration-placeholder.com'));
 StoredWait::paidUnclaimed($paid)->check('The shared order is paid and has no attempt yet');same(null,$paid->acquisitionAttempt()?->attempt(),'The shared order is paid and has no attempt yet');
 $paid = $paid->id;
-$cases['refused'] = static function () use ($pin, $registration, $makeEngine, $binding, $exchange, $runRegistration, $paid, $clock, $user): void {
-    $pin();
-    $makeEngine($binding, static function ($origin, $command, $parameters, $timeout) use ($registration, $exchange): string {
-        if ($command !== 'registerDomain') { return $exchange($origin, $command, $parameters, $timeout); }
-        $registration->calls[] = $command;
-        return json_encode(['request' => ['operation' => $command], 'reply' => ['code' => 263, 'detail' => 'Invalid years']], JSON_THROW_ON_ERROR);
-    });
-    $credit = static fn () => PricingRule::minor((string) App\Models\Credit::where('user_id', $user->id)->sum('amount'));
-    $before = $credit();
-    $result = $runRegistration(Operation::findOrFail($paid));
-    same('rejected', $result->state, 'A refused term is final for this registration');
-    $refunds = new Refunds($clock);
-    $refunds->retryPending();
-    $refunds->retryPending();
-    same($before + PricingRule::minor($result->amount), $credit(), 'Automatic recovery returns the paid line exactly once');
-    same(false, RefundCandidates::waitsForStaff($result->refresh()), 'A proven refusal never waits for Staff Credit');
-    same(['contactAdd', 'contactList', 'registerDomain'], $registration->calls, 'No registration replay or follow-up after refusal');
-};
+// One table for both registrars: the kind of refusal alone decides the payment, the order and the retry.
+activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true);
+$orders = ['enom' => [$bindingFor(0), $new(placeholderComFixtureName('enom-registration-placeholder.com'))->id], 'namesilo' => [$binding, $paid]];
+require __DIR__.'/Support/registration-refusal-reply.php';
+$enomError = static fn (string $code, string $text): string => '<interface-response><Command>Purchase</Command><ErrCount>1</ErrCount><Done>true</Done><RRPCode>'.$code.'</RRPCode><errors><Err1>'.$text.'</Err1></errors></interface-response>';
+$nameSiloCodes = static fn (int ...$codes): array => array_map(static fn (int $code): string => json_encode(['request' => ['operation' => 'registerDomain'], 'reply' => ['code' => $code, 'detail' => 'synthetic']], JSON_THROW_ON_ERROR), $codes);
+$refusals = [
+    'order' => ['enom' => [$purchaseRefusal], 'namesilo' => $nameSiloCodes(114, 263, 267)],
+    'account' => ['enom' => [$enomError('500', 'Bad User name or Password')], 'namesilo' => $nameSiloCodes(...range(101, 113), ...[116, 117, 118, 120])],
+    'funds' => ['enom' => [$enomError('500', 'Insufficient funds')], 'namesilo' => $nameSiloCodes(119)],
+    'no_answer' => ['enom' => ['', null], 'namesilo' => ['', null]],
+    'unknown' => ['enom' => [$enomError('545', 'Error 545 - Name server does not exist')], 'namesilo' => $nameSiloCodes(115, 262)],
+];
+foreach ($refusals as $kind => $registrars) { foreach ($registrars as $registrar => $replies) { foreach ($replies as $index => $body) {
+    $cases['refused '.$kind.' '.$registrar.' '.$index] = static function () use ($pin, $registration, $makeEngine, $orders, $registrar, $kind, $body, $exchange, $runRegistration, $clock, $user, &$engine): void {
+        $pin(); [$account, $id] = $orders[$registrar]; $sends = 0;
+        $makeEngine($account, static function ($origin, $command, $parameters, $timeout) use ($exchange, $body, &$sends): string {
+            if (!in_array($command, ['Purchase', 'registerDomain'], true)) { return $exchange($origin, $command, $parameters, $timeout); }
+            $sends++;
+            return $body ?? throw new RuntimeException('Synthetic lost reply');
+        });
+        $credit = static fn () => PricingRule::minor((string) App\Models\Credit::where('user_id', $user->id)->sum('amount'));
+        $before = $credit();
+        $result = $runRegistration(Operation::findOrFail($id));
+        $refunds = new Refunds($clock); $refunds->retryPending(); $refunds->retryPending();
+        checkedAttempt([1], static fn () => $engine->execute($id), static function () use (&$sends): array { return [$sends]; }, 'An answered order is never sent again');
+        $result->refresh(); $returned = $kind === 'order';
+        same($returned ? ['rejected', 'registration_rejected', PricingRule::minor($result->amount), 1] : ['uncertain', 'registration_pending', 0, 1],
+            [$result->state, $result->domain->status, $credit() - $before, $sends], 'Only a refused order returns the payment, once, and nothing is sent again');
+        same('paid', App\Models\Invoice::findOrFail($result->invoice_id)->status, 'The invoice stays paid');
+        same(false, RefundCandidates::waitsForStaff($result), 'A returned payment needs no Staff Credit, and a waiting order offers none yet');
+        same($body === null ? null : $kind, $result->acquisitionAttempt()->reply()['evidence']['evidence']['registrationRefusal']['record']['kind'] ?? null, 'The driver sorts its own reply');
+    };
+} } }
 foreach ($nameSiloModes as $mode) {
     $cases[$mode] = static function () use ($mode, $pin, $registration, $makeEngine, $binding, $exchange, $runRegistration, $paid, $assertRetained, $ownerNameservers, $clock, $user, &$engine, &$profiles): void {
         $pin();
