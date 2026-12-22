@@ -1,6 +1,6 @@
 # NameSilo DS evidence
 
-Reviewed 2026-11-11 for parity plan row 14. No real suffix qualifies for
+Reviewed 2026-11-11. No real suffix qualifies for
 `DsRegistryPolicy::DEPLOYMENT_FACTS`. The existing default refusal remains necessary.
 Public documentation retrieval made no authenticated requests or registrar API calls.
 
@@ -51,8 +51,7 @@ table, catalogue writer or audit writer is needed. The existing adapter already
 requires current policy before sending and independent exact-tuple readback,
 including explicit empty inventory after confirmed final deletion.
 
-The runtime owner combines DNS and DS adapters; forms and provider acceptance
-remain integration work. OTE and Live mutation proof require separate authority,
+OTE and Live mutation proof require separate authority,
 an owned test domain and an agreed DNSSEC change. No funds or consent are needed
 to finish public-source research. If public contracts stay unavailable, an
 authorized support request or portal capture is the next evidence source.

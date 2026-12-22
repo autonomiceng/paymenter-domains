@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, 
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalOwnership, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-/** Dormant read-only refresh. The financial reconciliation/completion services are never called. */
+/** Read-only refresh. The financial reconciliation/completion services are never called. */
 final class DomainObservation
 {
     public const DEADLINE_REACHED='Observation deadline reached.';

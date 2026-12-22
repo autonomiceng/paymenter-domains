@@ -24,7 +24,7 @@ Reviewed Live activation includes transfers for a new account without requiring 
 paid pilot packet; saved account/TLD Off remains Off. No upgrade-time activation
 is added.
 
-## B9 paired offline guards
+## Paired offline guards
 
 `enom-live-transfer-test.php` activates without a pilot packet and checks saved
 account/TLD Off. Its runtime companion proves one send and completion after
@@ -36,5 +36,4 @@ Both transfer-dispatch files share native account, Orders, selected-seller,
 funding, reservation, exact-term cost, balance and deployment refusal cases.
 Existing completion tests require accepted history, unique charges and full added
 years. NameSilo completion also revokes the account switch after send, then
-reconciles. These synthetic tests use no sockets or real charges; their execution
-results and resource limits belong in the lane report, not a production claim.
+reconciles. These synthetic tests use no sockets or real charges.

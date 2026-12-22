@@ -16,17 +16,16 @@ and restart workers after deliberate deployment configuration changes. No creden
 this configuration. Live account reads still need the existing explicit current-site binding;
 there is no staff live-site binding action.
 
-On **Domains → Registrars**, create a native Domains server, open **Verify identity**, choose
+On **Domains → Registrars**, create a native Domains server, open **Connect**, choose
 Enom and the configured environment, enter UID/token and a reason, and confirm. This makes at most
 one ten-second `GetBalance` call and saves encrypted credentials only after positive identity proof.
 Reload to see the verified lowercase UID and TEST/Live badge. Credential fields are never prefilled.
-**Read balance** makes a separate single bounded read without requiring catalogue acceptance.
-Open **Registrar balances** to see its cached amount and read time; rendering makes no request.
-NameSilo retains an explicit unavailable identity reason.
+**Check balance** makes a separate single bounded read without requiring catalogue acceptance.
+The account page shows its cached amount and when it was checked; rendering makes no request.
 
 With only the identity opt-in, the bootstrap provides identity and staff balance access.
-The separate [TEST catalogue opt-in](enom-catalogue.md) permits accepted
-catalogue/search/cart reads; background imports and adoption readers remain closed.
+The separate TEST catalogue opt-in, boolean `domains.enom_catalogue.enabled`, permits
+catalogue/search/cart reads.
 Prices and seller publication require the documented staff steps. Neither opt-in installs
 write ports or enables billing, processing or action features. Same-account verified
 rotation retains the binding and pauses processing; another authenticated UID cannot replace it.

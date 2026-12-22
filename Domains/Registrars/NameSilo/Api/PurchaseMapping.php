@@ -33,7 +33,7 @@ final class PurchaseMapping implements \JsonSerializable
             + self::purchase($domain, $privacy, $contactId, $nameservers, $nexus));
     }
 
-    /** Draft mapping only; no purchase mapping is accepted by the transport/client. */
+    /** The read-only client refuses this mapping. Driver::renewalCommand sends its domain, years and auto_renew only. */
     public static function renew(string $domain, int $years, bool $privacy): self
     {
         self::years($years);

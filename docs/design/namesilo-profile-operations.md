@@ -1,7 +1,5 @@
 # Durable NameSilo profile operations
 
-Dormant, explicitly injected service; no writer factory, runtime registration or activation.
-
 `ProfileContactOperations` runs the funded parent acquisition's `contact_profile` step (sequence 0,
 before the purchase step) through `OperationWriter`, and `ProfileAttempt` reads it. There is no child
 operation or local contact catalogue. The immutable holding owner, account, generation, payload digest
@@ -37,6 +35,3 @@ replacement-attempt policy authorizes another contact mutation, and it cannot re
 same binding replaces it. An expired sealed worker without returned identity stays possibly sent. Known created
 identities survive failed readback or changed parent authority; they never authorize purchase
 without current funded parent authority and fresh exact readback.
-
-NS4d owns renewal, management and auto-renew operation assembly. Writer factory/A11 synthetic
-installed route assembly and NS5 activation remain later work; connected acceptance is NS18.

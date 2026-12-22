@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\LiveActivationEvidence;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
-/** Dormant local evidence adapter. Not registered with staff actions, factories or RuntimePorts. */
+/** Local Live evidence for LiveActivation and the NameSilo feature switches. It never calls the provider. */
 final class ActivationEvidence implements LiveActivationEvidence
 {
     /** TEST accepts only the authenticated local lineage, never a Live account or an OTE label. */

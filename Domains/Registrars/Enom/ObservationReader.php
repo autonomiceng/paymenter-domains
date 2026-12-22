@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment,ReadCommand as R,ResponseParser,ProtocolResult};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
-/** Dormant read-only composition over the accepted identity/record discovery contract. */
+/** Read-only composition over the accepted identity/record discovery contract. */
 final class ObservationReader implements ReadPort
 {
     private readonly Management $management;

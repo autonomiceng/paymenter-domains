@@ -1,19 +1,18 @@
-# NameSilo read adapter
+# NameSilo adapter
 
-Slice 13 adds a neutral reader over the existing bounded read-only client. Construct it through
-`AccountBindings::reader` after a positively verified stable account identity. No production
-verifier/registry entry ships: the public read contract does not prove such an identity, and
-neither a key nor a label substitutes. Synthetic registry verifiers establish integration only.
+`Driver` is a neutral reader over the bounded read-only client. Construct it through `AccountBindings::reader`.
+NameSilo does not prove which account a key opens, so accounts use
+[local enrollment](../../../docs/design/local-account-binding.md). Purchases, renewals and changes go through the
+[admitted transport](../../../docs/design/namesilo-admitted-transport.md). Read the
+[NameSilo facts](../../../docs/design/namesilo-provider-facts.md) before changing behavior.
 
 `acceptedAnnualActions` defaults empty. Each enabled action requires independent account USD/
 annual rate acceptance. `getPrices` omits `retail_prices` and hypothetical quantity discounts.
 The [account feed](../../../docs/design/offer-feeds.md) and the driver use the same term totals.
 The order-price boundary checks binding, action, term, currency, units,
 observation dates and the destination TLD before using the exact amount. Unknown cost throws; it never
-constructs a null withdrawal. PriceCatalogue alone creates revisioned PriceSnapshots. Neutral
-contracts/storage semantics are unchanged; no currency conversion or dispatch floor is added.
-The quote lifetime is a local freshness horizon, not provider validity; slice 14 must own a
-shared policy tied to refresh cadence. Unsupported/unverified reads are definitely unsent read
+constructs a null withdrawal. PriceCatalogue alone creates revisioned PriceSnapshots.
+The quote lifetime is a local freshness horizon, not provider validity. Unsupported/unverified reads are definitely unsent read
 refusals, never evidence rejecting a historical purchase.
 
 Each wire read claims the shared budget and shortens the transport timeout to the deadline.
@@ -26,7 +25,7 @@ purchase order ID is invented. Ordinary renewal assessment requires exact `Activ
 expiry at least two UTC calendar days ahead and a current quote for the selected term. Grace,
 restoration and near-expiry dates remain unknown. The engine additionally requires this holding's
 unique completed registration with actual charge and retained nonpremium admission proof;
-provider renewal reads do not claim premium=false. Transfer-in proof remains a slice28 gate.
+provider renewal reads do not claim premium=false.
 
 Reconciliation returns only unresolved candidates: at most a seven-day attempt window padded by one UTC day on either end
 for the unknown provider timezone, 20 order headers, 200 candidates and the shared per-wire budget. Strict synthetic description patterns
@@ -39,13 +38,9 @@ timezone. Zero, one, many or truncated searches all remain unknown with no repla
 Source scenarios: existing `tests/api-test.php` and synthetic-success.json cover the wire shapes
 and absent purchase IDs; namesilo-read-test.php covers neutral facts/bounds/precision/uncertainty;
 namesilo-pricing-test.php covers native binding and pricing persistence. Enom 0.5 frozen reference
-is `444f31ce0bfd07216e5200544bffe863119d0e7d`; no Enom implementation is imported in this slice.
+is `444f31ce0bfd07216e5200544bffe863119d0e7d`.
 
-14 must add shared catalogue eligibility, accepted TLD/action/registry/renewal terms and freshness
-policy. 18 owns contact/profile isolation and .us/fallback acceptance. 20 requires durable admitted
-sealed/funded/owned writes, identity/routing acceptance and safe renewal controls. 22 owns unique
-actual-charge correlation, historical date zones/statuses/completeness and lag acceptance. No
-provider calls or production usability are established by offline tests.
+Offline tests establish no provider acceptance.
 
 Before a paid registration, transfer or renewal, the account must still be enabled, bound as the request expects and
 configured; otherwise the funded request is held before any paid call. Availability and pricing reads do not use this check.

@@ -8,7 +8,7 @@ Live NameSilo identity configuration still refuses with `namesilo_identity_unava
 An installation administrator may set `domains.namesilo_sandbox_enrollment.enabled` to boolean
 `true` in application configuration before extension boot. The default is off; credentials do
 not belong in configuration. Rebuild application config and restart workers after changes.
-This composes only enrollment and OTE balance reads (Read balance, Refresh now and the scheduled daily read). Do not mix this opt-in with an explicit
+This composes only enrollment and OTE balance reads (**Test connection**, **Check balance** and the scheduled daily read). Do not mix this opt-in with an explicit
 NameSilo `RegistrarFactories::install` composition; duplicate registration fails at boot. Domain reads, write ports, catalogue
 acceptance, acquisition features and processing require their existing independent gates.
 The OTE balance factory also requires a persisted enrollment and validates its facts on each
@@ -23,11 +23,10 @@ the weaker ownership contract, and confirm. This sends at most one ten-second re
 A successful authenticated reply permits local enrollment; its balance is discarded. No retry
 or live fallback occurs. Reload to see the label, OTE-only status and ownership disclaimer.
 The first worker tick after enrollment can make one automatic daily read through
-`/apibatch/getAccountBalance` (25-second cap); OTE support and its reply contract for this route are
-unconfirmed. An unsupported reply is shown as **Read failed** and does not retry before the next
-daily schedule. A read-limiter deferral sends no provider request and schedules another attempt no sooner than
-60 seconds later. Automatic provider reads are limited to one per day. **Read balance** and **Refresh now**
-are separate interactive reads and store their amounts under Registrar balances.
+`/apibatch/getAccountBalance` (25-second cap). OTE answered this route with a balance on December 21, 2026.
+An unsupported reply is shown as **Read failed** and does not retry before the next daily schedule. A read-limiter deferral sends no provider request and schedules another attempt no sooner than
+60 seconds later. Automatic provider reads are limited to one per day. **Check balance**
+on the registrar account page is a separate interactive read, and its Balance row shows the result.
 
 The encrypted enrollment facts contain a random enrollment identifier, server ID, staff label,
 key fingerprint, `provider_confirmed_account=false` and `authenticated_ote_key=true`.

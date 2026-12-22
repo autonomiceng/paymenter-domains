@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementForms, OwnerConfirmRequired, OwnerFormValidation, OwnerNameservers, OwnerPorts,
 };
-/** Dormant owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
+/** Owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
 final readonly class OwnerActionController
 {
     public const CODE_SAVED=TransferNotice::CODE_SAVED;

@@ -473,7 +473,7 @@ final class AccountBindings
         if (!$account->processing_enabled) { throw new RuntimeIneligible(RuntimeReason::ProcessingOff); }
     }
 
-    /** Base account readiness for dormant caller ports, independent of price review.
+    /** Base account readiness for catalogue caller ports, independent of price review.
      * Rows come from the whole batch prefix; never acquire a different account after offer locks.
      * Feature/runtime acceptance is composed separately, using local existing gates only. */
     public function requireOfferAccount(AccountBinding $expected, Server $server, Account $account): void

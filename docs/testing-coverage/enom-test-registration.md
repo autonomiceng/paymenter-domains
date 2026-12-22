@@ -41,7 +41,7 @@ endpoint. The fixture covers:
 - Pure registration-only runtime construction, unchanged processing default, separate staff
   processing approval, transfer/renewal/management refusal, and zero-call page projections.
 - Counted identity, balance, catalogue, search, preflight, Purchase and captured-OrderID reads; the existing staff
-  Registrar balances “Refresh now” action makes one counted balance request and preserves prior USD evidence when
+  **Check balance** action makes one counted balance request and preserves prior USD evidence when
   the local cap refuses it. A mid-import cap remains actionable, identity day rollover remains a typed local refusal,
   and prior history acceptance cannot open TEST history reconciliation; the Refresh notice shows cap usage/reset facts.
   Failed requests spend their reservation, and a zero cap refuses before the socket seam.
@@ -56,7 +56,7 @@ endpoint. The fixture covers:
 - Deployment-wide conditional counter reservations under concurrent PHP processes, strict
   Purchase scope/fingerprint/single-use checks, and retained counter schema/data after runtime
   removal and reinstall.
-- Exact staff wording for TEST hold labels, cap facts and the Refresh now refusal. An unticked route review through
+- Exact staff wording for TEST hold labels, cap facts and the **Check balance** refusal. An unticked route review through
   the action on Registrars says nothing was saved, and the unaccepted-route warning appears only when the
   deployment allows TEST registration.
 

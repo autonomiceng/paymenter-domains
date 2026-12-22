@@ -1,15 +1,14 @@
 # Registrar balances
 
-Staff with `admin.domains.view` can open **Domains → Registrar balances**. Each card
-identifies the registrar, native server account number and environment. It shows the last
-known balance and currency, its UTC read time, the renewal forecast and a safe read-error
-category. Credentials, account fingerprints and provider response text are never shown.
+Staff with `admin.domains.view` see balances on **Domains → Registrars** and on each account's
+page, which also says when the balance was last checked. The old Registrar balances address opens
+Registrars. Balance facts never include credentials or provider response text.
 **Add funds** opens the official registrar site in a new tab. Enom uses its account home
 page because its public refill instructions do not publish a stable refill link.
 
 ## Reads and storage
 
-The existing scheduler attempts one balance read per account every 24 hours. **Refresh now**
+The existing scheduler attempts one balance read per account every 24 hours. **Check balance**
 allows one attempt per account every 60 seconds. Both use the existing provider-login wire
 limiter and never wait. Configuration failures consume that attempt's cooldown. A local
 quota refusal preserves the last provider result; a daily attempt becomes eligible again
@@ -47,9 +46,9 @@ generation must match the holding. The current default seller has no effect.
 Use a fresh USD wholesale price for the exact renewal term on the holding's account.
 Missing, stale or unsupported costs count as unknown. Do not multiply an annual price to
 invent a missing multi-year quote. The displayed total includes known expected costs;
-**Unknown renewals** reports the omitted renewals. Any unknown date or cost is also named
-in the status. Exact decimal addition and comparison do not use floating point.
-A balance equal to the known total is **OK**; a lower balance is **Low for upcoming renewals**.
+the account page says why any renewals are left out. Exact decimal addition and comparison do not
+use floating point.
+A balance below the known total is **Low balance**; an equal one is enough.
 The forecast is advisory and grants no permission to invoice or spend.
 
 A verified low balance opens a durable event before native inbox delivery. A failed

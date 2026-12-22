@@ -44,7 +44,7 @@ the saved generation while holding the account and native locks.
 `CallerPorts` explicitly composes Writer and OfferReader with trusted authorization and a required local
 feature/runtime gate. AccountBindings checks the batch's current account/processing/configuration rows;
 the feature gate reuses existing local acceptance, never a price summary or provider factory. Neither
-callback may perform provider I/O. Composition does not itself accept NameSilo runtime or Live spending.
+callback may perform provider I/O. Composition does not itself accept Live spending.
 
 `readBatch(queries, context, lock)` preserves query/ending order and caps the whole batch at 500 endings.
 With native item/product/plan/price locks already held, it locks ALL servers by ID, ALL accounts by
@@ -60,9 +60,7 @@ also preserves the original source unit; decoding never multiplies a normalized 
 RenewalPrice uses the retained annual retail, with nullable ID/revision when no price row exists; no ID
 or observation timestamp is invented. Holder evidence cannot produce a current PriceSnapshot. JSON
 and debug output contain only the redacted Decision; PHP serialization refuses private evidence.
-C1 introduces no cart receipt or posted SaleSelection fields: generation, credential and complete
-revision-bound receipts belong to C2 and cannot be minted by client JSON.
+Client JSON cannot mint a cart receipt.
 
 Offline SQLite regressions cover batch behavior and read order, not concurrent row blocking or InnoDB
-snapshot semantics. The installed two-connection current-read check is deferred and required before
-activation. Native invoices, money and frozen operation snapshots are outside this preparation.
+snapshot semantics.

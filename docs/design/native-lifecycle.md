@@ -4,62 +4,58 @@ Decision: 2026-10-19. **Pure Option E:** native Active means paid native billing
 Registration, contacts, transfer progress and registrar expiry remain Domains-owned truth.
 No fifth native status, detached acquisition invoice references or owned credential store is planned.
 
-This is the target contract, not completed cutover evidence. Source citations were checked at
-Domains `810f777` (D, paths relative to this repository) and Paymenter 1.5.9
-`ee729f7d99ac18942625b79f3f93d8d8b21255e8` (P, paths relative to upstream). The acquisition settlement
-and refund owner citations were checked at Domains `2d493e51`.
-These are evidence revisions, never runtime version gates. This decision supersedes older
+In citations, D is this repository and P is upstream Paymenter, read at 1.5.9. That is an evidence
+revision, never a runtime version gate. This decision supersedes older
 completion-tied native activation, finite-stock withdrawal and native-server-admin secrecy
 requirements. See also the current [runtime description](../runtime.md).
-The implementation gaps and removal gates below remain mandatory.
 
 ## Native billing and owned registrar state
 
 Native Active does not prove a registered name, ready contacts, completed transfer or permission
 to spend. A paid registration can be held and a paid transfer can remain pending for days.
-Paymenter exposes four native statuses (`P/app/Admin/Resources/ServiceResource.php:82–91,202–210`).
+Paymenter exposes four native statuses (`P/app/Admin/Resources/ServiceResource.php`).
 The owned domain ledger, operation evidence and confirmed provider expiry remain authoritative;
 acquisition reconciliation establishes owned active/expiry/revision/billing-anchor together
-(`D/Domains/Operations/Reconciliation/AcquisitionSettlement.php:30–41`). Funding still requires the complete
+(`D/Domains/Operations/Reconciliation/AcquisitionSettlement.php`). Funding still requires the complete
 invoice's current net succeeded payments and frozen identity, independently of native Active
-(`D/Domains/Money/Native/InvoiceFunding.php:62–73,121–150`). Claims, setup, generation and prior-outcome
+(`D/Domains/Money/Native/InvoiceFunding.php`). Claims, setup, generation and prior-outcome
 checks remain required; a native status or callback grants no registrar execution authority.
 
 Customers see the owned Domains list/detail, contact setup and transfer-code progress; native
 service actions expose Manage domain and Domain status when native Active makes them available
-(`D/Domains/routes/owned.php:13–17`; `D/Domains/Holding/Customer/OwnedDomains.php:17–75`;
-`D/Domains/Domains.php:33–36`; `P/app/Livewire/Services/Show.php:41–61`). Staff use
+(`D/Domains/routes/owned.php`; `D/Domains/Holding/Customer/OwnedDomains.php`;
+`D/Domains/Domains.php`; `P/app/Livewire/Services/Show.php`). Staff use
 Domains → Domains and Registrar requests, which show owned status, confirmed expiry and request
-state/reason (`D/Domains/Admin/Resources/DomainResource.php:19–23,39–46`;
-`D/Domains/Admin/Resources/OperationResource.php:15–19,31–49`). Native billing labels must not
+state/reason (`D/Domains/Admin/Resources/DomainResource.php`;
+`D/Domains/Admin/Resources/OperationResource.php`). Native billing labels must not
 be interpreted as registrar completion.
 
 ## Paid path, wake-ups and accepted mail timing
 
-Keep the native paid loop unchanged: `P/app/Observers/InvoiceObserver.php:45–51` runs
+Keep the native paid loop unchanged: `P/app/Observers/InvoiceObserver.php` runs
 ProcessPaidInvoiceService after commit, then emits Paid. Its Service-referenced items call
 RenewServiceService; ServiceUpgrade and Credit siblings keep their native processing
-(`P/app/Services/Invoice/ProcessPaidInvoiceService.php:18–49`). Initial acquisition items keep
+(`P/app/Services/Invoice/ProcessPaidInvoiceService.php`). Initial acquisition items keep
 their Service references. Owned renewal items retain their separate null-reference billing path.
 RenewServiceService queues CreateJob for Pending or UnsuspendJob for Suspended, then calculates
-expiry, sets Active and saves (`P/app/Services/Service/RenewServiceService.php:18–28`).
+expiry, sets Active and saves (`P/app/Services/Service/RenewServiceService.php`).
 The managed expiry observer must neutralize that calculated date before SQL.
 Renewal credit follows Paymenter's global 'Use credits automatically' setting, mirroring CronJob::payInvoiceWithCredits.
 
 Domains create/unsuspend only wake existing eligible work; suspend/terminate are no-ops
-(`D/Domains/Domains.php:28–32`). Never create a new obligation, release a hold, replay a seal or
+(`D/Domains/Domains.php`). Never create a new obligation, release a hold, replay a seal or
 infer success from these hooks. Current service wake-ups select queued or waiting
-operations, excluding held work (`D/Domains/Operations/Work/RuntimeWork.php:13–19`). Paid-event and
-bounded scheduler recovery remain independent (`D/Domains/Installation/Runtime/Runtime.php:62–63`;
-`D/Domains/Operations/Work/RuntimeWork.php:44–55`). Early synchronous jobs, queue failures, duplicate
-Paid/manual create and late jobs after refund must all be qualified before removing the override.
+operations, excluding held work (`D/Domains/Operations/Work/RuntimeWork.php`). Paid-event and
+bounded scheduler recovery remain independent (`D/Domains/Installation/Runtime/Runtime.php`;
+`D/Domains/Operations/Work/RuntimeWork.php`). Tests cover early synchronous jobs, queue failures, duplicate
+Paid/manual create and late jobs after refund.
 
 CreateJob tries once and normally sends the native activation notification after the wake-up;
-UnsuspendJob wakes without that notification (`P/app/Jobs/Server/CreateJob.php:21–44`;
-`P/app/Jobs/Server/UnsuspendJob.php:20–38`). Its success means wake-up, not registrar success.
+UnsuspendJob wakes without that notification (`P/app/Jobs/Server/CreateJob.php`;
+`P/app/Jobs/Server/UnsuspendJob.php`). Its success means wake-up, not registrar success.
 The native “Service activated” timing is accepted even before setup or registrar confirmation.
 Recommend neutral subject/body through the admin's shared `new_server_created` template settings
-(`P/database/seeders/EmailTemplateSeeder.php:143–163`); this also changes hosting wording.
+(`P/database/seeders/EmailTemplateSeeder.php`); this also changes hosting wording.
 No template code override or new completion mail is required. Repeated manual create may repeat
 mail; scheduler recovery does not repair missed native activation mail. Owned missing-code,
 expiry and account-credit notices keep their independent evidence rules.
@@ -88,7 +84,7 @@ Scope original and proposed native identities/routes before applying the guard; 
 must not escape by changing an ID or parent. Validate and clear pre-existing non-null managed
 dates during qualification. SQL date comparisons do not select null, excluding these services
 from native invoice, dated suspension and termination queries
-(`P/app/Console/Commands/CronJob.php:53–55,171–194`). Domains-owned confirmed expiry and renewal
+(`P/app/Console/Commands/CronJob.php`). Domains-owned confirmed expiry and renewal
 billing therefore remain necessary; null does not itself cancel a registrar registration.
 
 Use the native Edit Service page without Filament header-action blocking or button disabling.
@@ -99,16 +95,16 @@ on managed Edit Service: “This is a domain; manage it on the Domains page.” 
 is an acceptable replacement.
 
 The native form still requires expiry for Active recurring services
-(`P/app/Admin/Resources/ServiceResource.php:97–100`): blank expiry fails form validation;
+(`P/app/Admin/Resources/ServiceResource.php`): blank expiry fails form validation;
 a typed date can pass validation and is discarded on update. This is an accepted reduced
 editing capability, not a promise of normal native lifecycle editing. Native Recalculate Price
-still derives an acquisition-plan price (`P/app/Admin/Resources/ServiceResource.php:124–150`),
+still derives an acquisition-plan price (`P/app/Admin/Resources/ServiceResource.php`),
 so use owned audited **stop/resume renewal** and **retire unpaid acquisition** actions. Both are
 implemented. Renewal prices follow TLD prices: each renewal invoice uses the price on its issue date.
 See [acquisition retirement](acquisition-retirement.md) for its separate proof and audit.
 There is no owner-change action.
 Every ordinary native price change requires an owned audited transition, even
-when its amount equals current retail (`D/Domains/Holding/Identity/NativeDomainGuard.php:239–241`).
+when its amount equals current retail (`D/Domains/Holding/Identity/NativeDomainGuard.php`).
 Private exact-object projection authority selects the locked Service and planned values.
 Native editor subclasses and route interception have been removed. Scoped model guards
 remain the write boundary; the native form-validation limitation above still applies.
@@ -125,7 +121,7 @@ withdrawn offer or throw because of managed stock.
 
 Native unpaid cron may cancel old Pending acquisitions without a paid invoice and cancel their
 reachable pending invoices, including a shared hosting invoice. That native mixed-invoice policy
-is accepted (`P/app/Console/Commands/CronJob.php:124–138`). Native bulk invoice cancellation does
+is accepted (`P/app/Console/Commands/CronJob.php`). Native bulk invoice cancellation does
 not emit individual model events. A Service after-commit wake and the bounded runtime cursor
 inspect owned retirement; cancelled native status alone is not release/refund proof.
 Retirement requires positively proven definitely-unsent, unfunded acquisition history and no provider/charge/claim
@@ -137,17 +133,17 @@ requires native service and invoice cancellation. Both retain the audit and canc
 Refuse unsafe paid in-flight ServiceCancellation creation **before** its queued side effects,
 and unsafe native status changes, by locked state/proof regardless of caller. The native
 immediate listener queues termination, cancels the service and pending invoices
-(`P/app/Listeners/CancellationCreatedListener.php:15–30`), while acquisition funding rejects
-cancellation records/cancelled services (`D/Domains/Money/Native/InvoiceFunding.php:66–71,131–133`).
+(`P/app/Listeners/CancellationCreatedListener.php`), while acquisition funding rejects
+cancellation records/cancelled services (`D/Domains/Money/Native/InvoiceFunding.php`).
 Allowing that mutation can strand reconciliation; a terminate no-op alone is insufficient.
 Unpaid Pending acquisition cancellations normalize to immediate before native persistence.
 For completed holdings, end-of-period cancellation means **stop future renewal**, never registrar
 deletion: null expiry cannot reach dated termination, and the cancellation record stops owned billing
-(`D/Domains/Renewal/Cycle/DomainBilling.php:93–99`). Preserve already-paid obligations for their
+(`D/Domains/Renewal/Cycle/DomainBilling.php`). Preserve already-paid obligations for their
 existing evidence-based disposition; stopping renewal does not authorize a refund.
 
 Late money or re-payment can set even a cancelled native service Active unconditionally;
-cancelled→Active queues no CreateJob (`P/app/Services/Service/RenewServiceService.php:18–28`).
+cancelled→Active queues no CreateJob (`P/app/Services/Service/RenewServiceService.php`).
 Record a durable discrepancy for staff review, keep terminal/refunded owned state non-spendable,
 and never reopen a released reservation or automatically credit excess money. Do not throw in
 the ordinary paid loop and block hosting/Credit siblings. Closed acquisitions retain an
@@ -156,31 +152,31 @@ late-money or native Active
 discrepancies for staff review. They never reopen registrar work.
 
 Two owners decide refunds. `RefundProof` owns return proof: definitely-unsent negative proof or, after a
-send, the registrar's matched final negative answer (`D/Domains/Money/Returns/RefundProof.php:17–85`).
+send, the registrar's matched final negative answer (`D/Domains/Money/Returns/RefundProof.php`).
 `CreditsRejectedRequests` owns account credits and payment returns, including which need staff review
-(`D/Domains/Money/Returns/CreditsRejectedRequests.php:91–153`). Acquisition credit rejects the owned
-acquisition and cancels its native service (`D/Domains/Money/Returns/CreditsRejectedRequests.php:130–134`;
-`D/Domains/Holding/Identity/NativeDomainGuard.php:302–310`).
+(`D/Domains/Money/Returns/CreditsRejectedRequests.php`). Acquisition credit rejects the owned
+acquisition and cancels its native service (`D/Domains/Money/Returns/CreditsRejectedRequests.php`;
+`D/Domains/Holding/Identity/NativeDomainGuard.php`).
 
 ## Credentials and unsupported native features
 
 Keep credentials in native encrypted server settings, encrypted before first save; no duplicate
 store or credential migration. Verified rotation must preserve the immutable account identity
-and pauses processing (`D/Domains/Registrars/Accounts/AccountBindings.php:43–48,157–177`). Native encrypted
+and pauses processing (`D/Domains/Registrars/Accounts/AccountBindings.php`). Native encrypted
 settings decrypt on retrieval and Edit Server fills every setting into form state
-(`P/app/Events/Setting/Retrieved.php:19–26`;
-`P/app/Admin/Resources/ServerResource/Pages/EditServer.php:23–29`). Native server-edit admins
+(`P/app/Events/Setting/Retrieved.php`;
+`P/app/Admin/Resources/ServerResource/Pages/EditServer.php`). Native server-edit admins
 therefore have registrar-secret access, the accepted native secret-key boundary. A placeholder
 is not secrecy; do not claim otherwise. Retain Registrars page permissions, redacted diagnostics,
 account/site binding and verified configuration. A credential digest mismatch holds processing
-until verified reconfiguration (`D/Domains/Registrars/Accounts/AccountBindings.php:139–153`); native edits
+until verified reconfiguration (`D/Domains/Registrars/Accounts/AccountBindings.php`); native edits
 are not identity verification. Preserve key/decryption and retained-history rotation requirements.
 
 Native gateway subscriptions/billing-agreement enrollment for domain services, ServiceUpgrade
 flows and owner changes are unsupported. Null expiry does not make subscriptions compatible
 with owned renewal invoices. Native billing-method writers remain exposed
-(`P/app/Livewire/Services/Show.php:65–82`;
-`P/app/Admin/Resources/ServiceResource.php:153–182`); scoped public admission/write guards and
+(`P/app/Livewire/Services/Show.php`;
+`P/app/Admin/Resources/ServiceResource.php`); scoped public admission/write guards and
 qualification must close those paths without header-action blocking. Catalogue mapping already
 refuses upgrade/config links; keep forged-item/import admission checks and immutable ownership.
 
@@ -189,7 +185,7 @@ refuses upgrade/config links; keep forged-item/import admission checks and immut
 Keep the existing upgrade rules in [extension conventions](../paymenter-extension-conventions.md#keeping-paymenter-upgradable):
 public surfaces, guards at the write, required-capability checks and test-only sha256 tripwires;
 no core edits, global interception or runtime version gate. Owned raw POST decoding
-(`D/Domains/routes/owned.php:7–12`) replaces global TrimStrings exceptions; do not reintroduce them. Passing
+(`D/Domains/routes/owned.php`) replaces global TrimStrings exceptions; do not reintroduce them. Passing
 offline suites is not provider, installed UI or database-concurrency acceptance.
 
 ## Lifecycle guard qualification and cutover

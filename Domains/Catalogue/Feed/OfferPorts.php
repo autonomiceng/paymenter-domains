@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 
-/** Production composition, deliberately unregistered until the complete caller cutover. No I/O at construction. */
+/** Production composition, built by CallerRouting. No I/O at construction. */
 final class OfferPorts
 {
     public function __construct(private readonly AccountBindings $bindings, private readonly Clock $clock,

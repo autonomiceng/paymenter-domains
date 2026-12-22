@@ -8,7 +8,7 @@ frozen commit `444f31ce0bfd07216e5200544bffe863119d0e7d`. Original copyright:
 `RegistrarResult.php`. A closed `ReadCommand` enum excludes every mutation. `Client` checks
 its Enom UID against the supplied account binding and claims the neutral context before each
 request. Acceptance and live-site guards belong to `AccountBindings::reader`; the internal constructor
-does not verify ownership. Production verifier/registration remains gated.
+does not verify ownership.
 Transport uses fixed test/live HTTPS POST, no redirects/proxy/retries, 8s connect / 25s total caps
 shortened by the context's engine-selected clock deadline, 1 MiB responses and 8 MiB TLD catalogues. XML depth/node
 limits apply to injected responses too. Read failures cannot reject a historical operation.
@@ -34,9 +34,9 @@ pinned libxml2 build.
 
 `Driver` implements the neutral read interface. Its private conversion accepts only replies read
 inside named paths; no caller can supply a raw reply or financial evidence. `Client` remains an
-internal constructor: a production factory must be registered with `RegistrarRegistry`, reached
+internal constructor: factories are registered with `RegistrarRegistry` and reached
 through `AccountBindings::reader` after provider identity acceptance and the live-site guard.
-Tests use a synthetic verifier and a registry factory; no production verifier is installed here.
+Tests use a synthetic verifier and a registry factory.
 Suffixes are explicit, including compound endings; there are no default sellable endings.
 
 | Frozen source | Target synthetic test (`enom-read-test.php`) |
@@ -60,10 +60,9 @@ Private contacts/expiry/renewal-info reads first obtain fresh GetDomainInfo owne
 that same context budget; unknown or another owner blocks the follow-up request. Returned facts
 include the proven name and provider reference. No ownership cache is introduced. The frozen
 no-Attributes/ResponseCount=0 envelope is a supported empty schema; the count alone does not
-prove emptiness when Attributes are present. Unsupported/malformed catalogue endings currently
-fail the whole catalogue closed. Registry flag requirements are stricter than the source fallback.
-Typed consumer DTOs must precede catalogue/contact consumers; this server-only intermediate bag
-cannot authorize writes. Registration status comes from the request ledger and reconciliation; owned=true by itself never
+prove emptiness when Attributes are present. Enom TEST GetTLDList (2026-10-22) mixes in IDN and numeric endings; those are
+skipped, and a list with no supported ending stays unavailable. Registry flag requirements are stricter than the source fallback.
+This server-only bag cannot authorize writes. Registration status comes from the request ledger and reconciliation; owned=true by itself never
 establishes registration completion.
 
 ## Price and order evidence
@@ -77,7 +76,7 @@ no-price. Only successful explicit `ProductEnabled=false/0` supplies null
 catalogue rates, whatever the precision or currency fields say; for other successful replies,
 unsupported decimal precision/currency fails instead. Live prices retain the source four-decimal limit; extra precision fails the read
 instead of withdrawing a prior price. Only database padding is trimmed when excess digits
-are zero (the neutral pricing lane owns that mapping). No floats or rounding are used.
+are zero (shared pricing code owns that mapping). No floats or rounding are used.
 `Cost::advisory` validates account, query, units, precision and observation dates before using the exact total.
 Persisted PriceSnapshot contracts remain unchanged. Quotes use a local age
 (default 300 seconds, maximum one day), not a provider charge guarantee. Catalogue reads
@@ -116,8 +115,7 @@ acceptance.
 An explicitly admitted one-year UpdateExpiredDomains accepts its nested ReactivateDomainName acknowledgement/order ID, then
 requires the same exact singleton successful closed Renew item, original order/time binding and
 owned full-term expiry as ordinary renewal. An acknowledgement never supplies actual cost or
-expiry. Unknown mode/product/charge remains unresolved; real grace/order-vocabulary acceptance
-is still required before installed processing. Enom acceptance without an ID needs accepted history.
+expiry. Unknown mode/product/charge remains unresolved. Enom acceptance without an ID needs accepted history.
 
 ## Live runtime composition
 
@@ -134,8 +132,7 @@ management acceptance remain separate from TEST, including their route and accou
 Credential verification and acceptance do not enable processing or renewal billing.
 Live transfer requires strict boolean `domains.enom_live.transfer=true` and encrypted
 `domains_enom_live_transfer` acceptance for TP_CreateOrder, the live route and 25-second interval.
-The ordinary settings writer refuses live acceptance until Activate exists. The account page shows
-Transfers Off with the activation helper. No saved transfer-ending list uses What you sell only
+Live writes also need an [activated](live-activation.md) account. No saved transfer-ending list uses What you sell only
 after that exact Live acceptance; a saved list still narrows the accepted endings.
 
 The retained `domains_enom_live_calls` table records daily UTC calls and reserved USD cost in

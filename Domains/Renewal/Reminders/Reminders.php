@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-/** Dormant explicit worker. No provider calls, financial mutation, registration or default activation. */
+/** RuntimeWork runs this worker. No provider calls or financial mutation; enrollment turns a customer schedule on. */
 final readonly class Reminders
 {
     public function __construct(private Clock $clock,private AccountBindings $bindings) {}

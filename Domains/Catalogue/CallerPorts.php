@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
 
-/** Explicit, dormant composition; never container-resolved by a production caller.
+/** Explicit composition. CallerRouting builds it; it is never resolved from the container by class name.
  * authorize owns staff permission/holding ownership/command scope. featureReady must use existing
  * LOCAL runtime/feature acceptance only, never price summaries, provider factories or I/O.
  * No default grant: both trusted deployment callbacks are required, rechecked on each invocation. */

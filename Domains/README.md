@@ -14,7 +14,7 @@ handles returns. Only [StripeGateway](Money/StripeGateway.php) calls AE Stripe.
 Reach Enom and NameSilo through `Registrars/Dispatch/`. Shared types live in `Registrars/Contract/`
 and each registrar owns its wire protocol in its own `Api/` folder. Keep credentials, contact data
 and transfer codes out of logs. Follow the [API contract](../docs/design/api-contract.md) and
-[parity rules](../docs/design/parity.md) for uncertain outcomes. An acknowledgement alone cannot
+[NameSilo facts](../docs/design/namesilo-provider-facts.md) for uncertain outcomes. An acknowledgement alone cannot
 prove completion or justify another send.
 
 Registrar writes default to off. See [operator enablement](../README.md#operator-enablement) for

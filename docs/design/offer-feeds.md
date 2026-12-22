@@ -1,6 +1,6 @@
 # Offer feeds
 
-`Registrars/Enom/OfferFeed` and `Registrars/NameSilo/OfferFeed` implement B1's `Feed` via
+`Registrars/Enom/OfferFeed` and `Registrars/NameSilo/OfferFeed` implement the [offer contract](offer-contract.md)'s `Feed` via
 `PricedFeed`; `priceReads()` supplies the bounded physical read count without registrar branching.
 The shared account worker invokes them through the checked catalogue routing.
 
@@ -81,17 +81,16 @@ An unchanged total continues on the same click. A changed total uses the existin
 notice and next-click confirmation. Unreadable, below-cost and over-ceiling quotes stay blocked.
 Pending invoices recheck expired order quotes without changing frozen amounts or cost ceilings.
 
-B5 owns queue start/generation, policy selection, daily allowance/headroom and context construction.
+The account worker (`Catalogue/Feed/OfferWork`) owns queue start/generation, policy selection, daily allowance/headroom and context construction.
 `AccountReadBudget::reserve` atomically reserves a complete local group with one shared account
 lease; `FeedReadBudget` uses its slots without counting again and releases the lease in `finish()`.
 Choose the existing provider's background restriction via `restricted()`; pass any additional limiter
 for per-wire policy. Keep existing transport daily/spend reservations and account/key checks intact.
 Use a context budget of `priceReads()` and deadline no later than the group lease (calls * 25 + 5
 seconds, minimum 30). Always call `finish()` in `finally`; failed/unused attempts stay charged.
-No daily ledger or NS2/NS3 transport seam changes here.
 
 `FeedRun::prices` buffers all commands and calls the queue's binding/generation guard before and
 after reads. An older overlapping run or rebound account must throw and expose no observations.
-This is not persistence authority: B4/B5 must repeat that guard with revision/binding checks under
+This is not persistence authority: the writer repeats that guard with revision/binding checks under
 the writer's existing locks, then apply only newer observations. The account worker records withdrawals for missing terms
 before it queues the complete feed. Partial updates leave unrelated terms alone.

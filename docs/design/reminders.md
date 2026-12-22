@@ -1,4 +1,4 @@
-# Dormant customer notices and staff alerts
+# Customer notices and staff alerts
 
 Source: MIT Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`,
 `Services/Reminders.php`, `Services/TransferNotifications.php` and reminder scenarios.
@@ -6,8 +6,9 @@ Customer copy and data are registrar-neutral. Native notification templates rema
 staff-editable and use Paymenter's template audit and customer channel preferences.
 Installation creates missing keys only; it never resets a customized template.
 
-The explicit worker has no installed registration, listener, scheduler or provider
-transport. Enrollment defaults off. Schedule edits require fresh staff permissions,
+The minute runtime runs the worker (`Operations/Work/RuntimeWork`); it sends nothing to a registrar.
+Enrollment turns an account's schedule on with the default days; staff turn it off to stop its
+customer reminders. Schedule edits require fresh staff permissions,
 a revision and a safe reason; encrypted retained history records the actor and
 before/after values. Migration rollback retains schedules, delivery claims and alerts.
 
@@ -54,8 +55,5 @@ They make no
 restoration or automatic-renewal promise.
 
 Each registrar account row holds its reminder policy; runtime turns hold
-five-minute reminder progress independently of operation scans. Mandatory event notices
-while customer schedules are off, binding recovery, audit-cap rotation, rotation-lag
-monitoring, failure/uncertain disposition, template enrollment and route wiring,
-operational monitoring and final acceptance remain the runtime integration gate.
-Initial provider-observation publication remains the observation integration gate.
+five-minute reminder progress independently of operation scans.
+Paid missing-code and account-credit notices go out while customer schedules are off.

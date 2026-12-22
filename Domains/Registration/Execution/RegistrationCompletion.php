@@ -26,7 +26,7 @@ final class RegistrationCompletion
             'order_reference' => $facts->orderReference, 'response_expiry' => $facts->responseExpiry?->value,
             'financial_completion' => 'awaiting_unique_charge'];
         $corrections = array_fill_keys($facts->corrections, ['state' => 'authorization_required', 'readback_required' => true]);
-        // No owned/expiry/billing anchor until22 accepts original-attempt charge/term/ownership proof.
+        // No owned/expiry/billing anchor until reconciliation accepts original-attempt charge/term/ownership proof.
         return ['evidence' => compact('registration', 'corrections'), 'state' => $current ? 'pending' : 'uncertain',
             'safe_code' => !$current ? 'registration_authority_changed' : ($facts->corrections ? 'registration_correction_required' : 'registration_evidence_required')];
     }

@@ -29,12 +29,6 @@ funding and provider-rejection reasons, including null reasons and the intention
 credited queue row. Existing paid-uncertainty projection parity remains independent. These
 synthetic offline SQLite/Livewire checks do not establish provider or database concurrency acceptance.
 
-`staff-tld-reads-test.php` checks the explicit renewal-off staff message with accepted current
-renewal/acquisition prices, its rendered list description and overall sales-pause precedence.
-Public catalogue, search and strict offers remain unavailable while renewal is off; restoring
-renewal restores the healthy contrast. Exact saved price rows, revisions and freshness survive
-these switch changes and reads without provider I/O. This is synthetic native SQLite coverage.
-
 - DNS readback: equivalent IP spellings share canonical tuples and digests; provider CNAME/MX root-dot variants confirm through preflight, observation and reconciliation. Desired targets remain strict; malformed provider targets refuse, MX preference stays significant, and TXT/redirect bytes remain exact.
 
 - Retired privacy: both paid actions cover native late payment, cancelled invoices, current staff credit, atomic failure/retry, retained claims/deferrals, queue visibility and forged/sent/changed-line or insufficient-funding refusals. Older retirement markers remain review-only.

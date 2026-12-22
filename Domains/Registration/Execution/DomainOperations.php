@@ -27,7 +27,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegist
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
-/** Dormant internal facade; no installed queue registration, completion or refund policy. */
+/** Runs one acquisition request. Completion and refund policy live elsewhere. */
 final class DomainOperations
 {
     private \WeakMap $grants;
