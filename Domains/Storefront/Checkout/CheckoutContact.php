@@ -18,7 +18,7 @@ final class CheckoutContact
      *
      * @return array{values: array<string, string>, ready: bool, stateRequired: bool, limits: array, us: array, count: int}|null
      */
-    public function data(?User $owner): ?array
+    public function data(#[\SensitiveParameter] ?User $owner): ?array
     {
         $lines = $this->cart->contactLines();
         if (!$lines || !$owner) { return null; }

@@ -123,10 +123,6 @@ foreach (array_diff_key($names->references, $names->definitions) as $name => $lo
         if (isset($names->testDefinitions[$name]) && (str_starts_with($path, 'tests/') || $name === 'Memcached')) {
             continue;
         }
-        // Only the optional local screenshot helper loads this extension from its supplied theme.
-        if ($path === 'tests/Support/cart-reprice-render.php' && $name === 'Paymenter\Extensions\Others\BecoAdmin\BecoAdmin') {
-            continue;
-        }
         fwrite(STDERR, "$path:$line: $name does not resolve. Fix the import or the caller.\n");
         $failed = true;
     }
