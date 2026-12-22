@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionRetirement, ContactSetup, UnpaidAcquisitionProof,
 };
-// Product mail initializes once, preserves custom text and deliberately cleared text on republish.
+// A product starts with the approved text; republishing keeps custom and deliberately cleared text.
 same(NativeActivationInformation::TEXT,$product->fresh()->email_template,'Approved product information installed');
 // A real mixed checkout; Credit is native and must receive its ordinary one-time contribution.
 $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('paid-mixed-placeholder.com'));$hosting=commerceHosting();
@@ -25,8 +25,6 @@ $mail=(new App\Mail\Mail($template,['service'=>$mixed->domain->service,'user'=>$
 expect(str_contains($mail,'Your domain registration is in progress.')&&!str_contains($mail,'transfer')&&!str_contains($mail,'auth code'),'Native registration mail renders approved product information without transfer instructions');
 expect(str_contains($mail,'href="'.e(route('services.show',$mixed->service_id)).'"'),'Native activation mail links to the service page');
 foreach(['Staff-owned wording','',null]as$text){$product->fresh()->update(['email_template'=>$text]);activeFixtureRepublish($fixturePorts,$fixtureClock,$tlds[0]->id,$clock->now());same($text,$product->fresh()->email_template,'Publication preserves staff edit including blank/null');}
-$transferProduct=$native->product($tlds[0],'transfer');$transferProduct->update(['email_template'=>'Existing staff information']);
-$transferProduct->settings()->where('key','domains_activation_information_initialized')->delete();activeFixtureRepublish($fixturePorts,$fixtureClock,$tlds[0]->id,$clock->now());same('Existing staff information',$transferProduct->fresh()->email_template,'First publication preserves existing custom text');
 $host=Service::where('product_id',$hosting->id)->sole();
 DB::transaction(fn()=>$invoice->items()->create(['reference_type'=>Credit::class,'reference_id'=>null,'description'=>'Account credit','price'=>'3.00','quantity'=>1]));
 $early=[];Service::updating(static function($s)use(&$early,$mixed,$writer):void {if($s->id===$mixed->service_id&&$s->status==='active'){$early[]=['stored'=>Service::find($s->id)->status,'writes'=>$writer->calls];}});

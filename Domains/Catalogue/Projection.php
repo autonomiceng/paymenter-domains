@@ -116,7 +116,8 @@ final class Projection
             if (!$product) {
                 $wrote = true; $product = Product::create(['name' => ($action === 'register' ? 'Register .' : 'Transfer .').$tld->tld,
                     'slug' => NativeCatalogue::slug($tld, $action), 'category_id' => $category->id, 'server_id' => $tld->server_id,
-                    'hidden' => true, 'stock' => null, 'per_user_limit' => 0, 'allow_quantity' => 'separated']);
+                    'hidden' => true, 'stock' => null, 'per_user_limit' => 0, 'allow_quantity' => 'separated',
+                    'email_template' => NativeActivationInformation::TEXT]);
                 $products->put($product->id, $product);
                 foreach ([SettingsInventory::CATALOGUE => '1', SettingsInventory::TLD_ID => (string) $tld->id,
                     SettingsInventory::ACTION => $action, SettingsInventory::REGISTRAR => $tld->registrar_key] as $key => $value) {
@@ -124,8 +125,6 @@ final class Projection
                 }
                 $this->native->mapping($product);
             }
-            NativeActivationInformation::initialize($product);
-            if ($product->isDirty()) { $wrote = true; $product->save(); }
             $saved = $plans->where('priceable_id', $product->id);
             foreach (array_unique([1, ...array_keys($published), ...$saved->pluck('billing_period')->all()]) as $term) {
                 $matches = $saved->where('billing_period', $term);
