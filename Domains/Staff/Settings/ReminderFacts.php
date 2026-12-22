@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Settings;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderDelivery,ReminderSchedules};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\ReminderAction;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
@@ -16,7 +16,7 @@ final class ReminderFacts
         $r=ReminderSchedules::read($server);
         if(self::days($r)===null){return ['label'=>'Reminder emails','value'=>Missing::LABEL,'tone'=>null,'cause'=>"Saved reminder days can't be read. Restore them from a backup.",'action'=>null,'help'=>self::HELP,'edit'=>true,'buttons'=>[ReminderAction::make($server)]];}
         $on=$r&&$r->enabled;
-        $mailOff=config('settings.mail_disable')||trim((string)config('mail.from.address'))==='';
+        $mailOff=ReminderDelivery::mailOff();
         $cause=match(true){$r===null=>'Reminder schedule is missing. Restart the queue worker, then reload this page.',
             !$on=>'Turn on to email customers on the reminder schedule.',default=>null};
         if($mailOff){$cause=trim(($cause??'').' Mail is not set up. Set up and enable email in Settings → Mail.');}
@@ -28,10 +28,7 @@ final class ReminderFacts
     public static function scheduleRow(int $server):?array
     {
         $days=self::days(ReminderSchedules::read($server));if($days===null){return null;}
-        [$before,$after]=$days;
-        $list=static fn(array $v):string=>count($v)>1?implode(', ',array_slice($v,0,-1)).' and '.end($v):(string)($v[0]??'');
-        $text=implode(', ',array_filter([$before?$list($before).' '.(count($before)===1&&$before[0]===1?'day':'days').' before':null,$after?$list($after).' '.(count($after)===1&&$after[0]==1?'day':'days').' after':null]));
-        return ['label'=>'Reminder schedule','value'=>$text!==''?$text:'No days set','tone'=>null,'cause'=>null,'action'=>null,'help'=>null,'edit'=>true,'buttons'=>[ReminderAction::make($server)]];
+        return ['label'=>'Reminder schedule','value'=>ReminderSchedules::describe(...$days)??'No days set','tone'=>null,'cause'=>null,'action'=>null,'help'=>null,'edit'=>true,'buttons'=>[ReminderAction::make($server)]];
     }
     /** @return ?array{0:list<int>,1:list<int>} Days before and after expiry, newest first. */
     private static function days(?object $r):?array

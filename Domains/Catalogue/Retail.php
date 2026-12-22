@@ -48,7 +48,14 @@ final class Retail
             return PricingRule::decimal($total);
         }
         if ($rule['mode'] === 'fixed') { return PricingRule::total($rule['fixed'][$cost->action], $term); }
-        $units = (string) PricingRule::units($cost->total); $markup = (string) PricingRule::units($rule['markup'], 2);
+        return self::marked($cost->total, $rule, $term);
+    }
+
+    /** One cost total through a validated markup rule: rounded per year, then multiplied by the years. */
+    public static function marked(string $total, array $rule, int $term = 1): string
+    {
+        if ($rule['mode'] === 'fixed') { throw new \InvalidArgumentException('Markup rule required.'); }
+        $units = (string) PricingRule::units($total); $markup = (string) PricingRule::units($rule['markup'], 2);
         $n = $units; $d = (string) ($term * 100); $ceil = false;
         if ($rule['mode'] === 'markup_amount') { $n = bcadd($n, bcmul($markup, (string) ($term * 100), 0), 0); }
         else {

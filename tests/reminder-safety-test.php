@@ -46,18 +46,22 @@ expect(str_contains($offNotice->title,$d->domain)&&str_contains($offNotice->body
 [$d]=$make(placeholderComFixtureName('expired-off-placeholder.com'),false);ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Synthetic request']);
 $d->update(['status'=>'expired']);$clock->instant=new DateTimeImmutable('2027-10-21T12:00:00Z');
 expect($reminders->remind($d->id),'Expired notice at configured three-day window');
-// Native user preferences suppress a whole window without repeated attempts.
+// ICANN requires the expiry emails: a customer's preferences turn off only the in-app notice.
 [$d]=$make(placeholderComFixtureName('preference-off-placeholder.com'));$template=NotificationTemplate::where('key','domains_domain_expiring')->sole();
 $d->service->user->notificationsPreferences()->create(['notification_template_id'=>$template->id,'mail_enabled'=>false,'in_app_enabled'=>false]);
-$before=Mail::queued(DomainNotice::class)->count();same(false,$reminders->remind($d->id),'Native opt-out respected');
-same($before,Mail::queued(DomainNotice::class)->count(),'Opt-out queues no mail');
-same('notice_suppressed',fixtureNoticeEvents($d->id)->sole()->kind,'Preference outcome retained');
-// Mail-disable is email-only; native in-app preferences still apply.
-$d->service->user->notificationsPreferences()->delete();[$appOnly]=$make(placeholderComFixtureName('in-app-only-placeholder.com'));
-config(['settings.mail_disable'=>true]);$count=\App\Models\Notification::where('user_id',$appOnly->user_id)->count();
-expect($reminders->remind($appOnly->id),'Mail-disable preserves in-app notice');
-same($count+1,\App\Models\Notification::where('user_id',$appOnly->user_id)->count(),'Native app channel delivered');
-same($before,Mail::queued(DomainNotice::class)->count(),'Global mail-disable queues no mail');config(['settings.mail_disable'=>false]);
+$sent=static fn():array=>[Mail::queued(DomainNotice::class)->count(),\App\Models\Notification::where('user_id',$d->user_id)->count()];
+[$mails,$notices]=$sent();expect($reminders->remind($d->id),'An opted-out customer still gets the expiry email');
+same([$mails+1,$notices],$sent(),'The opt-out stops only the in-app notice');
+// Staff can still turn the email off. A window with no channel is suppressed once, without repeated attempts.
+[$quiet]=$make(placeholderComFixtureName('no-channel-placeholder.com'));$template->update(['mail_enabled'=>'never']);
+same(false,$reminders->remind($quiet->id),'No channel sends nothing');same([$mails+1,$notices],$sent(),'No channel queues no mail');
+same('notice_suppressed',fixtureNoticeEvents($quiet->id)->sole()->kind,'Suppressed outcome retained');
+$template->update(['mail_enabled'=>'force']);$d->service->user->notificationsPreferences()->delete();
+// While the site can't send mail the notice waits, and goes out on both channels once it can.
+[$waiting]=$make(placeholderComFixtureName('mail-off-placeholder.com'));config(['settings.mail_disable'=>true]);
+same(false,$reminders->remind($waiting->id),'Mail off holds the notice');same([$mails+1,$notices],$sent(),'Mail off sends nothing');
+config(['settings.mail_disable'=>false]);expect($reminders->remind($waiting->id),'The held notice sends once mail is back');
+same([$mails+2,$notices+1],$sent(),'Both channels delivered');
 // Customized schedules survive uninstall and schema reinstallation.
 (new Domains([]))->uninstalled();
 ReminderSchema::install();

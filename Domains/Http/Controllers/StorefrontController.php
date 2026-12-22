@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
-use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Storefront\{AfterExpiry, Storefront};
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure, CartLines};
 
 /** Public search and order pages. Runtime loads their routes, views and the shared native cart admission hooks. */
@@ -87,7 +87,8 @@ final class StorefrontController extends Controller
     public function pricing(Request $request)
     {
         $rows = $this->storefront->endings();
-        return view('domains::pricing', ['rows' => $rows, 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode()]);
+        return view('domains::pricing', ['rows' => $rows, 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(),
+            'afterExpiry' => AfterExpiry::read(array_column($rows, 'tld'))]);
     }
 
     /** One request per search: `names` lists its rows as {domain, term, tile}, in page order. A lone `domain` checks one name. */

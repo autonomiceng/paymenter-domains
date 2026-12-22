@@ -26,6 +26,10 @@ final class OfferState
         return $query;
     }
 
+    /** The saved costs offers sell from. A restore cost is not one of them: it only sets the price list's restore fee. */
+    public static function prices(): \Illuminate\Database\Query\Builder
+    { return self::query('domains_prices')->whereIn('action', \Paymenter\Extensions\Servers\Domains\Models\Tld::ACTIONS); }
+
     public static function json(mixed $value): string { return json_encode($value, JSON_THROW_ON_ERROR); }
     /** A stored value that is not a JSON object is unreadable, like malformed JSON. */
     public static function decode(mixed $value): array

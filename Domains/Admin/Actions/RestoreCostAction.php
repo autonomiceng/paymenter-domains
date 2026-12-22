@@ -1,0 +1,50 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
+use Filament\Actions\Action;
+use Filament\Forms\Components\{Hidden,Textarea,TextInput};
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\Auth;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\FieldRules;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PricingRules,RestoreCost};
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+
+/** Uses the call limits row's permission, review ticket, audit and Filament form, and only for staff who can see costs. */
+final class RestoreCostAction
+{
+    public const LABEL = 'Restore cost';
+    public static function make(Account $account,string $stamp): Action
+    {
+        $server=(int)$account->server_id;
+        return Action::make('restore_cost_'.$server)->label('Edit')->color('gray')
+            ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Staff::COSTS)&&Staff::can(Review::permission('restore_cost')))
+            ->modalHeading('Edit restore cost')->modalDescription('Enter the registrar’s restore cost without the renewal price.')->modalSubmitActionLabel('Save')
+            ->schema([Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,null,'restore_cost',$stamp)),
+                TextInput::make('cost')->label('Restore cost (USD)')->inputMode('decimal')->placeholder(RestoreCost::DEFAULT)->maxLength(8)->live(debounce:500)
+                    ->default(fn()=>RestoreCost::read($server))
+                    ->rule(FieldRules::check(RestoreCost::validate(...)))
+                    ->helperText(static function($state):?string {
+                        try{return self::effect(RestoreCost::validate($state)??RestoreCost::DEFAULT);}catch(\DomainException){return null;}
+                    }),
+                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->helperText('Use one line. Do not include credentials.')])
+            ->action(static function(array $data)use($server):void {
+                try{
+                    $r=new Review((int)Auth::id(),$server,null,'restore_cost',(string)($data['review_key']??''),trim((string)($data['reason']??'')));
+                    app(StaffSettingsWrites::class)->run($r,$data);
+                    Notification::make()->success()->title('Restore cost saved')->send();
+                }catch(\Throwable $e){Notification::make()->danger()->title("Couldn't save the restore cost")->body($e instanceof \DomainException?$e->getMessage():'Try again or ask your site admin for help.')->send();}
+            });
+    }
+    /** What customers see on the price list for this cost. */
+    private static function effect(string $cost): string
+    {
+        try{$fee=RestoreCost::fee($cost,(new PricingRules)->markupRule());}catch(\DomainException|\InvalidArgumentException){$fee=null;}
+        return $fee===null?"Couldn't calculate the restore fee. Check Default pricing.":'For TLDs whose registrar gives no restore price, customers pay '.MoneyDisplay::charge($fee).' plus the one-year renewal.';
+    }
+}

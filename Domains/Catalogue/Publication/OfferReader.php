@@ -75,7 +75,7 @@ final class OfferReader
             }
         };
         $tlds = $fetch(OfferState::query('domains_tlds')->where($scope)->orderBy('id'))->get()->keyBy(static fn ($t) => $t->server_id.':'.$t->tld);
-        $prices = $fetch(OfferState::query('domains_prices')->where($scope)->orderBy('id'))->get()->groupBy(static fn ($p) => $p->server_id.':'.$p->tld);
+        $prices = $fetch(OfferState::prices()->where($scope)->orderBy('id'))->get()->groupBy(static fn ($p) => $p->server_id.':'.$p->tld);
         // Native plan prices are read, not locked: locked callers already hold their native locks.
         $models = Tld::hydrate($tlds->map(static fn ($t) => (array) $t)->values()->all());
         $native = NativeCatalogue::retail($models);

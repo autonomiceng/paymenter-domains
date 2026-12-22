@@ -79,7 +79,8 @@ $enomWire = new class implements Transport {
         $body = "Command={$command->value}\nErrCount=0\nDone=true\nCount=3\n";
         foreach (['com', 'co.uk', 'pro'] as $i => $tld) {
             $n = $i + 1;
-            $body .= "TLD$n=$tld\nCurrency$n={$this->currency}\nRegisterPrice$n=999.00\nResellerPriceRenew$n={$this->renew}\nRenewEnabled$n=true\nResellerPriceTran$n=12.0000\nTransferEnabled$n={$this->transfer}\n";
+            $body .= "TLD$n=$tld\nCurrency$n={$this->currency}\nRegisterPrice$n=999.00\nResellerPriceRenew$n={$this->renew}\nRenewEnabled$n=true\nResellerPriceTran$n=12.0000\nTransferEnabled$n={$this->transfer}\n"
+                .'ResellerPriceRGP'.$n.'='.['com' => '160.00', 'co.uk' => '40.00', 'pro' => '0.00'][$tld]."\nRGPEnabled$n=".($tld === 'co.uk' ? 'false' : 'true')."\n";
             if (!$this->omit) { $body .= "ResellerPriceReg$n={$rate}\nRegisterEnabled$n={$this->enabled}\n"; }
         }
         return $body;
@@ -103,6 +104,8 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     }
     same('110.0000', $rows['com']->costs['renew:10']->total, 'Ten-year renewal uses the renewal rate');
     same(false, isset($rows['com']->costs['transfer:2']), 'Transfers only add one year');
+    same(['160.0000', null, null], [$rows['com']->costs['restore:1']->total, $rows['co.uk']->costs['restore:1']->total, $rows['pro']->costs['restore:1'] ?? null],
+        'The one-year bucket gives the restore cost, and none when Enom turns it off or says zero');
     $pe = $feed->facts('pe', $context($binding, 2));
     same(['pe', range(1, 5), true, []], [$pe->tld(), $pe->facts->terms['register'], $pe->facts->requiresNameservers, $pe->facts->registryFields],
         'An uppercase Enom reply supplies terms and DNS requirements for the requested ending');

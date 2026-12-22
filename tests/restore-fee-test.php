@@ -1,0 +1,120 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+require __DIR__.'/native-app.php';
+require __DIR__.'/Support/commerce.php';
+require __DIR__.'/Support/native-commerce.php';
+require __DIR__.'/Support/offer-commerce.php';
+require __DIR__.'/Support/storefront.php';
+require_once __DIR__.'/Support/staff-tlds.php';
+use App\Models\{NotificationTemplate, Server};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Auth, DB};
+use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Edit, FeedObserved, Intent, OfferState, Query};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule, PricingRules, RestoreCost};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
+use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules, ReminderTemplates};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
+
+extract($fixture = offerCommerceFixture());
+[$secondBinding] = offerCommerceSecond($fixture);
+require dirname(__DIR__).'/Domains/routes/web.php'; require dirname(__DIR__).'/Domains/routes/owned.php';
+tldPanel(); pinStaffClock($now);
+app()->instance(StaffSettingsWrites::class, new StaffSettingsWrites($bindings));
+[$first, $second] = [$binding->serverId, $secondBinding->serverId];
+fixtureClearBusinessChoice(PricingRules::KEY); fixtureClearBusinessChoice(CardFee::KEY);
+
+// The default rule counts the card fee, adds 8% and ends in .99, once and not per year.
+same('279.99', RestoreCost::fee('250.00', (new PricingRules)->defaultRule()), 'Default pricing turns the cost into the fee');
+same('325.00', RestoreCost::fee('250.00', PricingRule::DEFAULT), 'The fee follows the saved rule');
+
+$rights = [Staff::VIEW, Staff::POLICY, Review::permission('restore_cost')];
+$staff = staffUser([...$rights, Staff::COSTS]); $noCosts = staffUser($rights);
+$page = static fn ($user, int $server) => Livewire::actingAs($user)->test(RegistrarAccount::class, ['account' => $server])->assertSuccessful();
+$enter = static fn (int $server, string $cost) => $page($staff, $server)->mountAction($name = setupAction('restore_cost', $server))->assertActionMounted($name)
+    ->setActionData(['cost' => $cost, 'reason' => 'Synthetic restore cost'])->callMountedAction();
+$fees = static fn (): array => AfterExpiry::read(['com', 'net'])['fees'];
+$rendered = static function () use ($storefront): DOMXPath {
+    Auth::forgetUser(); storefrontViews(); app('view')->getFinder()->flush();
+    return storefrontDom((new StorefrontController($storefront))->pricing(Request::create('/domains/pricing'))->render());
+};
+$shown = static fn (DOMXPath $dom, string $tld, string $fee) => $dom->query('//tbody/tr[contains(., ".'.$tld.'")]/td[normalize-space(.)="'.$fee.'"]')->length;
+
+// Every TLD has a fee: with nothing saved, the default cost, said once.
+same(['com' => '$279.99', 'net' => '$279.99'], $fees(), 'The default cost applies until the registrar or staff give another');
+same(1, substr_count($rendered()->document->textContent, '$279.99'), 'One fee for every TLD is stated once');
+
+// The account's own cost.
+$enter($first, '321')->assertHasNoActionErrors();
+same(['321.00', '250.00'], [RestoreCost::read($first), RestoreCost::read($second)], 'Each account keeps its own cost');
+$saved = Review::historyRows(Server::findOrFail($first)); $saved = end($saved);
+same(['250.00', '321.00'], [$saved['before']['restore_cost'], $saved['after']['restore_cost']], 'The change is audited');
+foreach (['0', '-1', '10.001', '10000.01', 'abc'] as $bad) { $enter($first, $bad)->assertHasActionErrors(['cost']); }
+same('321.00', RestoreCost::read($first), 'A refused amount changes nothing');
+$own = $fees(); expect($own['com'] !== $own['net'], 'Accounts with different costs have different fees');
+$dom = $rendered();
+foreach ($own as $tld => $fee) { same(1, $shown($dom, $tld, $fee), 'Each TLD shows its own fee: .'.$tld); }
+expect(!str_contains($dom->document->textContent, '321.00'), 'Customers never see our cost');
+
+// Only staff who can see costs see the amount and its history, and change it.
+foreach ([$first, (int) DB::table('domains_accounts')->where('registrar_key', 'namesilo')->value('server_id')] as $server) {
+    $page($staff, $server)->assertActionVisible(setupAction('restore_cost', $server));
+}
+$page($staff, $first)->assertSee('$321.00'); $page($noCosts, $first)->assertDontSee('$321.00')->assertDontSeeHtml('restore_cost_'.$first);
+$history = static function ($user) use ($first): array { Auth::login($user); return TldFacts::accountHistory($first); };
+expect(str_contains(json_encode($history($staff)), '$321.00'), 'History shows the change to staff who can see costs');
+same(count($history($staff)) - 1, count($history($noCosts)), 'History leaves the change out for other staff');
+Auth::login($noCosts);
+commerceReject(static fn () => app(StaffSettingsWrites::class)->run(new Review($noCosts->id, $first, null, 'restore_cost',
+    Review::ticket($noCosts->id, $first, null, 'restore_cost', Review::stamp($first, null)), 'Synthetic restore cost'), ['cost' => '5']));
+same('321.00', RestoreCost::read($first), 'A save without the costs permission is refused');
+config(['audit.console' => true]); $enter($first, '322')->assertHasNoActionErrors(); config(['audit.console' => false]);
+same(0, DB::table('audits')->where('new_values', 'like', '%domains_restore_cost%')->count(), "Paymenter's audit log doesn't show the amount");
+
+// The registrar's own price for a TLD wins over the account's cost, and never touches what the TLD sells for.
+$revision = static fn () => offerCommerceAsStaff(static fn () => $ports->readOffers(new Query($binding, ['com'], 'register'), Context::Staff)[0]->revision);
+$feed = static fn (?string $cost, int $minutes) => $ports->apply(new FeedObserved($binding, 'com', [new Cost('restore', 1, $cost !== null, $cost,
+    CostUnit::Annual, 'enom_bulk_bucket_1', $now->modify('-'.$minutes.' minutes'), $now->modify('+1 day'))]), $revision());
+$sells = static fn () => [$revision(), array_column($storefront->endings(), null, 'tld')['com'],
+    OfferState::prices()->where(['server_id' => $first, 'tld' => 'com'])->orderBy('id')->get()->all()];
+$feed('150.00', 3); // The first one also publishes under the Default pricing cleared above.
+$before = $sells(); $feed('160.00', 2);
+same(RestoreCost::fee('160.00', (new PricingRules)->defaultRule()), ltrim($fees()['com'], '$'), "The registrar's own price sets the TLD's fee");
+expect($before == $sells(), 'A restore cost changes no register, renew or transfer cost, price or revision');
+$fixed = PricingRule::validate([...PricingRule::DEFAULT, 'mode' => 'fixed', 'fixed' => ['register' => '20.00', 'renew' => '21.00', 'transfer' => '22.00']]);
+$ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true), $fixed), $revision());
+$row = array_column($storefront->endings(), null, 'tld')['com'];
+same(['$20.00', '$21.00', '$22.00'], [$row['register'], $row['renew'], $row['transfer']], 'A TLD with its own prices publishes beside a restore cost');
+$feed(null, 1);
+same(RestoreCost::fee('322.00', (new PricingRules)->defaultRule()), ltrim($fees()['com'], '$'), 'A price the registrar withdraws falls back to the account');
+$rules = new PricingRules; $markup = $rules->defaultRule();
+DB::transaction(static fn () => $rules->saveDefaultRuleLocked($fixed));
+same(RestoreCost::fee('322.00', $markup), ltrim($fees()['com'], '$'), 'Fixed default prices leave the restore fee on the new account markup');
+fixtureClearBusinessChoice(PricingRules::KEY);
+$enter($first, '')->assertHasNoActionErrors();
+same('250.00', RestoreCost::read($first), 'An empty cost returns to the default');
+
+// Expiry emails: only days every account sends on, and only while every customer gets them.
+ReminderTemplates::ensure(); config(['mail.from.address' => 'store@example.test', 'settings.mail_disable' => false]);
+foreach ([$first, $second] as $server) { ReminderSchedules::enroll($server); }
+$days = static fn (): ?array => AfterExpiry::read(['com', 'net'])['emails'];
+$set = static fn (array $values) => DB::table('domains_accounts')->where('server_id', $second)->update($values);
+same([[1, 7, 30, 60], [3]], $days(), 'The saved schedule');
+$set(['reminder_before_days' => '[7,45]']); same([[7], [3]], $days(), 'Only shared days count');
+$set(['reminder_before_days' => '[45]']); same([[], []], $days(), 'Both send before and after, on no shared day before');
+$set(['reminder_before_days' => '[7]', 'reminder_after_days' => '[0]']); same([[7], []], $days(), 'Day 0 is the expiry day, not after it');
+$set(['reminder_after_days' => '[3]']);
+$emails = static fn (): int => $rendered()->query('//section[@aria-labelledby="domains-after-expiry"]//dt')->length;
+$listed = $emails();
+config(['settings.mail_disable' => true]); same([null, $listed - 1], [$days(), $emails()], 'No promise while the site sends no mail'); config(['settings.mail_disable' => false]);
+$template = NotificationTemplate::where('key', 'domains_domain_expired')->sole();
+$template->update(['mail_enabled' => 'choice_on']); same(null, $days(), 'No promise while customers can turn an expiry email off');
+ReminderTemplates::ensure(); same([[7], [3]], $days(), 'An upgrade makes the earlier optional default required');
+$set(['reminders_enabled' => false]); same(null, $days(), 'No promise while an account sends none');
+$nativeSuccessful = true; echo "Restore fees follow the registrar's price, the account's cost and Default pricing.\n";

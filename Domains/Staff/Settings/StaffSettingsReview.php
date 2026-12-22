@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRules, RestoreCost};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, HistoryAcceptances};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
 /** Actor-bound, expiring, single-use review. Settings stay encrypted; audit contains safe state only. */
@@ -27,7 +27,7 @@ final class StaffSettingsReview
     public const STAFF_REQUIRED='Current staff permissions required.';
     public const REGISTRAR_OFF='Registrar unavailable.';
     public const KEY_USED='Review key used.';
-    public const ACTIONS=['new_account_limits'=>'Edit new account limits','price_freshness'=>'Edit price freshness','call_limits'=>'Edit call limits','late_renewal'=>'Change late renewal','activate'=>'Activate live sales','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_management'=>'Change live DNS, nameservers and contacts','live_renewal'=>'Change live renewals','test_management'=>'Change test DNS, nameservers and contacts','dns_tools'=>'Turn DNS tools on or off','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit renewal schedule','unpaid_hold'=>'Edit unpaid hold','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
+    public const ACTIONS=['new_account_limits'=>'Edit new account limits','price_freshness'=>'Edit price freshness','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Activate live sales','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_management'=>'Change live DNS, nameservers and contacts','live_renewal'=>'Change live renewals','test_management'=>'Change test DNS, nameservers and contacts','dns_tools'=>'Turn DNS tools on or off','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit renewal schedule','unpaid_hold'=>'Edit unpaid hold','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
 
         'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit what you sell','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Turn Orders on or off','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
     private array $verified=[];
@@ -52,7 +52,7 @@ final class StaffSettingsReview
     /** Rights an action needs instead of its own. Staff who could edit the rule and the fee keep Default pricing, with no role changes. */
     public const NEEDS=['sales_setup'=>['seller'],'default_pricing'=>['default_rule','card_fee']];
     public static function permission(string $action): string
-    {if(!isset(self::ACTIONS[$action])){throw new \DomainException('Unknown settings action.');}return in_array($action,['call_limits','price_freshness'],true)?'admin.domains.settings.configure':'admin.domains.settings.'.$action;}
+    {if(!isset(self::ACTIONS[$action])){throw new \DomainException('Unknown settings action.');}return in_array($action,['call_limits','price_freshness','restore_cost'],true)?'admin.domains.settings.configure':'admin.domains.settings.'.$action;}
     public static function rights(string $action): array
     {return array_map(self::permission(...),self::NEEDS[$action]??[$action]);}
     /** Every Domains server, on or off. */
@@ -69,7 +69,7 @@ final class StaffSettingsReview
     {
         $u=User::whereKey($this->actorId)->lockForUpdate()->firstOrFail();
         $role=$u->role_id?Role::whereKey($u->role_id)->lockForUpdate()->first():null;$u->setRelation('role',$role);
-        foreach(['admin.domains.view','admin.domains.manage-policy',...self::rights($this->action),...($this->action==='activate'?['admin.domains.costs']:[]),...(in_array($this->action,self::PUBLISHES,true)?[self::permission('publish')]:[])] as $p){
+        foreach(['admin.domains.view','admin.domains.manage-policy',...self::rights($this->action),...(in_array($this->action,['activate','restore_cost'],true)?['admin.domains.costs']:[]),...(in_array($this->action,self::PUBLISHES,true)?[self::permission('publish')]:[])] as $p){
             if(!$u->hasPermission($p)){throw new \DomainException(self::STAFF_REQUIRED);}}
         if(!in_array($this->action,self::NO_REASON,true)){StaffReason::require($this->reason);}
     }
@@ -185,6 +185,7 @@ final class StaffSettingsReview
             ...(in_array($this->action,['activate','renewal_billing','test_renewal','live_renewal'],true)?['renewal_billing'=>RenewalBillingSettings::read($server,true)]:[]),
             ...($this->action==='price_freshness'?['price_freshness'=>\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::readableForAccount($server)?->hours??'unavailable']:[]),
             ...($this->action==='call_limits'?['call_limits'=>$a?ApiCallLimits::forAccount($a):null]:[]),
+            ...($this->action==='restore_cost'?['restore_cost'=>RestoreCost::read($server)]:[]),
             ...($this->action==='unpaid_hold'?['unpaid_hold'=>UnpaidHoldSetting::minutes($server)]:[]),
             'live_activation'=>$live,
             ...($this->action==='late_renewal'?['late_renewal'=>$a?EnomLateRenewal::stored(AccountBindings::binding($a)):false]:[]),

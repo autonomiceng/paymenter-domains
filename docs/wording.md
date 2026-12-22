@@ -32,6 +32,7 @@ One word list for every page. Customers and staff see the same word for the same
 | WHOIS privacy | domain privacy, ID protection |
 | Transfer lock | registrar lock, reg lock |
 | Auto-renew | renewal on, renewal authority |
+| Restore fee (customers pay it), Restore cost (the registrar charges us) | redemption fee, recovery fee |
 | Auto Pay | automatic payment, billing agreement, saved card agreement |
 | Account credit | refund (when money goes to credit), wallet |
 | Cancel and refund (original payment first) | Cancel and add credit for this action |

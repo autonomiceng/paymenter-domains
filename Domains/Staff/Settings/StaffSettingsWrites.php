@@ -73,6 +73,7 @@ class StaffSettingsWrites
         if($r->action==='renewal_billing'){RenewalBillingSettings::save($r,$data);return null;}
         if($r->action==='price_freshness'){return \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::save($r,$data)?$this->republishSold($r->serverId):null;}
         if($r->action==='call_limits'){ApiCallLimits::save($r,$data);return null;}
+        if($r->action==='restore_cost'){\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost::save($r,$data);return null;}
         if($r->action==='unpaid_hold'){UnpaidHoldSetting::save($r,$data);return null;}
         if($r->action==='enroll_sandbox'){
             if(($data['confirmed']??false)!==true){throw new \DomainException(self::SANDBOX_CONFIRM);}

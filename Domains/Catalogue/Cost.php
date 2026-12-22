@@ -15,8 +15,9 @@ final readonly class Cost
         public \DateTimeImmutable $observedAt, public \DateTimeImmutable $freshUntil,
         public string $currency = 'USD', bool $normalized = false)
     {
-        if (!in_array($action, ['register', 'renew', 'transfer'], true) || !TermSupport::valid($term)
-            || ($action === 'transfer' && $term !== 1)
+        // A restore cost is saved beside the offer's costs, and no offer sells from it (OfferState::prices).
+        if (!in_array($action, ['register', 'renew', 'transfer', 'restore'], true) || !TermSupport::valid($term)
+            || (in_array($action, ['transfer', 'restore'], true) && $term !== 1)
             || $currency !== 'USD'
             || $enabled !== ($amount !== null) || $freshUntil <= $observedAt
             || !preg_match('/^[a-z][a-z0-9_]{0,63}$/D', $source)) {

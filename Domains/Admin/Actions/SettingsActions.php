@@ -563,7 +563,7 @@ final class SettingsActions
         });
         $followers=$tlds->filter(fn($t)=>$own($t)===null);
         $servers=$followers->pluck('server_id')->unique()->values()->all();
-        $prices=\Paymenter\Extensions\Servers\Domains\Models\Price::whereIn('server_id',$servers)->whereIn('tld',$followers->pluck('tld')->unique())->where('currency','USD')->orderBy('id')->get()
+        $prices=\Paymenter\Extensions\Servers\Domains\Models\Price::whereIn('server_id',$servers)->whereIn('tld',$followers->pluck('tld')->unique())->whereIn('action',Tld::ACTIONS)->where('currency','USD')->orderBy('id')->get()
             ->groupBy(fn($p)=>$p->server_id.':'.$p->registrar_key.':'.$p->account_fingerprint.':'.$p->tld);
         $freshness=CatalogueFreshness::forAccounts($servers, omitInvalid: true);
         $clock=app(Clock::class);
