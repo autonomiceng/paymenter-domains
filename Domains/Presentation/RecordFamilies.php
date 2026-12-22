@@ -145,6 +145,12 @@ final class RecordFamilies
         $status['notice']=$failed?(!$stopped&&$status['read_retry_at']!==null?State::Checking:State::Failed):(!$absence&&!$notYet&&!$cancelled&&$status['read_overdue']?State::OutOfDate:null);
         $confirmed=$failed&&$readable?ReadProjection::confirmed($d,$now):[];
         $status['switches']=array_intersect_key($confirmed,array_flip(['locked','privacy','auto_renew']));
+        // Enom keeps a DNS list for every domain, and a domain can leave its registrar's nameservers before the next read. Nothing on the
+        // internet uses that list then, so nobody reads it as the domain's records.
+        $servers=$readable?ObservationProjection::nameservers($d):null;
+        if($servers?->state==='observed'&&!RegistrarRegistry::registrarDns($d->registrar_key,$servers->nameservers)){
+            foreach(['dns','srv'] as $kind){$status['families'][$kind]=['expectation'=>'unsupported','state'=>'unknown','records'=>[],'last_good'=>null]+$status['families'][$kind];}
+        }
         $outside=$status['families']['dns']['expectation']==='unsupported';$ourDns=$outside?self::ourDns($d):null;
         $rows=[];$caa=[];$caaAt=null;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
@@ -155,7 +161,7 @@ final class RecordFamilies
                 if($kind==='flags'){$count=count(array_filter($f['facts']??[],static fn($value)=>$value!==null));}
                 $unit=match($kind){'nameservers'=>'nameservers','contacts'=>'contacts','flags'=>'settings',default=>'records'};if($count===1){$unit=rtrim($unit,'s');}
                 $counted=$count.' '.$unit;
-                $limit=match(true){$limited=>'The registrar can’t list every glue record.',$kind==='dns'&&$outside=>'Get DNS, SRV and DS records from your DNS host.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
+                $limit=match(true){$limited=>'The registrar can’t list every glue record.',$kind==='dns'&&$outside=>$status['families']['ds']['expectation']==='unsupported'?'Get DNS, SRV and DS records from your DNS host.':'Get DNS and SRV records from your DNS host.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,'our_dns'=>$kind==='dns'&&$ourDns!==null,
                     'customer'=>$kind==='dns'&&$ourDns?$ourDns:($kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit),

@@ -205,7 +205,7 @@ foreach (['newer'=>[$after,[],'Yes'],'equal'=>[$holdAt,[],'No'],'stale'=>[(new D
     same($heldFacts['record_hold'],$active->fresh()->observation['record_hold'],'The display keeps the ownership hold: '.$case);
 }
 $active->fresh()->update(['observation'=>$factObservation]);
-// Nameservers: the stored registrar readback the customer page shows, one per line in order. No extra queries.
+// Nameservers: the stored registrar readback the customer page shows, one per line in order.
 $queries=static function(Domain $d):int{DB::enableQueryLog();DB::flushQueryLog();DomainDecisions::for($d);$n=count(DB::getQueryLog());DB::disableQueryLog();return $n;};
 $before=$queries($active->fresh());
 same([null,'Fills in by itself within a day'],[$f['Nameservers']['value'],$f['Nameservers']['sub']],'No stored nameservers is Missing with its cause');
@@ -213,7 +213,7 @@ $storeNs=static function(Domain $d,mixed $servers){$p=$d->fresh()->observation;$
 $storeNs($active,['ns1.example.net','ns2.example.net','ns3.example.net']);
 same(['ns1.example.net','ns2.example.net','ns3.example.net'],$value($active,'Nameservers'),'Stored nameservers in order');
 same(false,DomainDecisions::for($active->fresh())['Nameservers']['demo'],'Ordinary nameservers have no Demo tag');
-same($before,$queries($active->fresh()),'Nameservers add no queries');
+same($before+1,$queries($active->fresh()),'Nameservers add one query: whether they are ours');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSeeInOrder(['Nameservers','ns1.example.net','ns2.example.net','ns3.example.net','Transfer lock']);
 same('On',panelRowValue(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html(),'Transfer lock'),'The lock reads On');
 foreach([[],['ns1.example.net',7],['a'=>'ns1.example.net'],'ns1.example.net'] as $bad){$storeNs($active,$bad);same(null,$value($active,'Nameservers'),'Unusable stored nameservers are Missing');}
@@ -502,6 +502,11 @@ Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->doma
 // Saved data that cannot be decrypted gives one danger notice.
 DB::table('domains_domains')->where('id',$long->id)->update(['observation'=>'not-encrypted']);
 same(["Can't read saved data. Ask your site admin to check the encryption key.",'danger'],[DomainNotices::notice($long->fresh())['title'],DomainNotices::notice($long->fresh())['tone']],'Encryption failure notice');
+
+// The Registrar row leaves out only what the head says about orders.
+foreach([['Not sent: orders paused for this domain',true],['Turn Orders on to send it',false]] as [$said,$kept]){
+    same($kept,str_contains(DomainDecisions::besideHead(['Registrar'=>['sub'=>'Enom, Test, Orders off']],$said)['Registrar']['sub'],'Orders off'),'Registrar row beside: '.$said);
+}
 
 // History: requests, staff renewal changes and owner auto-renew changes, newest first.
 $history=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$active->fresh(),'pageClass'=>ViewDomain::class]);

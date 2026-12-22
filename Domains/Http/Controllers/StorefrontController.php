@@ -50,7 +50,7 @@ final class StorefrontController extends Controller
         $raw = $this->string($request->query('name'), 300); $chosen = $this->string($request->query('tld'), 190);
         $first = SuggestedEndings::first($names);
         $preferred = in_array($chosen, $names, true) ? $chosen : $first;
-        $parsed = $raw === '' ? ['sld' => null, 'ending' => null, 'error' => null] : self::parseName($raw);
+        $parsed = $request->query->has('name') ? self::parseName($raw) : ['sld' => null, 'ending' => null, 'error' => null];
         $replace = $this->replacement($request->query('replace'));
         $term = TermSupport::parse($request->query('term'));
         $notice = null;
@@ -268,7 +268,7 @@ final class StorefrontController extends Controller
             $value = $host;
         }
         if ($value === '') {
-            return ['sld' => null, 'ending' => null, 'error' => 'Enter a name to search for.'];
+            return ['sld' => null, 'ending' => null, 'error' => CartAdmission::NAME_MISSING];
         }
         if (preg_match('/[^\x21-\x7e]/', $value)) {
             return ['sld' => null, 'ending' => null, 'error' => preg_match('/\s/', $value)

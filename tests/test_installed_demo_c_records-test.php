@@ -156,6 +156,14 @@ $same([strtotime($older)],array_map(fn($n)=>strtotime($n->getAttribute('datetime
 $safe=$existing;$safe['glue']['actions']=['glue_add'=>'/add','glue_update'=>'/update','glue_delete'=>'/delete','glue'=>'/replace'];
 $projected=RecordFamilies::owner(new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$safe]),RecordFamilies::read($enom,$now));
 same(['glue_add','glue_update','glue_delete'],array_keys($projected->management['glue']['actions']),'Partial glue preserves individual controls and blocks whole-list replacement');
+// Enom answers with its own DNS list whatever the nameservers are. It counts only on Enom's nameservers.
+$listed=[['name'=>'*','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10]];
+foreach([[['ns1.example.net','ns2.example.net'],'unsupported',[]],[['dns1.name-services.com','dns2.name-services.com'],'complete',['A']]] as [$servers,$state,$types]){
+    $o=$enom->observation;$o['records']['families']['dns']=['state'=>'complete','records'=>$listed];
+    $o['sections']['nameservers']=['name'=>$enom->domain,'generation'=>1,'account_fingerprint'=>$enom->account_fingerprint,'operation_key'=>'ns','at'=>$record['at'],'facts'=>['nameservers'=>$servers]];
+    $at=clone $enom;$at->observation=$o;$facts=RecordFamilies::read($at,$now);
+    same([$state,$types],[array_column($facts['rows'],'state','kind')['dns'],array_column(RecordFamilies::owner($owned,$facts)->management['dns']['inventory'],'type')],'Enom DNS records count only while the domain uses Enom nameservers');
+}
 // NameSilo partial glue still blocks update/delete; a separately authorized Add is covered above.
 $namesiloFacts=RecordFamilies::read($d,$now);$namesiloSafe=$safe;unset($namesiloSafe['glue']['actions']['glue_add']);
 $namesilo=RecordFamilies::owner(new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$namesiloSafe]),$namesiloFacts);

@@ -18,11 +18,11 @@ final readonly class OwnedTransferController
         $names = array_keys($endings);
         $raw = $request->query('name');
         $raw = is_string($raw) ? substr($raw, 0, 300) : '';
-        $parsed = $raw === '' ? ['sld' => null, 'ending' => null, 'error' => null] : StorefrontController::parseName($raw);
+        $parsed = $request->query->has('name') ? StorefrontController::parseName($raw) : ['sld' => null, 'ending' => null, 'error' => null];
         $chosen = $request->query('tld');
         $chosen = is_string($chosen) ? strtolower(trim($chosen)) : '';
         $requested = $parsed['ending'] ?? $chosen;
-        $error = $request->query->has('name') && trim($raw) === '' ? 'Enter a domain name.' : $parsed['error'];
+        $error = $parsed['error'];
         if ($error === null && $requested !== '' && !isset($endings[$requested])) {
             $ending = strlen($requested) <= 190 && preg_match('/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*$/D', $requested)
                 ? $requested : null;
