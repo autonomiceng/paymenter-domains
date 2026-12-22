@@ -12,7 +12,7 @@
     $showTerms = collect($rows)->contains(fn($row) => $termRange($row['terms']) !== '1 year');
     // One restore fee for every TLD is said once, below the table.
     $fees = $afterExpiry['fees'] ?? [];
-    $showRestore = count(array_unique($fees)) > 1;
+    $showRestore = count(array_unique($fees)) > 1 || $fees && count($fees) < count($rows);
     $online = static fn (array $row) => $row['transfer'] !== null;
     $transferHasState = collect($rows)->contains(static fn ($row) => !$online($row));
     // Not for sale is a state with its hollow gray mark, never bare words.

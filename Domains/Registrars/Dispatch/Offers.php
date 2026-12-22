@@ -149,6 +149,11 @@ final class Offers
             ? NameSilo\OfferFeed::metadata($tld, $registration->observedAt, $registration->freshUntil, $registration->enabled) : null;
     }
 
+    /** What the registrar charges to restore an expired domain. A price sync's own cost for a TLD wins over these.
+     * @return array{default: string, costs: array<string, string>, includes_year: bool} */
+    public static function restore(string $registrar): array
+    { return match ($registrar) { 'enom' => Enom\Driver::RESTORE, 'namesilo' => NameSilo\Driver::RESTORE }; }
+
     public static function transferKeepsNameservers(string $registrar): bool { return $registrar === 'enom'; }
     public static function transferCustomNameservers(string $registrar): bool { return $registrar === 'namesilo'; }
 

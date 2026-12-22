@@ -8,14 +8,14 @@ use Paymenter\Extensions\Servers\Domains\Models\SalesPolicy;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderDelivery, ReminderSchedules};
 
-/** The price list's facts about expired domains: the restore fee of each TLD and when expiry emails go out. */
+/** The price list's facts about expired domains: each TLD's restore fee with one year of renewal and when expiry emails go out. */
 final class AfterExpiry
 {
     /** @param list<string> $endings @return array{fees: array<string, string>, emails: ?array{list<int>, list<int>}} */
     public static function read(array $endings): array
     {
         $sellers = SalesPolicy::whereIn('tld', $endings)->pluck('server_id', 'tld')->filter();
-        return ['fees' => array_map(MoneyDisplay::charge(...), RestoreCost::fees($sellers)),
+        return ['fees' => array_map(MoneyDisplay::charge(...), RestoreCost::totals($sellers)),
             'emails' => ReminderDelivery::emailsEveryone() ? self::days($sellers->unique()->values()->all()) : null];
     }
 

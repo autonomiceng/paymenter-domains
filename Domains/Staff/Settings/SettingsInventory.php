@@ -89,7 +89,7 @@ final class SettingsInventory
         self::UNPAID_HOLD => ['owner'=>'UnpaidHoldSetting', 'type'=>'integer', 'default'=>60],
         self::PRIVACY_PRICE => ['owner'=>'ManagementPrivacy', 'type'=>'decimal-string', 'default'=>null],
         self::DNS_TOOLS => ['owner'=>'Accounts', 'type'=>'boolean', 'default'=>false],
-        self::RESTORE_COST => ['owner'=>'RestoreCost', 'type'=>'decimal-string', 'default'=>'250.00'],
+        self::RESTORE_COST => ['owner'=>'RestoreCost', 'type'=>'decimal-string', 'default'=>null],
         self::PRICE_FRESHNESS => ['owner'=>'CatalogueFreshness', 'type'=>'integer', 'default'=>48],
         self::TRANSFER_ENDINGS => ['owner'=>'TransferPrecheck', 'type'=>'csv', 'default'=>null],
         self::CREATION_LOCK => ['owner'=>'TransferPrecheck', 'type'=>'integer', 'default'=>60],

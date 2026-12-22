@@ -2,7 +2,6 @@
 // Adapted from Enom 444f31c TldResource price preview; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
@@ -247,7 +246,7 @@ final class TldFacts
                     }
                 }
                 if($r['action']==='Edit restore cost'){
-                    $detail[]=implode(' → ',array_map(static fn($state)=>MoneyDisplay::charge($state['restore_cost']??RestoreCost::DEFAULT),[$r['before'],$r['after']]));
+                    $detail[]=implode(' → ',array_map(static fn($state)=>MoneyDisplay::charge($state['restore_cost']),[$r['before'],$r['after']]));
                 }
                 if($r['action']==='Edit what you sell'){
                     $change='Sales settings changed';$input=$r['input'];

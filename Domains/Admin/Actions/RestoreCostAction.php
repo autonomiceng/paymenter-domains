@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\FieldRules;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PricingRules,RestoreCost};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
@@ -21,16 +22,16 @@ final class RestoreCostAction
     public const LABEL = 'Restore cost';
     public static function make(Account $account,string $stamp): Action
     {
-        $server=(int)$account->server_id;
+        $server=(int)$account->server_id; $default=Offers::restore($account->registrar_key)['default'];
         return Action::make('restore_cost_'.$server)->label('Edit')->color('gray')
             ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Staff::COSTS)&&Staff::can(Review::permission('restore_cost')))
             ->modalHeading('Edit restore cost')->modalDescription('Enter the registrar’s restore cost without the renewal price.')->modalSubmitActionLabel('Save')
             ->schema([Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,null,'restore_cost',$stamp)),
-                TextInput::make('cost')->label('Restore cost (USD)')->inputMode('decimal')->placeholder(RestoreCost::DEFAULT)->maxLength(8)->live(debounce:500)
+                TextInput::make('cost')->label('Restore cost (USD)')->inputMode('decimal')->placeholder($default)->maxLength(8)->live(debounce:500)
                     ->default(fn()=>RestoreCost::read($server))
-                    ->rule(FieldRules::check(RestoreCost::validate(...)))
-                    ->helperText(static function($state):?string {
-                        try{return self::effect(RestoreCost::validate($state)??RestoreCost::DEFAULT);}catch(\DomainException){return null;}
+                    ->rule(FieldRules::check(static fn($state)=>RestoreCost::validate($state,$default)))
+                    ->helperText(static function($state)use($default):?string {
+                        try{return self::effect(RestoreCost::validate($state,$default)??$default);}catch(\DomainException){return null;}
                     }),
                 Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])->helperText('Do not include credentials.')])
             ->action(static function(array $data)use($server):void {

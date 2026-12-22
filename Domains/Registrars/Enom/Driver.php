@@ -13,6 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\Reconciliatio
 /** Named read adapter only; no admission, charging, persistence or account adoption. */
 final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Domains\Contracts\AcquisitionPriceReader
 {
+    /** Its price sync gives each TLD's restore cost, and the renewal is charged on top. */
+    public const RESTORE = ['default' => '250.00', 'costs' => [], 'includes_year' => false];
     private array $suffixes;
     public function __construct(private readonly ReadAdapter $client, array $suffixes, private readonly int $priceMaxAgeSeconds = 300)
     {
