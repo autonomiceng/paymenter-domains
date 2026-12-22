@@ -102,7 +102,7 @@ final class DomainDecisions
         $registrar=['enom'=>'Enom','namesilo'=>'NameSilo'][$d->registrar_key]??null;
         $f['Registrar']=$account&&$registrar ? Facts::row(\App\Models\Server::whereKey($d->server_id)->value('name')??$registrar,
             sub:implode(', ',array_filter([$registrar,['test'=>'Test','live'=>'Live'][$account->environment]??null,
-                !self::ended($d)&&($paused||!$account->processing_enabled||($policy['automatic_spend_paused']??false))?self::ORDERS_PAUSED:null])),
+                self::ended($d)?null:($paused||!$account->processing_enabled?self::ORDERS_OFF:(($policy['automatic_spend_paused']??false)?self::ORDERS_PAUSED:null))])),
             url:Facts::url(fn()=>RegistrarFacts::accountUrl((int)$d->server_id)),
             demo:DemoData::is($account)) : Facts::row(null,sub:$account?'Unknown registrar. Check Registrars.':self::NO_ACCOUNT);
         if ($registered && $observation!==null) {
@@ -340,16 +340,18 @@ final class DomainDecisions
         }
         return $facts;
     }
-    private const ORDERS_PAUSED='Orders off';
+    /** The account's Orders switch is off, or this one domain's renewals are paused. */
+    private const ORDERS_OFF='Orders off';
+    private const ORDERS_PAUSED='orders paused';
     /** Words a head uses for Orders off (RequestFacts, DomainEditActions, Labels). */
-    private const ORDERS_OFF_WORDS=['orders are off','turn orders on','orders off'];
+    private const ORDERS_OFF_WORDS=['orders are off','turn orders on','orders off','orders paused'];
     /** When the head already says Orders are off, the Registrar row names only the account. $said: the head's plain text. */
     public static function besideHead(array $facts, ?string $said): array
     {
         $said=strtolower((string)$said);
         if (isset($facts['Registrar']['sub'])&&array_filter(self::ORDERS_OFF_WORDS,fn(string $w)=>str_contains($said,$w))!==[]) {
             // An alert's tone starts after the plain words (ViewDomain::words), so both drop the same text.
-            foreach (['sub','plain'] as $key) { if (isset($facts['Registrar'][$key])) { $facts['Registrar'][$key]=str_replace(', '.self::ORDERS_PAUSED,'',$facts['Registrar'][$key]); } }
+            foreach (['sub','plain'] as $key) { if (isset($facts['Registrar'][$key])) { $facts['Registrar'][$key]=str_replace([', '.self::ORDERS_OFF,', '.self::ORDERS_PAUSED],'',$facts['Registrar'][$key]); } }
         }
         return $facts;
     }

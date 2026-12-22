@@ -51,7 +51,7 @@ foreach([false,true] as $ordersOn){
         $check(str_contains($request,'Under review')&&!str_contains($request,'Orders are off for this account.'),'Paused request activity does not repeat the header: '.$request);
         // The Registrar row names the account, and leaves Orders off to the header.
         $whole=$text($xpath->query('//body')->item(0));
-        $check(substr_count($whole,'Orders are off for this account.')===1&&!str_contains(strtolower($whole),'orders paused'),'Orders are off is said once on the page, in one term: '.$whole);
+        $check(substr_count($whole,'Orders are off for this account.')===1&&!str_contains($whole,', Orders off')&&!str_contains(strtolower($whole),'orders paused'),'Orders are off is said once on the page, in one term: '.$whole);
     }
     same(1,$entry('Hold released')->length,'One release event appears in Activity');
     $released=$text($entry('Hold released')->item(0));
