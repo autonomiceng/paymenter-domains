@@ -132,6 +132,12 @@ $optional=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
 same(['paid','setup_optional'],[$optional['state'],$optional['next']],'Default nameservers make setup optional');
 same('registration_pending',OwnedDomains::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$optional)[0],'Optional setup keeps Pending registration');
 same('Paid. We’re starting the registration. You can choose nameservers before it’s sent.',DomainListRow::orderExpires($optional,'/tickets/create')['cause'],'Expires says the choice is optional');
+// Nothing has failed while a paid registration runs, so neither surface shows a failed read.
+foreach([$optional,$needed,$paid,[...$optional,'complimentary'=>true]] as $running){
+    foreach(['page'=>view('domains::show',['domain'=>$owned($running),'summary'=>$summary($running)]),'list'=>view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$summary($running)],1,25)])] as $surface=>$view){
+        same(0,storefrontDom($view->render())->query('//*[@data-domains-tone="err" or @data-domains-tone="danger"]')->length,"No error on the $surface while a paid registration runs: ".($running['next']??'no step'));
+    }
+}
 same('Paid. We’re finishing the registration.',DomainPage::notice($owned($optional),'/tickets/create')['text'],'Without the setup link the paid notice shows');
 same('setup_required',OwnedDomains::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$needed)[0],'Without default nameservers the owner must still finish setup');
 $notice=DomainPage::notice($owned($paid),'/tickets/create');

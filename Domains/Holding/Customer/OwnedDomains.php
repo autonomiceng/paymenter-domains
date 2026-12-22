@@ -263,7 +263,7 @@ final readonly class OwnedDomains
             }
         }
         foreach (array_slice($obs['corrections']??[],0,100) as $row) {
-            if(($row['section']??null)==='nameservers' && $op?->action==='register' && $op->state==='succeeded' && ($row['original_key']??null)===$op->operation_key){continue;}
+            if(($row['section']??null)==='nameservers' && $op?->action==='register' && ($row['original_key']??null)===$op->operation_key){continue;}
             $label=['contacts'=>'Contacts','nameservers'=>'Nameservers','privacy'=>'WHOIS privacy','auto_renew'=>'Auto-renew'][$row['section']??'']??null;
             if ($label) { $progress[]=['label'=>$label,'state'=>'Under review','date'=>$entries->firstWhere('operation_key',$row['operation_key']??null)?->updated_at?->toIso8601String()]; }
         }
