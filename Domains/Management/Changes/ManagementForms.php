@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 /** The one path from a change form to the request queue, for owner and staff alike. */
 final readonly class ManagementForms
 {
-    public const REQUESTED='Saving…';
+    public const REQUESTED='Sending to the registrar…';
     public const REGISTRAR_BUSY='The registrar is busy. Try again in a few seconds.';
     public const NAMESERVERS_RISK='If the new nameservers aren’t set up, your website and email stop working.';
     public const CONTACTS_RISK='Changing the owner’s name, organization or email can block transfers for 60 days.';

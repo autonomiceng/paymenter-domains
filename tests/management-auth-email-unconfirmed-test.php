@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, OwnerPorts};
 // An auth code email whose send reply was lost stays unconfirmed: never resent and never marked sent. It no longer holds
 // nameserver changes, the customer gets a step instead of an endless wait, and Check status says what the read showed.
@@ -28,8 +29,16 @@ same(['uncertain','management_unconfirmed'],[$op->fresh()->state,$op->fresh()->s
 // The customer is told what we know and what to do, not that we will keep trying.
 Carbon\Carbon::setTestNow(now()->addMinutes(10));Carbon\CarbonImmutable::setTestNow(now());
 $row=ManagementProgress::for($d->fresh())['auth_code_email'];
-same(["We couldn't confirm the registrar sent the auth code email to the admin contact email. If it hasn't arrived, contact support.",'warning',true],
-    [$row['text'],$row['tone']??null,$row['pending']],'The customer gets a step for the unconfirmed email');
+same([true,'warning',true],[str_contains($row['text'],'contact support'),$row['tone']??null,$row['pending']],'The customer gets a step for the unconfirmed email');
+// The email goes to the admin contact at NameSilo and to the owner at Enom. An address we have not saved is never guessed.
+$known=OwnedDomains::contacts($d->fresh());$at=static function(string $registrar,int $generation=0)use($d):array {
+    $copy=$d->fresh();$copy->registrar_key=$registrar;$copy->authority_generation+=$generation;$route=OwnedDomains::authCodeRoute($copy);
+    return [strtok($route,' '),preg_match('/\S+@[^\s,]+/',$route,$email)?$email[0]:null];};
+$change=$d->operations()->whereIn('action',['register','transfer'])->firstOrFail();$payload=$change->payload;
+$payload['contacts']['admin']['email_address']='admin@example.com';$payload['contacts']['registrant']['email_address']='owner@example.com';$change->update(['payload'=>$payload]);
+same([['NameSilo','admin@example.com'],['Enom','owner@example.com']],[$at('namesilo'),$at('enom')],'The sender is the registrar and the address is the contact it writes to');
+same([['NameSilo',null],['Enom',null]],[$at('namesilo',1),$at('enom',1)],'With no saved contact the line names no address');
+$change->update(['payload'=>[...$payload,'contacts'=>$known]]);
 // Staff Check status reads again, and the toast, notice and History say what it showed.
 $staff=staffUser(['admin.domains.view','admin.domains.operations.recheck']);Illuminate\Support\Facades\Auth::setUser($staff);
 app()->instance(DomainManagement::class,$management);app()->instance(OwnerPorts::class,new OwnerPorts(static fn()=>$driver));

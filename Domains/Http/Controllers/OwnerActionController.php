@@ -95,9 +95,9 @@ final readonly class OwnerActionController
                 $request->request->set('nameservers',$p['nameservers']);
             }
             (new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,$action,$p,$nonce,contactsDigest:$contactsDigest);
-        },ManagementForms::REQUESTED);
+        });
     }
-    private function submit(Request $request,int $domain,string $action,\Closure $work,string $message)
+    private function submit(Request $request,int $domain,string $action,\Closure $work,?string $message=null)
     {
         $owned=$this->owners->owned($request->user(),$domain); $context='owner:'.$domain.':'.$action;
         $nonce=FormKeys::verify($request,$context); FormKeys::consume($request,$context);
@@ -105,7 +105,8 @@ final readonly class OwnerActionController
         if (in_array($action,['dns','srv'],true) && DepartureChecks::dnsStopped($owned)!==null) {
             return $this->failed($request,$domain,$action,['owner_action'=>DepartureChecks::DNS_SAVE_STOPPED]);
         }
-        try { $work($nonce); return redirect()->route('domains.domains.show',$domain)->with('domains_status',$message); }
+        // A change says it is sending on its own row, so the page opens there.
+        try { $work($nonce); $page=route('domains.domains.show',$domain); return $message===null?redirect($page.'#'.ManagementProgress::section($action)):redirect($page)->with('domains_status',$message); }
         catch (OwnerConfirmRequired|OwnerFormValidation $error) {
             $input=$request->request->all();$confirm=$error instanceof OwnerConfirmRequired;
             if (!$confirm && !in_array($action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true)) {

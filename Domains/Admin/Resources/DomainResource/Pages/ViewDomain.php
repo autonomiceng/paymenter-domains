@@ -121,7 +121,7 @@ class ViewDomain extends RecordDetailPage
     {
         if ($this->facts!==null) { return $this->facts; }
         $d=$this->getRecord(); $facts=DomainDecisions::for($d,$this->notice(),$this->familyState(),$shownAlert); $progress=$this->managementProgress();
-        if ($this->departureSuspected() || $this->edits()['authCode'] || isset($progress['auth_code_email'])) { $facts['Email auth code']=['value'=>'Goes to the '.OwnedDomains::authCodeRecipient($d),'sub'=>'Never shown here.','url'=>null,'tone'=>null,'help'=>null,'demo'=>false]; }
+        if ($this->departureSuspected() || $this->edits()['authCode'] || isset($progress['auth_code_email'])) { $facts['Email auth code']=['value'=>OwnedDomains::authCodeRoute($d),'sub'=>null,'url'=>null,'tone'=>null,'help'=>null,'demo'=>false]; }
         if ($this->departureSuspected()) {
             // Say which facts came from the absence read and which were kept from the last read while the domain was ours.
             if (isset($facts['In registrar account'])&&($at=$this->absenceReadAt())!==null) { $facts['In registrar account']['sub']='Last read '.StaffTime::at($at).'.'; }

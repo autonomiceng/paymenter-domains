@@ -52,7 +52,7 @@ foreach($cases as$action=>$payload){
     try{$controller->manage($stale,$d->id,$action);expect(false,'Replay refused');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(419,$e->getStatusCode(),'Single-use action key');}
     if(str_starts_with($action,'glue_')){
         $pending=storefrontDom($page());$status=$pending->query('//li[@id="glue"]//*[@data-management-pending="glue"]')->item(0);
-        same('Saving…',trim((string)$status?->textContent),'Queued glue shows its status on the owner row');
+        same(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED,trim((string)$status?->textContent),'Queued glue shows its status on the owner row');
         same(0,$pending->query('//li[@id="glue"]//form')->length,'Pending glue has no second change control');
     }
     same('succeeded',$management->run($op->id,$driver)->state,$action.' uses existing grant and typed readback');

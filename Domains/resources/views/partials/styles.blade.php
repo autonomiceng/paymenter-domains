@@ -339,7 +339,7 @@
 .domains .domains-result[data-state="taken"] .domains-tld, .domains .domains-result[data-state="premium"] .domains-tld,
 .domains .domains-result[data-state="held"] .domains-tld, .domains .domains-result[data-state="managed"] .domains-tld, .domains .domains-result[data-state="invalid"] .domains-tld { color: inherit; }
 .domains .domains-checking { display: inline-flex; align-items: center; gap: .5rem; font-size: .8125rem; color: var(--e-muted); }
-.domains .domains-checking::before { content: ""; width: .875rem; height: .875rem; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--e-muted) 35%, transparent);
+.domains .domains-checking::before { content: ""; flex: none; width: .875rem; height: .875rem; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--e-muted) 35%, transparent);
     border-top-color: var(--e-accent); animation: domains-spin .8s linear infinite; }
 @keyframes domains-spin { to { transform: rotate(360deg); } }
 @media (max-width: 959px) {
