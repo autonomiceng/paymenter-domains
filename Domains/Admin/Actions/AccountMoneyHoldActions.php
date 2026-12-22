@@ -33,7 +33,7 @@ final class AccountMoneyHoldActions
             if($hold['bill_invoice_id']!==null){$rows[]=self::bill((int)$hold['bill_invoice_id'],$key);}
         }
         try { $held=$holds?StripeGateway::heldServices(User::findOrFail($customer)):[]; }
-        catch (\Throwable) { $held=[];$rows[]=Row::make('Suspended',Value::state(State::CouldntRead,Reader::Staff))->key('row-hold-services'); }
+        catch (\Throwable) { $held=[];$rows[]=Row::make('Suspended',Value::state(State::CouldntRead,Reader::Staff,'Ask your site admin to check the payment extension.'))->key('row-hold-services'); }
         foreach(Service::whereKey($held)->orderBy('id')->get() as $service){
             $url=ServiceResource::canEdit($service)?Facts::url(fn()=>ServiceResource::getUrl('edit',['record'=>$service])):null;
             $rows[]=Row::make('Suspended',Value::fact(Fact::entered($service->label)))->key('row-hold-service-'.$service->id)
