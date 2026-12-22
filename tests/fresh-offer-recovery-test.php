@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 use App\Models\Setting;
 use Illuminate\Support\Facades\{Cache, DB, Schema};
+use Illuminate\Support\Sleep;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Paymenter\Extensions\Servers\Domains\Domains;
@@ -20,7 +21,12 @@ $interrupts = ['create index "domains_domains_user_id_index"', 'create table "do
 DB::connection()->beforeExecuting(static function ($sql) use (&$interrupts, &$competing, $entry): void {
     if (!$interrupts || !str_starts_with($sql, $interrupts[0])) { return; }
     array_shift($interrupts);
-    if (!$competing) { try { $entry->installed(); } catch (LockTimeoutException|DomainException) { $competing = true; } }
+    if (!$competing) {
+        // The competing initializer waits out its whole lock timeout, on the framework clock instead of real time.
+        Sleep::fake(syncWithCarbon: true);
+        try { $entry->installed(); } catch (LockTimeoutException|DomainException) { $competing = true; }
+        finally { Sleep::fake(false); nativeFixtureClockFollow(); }
+    }
     throw new InitializationInterrupted('After first complete table, before the next DDL');
 });
 try { $entry->installed(); throw new LogicException('DDL interruption did not execute'); }
