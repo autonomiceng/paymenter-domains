@@ -41,6 +41,7 @@
     "Domains/resources/views/checkout-contact.blade.php": ["tests/test_registration_browser.py"],
     "Domains/resources/views/storefront/replacement.blade.php": ["tests/test_registration_browser.py", "tests/storefront-cart-replace-test.php"],
     "Domains/resources/views/storefront/saving.blade.php": ["tests/test_registration_browser.py"],
+    "Domains/resources/views/storefront/renewal.blade.php": ["tests/test_registration_browser.py", "tests/storefront-cart-replace-test.php"],
     "Domains/resources/views/storefront/result-terms.blade.php": ["tests/test_registration_browser.py"],
     "Domains/Management/Changes/ManagementAuthority.php": ["tests/management-deadline-test.php", "tests/management-read-contention-test.php", "tests/management-send-recovery-test.php", "tests/management-durable-sequence-test.php"],
     "Domains/Management/Records/DnsTemplateWrites.php": ["tests/staff-dns-template-controls-test.php", "tests/site-dns-default-test.php", "tests/template-recovery-test.php"],

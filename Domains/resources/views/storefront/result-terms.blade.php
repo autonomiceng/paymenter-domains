@@ -32,4 +32,5 @@
     @include('domains::storefront.saving')
     <span class="domains-sr">Total</span>
     <strong data-register-total>{{ $facts ? MoneyDisplay::charge($facts->totals[$years], $currency) : $result['price'] }}</strong>
+    @include('domains::storefront.renewal')
 </div>

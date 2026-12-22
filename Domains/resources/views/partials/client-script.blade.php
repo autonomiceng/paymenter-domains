@@ -260,8 +260,7 @@
                 const offer = row.querySelector('[data-replace-quote="' + term.value + '"]');
                 row.querySelectorAll('[data-replace-quote]').forEach(quote => quote.hidden = quote !== offer);
                 row.querySelector('[data-replace-unavailable]').hidden = !!offer;
-                const saving = row.querySelector('.domains-saving');
-                if (saving) saving.hidden = !offer;
+                row.querySelectorAll('.domains-saving, [data-renewal]').forEach(line => line.hidden = !offer);
                 form.querySelector('button').disabled = !offer;
                 form.elements.namedItem('term').value = offer ? term.value : '';
                 form.elements.namedItem('quoted_total').value = offer?.dataset.cents ?? '';

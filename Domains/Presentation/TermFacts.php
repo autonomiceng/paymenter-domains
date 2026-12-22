@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PriceCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 
 /**
  * The one rule for a domain product's terms, read by search, the price list and the cart alike: the years actually
@@ -38,6 +39,18 @@ final class TermFacts implements \JsonSerializable
     /** One saving for the whole registration. Only compare actual registration offers, never a renewal rate. */
     public function registrationSaving(): ?int
     { return $this->register ? self::savingForTotals($this->totals) : null; }
+
+    /**
+     * The yearly renewal price to show beside a registration: only when it costs more than the first year (or, with
+     * no one-year term on sale, than a year of the shortest one). Complimentary accounts renew free.
+     */
+    public function higherRenewal(): ?int
+    {
+        $years = array_key_first($this->totals);
+        if (!$this->register || $this->renewal * $years <= $this->totals[$years]) { return null; }
+        $user = (int) auth()->id();
+        return $user && ComplimentaryAccounts::authorization($user) ? null : $this->renewal;
+    }
 
     /** @param array<int, int> $totals registration quotes in cents, keyed by years */
     public static function savingForTotals(array $totals): ?int

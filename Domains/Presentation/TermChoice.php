@@ -43,6 +43,13 @@ final class TermChoice
         return TermFacts::savingForTotals($totals);
     }
 
+    /** The renewal price beside a registration, "$82.99 / year"; null unless TermFacts::higherRenewal() has one. */
+    public static function renewal(?TermFacts $facts): ?string
+    {
+        $cents = $facts?->higherRenewal();
+        return $cents === null ? null : MoneyDisplay::perYear(MoneyDisplay::charge($cents, $facts->currency));
+    }
+
     private static function cartCents(CartItem $item, Plan $plan): int
     {
         if (ComplimentaryAccounts::authorization((int) auth()->id())) { return 0; }
