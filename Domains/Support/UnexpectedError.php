@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Log;
 /** An error nobody planned for: its cause is logged and the reader is told what to do. A DomainException is an answer, not an error. */
 final class UnexpectedError
 {
-    public const STAFF = 'Try again or ask your site admin for help.';
-    public const CUSTOMER = 'We couldn’t save this change. Try again. If it keeps happening, contact support.';
+    public const STAFF = 'Try again or ask your site admin.';
+    public const CUSTOMER = 'We couldn’t save your changes. Try again or contact support.';
 
     public static function log(\Throwable $error, string $task, int|string|null $record = null): void
     {

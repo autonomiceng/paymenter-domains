@@ -139,7 +139,7 @@ final class RegistrarFacts
     public static function dueGap(Account $account,array $b): ?array
     {
         $n=static fn(int $count)=>$count.' '.($count===1?'renewal':'renewals');
-        if ($b['unreadable']>0) { return ['text'=>DomainDecisions::UNREADABLE_RENEWAL,'act'=>true,'at'=>null]; }
+        if ($b['unreadable']>0) { return ['text'=>DomainDecisions::UNREADABLE,'act'=>true,'at'=>null]; }
         $undated=$b['without_cost']-$b['unpriced'];
         $gap=$undated>0?['text'=>$n($undated).' with no known date, so not counted. Check the invoice days and the domain expiry.','act'=>true,'at'=>null]:null;
         if ($b['unpriced']===0) { return $gap; }

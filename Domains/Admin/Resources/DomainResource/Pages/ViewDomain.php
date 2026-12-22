@@ -434,7 +434,8 @@ class ViewDomain extends RecordDetailPage
             $request=DomainNotices::headRequest($d,$status,$held,$notice);
             if (($notice['resume']??false)&&$request&&!$held&&!$requestLinked) { $notice['action']=['label'=>'Check request #'.$request,'url'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request'=>$request])]; }
             $links=array_values(array_filter([$notice['action']??null,$notice['link']??null],fn(?array $l)=>$l!==null&&($l['url']??null)!==null));
-            $state=match($notice['tone']??null){'danger'=>in_array($notice['title']??null,[DomainDecisions::UNREADABLE,DomainDecisions::READ_FAILED],true)?State::CouldntRead:State::Failed,'warning'=>$word->tone(Reader::Staff)===\Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention?$word:State::NeedsReview,default=>$word};
+            if (($next=DomainDecisions::nextStep($notice['title']??null))!==null) { $notice['title']=$next; }
+            $state=match($notice['tone']??null){'danger'=>$next!==null?State::CouldntRead:State::Failed,'warning'=>$word->tone(Reader::Staff)===\Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention?$word:State::NeedsReview,default=>$word};
             $action=($notice['sync']??false)?Sheet::button($this->getAction('sync_now',false)):(isset($links[0])?Sheet::link('notice_link',$links[0]['label'],$links[0]['url']):null);
             $scope=($notice['resume']??false)&&!($notice['retry']??false)?$this->familyState()['staff_scope']:'';
             if ($notice['restart']??false) {

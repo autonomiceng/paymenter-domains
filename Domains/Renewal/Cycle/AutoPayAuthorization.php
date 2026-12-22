@@ -102,6 +102,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account'],!$lock);
         RenewalFunding::requireAuthority($op,$l);
         $invoice=DomainBilling::existingInvoice($op,$l);
+        RenewalFunding::requireIssuedDebt($invoice,$l['items']->firstWhere('id',$op->invoice_item_id),$l);
         $permission=$this->permission($op,$invoice,$l,$lock);
         $cutoff=$this->cutoff($op);
         if($permission===null||$cutoff<=$this->clock->now()||$permission!==($op->policy['renewal_auto_pay']??null)){return null;}

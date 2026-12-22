@@ -33,14 +33,6 @@ class Storefront
     public function __construct(private readonly NativeCatalogue $native, private readonly AccountBindings $bindings,
         private readonly CheckoutEligibility $eligibility, private readonly Clock $clock) {}
 
-    private function display(array $endings, array &$transferOpen): array
-    {
-        $catalogue = $this->catalogue();
-        if ($catalogue === null || $endings === []) { return []; }
-        try { return $catalogue->display($endings, $transferOpen); }
-        catch (\Throwable $error) { self::unavailable($error, 'price list'); $transferOpen = []; return []; }
-    }
-
     private function cache(): StorefrontCatalogueCache
     { $offers = $this->catalogue(); return new StorefrontCatalogueCache($this->clock, $offers ? $offers->cacheFence(...) : null); }
 
@@ -241,7 +233,8 @@ class Storefront
             'testEnvironment' => $this->testEndings([['tld' => $ending]]) !== []];
         if ($transferOnly) { $base['transferPage'] = true; }
         $transferOpen = [];
-        $display = $this->display([$ending], $transferOpen)[$ending] ?? [];
+        // A failed read is thrown, so the row says it couldn't check, never that we don't take the TLD.
+        $display = $this->catalogue()?->display([$ending], $transferOpen)[$ending] ?? [];
         $transfer = isset($transferOpen[$ending]) ? ($display['transfer:1'] ?? null) : null;
         // A taken name on Register links to the transfer search when we transfer the ending. It depends on the ending
         // only, so a local reservation still gets the same response.

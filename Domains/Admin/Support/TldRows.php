@@ -46,7 +46,7 @@ final class TldRows
     public static function activity(Tld $t): Section
     {
         $rows = TldFacts::history((int) $t->server_id, (int) $t->id);
-        if ($rows === null) { return Section::make('Activity', [Row::make('Changes', Value::state(State::CouldntRead, Reader::Staff, DomainDecisions::UNREADABLE))]); }
+        if ($rows === null) { return Section::make('Activity', [Row::make('Changes', Value::state(State::CouldntRead, Reader::Staff, DomainDecisions::CHECK_KEY))]); }
         if ($rows === []) { return Section::make('Activity', [Row::make('Changes', Value::plain(Plain::None))]); }
         $trace = Trace::make(Reader::Staff);
         foreach (array_slice($rows, 0, Sheet::RAIL_STEPS) as $r) {

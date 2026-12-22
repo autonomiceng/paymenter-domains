@@ -27,11 +27,11 @@ same($reason,$op->fresh()->policy['staff_actions'][0]['reason'],'500 Unicode cha
 // Server refusal text is safe and meaningful, even when called without form validation.
 $op=$held('staff-unicode-server-placeholder.com');
 try{$write('éééé');throw new RuntimeException('Expected character-length refusal.');}
-catch(DomainException $e){same('Enter a one-line reason between 5 and 500 characters.',$e->getMessage(),'Character unit in safe refusal');}
+catch(DomainException $e){same(StaffReason::REQUIRED,$e->getMessage(),'Character unit in safe refusal');}
 \Illuminate\Support\Facades\Auth::setUser($staff);
 $action=collect(OperationActions::make($op->fresh(),StaffOperationReview::stamp($op->fresh(),$op->domain->fresh())))->first(fn($a)=>$a->getName()==='refund');
 ($action->getActionFunction())(['review_key'=>$ticket($op,'refund'),'reason'=>'éééé']);
-Notification::assertNotified(Notification::make()->danger()->persistent()->title("Couldn't update request")->body('Enter a one-line reason between 5 and 500 characters.'));
+Notification::assertNotified(Notification::make()->danger()->persistent()->title("Couldn't update request")->body(StaffReason::REQUIRED));
 same([],$logs,'Expected staff validation remains quiet');
 // Exercise the actual source guards through the staff action, without provider traffic.
 $refuse=static function($op,string $name,string $code,string $message)use(&$logs,$ticket,$staff):string{

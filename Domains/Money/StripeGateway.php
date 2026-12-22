@@ -34,13 +34,13 @@ final readonly class StripeGateway
         return DB::table('migrations')->useWritePdo()->where('migration',self::INSTALL_MIGRATION)->exists() ? throw new \DomainException(
             "Card payment records can't be read because the card gateway is missing. Restore it, then reconcile the invoice before retrying.") : fn(): bool=>false;
     }
-    /** The configured AE gateway, typed by AE's published contract. Any other gateway, or AE source missing, refuses. */
+    /** The configured AE gateway, typed by AE's published contract. Any other gateway, or AE source missing, throws. */
     public static function checked(Gateway $row): self
     {
-        // Without AE's source Paymenter would throw its own "not found" error, so check the contract first and refuse with the fix.
+        // Without AE's source Paymenter throws its own "not found" error, so check the contract first. That is a failed read, not a refusal.
         $gateway=self::known($row)&&interface_exists(ReceiptOwner::class)?ExtensionHelper::getExtension('gateway',$row->extension,$row->settings):null;
         return $gateway instanceof ReceiptOwner ? new self($gateway)
-            : throw new \DomainException('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before retrying.');
+            : throw new \RuntimeException('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before retrying.');
     }
     public function generation($user,bool $lock): int { return $this->gateway->autoPayGeneration($user,$lock); }
     public function dispatch($invoice): void { $this->gateway->chargeDomainsRenewal($invoice); }

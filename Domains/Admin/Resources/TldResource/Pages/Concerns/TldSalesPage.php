@@ -205,7 +205,7 @@ trait TldSalesPage
                     $input=['min_years'=>1,'max_years'=>$start['years'],'sales'=>'start','verified'=>true];
                     app(StaffSettingsWrites::class)->run(new Review((int)auth()->id(),$server,$id,'tld_settings',(string)($data['review_key']??''),'Started selling from the TLD page.'),$input);
                     Notification::make()->success()->title('Change recorded')->body($this->keptTransferStop())->send();
-                }catch(\Throwable $error){UnexpectedError::log($error,'start selling',$id);Notification::make()->danger()->title('Change refused')->body(SettingsActions::refusal($error,'tld_settings',$input,$server,$id))->send();}
+                }catch(\Throwable $error){UnexpectedError::log($error,'start selling',$id);SettingsActions::refused($error,'tld_settings',$input,$server,$id)->send();}
             });
     }
     /** Start selling keeps a separate transfer stop. Say so, and name who can allow transfers in Change registrar. */
@@ -258,7 +258,7 @@ trait TldSalesPage
                     $input=['min_years'=>1,'sales'=>'stop','verified'=>true];
                     app(StaffSettingsWrites::class)->run(new Review((int)auth()->id(),$server,$id,'tld_settings',(string)($data['review_key']??''),'Stopped selling from the TLD page.'),$input);
                     Notification::make()->success()->title('Change recorded')->send();
-                }catch(\Throwable $error){UnexpectedError::log($error,'stop selling',$id);Notification::make()->danger()->title('Change refused')->body(SettingsActions::refusal($error,'tld_settings',$input,$server,$id))->send();}
+                }catch(\Throwable $error){UnexpectedError::log($error,'stop selling',$id);SettingsActions::refused($error,'tld_settings',$input,$server,$id)->send();}
             });
     }
     public function overrideAction(): Action {return $this->settings()['override'];}

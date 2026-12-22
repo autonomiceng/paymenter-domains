@@ -237,7 +237,7 @@ class ViewOperation extends RecordDetailPage
                 $row=Row::make($facts['refund_label']??'Credit',RequestRows::text($facts['refund'],$facts['refund_sub']??null));
                 $payment[]=$fix?->isVisible()?$row->actions(Sheet::button($fix)):$row;
             }
-        } elseif ($check!==null) { $review[]=Row::make('Registrar reply',RequestRows::text(null,cause:$facts['unreadable']))->actions($check); }
+        } elseif ($check!==null) { $review[]=Row::make('Registrar reply',RequestRows::text(null,cause:DomainDecisions::nextStep($facts['unreadable'])))->actions($check); }
         return [
             ...($review===[]?[]:[Section::make($transferChecks!==null?'Registrar checks':'Review',$review)]),
             Section::make('Request',$request),

@@ -422,9 +422,9 @@ final class SettingsActions
                     }catch(\Throwable $error){
                         $words=UnexpectedError::explain($error,$name.' setting',$tld??$server);
                         if($name==='call_limits'){Notification::make()->danger()->title("Couldn't save call limits")->body($words)->send();return;}
-                        $message=self::refusal($error,$name,$data,$server,$tld);
-                        Notification::make()->danger()->title(match(true){$name==='enroll_sandbox'&&in_array($message,[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)=>"Couldn't confirm the connection",
-                            $setup=>"Couldn't save",default=>'Change refused'})->body($message)->send();}
+                        $notice=self::refused($error,$name,$data,$server,$tld);
+                        if($setup){$notice->title(in_array($notice->getBody(),[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)?"Couldn't confirm the connection":"Couldn't save");}
+                        $notice->send();}
                     finally{$livewire->mountedActions=[];}
                 });
         }
@@ -695,6 +695,9 @@ final class SettingsActions
             default=>'Our test send check stopped this Enom request before sending. '.$earlier.EnomTestSendLimit::facts(($account=Account::where('server_id',$server)->first())?EnomTestSendLimit::login($account):($data['uid']??null))};
     }
     private static function registrarName(array $data): string { return self::REGISTRARS[$data['registrar']??'']??'The registrar'; }
+    /** Only our own rules refuse a change. Any other error means it couldn't be saved. */
+    public static function refused(\Throwable $error,string $name,array $data,int $server,?int $tld): Notification
+    { return Notification::make()->danger()->title($error instanceof \DomainException?'Change refused':"Couldn't save")->body(self::refusal($error,$name,$data,$server,$tld)); }
     /** Staff text for a refused settings change; never echoes unrecognized exception text. */
     public static function refusal(\Throwable $error,string $name,array $data=[],int $server=0,?int $tld=null): string
     {
@@ -726,7 +729,7 @@ final class SettingsActions
                 StaffSettingsWrites::SANDBOX_CONFIRM=>'Tick the box to continue. '.self::NO_KEY_CHECK,
                 AccountBindings::SANDBOX_MISMATCH=>'This doesn’t match the selected account. '.self::NO_KEY_CHECK.' Try again.',
                 Review::REGISTRAR_OFF,AccountBindings::SERVER_OFF=>$name==='enroll_sandbox'?'This registrar account is off or missing. '.self::NO_KEY_CHECK.' Turn it on in Servers, then try again.':'This registrar account is off or missing. Turn it on in Servers, then try again.',
-                StaffReason::REQUIRED=>$name==='enroll_sandbox'?'Enter a one-line reason between 5 and 500 characters. '.self::NO_KEY_CHECK:'Enter a one-line reason between 5 and 500 characters. Nothing was changed.',
+                StaffReason::REQUIRED=>$name==='enroll_sandbox'?StaffReason::REQUIRED.' '.self::NO_KEY_CHECK:StaffReason::REQUIRED.' Nothing was changed.',
                 AccountBindings::KEY_ENROLLED=>'This test key is already on another registrar account. Each key can be used once. Keep using that account, or use a different key on a new registrar account. '.self::NOT_SENT,
                 AccountBindings::ENROLLMENT_UNREADABLE=>'Another test account’s saved details can’t be read, so we can’t check this key. Restore those details, then try again. '.self::NOT_SENT,
                 SandboxEnrollment::UNAVAILABLE=>'NameSilo test accounts are off on this site, and live NameSilo accounts can’t be connected. '.self::NOT_SENT,

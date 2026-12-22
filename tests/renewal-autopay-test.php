@@ -364,7 +364,14 @@ $scan = static function($domain,?int $after=null)use($billing,$clock):void{
 $missedOp = $operation($missedInvoice); $missed->service->update(['billing_agreement_id'=>null]); $count = count(DomainRenewalGateway::$calls);
 $scan($missed, $missedOp->id - 1); same([$count,'pending'],[count(DomainRenewalGateway::$calls),$missedInvoice->fresh()->status],'A withdrawn method is never charged late');
 $missed->service->update(['billing_agreement_id'=>$agreement->id]); DomainRenewalGateway::$mode = 'pending';
+// Staff raised the invoice since it was issued: the start and the last check under the gateway's lock both refuse. A part payment still charges the rest.
+$agreed = $autopay->renewalAutoPayContext($missedInvoice->id); expect($agreed !== null, 'The open renewal can start');
+$note = DB::transaction(fn () => $missedInvoice->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']));
+same(false, DB::transaction(fn () => $autopay->renewalAutoPayStillAllowed($missedInvoice->id, $agreed)), 'A changed total refuses the last check'); $scan($missed, $missedOp->id - 1);
+same($count, count(DomainRenewalGateway::$calls), 'A changed total is never charged'); DB::transaction(fn () => $note->update(['status'=>'voided']));
+checkedAttempt([8.4], fn () => ExtensionHelper::addPayment($missedInvoice->id, null, '2.00', isCreditTransaction:true), fn () => [round((float) $missedInvoice->fresh()->remaining, 2)], 'A part payment leaves the rest due');
 foreach (range(1,2) as $minute) { $scan($missed, $missedOp->id - 1); same([(int)$missedInvoice->id],array_column(array_slice(DomainRenewalGateway::$calls,$count),0),'Minute '.$minute.': the lost first charge has started once'); }
+same('8.40', DomainRenewalGateway::$calls[$count][1], 'The late charge asks only for the rest');
 unset(DomainRenewalGateway::$openPayments[$missedInvoice->id]); DomainRenewalGateway::$mode = 'paid';
 // An error while reading permission is not a "no": the invoice is not issued without Auto Pay, and an open one keeps its authority.
 $readable = $holder('consent-read'); $issueCounts = [Invoice::count(), Operation::count()]; DomainRenewalGateway::$generationFails = true;

@@ -23,7 +23,7 @@ final readonly class OwnedTransferController
         $chosen = is_string($chosen) ? strtolower(trim($chosen)) : '';
         $requested = $parsed['ending'] ?? $chosen;
         $error = $parsed['error'];
-        if ($error === null && $requested !== '' && !isset($endings[$requested])) {
+        if ($rows && $error === null && $requested !== '' && !isset($endings[$requested])) {
             $ending = strlen($requested) <= 190 && preg_match('/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*$/D', $requested)
                 ? $requested : null;
             $error = TransferWay::refusal($ending).' Contact support for help transferring this domain.';

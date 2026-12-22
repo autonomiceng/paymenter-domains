@@ -20,7 +20,7 @@ final readonly class OwnerAutoRenewController
         // Turning auto-renew off needs the confirm step's field; without script the step renders inline.
         if($enabled==='0'&&($request->request->all()['confirmed']??null)!=='1') { return $response->with('domains_confirm','auto-renew'); }
         try{$this->preference->set($request->user(),$domain,$enabled==='1');}
-        catch(\Throwable $error){return $response->withErrors(['auto-renew'=>UnexpectedError::explain($error,'customer auto-renew',$domain,'Auto-renew could not be changed. Reload this page and try again, or contact support.',UnexpectedError::CUSTOMER)]);}
+        catch(\Throwable $error){return $response->withErrors(['auto-renew'=>UnexpectedError::explain($error,'customer auto-renew',$domain,'Auto-renew could not be changed. Reload this page and try again, or contact support.','We couldn’t change Auto-renew. Try again or contact support.')]);}
         return $response;
     }
 }
