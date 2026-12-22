@@ -113,9 +113,10 @@ nonfinancial actions and auto-renewal-off, still blocks its own domain until res
 spending on another domain merely because it is nonfinancial. Paid privacy refusals remain financially
 uncertain: no sent or possibly-sent request is credited. No refusal label creates unsent proof. Account
 spending checks include paid invoices/acquisition/renewal spending only. Slot availability is checked before
-claim and acquired at consume. A temporary postclaim slot/spending conflict retains up to five append-only
-unsent deferrals and may be claimed again only before any seal; old contexts fail changed-stamp validation,
-and the immutable claim identity/history is retained. Beyond the bound, a held definitely-unsent request
+claim and acquired at consume. A temporary postclaim slot/spending conflict or our own call limit leaves the
+request queued and uses no try. A failed preparation is held and queued again after 15 minutes, up to five
+times. Both may be claimed again only before any seal; old contexts fail changed-stamp validation, and the
+immutable claim identity/history is retained. Beyond the bound, a held definitely-unsent request
 requires explicit disposition/refund. Unknown or expired claims never gain this retry encoding. Email cooldown
 is rechecked at consume.
 

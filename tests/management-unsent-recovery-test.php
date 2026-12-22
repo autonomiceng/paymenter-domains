@@ -15,4 +15,5 @@ for($round=0;$round<5;$round++){$clock->instant=$clock->now()->modify('+16 minut
 $clock->instant=$clock->now()->modify('+16 minutes');$calls=count($state->calls);$management->run($op->id,$driver);
 same(['rejected','management_preparation_failed'],[$op->fresh()->state,$op->fresh()->safe_code],'Five definitely-unsent preparation failures close the nonbillable change');
 same(5,count($op->fresh()->managementAttempt()->deferrals),'Our unsent management recovery budget is bounded');same($calls,count($state->calls),'Exhaustion leaves visible request without more reads or writes');
+same(true,ManagementEvidence::idle($op->fresh()),'Exhausted unsent operation retains its renewal-safe proof');
 $nativeSuccessful=true;echo "Bounded unsent preparation exhaustion passed.\n";

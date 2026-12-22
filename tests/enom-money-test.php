@@ -142,8 +142,11 @@ same(Disposition::Unknown, $failed->disposition, 'Required renewal read budget f
 same(RenewalStatus::Unknown, $failed->evidence()->renewal, 'Budget exhaustion cannot authorize renewal');
 foreach ([['8', '1', RenewalStatus::Ineligible], ['False', 'True', RenewalStatus::Ineligible]] as [$from, $to, $status]) {
     $wire->data['RenewalInfo'] = str_replace($from, $to, $extend);
-    same($status, $driver->renewalAssessment($renew, $context())->evidence()->renewal, 'Term and unexpired hold refusals retain source admission semantics');
+    foreach ([null, ReadCommand::ProductPrice, ReadCommand::Check] as $wire->rejectCommand) {
+        same($status, $driver->renewalAssessment($renew, $context())->evidence()->renewal, 'A refused term or an unexpired hold decides, even when no price can be read');
+    }
 }
+$wire->rejectCommand = null;
 $wire->data['RenewalInfo'] = str_replace('8.95', '100000000.00', $extend);
 $wire->data['Check'] = str_replace('8.95', '100000000.00', $check);
 same(null, $driver->renewalAssessment($renew, $context())->evidence()->quote, 'Oversized price is unknown cost without arithmetic exception');
@@ -152,7 +155,7 @@ $clock->at = new DateTimeImmutable('2028-10-14T12:00:00Z');
 $wire->data['Expired'] = '<DomainCount>1</DomainCount><DomainDetail><DomainName>example.com</DomainName><DomainNameID>456</DomainNameID><Status>Expired</Status><Expiration-Date>10/13/2028</Expiration-Date></DomainDetail>';
 same(RenewalStatus::Ineligible, $driver->renewalAssessment($renew, $context())->evidence()->renewal, 'Grace is one year only');
 $annual = new Query('example.com', Action::Renew, 1);
-same(RenewalStatus::Grace, $driver->renewalAssessment($annual, $context(4))->evidence()->renewal, 'Exact expired listing corroborates grace');
+same(RenewalStatus::Grace, $driver->renewalAssessment($annual, $context(5))->evidence()->renewal, 'Exact expired listing corroborates grace');
 foreach ([str_replace('456', '457', $wire->data['Expired']), str_replace('Expired', 'Unknown', $wire->data['Expired']), ''] as $bad) {
     $saved = $wire->data['Expired']; $wire->data['Expired'] = $bad;
     same(RenewalStatus::Unknown, $driver->renewalAssessment($annual, $context())->evidence()->renewal, 'Unknown/restorable/foreign listing never grace');
@@ -185,14 +188,14 @@ foreach ([ReadCommand::RenewalInfo, ReadCommand::Check, ReadCommand::Expired] as
 }
 $wire->failCommand = null;
 foreach (['transport', 'provider'] as $failure) {
-    foreach ([ReadCommand::RenewalInfo, ReadCommand::Check, ReadCommand::Expired] as $index => $failed) {
+    foreach ([ReadCommand::RenewalInfo, ReadCommand::Expired, ReadCommand::Check] as $index => $failed) {
         $wire->failCommand = $failure === 'transport' ? $failed : null; $wire->rejectCommand = $failure === 'provider' ? $failed : null; $before = count($wire->calls);
         $result = $driver->renewalAssessment($annual, $context());
         same([Disposition::Unknown, $failure === 'transport' ? SendState::PossiblySent : SendState::Sent, RenewalStatus::Unknown, null, null],
             [$result->disposition, $result->sendState, $result->evidence()->renewal, $result->evidence()->quote, $result->evidence()->domain],
             'First failed renewal prerequisite preserves unresolved result without financial proof');
-        same(array_slice([ReadCommand::Info, ReadCommand::RenewalInfo, ReadCommand::Check, ReadCommand::Expired], 0, $index + 2),
-            array_column(array_slice($wire->calls, $before), 0), 'Failed renewal prerequisite stops before Check/expired inventory follow-ups');
+        same(array_slice([ReadCommand::Info, ReadCommand::RenewalInfo, ReadCommand::Expired, ReadCommand::Check], 0, $index + 2),
+            array_column(array_slice($wire->calls, $before), 0), 'Failed renewal prerequisite stops before expired inventory/Check follow-ups');
     }
 }
 $wire->failCommand = null; $wire->rejectCommand = null;

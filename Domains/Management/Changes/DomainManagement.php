@@ -158,11 +158,11 @@ final class DomainManagement
                 return $op;
             }
 
-            $defer = !$sealed && ($error instanceof ReadDeferred || $error instanceof WriteHeld && $error->reason === 'write_rate_limited')
-                && count($op->managementAttempt()?->deferrals ?? []) < ManagementEvidence::DEFERRAL_LIMIT;
-            $this->attempts->stop($op, $token, $defer);
-            Operations::apply($op, $sealed ? OperationEvent::Reply : OperationEvent::Defer, ['safe_code'=>$defer ? 'management_deferred' : 'management_unconfirmed'],
-                $sealed ? 'uncertain' : ($defer ? 'queued' : 'held'));
+            // Our own call limit or busy slot is no failed try: the change stays queued.
+            $busy = !$sealed && ($error instanceof ReadDeferred || $error instanceof WriteHeld && $error->reason === 'write_rate_limited');
+            $this->attempts->stop($op, $token);
+            Operations::apply($op, $sealed ? OperationEvent::Reply : OperationEvent::Defer, ['safe_code'=>$busy ? 'management_deferred' : 'management_unconfirmed'],
+                $sealed ? 'uncertain' : ($busy ? 'queued' : 'held'));
             ManagementEvidence::finishExhausted($op, $this->clock->now());
             return $op;
         });

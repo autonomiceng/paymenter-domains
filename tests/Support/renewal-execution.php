@@ -35,6 +35,7 @@ $transport = new class($state) implements Transport {
         $s = $this->s; $s->calls[] = $command;
         if ($s->during && ($s->duringCommand === null || $s->duringCommand === $command)) { $hook = $s->during; $s->during = null; $hook(); }
         if ($s->fail === $command) { throw new RuntimeException('synthetic-private-token'); }
+        if (($s->refused ?? null) === $command) { return '<interface-response><Command>'.$command->value.'</Command><ErrCount>1</ErrCount><errors><Err1>'.$s->refusal.'</Err1></errors><Done>true</Done></interface-response>'; }
         $data = match ($command) {
             ReadCommand::Info => '<GetDomainInfo><DomainName DomainNameID="'.$s->id.'">'.$s->name.'</DomainName><Status><Belongs-To>'.$s->owner.'</Belongs-To><Expiration>'.$s->expiry.'</Expiration></Status></GetDomainInfo>',
             ReadCommand::ProductPrice => '<ProductPrice><ProductEnabled>true</ProductEnabled><Price>'.($parameters === ['TLD' => 'com', 'ProductType' => 16, 'Years' => 2] ? $s->bracket : '').'</Price></ProductPrice>',

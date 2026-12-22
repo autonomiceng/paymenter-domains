@@ -175,8 +175,11 @@ final class RenewalExecution
             if($reason===RenewalCode::Balance&&($until=($ready??$first)->renewalUntil)!==null){
                 FundsWaits::startRenewalWait($op, $until);
             }
+            $wait=$reason===RenewalCode::Reads&&!$cap?RenewalRetries::readWait($op,$l['domain'],$this->clock->now()):[];
+            // Too late to send, so the unread renewal waits for staff, who can return the payment.
+            if($wait===null){$reason=RenewalCode::State;$retry=false;}
             $pause=$error instanceof RenewalHold&&$error->reason===EnomLateRenewal::PAUSED;
-            $this->hold($op, $l,$pause?EnomLateRenewal::PAUSED:($guard?'namesilo_account_guard':($cap?'enom_test_renewal_call_cap':$reason->value)),($pause||$retry)&&!$cap&&!$guard);
+            $this->hold($op, $l,$pause?EnomLateRenewal::PAUSED:($guard?'namesilo_account_guard':($cap?'enom_test_renewal_call_cap':$reason->value)),($pause||$retry)&&!$cap&&!$guard,$wait??[]);
         }
     }
     private function dispatch($seed,int $id,AdmittedOperation $descriptor,RequestContext $context,RenewalWriter $writer): Operation

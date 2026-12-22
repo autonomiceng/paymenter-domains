@@ -78,9 +78,9 @@ final readonly class RenewalAdmission
             $renewalUntil = $facts->renewalUntil ?? ($status === RenewalStatus::Ordinary && $facts->domain->expiry->precision === ExpiryPrecision::Instant
                 ? new \DateTimeImmutable($facts->domain->expiry->value) : null);
             $balance = BalanceReads::read($reader, $context, 'renewal'); $binding->requireMatch($balance->binding);
-            if ($balance->disposition !== Disposition::Accepted || !WriteMoney::sufficient($balance->evidence()->balance, $cost)) {
-                throw new RenewalRefused(RenewalCode::Balance);
-            }
+            $funds = $balance->disposition === Disposition::Accepted ? $balance->evidence()->balance : null;
+            if ($funds?->currency !== 'USD') { throw new RenewalRefused(RenewalCode::Reads); }
+            if (!WriteMoney::sufficient($funds, $cost)) { throw new RenewalRefused(RenewalCode::Balance); }
             $until = min($context->deadline, $facts->quote->validUntil, $started->modify('+120 seconds'));
             if ($renewalUntil !== null) { $until = min($until, $renewalUntil); }
             if ($capabilityUntil !== null) { $until = min($until, $capabilityUntil); }

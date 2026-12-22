@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementRead;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\ResponseParser;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Dns, DnsSequence, Glue};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Dns, DnsSequence, Driver as NameSiloDriver, Glue};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{IdentityRefused, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
@@ -32,6 +32,10 @@ final class RegistrarRegistry
 
     public static function nameSiloRegistrationRefused(int $code): bool
     { return ResponseParser::refusal('registerDomain', $code); }
+
+    /** The last moment an ordinary renewal can be sent when only its expiry date is known. Enom sends until the expiry itself. */
+    public static function renewalUntil(string $registrar, string $expiry): \DateTimeImmutable
+    { return $registrar === 'namesilo' ? NameSiloDriver::renewalUntil($expiry) : new \DateTimeImmutable($expiry.'T00:00:00Z +1 day'); }
 
     public static function callLimits(Account $account): ?array { return ApiCallLimits::forAccount($account); }
 

@@ -66,7 +66,9 @@ final readonly class BalanceRetry
         $copy=clone $op;$copy->policy=[...$op->policy,'balance_retry'=>array_replace($this->record,
             ['tries'=>min(1000000,$this->record['tries']+1),'window_at'=>self::stamp($now)])];return self::from($copy);
     }
-    public function delay(): int {return min(21600,900*(2**min(5,$this->record['tries'])));}
+    public function delay(): int {return self::wait($this->record['tries']);}
+    /** Seconds to the next try: 15 minutes, doubling to 6 hours. */
+    public static function wait(int $tries): int {return min(21600,900*(2**min(5,$tries)));}
     /** Closing an unsent pre-claim retry retains its history, never creates purchase authority. */
     private static function unclaimedTerminal(Operation $op): bool
     {

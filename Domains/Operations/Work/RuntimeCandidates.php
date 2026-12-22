@@ -62,7 +62,8 @@ final class RuntimeCandidates
             if($queued||ManagementEvidence::recoverable($op)){return 'management';}
             $handler='management_read';
         }elseif($op->action==='renew'){
-            if($queued||$dispatch&&RenewalRetries::candidate($op)){return 'renewal';}
+            if($queued){return RenewalRetries::readDue($op,$now)?'renewal':null;}
+            if($dispatch&&RenewalRetries::candidate($op)){return 'renewal';}
             $handler='renewal_completion';
         }elseif(in_array($op->action,['register','transfer'],true)){
             if($op->state==='succeeded'&&$op->safe_code==='registration_correction_required'){return 'correction';}

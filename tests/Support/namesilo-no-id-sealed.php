@@ -28,7 +28,7 @@ $wire = new class implements DeadlineTransport {
     public string $historyYears = '1'; public string $historyTotal = '8.95';
     public string $historyId = '901'; public string $historyAction = 'registration'; public string $historyDate = '2026-10-18 05:00:01';
     public string $expiry = '2027-10-18'; public string $auto = 'No'; public bool $quote = true;
-    public string $balance = '100.00'; public string $price = '8.95'; public array $omit = []; public $during = null;
+    public string $balance = '100.00'; public string $price = '8.95'; public array $omit = []; public array $codes = []; public $during = null;
     public array $orderCredit = [];
     /** Other account orders in the listed days: [order_number => [local order time or null when unlisted, domain]]. */
     public array $others = [];
@@ -52,7 +52,7 @@ $wire = new class implements DeadlineTransport {
             default => throw new LogicException('Only named reads permitted'),
         };
         if ($r->command === 'getDomainInfo') { foreach ($this->omit as $field) { unset($reply[$field]); } }
-        return new TransportResponse(200, json_encode(['request' => ['operation' => $r->command], 'reply' => ['code' => 300, 'detail' => 'synthetic'] + $reply]));
+        return new TransportResponse(200, json_encode(['request' => ['operation' => $r->command], 'reply' => isset($this->codes[$r->command]) ? ['code' => $this->codes[$r->command], 'detail' => 'synthetic'] : ['code' => 300, 'detail' => 'synthetic'] + $reply]));
     }
 };
 $registry = new RegistrarRegistry;

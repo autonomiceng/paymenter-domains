@@ -62,13 +62,12 @@ final readonly class ManagementAuthority
         }
     }
 
-    public function stop(Operation $op, AttemptToken $token, bool $defer = false, ?string $refusal = null): void
+    public function stop(Operation $op, AttemptToken $token, ?string $refusal = null): void
     {
         $facts = OperationAttempts::attempt($token, true);
         if (!$facts?->current || (int) $op->id !== $token->operationId) { throw new \DomainException('Management claim changed.'); }
         if (!$facts->sealed()) {
-            $result = $defer ? $this->writer->deferManagement($token) : $this->writer->releasePreSeal($token);
-            if ($result !== Transition::Applied) { throw new \DomainException('Management claim changed.'); }
+            if ($this->writer->releasePreSeal($token) !== Transition::Applied) { throw new \DomainException('Management claim changed.'); }
         } elseif ($refusal !== null
             && $this->writer->recordReply($token, WireOutcome::localRefusal($refusal)) !== Transition::Applied) {
             throw new \DomainException('Management send already has a reply.');
@@ -78,14 +77,7 @@ final readonly class ManagementAuthority
 
     public function restoreDeferred(Operation $op): void
     {
-        $facts = $op->managementAttempt()?->facts;
-        if (!$facts) {
-            $token = $this->claim($op, $this->clock->now()->modify('+1 second'));
-            $result = $this->writer->deferManagement($token);
-        } else {
-            $result = $this->writer->restoreManagementPreparation($facts->token);
-        }
-        if ($result !== Transition::Applied) { throw new \DomainException('Management claim changed.'); }
+        if ($this->writer->restoreManagementPreparation($op->managementAttemptFacts()->token) !== Transition::Applied) { throw new \DomainException('Management claim changed.'); }
         $op->reloadManagementAttempt();
     }
 

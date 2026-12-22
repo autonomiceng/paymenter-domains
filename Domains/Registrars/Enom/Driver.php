@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, Capability, CostUnit, Discrepancy, Disposition, DomainSnapshot,
-    DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult, TransferStatus, RejectionBasis, RequestContext, ResultReason, SendState, Support};
+    DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult, RenewalStatus, TransferStatus, RejectionBasis, RequestContext, ResultReason, SendState, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
@@ -234,7 +234,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         return $reply->status === 'success'
             ? new DriverResult($this->binding(), Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, $facts)
             : new DriverResult($this->binding(), Disposition::Unknown, in_array($reply->code, ['transport', 'context_refused'], true)
-                ? SendState::PossiblySent : SendState::Sent, ResultReason::Unresolved, $facts, registrarCode:preg_match('/^[0-9]{3,9}$/D',(string)$reply->code)?(string)$reply->code:null);
+                ? SendState::PossiblySent : SendState::Sent, $reply->code === 'domain_not_in_account' ? ResultReason::Unverified : ResultReason::Unresolved, $facts, registrarCode:preg_match('/^[0-9]{3,9}$/D',(string)$reply->code)?(string)$reply->code:null);
     }
     private function unsupported(#[\SensitiveParameter] RequestContext $context): DriverResult
     {
@@ -274,22 +274,28 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         if ($domain?->owned !== true) { return $this->neutral($reply, new Evidence(domain: $domain)); }
         $extend = $this->read(ReadCommand::RenewalInfo, $parts, $context);
         if ($extend->status !== 'success') { return $this->neutral($extend); }
-        $check = $this->read(ReadCommand::Check, $parts + ['Version' => 2, 'IncludePrice' => 1, 'IncludeProperties' => 1, 'IncludeEAP' => 1], $context);
-        if ($check->status !== 'success') { return $this->neutral($check); }
-        $now = $context->now(); $expired = null; $lifecycle = null;
+        $now = $context->now(); $expired = null; $lifecycle = null; $bracket = null;
         if ($domain->expiry?->precision === ExpiryPrecision::Instant && new \DateTimeImmutable($domain->expiry->value) <= $now) {
             $expired = $this->read(ReadCommand::Expired, [], $context);
-            if ($expired->status === 'success') { $lifecycle = $this->read(ReadCommand::TldInfo, ['TLD'=>$parts['TLD']], $context); }
         }
-        if ($expired !== null && $expired->status !== 'success') { return $this->neutral($expired); }
-        $bracket = null;
-        if ($query->years > 1 && !$expired) {
+        // The term and the domain's state decide first. Prices and TLD details are read only for a renewal that can still go.
+        $status = Renewal::standing($query, $domain, $reply, $extend, $expired, $now);
+        if ($status === RenewalStatus::Unknown && $expired !== null && $expired->status !== 'success') { return $this->neutral($expired); }
+        if (!in_array($status, [RenewalStatus::Ordinary, RenewalStatus::Grace], true)) {
+            return new DriverResult($this->binding(), Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, new Evidence(domain: $domain, renewal: $status));
+        }
+        $check = $this->read(ReadCommand::Check, $parts + ['Version' => 2, 'IncludePrice' => 1, 'IncludeProperties' => 1, 'IncludeEAP' => 1], $context);
+        if ($check->status !== 'success') { return $this->neutral($check); }
+        if ($status === RenewalStatus::Grace) {
+            $lifecycle = $this->read(ReadCommand::TldInfo, ['TLD'=>$parts['TLD']], $context);
+            if ($lifecycle->status !== 'success') { return $this->neutral($lifecycle); }
+        } elseif ($query->years > 1) {
             $price = $this->readProductPrice($parts['TLD'], $query->action->value, $query->years, $context);
             if ($price instanceof ReadResult) { $bracket = $this->productQuote($query, $price, $context); }
-            elseif ($price->sendState === SendState::PossiblySent) { return $price; }
+            else { return $price; }
         }
         return new DriverResult($this->binding(), Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
-            Renewal::assess($query, $domain, $reply, $extend, $check, $expired, $now, $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'), $lifecycle, $parts['TLD'], $bracket));
+            Renewal::assess($query, $domain, $status, $extend, $check, $now, $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'), $lifecycle, $parts['TLD'], $bracket));
     }
     /** Actual charge read for an original attempt plus retained successful execution, never a purchase path. */
     public function orderCharge(AttemptEvidence $attempt, #[\SensitiveParameter] \Paymenter\Extensions\Servers\Domains\Operations\PersistedExecution $execution,

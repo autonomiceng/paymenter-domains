@@ -83,7 +83,7 @@ foreach (['Unknown', 'active', 'Active ', 'Expired', 'Redemption', ''] as $statu
 $wire->status = 'Active';
 foreach (['expires', 'status'] as $field) {
     $wire->omit = [$field];
-    same(RenewalCode::State, $check()->code, 'Missing expiry/status stays unknown');
+    same(RenewalCode::Reads, $check()->code, 'A reply missing its expiry or status is not an answer');
 }
 $wire->omit = [];
 foreach (['2027-02-30', '', '2027-10-18T00:00:00Z'] as $expiry) {
@@ -93,6 +93,13 @@ foreach (['2027-02-30', '', '2027-10-18T00:00:00Z'] as $expiry) {
 $wire->expiry = '2027-10-18'; $wire->quote = false;
 same(RenewalCode::State, $check()->code, 'Missing exact suffix quote stays unknown');
 $wire->quote = true;
+foreach (['getDomainInfo', 'getPrices', 'getAccountBalance'] as $command) {
+    $wire->codes = [$command => 110];
+    same(RenewalCode::Reads, $check()->code, 'A refused key says nothing about the domain, its price or the funds: '.$command);
+}
+$wire->codes = ['getDomainInfo' => 200];
+same(RenewalCode::State, $check()->code, 'NameSilo saying the domain is not in the account still stops');
+$wire->codes = [];
 $wire->auto = 'Yes';
 same(RenewalCode::AutoRenew, $check()->code, 'NameSilo auto-renew on refuses');
 $wire->auto = 'No'; $wire->balance = '8.94';
