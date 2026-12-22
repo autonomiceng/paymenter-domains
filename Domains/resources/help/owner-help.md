@@ -21,7 +21,7 @@ Deleting a glue record that domains still use can stop those domains from resolv
 
 ## DNS records
 
-DNS records point your domain to your website, email and other services. They're used only while the domain uses the default nameservers. If you use other nameservers, manage DNS records with that provider instead.
+DNS records point your domain to your website, email and other services. You can edit them here once we confirm the registrar hosts your DNS. Otherwise, use your DNS provider.
 
 - Use @ for the domain itself, and a name like www for a subdomain.
 - Alias (CNAME) and mail (MX) targets end with a dot, such as mail.example.com.

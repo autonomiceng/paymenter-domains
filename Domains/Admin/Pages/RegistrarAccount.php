@@ -278,7 +278,7 @@ class RegistrarAccount extends DetailPage
     {
         $freshness=CatalogueFreshness::readableForAccount((int) $s->id);
         return [...self::fact(PriceFreshnessAction::LABEL, $freshness ? $freshness->hours.' hours' : State::CouldntRead->label(),
-            $freshness ? 'New orders stop until prices sync successfully.' : 'Edit the price age limit before selling this account’s TLDs.', 'Prices sync daily.'),
+            $freshness ? 'Older prices block new orders.' : 'Edit the price age limit before selling this account’s TLDs.', 'Prices sync daily.'),
             'edit' => true, 'buttons' => [PriceFreshnessAction::make($a, $this->reviewStamp)]];
     }
     /** Only for staff who can see costs. @return list<array> */
