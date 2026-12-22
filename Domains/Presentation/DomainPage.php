@@ -66,7 +66,7 @@ final class DomainPage
             $d->setupPending => self::ours('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know.', $contact),
             $order === 'unpaid' => null, // The order section has the one payment action.
             $order === 'cancelled' && isset($d->order['return']) => ['tone' => 'warn', 'text' => 'This order was cancelled. '.$d->order['return'], 'action' => $contact],
-            $order === 'cancelled' && isset($d->order['credit']) => ['tone' => 'warn', 'text' => 'This order was cancelled. '.$d->order['credit'].' You can apply it on an invoice.', 'action' => null],
+            $order === 'cancelled' && isset($d->order['credit']) => ['tone' => 'warn', 'text' => $d->order['credit'], 'action' => null],
             $order === 'cancelled' && ($d->order['unpaid'] ?? false) => ['tone' => 'prog', 'text' => 'This order was cancelled. Nothing was charged.', 'action' => null],
             $order === 'cancelled' => ['tone' => 'warn', 'text' => 'This order was cancelled. Ask us to start it again.', 'action' => $contact],
             $order === 'failed' => ['tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
@@ -130,7 +130,7 @@ final class DomainPage
             if (self::rejected($d)) {
                 $transfer = $d->rejectedAcquisition === 'transfer' || $d->statusReason === DomainStatus::STATES['transfer_rejected'][1];
                 return ['missing' => false, 'tone' => null, 'value' => $transfer ? 'Not transferred' : 'Not registered',
-                    'note' => trim(($transfer ? 'The domain stays at your current registrar. ' : '').(($d->order['returned'] ?? false) ? ($d->order['return'] ?? '') : ($d->order['credit'] ?? '')))];
+                    'note' => trim(($transfer ? 'The domain stays at your current registrar. ' : '').(($d->order['returned'] ?? false) ? ($d->order['return'] ?? '') : ''))];
             }
             $said = str_starts_with(self::notice($d, $support, $s)['text'] ?? '', 'Complimentary. ');
             if ($order = DomainListRow::orderExpires($d->order, $support, funding: !$said)) { return $order; }

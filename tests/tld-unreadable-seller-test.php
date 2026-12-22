@@ -14,7 +14,7 @@ $query=fn()=>DB::table('domains_prices')->where('server_id',$bad->server_id)->wh
 $saved=costEvidence($query()->first());$errors=[];
 // A damaged saved cost and an absent one are different problems with different fixes.
 $unreadable=["Seller price unreadable.","The saved NameSilo price for .com can't be read."];
-foreach(['{'=>$unreadable,'{"action":"renew","term":"bad"}'=>$unreadable,'"invalid"'=>$unreadable,'null'=>['Seller price missing.','No eligible NameSilo prices for .com are saved.']] as $broken=>[$refusal,$reason]){
+foreach(['{'=>$unreadable,'{"action":"renew","term":"bad"}'=>$unreadable,'"invalid"'=>$unreadable,'null'=>['Seller price missing.','No eligible prices saved.']] as $broken=>[$refusal,$reason]){
     if($broken==='null'){$broken=null;}
     $query()->update([...costColumns($broken)]);
     try{

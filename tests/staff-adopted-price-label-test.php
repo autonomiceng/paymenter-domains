@@ -14,7 +14,7 @@ staffPanel();Auth::login($staff);
 $observation=$d->observation??[];
 $d->update(['observation'=>[...$observation,'adoption_review'=>['price'=>'retained_renewal']]]);
 $price=DomainDecisions::for($d->fresh())['Renewal price'];
-same(['Standard pricing',null],[$price['sub'],$price['tone']],'An adopted retained renewal price must not claim Cost missing');
+same([null,null],[$price['sub'],$price['tone']],'An adopted retained renewal price must not claim Cost missing');
 Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->assertDontSee('Cost missing');
 // A real price/cost review marker still needs its warning.
 $d->update(['observation'=>[...$observation,'adoption_review'=>['price'=>'below_cost']]]);

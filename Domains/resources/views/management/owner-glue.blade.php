@@ -13,7 +13,7 @@
 @php $match = $retry && $retry['action'] === $action && ($action === 'glue_add' || $retry['values']['host'] === $host['host']); @endphp
 @if ($host['host'])<input type="hidden" name="host" value="{{ $host['host'] }}">
 @else
-@include('domains::management.record-field', ['key'=>'glue.host','id'=>'glue-'.$index.'-host','name'=>'host','label'=>'Hostname','current'=>$match ? $retry['values']['host'] : '', 'showError'=>$match, 'required'=>true,'limit'=>253,'options'=>null,'type'=>'text','hintId'=>'glue-'.$index.'-host-hint','hint'=>'Enter the full hostname, including this domain.'])
+@include('domains::management.record-field', ['key'=>'glue.host','id'=>'glue-'.$index.'-host','name'=>'host','label'=>'Hostname','current'=>$match ? $retry['values']['host'] : '', 'showError'=>$match, 'required'=>true,'limit'=>253,'options'=>null,'type'=>'text','hintId'=>'glue-'.$index.'-host-hint','hint'=>'Include this domain.'])
 @endif
 @if ($action!=='glue_delete')
 @include('domains::management.record-field', ['key'=>'glue.ip','id'=>'glue-'.$index.'-ip','name'=>'ip','label'=>'IP address','labelSuffix'=>$host['host']?' for '.$host['host']:'','current'=>$match ? $retry['values']['ip'] : $host['ip'], 'showError'=>$match, 'required'=>true,'limit'=>($section['ipv4Only'] ?? false) ? 220 : 64,'options'=>null,'type'=>'text','hintId'=>'glue-'.$index.'-ip-hint','hint'=>($section['ipv4Only'] ?? false) ? 'Public IPv4 addresses, separated by commas. IPv6 is not supported by NameSilo.' : 'One public IPv4 or IPv6 address.'])

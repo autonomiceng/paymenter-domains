@@ -154,6 +154,12 @@ final readonly class OwnedDomains
         if (!filled($address)) { return $admin?'the admin contact’s email address':'the domain owner’s email address'; }
         return $address.($whose?($admin?', the domain’s admin contact':', the domain owner’s address'):'');
     }
+    /** The auth code row: the saved address and whose it is. */
+    public static function authCodeRow(Domain $d): string
+    {
+        $address=self::authCodeRecipient($d);
+        return str_contains($address,'@')?$address.($d->registrar_key==='namesilo'?', admin contact':', domain owner'):ucfirst($address);
+    }
     /** The one line that names the registrar to customers (docs/wording.md): its own mail brings the code, and none from us follows. */
     public static function authCodeRoute(Domain $d): string
     { return self::authCodeSender($d).' emails the auth code to '.self::authCodeRecipient($d,true).'.'; }
@@ -172,7 +178,7 @@ final readonly class OwnedDomains
 
         $date = StaffTime::day($from);
         return [
-            'transferFrom' => 'Transfers to another registrar open on '.$date.($op->action==='register'?', 60 days after registration.':', 60 days after the transfer.'),
+            'transferFrom' => 'You can transfer out from '.$date.'.',
             'transferOutDate' => $date,
         ];
     }
@@ -301,7 +307,7 @@ final readonly class OwnedDomains
                     // Only a confirmed readback supplies current nameservers; otherwise the form starts empty.
                     $management['nameservers']['current']=self::storedNameservers($d); }
                 if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>self::contactsFormDigest($d,$contactOperations)]; }
-                if (isset($management['auth_code_email'])) { $management['auth_code_email']['route']=self::authCodeRoute($d); }
+                if (isset($management['auth_code_email'])) { $management['auth_code_email']['route']=self::authCodeRoute($d); $management['auth_code_email']['recipient']=self::authCodeRow($d); }
                 if ($window = self::transferOutWindow($op, $this->clock->now())) {
                     // Show the notice in the first available row.
                     foreach (['lock', 'auth_code_email'] as $cap) {

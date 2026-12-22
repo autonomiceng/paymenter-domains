@@ -53,12 +53,11 @@ class DnsResolver extends SettingsPage
      * scheduler uses, so the page can't drift from the code. */
     private function automaticActions(): Section
     {
-        $tries=count(ContactStepRetries::WAITS);
         return Section::make('Automatic actions',[
-            SettingsRow::make('Name taken',Value::plain(Plain::AccountCredit,'On the next check. Also premium names and names the registrar refuses.')),
+            SettingsRow::make('Name taken',Value::plain(Plain::AccountCredit,'Credited on the next check, including for premium names and names the registrar refuses.')),
             SettingsRow::make('Registrar balance short',Value::fact(Fact::waits([FundsWaits::WAIT_DAYS*86400]),'Then the customer gets account credit.')),
             // General on purpose (Ilya, Nov 14, 2026): today only a contact step feeds it (ContactStepRetries::candidate).
-            SettingsRow::make('Stopped by our checks',Value::fact(Fact::waits(ContactStepRetries::WAITS),'Retried '.$tries.' times, then staff release it, or cancel and refund it.'))
+            SettingsRow::make('Stopped by our checks',Value::fact(Fact::waits(ContactStepRetries::WAITS),'After these retries, staff release the order or cancel and refund it.'))
                 ->help('Orders our checks stop before they reach the registrar, such as when contact details couldn\'t be set up.'),
             SettingsRow::make('Orders turned back on',Value::plain(Plain::BackToQueue)),
         ],null,'automatic-actions');
@@ -79,7 +78,7 @@ class DnsResolver extends SettingsPage
             Section::make('Registrar settings',[
                 SettingsRow::make('Registrar refresh',Value::plain(Plain::Daily,'Sync now also reads DNS, SRV, DS and glue.'))
                     ->help('Registrar changes come from the registrar only.'),
-                SettingsRow::make('Read failure emails',Value::plain(Plain::None,'Failures show on the domain page.')),
+                SettingsRow::make('Read failure emails',Value::plain(Plain::None)),
             ]),
             $this->automaticActions(),
             Section::make('DNS resolver',[

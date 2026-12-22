@@ -454,12 +454,12 @@ $ended=DomainNotices::head($active->fresh(),DomainDecisions::status($active->fre
 same('gray',$ended['tone'],'An ended domain keeps its own tone');
 expect(!str_contains((string)$ended['step'],'Sync'),'An ended domain has no sync step');
 expect($value($active,'Last sync')!=='Read stopped','An ended domain does not ask for a resume');
-$endedHtml=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertDontSee('Resume sync')->assertDontSee('Stopped until resumed')->assertDontSee('Next registrar read:')->assertDontSee('No read queued.')->assertDontSee('Sync this domain.')->assertSee('Registrar records')->html();
+$endedHtml=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertDontSee('Resume sync')->assertDontSee('Stopped until resumed')->assertDontSee('Next read:')->assertDontSee('No read queued.')->assertDontSee('Sync this domain.')->assertSee('Registrar records')->html();
 // Retained failure evidence is history even after the domain ends; it never schedules another read.
 require_once __DIR__.'/Support/storefront.php';$endedDom=storefrontDom($endedHtml);
 $failedLine=$endedDom->query('//p[contains(@class,"domains-hint") and starts-with(normalize-space(.),"Last read failed for")]');
 same(['Last read failed for DNS records. Account call limit reached.'],array_map(fn($n)=>trim(preg_replace('/\s+/',' ',$n->textContent)),iterator_to_array($failedLine)),'The ended page keeps the saved failed family and cause');
-$readLine=$endedDom->query('//p[contains(@class,"domains-hint") and starts-with(normalize-space(.),"Last registrar read:")]//time');
+$readLine=$endedDom->query('//p[contains(@class,"domains-hint") and starts-with(normalize-space(.),"Last read:")]//time');
 same([[$endedReadAt,true]],array_map(fn($n)=>[$n->getAttribute('datetime'),trim($n->textContent)!==''],iterator_to_array($readLine)),'The ended page keeps the saved read time, not a later one');
 same(null,DomainDecisions::sync($active->fresh()),'The list reads the same');
 $active->fresh()->update(['observation'=>$beforeEnded]);

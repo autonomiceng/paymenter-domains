@@ -80,16 +80,16 @@
             <section class="domains-panel domains-after-expiry" aria-labelledby="domains-after-expiry">
                 <div class="domains-panel__h"><h2 id="domains-after-expiry">After a domain expires</h2></div>
                 <dl class="domains-facts">
-                    <div class="domains-fact"><dt>Late renewal</dt><dd>Normal one-year renewal price<small>No late fee.</small></dd></div>
+                    <div class="domains-fact"><dt>Late renewal</dt><dd>Normal one-year renewal price</dd></div>
                     @if ($fees)
-                        <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'See fees by TLD above' : reset($fees) }}<small>One-time fee plus the one-year renewal.</small></dd></div>
+                        <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'Varies by TLD' : reset($fees) }}<small>One-time fee plus the one-year renewal.</small></dd></div>
                     @endif
                     @if ($afterExpiry['emails'])
                         @php $days = \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::describe(...$afterExpiry['emails']); @endphp
                         <div class="domains-fact"><dt>Expiry emails</dt><dd>@if ($days){{ $days }}<small>To your account email. You may get fewer with Auto-renew.</small>@else We email your account address before and after expiry.@endif</dd></div>
                     @endif
                 </dl>
-                <p class="domains-panel__b domains-sub">If you don’t see Renew now, open a ticket to check whether we can renew or restore your domain.</p>
+                <p class="domains-panel__b domains-sub">If you don’t see Renew now, open a ticket.</p>
             </section>
         @endisset
     @endif

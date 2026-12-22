@@ -72,7 +72,7 @@ expect(!str_contains($pausedNote(true),DomainPage::NOT_READ_NOTE)&&trim($pausedN
 // Staff: a read that is due but not started waits in the account's read queue; the line does not show a past time as the next read.
 $work(['due_at'=>$now->getTimestamp()-600]);$queued=RecordFamilies::read($d,$now);
 same(true,$queued['read_queued'],'A due read that has not started is queued');
-$staffLine=storefrontDom(view('domains::management.record-families',['recordFamilies'=>$queued,'staff'=>true])->render())->query('//p[starts-with(normalize-space(.),"Next registrar read:")]');
+$staffLine=storefrontDom(view('domains::management.record-families',['recordFamilies'=>$queued,'staff'=>true])->render())->query('//p[starts-with(normalize-space(.),"Next read:")]');
 expect($staffLine->length===1&&str_contains($staffLine->item(0)->textContent,'Waiting its turn in the account’s read queue, due since'),'Staff read that a due read waits its turn');
 // After a complete read a due follow-up is quiet until a worker claims it. Staff have their own sync notice.
 foreach ([false,true] as $running) {

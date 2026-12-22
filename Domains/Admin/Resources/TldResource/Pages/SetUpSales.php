@@ -171,7 +171,7 @@ class SetUpSales extends RecordDetailPage
         }
         $fields = fn(string $key) => Partial::make('domains::admin.sales-setup-fields', ['fields' => fn() => $this->form->getComponent($key)], $key);
         return [
-            Section::make('Registrar for new orders', [$fields('registrar')], 'Existing domains stay with their registrar.'),
+            Section::make('Registrar for new orders', [$fields('registrar')]),
             Section::make('What to sell', [$fields('terms')]),
             Section::make('Pricing', [$fields('pricing')]),
             Section::make('Review', [$review]),

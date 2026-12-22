@@ -161,7 +161,7 @@ final class RecordFamilies
                 if($kind==='flags'){$count=count(array_filter($f['facts']??[],static fn($value)=>$value!==null));}
                 $unit=match($kind){'nameservers'=>'nameservers','contacts'=>'contacts','flags'=>'settings',default=>'records'};if($count===1){$unit=rtrim($unit,'s');}
                 $counted=$count.' '.$unit;
-                $limit=match(true){$limited=>'The registrar can’t list every glue record.',$kind==='dns'&&$outside=>$status['families']['ds']['expectation']==='unsupported'?'Get DNS, SRV and DS records from your DNS host.':'Get DNS and SRV records from your DNS host.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
+                $limit=match(true){$limited=>'The registrar can’t list every glue record.',$kind==='dns'&&$outside=>'Ask your DNS host for these records.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,'our_dns'=>$kind==='dns'&&$ourDns!==null,
                     'customer'=>$kind==='dns'&&$ourDns?$ourDns:($kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit),

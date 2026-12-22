@@ -26,8 +26,7 @@ final readonly class ManagementForms
             return 'Anyone with the auth code can then move '.$domain.' to another registrar.';
         }
 
-        return 'Transfers to another registrar open on '.$transferOutDate.". Turning off the lock doesn't change that date. "
-            .'From then on, anyone with the auth code can move '.$domain.' to another registrar.';
+        return 'From '.$transferOutDate.', anyone with the auth code can move this domain.';
     }
     /** Whether this exact form save is already a request. */
     public static function accepted(User $actor, Domain $d, string $action, string $nonce): bool

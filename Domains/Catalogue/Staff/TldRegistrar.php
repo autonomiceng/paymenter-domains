@@ -19,8 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication
 final class TldRegistrar
 {
     private static function name(string $registrar): string {return ['enom'=>'Enom','namesilo'=>'NameSilo'][$registrar]??'registrar';}
-    private static function missingPrice(string $registrar,string $ending): string
-    {return 'No eligible '.self::name($registrar).' prices for .'.$ending.' are saved.';}
+    private const NO_PRICES='No eligible prices saved.';
     private static function unreadablePrice(string $registrar,string $ending): string
     {return 'The saved '.self::name($registrar).' price for .'.$ending." can't be read.";}
 
@@ -46,7 +45,7 @@ final class TldRegistrar
                 $off=>'This registrar account is off.',
                 $unsupported!==null=>$unsupported,
                 $prices===SellerAvailability::UNREADABLE=>self::unreadablePrice($account->registrar_key,$ending),
-                $priceIssue=>self::missingPrice($account->registrar_key,$ending),
+                $priceIssue=>self::NO_PRICES,
                 !$account->processing_enabled=>'Orders are off on this account.',
                 default=>null,
             };
@@ -63,8 +62,8 @@ final class TldRegistrar
         return false;
     }
 
-    public static function none(string $ending, bool $other=false): string
-    {return 'No '.($other?'other ':'').'connected registrar can be selected for .'.$ending.' right now.';}
+    public static function none(bool $other=false): string
+    {return $other?'No other eligible registrar.':'No eligible registrar.';}
 
     /** Status comes from the account feed, even when the account has no local row for this TLD. */
     public static function priceRecovery(array $choices): array
@@ -107,10 +106,10 @@ final class TldRegistrar
     }
 
     /** Explain exceptions outside the native select, so they stay visible when it opens. */
-    public static function choiceSummary(array $choices, string $ending): HtmlString
+    public static function choiceSummary(array $choices): HtmlString
     {
         $prices=self::priceRecovery($choices);
-        $lines=self::selectable($choices)?[]:[e(self::none($ending))];
+        $lines=self::selectable($choices)?[]:[e(self::none())];
         foreach($choices as $id=>$choice){
             $price=$prices[$id]??null;
             $reason=$price['reason']??$choice['reason'];
@@ -174,7 +173,7 @@ final class TldRegistrar
                 (bool)($data['register']??false),(bool)($data['transfer']??false));
         }
         return match($error->getMessage()){
-            StaffCommands::OFFER_MISSING,StaffCommands::PRICE_MISSING=>self::missingPrice($account?->registrar_key??'',$ending),
+            StaffCommands::OFFER_MISSING,StaffCommands::PRICE_MISSING=>self::NO_PRICES,
             StaffCommands::PRICE_UNREADABLE=>self::unreadablePrice($account?->registrar_key??'',$ending),
             StaffCommands::ACCOUNT_MISSING=>'This registrar account was removed. Choose another registrar.',
             OfferPublication::ACCOUNT_OFF=>'This registrar account is off. Turn it on in Servers.',

@@ -93,7 +93,7 @@
 <div class="domains-sheet" data-piece="sheet">
 <x-domains::customer.section id="domains-before" title="Before you start" note="Do these at your current registrar.">
 {{-- Steps to do, in order, so they are numbered (not a history trace). --}}
-<div class="domains-sec-body"><ol class="domains-steps2"><li>Turn off the transfer lock.</li><li>Get the auth code (also called EPP code). You’ll enter it after checkout.</li><li>Make sure the owner email address is current. The registrar may send an approval email there.</li></ol>
+<div class="domains-sec-body"><ol class="domains-steps2"><li>Turn off the transfer lock.</li><li>Get the auth code (also called EPP code). You’ll enter it after checkout.</li><li>Make sure the owner email address is current.</li></ol>
 <p class="domains-small domains-muted domains-fine">Domains registered or transferred in the last 60 days can’t be transferred yet. Most transfers finish within 5 to 7 days.</p></div>
 </x-domains::customer.section>
 </div>

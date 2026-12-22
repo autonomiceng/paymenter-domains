@@ -60,8 +60,7 @@ class ViewConfiguration extends RecordDetailPage
         $r = $this->getRecord();
         $default = SiteDnsDefault::profile();
         $isDefault = $default?->id === $r->id;
-        $new = Row::make('New domains', Value::plain($isDefault ? Plain::Yes : Plain::No,
-            $isDefault ? 'Transfers keep their own nameservers.' : null));
+        $new = Row::make('New domains', Value::plain($isDefault ? Plain::Yes : Plain::No));
         if ($default && !$isDefault) {
             $new->actions(Sheet::link('default_template', $default->name.' is used', RoutingProfileResource::getUrl('view', ['record' => $default])));
         }

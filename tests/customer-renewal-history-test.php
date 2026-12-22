@@ -40,6 +40,6 @@ $history=fn()=>$creditInvoice->transactions()->orderBy('id')->get()->map->getRaw
 same([[$payment,$return],$before+1250,1],[$history(),$cash(),count(MoneyFacts::lateReturns($renewal->fresh()))],'The original payment and exact signed return are retained');
 $refunds->creditRejected($renewal->id);
 same([[$payment,$return],$before+1250,$late],[$history(),$cash(),MoneyFacts::returnRecords($renewal->fresh())],'Replay preserves the actual late payment return and Credit');
-same([['Cancelled','Paid after this invoice closed. We added $12.50 to account credit. You can apply it on an invoice.']],
+same([['Cancelled','Paid after this invoice closed. We added $12.50 to account credit.']],
     array_map(static fn($row)=>[$row['state'],$row['note']],$rows()),'A closed early renewal with late money names the account credit');
 $nativeSuccessful=true; echo "Customer renewal history passed.\n";

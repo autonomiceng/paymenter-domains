@@ -253,7 +253,7 @@ foreach(['test','live'] as $mode){
     $rows=$siloRows();
     same(['Not available yet',null],[$rows['DNS, nameservers and contacts']['value'],$rows['DNS, nameservers and contacts']['action']],$mode.' without admitted runtime stays closed');
     same(['Not available yet',null],[$rows['Renewals']['value'],$rows['Renewals']['action']],$mode.' without sending cannot enable billing');
-    Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('Free when supported by the TLD.')->assertSee('Late renewal is not offered for NameSilo.');
+    Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('Free when supported by the TLD.');
 }
 DB::table('domains_accounts')->where('id',$siloAccount->id)->update(['environment'=>'test','account_fingerprint'=>$silo->account_fingerprint,'identity_fingerprint'=>$silo->identity_fingerprint]);
 
@@ -509,11 +509,10 @@ $popups=(new ReflectionClassConstant(\Paymenter\Extensions\Servers\Domains\Admin
 same(['DNS, nameservers and contacts','DNS, nameservers and contacts'],[$popups['test_management']??null,$popups['live_management']??null],'The DNS, nameservers and contacts switch asks first');
 foreach(['Renewals'=>'test_renewal','DNS, nameservers and contacts'=>'test_management','Orders'=>'processing'] as $label=>$action){
     same(['Off',$action],[$offRows[$label]['value'],$offRows[$label]['action']],$label.' keeps its switch');
-    expect(trim($offRows[$label]['cause']??'')!=='',$label.' explains the pause');
+    expect($label==='Renewals'||trim($offRows[$label]['cause']??'')!=='',$label.' explains the pause');
     // The row stays one plain line; System checks lists the managed domains that wait.
     same([null,1],[$offRows[$label]['tone'],$offRows[$label]['paused']['count']??null],$label.' leaves its managed domain to System checks');
 }
-same('Turn on to bill and send renewals.',$offRows['Renewals']['cause'],'Renewals Off is one short line');
 $pausedChecks=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks($offRows);
 same(1,count($pausedChecks),'One System checks row covers every Off switch');$waiting=$pausedChecks[0];
 same(['1','warning','Orders, Renewals and DNS, nameservers and contacts are off.','Open domain'],[$waiting['value'],$waiting['tone'],$waiting['cause'],$waiting['buttons'][0]->getLabel()],'System checks names the waiting domain and the Off switches');

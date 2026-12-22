@@ -96,7 +96,7 @@ $dialog=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$enom->id])->moun
 $sellerModal=$text($dialog->effects['partials']['action-modals.0']??'');
 $registerPrice='$'.\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::retail([$enom])[$enom->id]['register:1'];
 expect(str_contains($sellerModal,State::ForSale->label())&&str_contains($sellerModal,$registerPrice),'Change registrar previews the available one-year charge');
-foreach(['For sale','Change registrar','More','Sales','Registrar for new orders','Existing domains stay with their registrar','Terms','1 to 3 years',
+foreach(['For sale','Change registrar','More','Sales','Registrar for new orders','Terms','1 to 3 years',
     'Price sync','Last updated','Oct 18, 2026','No update scheduled. Check Site setup on the Registrar account page, and the background worker.',
     'Edit prices','Pricing','Registration','Renewal','Transfer','Default pricing','History'] as $see){$page->assertSee($see);}
 // Current fixture publication leaves real history; separately arrange an empty retained window.
