@@ -19,7 +19,7 @@ abstract class RegistrationProtocol extends RegistrationTransport
         if($op->server_id!==$this->binding->serverId||$op->account_fingerprint!==$this->binding->fingerprint){throw new WriteHeld('write_acceptance_required');}
         $entered=false;
         try{return $this->reservation->run($op->action==='transfer'?'transfer':'registration',(int)$op->id,function()use(&$entered,$work){$entered=true;return $work();});}
-        catch(\Throwable $error){if($entered){throw $error;}throw new WriteHeld('write_acceptance_required');}
+        catch(\Throwable $error){if($entered||$error instanceof \PDOException){throw $error;}throw new WriteHeld('write_acceptance_required');}
     }
     final public function unconsumed(int $id): bool { return $this->reservation?->unconsumed($id)??false; }
     final protected function reserved(): bool { return $this->reservation!==null; }

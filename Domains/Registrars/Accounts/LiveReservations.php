@@ -123,7 +123,7 @@ final class LiveReservations
                     self::countCall($row, $command, $consumer, -1);
                 });
             }];
-        }catch(ReadDeferred|LiveReservationLimit $refused){throw $refused;}
+        }catch(ReadDeferred|LiveReservationLimit|\PDOException $error){throw $error;}
         catch(\Throwable){throw new LiveReservationLimit;}
     }
     private static function countCall(\Illuminate\Database\Query\Builder $row, string $command, CallConsumer $consumer, int $change): void
@@ -157,7 +157,7 @@ final class LiveReservations
             $query=DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>$this->account($binding),'day'=>self::day()]);
             $row=$query->first(['used','catalogue_used']);
             return max(0,min($limit-(int)($row->used??0),CatalogueShare::limit($limit)-(int)($row->catalogue_used??0)));
-        }catch(\Throwable){throw new LiveReservationLimit;}
+        }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new LiveReservationLimit;}
     }
     /** Read-only advice: whether a withCheckoutHeadroom() scope of this share could reserve a call now. reserve() repeats it atomically. */
     public function headroomOpen(AccountBinding $binding,int $dailyPercent=50): bool
@@ -166,7 +166,7 @@ final class LiveReservations
             $limit=$this->policy->limits($binding)['daily_call_cap']??null;
             if(!is_int($limit)||$limit<1){throw new LiveReservationLimit;}
             return $this->usage($binding)['used']<CatalogueShare::limit($limit,$dailyPercent);
-        }catch(\Throwable){throw new LiveReservationLimit;}
+        }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new LiveReservationLimit;}
     }
     /** @return array{used:int,spend_micros:int} Current counters, with no write or new send authority. */
     public function usage(AccountBinding $binding): array
@@ -175,6 +175,6 @@ final class LiveReservations
             $this->policy->limits($binding);
             $row=DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>$this->account($binding),'day'=>self::day()])->first();
             return ['used'=>(int)($row->used??0),'spend_micros'=>(int)($row->spend_micros??0)];
-        }catch(\Throwable){throw new LiveReservationLimit;}
+        }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new LiveReservationLimit;}
     }
 }

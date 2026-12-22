@@ -126,12 +126,13 @@ final class RequestContext
         finally { $this->wireUntil=null; if ($token !== null) { $this->limiter->release($driver, $this->origin, $token); } }
     }
 
-    /** Observation opts into conservative failure holds even when adapters return failure values. */
+    /** Observation opts into conservative failure holds even when adapters return failure values. A database error defers a
+     * transfer check like our own limits do; any other read stays unknown. */
     /** $failure: null when the read succeeded, else the failure the reply or refusal carries (a ReadFailed holds its fixed cause). */
     public function requireReadSuccess(#[\SensitiveParameter] ?\Throwable $failure): void
     {
         if ($failure===null) { $this->completedReads++; }
-        elseif ($this->stopOnReadFailure) { throw $failure; }
+        elseif ($this->stopOnReadFailure || $this->deferOnReservationLimit && $failure instanceof \PDOException) { throw $failure; }
     }
 
     /** Observation/freshness checks must use the same accepted clock as request deadlines. */

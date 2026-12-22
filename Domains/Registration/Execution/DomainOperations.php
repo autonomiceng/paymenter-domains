@@ -109,6 +109,7 @@ final class DomainOperations
             } catch (EnomTestCallLimit) { if(BalanceRetries::active($route)){return $this->claims->holdUnclaimed($id,'write_rate_limited');} return $this->claims->holdUnclaimed($id,$route->action==='transfer'?'enom_test_transfer_call_cap':'enom_test_call_cap'); }
             catch (ReadDeferred) { return $route->fresh(); }
             catch (WriteHeld $held) { return $this->claims->holdUnclaimed($id,$held->reason); }
+            catch (\PDOException $error) { throw $error; }
             catch (\Throwable) { return $this->claims->holdUnclaimed($id,$route->action==='transfer'?'enom_test_transfer_setup_required':'enom_test_setup_required'); }
         }
         return $this->executeClaimed($id,$entry);
@@ -202,6 +203,8 @@ final class DomainOperations
         } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
             return $this->interrupted($op,$binding,$result,failure:$error);
         } catch (\Throwable $error) {
+            // A database error before the seal says nothing about the order: its lease ends and the next worker starts again.
+            if ($error instanceof \PDOException && !$op->acquisitionAttemptFacts()?->sealed()) { throw $error; }
             // Never chain a provider/input exception or expose raw evidence through diagnostic traces.
             return $this->interrupted($op,$binding,$result,OperationClaims::fundingHold($op,$error)); // Completion never repeats a send.
         }

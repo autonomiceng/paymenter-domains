@@ -164,6 +164,7 @@ final class OperationClaims
             $contactReady = true;
             if ($compatible) {
                 try { [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account); }
+                catch (\PDOException $error) { throw $error; } // The database, not the order: the next scan tries again.
                 catch (\Throwable $failure) {}
                 if ($failure === null) {
                     if (NewAccountLimits::candidate($op) && NewAccountLimits::hold($op,$funding->initialFacts($domain),$this->clock->now())) { return null; }

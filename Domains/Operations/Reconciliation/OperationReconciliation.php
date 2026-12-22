@@ -88,7 +88,7 @@ final class OperationReconciliation
                     : ($watch && TransferPolling::light($op, $now) ? StatusRead::Poll : StatusRead::Full);
                 $read = $this->attempts->openRead($sealed->facts->token, $until);
                 if (!$read instanceof ReadToken) { $check->discard(); return null; }
-            } catch (\Throwable) {
+            } catch (\PDOException $error) { throw $error; } catch (\Throwable) {
                 if($watch){$p=$op->policy;$p['reconciliation']['staff_alert']=true;$p['reconciliation']['reason']='transfer_authority_changed';if(TransferPolling::expired($op,$now)){$p['reconciliation']['final_check']='done';}Operations::apply($op, OperationEvent::Review, ['policy'=>$p]);}
                 return null;
             }
@@ -160,7 +160,7 @@ final class OperationReconciliation
             $check->readOutcome = PurchaseReadOutcome::Interrupted;
             $check->discard();
             return Operation::findOrFail($id);
-        } catch (\Throwable) {
+        } catch (\PDOException $error) { throw $error; } catch (\Throwable) {
             $check->readOutcome = PurchaseReadOutcome::Interrupted;
         }
         $readStarted = !$read->watch || ($check->context?->exchanges() ?? 0) > 0;
@@ -216,7 +216,7 @@ final class OperationReconciliation
                 $binding = $this->authority($op, $domain, $all, $funding, $server, $account, $read->overdue());
                 $contract = self::contract(ReconciliationEvidence::attempt($op, $domain, $binding));
                 $binding->requireMatch($attempt->binding);
-            } catch (\Throwable) {
+            } catch (\PDOException $error) { throw $error; } catch (\Throwable) {
                 if ($this->attempts->ownsRead($token) && TransferPolling::applies($op)){$p=TransferPolling::finished($op->policy,$readStarted);$p['reconciliation']['staff_alert']=true;$p['reconciliation']['reason']='transfer_authority_changed';Operations::apply($op, OperationEvent::Review, ['policy'=>$p]);}
                 return $op;
             }

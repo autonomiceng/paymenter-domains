@@ -98,7 +98,7 @@ $op=Operation::create(['domain_id'=>$holding->id,'service_id'=>9001,'server_id'=
     'authority_generation'=>$holding->authority_generation,'operation_key'=>'held-package-operation','action'=>'register','term'=>1,'state'=>'queued']);
 $before=$op->fresh()->getRawOriginal();Queue::fake();$ports=app(RuntimePorts::class);expect(!$ports->accepted($account),'No default runtime provider factory');
 app(RuntimeWork::class)->operation($op->id);same($before,$op->fresh()->getRawOriginal(),'Runtime does not dispatch or claim queued registration');
-commerceReject(fn()=>$ports->operation($op));Queue::assertNothingPushed();
+$ports->operation($op);same($before,$op->fresh()->getRawOriginal(),'An account without a runtime is skipped');Queue::assertNothingPushed();
 // Hit the real writer entry with an adversarial descriptor: the default feature must refuse first.
 $features=new WriteFeatures;$exchange=static fn()=>throw new RuntimeException('Default features must precede all wire calls');
 $profiles=offlineRegistrationProfiles($binding,app(OperationClaims::class),app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class),$exchange);

@@ -60,8 +60,8 @@ final class CurlTransport implements Transport
                 throw new \RuntimeException('Registrar transport incomplete.');
             }
             return $reply['body'];
-        } catch (ReadRefusal $refusal) {
-            throw $refusal;
+        } catch (ReadRefusal|\PDOException $error) {
+            throw $error;
         } catch (\Throwable) {
             // Never retain credential-bearing cURL exceptions, callback arguments or their causes.
             throw new \RuntimeException('Registrar transport incomplete.');

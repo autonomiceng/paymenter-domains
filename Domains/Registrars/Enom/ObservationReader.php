@@ -63,7 +63,7 @@ final class ObservationReader implements ReadPort
         $observed=$c->observationReply($r->name,$command->value);
         if ($observed!==null) { return $observed; }
         try { $body=$c->withinRead($this->binding,fn($remaining)=>($this->exchange->getValue())($origin,$command->value,$p,min(25000,$remaining))); }
-        catch (ReadDeferred|EnomTestCallLimit $e) { throw $e; }
+        catch (ReadDeferred|EnomTestCallLimit|\PDOException $e) { throw $e; }
         catch (\Throwable) { throw new \RuntimeException(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::TRANSPORT_UNAVAILABLE); }
         if (!is_string($body)||strlen($body)>1048576) { throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::RESPONSE_UNAVAILABLE); }
         $v=(new ResponseParser)->parse($command,$body);

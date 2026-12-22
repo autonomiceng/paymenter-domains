@@ -83,6 +83,18 @@ $ledger=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReserv
 for($i=0;$i<5;$i++){$ledger->reserve($binding);}
 $r=$reconcile->run($op->id);same([],$observe->calls,'A transfer check waits once background reads used their share');
 same(false,$r->policy['reconciliation']['staff_alert'],'Waiting for the next day asks no staff');config(['domains.namesilo_test.daily_call_cap'=>1000]);
+// A database error says nothing about the transfer: the check ends with the error and the next one reads it.
+$broken=null;DB::listen(static function($query)use(&$broken):void {
+    if($broken===null||array_diff($broken,array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS),'function'))!==[]){return;}
+    $broken=null;throw new Illuminate\Database\QueryException('sqlite',$query->sql,[],new PDOException('Synthetic lock timeout'));
+});
+foreach(['capture'=>['capture','authority'],'finishobserved'=>['finishObserved','authority'],'read'=>['acquire']] as $case=>$step){
+    DB::table('domains_read_budgets')->delete();$op=$prepare('database-error-'.$case);$observe->status='Pending at Registry';$broken=$step;
+    try{$reconcile->run($op->id);$thrown=null;}catch(Throwable $error){$thrown=$error::class;}
+    $r=$op->fresh();same([Illuminate\Database\QueryException::class,'pending',false],[$thrown,$r->state,in_array($r->policy['reconciliation']['reason']??null,['transfer_authority_changed','transfer_status_unavailable'],true)],'The error is no answer about the transfer');
+    $clock->instant=$clock->now()->modify('+1 day');$r=$reconcile->run($op->id);
+    same(['transfer_pending',false],[$r->policy['reconciliation']['reason'],$r->policy['reconciliation']['staff_alert']],'The next check reads it and asks no staff');
+}
 // Our shared account guard defers ordinary waits, then retries without staff readmission.
 DB::table('domains_read_budgets')->delete();$op=$prepare('guard-recovery');$observe->status='Pending at Registry';
 $budget=new AccountReadBudget($clock);

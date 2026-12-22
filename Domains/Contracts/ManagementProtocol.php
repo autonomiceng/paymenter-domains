@@ -29,7 +29,7 @@ abstract class ManagementProtocol implements ObservationReader
         if (!$this->matchesOperation($op)) { throw new WriteHeld('write_acceptance_required'); }
         $entered=false;
         try{return $this->reservation->run('management',(int)$op->id,function()use(&$entered,$work){$entered=true;return $work(0);});}
-        catch(\Throwable $e){if($entered){throw $e;}throw new WriteHeld('write_acceptance_required');}
+        catch(\Throwable $e){if($entered||$e instanceof \PDOException){throw $e;}throw new WriteHeld('write_acceptance_required');}
     }
     protected function withinProviderReservation(Operation $op, \Closure $work): mixed { return $work(0); }
     final protected function matchesOperation(Operation $op): bool
@@ -143,7 +143,7 @@ abstract class ManagementProtocol implements ObservationReader
     {
         OperationClaims::outside(); $this->binding->requireMatch($r->binding); $this->binding->requireMatch($c->binding);
         try { $body = ($this->exchange->getValue())($this->origin($c, $command), $command, $parameters, min(25000, $remaining)); }
-        catch (ReadDeferred $e) { throw $e; }
+        catch (ReadDeferred|\PDOException $e) { throw $e; }
         catch (EnomTestCallLimit) { throw new EnomTestCallLimit; }
         // Refused at our daily cap before sending: the failure keeps that cause instead of reading as no reply.
         catch (LiveReservationLimit $e) { throw $e->cause()===null ? new \RuntimeException(self::TRANSPORT_UNAVAILABLE) : new ReadFailed($e->cause()); }

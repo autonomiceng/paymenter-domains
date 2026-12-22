@@ -74,7 +74,7 @@ final class ProfileContactOperations
     /** A refusal before the contact step sealed sent nothing, so it keeps its own hold and retry path instead of the contact hold. */
     private function cause(\Throwable $e,Operation $op,?AttemptToken $worker): \Throwable
     {
-        if($e instanceof WriteHeld){return $e;}
+        if($e instanceof WriteHeld||$worker===null&&$e instanceof \PDOException){return $e;}
         try{$state=ProfileAttempt::load((int)$op->id)?->state();}catch(\DomainException){$state=null;}
         if($e instanceof OperationRefused&&$e->reason===OperationFailure::FundingChanged&&in_array($state,['ready','created','verified'],true)){return $e;}
         if($worker!==null||$state!=='ready'){return new WriteHeld('contact_profile_proof_required');}
@@ -108,7 +108,7 @@ final class ProfileContactOperations
     {
         $sent=false;
         try{$body=$ctx->withinRead($this->binding,function(int $remaining)use(&$sent):string {$sent=true;return $this->exchange('contactList',[],$remaining);});}
-        catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
+        catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal||$e instanceof \PDOException){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
         try{$reply=self::reply($body,'contactList');$rows=array_key_exists('contact',$reply)?$reply['contact']:[];}catch(\Throwable){throw WriteHeld::checkFailed('contact','error_reply');}
         if(!is_array($rows)){throw WriteHeld::checkFailed('contact','error_reply');} // A malformed list proves nothing, so it never leads to a second contactAdd.
         $rows=array_is_list($rows)?$rows:[$rows];
@@ -158,7 +158,7 @@ final class ProfileContactOperations
         // A sent read that fails is a failed registrar check that retries; only a reply that differs is a contact problem.
         // A read refused before it left the host (a ReadRefusal) keeps the contact step's retry, so it never uses up registrar read retries.
         try{$body=$ctx->withinRead($this->binding,function(int $remaining)use($id,&$sent):string {$sent=true;return $this->exchange('contactList',['contact_id'=>$id],$remaining);});}
-        catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
+        catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal||$e instanceof \PDOException){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
         try{$reply=self::reply($body,'contactList');}
         catch(\Throwable){$code=json_decode($body,true)['reply']['code']??null;throw WriteHeld::checkFailed('contact','error_reply',is_int($code)||is_string($code)?(string)$code:null);} // Only a numeric code is kept.
         RegistrationProfiles::requireReadback($reply,$parameters,$id);
