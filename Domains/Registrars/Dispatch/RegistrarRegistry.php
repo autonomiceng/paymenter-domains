@@ -157,7 +157,7 @@ final class RegistrarRegistry
             $factory = $this->boundReaders[$binding->fingerprint] ?? ($balanceOnly ? ($entry[3] ?? $entry[2]) : $entry[2]);
             $driver = $factory($binding, $this->credentials($binding->registrarKey, $credentials)); }
         catch (IdentityRefused $error) { throw new IdentityRefused($error->reason); }
-        catch (\Throwable) { throw new \RuntimeException(self::READER_UNAVAILABLE); }
+        catch (\PDOException $error) { throw $error; } catch (\Throwable) { throw new \RuntimeException(self::READER_UNAVAILABLE); }
         if (!$driver instanceof RegistrarDriver || $driver instanceof AdmittedRegistrarDriver || $driver instanceof RenewalWriter) {
             throw new \RuntimeException(self::READER_INVALID);
         }
@@ -172,7 +172,7 @@ final class RegistrarRegistry
             $factory=$this->entry($binding->registrarKey)[5]??throw new \DomainException('Registration preflight reader is unavailable.');
             $driver=$factory($binding,$this->credentials($binding->registrarKey,$credentials));
         } catch (IdentityRefused $error) { throw new IdentityRefused($error->reason); }
-        catch (\Throwable) { throw new \RuntimeException('Registrar preflight reader could not be created.'); }
+        catch (\PDOException $error) { throw $error; } catch (\Throwable) { throw new \RuntimeException('Registrar preflight reader could not be created.'); }
         if (!$driver instanceof RegistrarDriver || $driver instanceof AdmittedRegistrarDriver || $driver instanceof RenewalWriter) {
             throw new \RuntimeException('Registrar preflight factory returned an invalid handle.');
         }

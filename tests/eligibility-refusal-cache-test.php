@@ -40,4 +40,21 @@ $errors=[];$contexts=[];for($i=0;$i<2;$i++){try{$eligibility->observe($name,$sel
  catch(DomainException $e){foreach(['search','cart_handoff','checkout_check']as$phase){$contexts[$i][$phase]=CartHandoffFailure::context($e,$phase);}if(!$e instanceof \Paymenter\Extensions\Servers\Domains\Registration\Checkout\EligibilityUnconfirmed||$e->registrarCode!=='115'){$errors[]='Cached refusal loses validated registrar code';}}}
 if(($contexts[0]??null)!==($contexts[1]??null)){$errors[]='Cached refusal changes safe diagnostic context';}
 same(1,count($GLOBALS['enomWire']['forms']),'Repeated refusal uses one provider read');expect($errors===[],implode('; ',$errors));
+// A database error is not the registrar's refusal: the cart check ends with it and keeps nothing, and search shows a name it couldn't check.
+$limiter=new class implements \Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter {
+    public bool $down=true;
+    public function acquire(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin $origin):string{return $this->down?throw new PDOException('Synthetic lock timeout'):'lease';}
+    public function release(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin $origin,string $token):void{}
+};
+app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,$limiter);
+resetWire(['reply'=>static fn()=>'<interface-response><Command>Check</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>210</RRPCode></interface-response>']);
+$search=static function(string $name)use($controller):string {
+    $r=Request::create('/domains/check','POST',['names'=>[['domain'=>$name]]]);$r->setLaravelSession(app('request')->session());$r->request->set('_request_key',FormKeys::issue($r,'search'));
+    $response=$controller->check($r);same(200,$response->getStatusCode(),'The search page still answers');return $response->getData(true)['rows'][0]['status'];
+};
+$name='database-error-placeholder.com';$thrown=null;try{$eligibility->observe($name,$selection,$identity);}catch(Throwable $e){$thrown=$e::class;}
+same([PDOException::class,'error',0],[$thrown,$search($name),count($GLOBALS['enomWire']['forms'])],'Nothing was asked, so nothing is answered for the registrar');
+$limiter->down=false;$thrown=null;try{$eligibility->observe($name,$selection,$identity);}catch(Throwable $e){$thrown=$e::class;}
+same(1,count($GLOBALS['enomWire']['forms']),'The next check asks the registrar at once');
 $nativeSuccessful=true;echo "Cached typed registrar refusal passed\n";

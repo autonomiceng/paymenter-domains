@@ -189,7 +189,7 @@ final class AccountBindings
             $expected->requireMatch($this->binding($account));
             $credentials = $this->configuration($account, true);
             return $this->localEnrollmentRevision($account, $credentials);
-        } catch (\Throwable) { throw new \DomainException('Registrar credential revision unavailable.'); }
+        } catch (\PDOException $error) { throw $error; } catch (\Throwable) { throw new \DomainException('Registrar credential revision unavailable.'); }
     }
 
     public function requireCredentialRevision(AccountBinding $expected, string $revision): void

@@ -412,5 +412,7 @@ same($before['used']+1,$usage()['used'],'Credential rotation preserves daily led
 $GLOBALS['liveFail']=true;$before=$usage();$calls=count($GLOBALS['liveCalls']);
 $denyFailure=false;try{$fresh->balance($context());}catch(\Throwable){$denyFailure=true;}
 expect($denyFailure,'Lost reply remains unresolved');same($calls+1,count($GLOBALS['liveCalls']),'Lost reply sends once');same($before['used']+1,$usage()['used'],'Lost reply retains physical call accounting');
+$GLOBALS['liveFail']=false;
+$everyQueryFails(static fn()=>$bindings->reader($server->id)->balance(new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(10),$clock)));
 echo "Installed NameSilo Live composition preserves shared engines, receipts, revisions and read accounting.\n";
 $nativeSuccessful=true;

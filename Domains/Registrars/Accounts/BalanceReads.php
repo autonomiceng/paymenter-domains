@@ -30,7 +30,7 @@ final class BalanceReads
     {
         $consumed=$context->budget->remaining()<$remaining;
         if($error!==null){
-            if(!$consumed||$error instanceof ReadDeferred||$error instanceof EnomTestCallLimit){return;}
+            if(!$consumed||$error instanceof ReadDeferred||$error instanceof EnomTestCallLimit||$error instanceof \PDOException){return;}
             $money=null;
         }
         if($money||$consumed){self::record($binding,$money,$context->now(),$source,$money?null:'read_failed');}

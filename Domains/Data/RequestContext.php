@@ -118,21 +118,20 @@ final class RequestContext
             $remaining = $this->wireRemaining();
             if ($remaining < 1) { throw new RequestDeadlineReached(self::DEADLINE_REACHED); }
             if($this->current){($this->current)();}
-            // A refusal raised inside the wire before sending is not an exchange; any other failure may have reached the registrar.
+            // A refusal or database error inside the wire comes before sending, so it is not an exchange; any other failure may have reached the registrar.
             $this->exchanges++;
             try { return $wire($remaining); }
-            catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal $refused) { $this->exchanges--; throw $refused; }
+            catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal|\PDOException $refused) { $this->exchanges--; throw $refused; }
         }
         finally { $this->wireUntil=null; if ($token !== null) { $this->limiter->release($driver, $this->origin, $token); } }
     }
 
-    /** Observation opts into conservative failure holds even when adapters return failure values. A database error defers a
-     * transfer check like our own limits do; any other read stays unknown. */
+    /** Observation opts into conservative failure holds even when adapters return failure values. A database error is never an answer. */
     /** $failure: null when the read succeeded, else the failure the reply or refusal carries (a ReadFailed holds its fixed cause). */
     public function requireReadSuccess(#[\SensitiveParameter] ?\Throwable $failure): void
     {
         if ($failure===null) { $this->completedReads++; }
-        elseif ($this->stopOnReadFailure || $this->deferOnReservationLimit && $failure instanceof \PDOException) { throw $failure; }
+        elseif ($this->stopOnReadFailure || $failure instanceof \PDOException) { throw $failure; }
     }
 
     /** Observation/freshness checks must use the same accepted clock as request deadlines. */

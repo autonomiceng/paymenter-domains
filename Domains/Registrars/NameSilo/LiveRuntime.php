@@ -22,7 +22,7 @@ final class LiveRuntime
             if(!$evidence->enabled($binding,'catalogue')){return false;}
             $evidence->receiptContext($binding);
             return true;
-        }catch(\Exception){return false;}
+        }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
     private static function deployment(AccountBinding $binding): array
     {return (new ActivationEvidence)->receiptContext($binding);}
@@ -49,7 +49,7 @@ final class LiveRuntime
                         'registration'=>$registration,
                         default=>NameSiloFeatureSettings::stored($b,$feature),
                     };
-                }catch(\Exception){return false;}
+                }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
             };
             $credentials=static function(bool $write)use($binding,$bindings,$revision,$deployment,$current):array {
                 OperationClaims::outside();
@@ -99,7 +99,7 @@ final class LiveRuntime
             try {
                 $binding->requireMatch($b);$bindings->requireCredentialRevision($b,$revision);
                 return self::enabled($b)&&$deployment===self::deployment($b);
-            }catch(\Exception){return false;}
+            }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
         });
     }
 }

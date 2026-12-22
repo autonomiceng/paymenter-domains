@@ -58,7 +58,7 @@ final class ActivationEvidence implements LiveActivationEvidence
         if(!in_array($feature,['catalogue','registration','transfer','renewal','management'],true)
             ||config('domains.namesilo_live.catalogue')!==true||config('domains.namesilo_live.'.$feature)!==true){return false;}
         if(self::contactCreationDisabled($feature)){return false;}
-        try{$this->account($binding);return true;}catch(\Exception){return false;}
+        try{$this->account($binding);return true;}catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
     public static function contactCreationDisabled(string $feature): bool
     {return in_array($feature,['registration','transfer'],true)&&config('domains.namesilo_live.management')!==true;}
@@ -66,7 +66,7 @@ final class ActivationEvidence implements LiveActivationEvidence
     public function configuration(Account $account): array
     {
         try{$revision=app(AccountBindings::class)->credentialRevision(AccountBindings::binding($account));}
-        catch(\Throwable){$revision=null;} // A broken key must still permit local review/withdrawal.
+        catch(\PDOException $error){throw $error;}catch(\Throwable){$revision=null;} // A broken key must still permit local review/withdrawal.
         return [config('domains.namesilo_live'),config('domains.namesilo_account.environment'),$revision];
     }
     public function requireControls(array $evidence): void
