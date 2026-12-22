@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 
 /** One global review saves once; each account then publishes independently, matching the legacy F51 result. */
 final class DefaultPricing
@@ -97,7 +98,7 @@ final class DefaultPricing
             try{if(!Pricing::matchesPublication(Tld::findOrFail($id),$target['pricing'])){return;}}
             catch(\Throwable){/* Preserve the original publication failure when current pricing cannot be read. */}
             $summary['failed'][$name.' #'.$a->server_id][]='.'.$t->tld;
-            if(!$error instanceof \DomainException){Log::warning('Domains default pricing publish failed.',['tld'=>$t->tld,'exception_class'=>$error::class]);}
+            UnexpectedError::log($error,'default pricing publish',$id);
         }
     }
 }

@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as R
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 
 /** Uses the call limits row's permission, review ticket, audit and Filament form, and only for staff who can see costs. */
 final class RestoreCostAction
@@ -39,7 +40,7 @@ final class RestoreCostAction
                     $r=new Review((int)Auth::id(),$server,null,'restore_cost',(string)($data['review_key']??''),trim((string)($data['reason']??'')));
                     app(StaffSettingsWrites::class)->run($r,$data);
                     Notification::make()->success()->title('Restore cost saved')->send();
-                }catch(\Throwable $e){Notification::make()->danger()->title("Couldn't save the restore cost")->body($e instanceof \DomainException?$e->getMessage():'Try again or ask your site admin for help.')->send();}
+                }catch(\Throwable $e){Notification::make()->danger()->title("Couldn't save the restore cost")->body(UnexpectedError::explain($e,'restore cost save',$server))->send();}
             });
     }
     /** What customers see on the price list for this cost. */

@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 
 /** Writer owns the reviewed transaction. */
 final class StaffCommands
@@ -74,7 +75,7 @@ final class StaffCommands
             try{$this->writer->apply(Edit::republish($b,$t->tld),$this->revision($t,$d));}
             catch(\Throwable $error){
                 // One TLD that can't publish must not stop its siblings; it stays pending for the background turn.
-                if(!$error instanceof \DomainException){\Illuminate\Support\Facades\Log::warning('Domains account republish failed.',['tld_id'=>(int)$t->id,'exception_class'=>$error::class]);}
+                UnexpectedError::log($error,'TLD republish',(int)$t->id);
                 $failed[]=$t->tld;
             }
         }

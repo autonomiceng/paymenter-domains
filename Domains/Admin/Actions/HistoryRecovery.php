@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** One click on a TEST Enom renewal held by a lost reply: the system can't prove from a lost reply whether Enom finished, so a person
  * lets it read Enom's order history. The saved values then cover this account's later renewals too. Enom registrations can't use it:
  * registration history needs its own accepted contract. */
@@ -35,7 +36,7 @@ final class HistoryRecovery
                     app(StaffSettingsWrites::class)->run(new Review((int)Auth::id(),$server,null,'history',Review::ticket((int)Auth::id(),$server,null,'history',Review::stamp($server,null)),self::REASON),
                         ['history_action'=>'renew','accept'=>true,'verified'=>true,'timezone'=>self::TIMEZONE,'lag'=>self::LAG,'retention'=>self::RETENTION]);
                     Notification::make()->success()->title('Saved')->body('Enom’s order history gets checked within a few minutes.')->send();
-                }catch(\Throwable){Notification::make()->danger()->title("Couldn't save")->body('Reload this page, then try again.')->send();}
+                }catch(\Throwable $error){Notification::make()->danger()->title("Couldn't save")->body(UnexpectedError::explain($error,'order history check',$op->id,'Reload this page, then try again.'))->send();}
             });
     }
     /** Only when this hold is the reason: a lost reply, no saved history, and these values can read this attempt now. */

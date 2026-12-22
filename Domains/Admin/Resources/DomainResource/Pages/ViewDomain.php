@@ -25,6 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, Hol
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** One domain: its own state in the head, then its sections as rows, with Activity beside them and History as a tab.
  * Each notice sits first in the section it concerns, one per section. The page follows a change at its own cadence. */
 class ViewDomain extends RecordDetailPage
@@ -186,7 +187,7 @@ class ViewDomain extends RecordDetailPage
                     if(!hash_equals($this->complimentaryCostStamp,\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($op,$d))){throw new \DomainException('The reviewed registrar cost changed.');}
                     \Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::approve($op->id,Auth::user(),$op->policy['complimentary_cost_review']['amount'],$data['reason'],app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));
                     \Filament\Notifications\Notification::make()->success()->title('Registrar cost approved')->send();
-                }catch(\Throwable){\Filament\Notifications\Notification::make()->danger()->title('Could not approve registrar cost')->body('Reload the domain and check the current registrar cost and hold.')->send();}
+                }catch(\Throwable $error){\Filament\Notifications\Notification::make()->danger()->title('Could not approve registrar cost')->body(UnexpectedError::explain($error,'registrar cost approval',$op->id,'Reload the domain and check the current registrar cost and hold.'))->send();}
             });
     }
     /** Named as on the Users page, so a skin that records impersonation sees this one too. */
@@ -227,7 +228,7 @@ class ViewDomain extends RecordDetailPage
                     }
                     \Filament\Notifications\Notification::make()->success()->title('Sync queued')->send();
                 } catch (\DomainException $error) { \Filament\Notifications\Notification::make()->warning()->title($error->getMessage())->send(); }
-                catch (\Throwable) { \Filament\Notifications\Notification::make()->warning()->title("Couldn't queue sync. Ask your site admin to check the queue worker, then try again.")->send(); }
+                catch (\Throwable $error) { UnexpectedError::log($error,'sync request',$this->getRecord()->id); \Filament\Notifications\Notification::make()->warning()->title("Couldn't queue sync. Ask your site admin to check the queue worker, then try again.")->send(); }
             });
     }
     public function check_departureAction(): Action
@@ -603,7 +604,7 @@ class ViewDomain extends RecordDetailPage
                     if(!$term||$term['cost']===null){throw new \DomainException('Current registrar cost is missing.');}
                     $cycles->complimentary((int)$d->id,Auth::user(),$term['years'],new \Paymenter\Extensions\Servers\Domains\Data\Money($term['cost'],'USD'),'staff_complimentary_renewal');
                     \Filament\Notifications\Notification::make()->success()->title('Renewal queued')->send();
-                } catch(\Throwable){\Filament\Notifications\Notification::make()->danger()->title('Could not renew')->body('Reload the domain and check its renewal terms and registrar cost.')->send();}
+                } catch(\Throwable $error){\Filament\Notifications\Notification::make()->danger()->title('Could not renew')->body(UnexpectedError::explain($error,'free renewal',$d->id,'Reload the domain and check its renewal terms and registrar cost.'))->send();}
             });
     }
 }

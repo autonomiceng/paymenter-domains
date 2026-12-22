@@ -7,6 +7,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\NoticeReviews;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** One review of the current open notice problems; never resend an uncertain notice. */
 final class NoticeReview
 {
@@ -18,7 +19,7 @@ final class NoticeReview
             ->action(function($livewire)use($d,$reviews):void {
                 try{$reviews->review(Auth::user(),(int)$d->id,(string)($livewire->mountedActions[array_key_last($livewire->mountedActions)]['arguments']['review_key']??''),true);
                     Notification::make()->success()->title('Saved')->send();
-                }catch(\Throwable){Notification::make()->danger()->title("Couldn't save")->body('Reload this page, then try again.')->send();}
+                }catch(\Throwable $error){Notification::make()->danger()->title("Couldn't save")->body(UnexpectedError::explain($error,'reminder review',(int)$d->id,'Reload this page, then try again.'))->send();}
             });
     }
 }

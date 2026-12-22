@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\Codes\InvoiceStatus;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts, Sheet};
 use Paymenter\Extensions\Servers\Domains\Money\{Returns\AccountMoneyHolds,StripeGateway};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 final class AccountMoneyHoldActions
 {
     public const ANCHOR='notice-account-hold';
@@ -75,7 +76,7 @@ final class AccountMoneyHoldActions
                 ->modalSubmitActionLabel('Release hold')->modalDescription(fn()=>self::releaseNote($customer,$hold))
                 ->action(function()use($customer,$key):void {
                     try{AccountMoneyHolds::release(Auth::user(),$customer,$key);Notification::make()->success()->title('Hold released')->send();}
-                    catch(\Throwable){Notification::make()->danger()->title("Couldn't release hold")->body('Reload the page and try again.')->send();}
+                    catch(\Throwable $error){Notification::make()->danger()->title("Couldn't release hold")->body(UnexpectedError::explain($error,'account hold release',$customer,'Reload the page and try again.'))->send();}
                 });
         },$holds);
     }

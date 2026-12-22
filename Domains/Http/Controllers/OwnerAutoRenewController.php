@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRenew;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 final readonly class OwnerAutoRenewController
 {
     public function __construct(private OwnedDomains $owners,private OwnerAutoRenew $preference) {}
@@ -19,7 +20,7 @@ final readonly class OwnerAutoRenewController
         // Turning auto-renew off needs the confirm step's field; without script the step renders inline.
         if($enabled==='0'&&($request->request->all()['confirmed']??null)!=='1') { return $response->with('domains_confirm','auto-renew'); }
         try{$this->preference->set($request->user(),$domain,$enabled==='1');}
-        catch(\Throwable){return $response->withErrors(['auto-renew'=>'Auto-renew could not be changed. Reload this page and try again, or contact support.']);}
+        catch(\Throwable $error){return $response->withErrors(['auto-renew'=>UnexpectedError::explain($error,'customer auto-renew',$domain,'Auto-renew could not be changed. Reload this page and try again, or contact support.',UnexpectedError::CUSTOMER)]);}
         return $response;
     }
 }

@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as R
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 
 /** Uses the neighbouring call-limit row's permission, review ticket, audit and Filament form. */
 final class PriceFreshnessAction
@@ -32,7 +33,7 @@ final class PriceFreshnessAction
                     $r=new Review((int)Auth::id(),$server,null,'price_freshness',(string)($data['review_key']??''),trim((string)($data['reason']??'')));
                     $summary=app(StaffSettingsWrites::class)->run($r,$data);$body=SettingsActions::republished($summary);
                     Notification::make()->status($body===null?'success':'warning')->title('Price freshness saved')->body($body)->send();
-                }catch(\Throwable $e){Notification::make()->danger()->title("Couldn't save price freshness")->body($e instanceof \DomainException?$e->getMessage():'Reload the account page, then try again.')->send();}
+                }catch(\Throwable $e){Notification::make()->danger()->title("Couldn't save price freshness")->body(UnexpectedError::explain($e,'price freshness save',$server))->send();}
             });
     }
 }

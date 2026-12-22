@@ -112,7 +112,7 @@ its callers, and keep this list and that test together.
 - `Contracts/`: interfaces implemented by another folder or by tests.
 - `Presentation/`: customer and staff view values. New ones take their facts as arguments instead of querying.
 - `Dns/`: resolvers, resolver settings and neutral DNS types.
-- `Support/`: the clock, demo data and the fresh transaction helper. Nothing about domains.
+- `Support/`: the clock, demo data, the fresh transaction helper and the log of unexpected errors. Nothing about domains.
 - `Http/`, `Jobs/`, `Mail/`, `Console/`, `Models/`, `Policies/`, `Casts/`, `routes/`, `database/`: Laravel roles.
 - `resources/views/`: `admin/` staff pages, `storefront/` search and cart, `management/` the owner's domain page and
   forms, `components/` Blade components, `partials/` parts used by more than one of these.

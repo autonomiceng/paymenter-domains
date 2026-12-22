@@ -17,6 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 final class EnomAnswerAction
 {
     public static function label(Operation $op): string
@@ -76,7 +77,7 @@ final class EnomAnswerAction
                             default => 'confirmed this result is final.',
                         })->accepted()->required(),
                 ]),
-            ])->action(function(array $data)use($server,$registrar,$negative,$conflict):void{
+            ])->action(function(array $data)use($op,$server,$registrar,$negative,$conflict):void{
                 try{
                     if ($conflict) { $data['confirmed'] = ($data['all_orders_reviewed'] ?? false) === true; }
                     if(isset($negative[TransferRejections::FINAL])){$data[TransferRejections::FINAL]=($data['confirmed']??false)===true;}
@@ -84,7 +85,7 @@ final class EnomAnswerAction
                     app(StaffSettingsWrites::class)->run($r,$data);
                     Notification::make()->success()->title($registrar.' answer recorded')->send();
                 }catch(\Throwable $e){
-                    Notification::make()->danger()->title('Could not finish recording the answer')->body($e instanceof \DomainException?$e->getMessage():'Reload the page to see if it saved.')->send();
+                    Notification::make()->danger()->title('Could not finish recording the answer')->body(UnexpectedError::explain($e,'registrar answer',$op->id,failed:'Reload the page to see if it saved.'))->send();
                 }
             });
     }

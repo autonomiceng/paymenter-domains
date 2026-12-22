@@ -72,6 +72,15 @@ $session->forget('domains_confirm');
 same(1,$audit(),'Invalid requests add no audit');
 $save($d,true);$save($d,true);same(2,$audit(),'Repeated On adds no audit');
 $save($d,false);
+// A database error saves nothing, leaves its cause for the site admin and never its message. A refusal is an answer, so it logs nothing.
+$logs=[];Illuminate\Support\Facades\Log::listen(static function($entry)use(&$logs):void{if($entry->message==='Domains customer auto-renew failed.'){$logs[]=$entry->context;}});
+$auditFails=true;DB::connection()->beforeExecuting(static function(string $sql)use(&$auditFails):void{if($auditFails&&str_starts_with($sql,'insert into')&&str_contains($sql,'domains_events')){throw new RuntimeException('Synthetic private failure');}});
+$session->forget('errors');$controller->save($req($d,['enabled'=>'1']),$d->id);$auditFails=false;
+expect($session->get('errors')?->has('auto-renew')===true,'The customer sees that the change was not saved');same(false,$d->fresh()->renewal_policy['owner_auto_renew'],'A failed save changes nothing');
+same([[$d->id,RuntimeException::class,'Audit/Audit.php']],array_map(static fn(array $log):array=>[$log['record'],$log['exception_class'],$log['file']],$logs),'The cause names the domain, the error and our own code');
+expect(!str_contains(json_encode($logs),'Synthetic private'),'The error message stays out of the log');
+$d->service->update(['status'=>'suspended']);$session->forget('errors');$controller->save($req($d,['enabled'=>'1']),$d->id);$d->service->update(['status'=>'active']);
+expect($session->get('errors')?->has('auto-renew')===true&&count($logs)===1,'A refusal is shown and logs no error');$session->forget('errors');
 $route=app('router')->getRoutes()->getByName('domains.domains.auto-renew');
 foreach(['web','auth','throttle:60,1,domains.owner',App\Http\Middleware\MustVerfiyEmail::class] as $middleware){expect(in_array($middleware,$route->gatherMiddleware(),true),'Preference route retains '.$middleware);}
 same(10,$route->locksFor(),'Preference POST serializes session');

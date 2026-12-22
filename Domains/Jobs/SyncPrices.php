@@ -10,11 +10,12 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\{ShouldQueue,ShouldBeUnique};
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\{InteractsWithQueue,SerializesModels};
-use Illuminate\Support\Facades\{Log,Route};
+use Illuminate\Support\Facades\Route;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Manual price reads use the worker, just like scheduled reads, so the staff page stays usable. */
 final class SyncPrices implements ShouldQueue,ShouldBeUnique
 {
@@ -50,7 +51,7 @@ final class SyncPrices implements ShouldQueue,ShouldBeUnique
             }
             throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE);
         }catch(\Throwable $error){
-            if(!$error instanceof \DomainException){Log::warning('Domains queued price sync failed.',['exception_class'=>$error::class]);}
+            UnexpectedError::log($error,'queued price sync',$this->server);
             $this->notice("Couldn't sync prices",SettingsActions::refusal($error,'import',[],$this->server));
         }
     }
