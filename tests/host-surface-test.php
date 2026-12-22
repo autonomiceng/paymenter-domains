@@ -1,0 +1,144 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+// What a host panel or theme calls directly (docs/design/layout.md, "What a host panel or theme uses"). A renamed method,
+// property or result key fails here instead of in the host. Keep the two lists together.
+$fixtureReadyRegistration = true;
+require __DIR__.'/Support/staff-operation-fixture.php';
+require __DIR__.'/Support/staff-card.php';
+require __DIR__.'/Support/storefront.php';
+
+use App\Models\Invoice;
+use Illuminate\Support\Facades\{Auth, DB};
+use Illuminate\Support\{Once, Str};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{NativePresenter, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\StaffRefund;
+use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
+use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartCheckoutRefresh, CartNotice};
+
+$has = static function (string $from, array|object|null $result, string ...$keys): void {
+    $found = array_keys(is_object($result) ? get_object_vars($result) : (array) $result);
+    same([], array_values(array_diff($keys, $found)), $from.' keeps every key a host reads');
+};
+$named = static fn (string $label): string => placeholderComFixtureName('host-'.$label.'-placeholder.com');
+require dirname(__DIR__).'/Domains/routes/web.php';
+require dirname(__DIR__).'/Domains/routes/owned.php';
+storefrontViews();
+Auth::setUser($user);
+
+// PolicyEndings and Storefront: search, prices and what a new cart line needs.
+$store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
+$open = $named('open');
+$ending = PolicyEndings::parse($open)['tld'];
+$has('endings()', collect($store->endings())->firstWhere('tld', $ending), 'tld', 'terms', 'transfer', 'testEnvironment');
+$found = $store->check($open, false, true);
+same('available', $found['status'], 'An open name is available');
+$has('check()', $found, 'price', 'term', 'terms', 'facts', 'transferEnding');
+$transfer = $store->transferForRegistered($open);
+same('transferable', $transfer['status'], 'A registered name can transfer');
+$has('transferForRegistered()', $transfer, 'price');
+$offer = $store->offer($ending, 'register', 1);
+$has('offer()', $offer, 'product', 'plan', 'price');
+$facts = $store->termFacts($offer['product'])['facts'];
+$has('termFacts()', $facts, 'currency', 'totals', 'plans');
+same(null, $facts->registrationSaving(), 'Two terms at one yearly price save nothing');
+$plans = $store->checkoutPlans($offer['product']);
+same(array_keys($facts->totals), $plans->pluck('billing_period')->all(), 'checkoutPlans() returns the native plan of each term on sale');
+$cents = (string) $facts->totals[1];
+same(['domain' => $open, 'domains_quoted_total' => $cents], $store->registrationConfig($open, $cents), 'registrationConfig() keeps the native cart keys');
+
+// TermChoice: a cart line's terms in the words search uses.
+$cart = commerceCart($user);
+$line = commerceAdd($cart, $offer['product'], $named('line'));
+same($found['terms'][1], TermChoice::cartTotal($line, $line->plan), 'cartTotal() is the price search showed');
+same(null, TermChoice::cartSaving($line, $plans), 'cartSaving() agrees with registrationSaving()');
+same('5 years', TermChoice::years(5), 'years() words a term');
+expect(is_string(TermChoice::renewal($facts)), 'renewal() is the price beside a cheaper first year');
+
+// NativePresenter: an owner's domains by service and by invoice.
+$ports = new OwnerPorts(static fn ($binding) => new Management($binding, static fn () => throw new LogicException('Presenting a domain never calls a registrar')));
+$presenter = new NativePresenter(new OwnedDomains($clock, $ports), $native, new HolderPricing($caps));
+$read = static fn ($op) => $presenter->service($user, (int) $op->service_id);
+// An order bought before the phone was required holds until its owner completes it.
+$phone = $user->properties()->where('key', 'phone')->sole();
+$phone->update(['value' => '']);
+$setup = $new($named('setup'));
+ContactRecovery::hold($setup->id);
+$phone->update(['value' => '(206) 555-0100']);
+$dto = $read($setup);
+$has('service()', $dto, 'name', 'status', 'tone', 'statusReason', 'expiry', 'daysLeft', 'renewal', 'renewalPrice', 'renewalOff', 'renewalDue',
+    'renewalInvoice', 'renewalSchedule', 'renewNow', 'autoPay', 'order', 'actions', 'transfer', 'rejectedAcquisition', 'departureSuspected', 'testEnvironment', 'demo');
+same(['registration', 'paid', 'setup_required'], [$dto->order['kind'], $dto->order['state'], $dto->order['next']], 'A paid order that waits for its owner');
+$has('service() actions', $dto->actions, 'show', 'setup');
+$dto = $read($new($named('code'), paid: false, action: 'transfer', code: false));
+same([true, 'unpaid'], [$dto->transfer['open'], $dto->order['state']], 'An unpaid transfer takes its auth code');
+$has('service() actions', $dto->actions, 'code');
+$dto = $read($new($named('paid-code'), action: 'transfer', code: false));
+// order-payment-test.php checks which step `next` names here.
+$has('service() order of a paid transfer', $dto->order, 'next');
+$reserved = $setup->domain->domain;
+$has('check() of a taken name', $store->check($reserved, false, true), 'status', 'transferEnding');
+$has('transferForRegistered() refusal', $store->transferForRegistered($reserved), 'status', 'message', 'support', 'register');
+
+$closed = $new($named('closed'), paid: false);
+DB::transaction(fn () => Invoice::findOrFail($closed->invoice_id)->update(['status' => 'cancelled']));
+DB::table('services')->where('id', $closed->service_id)->update(['status' => 'cancelled']);
+(new AcquisitionRetirement($clock))->inspect($closed->domain_id);
+$has('closedOrder()', $presenter->closedOrder($user, $closed->invoice->fresh()), 'text', 'link', 'name', 'invoice');
+$outcome = $presenter->invoiceOutcome($user, (int) $closed->invoice_id);
+$has('invoiceOutcome()', $outcome, 'lines', 'money', 'amount');
+$has('invoiceOutcome() line', $outcome->lines[0], 'kind', 'domain');
+
+// StaffRefund: the form's quote, then its decision.
+$staff->role->update(['permissions' => [...$all, 'admin.invoices.view', 'admin.invoice_transactions.update', Staff::COSTS, StaffHoldingReview::permission('stop')]]);
+$sold = $new($named('refund'));
+$payment = $sold->invoice->transactions()->sole();
+DB::table('invoice_transactions')->where('id', $payment->id)->update(['gateway_id' => $card->id, 'transaction_id' => 'synthetic_host_refund']);
+Auth::setUser($staff);
+$quote = StaffRefund::quote($staff, (int) $sold->invoice_id, (int) $payment->id, 'staff:'.Str::uuid());
+$has('quote()', $quote, 'ticket', 'refundable_minor', 'refusal', 'lines', 'currency');
+$has('quote() line', $quote['lines'][$sold->invoice_item_id], 'domain', 'refusal', 'effect', 'cost', 'auto_renew_off', 'remaining_minor', 'suggested_minor');
+StaffRefund::decide($staff, (int) $sold->invoice_id, (int) $payment->id, $quote['ticket'], [$sold->invoice_item_id => 200], 'Customer asked for a refund');
+same([200], array_column(StaffCard::$returns, 'amount_minor'), 'decide() returns the amounts given by invoice line');
+Auth::setUser($user);
+
+// A renewal before its invoice, with the invoice open, and imported.
+$schedule = null;
+[$renewal, $domain, , $bill] = $makeRenewal($named('renewal'), false, beforeBill: static function ($domain) use ($presenter, $user, $clock, &$schedule): void {
+    $due = $clock->instant;
+    $clock->instant = $domain->created_at->toDateTimeImmutable()->modify('+1 day');
+    $schedule = $presenter->service($user, (int) $domain->service_id)->renewalSchedule;
+    $clock->instant = $due;
+});
+$clock->instant = new DateTimeImmutable('2027-09-28T12:00:00Z');
+$id = (int) $renewal->service_id;
+$has('service() schedule', $schedule, 'issue', 'due');
+same(route('invoices.show', $bill), $presenter->services($user, [$id])[$id]->renewNow['invoice'], 'services() links the open renewal invoice');
+same([(int) $renewal->invoice_item_id => $id], $presenter->invoiceServices($user, (int) $bill->id), 'invoiceServices() maps each line to its service');
+$has('invoice()', $presenter->invoice($user, (int) $bill->id)[$renewal->invoice_item_id], 'renewalDue', 'testEnvironment');
+DB::table('domains_domains')->where('id', $domain->id)->update(['provenance' => 'adopted']);
+same('pending', $read($renewal)->renewalInvoice['state'], 'An imported domain names its renewal invoice state');
+$clock->instant = new DateTimeImmutable('2027-10-18T11:59:00Z');
+$has('service() renewal', $read($renewal)->renewNow, 'status');
+
+// CartNotice: a host tells a missing price by this title and clears the notice when it changes a line.
+$cart = commerceCart($user);
+app('request')->cookies->set('cart', $cart->ulid);
+Once::flush();
+CartCheckoutRefresh::boot(new class($native, $eligibility) extends CartAdmission { public function refresh(): void { throw new ReadDeferred; } });
+$listeners = (new ReflectionProperty(Livewire\EventBus::class, 'listeners'))->getValue(app(Livewire\EventBus::class));
+end($listeners['mount'])($component = new App\Livewire\Cart);
+same('We could not get your price', CartNotice::get($component)['title'], 'get() names a missing price');
+CartNotice::clear($component);
+same(null, CartNotice::get($component), 'clear() removes it');
+$nativeSuccessful = true;
+echo "Every method and result key a host panel or theme uses is in place.\n";

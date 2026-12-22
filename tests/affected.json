@@ -94,6 +94,8 @@
     "Domains/Money/MoneyDecisions.php": ["tests/renewal-proof-observed-test.php"],
     "Domains/Holding/Retention/HoldingDeparture.php": ["tests/complimentary-departed-receipt-test.php", "tests/complimentary-departed-owner-credit-test.php"],
     "Domains/Money/Returns/DisputeRecoveries.php": ["tests/walk3-invoice-state-test.php"],
+    "Domains/Presentation/OwnedDomain.php": ["tests/host-surface-test.php"],
+    "Domains/Presentation/InvoiceOutcome.php": ["tests/host-surface-test.php"],
     "Domains/Money/Returns/StaffRefund.php": ["tests/staff-payment-refund-test.php", "tests/native-paid-refunds-test.php"],
     "tests/Support/operation-fixture.php": ["tests/walk3-invoice-state-test.php"],
     "tests/Support/ready-registration.php": [
