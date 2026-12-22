@@ -149,10 +149,33 @@ const localUrl = path => new URL(path, localOrigin).href;
         await tiles.getByRole('button', {name: 'Add to cart, example.org'}).click();
         assert.deepEqual(await fields(submitted), ['example.org', '1', '1200'], 'A suggestion adds its shortest term at its shown total');
 
+        // One message under the field replaces both the browser's bubble and an error the server left there.
+        const explained = async (field, text) => {
+            await field.evaluate(el => {
+                const left = document.createElement('p'); left.id = 'left-error'; left.textContent = 'Left by the server'; el.after(left);
+                el.setAttribute('aria-describedby', left.id);
+                el.addEventListener('invalid', event => setTimeout(() => { el.dataset.bubble = String(!event.defaultPrevented); }), {once: true});
+            });
+            for (let press = 0; press < 2; press++) await search.getByRole('button', {name: 'Search'}).click();
+            await search.locator('[data-bubble="false"]').waitFor();
+            assert.deepEqual(await field.evaluate(el => [document.activeElement === el, el.getAttribute('aria-invalid')]), [true, 'true']);
+            assert.equal(await page.getByText('Left by the server').count(), 0);
+            const error = page.locator('[id="' + await field.getAttribute('aria-describedby') + '"]');
+            assert.equal(await error.count(), 1);
+            assert.equal(await error.isVisible(), true);
+            assert.match(await error.innerText(), text);
+            await field.evaluate(el => { delete el.dataset.bubble; });
+        };
         await name.fill('');
-        await search.getByRole('button', {name: 'Search'}).click();
-        assert.deepEqual(await name.evaluate(el => [document.activeElement === el, el.getAttribute('aria-invalid'), !!el.getAttribute('aria-describedby')]),
-            [true, 'true', true], 'An empty search focuses the field and explains it below');
+        await explained(name, /^Enter a domain name\.$/);
+        await name.fill('example.net');
+        await search.evaluate(form => form.insertAdjacentHTML('afterbegin', '<input id="key-tag" type="number" min="0" max="65535">'));
+        for (const [value, text] of [['65536', /65535/], ['1.5', /1 and 2/], ['1e', /number/]]) {
+            await page.locator('#key-tag').fill('');
+            await page.locator('#key-tag').pressSequentially(value);
+            await explained(page.locator('#key-tag'), text);
+        }
+        await page.locator('#key-tag').evaluate(el => { document.getElementById(el.getAttribute('aria-describedby')).remove(); el.remove(); });
         await name.fill('example.invalid');
         await search.getByRole('button', {name: 'Search'}).click();
         await page.getByRole('status').filter({hasText: '.invalid'}).waitFor();

@@ -45,10 +45,15 @@
                 error = document.createElement('p'); error.id = id; error.className = 'domains-error';
                 error.setAttribute('aria-live', 'polite'); (field.closest('.domains-searchbar') || field).after(error);
             }
-            error.textContent = field.validity.valueMissing || !field.value.trim() ? field.dataset.missing || 'Required.' : field.validity.typeMismatch ? 'Check the format.'
-                : field.validity.customError ? field.validationMessage : 'Check this field.';
+            // Nothing typed is ours to word. The browser words the rest best, such as a number's limit, but cannot explain a pattern.
+            // A half-typed number has no value either; badInput tells it from an empty field.
+            const { badInput, valueMissing, patternMismatch } = field.validity;
+            const empty = !badInput && (valueMissing || !field.value.trim());
+            error.textContent = empty ? field.dataset.missing || 'Required.' : patternMismatch ? 'Check this field.' : field.validationMessage;
             field.setAttribute('aria-invalid', 'true');
             const refs = new Set((field.getAttribute('aria-describedby') || '').split(' ').filter(Boolean));
+            // This message replaces the one the server left under the field.
+            for (const ref of refs) if (ref.endsWith('-error') && ref !== id) { document.getElementById(ref)?.remove(); refs.delete(ref); }
             refs.add(id); field.setAttribute('aria-describedby', [...refs].join(' '));
         }, true);
         form.addEventListener('input', event => {

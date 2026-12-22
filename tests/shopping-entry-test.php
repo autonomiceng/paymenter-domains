@@ -50,5 +50,11 @@ same(['1200', '3000', '123400'], array_map(static fn ($option) => $option->getAt
     iterator_to_array($search->query('.//select[@name="term"]/option', $row))), 'Each search term provides its exact quote to the order form');
 same(0,$transfer->query('//form[@role="search"]/@novalidate')->length,'Transfer keeps native required validation');
 same(1,$transfer->query('//input[@name="name" and @required and @pattern]')->length,'Whitespace names fail native form validation');
-foreach(['','   '] as $empty){$r=Request::create('/domains/transfer','GET',['name'=>$empty]);$r->setLaravelSession(app('request')->session());$html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store))->show($r)->render();expect(str_contains($html,'Enter a domain name.'),'Explicit blank GET receives a visible validation reason');}
+foreach(['/domains/register','/domains/transfer'] as $page){
+    same(false,str_contains($visit(null,$page)->getContent(),'role="alert"'),'A first visit shows no error');
+    foreach(['','%20%20'] as $empty){
+        $errors=storefrontDom($visit(null,$page.'?name='.$empty)->getContent())->query('//p[@role="alert"]');
+        same([1,'Enter a domain name.'],[$errors->length,trim($errors->item(0)?->textContent??'')],'An empty search says what to enter');
+    }
+}
 $nativeSuccessful=true;echo "Native guest transfer entry, tabs and exact year choices passed.\n";
