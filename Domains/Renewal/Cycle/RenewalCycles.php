@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, W
 use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Catalogue\TermSupport, Renewal\BillingCalendar, Renewal\PaymentClearance, Renewal\PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment, RefundProof, ReturnOutcome};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, ReceiptReturns, RefundPayment, RefundProof, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -200,17 +200,18 @@ final readonly class RenewalCycles
         if ($op->safe_code !== 'renewal_cancelled_unpaid') { return false; }
         try { return ($op->policy['unpaid_retirement']['reason'] ?? null) === self::EARLY_REASON; } catch (\Exception) { return false; }
     }
-    /** Where money that reached a closed early renewal went, once it is credited. */
-    public static function lateNote(Operation $op): ?string
+    /** Where a renewal's returned money went: the original payment, account credit or both. $settled leaves out a return that isn't finished or can't be read. */
+    public static function lateNote(Operation $op, bool $settled = false): ?string
     {
-        if($op->action!=='renew'){return null;}
-        if(!self::closedEarly($op)){return ReceiptReturns::customerSummary($op)[1]??null;}
-        if(!$op->moneyRecorded()){return null;}
-        // Account credit alone has no original-payment plan for summary(); unreadable money still reads as a check.
-        try{$money=InvoiceMoney::project((int)$op->invoice_id);if(ReceiptReturns::plans($op,$money)){return ReceiptReturns::customerSummary($op,$money)[1]??null;}
-            if(InvoiceMoney::returnBlocked($money)){return ReceiptReturns::REVIEW[1];}
-            $minor=ReturnOutcome::of($op,$money)->amount();}catch(\Throwable){return ReceiptReturns::REVIEW[1];}
-        return $minor > 0 ? RequestStatus::lateCredit(MoneyDisplay::notice(PricingRule::decimal($minor))) : null;
+        if($op->action!=='renew'||!$op->moneyRecorded()){return null;}
+        $review=$settled?null:ReceiptReturns::REVIEW[1];
+        // Account credit alone has no original-payment plan for status(); unreadable money still reads as a check.
+        try{$money=InvoiceMoney::project((int)$op->invoice_id);
+            if($status=ReceiptReturns::status($op,$money)){return $settled&&in_array($status[0],['review','pending','sent'],true)?null:(ReceiptReturns::customerSummary($op,$money)[1]??null);}
+            if(InvoiceMoney::returnBlocked($money)||DisputeRecoveries::creditRemoved($op,$money)){return $review;}
+            $minor=ReturnOutcome::of($op,$money)->amount();}catch(\Throwable){return $review;}
+        if($minor<=0){return null;}
+        return self::closedEarly($op)?RequestStatus::lateCredit(MoneyDisplay::notice(PricingRule::decimal($minor))):ReceiptReturns::credited($minor);
     }
     /** Read-only eligibility proof, independent of expiry. Writes require the current locked ledger. */
     public static function canRetireUnpaid(?Operation $op, array $l): bool

@@ -7,11 +7,13 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, DomainSummaries};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -49,12 +51,29 @@ same(null,$redemptionInvoice($d,'2027-10-25'),'Nor an unpaid one');
 same('review',DomainStates::cycle($d->fresh(),DomainStateInputs::one($d->fresh()),new DateTimeImmutable('2027-11-25'))['current']['status']??null,'Past its deadline an unpaid invoice is under review too');
 same(null,$redemptionInvoice($d,'2027-11-25'),'Which redemption also hides');
 $d->fresh()->forceFill(['observation'=>$renewable])->saveQuietly();
-\App\Helpers\ExtensionHelper::addPayment($invoice,null,$op->amount);Cache::flush();[$engine,$writer]=$compose($b);
+\App\Helpers\ExtensionHelper::addPayment($invoice,null,$op->amount,isCreditTransaction:true);Cache::flush();[$engine,$writer]=$compose($b);
 $writes=$state->writes;$state->expired='RGP';
 same('held',$engine->run($op->id,$writer)->state,'A redemption read holds the paid late renewal');
 same(['renewal_restore_refused',$writes,'active'],[$op->fresh()->safe_code,$state->writes,$d->fresh()->status],'Nothing is sent and the domain stays active for later reads');
 same($restore,$seen(),'The paid renewal read shows the restore step');
 expect(str_contains((string)$redemptionInvoice($d,'2027-10-25'),DomainPage::INVOICE['review']),'A held payment stays visible in redemption');
+// Staff cancel and refund it: the account credit that paid goes back, and every page gives that amount. Reissue then keeps it.
+require_once __DIR__.'/Support/staff-panel.php';
+$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.refund','admin.domains.operations.credit','admin.domains.operations.replacement','admin.invoices.update']);
+$act=static fn(string $action)=>(new StaffOperations($clock))->run($staff,(int)$d->id,(int)$op->id,$action,
+    StaffOperationReview::ticket((int)$staff->id,(int)$d->id,(int)$op->id,$action,StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock),'Registrar reports redemption.');
+$listed=static fn():bool=>(new DomainSummaries)->one($user,(int)$d->id,(new DateTimeImmutable('2027-10-25T12:00:00Z'))->getTimestamp())->renewalInvoiceReview;
+same(true,$listed(),'The Domains list shows the held renewal as under review');
+$amount=MoneyDisplay::charge((string)$op->amount);
+foreach(['refund','replacement'] as $action){
+    $act($action);same('account_credit',$op->fresh()->return_to,'The payment went back to account credit');
+    $row=(string)$redemptionInvoice($d,'2027-10-25');
+    expect(str_contains($row,DomainPage::INVOICE['returned'])&&str_contains($row,$amount),'After '.$action.' the page shows the renewal cancelled and the amount returned: '.$row);
+    $note=Labels::requestStatus($op->fresh())['reason'];
+    expect(str_contains($row,$note)&&str_contains($note,$amount),'Staff read the same words');
+    same(1,count(array_filter($owners->present($d->fresh())->progress,static fn($entry)=>($entry['note']??null)===$note)),'So does History');
+    same(false,$listed(),'The Domains list no longer says under review');
+}
 // Support restores it at the registrar: the next domain read shows a later expiry.
 $observation->name=$d->domain;$observation->expiryYears=2;
 (new DomainObservation($readBindings,$clock,new AccountReadBudget($clock)))->run($d->id);
