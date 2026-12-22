@@ -304,7 +304,7 @@ class ViewDomain extends RecordDetailPage
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
         $this->heldNotice??=($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null?($notices[$heldIn]??null):null));
         // An open account hold opens Billing, with Release hold beside it.
-        $money=$this->accountHolds($d); $this->transferHoldNotice=$money[0]??null;
+        $money=$this->accountHolds($d);
         $sections=[];
         foreach ($placed as $title=>$labels) {
             $rows=[];
@@ -397,7 +397,6 @@ class ViewDomain extends RecordDetailPage
     { return \Paymenter\Extensions\Servers\Domains\Admin\Actions\AccountMoneyHoldActions::notices($d,fn(string $name)=>($a=$this->cachedActions[$name]??null)?->isVisible()?$a:null); }
     /** The notice that says why changes are held, so the rows it blocks point to it. */
     private ?Row $heldNotice=null;
-    private ?Row $transferHoldNotice=null;
     /** The request that holds changes, in its own word: Checking or Delayed while its checks are scheduled, Under review once
      * staff must record the registrar's answer. Names both held sections and links the request. */
     private function requestHold(Domain $d, ?int $request): ?Row
@@ -534,9 +533,6 @@ class ViewDomain extends RecordDetailPage
         }
         if ($label==='Open alerts') { return $review?[$review]:[]; }
         if ($this->departureSuspected()&&in_array($label,['Transfer lock','Email auth code','Contacts','Nameservers'],true)) { $this->blocked[$label]=true; return [Sheet::button(Action::make('paused_'.md5($label))->label($label==='Nameservers'?'Edit':self::blockedLabel($label,$fact)))]; }
-        if (isset($edits['transferHeld'][$label])) { $this->transferHeld[$label]=$edits['transferHeld'][$label];
-            return [Sheet::blocked('transfer_held_'.md5($label),self::blockedLabel($label,$fact),$label,$edits['transferHeld'][$label])];
-        }
         $side=array_map(fn(Action $action)=>in_array($action->getLabel(),['Edit','Change'],true)?Sheet::edit($action,$label):Sheet::button($action),$edits['rows'][$label]??[]);
         if ($side===[]&&$edits['held']&&in_array($label,self::BLOCKED,true)) { $side[]=Sheet::button(Action::make('held_'.md5($label))->label(self::blockedLabel($label,$fact))); $this->blocked[$label]=true; }
         if ($fact['url']&&isset(DomainDecisions::LINKS[$label])) { $side[]=Sheet::link('open_'.md5($label),DomainDecisions::LINKS[$label],$fact['url']); }
@@ -544,8 +540,6 @@ class ViewDomain extends RecordDetailPage
     }
     /** Rows whose button stays, blocked, while changes are held. */
     private array $blocked=[];
-    /** Rows an account hold blocks, with the reason side() read from the row's edits. */
-    private array $transferHeld=[];
     /** A blocked button keeps the label the real one would have. */
     public static function blockedLabel(string $label, array $fact): string
     { return match ($label) { 'Transfer lock'=>DomainEditActions::lockLabel(['On'=>true,'Off'=>false][$fact['value']]??null),'Nameservers'=>'Change','Email auth code'=>'Email code',default=>'Edit' }; }
@@ -562,9 +556,6 @@ class ViewDomain extends RecordDetailPage
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
             // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit and Edit SRV are muted.
             if ($label==='DNS records'&&\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()&&($stopped=DepartureChecks::dnsStopped($this->getRecord()))!==null) { return $row->blocked($stopped." Confirm doesn't change DNS."); } if ($label==='Renewal'&&($this->cachedActions['resume']??null)?->isVisible()) { return $row->blocked('Auto-renew can turn on once this domain is back in our registrar account.'); } }
-        if (isset($this->transferHeld[$label])) {
-            return $this->transferHoldNotice?$row->blockedBy($this->transferHoldNotice):$row->blocked($this->transferHeld[$label]);
-        }
         if (($this->blocked[$label]??false)) {
             if ($this->heldNotice!==null) { $row->blockedBy($this->heldNotice); } else { $row->blocked((string)$this->edits()['held']); }
         }

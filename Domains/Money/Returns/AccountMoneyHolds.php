@@ -3,12 +3,10 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use App\Models\{Audit,Invoice,User};
-use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookDiagnostics;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 
 /** Account-wide dispute holds are read live; staff release only the named dispute. */
@@ -56,28 +54,17 @@ final class AccountMoneyHolds
     }
 
     /** Why the account is held, to follow "account is on hold". */
-    public static function reason(array $hold,?\Closure $invoice=null): string
+    public static function reason(array $hold): string
     {
-        $name=($invoice??self::invoiceName(...))((int)$hold['invoice_id']);
+        $name=self::invoiceName((int)$hold['invoice_id']);
         return $hold['state']==='open'?'while the payment on '.$name.' is disputed':'because the bank reversed the payment on '.$name;
     }
 
     /** The customer's refusal. AE Stripe says the open one in the same words. */
     public static function refusal(array $hold): string
-    { return self::refusalWith($hold,self::invoiceName(...),fn(string $words)=>$words); }
-
-    /** The same refusal with its invoices and the ticket linked, for a page that shows markup. */
-    public static function refusalLinks(array $hold): HtmlString
     {
-        $support=Missing::supportUrl();$link=fn(string $url,string $words)=>'<a class="domains-a" href="'.e($url).'">'.e($words).'</a>';
-        return new HtmlString(self::refusalWith($hold,fn(int $id)=>$link(route('invoices.show',$id),self::invoiceName($id)),
-            fn(string $words)=>$support===null?e($words):$link($support,$words)));
-    }
-
-    private static function refusalWith(array $hold,\Closure $invoice,\Closure $ticket): string
-    {
-        return 'The account is on hold '.self::reason($hold,$invoice).'. '.($hold['state']==='lost'&&$hold['bill_invoice_id']!==null
-            ?'Pay '.$invoice((int)$hold['bill_invoice_id']).' or '.$ticket('open a ticket').'.':$ticket('Open a ticket').' for help.');
+        return 'The account is on hold '.self::reason($hold).'. '.($hold['state']==='lost'&&$hold['bill_invoice_id']!==null
+            ?'Pay '.self::invoiceName((int)$hold['bill_invoice_id']).' or open a ticket.':'Open a ticket for help.');
     }
 
     /** The bill whose payment lifts the hosting suspension, or null when this loss is not the account's only open dispute.

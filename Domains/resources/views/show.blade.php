@@ -78,7 +78,7 @@
         return ($section['family']['state'] ?? null) === 'unknown'
             && empty($section['family']['read_failed']) && empty($section['actions']) && empty($section['current'])
             && empty($section['inventory']) && empty($section['caa']) && ($section['records'] ?? null) === null
-            && empty($section['progress']) && empty($section['off']) && empty($section['transferHeld']);
+            && empty($section['progress']) && empty($section['off']);
     });
     $dns = array_intersect($settings, ['nameservers', 'dns', 'ds', 'srv', 'glue']);
     $ownership = array_diff($settings, $dns);
@@ -107,9 +107,6 @@
 @if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readHeld && !$unreadRows)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if (($recordFamilies ?? null) && !$readHeld)@include('domains::management.record-read-note', ['recordFamilies' => $recordFamilies])@endif
 @if ($shownReads[1])<p class="domains-hint" data-read-time>Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
-@endif
-@if ($title === 'Ownership and transfer' && ($transferHeld = collect($domain->management)->first(fn($section) => isset($section['transferHeld']))))
-<p id="transfer-hold" class="domains-hint">{{ $transferHeld['transferHeld']['customer'] }}</p>
 @endif
 </x-slot:head>
 @if ($title === 'Ownership and transfer' && $authCode)

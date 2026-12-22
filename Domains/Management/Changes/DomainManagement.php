@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, Support};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
@@ -20,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{AccountMoneyHolds, RefundPayment};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     AttemptToken, OperationAttempts, OperationClaims, OperationEvent, Operations, ReadToken,
 };
@@ -217,11 +216,11 @@ final class DomainManagement
             if (!$op || !isset($op->policy['management']) || $op->authority_generation !== $l['domain']->authority_generation
                 || $op->account_fingerprint !== $l['domain']->account_fingerprint || $op->service_id !== $l['domain']->service_id
                 || $op->registrar_key !== $l['domain']->registrar_key || $op->server_id !== $l['domain']->server_id) { throw new \DomainException('Management binding changed.'); }
-            if ($authorize) { ManagementSequence::requireCurrent($l, $op); $this->authority($l, (int)$op->authorized_by, $op->action, $driver, $op->policy['management']['correction'] ?? null, input:$op->policy['management']['input']);
+            if ($authorize) { ManagementSequence::requireCurrent($l, $op); $this->authority($l, (int)$op->authorized_by, $op->action, $driver, $op->policy['management']['correction'] ?? null);
                 if (isset($op->policy['management']['correction'])) { ManagementCorrections::require($l, $op->action, $op->policy['management']['input'], $op->policy['management']['correction']); } } return $use($l, $op);
         });
     }
-    private function authority(array $l, int $actor, string $action, ManagementProtocol $driver, ?string $correction = null, bool $advisory = false, array $input = []): void
+    private function authority(array $l, int $actor, string $action, ManagementProtocol $driver, ?string $correction = null, bool $advisory = false): void
     {
         $d = $l['domain']; $b = AccountBindings::binding($l['account']);
         if(DepartureChecks::suspected($d)&&in_array($action,DepartureChecks::REGISTRAR,true)){throw new \DomainException(DepartureChecks::PAUSED);}
@@ -243,16 +242,6 @@ final class DomainManagement
             || ($d->renewal_policy['automatic_spend_paused'] ?? false)) { throw new \DomainException(self::LIFECYCLE_HELD); }
         if (in_array($action, ['dns', 'srv', 'ds_add', 'ds_delete'], true)
             && !Accounts::dnsToolsEnabled($l['settings']->firstWhere('key', SettingsInventory::DNS_TOOLS)?->value)) { throw new \DomainException(self::DNS_TOOLS_OFF); }
-        $owner=$actor===(int)$l['service']->user_id;
-        // Only transfer-out intents are held. In advisory mode the lock control reflects its saved state.
-        if ($action==='auth_code_email' || $action==='lock' && ($advisory?OwnedDomains::storedFlag($d,'lock','locked')!==false:($input['locked']??null)!==true)) {
-            try { $holds=AccountMoneyHolds::open($l['user']); }
-            catch (\DomainException) { throw new TransferOutHeld(AccountMoneyHolds::CUSTOMER_UNAVAILABLE,AccountMoneyHolds::UNAVAILABLE,$owner); }
-            if ($holds) {
-                $hold=AccountMoneyHolds::shown($holds);
-                throw new TransferOutHeld(AccountMoneyHolds::refusal($hold),'The account is on hold. Use Release hold in Billing.',$owner,AccountMoneyHolds::refusalLinks($hold));
-            }
-        }
     }
     private function noInflight(Operation $op): void
     {
