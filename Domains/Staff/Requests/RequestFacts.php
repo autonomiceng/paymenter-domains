@@ -174,7 +174,7 @@ final class RequestFacts
             }
             if ($op->action==='transfer' && $closed
                 && ($op->safe_code==='transfer_provider_rejected' || ($p['reconciliation']['transfer_status']??null)==='rejected')) {
-                $out['registrar_refund']='Ask '.PaidUncertainty::registrar($op).' support for a refund';
+                $out['registrar_refund']='If '.($who=PaidUncertainty::registrar($op)).' charged for this transfer, ask '.$who.' support for a refund.';
             }
             // Completed, Failed and Cancelled requests are final, so a lost send response no longer leaves the result unconfirmed.
             $unsent=$op->state==='held'&&in_array($op->safe_code,['acquisition_definitely_unsent','management_definitely_unsent','renewal_definitely_unsent'],true);

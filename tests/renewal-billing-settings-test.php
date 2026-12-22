@@ -89,7 +89,7 @@ same('Must be more than the due days (7).',$invalid->errors()->first('mountedAct
 same(['7','7','Refuse an equal issue and due day'],[(string)$invalid->get('mountedActions.0.data.issue_days'),(string)$invalid->get('mountedActions.0.data.due_days'),$invalid->get('mountedActions.0.data.reason')],'Invalid timing preserves the submitted values');
 same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Invalid timing writes nothing');
 $stale=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($name);$writer->run($review(),[...$valid,'manual'=>false,'issue_days'=>2,'due_days'=>1]);$saved=$rows();$history=count(Review::historyRows($server->fresh()));
-$stale->setActionData([...$valid,'issue_days'=>'40','reason'=>'Stale page must refuse'])->callMountedAction()->assertNotified(Notification::make()->danger()->title("Couldn't save")->body('Someone else changed this. Nothing was saved. Try again.'));
+$stale->setActionData([...$valid,'issue_days'=>'40','reason'=>'Stale page must refuse'])->callMountedAction()->assertNotified(Notification::make()->danger()->title("Couldn't save")->body(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException(Review::CHANGED),'renewal_billing')));
 same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Refused native submissions write nothing');
 
 // An invalid saved calendar is reported, never silently repaired.

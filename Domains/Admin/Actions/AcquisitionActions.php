@@ -23,7 +23,7 @@ final class AcquisitionActions
     private const FAILURES=[
         StaffHoldingReview::STAFF_REQUIRED=>"You don't have permission to cancel orders.",
         AcquisitionRetirement::REASON_REQUIRED=>'Enter a reason.',
-        AcquisitionRetirement::ORDER_CHANGED=>'This order changed. Reload the page and try again.',
+        AcquisitionRetirement::ORDER_CHANGED=>'Review the order again before cancelling.',
         HoldingNativeIdentity::AUTHORITY_CHANGED=>'This order changed. Reload the page and try again.',
         HoldingNativeIdentity::MARKERS_CHANGED=>'This order changed. Reload the page and try again.',
         InvoiceBinding::CHECKOUT_CHANGED=>'This order changed. Reload the page and try again.',
