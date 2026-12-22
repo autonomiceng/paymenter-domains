@@ -544,6 +544,7 @@
 .domains .domains-help-btn:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
 /* Phones: the help button is a full 44px box drawn as the same 24px ring; negative margins keep the row height. */
 @media (pointer: coarse), (max-width: 639px) { .domains .domains-help-btn { inline-size: 2.75rem; block-size: 2.75rem; margin: -10px -10px -10px -6px; border-color: transparent; background: radial-gradient(circle, transparent 11px, var(--e-line) 11px, var(--e-line) 12px, transparent 12.5px); }
+  .domains .domains-help-btn:focus-visible { outline-offset: -8px; } /* Around the drawn circle, not the touch area. */
   .domains .domains-help-btn:hover, .domains .domains-help-btn[aria-expanded="true"] { border-color: transparent; background: radial-gradient(circle, transparent 11px, var(--e-accent) 11px, var(--e-accent) 12px, transparent 12.5px); } }
 .domains .domains-help-pop { white-space: normal; display: none; box-sizing: border-box; position: absolute; z-index: 20; top: 100%; left: 0; margin-top: .375rem; inline-size: max-content; max-inline-size: min(22rem, 100%); padding: .625rem .75rem; border: 1px solid var(--e-line); border-radius: .5rem; background: var(--e-panel); color: var(--e-fg); box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / .25); font-size: .875rem; font-weight: 400; line-height: 1.375rem; }
 .domains .domains-row__a .domains-help-pop { left: auto; right: 0; }

@@ -6,11 +6,14 @@
     $expires = $page::expires($domain, $summary ?? null, $support);
     $invoice = $page::nextInvoice($domain, $summary ?? null, $support);
     $payment = \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::class;
+    $restore = \Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry::class;
     $show = $domain->actions['show'];
     $renewOpen = request()->query('edit') === 'renew' || session('domains_failed_form') === ($domain->renewNow['url'] ?? false);
     // A domain that ended without a registration (closed unpaid, or cancelled and credited) has no date: the row is left out, not None.
     $showExpires = $expires['missing'] || $domain->expiry !== null || isset($expires['value']);
-    $renewalRows = $domain->renewal !== '' && !$domain->setupPending;
+    // In redemption only a restore is possible: its fee replaces the renewal rows. A paid renewal invoice still shows.
+    if ($domain->redemption && !isset($invoice['label'])) { $invoice = null; }
+    $renewalRows = $domain->renewal !== '' && !$domain->setupPending && !$domain->redemption;
     // Renew now sits on the Expires row: a quiet link, until expiry is near (the date turns amber within 30 days) or the renewal is late.
     $renewSoon = ($expires['tone'] ?? null) !== null || ($domain->renewNow['late'] ?? false);
     // Renew now needs a registrar expiry date, so the Expires row is always there to hold it.
@@ -45,8 +48,12 @@
 </x-domains::customer.row>
 @endif
 @endif
-@if (!$scheduledInvoice && $domain->renewalPrice && !($domain->renewNow['late'] ?? false) && $domain->renewal === 'On' && !$domain->setupPending)
-<x-domains::customer.row label="Renewal price"><span class="domains-card__v">{{ $complimentary ? $domain->renewalPrice : MoneyDisplay::perYear($domain->renewalPrice) }}</span></x-domains::customer.row>
+{{-- A known restore fee always has the price row that carries its "?". --}}
+@if ($renewalRows && $domain->renewalPrice && ($domain->restoreFee !== null || (!$scheduledInvoice && !($domain->renewNow['late'] ?? false) && $domain->renewal === 'On')))
+<x-domains::customer.row label="Renewal price" :help="$domain->restoreFee === null ? null : $help('restore-fee', 'Renewal price', $restore::help($domain->restoreFee))"><span class="domains-card__v">{{ $complimentary ? $domain->renewalPrice : MoneyDisplay::perYear($domain->renewalPrice) }}</span></x-domains::customer.row>
+@endif
+@if ($domain->redemption && $domain->restoreFee !== null)
+<x-domains::customer.row label="Restore fee"><span class="domains-card__v">{{ $domain->restoreFee }}</span><span class="domains-sub">{{ $restore::INCLUDES }}</span></x-domains::customer.row>
 @endif
 @if ($invoice && (!$scheduledInvoice || isset($summary->renewalDueAt)))
 <x-domains::customer.row :label="$invoice['label'] ?? 'Next invoice'">@if ($invoice['notIssued'] ?? false)<x-domains::customer.unread :value="\Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::notIssued($invoice['cause'])" :fix="$invoice['fix'] ?? null" />@elseif ($invoice['missing'] ?? false)<x-domains::customer.unread :cause="$invoice['cause'] ?? null" :fix="$invoice['fix'] ?? null" />@elseif (isset($invoice['tone']))@if ($invoiceState = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::step($invoice['value'])){{ \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state($invoiceState, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) }}@else @include('domains::partials.status-pill', ['pill' => ['label' => $invoice['value'], 'tone' => $invoice['tone']]])@endif @if (isset($invoice['note']))<span class="domains-sub">{{ $invoice['note'] }}</span>@endif @else<span class="domains-card__v">{{ $invoice['value'] }}</span>@if (isset($invoice['note']) && !isset($invoice['at'])) <span class="domains-sub">{{ $invoice['note'] }}</span>@endif @isset($invoice['at']) <span class="domains-sub">{{ $invoice['note'] }} @include('domains::partials.moment', ['at' => $invoice['at']]).</span>@endisset @isset($invoice['action']) <span class="domains-row__a domains-card__a"><a class="domains-a" href="{{ $invoice['action']['url'] }}">{{ $invoice['action']['label'] }}</a></span>@endisset @endif</x-domains::customer.row>

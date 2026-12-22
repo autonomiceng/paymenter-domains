@@ -286,7 +286,7 @@ class RegistrarAccount extends DetailPage
     {
         if (!Staff::can(Staff::COSTS)) { return []; }
         $cost = RestoreCost::read((int) $a->server_id);
-        return [[...self::fact(RestoreCostAction::LABEL, MoneyDisplay::charge($cost), 'For TLDs whose registrar gives no restore price.'),
+        return [[...self::fact(RestoreCostAction::LABEL, MoneyDisplay::charge($cost), 'For TLDs without their own restore cost.'),
             'edit' => true, 'buttons' => [RestoreCostAction::make($a, $this->reviewStamp)]]];
     }
     /** Live sales, for staff who can activate: what activation does, its open causes, and Activate. The full summary is in its dialog. @return list<Row> */

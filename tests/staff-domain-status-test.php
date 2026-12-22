@@ -85,7 +85,7 @@ DB::table('domains_domains')->where('id',$cases['no expiry'][0]->id)->update(['p
 $cases['active']=[$row('active','transfer','succeeded'),'active','Active',null];
 $cases['past expiry']=[$row('active','transfer','succeeded',null,-1),'expired','Expired','Check renewal options and status at the registrar.'];
 $cases['grace']=[$row('grace','transfer','succeeded',null,-5),'expired','Expired','Check renewal options and status at the registrar.'];
-$cases['redemption']=[$row('redemption','transfer','succeeded',null,-40),'redemption','Redemption','Check at the registrar whether it can still be restored, and the restore fee.'];
+$cases['redemption']=[$row('redemption','transfer','succeeded',null,-40),'redemption','Redemption','Check with the registrar whether the domain can still be restored.'];
 $cases['rejected']=[$row('registration_rejected','register','rejected','preflight_failed'),'failed','Failed','Registration did not finish.'];
 $cases['cancelled order']=[$row('cancelled','register','rejected','acquisition_cancelled_unpaid'),'cancelled','Cancelled',null];
 $waiting=$row('something_new','nameservers','queued');$cases['unknown status with a request waiting']=[$waiting,'under_review','Under review','Nameservers in progress.'];

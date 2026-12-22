@@ -17,7 +17,7 @@ final class DomainStatus
     ];
     /** Shared support fallback for a managed domain past expiry. */
     public const LATE = 'Contact support to check whether it can still be renewed';
-    /** Redemption has no renewal route here, and no restoration option or fee is known, so support checks restoration. */
+    /** Redemption has no renewal route here, and no restoration option is known, so support checks restoration. */
     public const RESTORE = 'Contact support to check whether the domain can be restored';
     /** A stopped registration keeps the Pending registration word for everyone, so the tab and its rows agree (approved mock).
      * Staff read their step in the reason line; customers have none. Staff must act, so it is amber. state => tone */

@@ -242,6 +242,7 @@ final class DomainBilling
     public static function renewalTerms(array $l, Clock $clock): array
     {
         $d = $l['domain'];
+        if (RenewalRedemption::current($d)) { throw new RenewalRefused(RenewalCode::Restore); }
         if (!TermSupport::annualBilling($d->tld)) { return []; }
         return $l['catalogue']?->renewalTerms(AccountBindings::binding($l['account']), $l['tld'], $l['prices'], $d->provider_expires_at)
             ?? TermSupport::renewal(null, null, $d->provider_expires_at, $clock->now());

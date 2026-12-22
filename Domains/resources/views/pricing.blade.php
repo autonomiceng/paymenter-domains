@@ -82,7 +82,7 @@
                 <dl class="domains-facts">
                     <div class="domains-fact"><dt>Late renewal</dt><dd>Normal one-year renewal price</dd></div>
                     @if ($fees)
-                        <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'Varies by TLD' : reset($fees) }}<small>One-time fee plus the one-year renewal.</small></dd></div>
+                        <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'Varies by TLD' : reset($fees) }}<small>{{ \Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry::INCLUDES }} Your fee may differ. Check your domain’s page.</small></dd></div>
                     @endif
                     @if ($afterExpiry['emails'])
                         @php $days = \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::describe(...$afterExpiry['emails']); @endphp
