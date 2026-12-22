@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Policies;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-/** Gate39 binds this policy; the dormant resource also checks it explicitly. No writes in35. */
+/** Runtime binds this policy; the resource also checks it explicitly. It allows no native writes. */
 class DomainPolicy
 {
     public function viewAny(User $user): bool { return Staff::allows($user); }

@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, RefundPayment, RefundProof, Refunds};
 
-/** Dormant native adapters; boot once in 39, before checkout/binding. No financial/provider execution. */
+/** Native adapters. Runtime boots them once, before checkout and binding. No financial/provider execution. */
 final class NativeDomainGuard
 {
     private static function paidCancelRefusal(Invoice $invoice): string

@@ -428,7 +428,7 @@ final class OperationClaims
                 return $op;
             }
             $op->reloadAcquisitionAttempt();
-            // Ack/rejection still require action-specific correlation/completion in 21/22.
+            // Ack/rejection still require action-specific correlation and completion.
             $completion = !$expired && $sealed && $result
                 ? $this->recordDecision($op, $domain, $claimed->acquisitionWorker, $result) : null;
             // A transfer the registrar took as pending keeps its read schedule; any other sealed result waits for proof.

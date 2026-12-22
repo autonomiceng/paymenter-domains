@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Access;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
-/** Dormant permission catalogue. Gate39 registers these with Paymenter's permissions event. */
+/** Permission catalogue. Runtime registers these with Paymenter's permissions event. */
 final class Staff
 {
     public const ADOPT = 'admin.domains.adopt';

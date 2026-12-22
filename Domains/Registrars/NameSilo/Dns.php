@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarResult, ReplyState};
 
-/** Pure, dormant DNS mapping. No discovery caller, transport, grant or edit capability. */
+/** Pure DNS parsing for reads and record changes. No transport or grant of its own. */
 final class Dns
 {
     public const STANDARD = ['A', 'AAAA', 'CNAME', 'MX', 'TXT'];

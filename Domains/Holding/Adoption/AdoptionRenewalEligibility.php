@@ -9,7 +9,7 @@ final class AdoptionRenewalEligibility
 {
     /** Staff words for imported_renewal_unproven. Check cannot change it: the refusal is per registrar. */
     public const STAFF = 'Renewal not confirmed for imports from this registrar. We send no renewal invoices, so it expires unless renewed at the registrar.';
-    /** NS16 must supply validated domain-specific evidence before replacing this refusal. No config bypass. */
+    /** NameSilo imports have no proof of what this domain costs to renew. No setting bypasses the refusal. */
     public static function forRegistrar(string $registrar): array
     {
         return $registrar === 'enom' ? ['eligible'=>true,'reason'=>null]

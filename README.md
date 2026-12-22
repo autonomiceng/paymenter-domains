@@ -8,7 +8,7 @@ The repository follows the layout of [Paymenter Enom](https://github.com/autonom
 
 ## Operator enablement
 
-Fresh installation creates no registrar account or sale offer. Verified credentials alone leave account processing off. The runtime supplies no accepted provider executor; registration, transfer, renewal and management write features independently default off. No setting enables these write features; they change only through a reviewed deployment composition after the relevant provider/account path is independently proven.
+Fresh installation creates no registrar account or sale offer. Verified credentials alone leave account processing off. The runtime includes the Enom and NameSilo senders; registration, transfer, renewal and management write features independently default off. Each needs its deployment configuration and a separate staff acceptance for that account, and Live accounts also need a reviewed [Live activation](docs/design/live-activation.md).
 
 Enablement requires trusted deployment composition for the exact account binding and explicit staff review in **Domains → Registrars**. **Domains → What you sell** lists the TLDs the account offers. Staff tick TLDs and terms, and each save is recorded in the staff audit. Terms and prices are read only for the TLDs staff turn on. Processing requires a fresh confirmed review, accepted runtime composition and shared cache/session/queue workers. Neither catalogue review nor credential verification alone enables processing, publishes prices, selects a seller or enables sales. Registration also needs eligible current prices, explicit TLD/seller availability and the registration feature/acceptance in that reviewed composition.
 

@@ -28,7 +28,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
-/** Dormant engine boundary. All reads/writes outside locks; every request owns one durable attempt. */
+/** Engine boundary. All reads/writes outside locks; every request owns one durable attempt. */
 final class DomainManagement
 {
     use ManagementRequests, ManagementReadback;

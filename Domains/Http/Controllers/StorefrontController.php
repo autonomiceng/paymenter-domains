@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure, CartLines};
 
-/** Dormant until39 explicitly loads routes, views and the shared native cart admission hooks. */
+/** Public search and order pages. Runtime loads their routes, views and the shared native cart admission hooks. */
 final class StorefrontController extends Controller
 {
     public function __construct(private readonly Storefront $storefront, private readonly ?CartLines $cartLines = null) {}

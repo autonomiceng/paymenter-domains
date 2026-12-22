@@ -45,7 +45,7 @@ final class ContactSetup
             $operation->payload['registry_schema'] ?? null, $operation->payload['registry'] ?? null, $operation->action);
     }
 
-    /** Mandatory acquisition claim gate in 19/20, under its current ordered locks. Queued is not ready. */
+    /** Mandatory acquisition claim gate, under its current ordered locks. Queued is not ready. */
     public static function requireReady(Operation $operation): void
     {
         if (($operation->payload['setup_required'] ?? null) !== false || ($operation->payload['registry_supported'] ?? null) !== true) {

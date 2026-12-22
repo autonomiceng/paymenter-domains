@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPayments;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-/** Dormant owner POST boundary. Installed CSRF/form keys/rate limits and trim exclusion belong to33/39. */
+/** Owner POST boundary. CSRF, form keys, rate limits and raw input belong to the routes and controllers. */
 final class TransferInputs
 {
     private static bool $writing = false;

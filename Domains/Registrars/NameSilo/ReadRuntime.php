@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-/** Dormant installed reader assembly; no registration, feature acceptance or write authority by construction. */
+/** Assembles the installed account reader. It grants no feature acceptance or write authority. */
 final class ReadRuntime
 {
     public static function factory(AccountBinding $binding,Clock $clock,#[\SensitiveParameter] \Closure $credentials,

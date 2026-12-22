@@ -7,7 +7,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow,DomainStatus};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaries, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
-/** Owner pages; creation and writes have distinct controllers. Dormant until39. */
+/** Owner pages; creation and writes have distinct controllers. */
 final readonly class OwnedDomainController
 {
     public function __construct(private OwnedDomains $owners) {}
