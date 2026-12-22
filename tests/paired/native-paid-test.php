@@ -12,8 +12,11 @@ use Illuminate\Support\Facades\DB;
 $nativeSuccessful=false;
 [$bill,$host]=$mixed('loss-share-placeholder');
 $total=(int)round($bill->total*100);$id=$capture($bill,$total);
-$disputes['du_fixtureLoss']=['id'=>'du_fixtureLoss','payment_intent'=>$id,'amount'=>100,'currency'=>'usd','status'=>'lost'];
-$deliver('charge.dispute.closed',$disputes['du_fixtureLoss']);
+$lose=function(string $dispute,string $intent,int $minor)use(&$disputes,$deliver):void {
+    $disputes[$dispute]=['id'=>$dispute,'payment_intent'=>$intent,'amount'=>$minor,'currency'=>'usd','status'=>'lost','balance_transactions'=>[['amount'=>-$minor,'fee'=>0,'currency'=>'usd']]];
+    $deliver('charge.dispute.closed',$disputes[$dispute]);
+};
+$lose('du_fixtureLoss',$id,100);
 $money=InvoiceMoney::project($bill->fresh());
 same($total-100,$money['pool'],'Posted bank loss reduces the native pool exactly once');
 same($total-100,reset($money['receipts'])['net'],'Posted bank loss is attributed to its original payment');
@@ -152,4 +155,34 @@ foreach ([true, false] as $refundFirst) {
     same([0,'rejected'],[PricingRule::minor((string)$user->credits()->sum('amount'))-$before,$op->fresh()->state],
         'A fully refunded domain line adds no credit on a mixed invoice');
 }
+$nativeSuccessful=true;
+
+$nativeSuccessful=false;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\AccountMoneyHolds;
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+// The customer got the payment back twice, by refund and by dispute. Paying the dispute bill returns the second one.
+[$renewal,$bill,$id]=$prepareMoneyCase('refund-then-dispute-placeholder');
+$renewal->update(['action'=>'renew','state'=>'succeeded','completed_at'=>now()]);
+$refund=['id'=>'re_fixtureTwice','payment_intent'=>$id,'amount'=>9000,'currency'=>'usd','status'=>'succeeded','created'=>time()];
+$refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);
+$lose('du_fixtureTwice',$id,9000);
+$dispute=collect(StripeGateway::disputes($user->fresh()))->firstWhere('dispute','stripe:dispute:du_fixtureTwice');
+$blocks=static function()use($renewal,$bill,$clock):array {
+    $money=InvoiceMoney::project($bill->fresh());
+    return [HoldingDeparture::preview($renewal->domain->fresh(),$clock->now()->getTimestamp())['block']['line']??null,$money['overdrawn'],$money['returnable']];
+};
+same(['lost',[HoldingDeparture::OWNER_HOLD,true,0]],[$dispute['state'],$blocks()],'The unpaid dispute bill holds the account and the renewal invoice is overdrawn');
+$disputeBill=Invoice::findOrFail($dispute['bill_invoice_id']);
+$paidBill=$capture($disputeBill,9000);
+same(['paid',[]],[$disputeBill->fresh()->status,AccountMoneyHolds::open($user->fresh())],'Paying the dispute bill ends the account hold');
+same([HoldingDeparture::STALE,false,0],$blocks(),'The paid dispute bill leaves the renewal invoice settled, so only the registrar read is still due');
+same([false,0],DB::transaction(function()use($renewal,$bill):array {
+    $money=InvoiceMoney::load(HoldingLocks::take($renewal->domain->fresh()),(int)$bill->id);return [$money['overdrawn'],$money['pool']];
+}),'Confirm reads the same settled invoice under its locks');
+$refund=['id'=>'re_fixtureBill','payment_intent'=>$paidBill,'amount'=>9000,'currency'=>'usd','status'=>'succeeded','created'=>time()];
+$refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);
+same([HoldingDeparture::OVERDRAWN,true,0],$blocks(),'Refunding the dispute bill leaves the invoice overdrawn again');
+echo "paired case: paid dispute bill settles the refunded invoice\n";
 $nativeSuccessful=true;
