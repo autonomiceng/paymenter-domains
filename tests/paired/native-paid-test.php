@@ -190,6 +190,19 @@ $lose('du_fixtureTwice',$id,6000);
 $refund=['id'=>'re_fixtureBill','payment_intent'=>$paidBill,'amount'=>3000,'currency'=>'usd','status'=>'succeeded','created'=>time()];
 $refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);
 same([HoldingDeparture::STALE,6000,0,0],$blocks($renewal,$bill),'A returned overpayment on the bill changes neither the check nor the invoice');
+// One settled loss does not stand in for another payment's unpaid one on the same invoice.
+$renewal=$new('two-disputes-placeholder.com',false);$bill=Invoice::findOrFail($renewal->invoice_id);
+$line=PricingRule::minor($bill->total);$first=$capture($bill,$line-180);$second=$capture($bill,180,'b');
+same('paid',$bill->fresh()->status,'Two card payments pay one renewal');
+$renewal->update(['action'=>'renew','state'=>'succeeded','completed_at'=>now()]);
+$bills=static fn(string $id):array=>collect(StripeGateway::disputes($user->fresh()))->firstWhere('dispute','stripe:dispute:'.$id);
+$lose('du_fixtureFirst',$first,$line-180);$capture(Invoice::findOrFail($bills('du_fixtureFirst')['bill_invoice_id']),$line-180);
+$refund=['id'=>'re_fixtureSecond','payment_intent'=>$second,'amount'=>180,'currency'=>'usd','status'=>'succeeded','created'=>time()];
+$refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);$lose('du_fixtureSecond',$second,180);
+AccountMoneyHolds::release($staff,(int)$user->id,AccountMoneyHolds::key('stripe:dispute:du_fixtureSecond'));
+same([HoldingDeparture::OVERDRAWN,180,0,0],$blocks($renewal,$bill),'The second dispute still blocks while its bill is unpaid');
+$capture(Invoice::findOrFail($bills('du_fixtureSecond')['bill_invoice_id']),180);
+same([HoldingDeparture::STALE,180,0,0],$blocks($renewal,$bill),'Both bills paid opens the check');
 // A renewal refunded before it was sent ends rejected and opens the same way.
 $unsent=$new('refund-unsent-then-dispute-placeholder.com',false);$bill=Invoice::findOrFail($unsent->invoice_id);$line=PricingRule::minor($bill->total);
 $unsent->update(['state'=>'held','safe_code'=>'staff_review']);$id=$capture($bill,$line);

@@ -48,8 +48,8 @@ $deliver=function(string $type,array $object)use(&$gateway):void {
     $request=Illuminate\Http\Request::create('/extensions/ae-stripe/webhook','POST',[],[],[],['HTTP_STRIPE_SIGNATURE'=>'t='.$time.',v1='.$signature],$body);
     same(200,$gateway->webhook($request)->getStatusCode(),'Real AE accepts synthetic provider event');
 };
-$capture=function(Invoice $bill,int $amount)use(&$intents,$deliver):string {
-    $id='pi_fixture'.$bill->id;$intents[$id]=['id'=>$id,'status'=>'succeeded','customer'=>'cus_fixture','currency'=>'usd','amount'=>$amount,'amount_received'=>$amount,
+$capture=function(Invoice $bill,int $amount,string $part='')use(&$intents,$deliver):string {
+    $id='pi_fixture'.$bill->id.$part;$intents[$id]=['id'=>$id,'status'=>'succeeded','customer'=>'cus_fixture','currency'=>'usd','amount'=>$amount,'amount_received'=>$amount,
         'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
     $deliver('payment_intent.succeeded',$intents[$id]);return $id;
 };

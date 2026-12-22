@@ -194,8 +194,9 @@ final class HoldingDeparture
                 if($r['invalidDebt']){$block(self::UNREADABLE,$invoice);}
                 if($r['ownerHold']){$block(self::OWNER_HOLD,$invoice);}
                 if(array_filter($r['receipts'],fn($x)=>$x['review'])){$block(self::DISPUTE,$invoice);}
-                // A lost dispute the gateway reports closed is no longer owed here: a separate bill asked for that money.
-                $closed=array_sum(array_column(array_filter($disputes,fn($x)=>$x['invoice_id']===$invoice&&$x['state']==='closed'&&$x['bill_invoice_id']!==$invoice),'amount_minor'));
+                // Once every loss here is closed, separate bills have asked for that money and it is no longer owed here.
+                $losses=array_filter($disputes,fn($x)=>$x['invoice_id']===$invoice&&$x['state']!=='won'&&$x['bill_invoice_id']!==$invoice);
+                $closed=array_diff(array_column($losses,'state'),['closed'])?0:array_sum(array_column($losses,'amount_minor'));
                 if($r['overdrawn']&&$r['deficit']>$closed){$block(self::OVERDRAWN,$invoice);}
                 if($r['hold']||array_sum(array_column($r['receipts'],'reserved'))>0){$block(self::RETURN_SENDING,$invoice);}
                 if($r['pending']){$block(self::PAYMENT_PROCESSING,$invoice);}
