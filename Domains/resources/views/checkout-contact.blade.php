@@ -1,24 +1,12 @@
 @php
     use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-    use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
     use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
-    use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
-    $lines = app(CartAdmission::class)->contactLines();
-    $owner = auth()->user();
+    use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CheckoutContact;
+    $checkout = app(CheckoutContact::class)->data(auth()->user());
 @endphp
-@if ($lines && $owner)
+@if ($checkout)
 @php
-    $contacts = ContactDetails::collect($owner);
-    $values = $contacts['registrant'];
-    $values['phone'] = ContactDetails::phoneField($values['phone'], $values['country']);
-    $registrars = array_unique(array_column(array_column($lines, 'tld'), 'registrar_key'));
-    $us = RegistryInputs::usLines($lines);
-    $stateRequired = in_array('namesilo', $registrars, true);
-    $limits = ContactDetails::limits($stateRequired ? 'namesilo' : 'enom');
-    $ready = true;
-    try {
-        foreach ($registrars as $registrar) { ContactDetails::validate($registrar, $contacts); }
-    } catch (ContactValidation) { $ready = false; }
+    ['values' => $values, 'ready' => $ready, 'stateRequired' => $stateRequired, 'limits' => $limits, 'us' => $us, 'count' => $count] = $checkout;
 @endphp
 <section class="domains" wire:key="domains-order-contact">
 @include('domains::partials.styles')
@@ -114,7 +102,7 @@
     x-on:focusout="if (!$event.relatedTarget?.closest('button')) guide($event.target)">
 @csrf
 <div class="domains-panel__h domains-contact-head">
-    <h2 class="domains-h2">{{ count($lines) > 1 ? 'Contact for all domains' : 'Domain contact details' }}</h2>
+    <h2 class="domains-h2">{{ $count > 1 ? 'Contact for all domains' : 'Domain contact details' }}</h2>
     @if ($ready)
         <button type="button" class="domains-linkbtn domains-a" x-ref="change" x-show="!editing" x-bind:disabled="checking" x-on:click="edit()">Change<span class="domains-sr"> domain contact details</span></button>
         <button type="button" class="domains-linkbtn domains-a" x-show="editing" x-cloak x-bind:disabled="checking" x-on:click="cancel()">Cancel<span class="domains-sr"> changes to domain contact details</span></button>

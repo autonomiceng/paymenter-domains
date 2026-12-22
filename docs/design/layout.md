@@ -86,7 +86,7 @@ its callers, and keep this list and that test together.
 | `Catalogue/Publication` | Which TLDs are offered, published revisions and native stock |
 | `Catalogue/Staff` | Staff catalogue tables, price list, sales setup, TLD facts and import failures |
 | `Storefront` | Public search and prices, and their cache |
-| `Storefront/Checkout` | Cart lines, cart admission, refresh, handoff and notices |
+| `Storefront/Checkout` | Cart lines, cart admission, refresh, the contact form's data, handoff and notices |
 | `Storefront/Search` | Public DNS and RDAP lookups, quotas and suggestions |
 | `Staff/Access` | Staff permissions and grants |
 | `Staff/Alerts` | Alerts to staff about requests and obligations |
