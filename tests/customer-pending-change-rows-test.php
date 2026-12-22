@@ -15,9 +15,9 @@ expect(!\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvide
 $during=$owners->present($d->fresh(),true)->management;
 expect($during['nameservers']['progress']['pending']??false,'The nameserver change is running');
 same([],array_values(array_diff(array_keys($before),array_keys($during))),'No row disappears while the nameserver change runs');
-$waiting=array_filter($during,fn($section,$key)=>$key!=='nameservers'&&!$section['actions'],ARRAY_FILTER_USE_BOTH);
+$waiting=array_map(fn($section)=>$section['waiting']??'',array_filter($during,fn($section,$key)=>$key!=='nameservers'&&!$section['actions'],ARRAY_FILTER_USE_BOTH));
 expect($waiting!==[],'Other rows wait for the change');
-foreach ($waiting as $key=>$section) { expect(str_contains($section['waiting']??'','nameservers change'),'Row says when it opens: '.$key); }
+foreach ($waiting as $key=>$reason) { expect(str_contains($reason,'nameservers change'),'Row says when it opens: '.$key); }
 $request=Illuminate\Http\Request::create('/domains/'.$d->id); $request->setUserResolver(fn()=>$user); $request->setLaravelSession(app('request')->session());
 $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($request,$d->id)->render();
 $dom=storefrontDom($html);
@@ -25,7 +25,7 @@ foreach (array_keys($waiting) as $key) {
     // Auto-renew lives in the renewal card, and the page hides privacy in every state.
     if ($key==='auto_renew_off' || $key==='privacy' && !Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN) { continue; }
     $row=$dom->query('//*[@id="'.$key.'"]')->item(0);
-    expect($row!==null&&str_contains($row->textContent,$waiting[$key]['waiting']),'Rendered row stays with its reason: '.$key);
+    expect($row!==null&&str_contains($row->textContent,$waiting[$key]),'Rendered row stays with its reason: '.$key);
 }
 $lower=new ReflectionMethod(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class,'lowerKeepingAcronyms');
 foreach (['DNS records'=>'DNS records','WHOIS privacy'=>'WHOIS privacy','DNSSEC'=>'DNSSEC','Transfer lock'=>'transfer lock','Nameservers'=>'nameservers'] as $label=>$want) { same($want,$lower->invoke(null,$label),'Waiting label keeps acronyms: '.$label); }
@@ -48,8 +48,9 @@ $limitedPorts=new \Paymenter\Extensions\Servers\Domains\Management\Changes\Owner
 $limited=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,$limitedPorts,$management,$ownerBilling);
 $dto=$limited->present($d->fresh(),true);
 expect(!isset($dto->management['lock']),'An unsupported lock has no DTO row while nameservers are pending');
-expect(str_contains($dto->management['contacts']['waiting']??'','nameservers change'),'A supported contacts row still waits');
+$reason=$dto->management['contacts']['waiting']??'';
+expect(str_contains($reason,'nameservers change'),'A supported contacts row still waits');
 $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($limited))->show($request,$d->id)->render();$dom=storefrontDom($html);
 same(0,$dom->query('//*[@id="lock"]')->length,'The unsupported lock is absent from rendered rows');
-expect(str_contains($dom->query('//*[@id="contacts"]')->item(0)?->textContent??'',$dto->management['contacts']['waiting']),'The supported contacts row renders its wait');
+expect(str_contains($dom->query('//*[@id="contacts"]')->item(0)?->textContent??'',$reason),'The supported contacts row renders its wait');
 $nativeSuccessful=true; echo "Customer rows during a pending change passed.\n";

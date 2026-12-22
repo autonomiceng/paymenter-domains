@@ -54,7 +54,7 @@ final class RecordFamilies
     {
         $state=$row['state']; $kind=$row['kind']??null; $day=static fn(string $at)=>Fact::date(strtotime($at),$reader); $own=static fn(?string $at)=>$at&&!in_array($day($at),array_map($day,array_filter($shown)));
         $note=($row[$reader===Reader::Staff?'staff':'customer']??'')?:null;
-        if ($state==='unsupported') { return Value::state(State::NotSupported,$reader,$note); }
+        if ($state==='unsupported') { return $reader===Reader::Customer&&($row['our_dns']??false)?Value::fact(Fact::lines([$note])):Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
             $refusal=$kind==='ds'?$note:null;
@@ -144,7 +144,7 @@ final class RecordFamilies
         $status['notice']=$failed?(!$stopped&&$status['read_retry_at']!==null?State::Checking:State::Failed):(!$absence&&!$notYet&&!$cancelled&&$status['read_overdue']?State::OutOfDate:null);
         $confirmed=$failed&&$readable?ReadProjection::confirmed($d,$now):[];
         $status['switches']=array_intersect_key($confirmed,array_flip(['locked','privacy','auto_renew']));
-        $outside=$status['families']['dns']['expectation']==='unsupported';$ourDns=$outside?self::ourDns($d,$status['settings']['nameservers']['facts']['nameservers']??[]):null;
+        $outside=$status['families']['dns']['expectation']==='unsupported';$ourDns=$outside?self::ourDns($d,$sections['nameservers']['facts']['nameservers']??$status['settings']['nameservers']['facts']['nameservers']??[]):null;
         $rows=[];$caa=[];$caaAt=null;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
@@ -156,7 +156,7 @@ final class RecordFamilies
                 $counted=$count.' '.$unit;
                 $limit=match(true){$limited=>'The registrar can’t list every glue record.',$kind==='dns'&&$outside=>'Get DNS, SRV and DS records from your DNS host.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
-                    'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
+                    'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,'our_dns'=>$kind==='dns'&&$ourDns!==null,
                     'customer'=>$kind==='dns'&&$ourDns?$ourDns:($kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit),
                     'staff'=>$limit];
                 $index=array_key_last($rows);

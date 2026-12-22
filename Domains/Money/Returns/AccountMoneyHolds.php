@@ -42,6 +42,10 @@ final class AccountMoneyHolds
         return array_values(array_filter($rows,fn($row)=>!in_array(self::PREFIX.self::key($row['dispute']),$keys,true)));
     }
 
+    /** The hold a customer reads. It names a bill only when paying that bill ends every hold on the account. */
+    public static function shown(array $holds): array
+    { return count($holds)===1?$holds[0]:['bill_invoice_id'=>null]+$holds[0]; }
+
     public static function invoiceName(int $id): string
     { return (string)(Invoice::whereKey($id)->value('number')?:'Proforma #'.$id); }
 

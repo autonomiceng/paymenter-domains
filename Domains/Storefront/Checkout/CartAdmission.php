@@ -308,7 +308,7 @@ class CartAdmission
         try { $holds=AccountMoneyHolds::open(User::findOrFail($order->user_id)); }
         catch (\DomainException $unread) { self::refuse(AccountMoneyHolds::CUSTOMER_UNAVAILABLE, $unread->getMessage()); }
         if($holds){
-            $hold=collect($holds)->first(fn($row)=>$row['bill_invoice_id']!==null)??$holds[0];
+            $hold=AccountMoneyHolds::shown($holds);
             self::refuse(AccountMoneyHolds::refusal($hold), 'This account is on hold '.e(AccountMoneyHolds::reason($hold)).'. '.self::reviewHold($order->user));
         }
         $page = Livewire::current();

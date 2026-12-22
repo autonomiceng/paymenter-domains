@@ -4,8 +4,8 @@ One word list for every page. Customers and staff see the same word for the same
 
 ## Rules
 
-- Customers never see a registrar or API name. Staff see one only when it is the real name of the account or the place
-  to act.
+- Customers never see a registrar or API name, with one exception: the auth code email row names the registrar that
+  sends it. Staff see one only when it is the real name of the account or the place to act.
 - Do not tell staff to reload. Do not send them to logs, a README or a config file.
 
 ## Words

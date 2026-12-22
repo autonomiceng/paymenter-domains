@@ -5,7 +5,7 @@ declare(strict_types=1);
 // full and never holds it for the record families, which NameSilo refuses for such a domain.
 require __DIR__.'/Support/management-namesilo.php';
 use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows;
-use Paymenter\Extensions\Servers\Domains\Presentation\{RecordFamilies,State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,RecordFamilies,State};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationRecords, ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
@@ -48,6 +48,12 @@ $plan=commerceHosting();$plan->update(['server_id'=>App\Models\Server::create(['
 $hosting=App\Models\Service::create(['user_id'=>$d->user_id,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
 $hosting->properties()->create(['name'=>'Domain','key'=>'domain','value'=>$d->domain]);
 expect(str_contains($step(),'control panel'),'Running hosting for this domain has the control panel');
+$dnsRow=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'];
+expect(RecordFamilies::value($dnsRow,Reader::Customer)->state===null,'The control panel step is the row\'s value, not a note under Not supported');
+$saved=$d->fresh()->observation;$newer=$saved;
+$newer['sections']['nameservers']=['name'=>$d->domain,'generation'=>$d->authority_generation,'account_fingerprint'=>$d->account_fingerprint,'operation_key'=>'observation','at'=>$clock->now()->format(DATE_ATOM),'facts'=>['nameservers'=>['ns1.moved.example.net','ns2.moved.example.net']]];
+$d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A confirmed move to other nameservers ends the control panel step before the next full read');
+$d->fresh()->update(['observation'=>$saved]);
 $hosting->update(['status'=>'suspended']);same($ticket,$step(),'Hosting that is not running offers no control panel');
 $saveTemplate('Other nameservers',['ns1.other.example.net','ns2.other.example.net']);
 same($external,$step(),'Nameservers that are not ours keep their own DNS host');
