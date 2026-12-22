@@ -17,4 +17,11 @@ foreach([true,false] as $renewOpen){
         same(1,$dom->query('//dialog//button[@data-dialog-close and normalize-space(.)="Cancel"]')->length,'Script-opened renewal retains its close button');
     }
 }
+// A cancelled domain leads to Keep service where the host panel offers it, else to support.
+$ending=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($domain),'renewal'=>'Off','renewalOff'=>'cancellation','renewNow'=>[],'actions'=>['show'=>'/domains/1','keep'=>'/services/1']]);
+$link=static fn()=>array_map(fn($a)=>[trim($a->textContent),$a->getAttribute('href')],iterator_to_array(storefrontDom(view('domains::management.owner-renew',['domain'=>$ending,'summary'=>null,'support'=>'/support','keys'=>[]])->render())->query('//dt[starts-with(normalize-space(.),"Auto-renew")]/following-sibling::dd[1]//a')));
+same([['Contact support','/support']],$link(),'Without the panel action the row leads to support');
+mkdir($panel=storage_path('framework/testing/panel-views/services'),0775,true);file_put_contents($panel.'/cancellation-actions.blade.php','');
+app('view')->addLocation(dirname($panel));app('view')->getFinder()->flush();
+same([['Keep service','/services/1']],$link(),'With the panel action the row leads to Keep service');
 $nativeSuccessful=true;echo "Renewal dialog cancellation passed.\n";

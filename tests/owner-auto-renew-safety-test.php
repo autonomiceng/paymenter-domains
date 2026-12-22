@@ -29,6 +29,8 @@ foreach(['staff','cancellation'] as $stop){
     same(false,$held->fresh()->renewal_policy['owner_auto_renew'],'Refused HTTP toggle changes nothing');
     $html=$page($held);expect(!str_contains($html,'form-auto-renew')&&!str_contains($html,'Turn off auto-renew'),'Hard stop hides switch HTML: '.$stop);
     expect(!str_contains($html,'form="form-auto-renew"'),'Hard stop offers no customer renewal toggle: '.$stop);
+    same($cancel?route('services.show',$held->service_id):null,$dto->actions['keep']??null,'Only a cancellation at term end leads back to the service page: '.$stop);
+    if($cancel){$cancel->update(['type'=>'immediate']);expect(!isset($owners->present($held->fresh())->actions['keep']),'An immediate cancellation offers no way back');}
     $cancel?->delete();
 }
 // All switch lifecycle refusals are checked at the write, independently of presentation.
