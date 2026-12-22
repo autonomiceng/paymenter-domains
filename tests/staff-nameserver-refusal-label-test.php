@@ -18,7 +18,7 @@ $op=Operation::create(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_
     'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>'staff-refused-nameservers',
     'action'=>'nameservers','funding_basis'=>'non_billable_management','state'=>'rejected',
     'safe_code'=>'management_provider_refused','policy'=>['management'=>['input'=>['nameservers'=>['ns1.example.net','ns2.example.net']]]]]);
-$expected='The registrar didn’t accept these nameservers. Check them or contact support.';
+$expected=Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::NAMESERVERS_REFUSED;
 same($expected,Labels::operationReason($op),'Staff request label matches the shared nameserver refusal guidance');
 same($expected,RequestFacts::status($op,true,$d)['reason'],'Staff request status keeps the same next step');
 Livewire\Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$op->id])

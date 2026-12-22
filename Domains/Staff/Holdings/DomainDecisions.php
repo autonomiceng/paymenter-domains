@@ -340,9 +340,9 @@ final class DomainDecisions
         }
         return $facts;
     }
-    private const ORDERS_PAUSED='orders paused';
+    private const ORDERS_PAUSED='Orders off';
     /** Words a head uses for Orders off (RequestFacts, DomainEditActions, Labels). */
-    private const ORDERS_OFF_WORDS=['orders are off','turn orders on','orders paused'];
+    private const ORDERS_OFF_WORDS=['orders are off','turn orders on','orders off'];
     /** When the head already says Orders are off, the Registrar row names only the account. $said: the head's plain text. */
     public static function besideHead(array $facts, ?string $said): array
     {

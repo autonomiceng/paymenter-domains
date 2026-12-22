@@ -111,7 +111,7 @@ ObservationSchema::install();\Paymenter\Extensions\Servers\Domains\Operations\Wo
 $GLOBALS['enrollmentExpectedTimeout']=10000;
 $n=$GLOBALS['enrollmentCalls'];$probePage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$s->id])->mountAction($action('probe',$s));
 $probePage->assertActionEnabled($action('probe',$s))->setActionData(['reason'=>'Check sandbox balance'])->callMountedAction()
-    ->assertHasNoActionErrors()->assertNotified('Balance updated')->assertSet('mountedActions',[]);
+    ->assertHasNoActionErrors()->assertNotified('Connection works')->assertSet('mountedActions',[]);
 same($n+1,$GLOBALS['enrollmentCalls'],'Separate balance probe reaches OTE');
 same('/api/getAccountBalance',$GLOBALS['enrollmentLastRead']['path']??null,'Separate balance request route');
 same('ok',$GLOBALS['enrollmentLastRead']['mode']??null,'Separate balance request fixture mode');

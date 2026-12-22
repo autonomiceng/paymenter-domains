@@ -199,7 +199,8 @@ class ViewOperation extends RecordDetailPage
                 $row=Row::make('Registrar reply',$reply === null ? self::noReply($op, $facts['renewal_acknowledged'] ?? false) : RequestRows::text($reply));
                 // The notice holds one action, so copying the ticket details sits here, on the registrar's reply.
                 $replyActs=array_values(array_filter([$answers?Sheet::button($answer):$check,$fail,$copy]));
-                $review[]=$replyActs===[]?$row:$row->actions(...$replyActs);
+                // A finished request with no reply saved has nothing left to wait for.
+                if ($reply!==null||$replyActs!==[]||$op->state!=='succeeded') { $review[]=$replyActs===[]?$row:$row->actions(...$replyActs); }
             }
             if (array_key_exists('invoice',$facts)) {
                 $refund=isset($notice['payment_action'])?$this->getAction($notice['payment_action'],false):null;

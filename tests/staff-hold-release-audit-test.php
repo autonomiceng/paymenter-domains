@@ -31,10 +31,17 @@ $sheetLinks=['open_205a37a2','open_ee0167ae'];
 same(['header'=>['More: refund'],'content'=>$sheetLinks],$actionSet(Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$balanceHeld->id])),
     'An unsent automatic balance hold offers no release and only Cancel and refund in More');
 $op=$new(placeholderComFixtureName('staff-hold-release-placeholder.com'));
+// The request notice with Orders off, then on.
+$titles=static fn():array=>array_map(static function(bool $on)use($op,$staff):string {
+    Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$op->server_id)->update(['processing_enabled'=>$on]);Illuminate\Support\Once::flush();Illuminate\Support\Facades\Auth::setUser($staff);
+    return (string)(Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['title']??'');
+},[false,true]);
 $money=$nativeMoney();
 foreach(['Customer asked to wait','Customer confirmed the next attempt'] as $cycle=>$reason){
     $service->run($staff,$op->domain_id,$op->id,'hold',$ticket($op->fresh(),'hold'),$reason);
     same('held',$op->fresh()->state,'Native request is held before page release');
+    $said=$titles(); $name=trim($staff->first_name.' '.$staff->last_name);
+    same([true,true,false],[str_contains($said[1],$name),str_contains($said[1],'Release hold'),str_contains($said[0],'Release hold')],'The hold names who made it, and Release hold only while Orders can send it');
     $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);
     same(['header'=>['More: refund'],'content'=>[...$sheetLinks,'release']],$actionSet($page),
         'An unsent staff hold offers one Release hold outside More, no Check status, and only Cancel and refund in More');
@@ -46,6 +53,8 @@ foreach(['Customer asked to wait','Customer confirmed the next attempt'] as $cyc
     $page->assertDontSee('Put on hold by '.trim($staff->first_name.' '.$staff->last_name))->assertDontSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label())
         ->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Queued->label())->assertSee('Hold released')->assertActionHidden('release')->assertActionVisible('hold');
     same('queued',$op->fresh()->state,'Confirmed release queues the request without asking for a reason');
+    $said=$titles();
+    same([true,false],[str_contains($said[0],'Orders'),str_contains($said[1],'Orders')],'After release the page asks for Orders only while Orders are off');
     $audit=$op->fresh()->policy['staff_actions'];
     same(2*($cycle+1),count($audit),'Exactly one completed audit entry for each action');
     same(array_fill(0,count($audit),'completed'),array_column($audit,'phase'),'No provisional audit phases');

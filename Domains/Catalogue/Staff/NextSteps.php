@@ -83,7 +83,7 @@ final class NextSteps
             unset($status['due_at']);$once['publication'][$server]=$status;
         }
         $status=$once['publication'][$server];
-        return $queueRecovery||!empty($status['local_failure'])?self::waiting($status,$now):self::missing('Prices are waiting to be published.');
+        return $queueRecovery||!empty($status['local_failure'])?self::waiting($status,$now):self::missing('Prices will be published automatically.');
     }
     /** @return array{0:?array,1:?array} a step to return now, or a step to show unless a cost step comes first */
     private function terms(Tld $t,\Closure $binding,\Closure $readable,int $server,array &$once,bool $queueRecovery,\DateTimeImmutable $now): array
@@ -144,7 +144,7 @@ final class NextSteps
     private static function unsupportedNext(Tld $t,?Facts $facts=null): string
     {
         if($facts===null){try{$facts=OfferState::facts($t->catalogue_facts);}catch(\Throwable){$facts=null;}}
-        $reason='This registrar '.OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld);
+        $reason=TldFacts::unmet(OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld));
         return $reason.' for .'.$t->tld.'. '.TldFacts::fixText($reason);
     }
     /** When the queued read runs, in the viewer's time zone like the other staff times. */

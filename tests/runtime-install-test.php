@@ -81,7 +81,7 @@ same(false,Account::where('server_id',$t->server_id)->sole()->processing_enabled
 $bindings->setProcessing($t->server_id,true,static fn()=>null); // Synthetic existing activation; exercise a real On→Off transition.
 $writer->run($review(),['enabled'=>false,'confirmed'=>true]);
 $history=Review::historyRows(Server::findOrFail($t->server_id));$audit=end($history);
-same('Pause or resume orders',$audit['action'],'Processing change audited');
+same(Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ACTIONS['processing'],$audit['action'],'Processing change audited');
 same($u->id,$audit['actor_id'],'Actual processing actor is retained');
 same([true,false],[$audit['before']['processing'],$audit['after']['processing']],'Audit records the real On to Off transition');
 app()->instance(Runtime::class,$installedRuntime);app()->instance(RuntimePorts::class,$installedPorts);

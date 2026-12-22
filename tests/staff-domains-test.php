@@ -403,13 +403,13 @@ $saved=static fn(string $key,array $columns)=>tap((new Operation)->forceFill(['d
 $renewal=sealRenewal($saved('renewal',['action'=>'renew','state'=>'succeeded','cost'=>['actual'=>['amount'=>'8.95','currency'=>'USD']],
     'policy'=>['renewal'=>['cost_cap'=>['amount'=>'12.00','currency'=>'USD']]],...MoneyFacts::blank()]),amount:'8.9500');
 $retained=$renewal->getAttributes(); $cost=fn(Operation $op)=>[($f=RequestFacts::for($op))['cost'],$f['cost_sub']];
-same(['$8.95','Authorized $8.95'],$cost($renewal),'Historic renewal shows authorized registrar cost');
+same(['$8.95','Maximum cost: $8.95'],$cost($renewal),'Historic renewal shows authorized registrar cost');
 same($retained,$renewal->getAttributes(),'Reading renewal facts never backfills retained cost evidence');
 $renewal->cost=['estimated'=>'7.00','currency'=>'USD'];
-same([null,'Authorized $8.95'],$cost($renewal),'Renewal authorization stays distinct from an existing estimate');
+same([null,'Maximum cost: $8.95'],$cost($renewal),'Renewal authorization stays distinct from an existing estimate');
 foreach(['pending','uncertain','held'] as $state){
     $renewal->state=$state;
-    same(['Not confirmed','Authorized $8.95'],$cost($renewal),'Retained authorization survives unresolved renewal states');
+    same(['Not confirmed','Maximum cost: $8.95'],$cost($renewal),'Retained authorization survives unresolved renewal states');
 }
 // Nothing sent: no charge yet, and the renewal cap reads as a spending limit, never as a cost.
 foreach(['waiting','held'] as $state){
@@ -443,9 +443,9 @@ foreach([['authorized_currency'=>null],['authorized_amount'=>null],['authorized_
     same([null,'No cost recorded. Check at the registrar.'],$cost($renewal),'Missing or invalid authorization never falls back to estimate or cap');
 }
 $renewal=sealRenewal($renewal,amount:'0.00');
-same([null,'Authorized $0.00'],$cost($renewal),'Known zero authorization remains distinct from unknown');
+same([null,'Maximum cost: $0.00'],$cost($renewal),'Known zero authorization remains distinct from unknown');
 $renewal=sealRenewal($renewal,amount:'123456789012345678.123400');
-same([null,'Authorized $123,456,789,012,345,678.1234'],$cost($renewal),'Authorized cost preserves exact money');
+same([null,'Maximum cost: $123,456,789,012,345,678.1234'],$cost($renewal),'Authorized cost preserves exact money');
 foreach(['register','transfer'] as $action){
     $renewal->action=$action;
     same([null,'Estimated $7.00'],$cost($renewal),'Acquisitions still render frozen checkout estimates');

@@ -31,7 +31,7 @@ translate:
 | server, account (`Server`, `domains_accounts`) | Registrar account |
 | operation, attempt, intent (`Operation`, `domains_operations`) | Request |
 | adoption (`Holding/Adoption`, `domains.adoption.enabled`) | Import |
-| processing (`processing_enabled`) | Orders (on, paused) |
+| processing (`processing_enabled`) | Orders (on, off) |
 | catalogue, offer (`Catalogue/`, `domains_tlds`) | What you sell, For sale |
 | holding (`Domain`, `domains_domains`) | domain |
 | reconcile, readback | Check at the registrar |

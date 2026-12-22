@@ -17,7 +17,7 @@ final class SalesSetupReview
     public static function blocked(?string $reason, string $account = 'the registrar account'): string
     {
         if (in_array($reason, TldFacts::UNSUPPORTED, true)) {
-            $cause = 'This registrar '.$reason;
+            $cause = TldFacts::unmet($reason);
             return $cause.'.'.(TldFacts::needsNameservers($cause) ? ' '.TldFacts::fixText($cause) : '');
         }
         return match ($reason) {
@@ -41,7 +41,7 @@ final class SalesSetupReview
     {
         return match ($reason) {
             null => null,
-            'account_unavailable' => $ordersPaused ? 'Orders are paused' : 'Check registrar account',
+            'account_unavailable' => $ordersPaused ? 'Orders are off' : 'Check registrar account',
             'native_price_mismatch' => 'Checkout price differs. '.self::priceRecovery(),
             'native_mapping_unavailable' => 'Ask a site admin to check the checkout product, its plan and its USD price.',
             'staff_stopped' => 'Sales are off',

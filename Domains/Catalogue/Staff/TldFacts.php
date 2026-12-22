@@ -174,12 +174,15 @@ final class TldFacts
     /** What a registrar asks that checkout can't meet, after "this registrar". OfferTerms::unsupportedCause picks one. */
     public const UNSUPPORTED=["needs registry details checkout doesn't collect",'needs nameservers at registration','renews only automatically',
         "doesn't confirm renewals can be sent",'has requirements checkout cannot meet'];
-    public const SELL_ELSEWHERE='Use Change registrar to sell it through another account.';
+    public const SELL_ELSEWHERE='Use Change registrar to choose another account.';
+    private const DETAILS='heckout can’t collect the details this registrar needs';
+    /** The sales reason for an unmet requirement. $set: staff set the TLD to sell. */
+    public static function unmet(string $cause,bool $set=false): string
+    {return ($set?'Set to sell, but ':'').($cause===self::UNSUPPORTED[0]?($set?'c':'C').self::DETAILS:($set?'this':'This').' registrar '.$cause);}
     /** A sales reason that names an unmet registrar requirement: the fix is another registrar, not this one. */
     public static function unsupported(?string $reason): bool
     {
-        if($reason===null||!preg_match("/^(?:This registrar|Set to sell, but this registrar) (.+)$/D",$reason,$m)){return false;}
-        return in_array($m[1],self::UNSUPPORTED,true);
+        return $reason!==null&&collect(self::UNSUPPORTED)->contains(fn(string $cause)=>in_array($reason,[self::unmet($cause),self::unmet($cause,true)],true));
     }
     /** A stated nameserver requirement blocks only while new domains have no nameservers to send: the fix is the DNS template. */
     public static function needsNameservers(?string $reason): bool

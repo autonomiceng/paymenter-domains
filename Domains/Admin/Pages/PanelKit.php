@@ -176,7 +176,7 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
             ], 'kit-toggle'),
             Sheet::single([
                 Sheet::section('Registrar', [
-                    $paused = Row::notice('orders-paused', Value::state(State::OrdersPaused, $staff, 'Changes can\'t be sent to Enom TEST while orders are paused.'), Sheet::link('kit_orders', 'Open order settings', '#kit-toggle')),
+                    $paused = Row::notice('orders-paused', Value::state(State::OrdersPaused, $staff, 'Changes can\'t be sent to Enom TEST while Orders are off.'), Sheet::link('kit_orders', 'Open order settings', '#kit-toggle')),
                     Row::make('Last sync', Value::fact(Fact::date(self::AT, $staff)))->actions(self::kit('sync', 'Sync now')),
                     Row::make('Nameservers', Value::fact(Fact::names(['ns1.example.net', 'ns2.example.net'])))->key('row-blocked-ns')->actions(self::kit('blocked_ns', 'Edit', 'Nameservers'))->blockedBy($paused),
                     Row::make('Transfer lock', Value::plain(Plain::On))->key('row-blocked-lock')->actions(self::kit('blocked_lock', 'Turn off', 'Transfer lock'))->blockedBy($paused),

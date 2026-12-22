@@ -27,7 +27,7 @@ final class RequestHoldReasons
         $settings=$domain+['step'=>'check the domain settings'];
         $profile=ContactProfileHold::CODE===$op->safe_code?ContactProfileHold::releaseBlocked($op):null;
         $fix=match($op->safe_code){
-            'staff_review_required'=>$staff+['cause'=>''],
+            'staff_review_required'=>$account?->processing_enabled&&OperationActions::relevant('release',$op)?self::staffHold($op):$staff+['cause'=>''],
             'new_account_review_required'=>['blocked'=>NewAccountLimits::read()===null?NewAccountLimits::UNREADABLE:null],
             'pre_send_interrupted','renewal_term_refused','registry_details_unsupported','acquisition_definitely_unsent'=>OperationActions::relevant('release',$op)?$staff:$outcome,
             'processing','processing_off'=>$account?->processing_enabled?$staff:$orders,
@@ -78,6 +78,12 @@ final class RequestHoldReasons
             $fix['line']=$fix['blocked']??$fix['line'];
         }
         return $fix+['link'=>null,'link_label'=>null,'blocked'=>null];
+    }
+    /** Who held it, when the history kept the name, and the control that sends it. */
+    private static function staffHold(Operation $op): array
+    {
+        $by=Labels::staffHold($op);
+        return ['line'=>($by===null?'':$by.'. ').'Release hold to send it.','fallback'=>($by===null?'Ask':$by.', so ask').' domain staff to release the hold.'];
     }
     public static function notice(array $recovery,?string $reason,bool $handoff): array
     {

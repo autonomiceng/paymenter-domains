@@ -117,9 +117,9 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
                 if ($failed) { $this->notice(ReadNotices::RECORDS_PARTIAL,ObservationRecords::limitNotice($d)??'Open the domain and check the sync notice, then try '.$retryAction.'.'); }
                 else {
                     $after=self::recordFacts($d);
-                    $changed=(bool)array_filter(array_keys($before),fn($key)=>array_key_exists($key,$after)&&$before[$key]!==$after[$key]);
+                    $changed=array_filter(array_keys($before),fn($key)=>array_key_exists($key,$after)&&$before[$key]!==$after[$key]);
                     $this->notice('Domain synced','The saved records are up to date.',bell:false);
-                    if ($changed) { $this->bell('Domain records changed','The saved registrar records changed. Open the domain to review them.'); }
+                    if ($changed) { $this->bell('Domain records changed',self::changedWords($changed)); }
                 }
             } catch (\Throwable) {
                 // After its lease expires, the scheduler may claim the work, so this read must not save its result.
@@ -163,6 +163,14 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
             }
         }
         return $facts;
+    }
+    private const RECORDS=['settings.nameservers'=>'nameservers','settings.contacts'=>'contacts','settings.flags'=>'domain settings',
+        'families.dns'=>'DNS records','families.srv'=>'SRV records','families.ds'=>'DS records','families.glue'=>'glue records'];
+    /** Names the changed records, or sends staff to the domain when one has no name here. */
+    public static function changedWords(array $changed): string
+    {
+        $names=array_intersect_key(self::RECORDS,array_flip($changed));
+        return count($names)===count($changed)?ucfirst(collect($names)->join(', ',' and ')).' changed at the registrar.':'Registrar records changed. Open the domain to review them.';
     }
     private static function ordered(array $values): array
     {

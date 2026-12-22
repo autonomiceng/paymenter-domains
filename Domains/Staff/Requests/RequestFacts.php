@@ -188,7 +188,7 @@ final class RequestFacts
                 $actual=$exact($c['actual']['amount']??null,$c['actual']['currency']??null);
                 // Renewals authorize a fresh registrar cost at the seal; checkout estimates stay a separate quote.
                 $quote=$op->action==='renew'
-                    ? (($cost=$r->authorizedCost())&&$cost->currency==='USD'&&($m=MoneyDisplay::exact($cost->amount)) ? 'Authorized '.$m : null)
+                    ? (($cost=$r->authorizedCost())&&$cost->currency==='USD'&&($m=MoneyDisplay::exact($cost->amount)) ? 'Maximum cost: '.$m : null)
                     : (($m=$exact($c['estimated']??null,$c['currency']??null)) && ($op->state!=='succeeded'||$m!==$actual) ? 'Estimated '.$m : null);
                 // Credit needs proof the request was never sent, so neither has a cost to miss.
                 if ($actual===null&&$op->state==='rejected'&&$op->moneyRecorded()) { [$actual,$quote]=['Not charged',null]; }
@@ -496,7 +496,7 @@ final class RequestFacts
             $op->state==='waiting' && $op->safe_code===Operations::CODE_WAIT=>'Ask the customer to enter the auth code on the order page.',
             $op->state==='waiting' || $reason===self::PAID_QUEUED || $reason===self::PAID_MOVING['pending']=>null,
             $op->safe_code==='registration_evidence_required'=>'Waiting for the registrar charge.',
-            $op->safe_code==='management_provider_refused'=>$op->action==='nameservers'?'Check the nameservers the registrar refused or contact support.':'The registrar refused the change, so the customer can try again.',
+            $op->safe_code==='management_provider_refused'=>$op->action==='nameservers'?RequestStatus::NAMESERVERS_REFUSED:'The registrar refused the change, so the customer can try again.',
             $op->safe_code==='management_preparation_failed'=>'Setup failed before sending, so the customer can try again.',
             $op->safe_code==='registration_correction_required'=>null,
             in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true)=>Labels::reason($op->safe_code,refundAction:true),

@@ -122,7 +122,7 @@ $old=installedRuntimePorts();$legacy=$composition;$legacy['acquisition']=(new Re
 $old->register($binding->fingerprint,fn()=>$legacy);expect(!$old->accepted($account),'Legacy single-engine acquisition is refused');
 Illuminate\Support\Facades\Auth::setUser(App\Models\User::where('email','fixture-enrollment@example.test')->sole());
 app()->instance(RuntimePorts::class,$closed);$rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),null,'label');
-same(['Not available yet',null,'This site does not offer this yet. Your site admin can turn it on.'],[$rows['Registrations']['value'],$rows['Registrations']['cause'],$rows['Registrations']['help']],'System checks names a feature that is off in server config');
+expect($rows['Registrations']['cause']!==null,'Registrations off for the site says so on the row');same(['Not available yet','This site does not offer this yet. Your site admin can turn it on.'],[$rows['Registrations']['value'],$rows['Registrations']['help']],'System checks names a feature that is off in server config');
 same('On',$rows['Transfers (Experimental)']['value'],'System checks describes the exact per-action gates');
 app()->instance(RuntimePorts::class,$ports);
 $inputs=new TransferInputs($clock,new Refunds($clock));

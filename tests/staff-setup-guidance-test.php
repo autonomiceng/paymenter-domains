@@ -33,7 +33,7 @@ $detail=Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\A
 $check(str_contains($detail->html(),gmdate('Y-m-d\\TH:i:s',$failedAt).'+00:00'),'TLD failure time comes from the same worker result');
 $a=Account::firstOrFail();$runtime=new RuntimePorts;$runtime->register($a->account_fingerprint,static fn()=>throw new RuntimeException('Synthetic broken composition'));app()->instance(RuntimePorts::class,$runtime);
 $check($runtime->registered($a)&&!$runtime->accepted($a),'Fixture separates registration from composition');
-$site=AccountChecklist::runtime($a);$check(str_contains($site['cause'],'Runtime registered')&&str_contains($site['help'],'API connection'),'Site setup reports registration rather than authenticated readiness');
+$site=AccountChecklist::runtime($a);$check($site['value']==='OK'&&str_contains($site['help'],'API connection'),'Site setup reports registration rather than authenticated readiness');
 // Staff without cost access can read the recovery instruction beside the actual row state.
 DB::table('domains_sales_policies')->update(['server_id'=>null]);$reader=staffUser([Staff::VIEW]);Auth::setUser($reader);
 $list=Livewire::actingAs($reader)->test(WhatYouSell::class)->set('tableFilters.for_sale.isActive',false);$record=$list->instance()->getTableRecords()->first();

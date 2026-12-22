@@ -101,7 +101,7 @@ final class SettingsActions
             'seller'=>'Existing domains stay with their registrar.',
             'import'=>'Gets current costs from the registrar for the TLDs this account sells.',
             'enroll_sandbox'=>'Checks the key with one balance read, then saves it. A key can only be used once, and you can’t change it later.',
-            'configure'=>'Checks these credentials with one read, then saves them. Saving pauses orders until you resume them.',
+            'configure'=>'Credentials are tested before they are saved. Saving turns Orders off.',
             'call_limits'=>'Shared by every connection using this login. A limit below current usage stops calls until usage drops.',
             'probe'=>'Reads the balance once and shows it on this page.',
         };
@@ -149,7 +149,7 @@ final class SettingsActions
         }
         $note = match ($state) {
             State::ForSale => self::sellerPriceOnSave($row['prices']),
-            default => $row['orders_paused'] ? 'Sales stay off while orders are paused on this account.'
+            default => $row['orders_paused'] ? 'Sales stay off while Orders are off on this account.'
                 : 'Check the registrar account and its prices before selling.',
         };
         return Value::state($state, Reader::Staff, $note.$carts);
@@ -406,7 +406,7 @@ final class SettingsActions
             $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()?'danger':'gray')->modalWidth($name==='call_limits'?null:'lg')
                 ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override'))))&&self::featureSwitch($server,$name,visibility:true))
                 ->requiresConfirmation($name!=='call_limits'&&(!$switch||$popup))->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
-                ->modalDescription($popup?fn()=>self::switchWarning($id,$server):($switch?null:($name==='probe'?fn()=>self::description($name).($registrar()==='namesilo'?' '.self::details($name):''):($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. Orders stay paused. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name))))))
+                ->modalDescription($popup?fn()=>self::switchWarning($id,$server):($switch?null:($name==='probe'?fn()=>self::description($name).($registrar()==='namesilo'?' '.self::details($name):''):($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. Orders stay off. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name))))))
                 ->modalSubmitActionLabel($setup?fn()=>$popup?$turn():self::submitLabel($name,$registrar()!==null):($name==='override'?'Save and publish':$submitLabel))->modalCancelActionLabel($cancelLabel)
                 ->modalSubmitAction($submitAction)->schema($switch?[]:$fields)
                 ->action(function(#[\SensitiveParameter] array $data,$livewire)use($id,$name,$server,$tld,$setup,$stamp,$switch){
@@ -418,7 +418,7 @@ final class SettingsActions
                         $summary=app(StaffSettingsWrites::class)->run($r,$data);$account=Account::where('server_id',$server)->first();
                         Notification::make()->status(($summary['audit_failed']??false)||($summary['failed']??[])!==[]||($summary['pending']??false)?'warning':'success')->title(self::savedTitle($name,$summary,$account,$setup))
                             ->body(match($name){'default_pricing'=>self::published($summary),
-                                'enroll_sandbox'=>'NameSilo accepted the key. Orders are paused and no TLDs are chosen yet.',
+                                'enroll_sandbox'=>'NameSilo accepted the key. Orders are off and no TLDs are chosen yet.',
                                 'call_limits'=>'Further calls wait while usage is at or above a limit.',default=>null})->send();
                         if($name==='processing'){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}
                     }catch(\Throwable $error){
@@ -437,7 +437,7 @@ final class SettingsActions
     /** The toast title after a save. A Default pricing save that left some TLDs unpublished says so, beside its warning colour. */
     public static function savedTitle(string $name,?array $summary,?Account $account,bool $setup): string
     {
-        return match(true){($summary['audit_failed']??false)=>"Saved, but the result wasn't recorded",$name==='processing'=>$account?->processing_enabled?'Orders resumed':'Orders paused',$name==='probe'=>'Balance updated',
+        return match(true){($summary['audit_failed']??false)=>"Saved, but the result wasn't recorded",$name==='processing'=>$account?->processing_enabled?'Orders on':'Orders off',$name==='probe'=>'Connection works',
             $name==='enroll_sandbox'=>'Account connected',$name==='call_limits'=>'Call limits saved',$name==='override'=>'Prices published',$name==='default_pricing'&&($summary['failed']??[])!==[]=>'Saved. Some prices not published',$setup=>'Saved',default=>'Change recorded'};
     }
     /** A read that changes nothing gets a plain icon, not the warning triangle kept for changes that spend money or stop sales. */
@@ -542,7 +542,7 @@ final class SettingsActions
     }
     private static function previewRegistrarRequirement(Tld $t): string
     {
-        $reason='This registrar '.OfferTerms::unsupportedCause(OfferState::facts($t->catalogue_facts),(string)$t->registrar_key,(string)$t->tld);
+        $reason=TldFacts::unmet(OfferTerms::unsupportedCause(OfferState::facts($t->catalogue_facts),(string)$t->registrar_key,(string)$t->tld));
         $seller=TldFacts::sellerId($t->tld);
         if(!TldFacts::needsNameservers($reason)&&!TldRegistrar::selectable(TldRegistrar::choices((int)$t->id),$seller)){
             return $reason.'. '.TldRegistrar::none($t->tld,$seller!==null);
@@ -640,7 +640,7 @@ final class SettingsActions
     private static function switchWarning(string $id,int $server): string
     {
         $on=self::switchOn($id,$server);
-        return match($id){'late_renewal'=>$on?'Late renewal pauses until you turn this back on; unsent paid renewals return their payment at the deadline.':'Expired domains can renew for one year after fresh registrar checks.', 'processing'=>$on?'This account’s TLDs go off sale, and orders and renewals wait until you turn this back on. Some TLDs can take up to an hour to return.':'New orders and renewals start going to the registrar.',
+        return match($id){'late_renewal'=>$on?'Late renewal pauses until you turn this back on; unsent paid renewals return their payment at the deadline.':'Expired domains can renew for one year after fresh registrar checks.', 'processing'=>$on?'This account’s TLDs go off sale. Orders and renewals wait until Orders is on again. Some TLDs may take about an hour to return.':'New orders and renewals start going to the registrar.',
             'test_transfer','live_transfer'=>$on?'New transfers stop. Transfers already sent keep going.':'Customers can order transfers. Paid transfers go to the registrar, which takes the cost from this account’s balance.',
             'dns_tools'=>$on?'DNS records and DNSSEC changes stop on this account.':'DNS records and DNSSEC changes are allowed when management is on.',
             'test_management','live_management'=>$on?'Customers can’t change DNS records, nameservers or contacts on this account’s domains until you turn this back on. Changes already sent keep going.':'Customers can change DNS records, nameservers and contacts. Their changes go to the registrar.',

@@ -10,7 +10,7 @@ final class AccountStatus
     public const TEST_MODE_OFF = 'Test mode turned off on this site';
     /** key => [label, tone] */
     public const SET = [
-        'active' => ['Active', 'success'], 'orders_paused' => ['Orders paused', 'warning'], 'not_selling' => ['Not for sale', 'warning'],
+        'active' => ['Active', 'success'], 'orders_paused' => ['Orders off', 'warning'], 'not_selling' => ['Not for sale', 'warning'],
         'not_connected' => ['Not connected', 'gray'], 'connection_failed' => ['Connection failed', 'danger'],
     ];
     /** AccountBindings::configurationStatus() => [status key, default reason line] */
@@ -20,12 +20,12 @@ final class AccountStatus
         'site_unbound' => ['connection_failed', 'Site address not approved for live mode'], 'site_mismatch' => ['connection_failed', 'Site address changed'],
         'configuration_unavailable' => ['connection_failed', 'Could not load account settings'],
     ];
-    /** A connected account with processing off has its orders paused; $reason names why (default: paused by staff).
+    /** A connected account with processing off has Orders off; $reason names why (default: turned off by staff).
      * @return array{label:string,tone:string,reason:?string} */
     public static function for(?string $configuration, bool $processing = true, ?string $reason = null): array
     {
         [$key, $default] = self::STATES[$configuration] ?? ['connection_failed', 'Status missing'];
-        if ($key === 'active' && !$processing) { [$key, $default] = ['orders_paused', 'Paused by staff']; }
+        if ($key === 'active' && !$processing) { [$key, $default] = ['orders_paused', 'Turned off by staff']; }
         [$label, $tone] = self::SET[$key];
         return ['label' => $label, 'tone' => $tone, 'reason' => $reason ?? $default];
     }

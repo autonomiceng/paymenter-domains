@@ -374,11 +374,12 @@ Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$empty->id]
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$demo->server_id])->assertSee('Demo NameSilo')->assertSee('Demo');
 // Orders paused: by staff, and by an unconfirmed paid request.
 DB::table('domains_accounts')->where('server_id',$silo->server_id)->update(['processing_enabled'=>false]);
-// The head says Orders paused, so the Orders row (Off) gives only the actual setup step, the same one the refusal toast names.
+$ordersOff=Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused->label();
+// The head says Orders off, so the Orders row (Off) gives only the actual setup step, the same one the refusal toast names.
 $savedCache=config('cache.default');config(['cache.default'=>'array']);$cacheStep='Use a shared cache (database, Redis or Memcached), then try Orders again.';
-$pausedHtml=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('Orders paused')->assertSee('Paused by staff')
+$pausedHtml=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee($ordersOff)->assertSee('Turned off by staff')
     ->assertSee($cacheStep)->html();
-same(1,substr_count($pausedHtml,'Orders paused')+substr_count($pausedHtml,'Orders are paused'),'Orders paused shows once on the account page');unset($pausedHtml);
+same(1,substr_count($pausedHtml,$ordersOff)+substr_count($pausedHtml,'Orders are off'),'Orders off shows once on the account page');unset($pausedHtml);
 same($cacheStep,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$silo->server_id),
     'The Orders refusal names the same setup step as the row');
 config(['cache.default'=>$savedCache]);
@@ -422,10 +423,10 @@ Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->serv
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->callAction('checkBalance')->assertNotified('Wait a minute before checking again.');
 // Pause orders, then the Resume orders button and dialog (runtime-worker covers the resume write on a full install).
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])
-    ->callAction(setupAction('processing',(int)$enom->server_id))->assertNotified('Orders paused');
+    ->callAction(setupAction('processing',(int)$enom->server_id))->assertNotified('Orders off');
 same(false,(bool)Account::findOrFail($enom->id)->processing_enabled,'The switch needs no Reason or tick box');
 // Without runtime acceptance the page refuses to resume and the account stays paused.
-Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee('Orders paused')
+Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee($ordersOff)
     ->mountAction(setupAction('processing',(int)$enom->server_id))
     ->tap(fn($t)=>same(['Turn on orders?','New orders and renewals start going to the registrar.'],[$t->instance()->getMountedAction()->getModalHeading(),$t->instance()->getMountedAction()->getModalDescription()],'Resume orders dialog'))
     ->callMountedAction()->assertHasNoActionErrors()->assertNotified("Couldn't save");
