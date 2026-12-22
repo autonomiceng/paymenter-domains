@@ -9,18 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Data\SendState;
 /** The management step uses the same claim, dispatch, read ownership and settlement keys. */
 trait WritesManagementEvidence
 {
-    public function deferManagement(AttemptToken $token): Transition
-    {
-        self::requireTransaction();
-        $facts = OperationAttempts::attempt($token, true);
-        if (!$facts?->current || $facts->sealed()) { return Transition::Stale; }
-        if (!$this->append($token->operationId, $token->attemptId, ManagementEvidenceKind::Deferral->value, 'local', 'deferred', [], 'management_deferral')) {
-            return Transition::Stale;
-        }
-        $this->archive($facts, $this->clock->now());
-        return Transition::Applied;
-    }
-
     public function restoreManagementPreparation(AttemptToken $token): Transition
     {
         self::requireTransaction();

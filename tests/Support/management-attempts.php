@@ -16,12 +16,13 @@ function fixtureManagementClaim(Operation $op, DateTimeImmutable $at, DateTimeIm
     return $token;
 }
 
-/** Unsent preparation deferrals recorded by the writer at each of $times, oldest first. */
+/** Failed unsent preparation tries, each put back in the queue by the writer at one of $times, oldest first. */
 function fixtureManagementDeferrals(Operation $op, array $times): void
 {
     foreach ($times as $at) {
         $token = fixtureManagementClaim($op, $at, $at->modify('+1 second'));
-        expect(DB::transaction(fn () => OperationWriter::at($at)->deferManagement($token)) === Transition::Applied, 'The management fixture defers its claim');
+        expect(DB::transaction(fn () => OperationWriter::at($at)->releasePreSeal($token) === Transition::Applied
+            ? OperationWriter::at($at)->restoreManagementPreparation($token) : null) === Transition::Applied, 'The management fixture defers its claim');
     }
     $op->reloadManagementAttempt();
 }

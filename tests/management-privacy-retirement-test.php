@@ -71,7 +71,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         same($deferred?'queued':'held',$entered->state,'Real claim records deferral or preparation failure');
         same(false,$entered->managementAttempt()->sealed(),'Entered failure never seals');
         same('definitely_unsent',$entered->managementAttempt()->sendState()?->value,'Entered failure is definitely unsent');
-        same($deferred?1:0,count($entered->managementAttempt()->deferrals??[]),'Real deferred claim retains one timestamp');
+        same([],$entered->managementAttempt()->deferrals,'Neither a deferral nor a first failure uses a try');
         expect($entered->managementAttemptFacts()?->claimedAt!==null,'Real entered worker retains start time');
         $finance=[]; foreach(['invoices','invoice_items','invoice_transactions','credits'] as $table){$finance[$table]=DB::table($table)->orderBy('id')->get()->toJson();}
         $before=$entered->fresh()->getRawOriginal(); $calls=$state->calls;

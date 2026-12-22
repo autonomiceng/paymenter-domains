@@ -79,8 +79,7 @@ final class ManagementEvidence
             && $op->managementAttempt()->terminal===null;
     }
     public static function retryable(Operation $op): bool
-    { return $op->state==='queued'&&$op->safe_code==='management_deferred'&&self::idle($op)&&self::preparing($op)
-        &&$op->managementAttempt()->deferrals!==[]; }
+    { return $op->state==='queued'&&$op->safe_code==='management_deferred'&&self::idle($op)&&self::preparing($op); }
     /** A claimed, unsealed preparation try. */
     private static function preparing(Operation $op): bool
     { $m=$op->managementAttempt();return $m!==null&&$m->claimed()&&$m->unsealed(); }

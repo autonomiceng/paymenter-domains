@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/Support/management-send-bound.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 // A throwing second read consumes both wires, but never appends completed history.
 [$d, $driver, $op] = $uncertain('bound-throw');
 $driver = new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management(
@@ -24,39 +25,30 @@ for ($i = 2; $i <= 20; $i++) {
 $before = count($state->calls);
 for ($i = 0; $i < 2; $i++) { $management->reconcile($op->id, $driver); $management->run($op->id, $driver); }
 same($before, count($state->calls), 'Fast observation limit refuses repeated entries before I/O');
-same(42, $before, 'No-deferral case uses 1 prepare + 1 write + 20 pairs');
+same(42, $before, 'Unhindered case uses 1 prepare + 1 write + 20 pairs');
 
-// Five preparation deferrals retain their own durable history. A sixth can send.
+// Our own call limit and busy write slot use no try, so the change waits for as long as they last and then sends once.
 [$d, $driver] = $holding(placeholderComFixtureName('bound-defer-placeholder.com'));
 $state->apply = false;
 $op = $submit($d, $driver, 'lock', ['locked' => false]);
-for ($i = 1; $i <= 5; $i++) {
-    $state->during = static function () use ($op): void { Cache::put('domains-write-slot:'.$op->account_fingerprint, true, 25); };
+for ($i = 1; $i <= 7; $i++) {
+    $state->during = static function () use ($op, $i): void {
+        if ($i % 2) { throw new ReadDeferred('Account read budget unavailable.'); }
+        Cache::put('domains-write-slot:'.$op->account_fingerprint, true, 25);
+    };
     same('queued', $management->run($op->id, $driver)->state, 'Preparation defers before seal');
-    same($i, count($op->fresh()->managementAttempt()->deferrals), 'Deferral is durable');
+    same([], $op->fresh()->managementAttempt()->deferrals, 'Our own limit uses no try');
     same(false, isset($op->fresh()->managementAttempt()->observations), 'Unsealed preparation has no readback');
     same($i, count($state->calls), 'Each deferred preparation used one ownership wire');
     Cache::flush();
 }
-same('uncertain', $management->run($op->id, $driver)->state, 'Sixth preparation can perform one write');
+same('uncertain', $management->run($op->id, $driver)->state, 'The change sends once the limit clears');
 for ($i = 1; $i < 20; $i++) { $management->reconcile($op->id, $driver); }
-same(47, count($state->calls), 'Worst case is 6 prepares + 1 write + 20 pairs');
+same(49, count($state->calls), 'Seven deferred prepares + 1 prepare + 1 write + 20 pairs');
 same(20, count($op->fresh()->managementAttempt()->reads), 'Completed history remains bounded at twenty');
 $before = count($state->calls);
 $management->reconcile($op->id, $driver);
 same($before, count($state->calls), 'Full history refuses before I/O');
-
-[$d, $driver] = $holding(placeholderComFixtureName('bound-defer-exhausted-placeholder.com'));
-$op = $submit($d, $driver, 'lock', ['locked' => false]);
-for ($i = 0; $i < 6; $i++) {
-    $state->during = static function () use ($op): void { Cache::put('domains-write-slot:'.$op->account_fingerprint, true, 25); };
-    $management->run($op->id, $driver); Cache::flush();
-}
-same('rejected', $op->fresh()->state, 'Sixth deferral closes definitely-unsent nonbillable preparation');
-same(5, count($op->fresh()->managementAttempt()->deferrals), 'Deferral history cannot grow past five');
-same(true, ManagementEvidence::idle($op->fresh()), 'Exhausted unsent operation retains its renewal-safe proof');
-$before = count($state->calls); $management->run($op->id, $driver);
-same($before, count($state->calls), 'Held preparation cannot retry');
 
 // The second observer enters while the first is outside locks at its last slot.
 [$d, $driver, $op] = $uncertain('bound-concurrent');
