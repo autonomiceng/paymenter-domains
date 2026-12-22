@@ -28,7 +28,7 @@ final class HoldingActions
         StaffSettingsReview::STAFF_REQUIRED=>"You don't have permission to change renewals.",
         StaffHoldingReview::STAFF_REQUIRED=>"You don't have permission to change renewals.",
         StaffReason::REQUIRED=>'Enter a reason (5 to 500 characters).',
-        StaffHoldingReview::INVALID_KEY=>self::CHANGED,StaffHoldingReview::CHANGED=>self::CHANGED,
+        StaffHoldingReview::CHANGED=>self::CHANGED,
         StaffSettingsReview::KEY_USED=>self::CHANGED,HoldingNativeIdentity::AUTHORITY_CHANGED=>self::CHANGED,
         StaffHoldingReview::HISTORY_FULL=>'History for this domain is full. Ask your site admin.',
         StaffHoldingReview::RESUME_UNPROVEN=>"The service isn't active, the registration isn't confirmed yet, or the service has an immediate cancellation. Check the service, then try again.",

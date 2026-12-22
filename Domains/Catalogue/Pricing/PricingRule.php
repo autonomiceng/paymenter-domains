@@ -20,10 +20,10 @@ final class PricingRule
     {
         if (!in_array($places, [2, 4], true)) { throw new InvalidArgumentException('Unsupported monetary scale.'); }
         $digits = $places === 2 ? 10 : 8;
-        if (!preg_match('/^([0-9]{1,'.$digits.'})(?:\.([0-9]{1,'.$places.'}))?$/D', $value, $parts)) {
+        if (!preg_match('/^([0-9]{1,'.$digits.'})(?:\.([0-9]{1,'.$places.'}))?$/D', $value)) {
             throw new InvalidArgumentException('Enter a valid nonnegative amount.');
         }
-        return (int) $parts[1] * (10 ** $places) + (int) str_pad($parts[2] ?? '', $places, '0');
+        return (int) bcmul($value, (string) 10 ** $places, 0);
     }
 
     /** Native amounts may be signed (successful payment adjustments). Reject lost precision. */

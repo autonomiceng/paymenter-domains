@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Operations\OperationFailure;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundProof, ReturnOutcome};
@@ -73,7 +74,8 @@ final class StaffOperationReview
         }
         StaffReason::require($this->reason);
         if($op){$this->requireIdle($op);}
-        $t=$this->decode();
+        $t=StaffHoldingReview::open($this->ticket,['actor'=>$this->actorId,'domain'=>$this->domainId,'operation'=>$this->operationId,'action'=>$this->action],
+            $this->clock->now()->getTimestamp())??throw new StaffReviewRefused(self::CHANGED);
         if(!$op || (int)$d->id!==$this->domainId || $op->domain_id!==$d->id || $op->service_id!==$d->service_id
             || $op->server_id!==$d->server_id || $op->registrar_key!==$d->registrar_key || $op->account_fingerprint!==$d->account_fingerprint
             || $op->authority_generation!==$d->authority_generation || $op->authority_generation<1
@@ -126,15 +128,6 @@ final class StaffOperationReview
         if(self::liveLease($op,$this->clock)){
             throw new StaffReviewRefused('This request is being sent. Try again in a few minutes.');
         }
-    }
-    private function decode(): array
-    {
-        try { $t=json_decode(Crypt::decryptString($this->ticket),true,8,JSON_THROW_ON_ERROR); }
-        catch(\Throwable){throw new StaffReviewRefused(self::CHANGED);}
-        if(($t['actor']??null)!==$this->actorId||($t['domain']??null)!==$this->domainId||($t['operation']??null)!==$this->operationId
-            ||($t['action']??null)!==$this->action||!is_int($t['until']??null)||$t['until']<=$this->clock->now()->getTimestamp()
-            ||!is_string($t['stamp']??null)||!is_string($t['key']??null)){throw new StaffReviewRefused(self::CHANGED);}
-        return $t;
     }
     public function record(array $l,string $phase='completed',?\Throwable $failure=null): void
     {

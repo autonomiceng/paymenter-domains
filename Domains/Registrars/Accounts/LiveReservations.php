@@ -69,7 +69,7 @@ final class LiveReservations
     private static function micros(string $amount): int
     {
         if(!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$amount)){throw new LiveReservationLimit;}
-        [$whole,$fraction]=explode('.',$amount);return (int)$whole*1000000+(int)str_pad($fraction,6,'0');
+        return (int)bcmul($amount,'1000000',0);
     }
     public function reserve(AccountBinding $binding, ?Money $cost = null): string
     {

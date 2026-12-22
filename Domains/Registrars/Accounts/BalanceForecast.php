@@ -53,7 +53,7 @@ final class BalanceForecast
                     foreach($open as $op){
                         $count++;$due=$invoices->get($op->invoice_id)?->due_at?->format('Y-m-d')??($op->policy['calendar']['due']??null);
                         $cost=self::cost($rates,$d->tld,(int)$op->term,$now);
-                        if(self::withinWindow($due,$d->provider_expires_at?->format('Y-m-d'),$now)===null){$unknown++;}elseif($cost===null){$unknown++;$unpriced++;if($catalogue&&!isset($observed[$d->tld])){$unobserved[$d->tld]=($unobserved[$d->tld]??0)+1;}}else{$total=self::add($total,$cost);}
+                        if(self::withinWindow($due,$d->provider_expires_at?->format('Y-m-d'),$now)===null){$unknown++;}elseif($cost===null){$unknown++;$unpriced++;if($catalogue&&!isset($observed[$d->tld])){$unobserved[$d->tld]=($unobserved[$d->tld]??0)+1;}}else{$total=bcadd($total,$cost,6);}
                     }
                     continue;
                 }
@@ -69,7 +69,7 @@ final class BalanceForecast
                 if($within===null){$unknown++;$count++;continue;}
                 if(!$within){continue;}
                 $count++;$cost=self::cost($rates,$d->tld,1,$now);
-                if($cost===null){$unknown++;$unpriced++;if($catalogue&&!isset($observed[$d->tld])){$unobserved[$d->tld]=($unobserved[$d->tld]??0)+1;}}else{$total=self::add($total,$cost);}
+                if($cost===null){$unknown++;$unpriced++;if($catalogue&&!isset($observed[$d->tld])){$unobserved[$d->tld]=($unobserved[$d->tld]??0)+1;}}else{$total=bcadd($total,$cost,6);}
             }
         });
         // Unpriced renewals have a known date but no current registrar cost; the price read fills them.
@@ -102,14 +102,5 @@ final class BalanceForecast
         if(!$p||$p->wholesale===null||$p->unit!=='term_total'||!$p->observed_at||$p->observed_at>$now||!$p->fresh_until){return null;}
         try{$amount=PriceCatalogue::cost($p->wholesale);}catch(\Throwable){return null;}
         return $amount;
-    }
-    private static function digits(string $value): string {return ltrim(str_replace('.','',str_pad($value,strpos($value,'.')+7,'0')),'0')?:'0';}
-    public static function compare(string $a,string $b): int
-    {$a=self::digits($a);$b=self::digits($b);return strlen($a)<=>strlen($b)?:strcmp($a,$b);}
-    private static function add(string $a,string $b): string
-    {
-        $a=strrev(self::digits($a));$b=strrev(self::digits($b));$out='';$carry=0;
-        for($i=0;$i<max(strlen($a),strlen($b))||$carry;$i++){$n=(int)($a[$i]??0)+(int)($b[$i]??0)+$carry;$out.=($n%10);$carry=intdiv($n,10);}
-        $out=str_pad(strrev($out),7,'0',STR_PAD_LEFT);return substr($out,0,-6).'.'.substr($out,-6);
     }
 }

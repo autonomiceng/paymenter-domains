@@ -17,6 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffFinancialRights};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffReason, StaffReviewRefused};
 
 /** One reviewed payment, including non-domain lines. Only the gateway owns the outcome. */
@@ -56,11 +57,9 @@ final class StaffRefund
     public static function decide(User $actor, int $invoiceId, int $paymentId, string $ticket, array $lines, string $reason): array
     {
         StaffReason::require($reason);
-        try { $t = json_decode(Crypt::decryptString($ticket),true,8,JSON_THROW_ON_ERROR); }
-        catch (\Exception $e) { throw new StaffReviewRefused(self::CHANGED,0,$e); }
-        if (($t['purpose']??null)!==OperationWriter::STAFF_REFUND || $t['actor']!==$actor->id
-            || $t['invoice']!==$invoiceId || $t['payment']!==$paymentId || $t['until']<=app(Clock::class)->now()->getTimestamp()
-            || DB::transactionLevel()!==0) { throw new StaffReviewRefused(self::CHANGED); }
+        $t = StaffHoldingReview::open($ticket,['purpose'=>OperationWriter::STAFF_REFUND,'actor'=>$actor->id,'invoice'=>$invoiceId,'payment'=>$paymentId],
+            app(Clock::class)->now()->getTimestamp());
+        if (!$t || DB::transactionLevel()!==0) { throw new StaffReviewRefused(self::CHANGED); }
         ksort($lines,SORT_NUMERIC);
         $anchor = self::anchor(InvoiceMoney::peers([$invoiceId]));
         $request = new MoneyRequest($anchor->domain??throw new StaffReviewRefused(self::CHANGED),$actor->id);

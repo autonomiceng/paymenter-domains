@@ -727,7 +727,6 @@ final class SettingsActions
                 StaffSettingsWrites::SANDBOX_CONFIRM=>'Tick the box to continue. '.self::NO_KEY_CHECK,
                 AccountBindings::SANDBOX_MISMATCH=>'This doesn’t match the selected account. '.self::NO_KEY_CHECK.' Try again.',
                 Review::REGISTRAR_OFF,AccountBindings::SERVER_OFF=>$name==='enroll_sandbox'?'This registrar account is off or missing. '.self::NO_KEY_CHECK.' Turn it on in Servers, then try again.':'This registrar account is off or missing. Turn it on in Servers, then try again.',
-                Review::INVALID_KEY=>$name==='enroll_sandbox'?'This expired. '.self::NO_KEY_CHECK.' Try again.':'This expired. Nothing was changed. Try again.',
                 StaffReason::REQUIRED=>$name==='enroll_sandbox'?'Enter a one-line reason between 5 and 500 characters. '.self::NO_KEY_CHECK:'Enter a one-line reason between 5 and 500 characters. Nothing was changed.',
                 AccountBindings::KEY_ENROLLED=>'This test key is already on another registrar account. Each key can be used once. Keep using that account, or use a different key on a new registrar account. '.self::NOT_SENT,
                 AccountBindings::ENROLLMENT_UNREADABLE=>'Another test account’s saved details can’t be read, so we can’t check this key. Restore those details, then try again. '.self::NOT_SENT,

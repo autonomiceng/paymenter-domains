@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Complimentary;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceDescription, InvoiceScope};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use App\Models\{Credit,Invoice,InvoiceItem,Service};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -74,9 +75,8 @@ final class ComplimentaryInvoices
     }
     private static function nativeCharge(string $amount):string
     {
-        [$whole,$fraction]=explode('.',$amount);
-        if(strlen($whole)>10){throw new \DomainException('Registrar charge exceeds native invoice precision.');}
-        return PricingRule::decimal((int)$whole*100+(int)str_pad(substr($fraction,0,2),2,'0')+((int)($fraction[2]??0)>=5?1:0));
+        $charge=bcadd((new Money($amount,'USD'))->amount,'0.005',2); // Half a cent rounds up.
+        return strlen($charge)<=13?$charge:throw new \DomainException('Registrar charge exceeds native invoice precision.');
     }
     /** Only confirmed actual registrar charges enter the receipt. Caller holds the native invoice prefix. */
     public static function complete(Operation $op):void
