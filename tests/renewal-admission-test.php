@@ -203,7 +203,7 @@ $changes = [
     ['domains_domains', $domain->id, ['provider_expires_at' => '2027-10-19']],
     ['domains_domains', $domain->id, ['reservation_name' => null]],
     ['services', $domain->service_id, ['status' => 'cancelled']],
-    ['services', $domain->service_id, ['user_id' => $user->id + 100]],
+    ['services', $domain->service_id, ['user_id' => commerceUser()->id]],
     ['products', $product->id, ['server_id' => $tlds[1]->server_id]],
     ['domains_operations', $original->id, ['state' => 'uncertain']],
 ];
