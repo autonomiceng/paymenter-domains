@@ -63,4 +63,13 @@ same('succeeded',$op->state,'The retained failed preparation settles after the n
 same(1,count(array_filter($state->calls,fn($call)=>$call[0]==='SetRegLock')),'Exactly one toggle, after preparation recovers');
 same(false,ManagementProgress::for($d)['lock']['pending'],'Customer returns to a completed state');
 same(true,ManagementEvidence::resolved($op,$d->fresh()),'Confirmed readback releases the toggle');
+
+// A worker that dies while preparing leaves its claim behind. Once the claim ends, the scheduler takes the change up again.
+Cache::flush();$left=$submit($d->fresh(),$driver,'auto_renew_off');fixtureManagementClaim($left,$clock->now(),$clock->now()->modify('+360 seconds'));
+$state->calls=[];Queue::fake();$work->operation($left->id);same('queued',$left->fresh()->state,'A live claim is left to its worker');
+$clock->instant=$clock->now()->modify('+361 seconds');$work->tickOperations();
+expect(Queue::pushed(RunOperation::class)->contains('operationId',$left->id),'The scheduler takes up the ended claim');
+(new RunOperation($left->id))->handle($work);same(['held',[]],[$left->fresh()->state,$state->calls],'The ended claim is released with nothing sent');
+$clock->instant=$clock->now()->modify('+15 minutes');(new RunOperation($left->id))->handle($work);
+same('succeeded',$left->fresh()->state,'The next try makes the change');
 $nativeSuccessful=true;echo "Unsent lock preparation retries and settles once.\n";

@@ -59,7 +59,8 @@ final class RuntimeCandidates
         $worker=Operations::worker($op)!==null;
         $queued=Operations::unclaimed($op);
         if(isset($op->policy['management'])){
-            if($queued||ManagementEvidence::recoverable($op)){return 'management';}
+            // An ended claim that sent nothing goes back to the worker, which releases it. A sent one is only read.
+            if($queued||ManagementEvidence::recoverable($op)||Operations::claimEnded($op,$now)&&!$op->managementAttempt()?->sealed()){return 'management';}
             $handler='management_read';
         }elseif($op->action==='renew'){
             if($queued){return RenewalRetries::readDue($op,$now)?'renewal':null;}

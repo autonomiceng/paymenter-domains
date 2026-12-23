@@ -4,11 +4,13 @@ declare(strict_types=1);
 $fixtureTransferRegistrars=['namesilo'];
 require __DIR__.'/Support/management-namesilo.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+require_once __DIR__.'/Support/management-attempts.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileContactOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -143,6 +145,15 @@ $cases['lost-other-owner']=static function()use($lost,$holding,$management,&$bin
     DB::table('domains_operations')->where('id',$order->id)->update(['profile_fingerprint'=>ProfileContactOperations::fingerprint($binding,'900001')]);
     same('rejected',$management->reconcile($step->id,$driver)->state,"Another owner's contact is never adopted");
     same(null,$step->fresh()->profile_fingerprint,'It stays theirs');
+};
+// A worker that died while preparing: the ended claim goes to the same handler as on Enom, which releases it for another try.
+$cases['ended-claim']=static function()use($holding,$submit,$management,$ms,$clock):void {
+    [$d,$driver]=$holding('ended-claim'); $op=$submit($d,$driver,'lock',['locked'=>false]); fixtureManagementClaim($op,$clock->now(),$clock->now()->modify('+360 seconds'));
+    $handler=static fn()=>RuntimeCandidates::handler($op->fresh(),$clock->now(),true,true);
+    same(null,$handler(),'A live claim is left to its worker'); $clock->instant=$clock->now()->modify('+361 seconds');
+    same('management',$handler(),'An ended claim that sent nothing is taken up again');
+    same(['held',[]],[$management->run($op->id,$driver)->state,$ms->calls],'It is released with nothing sent'); $clock->instant=$clock->now()->modify('+15 minutes');
+    same(['management','succeeded'],[$handler(),$management->run($op->id,$driver)->state],'The next try makes the change');
 };
 // The RDAP reader caches the registry bootstrap; restoring it makes every case read it as a fresh process does.
 nativeFixtureCases($cases,compact('clock','ms','observe','state','rdap','management','user','engine','claims'));

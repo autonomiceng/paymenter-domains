@@ -117,7 +117,8 @@ claim and acquired at consume. A temporary postclaim slot/spending conflict or o
 request queued and uses no try. A failed preparation is held and queued again after 15 minutes, up to five
 times. Both may be claimed again only before any seal; old contexts fail changed-stamp validation, and the
 immutable claim identity/history is retained. Beyond the bound, a held definitely-unsent request
-requires explicit disposition/refund. Unknown or expired claims never gain this retry encoding. Email cooldown
+requires explicit disposition/refund. Unknown claims never gain this retry encoding; a claim that ended
+before its seal is released first and then waits the same 15 minutes. Email cooldown
 is rechecked at consume.
 
 Caller reason is allowlisted for internal compatibility only; audit reason is always derived from current
