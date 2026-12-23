@@ -121,7 +121,7 @@ ReminderTemplates::ensure(); config(['mail.from.address' => 'store@example.test'
 foreach ([$first, $second] as $server) { ReminderSchedules::enroll($server); }
 $days = static fn (): ?array => AfterExpiry::read(['com', 'net'])['emails'];
 $set = static fn (array $values) => DB::table('domains_accounts')->where('server_id', $second)->update($values);
-same([[1, 7, 30, 60], [3]], $days(), 'The saved schedule');
+same([ReminderSchedules::DEFAULT_BEFORE, [3]], $days(), 'The saved schedule');
 $set(['reminder_before_days' => '[7,45]']); same([[7], [3]], $days(), 'Only shared days count');
 $set(['reminder_before_days' => '[45]']); same([[], []], $days(), 'Both send before and after, on no shared day before');
 $set(['reminder_before_days' => '[7]', 'reminder_after_days' => '[0]']); same([[7], []], $days(), 'Day 0 is the expiry day, not after it');
