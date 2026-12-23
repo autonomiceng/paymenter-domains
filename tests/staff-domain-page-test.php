@@ -144,7 +144,6 @@ Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->as
 // Persistent record limits name the condition and a next step that changes it.
 foreach ([
     'child_host_limit'=>"Missing: more than 50 child hosts to check. Ask your site admin to remove unused entries from this domain's saved discovery data, registrar nameservers and DNS templates so at most 50 child hosts remain, then use Sync now.",
-    'history_limit'=>'Missing: saved record history needs a fresh read. Use Sync now to refresh DNS records.',
 ] as $reason=>$next) {
     ObservationRecords::hold($active->fresh(),$reason,new DateTimeImmutable('2026-10-20T15:05:00+00:00'));
     same([null,$next],[$value($active,'DNS records'),$sub($active,'DNS records')],'Missing DNS gives effective recovery for '.$reason);
@@ -475,7 +474,7 @@ foreach(['cancelled','registration_rejected','transfer_rejected'] as $endedStatu
     $ds=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($endedDomain);
     expect(!str_contains((string)$ds['sub'],'Sync this domain.'),'An ended domain without queued reads has no DS sync instruction: '.$endedStatus);
 }
-foreach(['history_limit'=>'Missing: saved record history needs a fresh read. Use Sync now to refresh DNS records.','ownership_drift'=>'Sync stopped: domain is not in the registrar account.',
+foreach(['ownership_drift'=>'Sync stopped: domain is not in the registrar account.',
     'glue_unavailable'=>null,'records_unavailable'=>null,'unmapped_reason_code'=>null] as $reason=>$title){
     ObservationRecords::hold($active->fresh(),$reason,new DateTimeImmutable('2026-10-18T12:00:00Z'));
     $shown=DomainNotices::notice($active->fresh());

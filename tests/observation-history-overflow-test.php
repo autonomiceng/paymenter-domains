@@ -122,10 +122,8 @@ same($expected,$observed,'Fresh direct/add evidence stays visible and drift-chec
 
 // A fresh read safely replaces stale whole-list inventory despite the lifetime operation count.
 $recordIo=count($state->calls);$clock->instant=$clock->now()->modify('+61 seconds');
-ObservationRecords::hold($d->fresh(),'history_limit',$clock->now());
-same('refreshed',$observer->run($d->id,readRecords:true),'Sync recovers a legacy history-limit hold');
+same('refreshed',$observer->run($d->id,readRecords:true),'A sync reads the records of a long history');
 expect(count($state->calls)>$recordIo,'More than100 operations no longer refuse record discovery');
-expect(!ObservationRecords::held($d->fresh()),'Successful discovery clears the old history hold');
 $freshRecords=OwnerRecords::forDomain($d->fresh());
 same('new',$freshRecords['dns'][0]['address'],'Fresh inventory is visible after overflow');
 same(8443,$freshRecords['srv'][0]['port'],'Fresh SRV inventory is visible after overflow');
