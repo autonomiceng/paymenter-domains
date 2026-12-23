@@ -75,8 +75,6 @@ expect($context['cutoff'] > pairedAeTime(), 'The renewal is inside its cutoff at
 same($context, $schedule()['authority'][DomainsRenewal::CONTEXT] ?? null, 'AE froze the bound authority context on its attempt');
 same([['create', 'confirm'], 'pending', RenewalState::Waiting, 0], [$sent, $invoice->fresh()->status, $schedule()['state'], $schedule()['retries']],
     'The locked recheck allowed exactly one confirm; its decline waits for a retry');
-same([['state'=>'existing_invoice', 'invoice_url'=>route('invoices.show', $invoice)], null], DomainsRenewal::calendar($service, []),
-    'AE shows the issued invoice as the renewal calendar');
 same([], $reports->reported(), 'The first charge reports nothing');
 // A page or mail asks for the next try with no transaction open.
 $nextTry = static fn (): ?int => $gateway->autoPayRetryAt($invoice->fresh());

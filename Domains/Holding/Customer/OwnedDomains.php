@@ -11,7 +11,7 @@ use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\Offers, Dispatch\RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -414,9 +414,6 @@ final readonly class OwnedDomains
                 ->map(fn ($i) => ['number' => $i->number ?? (string) $i->id, 'status' => $i->status === 'pending' ? 'Unpaid' : ucfirst($i->status), 'url' => route('invoices.show', $i),
                     'date' => substr((string) ($i->status === 'paid' && $i->succeeded_at ? $i->succeeded_at : $i->created_at), 0, 10)])->all();
         }
-        // Future invoices share billing's saved registrar calendar; retained invoices own their dates.
-        $schedule=$renewal==='On' && $d->status==='active' && $state->calendar && !isset($renewNow['invoice']) && !isset($renewNow['status'])
-            && !BillingCalendar::passed($state->calendar['issue'], $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))) ? $state->calendar : [];
         $test=$in->account($d)?->environment==='test';
         // Auto Pay is one account setting on the native Payment methods page. Billing and cancellation are on the service page.
         if ($service) { $actions['autoPay']=route('account.payment-methods');$actions['billing']=route('services.show',$service); }
@@ -428,7 +425,7 @@ final readonly class OwnedDomains
         if($d->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
             $actions,$progress,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$history, renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
-            renewalSchedule:$schedule, invoicesScheduled:DomainStates::invoicesScheduled($d), autoPayCovers:$forms?DomainStates::autoPay($d,$state,$this->clock):null, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
+            invoicesScheduled:DomainStates::invoicesScheduled($d), autoPayCovers:$forms?DomainStates::autoPay($d,$state,$this->clock):null, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState)]:[],
             dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null, demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),

@@ -77,7 +77,7 @@ ContactRecovery::hold($setup->id);
 $phone->update(['value' => '(206) 555-0100']);
 $dto = $read($setup);
 $has('service()', $dto, 'name', 'status', 'tone', 'statusReason', 'expiry', 'daysLeft', 'renewal', 'renewalPrice', 'renewalOff', 'renewalDue',
-    'renewalInvoice', 'renewalSchedule', 'renewNow', 'autoPay', 'order', 'actions', 'transfer', 'rejectedAcquisition', 'departureSuspected', 'testEnvironment', 'demo');
+    'renewalInvoice', 'renewNow', 'autoPay', 'order', 'actions', 'transfer', 'rejectedAcquisition', 'departureSuspected', 'testEnvironment', 'demo');
 same(['registration', 'paid', 'setup_required'], [$dto->order['kind'], $dto->order['state'], $dto->order['next']], 'A paid order that waits for its owner');
 $has('service() actions', $dto->actions, 'show', 'setup');
 $dto = $read($new($named('code'), paid: false, action: 'transfer', code: false));
@@ -112,17 +112,10 @@ StaffRefund::decide($staff, (int) $sold->invoice_id, (int) $payment->id, $quote[
 same([200], array_column(StaffCard::$returns, 'amount_minor'), 'decide() returns the amounts given by invoice line');
 Auth::setUser($user);
 
-// A renewal before its invoice, with the invoice open, and imported.
-$schedule = null;
-[$renewal, $domain, , $bill] = $makeRenewal($named('renewal'), false, beforeBill: static function ($domain) use ($presenter, $user, $clock, &$schedule): void {
-    $due = $clock->instant;
-    $clock->instant = $domain->created_at->toDateTimeImmutable()->modify('+1 day');
-    $schedule = $presenter->service($user, (int) $domain->service_id)->renewalSchedule;
-    $clock->instant = $due;
-});
+// A renewal with its invoice open, and imported.
+[$renewal, $domain, , $bill] = $makeRenewal($named('renewal'), false);
 $clock->instant = new DateTimeImmutable('2027-09-28T12:00:00Z');
 $id = (int) $renewal->service_id;
-$has('service() schedule', $schedule, 'issue', 'due');
 same(route('invoices.show', $bill), $presenter->services($user, [$id])[$id]->renewNow['invoice'], 'services() links the open renewal invoice');
 same([(int) $renewal->invoice_item_id => $id], $presenter->invoiceServices($user, (int) $bill->id), 'invoiceServices() maps each line to its service');
 $has('invoice()', $presenter->invoice($user, (int) $bill->id)[$renewal->invoice_item_id], 'testEnvironment');
