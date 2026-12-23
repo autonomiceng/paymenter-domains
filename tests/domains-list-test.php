@@ -8,63 +8,62 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainSummary};
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainSummary, Plain, State};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 
 $op=$newTransfer(placeholderComFixtureName('domains-list-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
-
-$controller=new OwnedDomainController($owners); $session=app('request')->session();
-$request=static function(array $query=[])use($session,$user){$r=Request::create('/domains','GET',$query);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);return $r;};
+$controller=new OwnedDomainController($owners);
+$request=Request::create('/domains');$request->setUserResolver(fn()=>$user);$request->setLaravelSession(app('request')->session());
 $norm=static fn(?DOMNode $n)=>$n?preg_replace('/\s+/',' ',trim($n->textContent)):null;
-// A cell's text, its pieces joined by a space: a value and the sentence under it are separate blocks.
-$cell=static fn(DOMXPath $dom,DOMNode $row,string $label)=>($td=$dom->query('td[@data-label="'.$label.'"]',$row)->item(0))?trim(preg_replace('/\s+/',' ',implode(' ',array_map(fn($t)=>$t->nodeValue,iterator_to_array($dom->query('.//text()',$td)))))):null;
-$calendar=static fn(int $days)=>$clock->now()->setTimezone(new DateTimeZone('UTC'))->modify(($days<0?'':'+').$days.' days');
-$day=static fn(int $days)=>$calendar($days)->format('Y-m-d 00:00:00');
+$check=static function(DOMXPath $dom,DOMNode $row,string $case,string|State $expiry,Plain $renewal,bool $second,?State $invoice=null)use($norm):void{
+    $end=$dom->query('td[@data-label="Expires"]',$row)->item(0);
+    $auto=$dom->query('td[@data-label="Auto-renew"]',$row)->item(0);
+    $state=static fn($cell)=>$norm($dom->query('.//*[@data-domains-tone]',$cell)->item(0));
+    $day=$dom->query('.//time/@datetime',$end)->item(0)?->value;
+    same($expiry instanceof State?$expiry->label():$expiry,$day??$state($end)??$norm($end),'Expiry day or pending state: '.$case);
+    $word=$norm($dom->query('*[@data-domains-kind="plain"]/*[1]',$auto)->item(0));
+    same([$renewal->label(),$second,$invoice?->label()],[$word,$norm($auto)!==$word,$state($auto)],'Auto-renew, second line and invoice: '.$case);
+    if ($expiry===State::CouldntRead || $invoice===State::NotIssuedYet) same(route('tickets.create'),$dom->query('.//a/@href',$invoice?$auto:$end)->item(0)?->value,'Support link: '.$case);
+};
+$day=static fn(int $days)=>$clock->now()->setTimezone(new DateTimeZone('UTC'))->modify("$days days")->format('Y-m-d');
 $off=Crypt::encryptString(json_encode(['owner_auto_renew'=>false]));
-$support=route('tickets.create');
-
-// Registered domains, driven through the controller. case => [domain columns, acquisition columns, Expires, Renewal first line, Renewal sub line, Expires tone]
+// Domain and acquisition changes, expiry when undated, renewal state, second line.
 $cases=[
-    'transfer'=>[[],['state'=>'queued'],'Shows when the transfer finishes','On',null,null],
-    'transfer-held'=>[[],['state'=>'held','safe_code'=>'transfer_setup_review_required'],'Shows when the transfer finishes','On',null,null],
-    'register-pending'=>[['status'=>'registration_pending'],['action'=>'register','state'=>'queued'],DomainListRow::AFTER['registration'],'On',null,null],
-    'register-held'=>[['status'=>'registration_pending'],['action'=>'register','state'=>'held','safe_code'=>null],DomainListRow::AFTER['registration'],'On',null,null],
-    'active'=>[['status'=>'active','provider_expires_at'=>$day(200)],['state'=>'succeeded'],$calendar(200)->format('M j, Y'),'On',null,null],
-    'expiring'=>[['status'=>'active','provider_expires_at'=>$day(10)],['state'=>'succeeded'],$calendar(10)->format('M j, Y').' In 10 days','On',"Next invoice: Not issued yet Contact support",'warn'],
-    'renewal-off'=>[['status'=>'active','provider_expires_at'=>$day(200),'renewal_policy'=>$off],['state'=>'succeeded'],$calendar(200)->format('M j, Y'),'Off','Cancels '.$calendar(200)->format('M j, Y'),null],
-    'expired-off'=>[['status'=>'active','provider_expires_at'=>$day(-1),'renewal_policy'=>$off],['state'=>'succeeded'],$calendar(-1)->format('M j, Y'),'Off',null,'bad'],
-    'redemption-off'=>[['status'=>'redemption','provider_expires_at'=>$day(-40),'renewal_policy'=>$off],['state'=>'succeeded'],$calendar(-40)->format('M j, Y'),'Off',null,'bad'],
-    'no-expiry'=>[['status'=>'active','provider_expires_at'=>null],['state'=>'succeeded'],"Couldn't read Contact support",'On',null,null],
-    'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],$calendar(-1)->format('M j, Y'),'On',null,'bad'],
-    'adoption'=>[['status'=>'adoption_pending'],['state'=>'succeeded'],'Not read yet Fills in by itself when the import is confirmed','On',null,null],
+    'transfer'=>[[],['state'=>'queued'],DomainListRow::AFTER['transfer'],Plain::On,true],
+    'transfer-held'=>[[],['state'=>'held','safe_code'=>'transfer_setup_review_required'],DomainListRow::AFTER['transfer'],Plain::On,true],
+    'register-pending'=>[['status'=>'registration_pending'],['action'=>'register','state'=>'queued'],DomainListRow::AFTER['registration'],Plain::On,true],
+    'register-held'=>[['status'=>'registration_pending'],['action'=>'register','state'=>'held','safe_code'=>null],DomainListRow::AFTER['registration'],Plain::On,true],
+    'active'=>[['status'=>'active','provider_expires_at'=>$day(200)],['state'=>'succeeded'],null,Plain::On,true],
+    'expiring'=>[['status'=>'active','provider_expires_at'=>$day(10)],['state'=>'succeeded'],null,Plain::On,true],
+    'renewal-off'=>[['status'=>'active','provider_expires_at'=>$day(200),'renewal_policy'=>$off],['state'=>'succeeded'],null,Plain::Off,true],
+    'expired-off'=>[['status'=>'active','provider_expires_at'=>$day(-1),'renewal_policy'=>$off],['state'=>'succeeded'],null,Plain::Off,false],
+    'redemption-off'=>[['status'=>'redemption','provider_expires_at'=>$day(-40),'renewal_policy'=>$off],['state'=>'succeeded'],null,Plain::Off,false],
+    'no-expiry'=>[['status'=>'active'],['state'=>'succeeded'],State::CouldntRead,Plain::On,true],
+    'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],null,Plain::On,true],
+    'adoption'=>[['status'=>'adoption_pending'],['state'=>'succeeded'],State::NotReadYet,Plain::On,false],
 ];
 $base=['status'=>'transfer_pending','provider_expires_at'=>null,'renewal_policy'=>null];
-foreach ($cases as $case=>[$domain,$acquisition,$expires,$renewal,$sub,$expiresTone]) {
+foreach ($cases as $case=>[$domain,$acquisition,$fallback,$renewal,$second]) {
     DB::table('domains_domains')->where('id',$d->id)->update([...$base,...$domain]);
     DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,...$acquisition]);
-    $html=$controller->index($request())->render(); $list=storefrontDom($html);
-    $row=$list->query('//tbody/tr')->item(0);
-    same($expires,$cell($list,$row,'Expires'),'Expires cell: '.$case);
-    same($renewal,$norm($list->query('td[@data-label="Auto-renew"]/*[@data-piece="value"][1]/*[1]',$row)->item(0)),'Renewal value: '.$case);
-    if ($sub!==null) { expect(str_contains((string)$cell($list,$row,'Auto-renew'),$sub),'Renewal sub line: '.$case); }
-    else { expect(!str_contains((string)$cell($list,$row,'Auto-renew'),'Next invoice') && !str_contains((string)$cell($list,$row,'Auto-renew'),'Cancels'),'No invoice or cancel line: '.$case); }
-    if (str_contains($expires,'Contact support')) { same($support,$list->query('td[@data-label="Expires"]//a',$row)->item(0)?->getAttribute('href'),'Contact support links the ticket form: '.$case); }
-    // Visible list copy only: the shared client script carries other pages' live-region words.
+    $list=storefrontDom($controller->index($request)->render()); $row=$list->query('//tbody/tr')->item(0);
+    $check($list,$row,$case,$domain['provider_expires_at']??$fallback,$renewal,$second,$case==='expiring'?State::NotIssuedYet:null);
+    if ($case==='expiring') expect((bool)preg_match('/\b10\b/',$list->evaluate('string(td[@data-label="Expires"]//*[@data-piece="sub"])',$row)),'Ten days left');
+    if ($case==='adoption') expect($list->query('td[@data-label="Expires"]//*[@data-piece="sub"]',$row)->length===1,'Import explains the unread expiry');
     $page=preg_replace('/\s+/',' ',implode(' ',array_map(fn($n)=>$n->textContent,iterator_to_array($list->query('//div[@class="domains"]//text()[not(ancestor::script)][not(ancestor::style)]')))));
     foreach (['Expiry unknown','See details','Pending verification','Planned due','Renewal off','Manage','Apply','in your account','Related to your hosting'] as $old) { expect(!str_contains($page,$old),'Old list copy removed: '.$old.' ('.$case.')'); }
     expect(!preg_match('/\b(enom|namesilo)\b/i',$page),'No registrar names in the list: '.$case);
 }
 
 // Demo and test-mode rows render from the same DTOs; the list never queries in Blade.
-$strings=DomainSummaryStrings::all();
-$dto=static fn(string $name,string $kind,array $more)=>new DomainSummary($name,null,$kind,'domain.registration.unknown',[],$strings,...[
-    'expiry'=>null,'expiryPrecision'=>null,'expirySource'=>null,'renewalPrice'=>null,
-    'urls'=>['detail'=>'/domains/'.$name,'support'=>'/tickets/create'],...$more]);
+$dto=static fn(string $name,array $more)=>new DomainSummary($name,null,'managed','domain.registration.unknown',[],DomainSummaryStrings::all(),...[
+    'expiry'=>null,'expiryPrecision'=>null,'expirySource'=>null,'renewalPrice'=>null,'urls'=>['detail'=>'/domains/'.$name,'support'=>route('tickets.create')],...$more]);
 $rows=[
-    'real.example'=>[$dto('real.example','managed',['expiry'=>'2027-03-01','daysLeft'=>129,'renewalPrice'=>'$14.99','statusState'=>'active']),'Mar 1, 2027','On $14.99 / year',null],
-    'demo-held.example'=>[$dto('demo-held.example','managed',['demo'=>true,'expiryWaits'=>'transfer','renewalPrice'=>'$15.99','statusState'=>'held','statusReason'=>'Transfer on hold']),'Shows when the transfer finishes','On $15.99 / year','Demo'],
-    'test-expiring.example'=>[$dto('test-expiring.example','managed',['testEnvironment'=>true,'expiry'=>'2026-11-02','daysLeft'=>1,'renewalInvoiceMissing'=>true,'statusState'=>'active']),'Nov 2, 2026 In 1 day',"On Next invoice: Not issued yet Contact support",'Test'],
-    'renewal-review.example'=>[$dto('renewal-review.example','managed',['expiry'=>'2029-11-05','daysLeft'=>1095,'renewalPrice'=>'$10.99','statusState'=>'active','renewalInvoiceReview'=>true]),'Nov 5, 2029','On Next invoice: Under review',null],
+    [$dto('real.example',['expiry'=>'2027-03-01','daysLeft'=>129,'renewalPrice'=>'$14.99','statusState'=>'active']),null,null],
+    [$dto('demo-held.example',['demo'=>true,'expiryWaits'=>'transfer','renewalPrice'=>'$15.99','statusState'=>'held','statusReason'=>'Transfer on hold']),null,'Demo'],
+    [$dto('test-expiring.example',['testEnvironment'=>true,'expiry'=>'2026-11-02','daysLeft'=>1,'renewalInvoiceMissing'=>true,'statusState'=>'active']),State::NotIssuedYet,'Test'],
+    [$dto('renewal-review.example',['expiry'=>'2029-11-05','daysLeft'=>1095,'renewalPrice'=>'$10.99','statusState'=>'active','renewalInvoiceReview'=>true]),State::UnderReview,null],
 ];
 $page=new LengthAwarePaginator(array_column($rows,0),count($rows),25);
 $html=view('domains::index',['domains'=>$page,'filterCounts'=>[''=>count($rows),'active'=>2,'under_review'=>1,'expired'=>1]])->render(); $dom=storefrontDom($html);
@@ -73,17 +72,16 @@ same(0,$dom->query('//*[contains(@class,"domains-lede")]')->length,'No lede: the
 same(0,$dom->query('//form[contains(@class,"domains-filter")]//button')->length,'No Apply button: search runs on Enter');
 same(['none','ascending'],array_map(fn($th)=>$th->value,iterator_to_array($dom->query('//thead/tr/th/@aria-sort'))),'Soonest expiry first is not the name order, and the head says so') ;
 same(0,$dom->query('//section[contains(@class,"domains-related")]')->length,'No separate hosting section');
-foreach (array_keys($rows) as $i=>$name) {
-    [,$expires,$renewal,$tag]=$rows[$name]; $row=$dom->query('//tbody/tr')->item($i);
+foreach ($rows as $i=>[$summary,$invoice,$tag]) {
+    $name=$summary->name; $row=$dom->query('//tbody/tr')->item($i);
     same(['/domains/'.$name],array_map(fn($a)=>$a->value,iterator_to_array($dom->query('.//a[contains(@class,"domains-row-link")]/@href',$row))),'One row link to the domain: '.$name);
     expect(str_contains((string)$row->getAttribute('class'),'domains-linkrow'),'The whole row is the link: '.$name);
     same($name,$norm($dom->query('.//a[contains(@class,"domains-row-link")]',$row)->item(0)),'Row link text is the name: '.$name);
     same($tag===null?[]:[$tag],array_map(fn($n)=>trim($n->firstChild->textContent),iterator_to_array($dom->query('td[1]/span[contains(@class,"domains-demo-tag")]',$row))),'Demo or Test tag after the name: '.$name);
-    same($expires,$cell($dom,$row,'Expires'),'Expires cell: '.$name);
-    same($renewal,$cell($dom,$row,'Auto-renew'),'Renewal cell: '.$name);
+    $check($dom,$row,$name,$summary->expiry??DomainListRow::AFTER['transfer'],Plain::On,true,$invoice);
+    if (!$invoice) expect(str_contains($norm($dom->query('td[@data-label="Auto-renew"]',$row)->item(0)),MoneyDisplay::perYear($summary->renewalPrice)),'Annual price: '.$name);
+    if ($summary->daysLeft===1) expect((bool)preg_match('/\b1\b/',$dom->evaluate('string(td[@data-label="Expires"]//*[@data-piece="sub"])',$row)),'One day left');
 }
-// The row says what the domain page says while we check a renewal: the same State.
-same(['Under review'],array_map($norm,iterator_to_array($dom->query('//tbody/tr[td/a[normalize-space(.)="renewal-review.example"]]/td[@data-label="Auto-renew"]//*[@data-domains-tone]'))),'Renewal under review is a State on the list');
 same(['Transfer on hold'],array_map($norm,iterator_to_array($dom->query('//tbody//td[@data-label="Status"]//*[contains(@class,"domains-panel-sub")]'))),'Reason lines sit under their states');
 same(0,$dom->query('//tbody//*[contains(@class,"domains-badge") and contains(normalize-space(),"navailable")]')->length,'No unavailable pills');
 expect(!str_contains($norm($dom->query('//div[@class="domains"]')->item(0)),"\u{2014}"),'No em dashes in the list');
