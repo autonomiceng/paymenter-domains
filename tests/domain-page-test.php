@@ -189,7 +189,7 @@ $issued=['name'=>'INV-9','url'=>'/invoices/9','status'=>'pending','action'=>'pay
 $d=$domain(['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9'],'invoiceLink'=>$issued]);$dom=storefrontDom($render($d,$summary($d)));
 $page=$read($d);
 same(['pending','INV-9',['/invoices/9'],['2027-02-01']],[$page['invoice']['state'],$page['invoice']['invoice'],$page['invoice']['links'],$page['due']['dates']],'The invoice slots');
-same([['/invoices/9'],false,0],[$page['pay']['links'],isset($page['renew']),$dom->query('//dialog[@id="edit-renew"]')->length],'Pay is the one button, with no second request while an invoice is open');
+same([['/invoices/9?pay=1'],false,0],[$page['pay']['links'],isset($page['renew']),$dom->query('//dialog[@id="edit-renew"]')->length],'Pay is the one button, with no second request while an invoice is open');
 $d=$domain(['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9','declined'=>true],'invoiceLink'=>$issued]);
 expect(str_contains($read($d)['invoice']['text'],DomainPage::DECLINED),'A failed charge says so with its next step');
 foreach(['paid'=>['open',['/invoices/9']],'cancelled'=>['support',[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()]],'review'=>[null,[]]]as$state=>[$opens,$links]){

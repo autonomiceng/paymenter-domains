@@ -138,7 +138,7 @@ foreach(['unpaid','refund'] as $replacementCase){
     same(route('invoices.show',['invoice'=>$replacement->invoice_id,'pay'=>1]),$response->getTargetUrl(),'Adopted POST returns replacement invoice: '.$replacementCase);
     $after=$debt();same($response->getTargetUrl(),$post()->getTargetUrl(),'Adopted replacement POST retry returns same invoice: '.$replacementCase);same($after,$debt(),'Adopted retry creates no duplicate debt: '.$replacementCase);
     $html=$show();$pending=domainPage($html);$url=route('invoices.show',App\Models\Invoice::findOrFail($replacement->invoice_id));
-    same([[$url],[$url]],[$pending['invoice']['links'],$pending['pay']['links']],'The invoice and Pay lead to the same replacement: '.$replacementCase);
+    same([[$url],[$response->getTargetUrl()]],[$pending['invoice']['links'],$pending['pay']['links']],'Only Pay opens the replacement payment dialog: '.$replacementCase);
     $shown=$owners->present($d->fresh());
     $steps=collect($pending['history']);
     same([[[$url]],1],[$steps->where('state','invoiced')->pluck('links')->all(),$steps->pluck('links')->flatten()->filter(fn($link)=>$link===$url)->count()],'The issued renewal links its invoice once in History');

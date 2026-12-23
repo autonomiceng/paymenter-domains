@@ -119,6 +119,12 @@ foreach ([$new('payment-processing-placeholder.com',false),$new('payment-transfe
     $held=$detail($purchase);
     same(['under_review',true,[]],[$held['status']['state'],isset($held['notice']),array_intersect(['pay','cancel_order','due'],array_keys($held))],'A held order shows the check without requesting payment');
 }
+$renewalBill=$invoice('pending');$url=route('invoices.show',$renewalBill);
+$renewal=new OwnedDomain('renew.example','Active','ok','2027-10-20','On',null,['show'=>'/domains/1'],[],[],[],[],false,
+    invoiceLink:['name'=>'INV-11','url'=>$url,'status'=>'pending','action'=>'pay'],renewNow:['invoice'=>$url],
+    history:[['number'=>'INV-11','status'=>'Unpaid','url'=>$url,'date'=>'2027-09-25']]);
+$page=domainPage(view('domains::show',['domain'=>$renewal])->render());
+same([[route('invoices.show',['invoice'=>$renewalBill,'pay'=>1])],[$url],[$url]],[$page['pay']['links'],$page['invoice']['links'],$page['history'][0]['links']],'Only Pay opens the payment dialog for a renewal');
 $list=DomainListRow::expires($summary($paid));
 same($list,DomainPage::expires($owned($paid),$summary($paid),'/tickets/create'),'List and page share Expires');
 same($list,DomainPage::expires($owned($paid),null,'/tickets/create'),'The page says the same with no summary');
