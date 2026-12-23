@@ -77,7 +77,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         let retryCount = 0, suggestionFailures = 0, expired = false;
         const failures = {};
         const dnsTypes = JSON.parse(readFileSync(join(fixture, 'dns-types.json'))), dnsPosts = [];
-        let answerDns, dnsAnswer = new Promise(resolve => { answerDns = resolve; });
+        let failDns = false, answerDns, dnsAnswer = new Promise(resolve => { answerDns = resolve; });
         await context.route('**/*', async route => {
             const request = route.request();
             const method = request.method();
@@ -103,6 +103,7 @@ const localUrl = path => new URL(path, localOrigin).href;
             if (method === 'POST' && url.href === localUrl('/domains/1/dns')) {
                 const posted = new URLSearchParams(request.postData());
                 dnsPosts.push([posted.get('shown'), posted.get('record[type]')]);
+                if (failDns) { failDns = false; return route.abort(); }
                 await dnsAnswer;
                 return route.fulfill({contentType: 'text/html; charset=utf-8', body: dnsTypes[posted.get('record[type]')]});
             }
@@ -401,6 +402,16 @@ const localUrl = path => new URL(path, localOrigin).href;
             await page.keyboard.press('ArrowUp');
             await page.locator('[name="record[service]"]').waitFor({state: 'detached'});
             assert.deepEqual([await type.inputValue(), dnsPosts.at(-1)], ['A', ['SRV', 'A']], 'The new form takes the next type');
+            // A failed request submits the form instead. Back then shows the first fields, so choosing their type asks for nothing.
+            failDns = true;
+            await type.focus();
+            await Promise.all([page.waitForURL(localUrl('/domains/1/dns')), page.keyboard.press('ArrowDown')]);
+            await page.goBack();
+            const sent = dnsPosts.length;
+            const restored = await type.inputValue();
+            await type.selectOption('A');
+            await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+            assert.deepEqual([restored, dnsPosts.length], ['A', sent], 'Choosing the shown type after Back saves nothing');
             console.log('A DNS record type change waits for its fields.');
         }
 

@@ -32,7 +32,7 @@ for (const rendered of contacts) {
         addEventListener() {},
         createElement: () => ({}),
     };
-    vm.runInNewContext(script, {document});
+    vm.runInNewContext(script, {document, addEventListener() {}});
     assert.equal(typeof listeners.change, 'function', 'Real script registers the country-change handler');
     const check = () => {
         assert.deepEqual(Array.from(list.options, option => option.value), expected[country.value] || [], `${label}: suggestions follow ${country.value}`);

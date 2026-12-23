@@ -54,7 +54,7 @@ async function run(states, {failure, instead = false} = {}) {
                 return {rows: failure === 'missing html' ? [{}] : pending.splice(0).map(html => ({html}))};
             }};
     };
-    vm.runInNewContext(script, {document, fetch, window: {}, navigator: {}, console});
+    vm.runInNewContext(script, {document, addEventListener() {}, fetch, window: {}, navigator: {}, console});
     await new Promise(resolve => setImmediate(resolve));
     return {text: live.textContent, rows, bodies};
 }

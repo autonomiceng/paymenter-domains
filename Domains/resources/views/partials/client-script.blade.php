@@ -9,6 +9,7 @@
     document.addEventListener('change', async event => {
         const box = event.target.closest('[data-dns-record]');
         if (!box || event.target.name !== 'record[type]') return;
+        if (event.target.value === event.target.form.elements.shown.value) return;
         const form = event.target.form, body = new URLSearchParams(new FormData(form));
         // Until the new fields are here, typing would be lost and a second choice could save.
         box.inert = true;
@@ -19,6 +20,8 @@
             box.replaceWith(next); next.querySelector('select').focus();
         } catch { box.inert = false; form.submit(); }
     });
+    // Back can restore a chosen type over the fields of another.
+    addEventListener('pageshow', () => document.querySelectorAll('[data-dns-record] select[name="record[type]"]').forEach(select => { select.value = select.form.elements.shown.value; }));
     document.querySelectorAll('[data-contact-fields]').forEach(group => {
         const requiredCountries = JSON.parse(group.dataset.stateCountries);
         const country = group.querySelector('[name$="[country]"]');
