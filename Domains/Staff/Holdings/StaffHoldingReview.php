@@ -27,6 +27,8 @@ final class StaffHoldingReview
     {if(!isset(self::ACTIONS[$action])){throw new \DomainException('Unknown holding action.');}return 'admin.domains.holdings.'.$action;}
     public static function stamp(array $l): string
     {
+        // The page reads only these (HoldingNativeLocks), and the save must review the same ones.
+        $l['operations']=$l['operations']->filter->openOrFunded();
         $ids=$l['operations']->pluck('invoice_id')->filter();$itemIds=$l['operations']->pluck('invoice_item_id')->filter();$service=$l['service'];
         $raw=static fn($rows)=>$rows->map(fn($r)=>$r->getRawOriginal())->values()->all();
         // Closure snapshots record a background observation, not a change in reviewed authority.

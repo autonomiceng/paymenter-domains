@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 // Advisory pages bound decrypt/financial history independently from complete mutation checks.
 $history=DB::table('domains_operations')->where('domain_id',$d->id)->first();$history=(array)$history;unset($history['id']);$history['invoice_item_id']=null;$extras=[];
 for($j=0;$j<100;$j++){$history['operation_key']=hash('sha256','advisory-history-'.$j);$extras[]=DB::table('domains_operations')->insertGetId($history);}
-try{\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d,null,true);expect(false,'Unbounded advisory history refused');}catch(DomainException $e){expect(str_contains($e->getMessage(),'history'),'Bounded advisory history fails closed');}
+try{\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d,null,true);expect(false,'Unbounded advisory history refused');}catch(DomainException $e){same(\Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks::OPEN_LIMIT,$e->getMessage(),'Bounded advisory history fails closed');}
 DB::table('domains_operations')->whereIn('id',$extras)->delete();
 same($pairs[0],$pairs[1],'Installed holding surfaces are identical');
 $batch=$presenter->services($user,Domain::pluck('service_id')->all());same(2,count($batch),'Bounded native service batch');

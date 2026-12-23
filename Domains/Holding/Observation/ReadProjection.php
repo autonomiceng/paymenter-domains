@@ -97,7 +97,7 @@ final class ReadProjection
         $glue=$batch['families']['glue']??[];
         $checked=($glue['state']??null)==='partial'&&RegistrarRegistry::namedGlue($d->registrar_key)?array_flip($glue['checked']??[]):[];
         foreach (array_intersect_key($glue['records']??[],$checked) as $host=>$ip) { $hosts[$host]=['ip'=>$ip,'at'=>$glue['at']??$batch['at']]; }
-        foreach ($reads??ObservationProjection::confirmedReads($d,display:true)[0] as ['op'=>$op,'read'=>$read]) {
+        foreach ($reads??ObservationProjection::confirmedReads($d)[0] as ['op'=>$op,'read'=>$read]) {
             if (($read['confirmed']??true)!==true) { continue; }
             $facts=$read['facts']; $at=$read['at']; $seq=$read['sequence']??null;
             $kind=match($op->action) { 'ds_add','ds_delete'=>'ds', 'glue_add','glue_delete','glue_update'=>'glue',default=>$op->action };

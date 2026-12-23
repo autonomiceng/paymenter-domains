@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use App\Models\{Credit, Invoice, InvoiceItem, InvoiceTransaction, Server, ServiceCancellation};
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
@@ -124,12 +125,13 @@ final class DomainStateInputs
     /** The renewal price the page shows (HolderPricing::shown). */
     public function price(Domain $d, \App\Models\Service $service, \DateTimeImmutable $now): string
     { $this->prices ??= HolderPricing::memo($this->domains); return HolderPricing::shown($d, $service, $now, $this->prices); }
-    /** The 100 last changed requests of the domain's current generation and account, newest first. */
+    /** Requests of the domain's current generation and account, last changed first: the last 100 that hold its contacts and the last 100 others. */
     public function requests(Domain $d): Collection
     {
         if ($this->requests === null) {
             $rows = Operation::select('domains_operations.*')->tap(self::current(array_keys($this->domains)))->whereColumn('d.account_fingerprint', 'domains_operations.account_fingerprint')
-                ->orderByDesc('domains_operations.updated_at')->orderByDesc('domains_operations.id')->groupLimit(100, 'domains_operations.domain_id')->get()->each(fn ($op) => $op->setRelation('domain', $this->domains[$op->domain_id]));
+                ->orderByDesc('domains_operations.updated_at')->orderByDesc('domains_operations.id')->groupLimit(100, DB::raw("domains_operations.domain_id, domains_operations.action in ('".implode("', '", OwnedDomains::CONTACT_ACTIONS)."')"))->get()
+                ->sortBy([['updated_at', 'desc'], ['id', 'desc']])->each(fn ($op) => $op->setRelation('domain', $this->domains[$op->domain_id]));
             Operation::loadManagementAttempts($rows);
             $this->money($rows->where('action', 'renew')->filter->moneyRecorded()->pluck('invoice_id'));
             $this->requests = $rows->groupBy('domain_id');

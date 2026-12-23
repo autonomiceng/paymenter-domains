@@ -24,13 +24,13 @@ $overflowFlag=static function($holding,string $section,string $fact,?bool $expec
     same($expected,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::storedFlag($holding->fresh(),$section,$fact),$why.' shared customer flag');
     $label=$section==='lock'?'Transfer lock':'WHOIS privacy';
     same($expected===null||($label==='WHOIS privacy'&&!$expected)?null:($expected?'On':'Off'),DomainDecisions::for($holding->fresh())[$label]['value']??null,$why.' staff flag');
-    same([],array_filter($owners->present($holding->fresh())->management,fn($section)=>$section['actions']),$why.' keeps every action blocked');
+    expect(isset($owners->present($holding->fresh())->management['nameservers']['actions']['nameservers']),$why.' keeps the forms open');
 };
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 $budget=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock);
 $observer=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation($readBindings,$clock,$budget);
 
-// The projection boundary is history size, not repeated request admission. Retire one real
+// History size alone closes nothing. Retire one real
 // unsent request, then recreate the retired rows and their operation-level proof.
 $history=static function($d,$driver,string $why)use($submit,$management,$user,$state,$clock):void {
     $calls=$state->calls;$idle=$submit($d,$driver,'lock',['locked'=>false]);
@@ -48,7 +48,7 @@ $history=static function($d,$driver,string $why)use($submit,$management,$user,$s
         });
         same('rejected',$copy->fresh()->state,$why);same(managementEvidence($retired),managementEvidence($copy->fresh()),'History row preserves real retirement evidence');
     }
-    same(101,$d->operations()->count(),'History exceeds the exact reconstruction bound');
+    same(101,$d->operations()->count(),'History is longer than one page reads');
     $after=nativeFinancialSnapshot($retired);
     same($native['operation_count']+$seq,$after['operation_count'],'Only the intended history rows are added');
     unset($native['operation_count'],$after['operation_count']);

@@ -12,6 +12,9 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\CorrectionProgress;
 /** Encrypted facts only. No anchor, operation state, correction closure or financial writer. */
 final class ObservationProjection
 {
+    /** Changes to a list the inventory reads whole, and all changes that read their whole setting back. */
+    private const LISTS=['dns','srv','ds_add','ds_delete'];
+    private const WHOLE=[...self::LISTS,'nameservers','contacts','lock','auto_renew_off','privacy_purchase','privacy_renew','privacy_enable','privacy_disable'];
     public static function acquired(Domain $d, string $key, ?NameserverEvidence $nameservers = null): array
     {
         $observation = self::recordNameservers($d, $nameservers);
@@ -109,7 +112,7 @@ final class ObservationProjection
                 $saved=$d->observation['sections'][$kind]??null;
                 if (is_array($saved) && self::matches($d,$saved)) { $sections[$kind]=$saved; }
             }
-            // Incomplete history cannot prove that acquisition nameservers are still current.
+            // An unread change may have replaced the nameservers of the acquisition.
             $sections['nameservers']??=[];
         }
         foreach ($reads as $item) {
@@ -126,14 +129,19 @@ final class ObservationProjection
         if ($gap || count($glue)>GlueDiscoveryLimit::HOSTS) { unset($sections['dns'],$sections['srv'],$sections['ds']); }
         $sections['known_glue']=$glue; return $sections;
     }
-    /** Without an inventory, return the bounded confirmations before whole-list editor filtering. */
-    public static function confirmedReads(Domain $d, ?array $inventory=null, bool $display=false): array
+    /** The confirmed reads later than the inventory, oldest first, and whether a later change can't be read, so no saved list is known to be complete.
+     * Changes to one setting run in turn and each reads the whole setting back, so its newest one says it all, however many came before. Child hosts keep their newest read apart. */
+    public static function confirmedReads(Domain $d, ?array $inventory=null): array
     {
-        $ops=$d->operations()->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->orderByDesc('id')->limit(101)->get();
-        // Never treat a truncated history as a complete inventory. A fresh observation stands alone.
-        $overflow=$ops->count()>100;
-        $gap=$overflow && (!$inventory || $inventory['sequence']<($d->observation['management_sequence']??0));
-        $reads = self::managementReads($d, $ops->take(100), $overflow&&!$display, $inventory);
+        $newest=$d->operations()->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->where('state','succeeded')
+            ->whereIn('action',self::WHOLE)->selectRaw('MAX(id)')->groupBy('action');
+        $ops=$d->operations()->whereIn('id',$newest)->limit(count(self::WHOLE))->get(); Operation::loadManagementAttempts($ops); $reads=[]; $gap=false;
+        foreach ($ops as $op) {
+            try { $read=ManagementEvidence::resolved($op,$d)?ManagementReadRecovery::latest($op):[]; }
+            catch (\Illuminate\Contracts\Encryption\DecryptException) { $read=[]; } // ManagementProgress shows its own warning.
+            if (($read['confirmed']??false)!==true) { $gap=$gap||!$inventory||$op->completed_at===null||$op->completed_at->getTimestamp()>=strtotime($inventory['at']); }
+            elseif (!$inventory||!in_array($op->action,self::LISTS,true)||($read['sequence']??0)>$inventory['sequence']) { $reads[]=['op'=>$op,'read'=>$read]; }
+        }
         foreach ($d->observation['record_reads']??[] as $read) {
             if (($read['identity']??null)===ObservationRecords::identity($d) && is_string($read['at']??null) && (!$inventory || ($read['at']>=$inventory['at'] && ($read['sequence']??0)>$inventory['sequence']))) { $reads[]=['op'=>(object)['action'=>$read['action'],'id'=>PHP_INT_MAX],'read'=>$read]; }
         }
@@ -141,27 +149,6 @@ final class ObservationProjection
         usort($reads,static fn($a,$b)=>[($a['read']['sequence']??0),$a['read']['at'],$a['op']->id]<=>[($b['read']['sequence']??0),$b['read']['at'],$b['op']->id]);
         return [$reads,$gap];
     }
-    private static function managementReads(Domain $d, iterable $visible, bool $overflow, ?array $inventory): array
-    {
-        $reads = [];
-        Operation::loadManagementAttempts($visible);
-        foreach ($visible as $op) {
-            if ($overflow && !in_array($op->action,['glue_add','glue_update','glue_delete'],true)) { continue; }
-            try {
-                if ($op->authority_generation!==$d->authority_generation||!isset($op->policy['management'])||!ManagementEvidence::resolved($op,$d)) { continue; }
-                $confirmedReads=ManagementReadRecovery::reads($op);
-            } catch (\Illuminate\Contracts\Encryption\DecryptException) {
-                // Unreadable history supplies no evidence; ManagementProgress shows its own warning.
-                continue;
-            }
-            foreach ($confirmedReads as $read) {
-                if (($read['confirmed']??false)!==true || ($inventory && in_array($op->action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true) && ($read['sequence']??0)<=$inventory['sequence'])) { continue; }
-                $reads[]=['op'=>$op,'read'=>$read];
-            }
-        }
-        return $reads;
-    }
-
     /** UI evidence DTO: registrar reads only; public DNS cannot advance these states or times. */
     public static function recordStatus(Domain $d, \DateTimeImmutable $now): array
     {

@@ -57,14 +57,18 @@ $srvPayload=['records'=>[\Paymenter\Extensions\Servers\Domains\Management\Record
 same($known['srv'],OwnerRecords::replacement($d->fresh(),'srv',$srvPayload)['records'],'At100 SRV source indexes remain usable');
 $raw['operation_key']=hash('sha256','history-bound-101');DB::table('domains_operations')->insert($raw);
 same(101,$d->operations()->count(),'History overflow is independent of the glue cap');
+same($known,OwnerRecords::forDomain($d->fresh()),'Above 100 the newer changes are still seen');
+// Newer changes without a recorded end prove nothing: the older lists may no longer be complete.
+$changes=$d->operations()->where(['state'=>'succeeded','funding_basis'=>'non_billable_management'])->get();
+$d->operations()->whereKey($changes->modelKeys())->update(['completed_at'=>null]);
 $inventory=$d->fresh()->observation['records'];$domainIo=count($observation->calls);$recordIo=count($state->calls);
 foreach ([1,2] as $cycle) {
     $sections=ObservationProjection::sections($d->fresh());
     foreach (['dns','srv','ds'] as $kind) {
-        expect(!isset($sections[$kind]),'History overflow omits stale '.$kind.' projection');
-        expect(!isset(OwnerRecords::forDomain($d->fresh())[$kind]),'History overflow hides owner '.$kind.' list');
+        expect(!isset($sections[$kind]),'An unread change omits the stale '.$kind.' projection');
+        expect(!isset(OwnerRecords::forDomain($d->fresh())[$kind]),'An unread change hides the owner '.$kind.' list');
     }
-    try { OwnerRecords::replacement($d->fresh(),'srv',$srvPayload);expect(false,'Overflow must refuse stale SRV sources'); }
+    try { OwnerRecords::replacement($d->fresh(),'srv',$srvPayload);expect(false,'An unread change must refuse stale SRV sources'); }
     catch (DomainException $error) { same(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::RECORDS_REQUIRED,$error->getMessage(),'No list to save on'); }
     foreach (['nameservers','lock','privacy'] as $kind) { same($preserved[$kind],$sections[$kind],'Overflow keeps matched '.$kind); }
     same(['ns1.history-placeholder.com'=>'8.8.8.8'],$sections['known_glue'],'Overflow retains explicitly partial glue');
@@ -87,6 +91,7 @@ foreach ([1,2] as $cycle) {
 }
 same($recordIo,count($state->calls),'Core-only reads do not discover records during history overflow');
 expect(count($observation->calls)>$domainIo,'Daily domain reads continue across overflow cycles');
+foreach ($changes as $ended) { $d->operations()->whereKey($ended->id)->update(['completed_at'=>$ended->getRawOriginal('completed_at')]); }
 
 // Overflow keeps fresh per-host evidence, and later confirmed deletion wins over inventory/preflight.
 $directHost='ns-direct.'.$d->domain;$overflowHost='ns-new.'.$d->domain;$inventoryHost='ns1.'.$d->domain;
@@ -113,7 +118,6 @@ $expected=['fresh direct read'=>'1.1.1.1','glue_add'=>'1.1.1.1','glue_delete'=>n
 foreach ($expected as $case=>$value) { if ($value!==$observed[$case]) { fwrite(STDERR,'Regression: '.$case.' expected '.json_encode($value).' got '.json_encode($observed[$case])."\n"); } }
 same('1.1.1.1',$observed['fresh direct read'],'Fresh persisted glue survives truncated history');
 same($expected,$observed,'Fresh direct/add evidence stays visible and drift-checked; newer deletes never resurrect after overflow');
-foreach (['dns','srv','ds'] as $kind) { expect(!isset($truncated[$kind]),'Deleted glue does not unlock truncated '.$kind.' list'); }
 
 
 // A fresh read safely replaces stale whole-list inventory despite the lifetime operation count.

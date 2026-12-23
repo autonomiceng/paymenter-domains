@@ -92,12 +92,16 @@ Later sequenced management readbacks overlay the observation; older or ambiguous
 reads cannot replace it. Live dispatch still independently verifies the whole-list preimage.
 No billing anchor, confirmed expiry/revision, operation or financial authority changes.
 
-Owner presentation scans at most 100 current-generation operations per projection and
-100 progress entries; correction projection also caps 100. Advisory native validation reads
-at most 101 operations and holds forms when the bound is exceeded. Those GET checks use
-no row locks, including credential settings; POST/consume retain the ordered locking
-protocol. Large histories need retention-preserving compaction rather than unbounded
-GET decryption. Above 100 operations or 50 known child hosts, refresh skips record
+A page reads what still matters, whatever the length of the history. A free change that ended
+is kept for History alone, so page checks read only open requests, those that concern money and
+the last auth code email. Above 100 of these the forms stay closed and staff read what to do.
+Staff review stamps skip the same rows on the page and at the save. The saved record lists need
+only the newest confirmed change of each setting, because changes to one setting run in turn and
+each reads the whole setting back. Child hosts keep their newest read apart. When such a change
+is newer than the inventory and can't be read, the DNS, SRV and DS lists stay closed until the
+next complete read. History shows the 100 last changed requests and correction projection caps
+100. These GET checks use no row locks, including credential settings; POST/consume retain the
+ordered locking protocol and read the whole history. Above 50 known child hosts, refresh skips record
 discovery/publication and holds only the record stage for explicit resume. Healthy domain
 observations keep their schedule even after the existing 20-resume budget is exhausted. It never
 advances a record watermark past omitted child-host evidence. Record quota deferral saves

@@ -266,7 +266,7 @@ final readonly class OwnedDomains
         // A confirmed departure's own rows say what happened to the requests it closed.
         $departed=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DepartedHistory::closed($d);
         $moneyFor=$in->money();
-        foreach ($entries as $entry) {
+        foreach ($entries->take(100) as $entry) {
             try {
                 if (($late=RenewalCycles::lateNote($entry,moneyFor:$moneyFor))!==null) { $progress[]=['label'=>'Renewal','state'=>'Cancelled','date'=>$entry->updated_at?->toIso8601String(),'note'=>$late]; continue; }
                 // Only the generic row goes; a late payment's return status above stays.
@@ -304,7 +304,7 @@ final readonly class OwnedDomains
             if ($label) { $progress[]=['label'=>$label,'state'=>'Under review','date'=>$entries->firstWhere('operation_key',$row['operation_key']??null)?->updated_at?->toIso8601String()]; }
         }
         if ($caps) { $setup['maxNameservers']=Accounts::nameserverLimit($d->registrar_key); }
-        try { $contactOperations=match(true){!$forms=>collect(),$entries->count()<100=>$entries,default=>self::contactOperations($d)}; $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
+        try { $contactOperations=$forms?$entries:collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
         if ($forms) {
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
             if ($d->registrar_key==='enom') { $labels+=['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DNSSEC']; }
@@ -435,13 +435,15 @@ final readonly class OwnedDomains
             departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$state->invoiceLink, dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
     }
+    /** The requests contacts() reads. */
+    public const CONTACT_ACTIONS = ['register', 'transfer', 'contacts'];
     private static function contactOperations(Domain $d): \Illuminate\Support\Collection
-    { return $d->operations()->whereIn('action', ['register', 'transfer', 'contacts'])->where('authority_generation', $d->authority_generation)->where('account_fingerprint', $d->account_fingerprint)->orderByDesc('id')->limit(100)->get(); }
+    { return $d->operations()->whereIn('action', self::CONTACT_ACTIONS)->where('authority_generation', $d->authority_generation)->where('account_fingerprint', $d->account_fingerprint)->orderByDesc('id')->limit(100)->get(); }
     /** Details by role as last stored: the registration request, then confirmed contact changes in order. Throws on unreadable data. Shared by the customer and staff domain pages. */
     public static function contacts(Domain $d, ?\Illuminate\Support\Collection $operations = null): array
     {
         $ops = $operations ?? self::contactOperations($d);
-        $ops = $ops->filter(fn($op) => in_array($op->action, ['register', 'transfer', 'contacts'], true) && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->take(100);
+        $ops = $ops->filter(fn($op) => in_array($op->action, self::CONTACT_ACTIONS, true) && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->take(100);
         $saved = array_intersect_key(self::acquisition($ops, $d)?->payload['contacts'] ?? [], array_flip(ContactDetails::ROLES));
         foreach ($ops->where('action', 'contacts')->where('state', 'succeeded')->sortBy('id') as $change) {
             $role = $change->payload['role'] ?? null;
