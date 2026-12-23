@@ -21,6 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Money\MoneyDisplay, Presentation\DomainPage, Presentation\DomainSheet, Presentation\Fact, Presentation\Plain, Presentation\Reader, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
@@ -638,7 +639,7 @@ class ViewDomain extends RecordDetailPage
                 try{$service=$d->service;$annual=$service?->currency_code==='USD'?\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue::retail((string)$service->price):null;}catch(\Throwable){$annual=null;}
                 $term=fn(\Filament\Schemas\Components\Utilities\Get $get)=>$terms[(int)$get('years')]??null;
                 $facts=static fn(array $rows)=>\Filament\Schemas\Components\Html::make(fn()=>view('domains::admin.renewal-facts',['facts'=>$rows]));
-                return [$facts(['Domain'=>['value'=>$d->domain],'Expires'=>['value'=>StaffTime::day($d->provider_expires_at)??'Missing']]),
+                return [\Filament\Forms\Components\Hidden::make('seen')->default(json_encode($terms)),$facts(['Domain'=>['value'=>$d->domain],'Expires'=>['value'=>StaffTime::day($d->provider_expires_at)??'Missing']]),
                     \Filament\Forms\Components\Select::make('years')->label('Years')->inlineLabel()->options(array_combine(array_keys($terms),array_map(fn($t)=>$t['years'].' '.($t['years']===1?'year':'years'),$terms)))->default(array_key_first($terms))->required()->live(),
                     \Filament\Schemas\Components\Html::make(fn(\Filament\Schemas\Components\Utilities\Get $get)=>view('domains::admin.renewal-facts',['facts'=>[
                         'New expiry'=>['value'=>isset($term($get)['expiry'])?StaffTime::day(\Carbon\CarbonImmutable::parse($term($get)['expiry'])):'Missing','sub'=>'Up to '.($options['max_years']??0).(($options['max_years']??0)===1?' added year fits before ':' added years fit before ').(isset($options['horizon'])?StaffTime::day(\Carbon\CarbonImmutable::parse($options['horizon'])):'the registration horizon').'.'],
@@ -647,12 +648,12 @@ class ViewDomain extends RecordDetailPage
                     ]]))];
             })->action(function(array $data)use($d):void {
                 try {
-                    $cycles=app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::class);$options=$cycles->complimentaryOptions((int)$d->id,Auth::user());
-                    $term=$options['terms'][(int)($data['years']??0)]??null;
-                    if(!$term||$term['cost']===null){throw new \DomainException('Current registrar cost is missing.');}
-                    $cycles->complimentary((int)$d->id,Auth::user(),$term['years'],new \Paymenter\Extensions\Servers\Domains\Data\Money($term['cost'],'USD'),'staff_complimentary_renewal');
+                    // Staff approve the costs and dates the dialog opened with.
+                    $terms=self::complimentaryTerms($d);$term=$terms[(int)($data['years']??0)]??null;
+                    if(!$term||json_encode($terms)!==($data['seen']??null)){throw new OwnerFormStale;}
+                    app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::class)->complimentary((int)$d->id,Auth::user(),$term['years'],new \Paymenter\Extensions\Servers\Domains\Data\Money($term['cost'],'USD'),'staff_complimentary_renewal');
                     \Filament\Notifications\Notification::make()->success()->title('Renewal queued')->send();
-                } catch(\Throwable $error){\Filament\Notifications\Notification::make()->danger()->title('Could not renew')->body(UnexpectedError::explain($error,'free renewal',$d->id,'Reload the domain and check its renewal terms and registrar cost.'))->send();}
+                } catch(\Throwable $error){\Filament\Notifications\Notification::make()->danger()->title('Could not renew')->body(UnexpectedError::explain($error,'free renewal',$d->id,$error instanceof OwnerFormStale?OwnerFormStale::AGAIN:'Reload the domain and check its renewal terms and registrar cost.'))->send();}
             });
     }
 }

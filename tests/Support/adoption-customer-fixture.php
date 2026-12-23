@@ -121,7 +121,7 @@ $request=static function(string $method,string $path,array $data=[])use($owner,$
     $r=Request::create($path,$method,$data);$r->setUserResolver(fn()=>$owner);$r->setLaravelSession($session);return $r;
 };
 $page=static fn()=>(new OwnedDomainController($owners))->show($request('GET','/domains/'.$d->id),$d->id)->render();
-$post=static function()use($controller,$request,$d){$r=$request('POST','/domains/'.$d->id.'/renew',['years'=>'1']);
+$post=static function()use($controller,$request,$d,$billing){$r=$request('POST','/domains/'.$d->id.'/renew',['years'=>'1','expiry'=>$d->fresh()->provider_expires_at->format('Y-m-d'),'totals'=>array_column(rescue(fn()=>$billing->renewalChoices($d->fresh())['lines']??[],[],false),'total','years')]);
     $r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':renew'));return $controller->renew($r,$d->id);};
 $debt=static fn()=>serialize([scenarioMoney(),Operation::where('domain_id',$d->id)->get()->map->getRawOriginal()->all()]);
 $renewUrl=route('domains.domains.renew',$d->id);

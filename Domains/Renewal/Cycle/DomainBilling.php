@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Pricing, Pricing\CurrentCost, Retail, TermSupport};
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Renewal\BillingCalendar, Renewal\PaymentClearance, Renewal\PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{AccountComplimentaryRenewals, ComplimentaryInvoices};
 use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceDescription, MoneyOutcome, MoneyRequest};
@@ -38,13 +39,16 @@ final class DomainBilling
     public function __construct(private readonly AccountBindings $bindings, private readonly NativeDomainGuard $native, private readonly Clock $clock, private readonly ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $catalogue = null) {}
 
     /** A null actor selects scheduled billing, skipped on native cancellation; manual billing requires the current owner. */
-    public function invoice(int $domainId, ?User $actor = null, ?int $years = null): ?Invoice
+    /** @param ?array{expiry:mixed,total:mixed} $shown what the owner's form showed: the invoice is for that expiry and total, or there is none */
+    public function invoice(int $domainId, ?User $actor = null, ?int $years = null, ?array $shown = null): ?Invoice
     {
         OperationClaims::outside(); $seed = Domain::findOrFail($domainId);
         if ($actor && (int)$actor->id !== (int)$seed->user_id) { throw new \DomainException('Domain renewal is unavailable.'); }
         $late = $this->lateQuote($seed, $actor !== null, $years);
         if ($late === MoneyOutcome::Deferred) { return null; }
-        $issue = function (array $l) use ($actor, $years, $late): ?Invoice {
+        // A late renewal shows no total.
+        $agreed = static function (string $total) use ($shown, $late): void { if ($shown !== null && $shown['total'] !== ($late === null ? $total : null)) { throw new OwnerFormStale; } };
+        $issue = function (array $l) use ($actor, $years, $late, $shown, $agreed): ?Invoice {
             $d = $l['domain']; $s = $l['service'];
             if ($l['identity_source']['kind'] === 'adoption') { HoldingAnchor::resolve($l); }
             if ($actor && (int) $actor->id !== (int) $l['user']->id) { throw new \DomainException('Domain renewal is unavailable.'); }
@@ -55,6 +59,7 @@ final class DomainBilling
             // A native cancellation disables scheduled billing without touching retained debts.
             if ($actor === null && RenewalStop::stopped($l)) { return null; }
             if (!$d->provider_expires_at) { throw new RuntimeIneligible(RuntimeReason::MissingAnchor); }
+            if ($shown !== null && $shown['expiry'] !== $d->provider_expires_at->format('Y-m-d')) { throw new OwnerFormStale; }
             $key = RenewalCycles::key($d);
             // Issued debt keeps its calendar, term and amount through later configuration changes.
             $existing = $l['operations']->filter(fn ($op) => $op->operation_key === $key || str_starts_with($op->operation_key, $key.':replacement:'))->last();
@@ -75,6 +80,7 @@ final class DomainBilling
             $term = $terms[$years]['rule'];
             if($d->price_mode==='complimentary'){
                 if($late!==null&&($l['stamp']!==$late['stamp']||$late['valid_until']<=$this->clock->now()->modify('+25 seconds'))){throw new \DomainException('Renewal quote changed. Try again.');}
+                $agreed('0.00');
                 return AccountComplimentaryRenewals::issue($l,$years,$calendar,$this->clock,$late);
             }
             if ($late !== null && ($l['stamp'] !== $late['stamp'] || $late['valid_until'] <= $this->clock->now()->modify('+25 seconds') || !EnomLateRenewal::accepted(AccountBindings::binding($l['account'])))) { throw new \DomainException('Renewal quote changed. Try again.'); }
@@ -82,7 +88,7 @@ final class DomainBilling
             $price = $this->native->project($l);
             if ($years > 1) { $price = self::termPrice($l, $years, Pricing::rule($l['tld'])); }
             if ($late !== null) { $price = LateRenewalQuote::price($l, $late, $price); }
-            $amount = PricingRule::total($price['annual_gross'], $years);
+            $amount = PricingRule::total($price['annual_gross'], $years); $agreed($amount);
             return RenewalCycles::issue($l, function (string $key) use ($d, $s, $l, $actor, $calendar, $years, $amount, $term, $cap, $late, $price): Invoice {
                 $invoice = new Invoice(['user_id' => $s->user_id, 'currency_code' => 'USD', 'status' => Invoice::STATUS_PENDING, 'due_at' => $calendar['due']]);
                 $invoice->send_create_email = false; $invoice->save();

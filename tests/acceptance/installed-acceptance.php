@@ -267,8 +267,9 @@ $ownerForm = static function (User $user, string $page, string $action) use ($ht
     expect($forms !== false && $forms->length > 0, 'Owner form exists for '.$action);
     $input = [];
     foreach ($query->query('.//input[@type="hidden"][@name]', $forms->item(0)) as $field) {
-        $input[$field->getAttribute('name')] = $field->getAttribute('value');
+        $input[] = urlencode($field->getAttribute('name')).'='.urlencode($field->getAttribute('value'));
     }
+    parse_str(implode('&', $input), $input); // Names with brackets nest, as in a browser's post.
     return $input;
 };
 $manage = static function (User $owner, string $page, string $action, array $values) use ($ownerForm, $http) {

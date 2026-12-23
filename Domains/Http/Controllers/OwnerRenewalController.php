@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
@@ -21,9 +22,9 @@ final readonly class OwnerRenewalController
     {
         $d=$this->owners->owned($request->user(),$domain); $context='owner:'.$domain.':renew';
         FormKeys::verify($request,$context); FormKeys::consume($request,$context);
-        $years=$request->request->all()['years']??null;
+        $in=$request->request->all();$years=$in['years']??null;
         if (!is_string($years)||!preg_match('/^[1-9][0-9]?$/',$years)) { return $this->failed($domain,'Choose how many years to renew for.'); }
-        try { $invoice=$this->billing->invoice((int)$d->id,$request->user(),(int)$years); }
+        try { $invoice=$this->billing->invoice((int)$d->id,$request->user(),(int)$years,['expiry'=>$in['expiry']??null,'total'=>$in['totals'][$years]??null]); }
         catch (\Throwable $e) {
             UnexpectedError::log($e,'customer renewal',$domain);
             // Redemption: when the quote saved the read, the page already shows the restore step; a refusal notice would repeat it.
@@ -43,6 +44,7 @@ final readonly class OwnerRenewalController
             default=>self::UNAVAILABLE}; }
         return $e instanceof \DomainException ? match($e->getMessage()) {
             RenewalCode::Restore->value=>DomainStatus::RESTORE.'.',
+            OwnerFormStale::REFUSAL=>OwnerFormStale::AGAIN,
             DomainBilling::RENEWAL_OFF=>'Auto-renew is off for this domain. Contact support if you want to renew it.',
             DomainBilling::HORIZON_EXCEEDED=>'Domains can be registered for at most 10 years ahead. Choose a shorter term.',
             TermSupport::RENEWAL_TERM_UNAVAILABLE=>'Renewals longer than 1 year aren’t available for this domain yet. Renew for 1 year at a time.',

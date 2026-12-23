@@ -62,9 +62,9 @@ $renewBindings = new AccountBindings($registry); $authority = new RenewalAuthori
 $guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot(); Queue::fake();
 $billing = new DomainBilling($bindings, $guard, $clock, $caps??null); $cycles = new RenewalCycles($bindings, $clock);
 $caps??=null;
-$observeRenewalCost=static function($binding)use($ports,$clock):void{
+$observeRenewalCost=static function($binding,string $amount='8.0000')use($ports,$clock):void{
         $q=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');
-        $cost=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost('renew',1,true,'8.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+30 days'));
+        $cost=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost('renew',1,true,$amount,\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+30 days'));
         $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,'com',[$cost]),$ports->readOffers($q,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
 };
 $acquireRenewalHolding = static function (string $name) use ($prepare, $reconcile): array {
