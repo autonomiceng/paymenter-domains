@@ -19,12 +19,12 @@ $queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fi
 require_once __DIR__.'/Support/staff-panel.php';staffPanel();
 $actor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
 $staffPage=static fn():string=>Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html();
-// The DNS row on both pages: its state, or its complete count. $queued: when the first read is due, 0 while a worker holds it; staff then read Not read yet and the due time.
+// The DNS row on both pages: its state, or its complete count. $queued: when the first read is due, 0 while a worker holds it.
 $assertFamily=static function(?State $expected,?int $queued=null)use($staffPage,$page):void {
  $staff=$staffPage();storefrontViews(); // The staff panel sets its own theme.
  foreach(['staff'=>$staff,'customer'=>$page()] as $surface=>$html){
   $read=domainPage($html);$row=$read['dns'];
-  if($expected!==null){same(($surface==='staff'&&$queued!==null?State::NotReadYet:$expected)->value,$row['state'],$surface.' DNS state');}
+  if($expected!==null){same($expected->value,$row['state'],$surface.' DNS state');}
   else{expect(str_starts_with($row['value'],'0 ')&&count($row['dates'])<=1,$surface.' keeps the complete count, dated at most once');}
   if($surface==='staff'&&$queued){expect(str_contains($html,'datetime="'.gmdate(DATE_ATOM,$queued).'"'),'Staff see when the first read is due');}
   if($surface==='customer'){expect(str_starts_with($read['notice']['text'],$queued===null?DomainPage::READ_HELD:DomainPage::INITIAL_READ),'One cause above the rows');}
