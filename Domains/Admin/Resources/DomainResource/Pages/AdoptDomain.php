@@ -125,7 +125,7 @@ class AdoptDomain extends Page
                     .'Nothing is charged now. Reason: '.$this->reason;
             })
             ->schema([Toggle::make('verified')->label('I checked the details above.')->required()->accepted(),
-                Checkbox::make('standard_price')->label(AdoptionRenewalEligibility::LABEL)
+                Checkbox::make('standard_price')->label(fn () => AdoptionRenewalEligibility::priceLabel($this->target['name']))
                     ->visible(fn () => Review::renewalCase($this->review['details'] ?? []) === 'unproven')])
             ->action(function (array $data): void {
                 self::permission(); abort_unless($this->confirmable(), 403);

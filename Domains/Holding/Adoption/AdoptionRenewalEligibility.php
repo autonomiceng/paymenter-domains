@@ -10,7 +10,10 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 final class AdoptionRenewalEligibility
 {
     public const STAFF = 'No renewal invoices until staff confirm the standard renewal price.';
-    public const LABEL = 'NameSilo shows the standard renewal price for this domain.';
+    public static function priceLabel(string $domain, bool $showName = false): string
+    {
+        return 'I checked on NameSilo that '.($showName ? $domain : 'this domain').' renews at the standard '.strstr($domain, '.').' rate.';
+    }
     public static function forRegistrar(string $registrar): array
     {
         return RegistrarRegistry::pricesImports($registrar) ? ['eligible'=>true,'reason'=>null]

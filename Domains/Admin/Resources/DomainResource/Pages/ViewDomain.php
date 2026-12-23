@@ -299,7 +299,7 @@ class ViewDomain extends RecordDetailPage
             ->visible(fn()=>AdoptionRenewalEligibility::unproven($d) && collect(AdoptionCommit::PERMISSIONS)->every(Staff::can(...)))
             ->modalHeading('Confirm standard renewal price')->modalSubmitActionLabel('Confirm')
             ->schema([Hidden::make('scope')->default(fn()=>AdoptionMapping::stamp(AdoptionRenewalEligibility::scope($d))),
-                Checkbox::make('standard_price')->label(AdoptionRenewalEligibility::LABEL)->accepted()->required()])
+                Checkbox::make('standard_price')->label(fn()=>AdoptionRenewalEligibility::priceLabel($d->domain,showName:true))->accepted()->required()])
             ->action(function(array $data)use($d):void {
                 try { app(AdoptionCommit::class)->confirmPrice($d,Auth::user(),$data['scope']); }
                 catch (\Throwable $error) {
@@ -311,7 +311,7 @@ class ViewDomain extends RecordDetailPage
     private function standardPrice(Domain $d): Row
     {
         $proof=AdoptionRenewalEligibility::confirmation($d);
-        $value=$proof ? Value::fact(Fact::entered($proof['name']) ?? Fact::words('Staff #'.$proof['actor_id']),'Confirmed',Fact::date($proof['at'],Reader::Staff))
+        $value=$proof ? Value::fact(Fact::words('Confirmed'),(Fact::entered($proof['name'])?->text ?? 'Staff #'.$proof['actor_id']).' ·',Fact::date($proof['at'],Reader::Staff))
             : Value::state(State::NeedsReview,Reader::Staff);
         $row=Row::make('Standard renewal price',$value);
         $action=$this->getAction('confirm_price',false);
