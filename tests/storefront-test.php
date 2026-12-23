@@ -184,7 +184,7 @@ foreach ([[1,1,[1]], [2,5,[3]], [4,5,[]]] as [$min,$max,$allowed]) {
 // The transfer reader swaps only the provider driver; offers stay on the shared active fixture.
 $transferEligibility = activeFixtureEligibility($transferBindings, $clock, $offers, new TransferPrecheck(new Rdap(static fn () => ['status' => 503, 'body' => ''])));
 $transferController = new StorefrontController(activeFixtureStorefront($offers, $native, $transferBindings, $transferEligibility, $clock));
-App\Models\Server::findOrFail($tlds[0]->server_id)->settings()->create(['key' => 'domains_transfer_endings', 'value' => 'com']);
+fixtureTestTransfers($tlds[0]->server_id);
 $transfer = $transferController->check($req(['domain' => 'transfer-placeholder.com', '_request_key' => $key]))->getData(true);
 same('transferable', $transfer['status'], 'Controller requires independent ordinary transfer proof');
 expect(str_contains($transfer['html'], $store->offer('com', 'transfer', 1)['price']), 'Transfer result renders the admitted transfer price');

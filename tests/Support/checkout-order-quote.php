@@ -75,7 +75,7 @@ Illuminate\Support\Facades\Auth::login($user);
 expect(!$user->hasPermission(\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW), 'Checkout actor is a customer without staff view');
 try { $ports->readOffers(new Query($binding, ['com'], $quoteAction), Context::Staff); throw new RuntimeException('Customer staff read unexpectedly allowed'); }
 catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(403, $e->getStatusCode(), 'Production staff permission is enforced'); }
-App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key' => 'domains_transfer_endings'], ['value' => 'com']);
+
 $original = DB::table('domains_prices')->where('server_id', $binding->serverId)->get()->map(fn($r) => (array)$r)->all();
 $click = static function($page) use ($user): void { Illuminate\Support\Once::flush(); $page->call('checkout', ['contact' => commerceOrderContact($user), 'save_account' => false]); };
 $failures = [];

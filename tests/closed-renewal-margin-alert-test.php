@@ -8,7 +8,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Query};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 
 $belowCost=static function($d)use($ports):void {
@@ -16,7 +15,7 @@ $belowCost=static function($d)use($ports):void {
     $offer=$ports->readOffers(new Query($b,['com'],'renew'),Context::Staff)[0];
     $ports->apply(Edit::retainRenewal($b,'com','1.00'),$offer->revision);
 };
-foreach($tlds as $t){ReminderSchedules::enroll((int)$t->server_id);}
+foreach($tlds as $t){fixtureReminders((int)$t->server_id,[]);}
 $reminders=new Reminders($clock,$bindings);
 $sweep=static function()use($reminders):void {
     DB::table('domains_runtime_turns')->where('producer','reminder')->update(['due_at'=>0,'after_id'=>0]);

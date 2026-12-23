@@ -28,7 +28,7 @@ $rdap = new Rdap(static fn ($url) => ['status' => 200, 'body' => json_encode(str
 $eligibility = activeFixtureEligibility($bindings, $clock, $offers, new TransferPrecheck($rdap));
 $store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
 app()->instance(Storefront::class, $store);
-$tlds[0]->server->settings()->create(['key' => 'domains_transfer_endings', 'value' => 'com']);
+fixtureTestTransfers($tlds[0]->server);
 require dirname(__DIR__).'/Domains/routes/web.php'; require dirname(__DIR__).'/Domains/routes/owned.php';
 storefrontViews(); $session = app('request')->session(); Auth::login($owner);
 (activeFixtureAdmission($native, $offers, $eligibility))->boot();

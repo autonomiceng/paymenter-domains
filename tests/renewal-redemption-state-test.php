@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainStatus, StaffTime};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, DomainSummaries};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\HoldingActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{Reminders, ReminderSchedules};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffHoldingReview};
 // An active row past expiry whose late renewal reads say the domain is in redemption.
 [$old,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-redemption-placeholder.com'),false);
@@ -33,7 +33,7 @@ $cycles->expireUnpaid($d->id);
 app()->instance(Clock::class,$clock);
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);
 $product->server->settings()->create(['key'=>EnomTestRenewal::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol($b)])]);
-$product->server->settings()->create(['key'=>EnomLateRenewal::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,'contract'=>EnomLateRenewal::CONTRACT])]);
+fixtureRules($product->server, ['late_renewal'=>true]);
 // What the customer's Domains list and domain page (one shared projection) and the staff page show, read days after expiry.
 $seen=static function()use($d,$clock):array{
     $at=$clock->instant;$clock->instant=new DateTimeImmutable('2027-10-25T12:00:00Z');$f=$d->fresh();
@@ -155,10 +155,10 @@ same(['restored',$staff->id,'2027-10-18','2028-10-18',false],[$record['action'],
 $page()->assertActionHidden('restored')->assertActionVisible('stop');same('active',$seen()[0],'The domain is active again');
 // Next year goes on as for any domain: the scheduled invoice, its reminder, and the next renewal's proof.
 $clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'));$observeRenewalCost($b);
-$product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($product->server, ['scheduled_invoices'=>true]);
 $next=Operation::where('invoice_id',$billing->invoice($d->id)?->id)->first();
 same(['renew','2028-10-18'],[$next?->action,$next?->base_expires_at->format('Y-m-d')],'Next year\'s renewal invoice is issued from the restored date');
-ReminderSchedules::enroll((int)$d->server_id);fixtureReminderPolicy($d->server_id,['enabled'=>true,'before_days'=>'[30,7]']);
+fixtureReminders($d->server_id,['enabled'=>true,'before_days'=>'[30,7]']);
 $clock->instant=new DateTimeImmutable('2028-10-11T12:00:00Z');(new Reminders($clock,$bindings))->remind((int)$d->id);
 $mail=Mail::queued(DomainNotice::class)->last()?->data;same([$d->domain,StaffTime::day('2028-10-18'),7,true],[$mail['domain']??null,$mail['expires']??null,$mail['days']??null,$mail['invoice']??null],'Next year\'s reminder gives the restored date and its invoice');
 // An open renewal invoice refuses the restore until it is closed.

@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
 // The original mixed checkout set native time before these closure cases.
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 // A real transfer timeout commits closure before credit; failure must not hide later money.
+fixtureTestTransfers($tlds[0]->server_id);
 $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[0],'transfer'),'paid-refund-gap-placeholder.com');commerceCheckout($user,$cart)->assertHasNoErrors();
 $gap=Domain::where('domain','paid-refund-gap-placeholder.com')->sole()->operations()->sole();$paid($gap);$clock->instant=$now->modify('+31 days');
 $failCredit=true;Credit::saving(static function()use(&$failCredit):void {if($failCredit){$failCredit=false;throw new RuntimeException('Synthetic credit interruption');}});

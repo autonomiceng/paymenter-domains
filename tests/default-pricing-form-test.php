@@ -22,8 +22,7 @@ $failed=[];
 $item=static function(string $name,callable $check)use(&$failed):void{try{$check();}catch(Throwable $e){$failed[]=$name.': '.$e->getMessage();}};
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings,true));pinStaffClock($now);
 $dialog=static function(array $data)use($u){
-    $page=Livewire\Livewire::actingAs($u)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::class)
-        ->mountAction('default_pricing')->assertActionMounted('default_pricing');
+    $page=openDefaultPricing($u);
     foreach([...$data,'reason'=>'Check the default pricing dialog'] as $field=>$value){
         $page->set('mountedActions.0.data.'.$field,$value);
     }

@@ -19,7 +19,7 @@ $verifier = new class implements AccountVerifier {
     public function verify(Environment $e, #[SensitiveParameter] array $credentials): string { return $credentials['token']; }
 };
 foreach (['enom', 'namesilo'] as $key) {
-    $registry->register($key, ['token'], $verifier, static function (AccountBinding $b, array $c) use ($registration, $clock): \Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver {
+    $factory = static function (AccountBinding $b, array $c) use ($registration, $clock): \Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver {
         same(0, DB::transactionLevel(), 'Read factory outside locks');
         if ($registration->driver) { return ($registration->driver)($b, $c['token']); }
         $registration->reads[] = $registration->query->name;
@@ -27,7 +27,8 @@ foreach (['enom', 'namesilo'] as $key) {
         $quote = new QuoteEvidence($registration->query, new Money($registration->quote ?? (6 * $registration->query->years).'.00', 'USD'), CostUnit::TermTotal, 'synthetic', $clock->now(), $clock->now()->modify('+120 seconds'));
         return new FakeRegistrar($b, new Capabilities($b, []), new DriverResult($b, Disposition::Accepted, SendState::Sent,
             ResultReason::Acknowledged, new Evidence(quote: $quote, balance: new Money('100.00', 'USD'), available: true, premium: false)));
-    },authenticator:$key==='namesilo'&&($fixtureNameSiloLocal??true)?new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {
+    };
+    $registry->register($key, ['token'], $verifier, $factory, registrationPreflightFactory:$key==='enom'?$factory:null,authenticator:$key==='namesilo'&&($fixtureNameSiloLocal??true)?new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {
         public function authenticate(Environment $environment,array $credentials):void { /* Synthetic local authentication. */ }
     }:null);
 }

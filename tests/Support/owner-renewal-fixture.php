@@ -44,7 +44,7 @@ $controller=new OwnerRenewalController($owners,$billing);$session=app('request')
 [$source]=$prepare(placeholderComFixtureName('owner-renew-placeholder.com'));same('succeeded',$reconcile->run($source->id)->state,'Owner registration confirmed');
 [$lateSource]=$prepare(placeholderComFixtureName('owner-renew-late-placeholder.com'));same('succeeded',$reconcile->run($lateSource->id)->state,'Late registration confirmed');
 $d=$source->domain()->firstOrFail();$late=$lateSource->domain()->firstOrFail();$server=$product->server;Queue::fake();storefrontViews();
-$setting=static fn(string $key,bool $value)=>$server->settings()->updateOrCreate(['key'=>$key],['value'=>$value,'type'=>'boolean']);
+$setting=static fn(string $rule,bool $value)=>fixtureRules($server,[$rule=>$value]);
 // What the form of an open page would send along: the expiry and the totals it shows now.
 $shown=static fn($domain):array=>['expiry'=>$domain->fresh()->provider_expires_at?->format('Y-m-d'),'totals'=>array_column(rescue(fn()=>$billing->renewalChoices($domain->fresh())['lines']??[],[],false),'total','years')];
 $req=static function($domain,array $data,$actor=null,?string $intent=null)use($user,$session,$shown):Request {

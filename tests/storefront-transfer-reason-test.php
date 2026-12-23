@@ -33,7 +33,10 @@ $eligibility = activeFixtureEligibility($transferBindings, $clock, $offers, new 
 $store = activeFixtureStorefront($offers, $native, $transferBindings, $eligibility, $clock);
 $controller = new StorefrontController($store);
 $server = App\Models\Server::findOrFail($tlds[0]->server_id);
-$setting = $server->settings()->create(['key' => 'domains_transfer_endings', 'value' => 'com']);
+config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.transfer'=>true]);
+$enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
+$transfers=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class;
+$switch=$server->settings()->create(['key'=>$transfers::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$enom->fingerprint,...$transfers::protocol($enom)])]);
 $req = static function (array $input = [], string $method = 'POST') use ($session): Request {
     $r = Request::create('/domains/check', $method, $input, server: ['REMOTE_ADDR' => '192.0.2.77']);
     $r->setLaravelSession($session); return $r;
@@ -58,28 +61,20 @@ $public->transferred = null; $public->status = 404;
 $flags=$store->check('transfer-placeholder.com',true);same([true,false],[$flags['register'],$flags['support']],'Only an unregistered refusal offers registration');
 $unregistered=$check();$assertRefusal($unregistered, 'isn’t registered.');
 expect(str_contains($unregistered['html'],'href="'.e(route('domains.domains.search',['name'=>'transfer-placeholder.com'])).'"')&&str_contains($unregistered['html'],'Register this domain'),'Unregistered transfer offers the real safe registration search link');
-$public->status = 200; $setting->update(['value' => 'net']);
+$public->status = 200; $switch->delete();
 config(['settings.tickets_disabled'=>true,'domains.support_url'=>'https://support.example.test/domains']);
 $flags=$store->check('transfer-placeholder.com',true);same([false,true],[$flags['register'],$flags['support']],'Unsupported ending offers support, never registration');
 $unsupported=$check();$assertRefusal($unsupported, 'We don’t offer transfers for .com domains.');
 expect(str_contains($unsupported['html'],'href="https://support.example.test/domains"')&&str_contains($unsupported['html'],'Contact support'),'Unsupported ending offers the configured safe support link');
 expect(!str_contains($unsupported['html'],'Register this domain'),'An unsupported ending does not imply registration is available');
-expect(!str_contains($check(false)['html'],'Transfer it here'),'An ending we do not transfer has no transfer link on Register');
-// Without a saved list the catalogue answers. One that can't be read says nothing about the ending.
-$setting->delete();
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.transfer'=>true]);
-$enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
-$transfers=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class;
-$switch=$server->settings()->create(['key'=>$transfers::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$enom->fingerprint,...$transfers::protocol($enom)])]);
+// A catalogue that can't be read says nothing about the ending.
+fixtureTestTransfers($server);
 same('transferable',$store->check('transfer-placeholder.com',true)['status'],'The catalogue offers the ending');
 $routing=\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::class;$caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::class;
 $routed=new ReflectionProperty($routing,'active');
 $routed->setValue(null,[...$routed->getValue(),$caps=>new $caps($ports,$clock,static fn()=>throw new DomainException('Catalogue active generation changed.'))]);
 $unread=$store->check('transfer-placeholder.com',true);$routing::reset();
 same('transfer_unconfirmed',$unread['status'],'A catalogue that cannot be read is no refusal: '.$unread['message']);
-$switch->delete();
-same('transfer_refused',$store->check('transfer-placeholder.com',true)['status'],'Transfers switched off are refused');
-$setting=$server->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']);
 $state->transferable='unknown';
 $flags=$store->check('transfer-placeholder.com',true);same(['transfer_unconfirmed',false,true],[$flags['status'],$flags['register'],$flags['support']],'Unknown registrar eligibility stays unconfirmed with support and no registration offer');
 $unknown=$check();$assertRefusal($unknown,'Try again in a few minutes.');
@@ -188,5 +183,9 @@ if($reserved['status']!=='transfer_refused'||!str_contains($reserved['html'],'Co
 same($reads,$state->calls,'Reserved names never reach the provider');
 same('taken',$check(false)['status'],'Registration reservation remains Taken');
 foreach($failures as $failure){echo 'FAIL: '.$failure."\n";}expect($failures===[],implode('; ',$failures));
+$policy=\Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('tld','com');
+$policy->update(['transfer_enabled'=>false]);
+expect(!str_contains($check(false)['html'],e(route('domains.domains.transfer',['name'=>'transfer-placeholder','tld'=>'com']))),'A TLD with transfers off has no transfer link on Register');
+$policy->update(['transfer_enabled'=>true]);
 $nativeSuccessful = true;
 echo "Customer transfer reasons, next steps and registration isolation passed.\n";

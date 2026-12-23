@@ -44,7 +44,6 @@ foreach (['enom','namesilo'] as $i=>$registrar) {
     $makeTransfer($i);
     $enom = $registrar === 'enom';
     $sent = [];
-    App\Models\Server::findOrFail($binding->serverId)->settings()->where('key','domains_transfer_endings')->sole()->update(['value'=>'com,us,app']);
     $tld = usOffer($fixturePorts, $binding, $now, 'transfer');
     $name = $registrar.'-placeholder.us';
     $cart = commerceCart($user);

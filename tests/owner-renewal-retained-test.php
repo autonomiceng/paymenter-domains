@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 // Real native checkout, controller rendering and locked financial rows need the installed fixture.
 $registrationNames=['owner-renew-placeholder.com','owner-renew-late-placeholder.com'];
 require __DIR__.'/Support/owner-renewal-fixture.php';
-$setting('domains_manual_renewals_enabled',true);$setting('domains_billing_enabled',true);
+$setting('early_renewal',true);$setting('scheduled_invoices',true);
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');
 // Signed C2 offers annual renewal until an exact longer-term quote is reviewed.
 $response=$controller->renew($req($d,['years'=>'1']),$d->id);
@@ -20,12 +20,12 @@ $cycleStates=['pending'=>['state'=>'waiting','result'=>['invoice'=>route('invoic
     'held'=>['state'=>'held','result'=>['status'=>'review']]];
 foreach(['manual','stop','service','domain','cutoff','calendar'] as $gate){
     $rawDomain=$d->fresh()->getRawOriginal();$rawService=$d->service->fresh()->getRawOriginal();$savedTime=$clock->instant;
-    if($gate==='manual'){$setting('domains_manual_renewals_enabled',false);}
+    if($gate==='manual'){$setting('early_renewal',false);}
     if($gate==='stop'){$d->update(['renewal_policy'=>[...$d->renewal_policy,'renewals_stopped'=>true]]);}
     if($gate==='service'){$d->service->fresh()->update(['status'=>'suspended']);}
     if($gate==='domain'){$d->update(['status'=>'needs_review']);}
     if($gate==='cutoff'){$clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');}
-    if($gate==='calendar'){$server->settings()->updateOrCreate(['key'=>'domains_due_days'],['value'=>'invalid','type'=>'string']);}
+    if($gate==='calendar'){fixtureRules($server, ['due_days'=>'invalid']);}
     foreach($cycleStates as $state=>$expected){
         DB::table('invoices')->where('id',$invoice->id)->update(['status'=>$state==='held'?'pending':$state]);
         DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$expected['state']]);$unchanged=$ledger();
@@ -36,7 +36,7 @@ foreach(['manual','stop','service','domain','cutoff','calendar'] as $gate){
         same($unchanged,$ledger(),'Retained presentation is read-only: '.$state.' '.$gate);
     }
     DB::table('domains_domains')->where('id',$d->id)->update($rawDomain);DB::table('services')->where('id',$d->service_id)->update($rawService);
-    $clock->instant=$savedTime;$setting('domains_manual_renewals_enabled',true);$server->settings()->where('key','domains_due_days')->delete();
+    $clock->instant=$savedTime;$setting('early_renewal',true);fixtureRules($server, ['due_days'=>null]);
 }
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'waiting']);
 

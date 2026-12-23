@@ -6,9 +6,12 @@ use Paymenter\Extensions\Servers\Domains\Data\{CostUnit,Environment,QuoteEvidenc
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
+fixtureTransferSite();
 $writer=(object)['calls'=>0];
 $paidRegistry=new RegistrarRegistry;
-$paidReader=static function($binding)use($clock,$preflight){
+$paidReader=static function($binding)use($clock,$preflight,$writer){
+    $writer->binding=$binding;
     // The reader serves the one order whose worker holds a live claim on this account.
     $op=Paymenter\Extensions\Servers\Domains\Models\Operation::where('server_id',$binding->serverId)->get()
         ->filter(static fn($row)=>$row->acquisitionAttemptFacts()?->claiming($clock->now())===true)->sole();
@@ -26,6 +29,11 @@ $paidBindings=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\Acco
 $paidExchange=static function($origin,$command,$params,$timeout)use($writer):never {
     same(0,Illuminate\Support\Facades\DB::transactionLevel(),'Native payment exchange outside locks');
     expect(in_array($command,['Purchase','TP_CreateOrder'],true),'Only the intended acquisition command');
+    // A response can be lost only after the simulated registrar received the order.
+    if ($command==='TP_CreateOrder') {
+        $binding=$writer->binding;
+        EnomTestCalls::authorizeSend($binding,true,EnomTestCalls::prepareSend($binding,true));
+    }
     expect($timeout>0&&$timeout<=25000,'Native payment bounded acquisition');$writer->calls++;
     throw new RuntimeException('Synthetic response lost after send');
 };

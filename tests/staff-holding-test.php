@@ -93,6 +93,7 @@ require_once __DIR__.'/Support/storefront.php';require dirname(__DIR__).'/Domain
 $ownerPresenter=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts);
 same('Off',$ownerPresenter->present($compDomain->fresh(),false)->renewal,'Owned stop is Off on customer page');
 Auth::login($staff);\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();$fact=fn(Paymenter\Extensions\Servers\Domains\Models\Domain $x,string $label)=>array_values(array_intersect_key(DomainDecisions::for($x->fresh())[$label],['value'=>1,'sub'=>1]));
+staffRenewalsOn($d);
 [, $paymentDetails]=$fact($d,'Renewal');
 ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Customer renewal display control']);same('Off',$ownerPresenter->present($d->fresh(),false)->renewal,'Native future cancellation is Off on customer page');
 same(['Off','Cancels at period end'],$fact($d,'Renewal'),'Staff facts reflect native customer stop');expect(!isset(DomainDecisions::for($d->fresh())['Next invoice']),'Period-end cancellation reads as one state');

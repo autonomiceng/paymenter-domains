@@ -9,12 +9,11 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 staffPanel();[$held,$active]=staffData();Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
 $switch=function(bool $on)use($active){
     $server=App\Models\Server::findOrFail($active->server_id);
-    foreach([RenewalBillingSettings::SCHEDULED,RenewalBillingSettings::MANUAL] as $key){$server->settings()->updateOrCreate(['key'=>$key],['value'=>$on?'1':'0','type'=>'boolean','encrypted'=>false]);}
+    fixtureRules($server, ['scheduled_invoices'=>$on, 'early_renewal'=>$on]);
 };
 $cell=function()use($viewer,$active){
     $page=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSuccessful()->instance();

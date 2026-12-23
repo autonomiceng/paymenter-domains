@@ -47,9 +47,7 @@ fakePairedStripe(function ($method, $path, $data) use (&$intents, &$sent, &$onCr
 $guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
 app()->instance(Clock::class, $clock); app()->instance(AccountBindings::class, $bindings);
 $billing = new DomainBilling($bindings, $guard, $clock, catalogue: $GLOBALS['caps'] ?? null);
-foreach (['domains_billing_enabled', 'domains_manual_renewals_enabled'] as $key) {
-    $product->server->settings()->updateOrCreate(['key'=>$key], ['value'=>true, 'type'=>'boolean']);
-}
+fixtureRules($product->server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 $agreement = BillingAgreement::create(['user_id'=>$user->id, 'gateway_id'=>Gateway::where('extension', 'AeStripe')->sole()->id,
     'name'=>'Synthetic card', 'external_reference'=>'pm_fixture']);
 $acquire = reusableRenewalHolding(static function (string $name) use ($prepare, $reconcile): array {

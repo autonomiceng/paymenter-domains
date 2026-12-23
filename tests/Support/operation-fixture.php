@@ -27,9 +27,6 @@ use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture(true, $fixtureActivation ?? null, environment: $fixtureEnvironment ?? \Paymenter\Extensions\Servers\Domains\Data\Environment::Test, ending: $fixtureEnding ?? 'com', active:$activeCommerceFixture??true, registrars:$fixtureRegistrars??['enom','namesilo'],nameSiloLocal:$fixtureNameSiloLocal??true, freshOperation:$freshOperation, fundedRegistration:$useFundedRegistration??false)); $clock ??= new FakeClock($now);
 $transfers = new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs($clock, new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock));
 $transferCheck = new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap(static fn () => throw new RuntimeException('Synthetic offline RDAP')));
-if (!$restoredOperation) {
-    App\Models\Server::find($tlds[0]->server_id)->settings()->create(['key' => 'domains_transfer_endings', 'value' => $fixtureEnding ?? 'com']);
-}
 require_once __DIR__.'/offer-commerce.php';
 $eligibility=activeFixtureEligibility($bindings,$clock,$offers,$transferCheck);
 $admission=activeFixtureAdmission($native,$offers,$eligibility);
@@ -54,6 +51,10 @@ $new = static function (string $name, bool $paid = true, bool $setup = true, str
     app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class);
     try {
     Carbon\Carbon::setTestNow($clock->now()); Carbon\CarbonImmutable::setTestNow($clock->now());
+    if ($action === 'transfer') {
+        $previous=config()->getMany(['domains.enom_identity.environment','domains.enom_catalogue.enabled','domains.enom_writes.transfer']);
+        fixtureTestTransfers($tlds[0]->server_id);
+    }
     $cart = commerceCart($user); commerceAdd($cart, $action === 'register' ? $product : $native->product($tlds[0], $action), $name, $term);
     // Retained invalid-contact scenarios predate the new checkout gate.
     try { \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::validate('enom', \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($user)); $legacyContacts=false; }
@@ -88,7 +89,9 @@ $new = static function (string $name, bool $paid = true, bool $setup = true, str
         else { checkedWait(StoredWait::codeBeforePayment($op), $submit, $sends, 'Saving the code for unpaid '.$name.' starts no clock'); }
     }
     return $op->fresh();
-    } finally { if($runtime!==null){app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class,$runtime);} }
+    } finally {
+        if(isset($previous)){config($previous);}
+        if($runtime!==null){app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class,$runtime);} }
 };
 // Raw rows retain invoice/item/payment/credit/job bytes, including native timestamps.
 $nativeMoney = static function (): array {

@@ -44,6 +44,8 @@ $found = $store->check($open, false, true);
 same('available', $found['status'], 'An open name is available');
 $has('check()', $found, 'term', 'terms', 'facts', 'transferEnding');
 $has('check() facts', $found['facts'], 'currency', 'totals', 'plans');
+$beforeTransfer=config()->getMany(['domains.enom_identity.environment','domains.enom_catalogue.enabled','domains.enom_writes.transfer']);
+fixtureTestTransfers($tlds[0]->server_id);
 $transfer = $store->transferForRegistered($open);
 same('transferable', $transfer['status'], 'A registered name can transfer');
 $has('transferForRegistered()', $transfer, 'price');
@@ -100,6 +102,7 @@ $outcome = $presenter->invoiceOutcome($user, (int) $closed->invoice_id);
 $has('invoiceOutcome()', $outcome, 'lines', 'money', 'amount');
 $has('invoiceOutcome() line', $outcome->lines[0], 'kind', 'domain');
 
+config($beforeTransfer);
 // StaffRefund: the form's quote, then its decision.
 $staff->role->update(['permissions' => [...$all, 'admin.invoices.view', 'admin.invoice_transactions.update', Staff::COSTS, StaffHoldingReview::permission('stop')]]);
 $sold = $new($named('refund'));

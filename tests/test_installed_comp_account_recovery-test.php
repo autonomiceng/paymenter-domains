@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/operation-fixture.php';
+fixtureTestTransfers($tlds[0]->server_id);
 use App\Models\{Credit,Invoice,InvoiceTransaction,Role,Service};
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, RequestReads};

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/operation-fixture.php';
+fixtureTestTransfers($tlds[0]->server_id);
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Helpers\ExtensionHelper;
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role, Service};

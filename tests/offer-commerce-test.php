@@ -90,6 +90,7 @@ foreach (['quantity', 'options', 'duplicate', 'owner', 'setup', 'cached_price'] 
     if ($bad === 'setup') { DB::table('prices')->where('id', $nativePrice->id)->update(['setup_fee' => '0.00']); }
 }
 // Use a real transfer product/receipt as well; public lookup remains synthetic and explicitly unverified.
+fixtureTestTransfers($binding->serverId);
 $transfer = $storefront->offer('com', 'transfer', 1);
 $cart = commerceCart($user); commerceAdd($cart, $transfer['product'], 'transfer-snapshot-placeholder.com');
 $count = Operation::count(); commerceCheckout($user, $cart);

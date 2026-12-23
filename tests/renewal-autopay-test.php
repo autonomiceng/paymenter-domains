@@ -79,9 +79,7 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clo
 $gateway = Gateway::create(['name'=>'Synthetic saved method', 'extension'=>'AeStripe', 'type'=>'gateway', 'enabled'=>true]);
 $agreement = BillingAgreement::create(['user_id'=>$user->id, 'gateway_id'=>$gateway->id, 'name'=>'Synthetic card', 'external_reference'=>'synthetic-only']);
 $server = $product->server;
-foreach (['domains_billing_enabled', 'domains_manual_renewals_enabled'] as $key) {
-    $server->settings()->updateOrCreate(['key'=>$key], ['value'=>true, 'type'=>'boolean']);
-}
+fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 // Each saved-method case needs its own service, invoice history and confirmed registration.
 $acquire = reusableRenewalHolding(static function (string $name) use ($prepare, $reconcile): array {
     [$purchase, $binding] = $prepare($name);
@@ -139,7 +137,10 @@ require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()-
 $said=static function(\Paymenter\Extensions\Servers\Domains\Models\Domain $of)use($clock):array{
     $page=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($of->fresh());$auth=auth()->user();auth()->setUser(staffUser(['admin.domains.view']));
     $staff=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($of->fresh());$auth?auth()->setUser($auth):auth()->forgetUser();
-    same(\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting($page->invoicesScheduled,false,$page->autoPayMethod),$staff['Renewal']['sub'],'Staff read the setting the customer reads');
+    $decisions=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::class;
+    $expected=$decisions::accountRenewalsOff($of)?$decisions::ACCOUNT_RENEWALS_OFF
+        :\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting($page->invoicesScheduled,false,$page->autoPayMethod);
+    same($expected,$staff['Renewal']['sub'],'Staff see an account pause or the renewal setting the customer sees');
     $slot=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($page,null,null)['auto_pay']??[];
     return [$page->invoicesScheduled,$page->autoPay,$slot['state']??null,($staff['Auto Pay']['value']??null)===($slot['value']??null)];
 };
@@ -156,9 +157,9 @@ same('on',$drawn($missed),'The page draws the covered answer');
 $early=$holder('early');$orders=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$early->server_id);
 same($says(null),$said($early),'Before an invoice the row reads the same');$orders->update(['processing_enabled'=>false]);
 same($says(null),$said($early),'Paused orders change no setting');$orders->update(['processing_enabled'=>true]);
-$server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>false,'type'=>'boolean']);
+fixtureRules($server, ['scheduled_invoices'=>false]);
 same([false,true,null,true],$said($early),'Scheduled renewal invoices are off with a method linked');$early->service->update(['billing_agreement_id'=>null]);
-same([false,false,null,true],$said($early),'Scheduled renewal invoices are off');$server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+same([false,false,null,true],$said($early),'Scheduled renewal invoices are off');fixtureRules($server, ['scheduled_invoices'=>true]);
 same([true,false,null,true],$said($early),'Without a saved method neither page names one');
 DomainRenewalGateway::$mode='paid'; $billing->invoice($missed->id);
 $epochResults['missed']=[$missedInvoice->fresh()->status,$missedInvoice->transactions()->count(),count(DomainRenewalGateway::$calls)-$count,$finalized===[(int)$missedInvoice->id]];
@@ -298,9 +299,9 @@ $ownerAutoRenew->set($user,$ctxDomain->id,true);
 $ctxInvoice=checkedAttempt([$count+1,2],fn()=>$billing->invoice($ctxDomain->id),fn()=>[count(DomainRenewalGateway::$calls),$ctxDomain->operations()->where('action','renew')->count()],'On again issues one new invoice and charges it once');
 $ctxOp=$operation($ctxInvoice);$context=$autopay->renewalAutoPayContext($ctxInvoice->id);
 same((int)$ctxOp->id,$context['operation_id']??null,'On again, Auto Pay covers the new invoice');
-$server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>false,'type'=>'boolean']);
+fixtureRules($server, ['scheduled_invoices'=>false]);
 same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Turning off scheduled renewals withdraws retry authority');
-$server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($server, ['scheduled_invoices'=>true]);
 $ctxDomain->service->update(['billing_agreement_id'=>null]);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Changed selected method cannot reuse authority');$ctxDomain->service->update(['billing_agreement_id'=>$agreement->id]);
 $contextTime=$clock->instant;$clock->instant=(new DateTimeImmutable('@'.$context['cutoff']));same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Cutoff equality refuses collection');$clock->instant=$contextTime;
 ExtensionHelper::addPayment($ctxInvoice,null,$ctxOp->amount);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Settled invoice withdraws collection authority');
@@ -442,10 +443,10 @@ foreach (['outside_calendar', 'billing_off'] as $refusal) {
     $issueCounts = [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls)];
     same(null, $billing->invoice($stoppedIssue->id), 'The contended issue starts with no debt');
     if ($refusal === 'outside_calendar') { $clock->instant = new DateTimeImmutable('2027-06-01T12:00:00Z'); }
-    else { $server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'], ['value'=>false, 'type'=>'boolean']); }
+    else { fixtureRules($server, ['scheduled_invoices'=>false]); }
     $scan($stoppedIssue);
     same($issueCounts,[Invoice::count(),Operation::count(),count(DomainRenewalGateway::$calls)],'A later issue refusal creates no debt or collection');
-    $server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'], ['value'=>true, 'type'=>'boolean']);
+    fixtureRules($server, ['scheduled_invoices'=>true]);
 }
 echo "Scheduled renewal Auto Pay: consent, credits, gateway collection and native funding passed.\n";
 $nativeSuccessful = true;

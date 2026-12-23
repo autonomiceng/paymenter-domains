@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 
 $guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot(); $guard->boot();
 $billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null); Queue::fake();
-$server = $product->server; $setting = static fn ($key, $value) => $server->settings()->updateOrCreate(['key' => $key], ['value' => $value, 'type' => 'boolean']);
+$server = $product->server; $setting = static fn ($key, $value) => fixtureRules($server, [$key => $value]);
 $tld=$tlds[0]->fresh();
 $holderBinding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
 $renewQuery=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($holderBinding,['com'],'renew');
@@ -24,7 +24,7 @@ $tld->update(tldColumns(['enabled' => true, 'register_enabled' => true, 'renew_e
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $server->id, true, true);
 Carbon\Carbon::setTestNow(); Carbon\CarbonImmutable::setTestNow();
 [$next] = $prepare(placeholderComFixtureName('billing-below-placeholder.com')); same('succeeded', $reconcile->run($next->id)->state, 'Second real anchor completed');
-$clock->instant = new DateTimeImmutable('2027-09-26T12:00:00Z'); $setting('domains_billing_enabled', true);
+$clock->instant = new DateTimeImmutable('2027-09-26T12:00:00Z'); $setting('scheduled_invoices', true);
 commerceReject(fn () => $billing->invoice($next->domain_id));
 $freshCost=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost('renew',1,true,'8.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+2 days'));
 $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($holderBinding,'com',[$freshCost]),$ports->readOffers($renewQuery,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
@@ -38,7 +38,7 @@ $billingOff = static function (?App\Models\User $owner = null) use ($billing, $n
 config(['domains.enom_identity.environment' => 'test', 'domains.enom_writes.renewal' => false, 'domains.enom_catalogue.enabled' => true]); $billingOff();
 config(['domains.enom_writes.renewal' => true]); $billingOff();
 // A TEST holding on a Live site never sends, so neither billing path may start a new invoice.
-config(['domains.enom_identity.environment' => 'live']); $setting('domains_manual_renewals_enabled', true); $billingOff(); $billingOff($user); $setting('domains_manual_renewals_enabled', false);
+config(['domains.enom_identity.environment' => 'live']); $setting('early_renewal', true); $billingOff(); $billingOff($user); $setting('early_renewal', false);
 config(['domains.enom_identity.environment' => null, 'domains.enom_writes.renewal' => false, 'domains.enom_catalogue.enabled' => false]);
 $bill = $billing->invoice($next->domain_id);
 config(['domains.enom_identity.environment' => 'test']); same($bill->id, $billing->invoice($next->domain_id)->id, 'An issued invoice stays payable with the site flag off'); config(['domains.enom_identity.environment' => null]);

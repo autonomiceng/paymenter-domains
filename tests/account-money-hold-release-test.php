@@ -197,6 +197,7 @@ expect(PricingRule::minor(Invoice::find($one->invoice_id)->total)>$minor,'Hostin
 $pay($one);$engine->execute($one->id);
 same($before+2,$writer->calls,'At-limit domain sends even when hosting makes the invoice larger');
 
+fixtureTestTransfers($tlds[0]->server_id);
 $cart=commerceCart($user);
 commerceAdd($cart,$product,'batch-register-placeholder.com');
 commerceAdd($cart,$native->product($tlds[0],'transfer'),'batch-transfer-placeholder.com');

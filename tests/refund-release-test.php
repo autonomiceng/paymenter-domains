@@ -18,7 +18,6 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,T
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{
     AccountMoneyHolds, DisputeRecoveries, ReceiptReturns, ReceiptReversals, RefundPayment, Refunds,
@@ -172,7 +171,7 @@ foreach(['delivered','retained','removed','sequential','released-removed'] as $m
     $op=$makeTen('notice-'.$mode);$before=$balance();$sequential=in_array($mode,['sequential','released-removed'],true);$row=InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole();$row->update(['amount'=>$sequential?'2.00':'9.00']);
     $second=InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$sequential?'8.00':'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$row->gateway_id,'transaction_id'=>'synthetic_second_'.$op->id]);
     if(!$sequential){$observe($op,'won',100,$second->transaction_id);}
-    $first=$pending($op);$allocations=MoneyFacts::returnOf($op->fresh())['allocations'];ReminderSchedules::enroll($op->server_id);$reminders=new Reminders($clock,$bindings);
+    $first=$pending($op);$allocations=MoneyFacts::returnOf($op->fresh())['allocations'];fixtureReminders($op->server_id,[]);$reminders=new Reminders($clock,$bindings);
     $equal($before+($sequential?0:100),$balance(),'Only the bridge is credited before release');
     if($mode!=='removed'){$equal(!$sequential,$reminders->remind($op->domain_id),'Only a committed bridge sends an initial notice');$equal($sequential?[]:['$1.00'],$mails($op),'Bridge notice gives only its dollar');}
     if($mode==='retained'){EventRetention::tick($clock->now()->modify('+14 months')->getTimestamp());

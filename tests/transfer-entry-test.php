@@ -80,18 +80,7 @@ same(1, storefrontDom($quote)->query('//a[@href="mailto:support@example.net"]')-
 same(0, storefrontDom($quote)->query('//form[.//input[@name="action"]]|//*[@data-domains-results]')->length,
     'Quote requests have no purchase or registrar check');
 expect(str_contains($refused, 'We don’t offer transfers for .net domains.'), 'A refused ending keeps its reason when there are no online offers');
-$setting = App\Models\Server::findOrFail($binding->serverId)->settings()->where('key', 'domains_transfer_endings')->sole();
-$setting->update(['value' => 'net']);
-$reason = 'We don’t offer transfers for .com domains.';
-$refusals = static function () use ($show, $store, $reason): array {
-    $entry = storefrontDom($show('quote-placeholder.com'))->query('//*[@role="status"]')->item(0);
-    $lookup = $store->check('quote-placeholder.com', true);
-    return [str_contains($entry?->textContent ?? '', $reason),
-        $lookup['status'], str_contains($lookup['message'], '.com'), $lookup['support']];
-};
-$missingPrice = $refusals();
 DB::table('prices')->insert($nativePrice);
-$setting->update(['value' => 'com']);
 
 $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::seller($binding, 'com', ['transfer']),
     $ports->readOffers($query, \Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
@@ -117,7 +106,5 @@ if ($out = $argv[1] ?? null) {
 config(['settings.tickets_disabled' => true]);
 $bindings->setProcessing($binding->serverId, false);
 $pausedQuote = storefrontDom($show())->query('//a[@href="mailto:support@example.net"]')->length;
-$refusedEverywhere = [true, 'transfer_refused', true, true];
-same([$refusedEverywhere, 1, 0], [$missingPrice, $genericQuote, $pausedQuote],
-    'An excluded ending has one refusal across Transfer and lookup, and the generic ticket requires a ready quote-only seller');
+same([1, 0], [$genericQuote, $pausedQuote], 'The generic ticket requires a ready quote-only seller');
 $nativeSuccessful=true;echo "Transfer entry links follow the public offer.\n";

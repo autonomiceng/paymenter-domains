@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,OfferState,Query};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\ReadOffer;
-extract(commerceFixture(true));Carbon\Carbon::setTestNow($now);$t=$tlds[0];
+extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$t=$tlds[0];
+Illuminate\Support\Facades\Auth::setUser(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]));
 // Active own/default pricing lives in the typed intent, independently of retained legacy columns.
 $other=$tlds[1];$b=AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$other->server_id)->sole());$raw=OfferState::decode($other->catalogue_intent);
 $ports->apply(Edit::override($b,$other->tld,new Intent(...array_intersect_key($raw,get_object_vars(new Intent))),PricingRule::DEFAULT),$ports->readOffers(new Query($b,[$other->tld],'register'),Context::Staff)[0]->revision);
@@ -17,12 +18,13 @@ $selects=[];$evaluating=false;
 DB::listen(static function($query)use(&$selects,&$evaluating):void{
     if($evaluating&&preg_match('/^select\b.*\bfrom\s+["`]domains_prices["`]/i',$query->sql)){$selects[]=$query->sql;}
 });
-$reach=new ReflectionMethod(SettingsActions::class,'reach');$words=new ReflectionMethod(SettingsActions::class,'reachDefault');
-$preview=static function()use($reach,$words,&$selects,&$evaluating):string{
-    $selects=[];$evaluating=true;try{return $words->invoke(null,$reach->invoke(null));}finally{$evaluating=false;}
+$reach=new ReflectionMethod(SettingsActions::class,'reach');
+/** The followers whose saved costs are missing or stale. */
+$preview=static function()use($reach,&$selects,&$evaluating):array{
+    $selects=[];$evaluating=true;try{return $reach->invoke(null)['waiting'];}finally{$evaluating=false;}
 };
-same('1 TLD uses Default pricing.',$preview(),'One fresh follower preview');
-same(1,count($selects),'One follower uses one Price SELECT');
+same([],$preview(),'One fresh follower preview');
+$one=count($selects);
 $base=Price::where('server_id',$t->server_id)->where('tld','com')->orderBy('id')->get();
 $seed=static function(string $ending,?callable $change=null)use($t,$base):Tld{
     $next=$t->replicate();$next->tld=$ending;$next->save();
@@ -35,9 +37,9 @@ $seed=static function(string $ending,?callable $change=null)use($t,$base):Tld{
 };
 $seed('fresh');
 $seed('stale',static function(array &$cost)use($now):bool{$cost['observed_at']=$now->modify('-1 day')->format(DATE_ATOM);$cost['fresh_until']=$now->format(DATE_ATOM);return true;});
-expect(str_contains($preview(),'.stale'),'Stale observations remain followers with missing costs');
+same(['stale'],$preview(),'Stale observations remain followers with missing costs');
 $seed('missing',static fn(array $cost):bool=>false);
-expect(str_contains($preview(),'.missing and .stale'),'Missing and stale observations are both named');
+same(['missing','stale'],$preview(),'Missing and stale observations are both named');
 $seed('norenew',static fn(array $cost):bool=>$cost['action']!=='renew');
 $seed('future',static function(array &$cost)use($now):bool{$cost['observed_at']=$now->modify('+1 second')->format(DATE_ATOM);return true;});
 $seed('nocost',static function(array &$cost):bool{if($cost['action']==='renew'){$cost['enabled']=false;$cost['total']=null;}return true;});
@@ -54,13 +56,10 @@ DB::table('domains_prices')->where('server_id',$tlds[1]->server_id)->update(['fr
 $outside=$tlds[1]->replicate();$outside->tld='outside';$outsideIntent=OfferState::decode($outside->catalogue_intent);$outsideIntent['pricing_rule']=null;$outside->catalogue_intent=OfferState::json($outsideIntent);$outside->save();
 $waiting=['excluded','foreign','future','missing','nocost','norenew','outside','stale'];
 $actual=$preview();echo 'Follower Price SELECTs (ten followers): '.count($selects)."\n";
-same(1,count($selects),'Ten followers still use one Price SELECT');
-expect(str_starts_with($actual,'10 TLDs'),'Batched preview counts all followers: '.$actual);
-same($waiting,$reach->invoke(null)['waiting'],'Preview lists expired and missing required observations, including annual renewal');
+same($one,count($selects),'Ten followers use as many Price SELECTs as one');
+same($waiting,$actual,'Preview lists expired and missing required observations, including annual renewal');
 foreach(['growing','more','largest'] as $ending){$seed($ending);}
-$text=$preview();same(1,count($selects),'Thirteen followers still use one Price SELECT');
-expect(str_starts_with($text,'13 TLDs use Default pricing.'),'Follower count grows');
-same($waiting,$reach->invoke(null)['waiting'],'Growing the preview preserves the waiting list');
+same($waiting,$preview(),'Growing the preview preserves the waiting list');same($one,count($selects),'Thirteen followers add no Price SELECT');
 // A server-held empty observation never falls back to a persisted price or an extra query.
 $b=AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole());
 $query=new Query($b,[$t->tld],'renew',1);
@@ -112,6 +111,6 @@ foreach (['twin', 'third', 'fourth'] as $ending) {
 }
 $queries = 0;
 $preview();
-same(1, count($selects), 'The preview still uses one Price SELECT across both registrars');
+same($one, count($selects), 'A second registrar adds no Price SELECT');
 same($oneAccount, $queries, 'Adding NameSilo TEST followers adds no account or credential reads');
 echo "Default follower preview batches USD prices while retaining saved costs and sale exclusions.\n";$nativeSuccessful=true;

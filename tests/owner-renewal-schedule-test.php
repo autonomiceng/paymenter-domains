@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 $d=$op->domain()->firstOrFail();
 same('succeeded',$reconcile->run($op->id)->state,'Registration confirms the registrar expiry');
 $d=$d->fresh();$server=$d->service->product->server;
-foreach(['domains_issue_days'=>30,'domains_due_days'=>7] as $key=>$days){$server->settings()->updateOrCreate(['key'=>$key],['value'=>$days,'type'=>'integer']);}
+fixtureRules($server, ['issue_days'=>30, 'due_days'=>7]);
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');
 same(null,$owners->present($d->fresh())->renewalDue,'No due date before an invoice is issued');
 // An early invoice is due on the date the calendar gives.

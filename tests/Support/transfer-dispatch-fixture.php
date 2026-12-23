@@ -89,7 +89,7 @@ $assertTransferGuards=static function(int $i)use($state,$newTransfer,$makeTransf
         if($fault==='cost'){$state->missingCost=true;}
         try{
             $r=$engine->execute($op->id);
-            $reason=match($fault){'deployment'=>'write_disabled','account'=>$i===1?'namesilo_account_guard':'claim_authority_invalid','orders'=>'processing','balance'=>'registrar_balance_insufficient','cost'=>'registrar_price_missing','funding'=>'invoice_unpaid',default=>'claim_authority_invalid'};
+            $reason=match($fault){'deployment'=>'write_disabled','account'=>$i===1?'namesilo_account_guard':'enom_test_transfer_setup_required','orders'=>'processing','balance'=>'registrar_balance_insufficient','cost'=>'registrar_price_missing','funding'=>'invoice_unpaid',default=>'claim_authority_invalid'};
             same($reason,$r->safe_code,'Specific guard refuses: '.$i.' '.$fault.' / '.$r->safe_code);
             expect(!isset(($r->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Guard refuses before send: '.$i.' '.$fault);
             same([],array_values(array_intersect($state->calls,['TP_CreateOrder','transferDomain'])),'Guard grants no transfer write: '.$i.' '.$fault);

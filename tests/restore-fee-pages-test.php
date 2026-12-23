@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, StaffTime};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 
 [$d] = $make(placeholderComFixtureName('restore-fee-placeholder.com'), false);
@@ -47,7 +47,7 @@ $pages = static function () use (&$d, $owners, $customer, $clock, $staff, $read)
 };
 $hold = static function (string $registrar) use (&$d): void {
     $account = Account::where('registrar_key', $registrar)->firstOrFail();
-    Server::findOrFail($account->server_id)->settings()->updateOrCreate(['key' => 'domains_manual_renewals_enabled'], ['value' => true, 'type' => 'boolean']);
+    fixtureRules($account->server_id, ['early_renewal'=>true]);
     DB::table('domains_domains')->where('id', $d->id)->update(['server_id' => $account->server_id, 'registrar_key' => $registrar, 'account_fingerprint' => $account->account_fingerprint]);
     $d = $d->fresh();
 };
@@ -64,9 +64,8 @@ $at = static function (string $now, bool $redemption) use (&$d, $clock): void {
 // Late renewal on at Enom, so an expired domain there still offers Renew now.
 config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.renewal' => true]);
 $enom = AccountBindings::binding(Account::where('registrar_key', 'enom')->firstOrFail());
-foreach ([EnomTestRenewal::KEY => EnomTestRenewal::protocol($enom), EnomLateRenewal::KEY => ['contract' => EnomLateRenewal::CONTRACT]] as $key => $accepted) {
-    Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key' => $key], ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $enom->fingerprint, ...$accepted])]);
-}
+Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key' => EnomTestRenewal::KEY], ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $enom->fingerprint, ...EnomTestRenewal::protocol($enom)])]);
+fixtureRules($enom->serverId, ['late_renewal' => true]);
 
 // Enom's cost leaves out the year, so its fee adds the $20.00 renewal. NameSilo's cost includes it.
 $states = ['Active' => ['2027-06-01', false], 'Expired' => ['2027-10-25', false], 'Redemption' => ['2027-11-25', true]];

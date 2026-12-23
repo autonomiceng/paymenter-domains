@@ -16,8 +16,8 @@ $rdap=new Rdap(static function($url)use(&$calls,&$status,&$created,&$statuses,&$
             ['eventAction'=>'registration','eventDate'=>$created],...($expiry?[['eventAction'=>'expiration','eventDate'=>$expiry]]:[]),...($transferred?[['eventAction'=>'transfer','eventDate'=>$transferred]]:[])]])];});
 $eligibility=activeFixtureEligibility($bindings,$clock, $offers,new TransferPrecheck($rdap));
 $s=$offers->selection('com','transfer',1);$server=App\Models\Server::find($s->serverId);
-commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));same(0,$calls,'No lookup without explicit allowlist');
-$server->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']);
+commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));same(0,$calls,'No lookup without transfer approval');
+fixtureTestTransfers($server);
 // Worker preflight builds an internal selection without a public cart receipt.
 // Retired registry columns cannot supply or veto its current typed provider facts.
 Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['registry_fields'=>null]);
