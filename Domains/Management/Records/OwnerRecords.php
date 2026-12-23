@@ -14,8 +14,9 @@ final class OwnerRecords
     /** Records a registrar takes for one domain, over all its lists. */
     public const LIMIT=50;
     public const FULL='Up to 50 records. Delete one first.';
-    /** The customer's form comes back on the list as it is now, with what was typed. */
-    public const CHANGED='The records changed after you opened this form, so nothing was saved. Check the list and try again.';
+    /** Why a save was refused on the records page. The form comes back on the list as it is now, with what was typed. */
+    public const CHANGED='The list changed. Your edit wasn’t saved. Check the list and try again.', WAITS='Your edit wasn’t saved. Try again when the other change finishes.',
+        KEPT='The list changed. We didn’t delete anything. Check whether the record is still there.';
     /** One save on the list a form opened on. A row left as it was stays as the registrar has it; any other is fixed, checked and put in the engine's shape. */
     public static function replacement(Domain $d,string $action,#[\SensitiveParameter] array $p): array
     {
@@ -38,17 +39,17 @@ final class OwnerRecords
         return RegistrarRegistry::dnsDelta($d->registrar_key) ? RegistrarRegistry::dnsReplacement(self::nameSilo($d),$out)
             : ['records'=>array_map(static fn(array $row)=>$row[0]??$saved[$row[1]],$out),'preimage_digest'=>$digest];
     }
-    /** What a DNS request has still to do: the records it takes away and the ones it writes. A sequence knows from its steps. Any other request
-     * sends its list at once, so all that differs from the $saved rows is left. */
+    /** What a DNS request has still to do: the records it takes away and the ones it writes, and whether some of it is done already. A sequence
+     * knows from its steps. Any other request sends its list at once, so all that differs from the $saved rows is left. */
     public static function left(Operation $op,array $saved): array
     {
         $management=$op->policy['management'];
         if (ManagementSequence::plan($management)!==null) {
-            $steps=ManagementSequence::members($op,ManagementSequence::retained($op,$op->domain))->where('state','!=','succeeded')->map(fn($step)=>$step->policy['management']['input']['delta']);
-            return array_map(fn($side)=>$steps->pluck($side)->filter()->map(fn($row)=>DnsRecord::row($row))->values()->all(),['before','after']);
+            [$done,$open]=ManagementSequence::members($op,ManagementSequence::retained($op,$op->domain))->partition(fn($step)=>$step->state==='succeeded');$open=$open->map(fn($step)=>$step->policy['management']['input']['delta']);
+            return [...array_map(fn($side)=>$open->pluck($side)->filter()->map(fn($row)=>DnsRecord::row($row))->values()->all(),['before','after']),$done->isNotEmpty()];
         }
         $asked=array_map(DnsRecord::row(...),$management['input']['records']);$without=fn($rows,$others)=>array_values(array_filter($rows,fn($row)=>!in_array($row,$others,true)));
-        return [$without($saved,$asked),$without($asked,$saved)];
+        return [$without($saved,$asked),$without($asked,$saved),false];
     }
     /** The lists and a form's source indexes use the same order; evidence digests keep their canonical order. */
     private static function ordered(string $kind,array $rows): array

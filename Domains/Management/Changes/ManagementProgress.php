@@ -163,18 +163,18 @@ final class ManagementProgress
             if ($done===$total) { return [...$row,'text'=>$request.($total===1?'1 change verified.':'all '.$total.' changes verified.')]; }
             $prefix=$request.$done.' of '.$total.($total===1?' change':' changes').' verified. ';
             // A later settings change cannot finish this request, but a fresh save still replaces it when the rest was never sent.
-            if ((int)$d->service->user_id!==(int)$d->user_id
-                || $plan['configuration']!==($configuration ??= ManagementSequence::currentConfiguration($d)) && !ManagementSequence::unsent($op,$members)) {
+            $stale = $plan['configuration'] !== ($configuration ??= ManagementSequence::currentConfiguration($d));
+            if ((int)$d->service->user_id!==(int)$d->user_id || $stale && !ManagementSequence::unsent($op,$members,$configuration)) {
                 return [...$row,'text'=>$prefix.'The account or ownership changed. Contact support to finish the remaining changes.','plain'=>null,'tone'=>'warning'];
             }
             $working = $blocked && Operations::worker($blocked) !== null;
-            if ($blocked?->state==='queued' && !$working && $row['slow']) {
+            if (!$stale && $blocked?->state==='queued' && !$working && $row['slow']) {
                 return [...$row,'text'=>$prefix.'This is taking longer than usual. Contact support to finish the remaining changes.','tone'=>'warning'];
             }
-            if ($blocked && ($blocked->state==='uncertain' || $blocked->state==='held' || $blocked->state==='rejected'
+            if ($blocked && ($stale || $blocked->state==='uncertain' || $blocked->state==='held' || $blocked->state==='rejected'
                 || $working && $row['slow'])) {
                 $unsent=ManagementEvidence::idle($blocked);
-                $retry = $plan['configuration'] === $configuration && ManagementEvidence::recoverable($blocked);
+                $retry = !$stale && ManagementEvidence::recoverable($blocked);
                 $next = $retry ? RequestStatus::AUTOMATIC_RETRY : 'Save again to retry.';
                 return [...$row,'pending'=>!$unsent || $retry,'text'=>$prefix.($unsent?'The remaining changes were not sent. '.$next:'The result is not confirmed. Contact support before making more changes.'),...($unsent?[]:['plain'=>null]),'tone'=>'warning'];
             }

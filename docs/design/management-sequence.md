@@ -15,7 +15,8 @@ only from that predecessor's retained, independent readback.
 
 Unknown or possibly sent deltas are reconciled by reads and never replayed. A failed
 unsealed preparation or retained, exact unconsumed-reservation proof permits the existing
-save/retirement boundary to close remaining unsent work. Completed deltas and all original
+save/retirement boundary to close remaining unsent work. So does a changed configuration once the next delta
+is still queued: it can never run, so it doesn't hold the setting (`ManagementSequence::unsent`). Completed deltas and all original
 seals remain intact. Unknown active work continues to own the setting. Shared progress
 reports verified counts and gives a save-again or contact-support next step when blocked.
 

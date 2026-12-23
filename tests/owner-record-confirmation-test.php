@@ -11,8 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation,
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
-use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
-use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRecords};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations};
 [$d,$driver]=$holding(placeholderComFixtureName('record-confirmation-placeholder.com'));storefrontViews();$name=$d->domain;
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],['name'=>'@','type'=>'TXT','address'=>'  <spaces> & more  ','mx_pref'=>10],['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>10]];
@@ -64,6 +64,16 @@ $digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$key=$dnsKey
 $dnsSend(['record'=>['type'=>'TXT','name'=>'new','value'=>'later']]);$finish();$before=Operation::count();
 $answer=$dnsSend(['key'=>$key,'digest'=>$digest,'record'=>['type'=>'A','name'=>'','value'=>'9.9.9.9']]);$dom=$refused($answer,'A list that changed meanwhile refuses the save');same([true,false],[isset($answer->getOriginalContent()->getData()['form']['said']),isset($answer->getOriginalContent()->getData()['form']['failed'])],'The refusal is ours, not the registrar\'s');same($before,Operation::count(),'Nothing is sent over a newer list');
 same(['9.9.9.9',1],[$dom->query('//input[@name="record[value]"]')->item(0)?->getAttribute('value'),$dom->query('//form//*[@role="alert"]')->length],'The form keeps what was typed and says so');
+// Also when the record to delete has another value by now: the page says that nothing was deleted, without a form for a record that is gone.
+$answer=$dnsSend(['key'=>str_repeat('0',16),'digest'=>$digest,'do'=>'delete']);$dom=$refused($answer,'A delete from an older list is refused');
+same([1,0,$before],[$dom->query('//*[@role="alert"]')->length,$dom->query('//form')->length,Operation::count()],'It says so on the list');
+// The list can become unreadable while a form is open. The domain page then says that nothing was saved.
+$known=$d->fresh()->observation;$without=static function(string $kind)use(&$d,$known):void{$unread=$known;unset($unread['records']['families'][$kind]);$d->fresh()->update(['observation'=>$unread]);};
+$digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$without('dns');$answer=$dnsSend(['digest'=>$digest,'record'=>['type'=>'TXT','name'=>'gone','value'=>'typed']]);
+same([302,route('domains.domains.show',$d->id),true,$before],[$answer->getStatusCode(),$answer->headers->get('Location'),$session->get('errors')?->has('owner_action'),Operation::count()],'A save without a list is refused on the domain page');$session->forget('errors');
+// A list of services this registrar did not give is not an empty one.
+$without('srv');$list=$dnsOpen()->getOriginalContent()->getData()['page'];same([true,false],[$list->partial,isset($list->types(null)['SRV'])],'The page knows the list is not whole');
+$d->fresh()->update(['observation'=>$known]);same(false,$dnsOpen()->getOriginalContent()->getData()['page']->partial,'A list that was read is whole, also without services');
 // A form opened before a staff edit waits until that edit is finished. Nothing is written, no request goes away and no record is lost.
 $manager=staffUser(['admin.domains.view','admin.domains.manage']);$lists=static fn()=>[collect($state->dns)->pluck('type')->sort()->values()->all(),count($state->srv)];
 $staffSave=static function(string $value)use(&$d,$owners,$management,$ports,$manager):Operation {
@@ -77,7 +87,7 @@ foreach([false,true] as $sentAlready){
     $now=[Operation::count(),$waiting->fresh()->state,$waiting->fresh()->safe_code];$calls=count($state->calls);
     foreach([['record'=>['type'=>'TXT','name'=>'open','value'=>'typed']],['key'=>$key,'record'=>['type'=>'A','name'=>'','value'=>'9.9.9.9']],['key'=>$key,'do'=>'delete']] as $in){
         $answer=$dnsSend($in+['digest'=>$digest]);$dom=$refused($answer,'An open form waits for the staff edit');$form=$answer->getOriginalContent()->getData()['form'];
-        same([$in['key']??null,$in['record']['value']??'1.1.1.1',DomainPage::HELD[DomainManagement::PRIOR_UNRESOLVED]],[$form['key'],$form['row']['value'],$form['said']],'It keeps its record and says why');
+        same([$in['key']??null,$in['record']['value']??'1.1.1.1',OwnerRecords::WAITS],[$form['key'],$form['row']['value'],$form['said']],'It keeps its record and says why');
         same(1,$dom->query('//form//*[@name="record[value]"]')->length,'The form is on the page');
     }
     try{$staffSave('9.9.9.9');expect(false,'A second staff save waits too');}catch(DomainException $error){same(DomainManagement::PRIOR_UNRESOLVED,$error->getMessage(),'A second staff save waits too');}
@@ -96,6 +106,15 @@ same(0,storefrontDom($dnsOpen()->getContent())->query('//form')->length,'Cancel 
 $form=static fn(array $query)=>$dnsOpen($query)->getOriginalContent()->getData()['form'];
 $dnsSend(['key'=>$dnsKey('TXT'),'do'=>'delete']);$op=$last();$state->fault='refused';Cache::flush();$management->run($op->id,$driver);$state->fault='';
 same(['delete',$form(['sent'=>$op->id])['key']],[$form(['sent'=>$op->id])['failed'],$dnsKey('TXT')],'A record the registrar kept is not called unsaved');
+// Only a refusal is the registrar's. A save that was never sent, and one staff closed without an answer, say so.
+$at=$clock->now();$dnsSend(['record'=>['type'=>'TXT','name'=>'never','value'=>'sent']]);$op=$last();$state->fault='GetHosts';
+for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}$state->fault='';
+same(['management_preparation_failed','unsent','sent'],[$op->fresh()->safe_code,$form(['sent'=>$op->id])['failed'],$form(['sent'=>$op->id])['row']['value']],'A save that was never sent is not called refused');
+$clock->instant=$at;Cache::flush();$dnsSend(['record'=>['type'=>'TXT','name'=>'no','value'=>'answer']]);$op=$last();$state->afterWrite=static function()use($state){$state->fault='GetHosts';};
+same('uncertain',$management->run($op->id,$driver)->state,'The save was sent and has no answer');$state->fault='';$state->dns=array_values(array_filter($state->dns,static fn($r)=>$r['name']!=='no'));
+$closer=staffUser(['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('mark_failed')]);Auth::setUser($closer);
+(new StaffOperations($clock))->run($closer,$d->id,$op->id,'mark_failed',StaffOperationReview::ticket($closer->id,$d->id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock),'Registrar support found no change');Auth::setUser($user);
+same('unconfirmed',$form(['sent'=>$op->id])['failed']??null,'A save staff closed is not called refused');
 // Another customer's domain does not exist for this one.
 $other=commerceUser();$before=Operation::count();
 foreach([fn()=>$dnsSend(['record'=>['type'=>'A','name'=>'x','value'=>'9.9.9.9']],$other),function()use($dns,$other,$session,$d){$r=Illuminate\Http\Request::create('/');$r->setUserResolver(fn()=>$other);$r->setLaravelSession($session);$dns->show($r,$d->id);}] as $try){
@@ -109,7 +128,7 @@ $state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10]];$stat
 same('refreshed',$observer->run($d->id),'Records are read on other nameservers too');Cache::flush();$saved=static fn()=>$dnsOpen()->getOriginalContent()->getData()['page']->saved;
 $dnsSend(['record'=>['type'=>'A','name'=>'www','value'=>'8.8.4.4']]);$finish();same(2,count($rows()),'A record is saved for later');same($theirs,$state->ns,'Saving a record leaves the nameservers');
 // The domain page leads here, and both panels count what is saved apart from what answers.
-$way=static fn()=>storefrontDom($page())->query('//a[contains(@href,"/domains/'.$d->id.'/dns")]/ancestor::*[contains(concat(@class," "),"domains-row ")][1]');
+$way=static fn()=>storefrontDom($page())->query('//li[@id="dns"][.//a[contains(@href,"/domains/'.$d->id.'/dns")]]');
 $viewer=staffUser(['admin.domains.view']);$staff=static function()use(&$d,$viewer,$user):array{Auth::setUser($viewer);try{return DomainDecisions::for($d->fresh())['DNS records'];}finally{Auth::setUser($user);}};
 $found=$way();same(1,$found->length,'The domain page leads to the saved records');same('2',trim(preg_replace('/\D+/',' ',$found->item(0)->textContent)),'It counts them');same([2,2],[$staff()['saved'],\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($owners->present($d->fresh()),\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()))->management['dns']['prepared']??null],'Both panels count the same records');
 // owner-record-errors-test.php has the same rule in the ordinary nameserver form, staff-domain-record-edits-test.php in the staff form.

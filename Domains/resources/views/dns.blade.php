@@ -1,9 +1,9 @@
-{{-- MIT, Copyright (c) 2026 Autonomic Engineering. A domain's DNS records: one list, one record edited at a time. $form is the open record form: key, row, errors, said (why we refused it), failed (what the registrar refused), delete. --}}
+{{-- MIT, Copyright (c) 2026 Autonomic Engineering. A domain's DNS records: one list, one record edited at a time. $form is the open record form: key, row, errors, said (why we refused it), failed (how the save ended: DnsPage::ending), delete. $said: the refusal when no form comes back. --}}
 @use('Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord')
 @use('Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords')
 @use('Paymenter\Extensions\Servers\Domains\Presentation\DsState')
 @php
-    $domain = $page->domain; $here = $domain->management['dns']['url']; $saved = $page->saved; $moving = $page->moving; $state = $saved ? ($switch === 'failed' && $saved['wait'] === null ? 'failed' : $saved['state']) : null; $count = count($page->list);
+    $domain = $page->domain; $here = $domain->management['dns']['url']; $saved = $page->saved; $moving = $page->moving; $state = $saved ? ($switch === 'failed' && $saved['wait'] === null ? 'failed' : $saved['state']) : null; $count = $page->partial ? null : count($page->list);
     $title = $saved ? 'Saved DNS records' : 'DNS records'; $busy = $page->sending || $moving;
     // A change that may have reached the registrar leaves nobody sure which nameservers answer.
     $sent = isset($moving['new']); $servers = $sent ? $moving : $saved;
@@ -25,7 +25,7 @@
 @elseif ($state === 'unread')@include('domains::partials.dnssec-unread')
 @elseif ($state === 'failed')<span class="domains-tone-text-err" role="alert">The nameservers weren’t changed. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</span>
 @else Records saved here do nothing until you switch to them.@endif</p>@endif
-@if ($saved && !$form && !$moving)<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($saved['ready']) href="{{ $here }}?switch=1#switch-nameservers" data-dialog-open @else aria-disabled="true" @endif>{{ match ($count) { 0 => 'Switch with no records', 1 => 'Switch to this record', default => 'Switch to these records' } }}</a>@endif
+@if ($saved && !$form && !$moving)<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($saved['ready']) href="{{ $here }}?switch=1#switch-nameservers" data-dialog-open @else aria-disabled="true" @endif>{{ match ($count) { null => 'Switch nameservers', 0 => 'Switch with no records', 1 => 'Switch to this record', default => 'Switch to these records' } }}</a>@endif
 @if ($servers)
 @foreach (['wide', 'fold'] as $place)
 @if ($place === 'fold')<details class="domains-more domains-dns-fold"><summary>{{ $sent ? ($servers['now'] ? 'Previous and new nameservers' : 'New nameservers') : 'Current and new nameservers' }}</summary>@endif
@@ -34,13 +34,14 @@
 @endforeach
 @endif
 </div>
+@if ($page->partial)<p class="domains-dns-none">We couldn’t check SRV records. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>@endif
 @if ($saved['ready'] ?? false)
 <dialog class="domains-confirm" id="switch-nameservers" aria-labelledby="switch-nameservers-title" @if ($switch === 'ask') open @endif>
 <form method="POST" action="{{ $here }}">
 @include('domains::partials.form-key', ['action' => 'dns'])
 <input type="hidden" name="do" value="switch"><input type="hidden" name="digest" value="{{ $page->digest }}">
-<h3 id="switch-nameservers-title" class="domains-h3">{{ match ($count) { 0 => 'Switch with no records?', 1 => 'Switch to this record?', default => 'Switch to these '.$count.' records?' } }}</h3>
-<p>{{ $count ? 'Your website or email may stop working if records are missing.' : 'Your website and email won’t work until you add records here.' }}</p>
+<h3 id="switch-nameservers-title" class="domains-h3">{{ match ($count) { null => 'Switch nameservers?', 0 => 'Switch with no records?', 1 => 'Switch to this record?', default => 'Switch to these '.$count.' records?' } }}</h3>
+<p>{{ $count !== 0 ? 'Your website or email may stop working if records are missing.' : 'Your website and email won’t work until you add records here.' }}</p>
 <div class="domains-buttons">
 @if ($switch === 'ask')<a class="domains-btn domains-btn--secondary" href="{{ $here }}">Cancel</a>@else<button type="button" class="domains-btn domains-btn--secondary" data-dialog-close autofocus>Cancel</button>@endif
 <button type="submit" class="domains-btn domains-btn--primary">Switch nameservers</button>
@@ -48,6 +49,7 @@
 </form>
 </dialog>
 @endif
+@isset($said)<p class="domains-dns-none" role="alert"><span class="domains-tone-text-err">{{ $said }}</span></p>@endisset
 {{-- A new record, or one whose row now shows a change that is not finished. --}}
 @if ($form && !in_array($form['key'], array_column($page->list, 'key'), true))@include('domains::management.dns-form')@endif
 @if ($page->list)
@@ -64,7 +66,7 @@
 </div>
 @endforeach
 </div>
-@else
+@elseif (!$page->partial)
 <p class="domains-dns-none">No records.</p>
 @endif
 @if ($page->full)<p class="domains-dns-none">{{ OwnerRecords::FULL }}</p>@endif

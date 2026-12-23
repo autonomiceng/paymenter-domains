@@ -3,9 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,ManagementProgress,ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** One list of a domain's DNS records, whatever lists its registrar keeps them in. */
 final readonly class DnsPage
@@ -15,16 +15,17 @@ final readonly class DnsPage
      * @param ?array $sending a save that is not finished, as the domain page tells it (ManagementProgress)
      * @param ?array $moving a nameserver change that is not finished, so nobody knows yet whether these records are in use. Once it may have been sent, it carries now, new and free: the
      *   nameservers before it (none once the last read shows the new ones), the ones it asks for and whether those are the registrar's own
+     * @param bool $partial the registrar keeps SRV records apart and that list is unread, so nobody knows whether $list is all of them
      * @param ?array{state:string,wait:\DateTimeImmutable|bool|null,ready:bool,now:array,new:array} $saved the switch to these records, null while they are in use */
     public function __construct(public OwnedDomain $domain, public array $list, private array $confirmed, public string $digest, private array $types, private bool $oneList,
-        public bool $editable, public ?array $sending, public bool $full, public ?array $failed, public ?array $saved=null, public ?array $moving=null) {}
+        public bool $editable, public ?array $sending, public bool $full, public ?array $failed, public ?array $saved=null, public ?array $moving=null, public bool $partial=false) {}
     /** $sent: the save this page was opened after. When it failed, its record comes back in the form. */
     public static function of(Domain $d,OwnedDomain $page,int $sent=0): ?self
     {
         $dns=$page->management['dns']??[];$srv=$page->management['srv']??[];if (!isset($dns['records'])||$page->redemption) { return null; }
         $list=[];
         foreach (['dns'=>$dns['records'],'srv'=>$srv['records']??[],''=>$dns['fixed']] as $action=>$rows) { foreach ($rows as $i=>$r) { $list[]=self::item(DnsRecord::row($r),$action?:null,$i); } }
-        $confirmed=$list;$oneList=RegistrarRegistry::dnsDelta($d->registrar_key);$full=count($list)>=OwnerRecords::LIMIT;
+        $confirmed=$list;$oneList=RegistrarRegistry::dnsDelta($d->registrar_key);$partial=!$oneList&&!isset($srv['records']);$full=count($list)>=OwnerRecords::LIMIT;
         $progress=ManagementProgress::for($d);[$sending,$moving]=array_map(fn($setting)=>$progress[$setting]['pending']??false?$progress[$setting]:null,['dns','nameservers']);
         if ($moving['sent']??false) {
             $asked=($d->operations()->find($moving['id'])->policy['management']['input']['nameservers']??[])?:RegistrarRegistry::nameservers($d->registrar_key);
@@ -36,9 +37,9 @@ final readonly class DnsPage
         $ended=$sent?collect($progress)->first(fn($row)=>$row['id']===$sent&&!$row['pending']&&!($row['replaced']??true)):null;
         $op=$sending||$ended?$d->operations()->find($sending['id']??$sent):null;$undone=$ended&&$op->state!=='succeeded'?$op->action:null;$failed=null;
         if ($sending||in_array($undone,['dns','srv'],true)) {
-            [$gone,$made]=rescue(fn()=>OwnerRecords::left($op,array_column(array_filter($list,fn($item)=>$item['action']===$op->action),'row')),[[],[]]);
+            [$gone,$made,$partly]=rescue(fn()=>OwnerRecords::left($op,array_column(array_filter($list,fn($item)=>$item['action']===$op->action),'row')),[[],[],false]);
             $old=array_filter($list,fn($item)=>in_array($item['row'],$gone,true));
-            if (!$sending) { if ($old||$made) { $failed=['key'=>reset($old)['key']??null,'row'=>$made[0]??reset($old)['row'],'failed'=>$made?'save':'delete']; } }
+            if (!$sending) { if ($old||$made) { $failed=['key'=>reset($old)['key']??null,'row'=>$made[0]??reset($old)['row'],'failed'=>self::ending($op,$made?'save':'delete',$partly)]; } }
             else {
                 // The new record stands in for the old one until the registrar answers.
                 foreach ($made as $row) { if (!in_array($row,array_column($list,'row'),true)) { $list[]=self::item($row,null,-1); } }
@@ -47,9 +48,15 @@ final readonly class DnsPage
             }
         }
         usort($list,fn($a,$b)=>strnatcmp(DnsRecord::owner($a['row']),DnsRecord::owner($b['row']))?:strcmp($a['row']['type'],$b['row']['type']));
-        $types=array_filter($dns['types'],fn($type)=>$type!=='SRV'||$oneList||isset($srv['records']));
+        $types=array_filter($dns['types'],fn($type)=>$type!=='SRV'||!$partial);
         return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&isset($dns['actions']['dns']),$sending,$full,$failed,
-            $dns['saved']?self::saved($d,$page,$undone==='nameservers'):null,$moving);
+            $dns['saved']?self::saved($d,$page,$undone==='nameservers'):null,$moving,$partial);
+    }
+    /** How a save ended without being saved, for what was still $asked. Only a recorded refusal is the registrar's. A sequence ends early only when its rest was never sent. */
+    private static function ending(Operation $op,string $asked,bool $partly): string
+    {
+        if (ManagementSequence::plan($op->policy['management'])!==null) { return $partly?$asked.' left':'unsent'; }
+        return match(ManagementEvidence::outcome($op)) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',default=>'unconfirmed' };
     }
     private static function saved(Domain $d,OwnedDomain $page,bool $failed): array
     {

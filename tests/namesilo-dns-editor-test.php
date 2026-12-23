@@ -95,7 +95,7 @@ same($sortById($others),$sortById(array_values(array_filter($wire->records,fn($r
 $restoreSeed();$d=$d->fresh();
 $seen=function(array $query=[])use($dnsOpen,$text):array{
     $response=$dnsOpen($query);['page'=>$list,'form'=>$back]=$response->getOriginalContent()->getData();$shop=collect($list->list)->filter(fn($item)=>$item['row']['name']==='shop')->values();
-    return [$shop->map(fn($item)=>$item['row']['type'])->all(),$text(storefrontDom($response->getContent())->query('//*[@data-management-pending="dns"]')->item(0)),$back?[$back['key'],$back['row']]:null];
+    return [$shop->map(fn($item)=>$item['row']['type'])->all(),$text(storefrontDom($response->getContent())->query('//*[@data-management-pending="dns"]')->item(0)),$back?[$back['key'],$back['row'],$back['failed']]:null];
 };
 $rows=$form();$rows[]=['type'=>'A','name'=>'shop','value'=>'192.0.2.8'];$post($rows);Cache::flush();same('succeeded',$management->run($latest()->id,$driver)->state,'An address for shop');$wire->writes=[];
 $response=$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>['type'=>'CNAME','name'=>'shop','value'=>'example.net']]);$op=$latest();
@@ -105,11 +105,13 @@ same([['CNAME'],$words(),null],$seen(['sent'=>$op->id]),'The new record waits in
 Cache::flush();$management->run($op->id,$driver);same([['CNAME'],$words(),null],$seen(),'The old record went and the new one still waits');
 $stop=function()use(&$op,$wire,$clock,$management,&$driver):void{$wire->fault='missing';for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}$wire->fault='';};$stop();
 same(['management_preparation_failed',['dnsDeleteRecord']],[$op->fresh()->safe_code,$wire->writes],'The second change was never sent');
-same([[],'',[null,['type'=>'CNAME','name'=>'shop','value'=>'example.net']]],$seen(['sent'=>$op->id]),'The list is the registrar’s, and the form adds what is missing');
+same([[],'',[null,['type'=>'CNAME','name'=>'shop','value'=>'example.net'],'save left']],$seen(['sent'=>$op->id]),'The list is the registrar’s, and the form adds what is missing');
 // Another type that can stand beside the old one goes in first. When only the delete is left, the old record is the one that comes back.
 $dnsSend(['record'=>['type'=>'A','name'=>'shop','value'=>'192.0.2.8']]);Cache::flush();$management->run($latest()->id,$driver);
 $dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>['type'=>'TXT','name'=>'shop','value'=>'moved']]);$op=$latest();Cache::flush();$management->run($op->id,$driver);$stop();
-same([['A','TXT'],'',[$dnsKey('A','192.0.2.8'),['type'=>'A','name'=>'shop','value'=>'192.0.2.8']]],$seen(['sent'=>$op->id]),'The new record is in, and the old one waits to be deleted');
+same([['A','TXT'],'',[$dnsKey('A','192.0.2.8'),['type'=>'A','name'=>'shop','value'=>'192.0.2.8'],'delete left']],$seen(['sent'=>$op->id]),'The new record is in, and the old one waits to be deleted');
+// A save of which nothing went through says so, with the same evidence.
+$dnsSend(['record'=>['type'=>'A','name'=>'never','value'=>'192.0.2.9']]);$op=$latest();$stop();same('unsent',$dnsOpen(['sent'=>$op->id])->getOriginalContent()->getData()['form']['failed'],'Nothing of it was sent');
 // On other nameservers the switch waits for the DS list, whose recorded replies are not the documented ones.
 ObservationSchema::install();$observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:static fn($b)=>new ObservationReader($b,$dnsExchange,records:true));
 $setup('dns-switch',[$a],['ns1.provider.example.net','ns2.provider.example.net']);

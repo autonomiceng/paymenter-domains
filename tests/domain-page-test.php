@@ -155,7 +155,7 @@ foreach(['lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anch
 foreach([false,true]as$unread){
     $m=$management();$m['dns']=['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>['kind'=>'dns','state'=>'unsupported','host'=>'ours','read_failed'=>$unread]];
     $dom=storefrontDom($render($d=$domain(['management'=>$m]),$summary($d)));
-    same(['support',0,1],[DomainPage::sheet($d)->action('dns'),$dom->query('//li[@id="dns"]//*[@data-record-family or contains(@class,"domains-row__v")]')->length,$dom->query('//li[@id="dns"]//a[@href="'.\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl().'"]')->length],'Records on our own nameservers');
+    same(['support',0,1],[DomainPage::sheet($d)->action('dns'),$dom->query('//li[@id="dns"]//*[@data-record-family]')->length,$dom->query('//li[@id="dns"]//a[@href="'.\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl().'"]')->length],'Records on our own nameservers');
 }
 // Editors open in a dialog; without script the link opens it on the server.
 same(1,$dom->query('//li[@id="nameservers"]//a[@data-dialog-open][@href="/domains/1?edit=nameservers#edit-nameservers"]')->length,'Change opens the editor');

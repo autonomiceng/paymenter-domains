@@ -197,6 +197,9 @@ number or steps, and null when nobody knows the result and only a ticket helps. 
 page does not say whether the records are in use, and once it may have been sent (`sent`), the nameservers before it
 are only the previous ones. `OwnerRecords::left` names the records a
 request has still to take away and write, so a save that ended halfway comes back in the form with only what is missing.
+The form says how it ended (`DnsPage::ending`), and names the registrar only for a recorded refusal.
+
+Enom's SRV list can be unread while the DNS list is there. The page then says so and never calls the list empty or whole.
 
 ## Immediate controls
 
@@ -209,7 +212,7 @@ a sealed unclear reply can only be read back. Privacy keeps its existing payment
 Under the domain lock, new nonces for the same unfinished setting return its operation. A new
 choice retires an older definitely-unsent, unsealed request; claimed or sealed work finishes
 first. DNS/SRV share a setting and are the exception: each save holds a whole list, so a new one is refused until the
-earlier change finishes or is retired. Contact profile creation and contact association share one too. Once a
+earlier change finishes, or a new save can replace it because its rest can never be sent. Contact profile creation and contact association share one too. Once a
 request has definitely failed, an explicit retry may create a new operation.
 
 Both pages show stored progress on the control. Staff Livewire and the owner-only read endpoint
