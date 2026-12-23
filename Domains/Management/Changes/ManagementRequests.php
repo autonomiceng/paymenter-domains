@@ -66,7 +66,7 @@ trait ManagementRequests
                 throw new OwnerFormStale;
             }
             if ($sequenceStamp!==null && $sequenceStamp!==$l['stamp']) { throw new \DomainException('Management changed while reading inventory.'); }
-            if ($recordIdentity!==null && (ObservationRecords::identity($d)!==$recordIdentity || !isset(OwnerRecords::forDomain($d)[$action]))) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
+            if ($recordIdentity!==null && $recordIdentity!==[ObservationRecords::identity($d),OwnerRecords::forDomain($d)[$action.'_digest']??null]) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
             $clean = $terms ?? $driver->validate($action, $payload, $d->domain); $key = 'manage:'.$seed->id.':'.$nonce;
             $clean = $driver->freeze($key, $d->domain, $action, $clean, (int) $d->id);
             if ($correction !== null) { ManagementCorrections::require($l, $action, $clean, $correction); }

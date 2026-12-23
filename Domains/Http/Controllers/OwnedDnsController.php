@@ -44,8 +44,8 @@ final readonly class OwnedDnsController
             $in=RawPost::body($request);$row=is_array($in['record']??null)?array_filter($in['record'],is_string(...)):[];$old=$page->entry($in['key']??null);
             if (($in['do']??null)==='switch') { return $this->use($request,$d,$page,$in,$nonce); }
             $delete=($in['do']??null)==='delete';$type=$row['type']??'';$type=isset(DnsRecord::TYPES[$type])?$type:'A';
-            // A new type shows its own fields first. The script asks for them too.
-            if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$in['shown']??$type]+$row)]); }
+            // A new type shows its own fields first, still for the list the form was opened on. The script asks for them too.
+            if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$in['shown']??$type]+$row),'digest'=>is_string($in['digest']??null)?$in['digest']:'']); }
             if (!$page->editable) { throw new \DomainException($page->sending?DomainManagement::PRIOR_UNRESOLVED:(string)$page->domain->changesRefused); }
             $same=$page->digest===($in['digest']??null);
             if ($delete?!$old&&$same:$old&&!array_diff_assoc($old['row'],$row)) { return redirect()->route('domains.domains.dns',$domain); }

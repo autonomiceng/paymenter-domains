@@ -143,6 +143,7 @@ Cache::flush();same('succeeded',$management->run($submit($d,$driver,'ds_delete',
 $opens=$clock->now()->modify('+1 day')->getTimestamp();$clock->instant=$clock->now()->modify('+23 hours');same(['wait',$opens],[$saved()['state'],$saved()['wait']->getTimestamp()],'The page says from when');$switch('Less than a day after the DS record went');
 $clock->instant=$clock->now()->modify('+61 minutes');same(1,storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog[@open]//input[@name="do"][@value="switch"]')->length,'After a day the question opens');
 $refused($dnsSend(['do'=>'switch','digest'=>str_repeat('a',64)]),'Another list than the one asked about');
+$later=$dnsOpen()->getOriginalContent()->getData()['page'];
 $response=$dnsSend(['do'=>'switch']);$op=$last();same(['nameservers',302],[$op->action,$response->getStatusCode()],'The switch is sent');
 // Once it may have been sent, nobody knows which nameservers answer: the page has only the words of the domain page.
 $moved=static fn()=>($to=$dnsOpen()->getOriginalContent()->getData()['page']->moving)&&isset($to['new'])?[$to['now'],$to['new'],$to['free']]:null;
@@ -161,6 +162,13 @@ $synced=static function(array $to,string $why)use($clock,&$d,$moved):void{
 };
 $synced(['dns1.name-services.com','dns2.name-services.com'],'The registrar’s own nameservers are already there');
 $state->apply=true;$state->ns=['dns1.name-services.com','dns2.name-services.com'];Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The switch is confirmed');same(null,$saved(),'The records are in use');expect($state->ns!==$theirs,'The registrar answers now');same(2,count($rows()),'With the same records');same(null,$staff()['saved'],'Staff see them in use');
+// A form opened while the records were only saved doesn't write them now that they answer, for the customer or for staff, also after a new type.
+$before=Operation::count();$key=$dnsKey('A');$typed=['digest'=>$later->digest,'record'=>['type'=>'A','name'=>'later','value'=>'198.51.100.7']];
+foreach([$typed,['key'=>$key]+$typed,['key'=>$key,'digest'=>$later->digest,'do'=>'delete']] as $in){$refused($dnsSend($in),'A form for the saved list');}
+same($later->digest,storefrontDom($dnsSend(['shown'=>'TXT']+$typed)->getContent())->query('//input[@name="digest"]')->item(0)?->getAttribute('value'),'A new type keeps the list the form was opened on');
+try{[$action,$input]=$later->change(null,$typed['record']);(new ManagementForms($management,$ports))->submit($manager,$d->fresh(),$action,$input+['confirmed'=>'1'],bin2hex(random_bytes(32)));expect(false,'Staff are refused too');}
+catch(DomainException $error){same(ManagementForms::RECORDS_REQUIRED,$error->getMessage(),'Staff are refused too');}
+same($before,Operation::count(),'Nothing prepared for later is sent');
 $submit($d,$driver,'nameservers',['nameservers'=>$theirs]);$state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'A change away has no answer yet');same([true,[$state->ns,$theirs,false]],[$waits(),$moved()],'Nor does the page say the records are in use');
 $synced(array_reverse($theirs),'The new nameservers are already there');
 $state->apply=true;$state->ns=$theirs;Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The change away is confirmed');

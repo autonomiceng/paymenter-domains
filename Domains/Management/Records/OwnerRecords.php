@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementPayload, ManagementSequence, OwnerFormValidation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsSequence;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 /** Whitelist proven records; DNS/SRV/DS unknown stays absent. Glue is explicitly partial history. No I/O. */
@@ -37,7 +38,7 @@ final class OwnerRecords
         }
         if ($wrong) { throw new OwnerFormValidation(array_keys($wrong),refusals:$wrong); }
         return RegistrarRegistry::dnsDelta($d->registrar_key) ? RegistrarRegistry::dnsReplacement(self::nameSilo($d),$out)
-            : ['records'=>array_map(static fn(array $row)=>$row[0]??$saved[$row[1]],$out),'preimage_digest'=>$digest];
+            : ['records'=>array_map(static fn(array $row)=>$row[0]??$saved[$row[1]],$out),'preimage_digest'=>ManagementPayload::digest($saved,$action)];
     }
     /** What a DNS request has still to do: the records it takes away and the ones it writes, and whether some of it is done already. A sequence
      * knows from its steps. Any other request sends its list at once, so all that differs from the $saved rows is left. */
@@ -89,6 +90,8 @@ final class OwnerRecords
                 $out[$kind]=self::ordered($kind,ManagementPayload::canonical($kind,$rows));$out[$kind.'_digest']=ManagementPayload::digest($rows,$kind);
             } catch (\Throwable) {}
         }
+        // A form is bound to its list and to whether that list answers, so records prepared for later never replace the ones in use.
+        foreach (['dns_digest','srv_digest'] as $key) { if (isset($out[$key])) { $out[$key]=hash('sha256',json_encode([$out[$key],RegistrationDns::registrarDns($d)])); } }
         $out['glue']=[];
         foreach (array_slice($facts['known_glue']??[],0,50,true) as $host=>$ip) {
             try { $out['glue'][]=ManagementPayload::normalize('glue_add',['host'=>$host,'ip'=>$ip],$d->domain,$d->registrar_key); }

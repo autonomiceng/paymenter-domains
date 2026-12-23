@@ -5,7 +5,7 @@
     // Columns of 12 on a wide screen; on a phone the short SRV fields go two to a line.
     $wide = ['MX' => ['name' => 4, 'value' => 3, 'priority' => 2], 'TXT' => ['name' => 9, 'value' => 12], 'SRV' => ['service' => 3, 'protocol' => 2, 'name' => 4, 'value' => 6, 'port' => 2, 'priority' => 2, 'weight' => 2]][$type] ?? ['name' => 5, 'value' => 4];
     $first = array_key_first($form['errors'] ?? []) ?? ($form['key'] === null ? array_key_first(DnsRecord::fields($type)) : 'value');
-    $old = $page->entry($form['key']); $hidden = ['key' => $form['key'], 'digest' => $page->digest];
+    $old = $page->entry($form['key']); $hidden = ['key' => $form['key'], 'digest' => $form['digest'] ?? $page->digest];
 @endphp
 <div id="record" data-dns-record>
 <form method="POST" action="{{ $here }}" class="domains-dns-form" novalidate>
