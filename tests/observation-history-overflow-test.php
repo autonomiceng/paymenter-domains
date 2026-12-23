@@ -7,7 +7,10 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
 };
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, ManagementRequest};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -131,5 +134,26 @@ same(2,count($freshRecords['ds']),'Fresh DS inventory is visible after overflow'
 same($clock->now()->format(DATE_ATOM),$d->fresh()->observation['records']['at'],'Fresh inventory advances its timestamp');
 same([$directHost=>'1.1.1.1'],array_column($freshRecords['glue'],'ip','host'),'Fresh discovery keeps the live direct host and cannot resurrect either delete');
 
+// Two DS changes are queued and the first is put off, so the lower id is confirmed last and holds the later list.
+$step=static function()use($clock):void{Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');};
+$ds=static fn(int $tag)=>['ds'=>['algorithm'=>13,'digest_type'=>2,'key_tag'=>$tag,'digest'=>str_repeat('C',64)]];
+$step();$first=$submit($d,$driver,'ds_add',$ds(21));$second=$submit($d,$driver,'ds_add',$ds(22));
+$state->during=static fn()=>Cache::put('domains-write-slot:'.$first->account_fingerprint,true,25);
+same('queued',$management->run($first->id,$driver)->state,'The first DS change is put off before its send');
+foreach([$second,$first] as $change){$step();same('succeeded',$management->run($change->id,$driver)->state,'Both DS changes are confirmed');}
+$tags=static function()use($d):?array{$known=OwnerRecords::forDomain($d->fresh())['ds']??null;return $known===null?null:array_map(intval(...),array_column($known,'key_tag'));};
+same([12,13,21,22],$tags(),'The list read last is shown, whichever change was requested first');
+foreach([[$second,[12,13,21,22],'An unreadable change before the last confirmed one hides nothing'],[$first,null,'An unreadable last confirmed change closes the list']] as [$change,$want,$case]){
+    $kept=$change->fresh()->getRawOriginal('policy');DB::table('domains_operations')->where('id',$change->id)->update(['policy'=>'damaged']);
+    same($want,$tags(),$case);DB::table('domains_operations')->where('id',$change->id)->update(['policy'=>$kept]);
+}
+// Staff correct the contacts one role at a time, the registrant first, and the next read fails.
+[$d,$driver,$original]=$holding('corrected-placeholder.com');
+$original->update(['policy'=>[...$original->policy,'reconciliation'=>[...($original->policy['reconciliation']??[]),'observed_corrections'=>['contacts']]]]);
+for($step();$change=CorrectionWork::produce($d,$management,$driver);$step()){same('succeeded',$management->run($change->id,$driver)->state,'The '.$change->payload['role'].' contact is confirmed');}
+same(ContactDetails::ROLES,$d->operations()->where('action','contacts')->orderBy('id')->get()->map(fn($op)=>$op->payload['role'])->all(),'Each role is a change of its own');
+$state->fault='GetHosts';$observer->run($d->id,readRecords:true);$state->fault='';
+$row=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['contacts'];
+same([true,OwnedDomains::owner($original->payload['contacts'])],[$row['read_failed'],$row['confirmed']['value']??null],'The last confirmed owner is still shown');
 
 $nativeSuccessful=true;echo "Exact operation-history boundary, matched sections, fresh glue and non-resurrecting deletes passed.\n";

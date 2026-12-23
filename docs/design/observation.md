@@ -96,10 +96,11 @@ A page reads what still matters, whatever the length of the history. A free chan
 is kept for History alone, so page checks read only open requests, those that concern money and
 the last auth code email. Above 100 of these the forms stay closed and staff read what to do.
 Staff review stamps skip the same rows on the page and at the save. The saved record lists need
-only the newest confirmed change of each setting, because changes to one setting run in turn and
-each reads the whole setting back. Child hosts keep their newest read apart. When such a change
-is newer than the inventory and can't be read, the DNS, SRV and DS lists stay closed until the
-next complete read. History shows the 100 last changed requests and correction projection caps
+only the ten changes per action that were confirmed last, because changes to one setting run in
+turn and each reads the whole setting back. Ten cover a staff correction of the contacts, one change
+per role. The time of confirmation counts, not the id: a change put off can end after a later one.
+Child hosts keep their newest read apart. When the last confirmed change of an action is newer than
+the inventory and can't be read, the DNS, SRV and DS lists stay closed until the next complete read. History shows the 100 last changed requests and correction projection caps
 100. These GET checks use no row locks, including credential settings; POST/consume retain the
 ordered locking protocol and read the whole history. Above 50 known child hosts, refresh skips record
 discovery/publication and holds only the record stage for explicit resume. Healthy domain

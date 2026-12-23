@@ -2,6 +2,7 @@
 // Enom444f31c refresh/follow-up semantics; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     ManagementEvidence, ManagementProgress, ManagementReadRecovery,
 };
@@ -15,6 +16,8 @@ final class ObservationProjection
     /** Changes to a list the inventory reads whole, and all changes that read their whole setting back. */
     private const LISTS=['dns','srv','ds_add','ds_delete'];
     private const WHOLE=[...self::LISTS,'nameservers','contacts','lock','auto_renew_off','privacy_purchase','privacy_renew','privacy_enable','privacy_disable'];
+    /** Several, because a staff correction of the contacts is one change for each role. */
+    private const NEWEST=10;
     public static function acquired(Domain $d, string $key, ?NameserverEvidence $nameservers = null): array
     {
         $observation = self::recordNameservers($d, $nameservers);
@@ -130,17 +133,20 @@ final class ObservationProjection
         $sections['known_glue']=$glue; return $sections;
     }
     /** The confirmed reads later than the inventory, oldest first, and whether a later change can't be read, so no saved list is known to be complete.
-     * Changes to one setting run in turn and each reads the whole setting back, so its newest one says it all, however many came before. Child hosts keep their newest read apart. */
+     * Changes to one setting run in turn and each reads the whole setting back, so the last ones confirmed say it all, however many came before. A change put off can be
+     * confirmed after a later request, so the time of confirmation counts and not the id. Child hosts keep their newest read apart. */
     public static function confirmedReads(Domain $d, ?array $inventory=null): array
     {
         $newest=$d->operations()->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->where('state','succeeded')
-            ->whereIn('action',self::WHOLE)->selectRaw('MAX(id)')->groupBy('action');
-        $ops=$d->operations()->whereIn('id',$newest)->limit(count(self::WHOLE))->get(); Operation::loadManagementAttempts($ops); $reads=[]; $gap=false;
+            ->whereIn('action',self::WHOLE)->select('id')->latest('completed_at')->latest('id')->groupLimit(self::NEWEST,'action');
+        $ops=$d->operations()->whereIn('id',DB::query()->fromSub($newest,'newest')->select('id'))->latest('completed_at')->latest('id')->limit(count(self::WHOLE)*self::NEWEST)->get();
+        Operation::loadManagementAttempts($ops); $reads=[]; $gap=false; $known=[];
         foreach ($ops as $op) {
             try { $read=ManagementEvidence::resolved($op,$d)?ManagementReadRecovery::latest($op):[]; }
             catch (\Illuminate\Contracts\Encryption\DecryptException) { $read=[]; } // ManagementProgress shows its own warning.
-            if (($read['confirmed']??false)!==true) { $gap=$gap||!$inventory||$op->completed_at===null||$op->completed_at->getTimestamp()>=strtotime($inventory['at']); }
-            elseif (!$inventory||!in_array($op->action,self::LISTS,true)||($read['sequence']??0)>$inventory['sequence']) { $reads[]=['op'=>$op,'read'=>$read]; }
+            if (($read['confirmed']??false)!==true) { $gap=$gap||$op->completed_at===null||!isset($known[$op->action])&&(!$inventory||$op->completed_at->getTimestamp()>=strtotime($inventory['at'])); continue; }
+            $known[$op->action]=true;
+            if (!$inventory||!in_array($op->action,self::LISTS,true)||($read['sequence']??0)>$inventory['sequence']) { $reads[]=['op'=>$op,'read'=>$read]; }
         }
         foreach ($d->observation['record_reads']??[] as $read) {
             if (($read['identity']??null)===ObservationRecords::identity($d) && is_string($read['at']??null) && (!$inventory || ($read['at']>=$inventory['at'] && ($read['sequence']??0)>$inventory['sequence']))) { $reads[]=['op'=>(object)['action'=>$read['action'],'id'=>PHP_INT_MAX],'read'=>$read]; }
