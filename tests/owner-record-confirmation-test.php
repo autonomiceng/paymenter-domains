@@ -174,14 +174,17 @@ $synced(['dns1.name-services.com','dns2.name-services.com'],'The registrar’s o
 $state->apply=true;$state->ns=['dns1.name-services.com','dns2.name-services.com'];Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The switch is confirmed');same(null,$saved(),'The records are in use');expect($state->ns!==$theirs,'The registrar answers now');same(2,count($rows()),'With the same records');same(null,$staff()['saved'],'Staff see them in use');
 // A form opened while the records were only saved doesn't write them now that they answer, for the customer or for staff, also after a new type.
 $before=Operation::count();$key=$dnsKey('A');$typed=['digest'=>$later->digest,'record'=>['type'=>'A','name'=>'later','value'=>'198.51.100.7']];
-foreach([$typed,['key'=>$key]+$typed,['key'=>$key,'digest'=>$later->digest,'do'=>'delete']] as $in){$refused($dnsSend($in),'A form for the saved list');}
-same($later->digest,storefrontDom($dnsSend(['shown'=>'TXT']+$typed)->getContent())->query('//input[@name="digest"]')->item(0)?->getAttribute('value'),'A new type keeps the list the form was opened on');
+$says=static function(array $in,string $why)use($dnsSend,$refused){$answer=$dnsSend($in);$refused($answer,$why);return $answer->getOriginalContent()->getData()['form']['said'];};
+same([OwnerRecords::NOW_LIVE,OwnerRecords::NOW_LIVE,OwnerRecords::KEPT],array_map(static fn($in)=>$says($in+['live'=>'0'],'A form for the saved list'),[$typed,['key'=>$key]+$typed,['key'=>$key,'digest'=>$later->digest,'do'=>'delete']]),'A save hears that the records came into use');
+$live=$dnsOpen()->getOriginalContent()->getData()['page']->digest;
+$form=storefrontDom($dnsSend(['shown'=>'TXT','live'=>'0']+$typed)->getContent());same([$later->digest,'0'],array_map(static fn($name)=>$form->query('//input[@name="'.$name.'"]')->item(0)?->getAttribute('value'),['digest','live']),'A new type keeps the list the form was opened on');
 try{[$action,$input]=$later->change(null,$typed['record']);(new ManagementForms($management,$ports))->submit($manager,$d->fresh(),$action,$input+['confirmed'=>'1'],bin2hex(random_bytes(32)));expect(false,'Staff are refused too');}
 catch(DomainException $error){same(ManagementForms::RECORDS_REQUIRED,$error->getMessage(),'Staff are refused too');}
 same($before,Operation::count(),'Nothing prepared for later is sent');
 $submit($d,$driver,'nameservers',['nameservers'=>$theirs]);$state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'A change away has no answer yet');same([true,[$state->ns,$theirs,false]],[$waits(),$moved()],'Nor does the page say the records are in use');
 $synced(array_reverse($theirs),'The new nameservers are already there');
 $state->apply=true;$state->ns=$theirs;Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The change away is confirmed');
+same(OwnerRecords::NOT_LIVE,$says(['digest'=>$live,'live'=>'1','record'=>$typed['record']],'A form for the live list'),'A save hears that the records went out of use');
 // The registrar takes 50 records over all types. A full list can still be changed.
 $state->dns=array_map(fn($i)=>['name'=>'h'.$i,'type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],range(1,49));$state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.','host_id'=>1]];
 Cache::flush();same('refreshed',$observer->run($d->id),'A full list is read');$before=Operation::count();

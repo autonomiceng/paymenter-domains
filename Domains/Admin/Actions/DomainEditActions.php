@@ -38,6 +38,7 @@ final class DomainEditActions
         ManagementForms::RECORDS_REQUIRED=>OwnerFormStale::AGAIN,
         OwnerRecords::FULL=>OwnerRecords::FULL,
         DsState::UNREAD=>DsState::UNREAD_STAFF,
+        DsState::UNSIGNED=>DsState::UNSIGNED,
         OwnerFormStale::REFUSAL=>OwnerFormStale::AGAIN,
         \Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::DNS_CHANGED=>'The records changed at the registrar, so nothing was sent. Reload the page and try again.',
         DomainManagement::DNS_TOOLS_OFF=>'DNS tools are off for this registrar account. Open the account in Registrars and turn on DNS tools under Domain settings, or ask staff who manage registrar settings to do so. Then try again.',

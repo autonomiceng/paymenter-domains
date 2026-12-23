@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
-use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility,StaffTime,TransferNotice};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,PrivacyVisibility,StaffTime,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
@@ -132,7 +132,7 @@ final readonly class OwnerActionController
         } catch (\Throwable $error) {
             $failed=$action==='auth_code_email'?'We couldn’t process your request. Try again or contact support.':UnexpectedError::CUSTOMER;
             $again=$error->getMessage()===ManagementProgress::EMAIL_COOLING?ManagementProgress::for($owned)[$action]['again']??null:null;
-            $refused=match(true){$again!==null=>ManagementProgress::EMAIL_AGAIN.StaffTime::at($again).'.',$action==='auth_code_email'=>$failed,
+            $refused=match(true){$again!==null=>ManagementProgress::EMAIL_AGAIN.StaffTime::at($again).'.',$action==='auth_code_email'=>$failed,$error->getMessage()===DsState::UNSIGNED=>DsState::UNSIGNED,
                 default=>'We couldn’t save this change. Check the details and try again. If it keeps happening, contact support.'};
             return $this->failed($request,$domain,$action,['owner_action'=>UnexpectedError::explain($error,'customer '.$action,$domain,$refused,$failed)]);
         }

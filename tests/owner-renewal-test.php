@@ -93,7 +93,7 @@ foreach (['spending','anchor','prior','price','service','domain'] as $case) {
 $inputs=[];foreach(storefrontDom($page($d))->query('//form[@data-renewal-form]//input[@type="hidden"]') as $input){$inputs[$input->getAttribute('name')]=$input->getAttribute('value');}
 same([$d->provider_expires_at->format('Y-m-d'),$shown($d)['totals'][1]],[$inputs['expiry']??null,$inputs['totals[1]']??null],'The form carries what it shows');
 $before=$ledger();
-foreach([['totals'=>['1'=>'1.00']],['totals'=>[]],['expiry'=>'2026-10-18'],['expiry'=>['2027-10-18']]] as $old){$refused($d,['years'=>'1']+$old,Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::AGAIN);}
+foreach([['totals'=>['1'=>'1.00']],['totals'=>[]],['expiry'=>'2026-10-18'],['expiry'=>['2027-10-18']]] as $old){$refused($d,['years'=>'1']+$old,Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController::CHANGED);}
 same($before,$ledger(),'An outdated form creates no invoice');
 // Success sends the owner to the invoice; duplicates return the same invoice.
 $first=$req($d,['years'=>'1']);$stale=clone $first;$response=$controller->renew($first,$d->id);

@@ -45,7 +45,7 @@ $cases=[
 ];
 // The registrar's own DNS is not signed, so there a DS record can be removed but not added, on the page or by an open form.
 $offers=static fn()=>array_keys($owners->present($d->fresh())->management['ds']['actions']??[]);$addsDs=static fn()=>storefrontDom($page())->query('//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]')->length;
-$before=Operation::count();$controller->manage($post('ds_add',$cases['ds_add']),$d->id,'ds_add');same([['ds_delete'],0,$before],[$offers(),$addsDs(),Operation::count()],'No DS record on DNS nobody signs');
+$before=Operation::count();$controller->manage($post('ds_add',$cases['ds_add']),$d->id,'ds_add');same([['ds_delete'],0,$before,\Paymenter\Extensions\Servers\Domains\Presentation\DsState::UNSIGNED],[$offers(),$addsDs(),Operation::count(),$session->get('errors')?->first('owner_action')],'No DS record on DNS nobody signs');
 $ours=$state->ns;$answers(['ns1.customer.example','ns2.customer.example']);same(['ds_add','ds_delete'],$offers(),'Another DNS host can sign');
 foreach($cases as$action=>$payload){
     if($action==='glue_add'){$answers($ours);}

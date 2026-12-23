@@ -17,6 +17,8 @@ final class OwnerRecords
     public const FULL='Up to 50 records. Delete one first.';
     /** Why a save was refused on the records page. The form comes back on the list as it is now, with what was typed. */
     public const CHANGED='The list changed. Your edit wasn’t saved. Check the list and try again.', WAITS='Your edit wasn’t saved. Try again when the other change finishes.',
+        NOW_LIVE='These records are now in use. Your edit wasn’t saved. Check it before saving again.',
+        NOT_LIVE='These records are no longer in use. Your edit wasn’t saved. Check it before saving again.',
         KEPT='The list changed. We didn’t delete anything. Check whether the record is still there.';
     /** One save on the list a form opened on. A row left as it was stays as the registrar has it; any other is fixed, checked and put in the engine's shape. */
     public static function replacement(Domain $d,string $action,#[\SensitiveParameter] array $p): array

@@ -17,6 +17,7 @@ final readonly class OwnerRenewalController
 {
     public const UNAVAILABLE='We couldn’t create a renewal invoice right now. Try again later. If it keeps happening, contact support.';
     public const CANCELLED='The renewal invoice for this term was cancelled. Contact support to renew this domain.';
+    public const CHANGED='The expiry date or total changed. No invoice was created. Select Renew now to review the renewal.';
     public function __construct(private OwnedDomains $owners, private DomainBilling $billing) {}
     public function renew(Request $request,int $domain)
     {
@@ -44,7 +45,7 @@ final readonly class OwnerRenewalController
             default=>self::UNAVAILABLE}; }
         return $e instanceof \DomainException ? match($e->getMessage()) {
             RenewalCode::Restore->value=>DomainStatus::RESTORE.'.',
-            OwnerFormStale::REFUSAL=>OwnerFormStale::AGAIN,
+            OwnerFormStale::REFUSAL=>self::CHANGED,
             DomainBilling::RENEWAL_OFF=>'Auto-renew is off for this domain. Contact support if you want to renew it.',
             DomainBilling::HORIZON_EXCEEDED=>'Domains can be registered for at most 10 years ahead. Choose a shorter term.',
             TermSupport::RENEWAL_TERM_UNAVAILABLE=>'Renewals longer than 1 year aren’t available for this domain yet. Renew for 1 year at a time.',
