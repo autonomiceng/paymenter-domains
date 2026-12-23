@@ -47,7 +47,9 @@ final class ReminderTemplates
         $out=['domains_domain_expiring'=>array_map(fn($v)=>[$v],$v1)];
         foreach(self::CHANGED as $key=>$fields){ foreach($fields as $field){ $out[$key][$field][]=$v2[$key][$field]; } }
         foreach(['in_app_body','body'] as $field){ $out['domains_domain_expiring'][$field][]=$v3['domains_domain_expiring'][$field]; }
-        foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){$out[$key]['body'][]=$v4[$key]['body'];}
+        foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
+            array_push($out[$key]['body'],$v4[$key]['body'],str_replace('return your payment to','return {{ $amount }} to',self::definitions()[$key]['body']));
+        }
         foreach(['in_app_body','body'] as $field){$out['domains_domain_expiring'][$field][]=$v4['domains_domain_expiring'][$field];}
         foreach(['domains_domain_expiring','domains_domain_expired'] as $key){foreach(['in_app_body','body'] as $field){$out[$key][$field][]=$v5[$key][$field];}}
         foreach(['domains_domain_expiring','domains_domain_expired'] as $key){$out[$key]['mail_enabled'][]=NotificationEnabledStatus::ChoiceOn;}
@@ -73,7 +75,7 @@ final class ReminderTemplates
             'edit_preference_message'=>$w['Code'].' reminders'];
         $cutoff="Enter it by **{{ \$deadline }}**.\n\n".$button('domain_url','Enter '.$w['code'])
             .($legacy?"\n\nIf we don't have it by then, we'll cancel the transfer and add {{ \$amount }} to your account credit."
-                :"\n\nIf we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.");
+                :"\n\nIf we don't have it by then, we'll cancel the transfer and return your payment to your original payment method where we can, otherwise as account credit.");
         $credited="the {{ \$renewal['amount'] }} you paid is now account credit.";
         $paid=$legacy?$credited:"@if(\$renewal['card'])we're refunding {{ \$renewal['card'] }} to your original payment method.@if(\$renewal['credit']) The other {{ \$renewal['credit'] }} you paid is now account credit.@endif @else ".$credited."@endif ";
         // True in every state without invoice or auto-renew facts, so it names neither.
