@@ -6,6 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api;
 final class ResponseParser
 {
     public const SIGN_IN_REFUSED = 'identity_credentials_refused';
+    /** Known from Enom's documentation only: the calling address is not on the account's list. The text ends with that address. */
+    private const ADDRESS_REFUSED = '713254';
     /** @param (\Closure(?string, mixed): void)|null $purchaseDiagnostic Receives a raw error field for immediate redaction. */
     public function parse(ReadCommand|RegistrationCommand|ManagementCommand $command, #[\SensitiveParameter] string $body,
         ?\Closure $purchaseDiagnostic = null): ProtocolResult
@@ -37,10 +39,9 @@ final class ResponseParser
             || !is_string($data['done'] ?? null) || strtolower($data['done']) !== 'true') {
             return new ProtocolResult('unknown', 'invalid_envelope');
         }
-        if ($command instanceof ReadCommand && $data['errcount'] === '1'
-            && (($data['errors']['err1'] ?? $data['err1'] ?? null) === 'Bad User name or Password'
-                || ($data['responses']['response']['responsenumber'] ?? $data['responsenumber1'] ?? null) === '304155')) {
-            return new ProtocolResult('rejected', self::SIGN_IN_REFUSED);
+        $login = $this->loginRefused($data);
+        if ($command instanceof ReadCommand && $login !== null) {
+            return new ProtocolResult('rejected', $login === 'key' ? self::SIGN_IN_REFUSED : self::ADDRESS_REFUSED, loginRefused: $login);
         }
         if ($command === ReadCommand::Info && $this->domainNotFound($data)) { return new ProtocolResult('rejected','domain_not_in_account'); }
         $code = $data['rrpcode'] ?? $data['responsecode'] ?? null;
@@ -48,7 +49,7 @@ final class ResponseParser
         if ($command === ReadCommand::HostStatus && $data['errcount'] === '1' && ($data['errors']??null) === ['err1'=>'Error 545 - Name server does not exist']
             && !array_key_exists('nschecksuccess',$data) && !array_key_exists('checknsstatus',$data)
             && $code === '545' && !isset($data['responsecode']) && !array_filter(array_keys($data),fn($k)=>preg_match('/^err[0-9]+$/D',$k))) { return new ProtocolResult('success',$code,['host_absent'=>true]); }
-        $failure = $this->failure($command, $code, $data);
+        $failure = $this->failure($command, $code, $data, $login);
         if ($failure !== null) {
             if ($command === RegistrationCommand::Purchase && $purchaseDiagnostic !== null) {
                 $number=$data['responses']['response']['responsenumber']??null; $replyCode=$code;
@@ -76,12 +77,12 @@ final class ResponseParser
     }
 
     private function failure(ReadCommand|RegistrationCommand|ManagementCommand $command, ?string $code,
-        #[\SensitiveParameter] array $data): ?ProtocolResult
+        #[\SensitiveParameter] array $data, ?string $login): ?ProtocolResult
     {
         if (trim($data['errcount'], '0') !== '') {
-            if ($command instanceof RegistrationCommand && $this->signInRefused($data)) { return new ProtocolResult('rejected', self::SIGN_IN_REFUSED); }
+            if ($command instanceof RegistrationCommand && $this->signInRefused($data)) { return new ProtocolResult('rejected', self::SIGN_IN_REFUSED, loginRefused: $login); }
             return new ProtocolResult($command instanceof ReadCommand||$command instanceof ManagementCommand&&$this->refused($command,$data)
-                ||$command===RegistrationCommand::Purchase&&$this->purchaseRefused($data) ? 'rejected' : 'unknown', $code);
+                ||$command===RegistrationCommand::Purchase&&$this->purchaseRefused($data) ? 'rejected' : 'unknown', $code, loginRefused: $login);
         }
         if (isset($data['errors']) && $data['errors'] !== '') { return new ProtocolResult('unknown', 'contradictory_errors'); }
         foreach ($data as $key => $value) {
@@ -95,6 +96,18 @@ final class ResponseParser
             return new ProtocolResult('unknown', $code);
         }
         return null;
+    }
+
+    /** What this reply refused about the login ('key', or 'address' and the one it names), whatever was asked. It proves nothing about an order: see signInRefused(). */
+    private function loginRefused(#[\SensitiveParameter] array $data): ?string
+    {
+        if ($data['errcount'] !== '1') { return null; }
+        $text = $data['errors']['err1'] ?? $data['err1'] ?? null;
+        return match ($data['responses']['response']['responsenumber'] ?? $data['responsenumber1'] ?? null) {
+            self::ADDRESS_REFUSED => rtrim('address '.filter_var(is_string($text) ? trim((string) strrchr($text, ' '), ' []') : '', FILTER_VALIDATE_IP)),
+            '304155' => 'key',
+            default => $text === 'Bad User name or Password' ? 'key' : null,
+        };
     }
 
     /** Only the observed not-found envelope, with scalar metadata and one matching error response. */

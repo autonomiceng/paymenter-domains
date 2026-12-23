@@ -31,7 +31,7 @@ foreach(['account-enom-test'=>$enom->server_id,'account-namesilo-test'=>$silo->s
 foreach(['enom'=>$enom,'namesilo'=>$silo] as $key=>$a){
     $b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
     (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock))->acquire($b,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);
-    \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget::saveRefusedKey($b,str_repeat('a',64));
+    \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget::saveLoginRefused($b,\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused::KEY);
     $save('account-'.$key.'-login-refused',Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$a->server_id]));
 }
 $save('list-login-refused',Livewire::actingAs($full)->test(RegistrarSetup::class));

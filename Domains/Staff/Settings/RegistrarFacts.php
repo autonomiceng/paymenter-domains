@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\AccountStatus;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -48,6 +49,12 @@ final class RegistrarFacts
         $class=e(Arr::toCssClasses(['domains-'.($tone==='danger'?'err':'warn'),...\Filament\Support\get_component_color_classes(TextComponent::class,$tone),'underline'=>$url!==null]));
         return new HtmlString($url===null?'<span class="'.$class.'">'.e($text).'</span>':'<a class="'.$class.'" href="'.e($url).'">'.e($text).'</a>');
     }
+    /** The account with its login pause, in the one read a page makes of it. */
+    public static function account(int $server): ?Account
+    {
+        return Account::where('server_id',$server)->addSelect(['login_refused'=>DB::table('domains_read_budgets')->select('login_refused')
+            ->whereColumn('server_id','domains_accounts.server_id')])->first();
+    }
     /** The account's own state. A request that needs review shows on the Registrar requests row, not here.
      * @return array{label:string,tone:string,reason:?string} */
     public static function status(Server $server, ?Account $account, ?\Closure $sales = null): array
@@ -57,19 +64,25 @@ final class RegistrarFacts
             return AccountStatus::for($configuration,true,AccountStatus::TEST_MODE_OFF);
         }
         if ($configuration==='configuration_unavailable'&&$account&&!app(AccountBindings::class)->hasRegistrar($account->registrar_key)) {
-            return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is off in this site’s configuration.','Your site admin can turn it on.');
+            return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is off in this site’s configuration.','Your site admin can turn it on.', false);
         }
         if ($configuration!=='matched'||!$account) { return AccountStatus::for($configuration); }
-        if (AccountReadBudget::loginRefused((int)$server->id)) { return AccountStatus::paused(self::refusedLogin($account->registrar_key)); }
+        $refusal=array_key_exists('login_refused',$account->getAttributes())?$account->login_refused:AccountReadBudget::loginRefused((int)$server->id);
+        if ($refusal!==null) { return AccountStatus::paused(...self::refusedLogin($account->registrar_key,$refusal)); }
         if (DemoData::paused($account)) { return AccountStatus::for($configuration,false,AccountStatus::DEMO_PAUSED); }
         if ($account->processing_enabled&&($why=self::notSelling($account, $sales))!==null) { return AccountStatus::notSelling($why); }
         return AccountStatus::for($configuration,(bool)$account->processing_enabled);
     }
-    public static function refusedLogin(string $registrar): string
-    { return TldFacts::registrar($registrar).' rejected the '.($registrar==='enom'?'user ID or API token':'API key').'.'; }
-    /** When this account's login last worked: a price or balance read, or the check that connected it. */
+    /** What the registrar refused, then the step when the fix is in its own account. @return array{string,?string} */
+    public static function refusedLogin(string $registrar, ?string $refusal): array
+    {
+        $name=TldFacts::registrar($registrar);[$what,$ip]=[...explode(' ',(string)$refusal),null];
+        return $what===LoginRefused::ADDRESS?[$name.' rejected this server’s IP address.','Allow this server’s address '.($ip===null?'':'('.$ip.') ').'in your '.$name.' account.']
+            :[$name.' rejected the '.($registrar==='enom'?'user ID or API token':'API key').'.',null];
+    }
+    /** When this account's login last worked: a price sync or balance read, or the check that connected it. */
     public static function lastWorked(Account $account): int
-    { return max((int)self::lastSync((int)$account->server_id),(int)($account->balance_observation['read_at']??0),(int)$account->created_at?->getTimestamp()); }
+    { return max((int)$account->offer_feed_succeeded_at,(int)($account->balance_observation['read_at']??0),(int)$account->created_at?->getTimestamp()); }
     /** Why an account sells no TLD to new customers, with the fix, or null while it sells one (or its sales can't be read).
      * Only TLDs whose new orders go to this account can sell, so only those are read, and the first one for sale ends the read.
      * The most common reason names the cause; its fix is the one the TLD page gives. */

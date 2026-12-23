@@ -23,12 +23,15 @@ final class AccountReadBudget implements ReadLimiter
     /** Test connection and the daily balance read: the only calls sent while the saved login is refused. */
     public static function loginCheck(?ReadLimiter $limiter): ?ReadLimiter
     { return $limiter instanceof self ? new self($limiter->clock, $limiter->backgroundLimit, $limiter->interactiveLimit, true) : $limiter; }
-    /** The one saved fact: this account's saved key was refused, and no key was saved or read passed since. */
-    public static function loginRefused(int $server): bool
-    { return DB::table('domains_read_budgets')->where('server_id', $server)->whereNotNull('refused_key')->exists(); }
-    /** $key names the refused key's revision; null ends the pause, after a saved key or a passed login check. */
-    public static function saveRefusedKey(AccountBinding $binding, ?string $key): void
-    { DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)->update(['refused_key' => $key]); }
+    /** The one saved fact: what the registrar refused about this account's saved login (LoginRefused), and no key was saved or read passed since. */
+    public static function loginRefused(int $server): ?string
+    { return DB::table('domains_read_budgets')->where('server_id', $server)->value('login_refused'); }
+    /** Null ends the pause, after a saved key or a passed login check. The time of the last refusal stays. */
+    public static function saveLoginRefused(AccountBinding $binding, ?string $refusal): void
+    {
+        DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)
+            ->update(['login_refused' => $refusal] + ($refusal === null ? [] : ['login_refused_at' => app(Clock::class)->now()->getTimestamp()]));
+    }
     public function acquire(AccountBinding $binding, RequestOrigin $origin): string
     { return $this->reserve($binding,$origin,1); }
     /**
@@ -46,7 +49,7 @@ final class AccountReadBudget implements ReadLimiter
             $row=(clone $q)->where('server_id',$binding->serverId)->lockForUpdate()->first();
             $leases=$row?json_decode($row->leases,true,8,JSON_THROW_ON_ERROR):[];
             if ($row && $row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException(self::BINDING_CHANGED); }
-            if ($row?->refused_key !== null && !$this->loginCheck) { throw new LoginRefused; }
+            if ($row?->login_refused !== null && !$this->loginCheck) { throw new LoginRefused; }
             // Lease outlives the adapter's fixed25s timeout. Crashed senders cannot free a live slot early.
             $leases=array_filter($leases,static fn($l)=>$l['until']>$now);
             $shared = $binding->registrarKey !== 'namesilo';
@@ -131,7 +134,7 @@ final class AccountReadBudget implements ReadLimiter
             $a=Account::where('server_id',$binding->serverId)->lockForUpdate()->firstOrFail(); $binding->requireMatch(AccountBindings::binding($a));
             $q=DB::table('domains_read_budgets')->where('server_id',$binding->serverId); $row=(clone $q)->lockForUpdate()->firstOrFail();
             if ($row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException(self::BINDING_CHANGED); }
-            if ($row->refused_key !== null) { throw new LoginRefused; }
+            if ($row->login_refused !== null) { throw new LoginRefused; }
             $now=self::micros($this->clock->now()); $window=(int)$row->window_at; $used=(int)$row->used;
             if ($now-$window>=60000000) { $window=$now; $used=0; }
             $lease=json_decode($row->leases,true,8,JSON_THROW_ON_ERROR)[$token]??null;

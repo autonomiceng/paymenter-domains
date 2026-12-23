@@ -564,18 +564,24 @@ final class AccountBindings
     {
         $this->saveSecret($binding->serverId, self::CREDENTIALS, json_encode($credentials, JSON_THROW_ON_ERROR));
         $this->saveSecret($binding->serverId, self::VERIFIED, $this->digest($binding, $credentials));
-        if (Schema::hasTable('domains_read_budgets')) { AccountReadBudget::saveRefusedKey($binding, null); }
+        if (Schema::hasTable('domains_read_budgets')) { AccountReadBudget::saveLoginRefused($binding, null); }
     }
 
-    /** A reply refused these credentials. Only the saved key pauses the account: a late reply to a replaced one just waits its turn. */
-    public function loginRefused(AccountBinding $binding, #[\SensitiveParameter] array $credentials): never
+    /**
+     * Pauses the account when a reply refused the login ($refusal, from the registrar's parser). Only the saved key counts:
+     * a late reply to a replaced one just waits its turn. A read stops here. A write goes on with its own reply, which its request
+     * needs even when the pause can't be saved: the next read sets it.
+     */
+    public function loginRefused(AccountBinding $binding, #[\SensitiveParameter] array $credentials, ?string $refusal, bool $read = true): void
     {
-        DB::transaction(function () use ($binding, $credentials): void {
-            $binding->requireMatch(self::binding(Account::where('server_id', $binding->serverId)->lockForUpdate()->firstOrFail()));
-            $key = $this->digest($binding, $credentials);
-            if (hash_equals($this->secret($binding->serverId, self::VERIFIED), $key)) { AccountReadBudget::saveRefusedKey($binding, $key); }
-        });
-        throw new LoginRefused;
+        if ($refusal === null) { return; }
+        try {
+            DB::transaction(function () use ($binding, $credentials, $refusal): void {
+                $binding->requireMatch(self::binding(Account::where('server_id', $binding->serverId)->lockForUpdate()->firstOrFail()));
+                if (hash_equals($this->secret($binding->serverId, self::VERIFIED), $this->digest($binding, $credentials))) { AccountReadBudget::saveLoginRefused($binding, $refusal); }
+            });
+        } catch (\Throwable $error) { if ($read) { throw $error; } }
+        if ($read) { throw new LoginRefused; }
     }
 
     private function saveSecret(int $serverId, string $key, #[\SensitiveParameter] string $value): void

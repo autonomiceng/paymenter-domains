@@ -16,7 +16,7 @@ final readonly class CredentialAuthenticator implements \Paymenter\Extensions\Se
             $result = self::balance($environment, $credentials['api_key'], $this->transport);
         } catch (\Throwable) { throw new \DomainException(self::UNCONFIRMED); }
         // Only a documented key or account refusal says the key is wrong. Card profile, funds, request and other replies stay unconfirmed.
-        if ($result->loginRefused()) { throw new \DomainException(self::REFUSED); }
+        if ($result->loginRefused !== null) { throw new \DomainException(self::REFUSED); }
         if ($result->outcome !== Outcome::Success) { throw new \DomainException(self::UNCONFIRMED); }
     }
 

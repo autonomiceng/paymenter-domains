@@ -151,7 +151,7 @@ class RegistrarAccount extends DetailPage
         $status = $this->status();$url = RegistrarFacts::requestsUrl($this->account, RegistrarFacts::OPEN_REQUESTS);
         $requests = $url === null ? 'Registrar requests' : '<a class="domains-panel-link" href="'.e($url).'">Registrar requests</a>';
         return Row::noticeText('connection', Value::fact(Fact::names([$status['reason']]), $status['step'])->tagged(new HtmlString($requests.' are paused.')),
-            $status['act'] ? Sheet::button($this->setup('configure')) : null);
+            $status['act'] && $status['step'] === null ? Sheet::button($this->setup('configure')) : null);
     }
     /** The section's one notice: the account's cause for the section it concerns, the site-wide sales gap, or the hold on
      * paid orders. Two causes in one section read as one notice with the first one's word and action. @return list<Row> */

@@ -128,7 +128,7 @@ class StaffSettingsWrites
                 $result=BalanceReads::read($driver,new RequestContext($binding,RequestOrigin::Interactive,$now->modify('+10 seconds'),new RequestBudget(1),$clock,AccountReadBudget::loginCheck(Runtime::limiter())),'manual');
                 $passed=$result->disposition===\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted;
                 \Illuminate\Support\Facades\DB::transaction(function()use($r,$binding,$passed){$r->lockActor();$r->lockAccounts();$r->check(true);
-                    if($passed){AccountReadBudget::saveRefusedKey($binding,null);}
+                    if($passed){AccountReadBudget::saveLoginRefused($binding,null);}
                     $r->record($passed?'connection_verified':'connection_unverified');});
                 if(!$passed){throw new \DomainException(self::NOT_VERIFIED);}$phase='connection_finished';
             }finally{$r->finish($phase);}return null;

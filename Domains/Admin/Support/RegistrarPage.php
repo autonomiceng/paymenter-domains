@@ -35,7 +35,7 @@ trait RegistrarPage
         NavigationCount::forget('domains');
     }
     protected function server(): Server { return AccountPageReads::get(__METHOD__, $this->account, fn () => Server::where('extension', 'Domains')->findOrFail($this->account)); }
-    private function record(): ?Account { return AccountPageReads::get(__METHOD__, $this->account, fn () => Account::where('server_id', $this->account)->first()); }
+    private function record(): ?Account { return AccountPageReads::get(__METHOD__, $this->account, fn () => RegistrarFacts::account($this->account)); }
     /** @return array{label:string,tone:string,reason:?string} */
     private function status(): array
     {

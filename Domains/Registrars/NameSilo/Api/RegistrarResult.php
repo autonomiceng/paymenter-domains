@@ -11,7 +11,8 @@ final class RegistrarResult implements \JsonSerializable
 
     public function __construct(public readonly Outcome $outcome, public readonly ?int $code = null,
         #[\SensitiveParameter] array $data = [], public readonly ?RejectionScope $scope = null,
-        public readonly ReplyState $replyState = ReplyState::Interrupted, public readonly ?string $cause = null)
+        public readonly ReplyState $replyState = ReplyState::Interrupted, public readonly ?string $cause = null,
+        public readonly ?string $loginRefused = null)
     {
         $this->payload = new \SensitiveParameterValue($data);
     }
@@ -27,7 +28,6 @@ final class RegistrarResult implements \JsonSerializable
         return $value;
     }
     public function succeeded(): bool { return $this->outcome === Outcome::Success; }
-    public function loginRefused(): bool { return $this->outcome === Outcome::Rejected && in_array($this->code, ResponseParser::LOGIN_REFUSALS, true); }
     /** Null on success, else the failure with its fixed cause: the client's cap or no-reply cause, NameSilo's reply code,
      * or an unreadable reply (no usable code; 300 is success). An unsent read has only a cap cause. */
     public function failure(): ?ReadFailed
