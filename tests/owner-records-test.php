@@ -137,5 +137,5 @@ foreach(['nameservers'=>['nameservers'=>"ns1.customer.example\nns2.customer.exam
     Cache::flush();$before=Operation::count();
     expect(str_contains($controller->manage($post($action,$payload),$d->id,$action)->getTargetUrl(),'/domains/'.$d->id),'An old '.$action.' form returns to the page');same($before,Operation::count(),'Redemption accepts no '.$action);
 }
-foreach([$dnsOpen(),$dnsSend(['record'=>['type'=>'A','name'=>'late','value'=>'8.8.4.4'],'digest'=>''])] as $response){same(route('domains.domains.show',$d->id),$response->getTargetUrl(),'The DNS records page leads back too');}same($before,Operation::count(),'Redemption accepts no record');
+foreach([$dnsOpen(),$dnsSend(['record'=>['type'=>'A','name'=>'late','value'=>'192.0.2.2'],'digest'=>''])] as $response){same(route('domains.domains.show',$d->id),$response->getTargetUrl(),'The DNS records page leads back too');}same($before,Operation::count(),'Redemption accepts no record');
 $nativeSuccessful=true;echo "Native owner DNS/SRV/DS/glue grants, replay, exact TXT, current preimage, safe real Blade and maximum records passed.\n";

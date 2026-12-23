@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRec
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations};
 [$d,$driver]=$holding(placeholderComFixtureName('record-confirmation-placeholder.com'));storefrontViews();$name=$d->domain;
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
-$state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],['name'=>'@','type'=>'TXT','address'=>'  <spaces> & more  ','mx_pref'=>10],['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>10]];
+$state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10],['name'=>'@','type'=>'TXT','address'=>'  <spaces> & more  ','mx_pref'=>10],['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>10]];
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.']];
 ObservationSchema::install();$observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports);
 same('refreshed',$observer->run($d->id),'Complete initial record inventory');
@@ -53,7 +53,7 @@ same([[['dns',(int)$last()->id]],'srv'],[$marks,$last()->action],'The domain pag
 same(['srv',2],[$last()->action,count($sent($last()))],'The new service joins the saved one');$new=collect($sent($last()))->firstWhere('service','xmpp');
 same(['udp','chat','chat.'.$name.'.'],[$new['protocol'],$new['name'],$new['target']],'A whole service name and a short target are filled in');$finish();same(5,count($rows()),'Both services show');
 // Without script a new type first shows its own fields. Name stays, a value of another kind goes.
-$dom=storefrontDom($dnsSend(['shown'=>'A','record'=>['type'=>'MX','name'=>'shop','value'=>'8.8.8.8']])->getContent());
+$dom=storefrontDom($dnsSend(['shown'=>'A','record'=>['type'=>'MX','name'=>'shop','value'=>'192.0.2.1']])->getContent());
 same(['shop','','10'],array_map(fn($f)=>$dom->query('//input[@name="record['.$f.']"]')->item(0)?->getAttribute('value'),['name','value','priority']),'The form for the new type');
 // Delete asks first, also without script, and takes only its record.
 $key=$dnsKey('MX');$dom=storefrontDom($dnsOpen(['edit'=>$key,'delete'=>'1'])->getContent());same(1,$dom->query('//dialog[@open]//input[@name="do"][@value="delete"]')->length,'The question is open');
@@ -131,7 +131,7 @@ same($before,Operation::count(),'Nothing is sent for another customer');
 // On other nameservers the registrar still keeps a list. It is edited the same way, and used only after the switch.
 $theirs=['ns1.customer.example','ns2.customer.example'];$evidence=NameserverEvidence::observed($theirs,'enom_getdns',$clock->now());
 [$d,$driver]=$holding(placeholderComFixtureName('record-switch-placeholder.com'),$evidence);
-$state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10]];$state->srv=[];$state->ds=[['algorithm'=>13,'digest_type'=>2,'key_tag'=>27578,'digest'=>str_repeat('A',64)]];
+$state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10]];$state->srv=[];$state->ds=[['algorithm'=>13,'digest_type'=>2,'key_tag'=>27578,'digest'=>str_repeat('A',64)]];
 same('refreshed',$observer->run($d->id),'Records are read on other nameservers too');Cache::flush();$saved=static fn()=>$dnsOpen()->getOriginalContent()->getData()['page']->saved;
 $dnsSend(['record'=>['type'=>'A','name'=>'www','value'=>'198.51.100.4']]);$finish();same(2,count($rows()),'A record is saved for later');same($theirs,$state->ns,'Saving a record leaves the nameservers');
 // The domain page leads here, and both panels count what is saved apart from what answers.
@@ -186,7 +186,7 @@ $synced(array_reverse($theirs),'The new nameservers are already there');
 $state->apply=true;$state->ns=$theirs;Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The change away is confirmed');
 same(OwnerRecords::NOT_LIVE,$says(['digest'=>$live,'live'=>'1','record'=>$typed['record']],'A form for the live list'),'A save hears that the records went out of use');
 // The registrar takes 50 records over all types. A full list can still be changed.
-$state->dns=array_map(fn($i)=>['name'=>'h'.$i,'type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],range(1,49));$state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.','host_id'=>1]];
+$state->dns=array_map(fn($i)=>['name'=>'h'.$i,'type'=>'A','address'=>'192.0.2.1','mx_pref'=>10],range(1,49));$state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.','host_id'=>1]];
 Cache::flush();same('refreshed',$observer->run($d->id),'A full list is read');$before=Operation::count();
 $refused($dnsSend(['record'=>['type'=>'A','name'=>'more','value'=>'198.51.100.4']]),'Record 51 is refused');same($before,Operation::count(),'Nothing is sent for it');
 $dnsSend(['key'=>$dnsKey('A'),'record'=>['type'=>'A','name'=>'h1','value'=>'198.51.100.4']]);same($before+1,Operation::count(),'A record in a full list can change');

@@ -11,7 +11,7 @@ storefrontViews();
 $product->server->settings()->create(['key'=>'domains_dns_tools','value'=>true,'type'=>'boolean']);
 // The encrypted native inventory, management engine and rendered owner table must agree after a save;
 // a protocol-only fixture cannot catch the summary using an older observation than the editor.
-$state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10]];
+$state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10]];
 $families=['dns'=>['state'=>'complete','records'=>$state->dns],'srv'=>['state'=>'complete','records'=>[]],
     'ds'=>['state'=>'complete','records'=>[]],'glue'=>['state'=>'partial','records'=>[]]];
 ObservationRecords::save($d->fresh(),$families,$clock->now(),$driver->observationCapabilities());
@@ -30,7 +30,7 @@ same($baseline['at'],$saved['at'],'A DNS readback does not retime the full regis
 $io=count($state->calls);$html=$page();$dom=storefrontDom($html);
 // The row gives the count and the DNS records page lists the saved records.
 $listed=static fn()=>array_map(static fn($item)=>$item['row']['name'].' '.$item['row']['type'].' '.$item['row']['value'],$dnsOpen()->getOriginalContent()->getData()['page']->list);
-same([' A 8.8.8.8','saved-alias CNAME '.rtrim($long,'.')],$listed(),'The DNS records page lists both records, including the long saved CNAME');
+same([' A 192.0.2.1','saved-alias CNAME '.rtrim($long,'.')],$listed(),'The DNS records page lists both records, including the long saved CNAME');
 expect(str_contains($html,$clock->now()->format(DATE_ATOM)),'Owner page includes the readback timestamp');
 same($io,count($state->calls),'Reloading the summary performs no provider reads');
 // An uncertain write retains the confirmed inventory; read-only reconciliation then publishes deletion.
@@ -42,14 +42,14 @@ same('uncertain',$management->run($op->id,$driver)->state,'Missing readback cann
 same($saved,ObservationRecords::current($d->fresh(),$clock->now()),'Unconfirmed save cannot change inventory or checked time');
 $state->fault='';same('succeeded',$management->reconcile($op->id,$driver)->state,'Read-only reconciliation confirms deletion');
 same([$wanted[0]],ObservationRecords::current($d->fresh(),$clock->now())['families']['dns']['records'],'Reconciliation updates the same registrar inventory');
-same([' A 8.8.8.8'],$listed(),'Deleted CNAME disappears from the DNS records page');
+same([' A 192.0.2.1'],$listed(),'Deleted CNAME disappears from the DNS records page');
 same(2,count(array_filter($state->calls,fn($call)=>$call[0]==='SetHosts')),'Reconciliation never repeats a DNS write');
 // After the write lease expires, a scheduled read can save newer records before the write's readback finishes.
 Cache::flush();$clock->instant=$clock->now()->modify('+2 minutes');
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
-$next=[$wanted[0],['name'=>'www','type'=>'A','address'=>'8.8.4.4','mx_pref'=>10]];
+$next=[$wanted[0],['name'=>'www','type'=>'A','address'=>'192.0.2.2','mx_pref'=>10]];
 $op=$submit($d,$driver,'dns',['records'=>$next,'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest([$wanted[0]])]);
-$newer=[['name'=>'@','type'=>'A','address'=>'1.1.1.1','mx_pref'=>10]];
+$newer=[['name'=>'@','type'=>'A','address'=>'192.0.2.3','mx_pref'=>10]];
 $state->afterWrite=static function()use(&$op,$d,$driver,$clock,$newer):void {
     $attempt = $op->fresh()->managementAttempt()->facts;
     $updated = DB::table(OperationSchema::ATTEMPTS)->where('id', $attempt->token->attemptId)

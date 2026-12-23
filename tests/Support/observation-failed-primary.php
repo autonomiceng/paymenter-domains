@@ -28,7 +28,7 @@ foreach (['malformed','transport'] as $failure) {
     same(['ns1.discovery-placeholder.com'=>'8.8.8.8'],$prior['records']['families']['glue']['records'],'Known saved child host');
     same($state->ns,$prior['sections']['nameservers']['facts']['nameservers'],'Saved nameservers');
     $synced=$saved->last_synced_at->format(DATE_ATOM);$operations=$saved->operations->map->getAttributes()->all();
-    $stale=['digest'=>$dnsOpen()->getOriginalContent()->getData()['page']->digest,'record'=>['type'=>'A','name'=>'','value'=>'8.8.8.8']];
+    $stale=['digest'=>$dnsOpen()->getOriginalContent()->getData()['page']->digest,'record'=>['type'=>'A','name'=>'','value'=>'192.0.2.1']];
     $clock->instant=$clock->now()->modify('+61 seconds');$state->calls=[];$observation->calls=[];
     if ($failure==='malformed') { $observation->fault='info_missing'; }
     else { $observation->during=static function():void { throw new RuntimeException('Synthetic primary transport failure'); }; }
