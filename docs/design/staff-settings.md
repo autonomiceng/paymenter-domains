@@ -46,7 +46,9 @@ uses fresh GetTLDDetails Renewal DeleteDay only with supported reactivation flag
 its expiry offset and fee semantics require confirmation before Live enablement.
 `RGP` and `Extended RGP` remain distinct redemption states for support. Neither
 ordinary nor late renewal admits them. NameSilo reports no redemption, so the scheduled
-sweep reads the registry's status once a day for each expired domain.
+sweep reads the registry's status once a day for each expired domain, unless a late
+invoice still waits for payment. These reads follow every bill and correction, share 20
+seconds and stop at the first failed one.
 There is no restore writer. After staff restore a domain at the registrar and sync shows
 the later date, **Confirm restore** on the domain page moves the confirmed expiry.
 

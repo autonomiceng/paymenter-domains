@@ -161,12 +161,13 @@ DB::table('domains_domains')->where('id', $holding->id)->update(['confirmed_revi
 (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock);
 $registry = null; $asked = 0;
-app()->instance(Rdap::class, new Rdap(static function (string $url) use (&$registry, &$asked, $holding): array {
+$answer = static function (string $url) use (&$registry, &$asked, $holding): array {
     if (str_contains($url, '/dns.json')) { return ['status' => 200, 'body' => json_encode(['services' => [[['com'], ['https://rdap.example.com/']]]])]; }
     $asked++; if ($registry === null) { throw new RuntimeException('Synthetic registry outage'); }
     return ['status' => 200, 'body' => json_encode(['objectClassName' => 'domain', 'ldhName' => $holding->domain, 'status' => $registry, 'events' => [
         ['eventAction' => 'registration', 'eventDate' => '2026-10-18T00:00:00Z'], ['eventAction' => 'expiration', 'eventDate' => '2028-10-18T00:00:00Z']]])];
-}));
+};
+app()->bind(Rdap::class, static fn () => new Rdap($answer));
 $sweep = static function (string $day, ?array $status) use ($clock, $holding, &$registry, &$asked): array {
     $clock->instant = new DateTimeImmutable($day.'T12:00:00Z'); $registry = $status; $before = $asked;
     foreach ([1, 2] as $turn) {

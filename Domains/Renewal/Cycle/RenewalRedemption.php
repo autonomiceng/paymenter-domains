@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\{Collection, Facades\Cache};
 use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\{Authority\OperationClaims, FairDueScan};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
@@ -36,24 +36,31 @@ final class RenewalRedemption
     }
     /** Asks the registry about a held name past its confirmed expiry: one read a UTC day, failed or not, and never from a page.
      * Redemption period or pending delete records it. Leaving needs an answer for this name that lists neither, and ends only
-     * the registry's own record, since a registrar can hold a name in redemption longer. No usable answer changes nothing. */
+     * the registry's own record, since a registrar can hold a name in redemption longer. No usable answer changes nothing.
+     * An open late invoice belongs to the registrar's own check before the send, so the registry never stops its payment. */
     public static function registry(Domain $seed, Rdap $rdap, \DateTimeImmutable $now): void
     {
         OperationClaims::outside();
         if (!in_array($seed->status, ['active', 'grace', 'expired'], true) || !DomainBilling::expired($seed, $now) || RenewalOwnership::blocked($seed) || ObservationProjection::restored($seed, $now) !== null
-            || !FairDueScan::room(20) || !Cache::add('domains.registry-status:'.$seed->id.':'.$now->format('Y-m-d'), true, 86400)) { return; }
+            || self::lateOpen($seed->operations()->where(['action' => 'renew', 'state' => 'waiting'])->get(), $now) || !FairDueScan::room(20)) { return; }
+        $day = 'domains.registry-status:'.$seed->id.':'.$now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');
+        if (!Cache::add($day, true, 86400)) { return; }
         $answer = $rdap->precheck($seed->domain, today: $now);
+        if ($rdap->failed === 'list') { Cache::forget($day); return; } // Its registry was never asked.
         $redemption = in_array($answer['code'], ['transfer_redemption', 'transfer_pending_delete'], true);
         if (!$redemption && ($answer['warning'] !== null || $answer['code'] === 'transfer_not_registered')) { return; }
         FreshTransaction::run(static function () use ($seed, $redemption, $now): void {
-            $d = HoldingLocks::take($seed)['domain']; $p = $d->observation ?? [];
-            if (ObservationRecords::identity($d) !== ObservationRecords::identity($seed) || $d->provider_expires_at != $seed->provider_expires_at
+            $l = HoldingLocks::take($seed); $d = $l['domain']; $p = $d->observation ?? [];
+            if (self::lateOpen($l['operations'], $now) || ObservationRecords::identity($d) !== ObservationRecords::identity($seed) || $d->provider_expires_at != $seed->provider_expires_at
                 || self::current($d) === $redemption || !$redemption && ($p['redemption']['source'] ?? null) !== 'registry') { return; }
             unset($p['redemption']);
             if ($redemption) { $p['redemption'] = ['identity' => ObservationRecords::identity($d), 'expiry' => $d->provider_expires_at->format('Y-m-d'), 'at' => $now->format(DATE_ATOM), 'source' => 'registry']; }
             $d->update(['observation' => $p]);
         });
     }
+    /** A late renewal invoice waits for its payment and its deadline is still open. */
+    private static function lateOpen(Collection $operations, \DateTimeImmutable $now): bool
+    { return $operations->contains(static fn ($op) => $op->state === 'waiting' && isset($op->policy['renewal']['late']) && !RenewalCycles::expiredInvoice($op, $now)); }
     /** Caller holds the observation locks. A registrar expiry past the one in redemption means the domain was restored. */
     public static function observe(Domain $d, ?DomainSnapshot $facts): void
     {

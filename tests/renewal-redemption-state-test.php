@@ -14,7 +14,10 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalRedemption};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController;
@@ -48,7 +51,13 @@ same(DomainStatus::RESTORE.'.',OwnerRenewalController::refusal($refused),'Renew 
 same($restore,$seen(),'The quote read shows the restore step to the customer and staff');
 same('2 (Cancelled)',$redemptionInvoice($d,'2027-10-25'),'Redemption keeps the cancelled invoice, has no new one and leaves support to its ticket');
 // A renewable quote clears it and still issues the late renewal invoice.
-$state->expired='Expired';Cache::flush();$invoice=$billing->invoice($d->id,$user,1);
+$registry=static fn(string $status,\Closure $first)=>new Rdap(static function(string $url)use($status,$first):array{
+    if(str_contains($url,'/dns.json')){return ['status'=>200,'body'=>json_encode(['services'=>[[['com'],['https://rdap.example.com/']]]])];}
+    $first($name=basename($url));return ['status'=>200,'body'=>json_encode(['objectClassName'=>'domain','ldhName'=>$name,'status'=>[$status],'events'=>[
+        ['eventAction'=>'registration','eventDate'=>'2026-10-18T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2028-10-18T00:00:00Z']]])];
+});
+$state->expired='Expired';Cache::flush();$invoice=null;
+RenewalRedemption::registry($d->fresh(),$registry('redemption period',function()use(&$invoice,$billing,$d,$user):void{$invoice=$billing->invoice($d->id,$user,1);}),$clock->now());
 same(['expired',DomainStatus::LATE,'expired'],array_slice($seen(),0,3),'A renewable read returns the domain to late renewal');
 $op=Operation::where('invoice_id',$invoice->id)->sole();
 $renewable=$d->fresh()->observation;
@@ -63,7 +72,8 @@ $refusesPay=static function(string $why,string $method)use($payCheck,$pay,$invoi
     $page->assertDispatched('notify',fn($event,$sent)=>str_contains(json_encode($sent,JSON_UNESCAPED_UNICODE),$stop['text']))->assertNoRedirect();
     same($stop,$payCheck->held($invoice->fresh()),$why.': the page can show the same answer');
 };
-same(null,$payCheck->stop($invoice->fresh()),'A late renewal before its deadline can be paid');
+$asked=0;Cache::flush();RenewalRedemption::registry($d->fresh(),$registry('redemption period',function()use(&$asked):void{$asked++;}),$clock->now());
+same([0,null],[$asked,$payCheck->stop($invoice->fresh())],'A late renewal before its deadline can be paid. The registry is not asked then, and an answer on its way when the invoice was made is not used');
 $part=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$invoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 same(null,$payCheck->stop($invoice->fresh()),'So can the rest of a partly paid one');DB::table('invoice_transactions')->where('id',$part)->delete();
 $at=$clock->instant;$clock->instant=new DateTimeImmutable('2027-11-25T12:00:00Z');$refusesPay('deadline','credit');
@@ -131,6 +141,8 @@ $observation->fault='transport';same(StaffHoldingReview::RESTORE_UNREAD,restoreR
 $observation->expiryYears=3;same(StaffHoldingReview::RESTORE_UNREAD,restoreRefusal($d,$staff,$clock),'So does a date that is not the one staff saw');$observation->expiryYears=2;
 same([$prior->getRawOriginal('provider_expires_at'),$prior->getRawOriginal('renewal_policy')],[$d->fresh()->getRawOriginal('provider_expires_at'),$d->fresh()->getRawOriginal('renewal_policy')],'A refused restore changes nothing');
 $page=static fn()=>Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);
+DB::table('domains_operations')->where('id',$op->id)->update(['return_to'=>null]);
+same(StaffHoldingReview::RESTORE_OWED,restoreRefusal($d,$staff,$clock),'A refund that is not finished still refuses it');DB::table('domains_operations')->where('id',$op->id)->update(['return_to'=>'account_credit']);
 $page()->assertActionVisible('restored')->callAction('restored',['reason'=>'Restored at the registrar for the customer']);
 $restored=$d->fresh();$record=last($restored->renewal_policy['staff_holdings']);
 same(['2028-10-18',$prior->confirmed_revision+1,false],[$restored->provider_expires_at->format('Y-m-d'),$restored->confirmed_revision,$restored->observation['drift']],'The confirmed date follows the registrar and sync agrees');
@@ -145,9 +157,28 @@ ReminderSchedules::enroll((int)$d->server_id);fixtureReminderPolicy($d->server_i
 $clock->instant=new DateTimeImmutable('2028-10-11T12:00:00Z');(new Reminders($clock,$bindings))->remind((int)$d->id);
 $mail=Mail::queued(DomainNotice::class)->last()?->data;same([$d->domain,StaffTime::day('2028-10-18'),7,true],[$mail['domain']??null,$mail['expires']??null,$mail['days']??null,$mail['invoice']??null],'Next year\'s reminder gives the restored date and its invoice');
 // An open renewal invoice refuses the restore until it is closed.
+$waits=array_map(static fn(string $name)=>$makeRenewal(placeholderComFixtureName($name),false)[1],['renew-registry-first-placeholder.com','renew-registry-second-placeholder.com']);
 [$owed,$bound]=$makeRenewal(placeholderComFixtureName('renew-restore-owed-placeholder.com'),false);
 $clock->instant=new DateTimeImmutable('2027-10-25T12:00:00Z');$observation->expiryYears=2;
 (new DomainObservation($readBindings,$clock,new AccountReadBudget($clock)))->run($bound->id);
 same([StaffHoldingReview::RESTORE_OWED,'2027-10-18'],[restoreRefusal($bound,$staff,$clock),$bound->fresh()->provider_expires_at->format('Y-m-d')],'An open renewal invoice refuses the restore');
 $cycles->retireUnpaid($owed->id);same(null,restoreRefusal($bound,$staff,$clock),'Once the invoice is cancelled staff can confirm it');
+// A slow registry never stands before billing. Its reads come last, share one short time and stop at the first that fails.
+app()->instance(DomainBilling::class,$billing);$lists=0;$answers=true;$listed=true;$step=0;$asks=[];
+$slow=static function(string $url)use(&$lists,&$answers,&$listed,&$step,&$asks,$clock,$bound,$registry):array{
+    $list=str_contains($url,'/dns.json');if($list){$lists++;if(!$listed){throw new RuntimeException('Synthetic list outage');}}
+    else{$asks[]=[basename($url),Operation::where('domain_id',$bound->id)->whereDate('base_expires_at','2028-10-18')->exists()];$clock->instant=$clock->now()->modify('+'.$step.' seconds');if(!$answers){throw new RuntimeException('Synthetic timeout');}}
+    return (new ReflectionProperty(Rdap::class,'transport'))->getValue($registry('active',static fn()=>null))($url,8000);
+};
+app()->bind(Rdap::class,static fn()=>new Rdap($slow));
+$turns=static function(string $day,int $turns)use(&$asks,&$lists,$clock,$d,$b):array{
+    $clock->instant=new DateTimeImmutable($day.'T12:00:00Z');activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'));$lists=0;$out=[];
+    for($i=0;$i<$turns;$i++){$asks=[];fixtureScan('domain',(int)$d->server_id,(int)$d->id);(new RuntimeWork($clock,app(RuntimePorts::class)))->tick();$out[]=$asks;$clock->instant=$clock->now()->modify('+61 seconds');}
+    return $out;
+};
+[$first,$second]=array_map(static fn($wait)=>[$wait->domain,true],$waits);
+$answers=false;$step=8;same([[$first],[$second],[]],$turns('2028-09-27',3),'Every invoice comes before the first registry read. A timeout ends the reads, and a domain not asked is asked in the next sweep');
+$answers=true;$step=20;same([[$first],[$second],[]],$turns('2028-09-28',3),'Slow answers share one short time');
+$step=0;$listed=false;same([[[],[]],2],[$turns('2028-09-29',2),$lists],'Without the registry list one sweep tries it once and asks nobody');
+$listed=true;same([[$first,$second]],$turns('2028-09-29',1),'Nobody lost a turn that day');
 echo "Redemption reads show the restore step until a renewable read or a restore\n";$nativeSuccessful=true;
