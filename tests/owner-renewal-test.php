@@ -131,23 +131,24 @@ same(1,Invoice::whereIn('id',Operation::where('action','renew')->pluck('invoice_
 
 // Cycle states: paid, review and cancelled invoices each show one status; a retired unpaid cycle offers a replacement request.
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');$cycle=static fn($domain=null)=>$owners->present(($domain??$d)->fresh())->renewNow;
-$shows=static function(string $state,string $label,$domain=null)use($page,$d,$noRenewalForm):void {$domain??=$d;$html=$page($domain);
-    same([$state,false],[domainPage($html)['invoice']['state'],isset(domainPage($html)['due'])],$label.' shows its state and no payment');$noRenewalForm($html,$domain,$label.' shows no form');};
+$shows=static function(string $state,array $links,string $label,$domain=null)use($page,$d,$noRenewalForm):void {$domain??=$d;$html=$page($domain);$read=domainPage($html);
+    same([$state,$links,false],[$read['invoice']['state'],$read['invoice']['links'],isset($read['due'])],$label.' shows its state and where it leads');$noRenewalForm($html,$domain,$label.' shows no form');
+    same(count(preg_grep('~/invoices/~',$links)),storefrontDom($html)->query('//a[contains(@href,"/invoices/")][not(ancestor::section[@id="history"])]')->length,$label.' offers no other way to pay');};
 // Paid and held labels read stored states on the late domain's own renewal, so the native cycle keeps its billed debt.
 $controller->renew($req($late,['years'=>'1']),$late->id);$label=Operation::where('domain_id',$late->id)->where('action','renew')->sole();
 DB::table('invoices')->where('id',$label->invoice_id)->update(['status'=>'paid']);same(['status'=>'paid'],$cycle($late),'Paid cycle shows payment received');
-$shows('paid','Paid page',$late);
+$shows('paid',[route('invoices.show',Invoice::findOrFail($label->invoice_id))],'Paid page',$late);
 DB::table('invoices')->where('id',$label->invoice_id)->update(['status'=>'pending']);DB::table('domains_operations')->where('id',$label->id)->update(['state'=>'held']);
-same(['status'=>'review'],$cycle($late),'Held cycle shows review');$shows('review','Review page',$late);
+same(['status'=>'review'],$cycle($late),'Held cycle shows review');$shows('review',[],'Review page',$late);
 StoredWait::unpaid($op,'pending')->check('The native cycle still waits on its unpaid invoice');same('pending',$invoice->fresh()->status,'The native cycle still waits on its unpaid invoice');
 DB::transaction(fn()=>$invoice->fresh()->update(['status'=>'cancelled']));$cancelled=$ledger();
-same(['status'=>'cancelled'],$cycle(),'Cancelled invoice shows its status');$shows('cancelled','Cancelled page');
+same(['status'=>'cancelled'],$cycle(),'Cancelled invoice shows its status');$support=[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()];$shows('cancelled',$support,'Cancelled page');
 $refused($d,['years'=>'2'],OwnerRenewalController::CANCELLED);same($cancelled,$ledger(),'Cancelled cycle request creates no invoice');
 (new RenewalCycles($bindings,$clock))->retireUnpaid($op->id);
 DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 same(['status'=>'review'],$cycle(),'Retired cycle with payment history shows review');DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible after cutoff');
-$shows('cancelled','Retired cutoff page');
+$shows('cancelled',$support,'Retired cutoff page');
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');$setting('domains_manual_renewals_enabled',false);
 same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with requests off');$setting('domains_manual_renewals_enabled',true);
 $server->settings()->updateOrCreate(['key'=>'domains_due_days'],['value'=>'invalid','type'=>'string']);same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with invalid calendar');$server->settings()->where('key','domains_due_days')->delete();

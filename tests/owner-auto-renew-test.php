@@ -40,7 +40,7 @@ $html=$page($d);same([1,route('domains.domains.auto-renew',$d->id),'0',1],$switc
 $warns=storefrontDom($html)->query('//form[@id="form-auto-renew"]//dialog')->item(0)->textContent;expect(str_contains($warns,$d->domain)&&str_contains($warns,\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-10-18')),'The confirm step names the domain and its last day');
 // Without a known expiry date the warning still says the domain expires unless renewed.
 $undated=storefrontDom(view('domains::management.owner-auto-renew-row',['keys'=>['auto-renew'=>'key'],'domain'=>new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owners->present($d->fresh())),'expiry'=>null])])->render())->query('//dialog')->item(0)->textContent;
-expect(str_contains($undated,$d->domain),'Undated switch warns the domain expires');
+expect(str_contains($undated,$d->domain.' '.strtolower(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::expiryLabel(null))),'Undated switch warns the domain expires');
 $stale=$req($d,['enabled'=>'0','confirmed'=>'1']);$controller->save($stale,$d->id);
 try{$controller->save($stale,$d->id);expect(false,'Replay refused');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(419,$e->getStatusCode(),'Consumed key rejected');}
 $save($d,false);same(1,$audit(),'Repeated Off adds no audit');

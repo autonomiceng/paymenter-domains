@@ -91,14 +91,15 @@ foreach ([1=>'active',0=>'expires_today',-1=>'expired'] as $offset=>$want) {
 // A real expired domain gets its next step, and never a link to the ticket page that answers 404 when tickets are off.
 DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'expired','provider_expires_at'=>$day(-5)]);
 DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,'state'=>'succeeded']);
-$expired=static function()use($controller,$request,$d){$html=$controller->show($request(),$d->id)->render();return [str_contains(domainPage($html)['notice']['text'],Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE),array_map(fn($a)=>$a->value,iterator_to_array(storefrontDom($html)->query('//div[@class="domains"]//a/@href[contains(.,"tickets")]')))];};
-same([true,[route('tickets.create')]],$expired(),'Tickets on: the expired notice links the ticket form');
+$expired=static function()use($controller,$request,$d){$html=$controller->show($request(),$d->id)->render();$notice=domainPage($html)['notice'];return [$notice['state'],$notice['links'],array_map(fn($a)=>$a->value,iterator_to_array(storefrontDom($html)->query('//div[@class="domains"]//a/@href[contains(.,"tickets")]')))];};
+same(['expired',[route('tickets.create')],[route('tickets.create')]],$expired(),'Tickets on: the expired notice links the ticket form');
 config(['settings.tickets_disabled'=>true]);
-same([true,[]],$expired(),'Tickets off: the same words, with no link to a 404');
+same(['expired',[],[]],$expired(),'Tickets off: the same state, with no link to a 404');
 config(['settings.tickets_disabled'=>false]);
 // Redemption has no renewal route, so its next step is restoration through support, not a renewal check.
+same(['expired'],array_keys(array_filter(Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::PAST_EXPIRY,static fn(string $says)=>str_contains($says,Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE))),'Only a late domain is told it may still be renewed');
 DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'redemption','provider_expires_at'=>$day(-40)]);
-same([false,[route('tickets.create')]],$expired(),'Redemption asks support for something other than a late renewal');
+same(['redemption',[route('tickets.create')],[route('tickets.create')]],$expired(),'Redemption is its own state and asks support for the restoration');
 // Saving a paid transfer code updates every customer status before a worker picks up the request.
 foreach ([0,1] as $registrar) {
     $saved=$newTransfer(placeholderComFixtureName('saved-status-'.$registrar.'-placeholder.com'),$registrar,true,false);

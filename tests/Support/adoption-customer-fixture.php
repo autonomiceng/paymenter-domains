@@ -70,6 +70,7 @@ if($part==='renewal'){
 foreach (['2027-10-12'=>'2027-10-13','2027-10-13'=>null,'2027-10-14'=>null] as $today=>$due) {
  $clock->time=new DateTimeImmutable($today.'T00:00:00Z');$projected=$owners->present($d->fresh(),false);
  same($due===null?'review':null,$projected->renewalInvoice['state']??null,'Only a renewal past its cutoff asks for a review '.$today);
+ $page=domainPage(view('domains::show',['domain'=>$projected])->render());same([$due===null?'review':null,[],false],[$page['invoice']['state']??null,$page['invoice']['links']??[],isset($page['due'])],'The page promises no invoice or due date before one is issued '.$today);
 }
 // The list reads the clock the site binds, as production does. Both pages must agree with billing near midnight on either side of UTC.
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
@@ -89,7 +90,7 @@ $issued=$owners->present($d->fresh(),false);same('2027-10-13',$issued->renewalDu
 $page=domainPage(view('domains::show',['domain'=>$issued])->render());same([[route('invoices.show',$invoice)],['2027-10-13']],[$page['invoice']['links'],$page['due']['dates']],'The issued invoice is one link, with its frozen due date');
 $c=App\Models\ServiceCancellation::create(['service_id'=>$service->id,'type'=>'end_of_period','reason'=>'Stop the next renewal after issued debt']);
 $stopped=$owners->present($d->fresh(),false);same('Off',$stopped->renewal,'Later stop turns future renewal off');same('pending',$stopped->renewalInvoice['state'],'Issued debt remains visible after later stop');
-$page=domainPage(view('domains::show',['domain'=>$stopped])->render());same(['off','support',[route('invoices.show',$invoice)]],[$page['auto_renew']['state'],$page['auto_renew']['opens'],$page['invoice']['links']],'Later stop asks for support and keeps the invoice');
+$page=domainPage(view('domains::show',['domain'=>$stopped])->render());same(['off','support','pending',[route('invoices.show',$invoice)],['2027-10-13']],[$page['auto_renew']['state'],$page['auto_renew']['opens'],$page['invoice']['state'],$page['invoice']['links'],$page['due']['dates']],'Later stop asks for support and keeps the issued invoice open with its due date');
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);
 $paid=$owners->present($d->fresh(),false);same('paid',$paid->renewalInvoice['state'],'Paid debt presented distinctly');
 $page=domainPage(view('domains::show',['domain'=>$paid])->render());
@@ -112,7 +113,8 @@ $debt=static fn()=>serialize([scenarioMoney(),Operation::where('domain_id',$d->i
 $renewUrl=route('domains.domains.renew',$d->id);
 $renewOpen=route('domains.domains.show',$d->id).'?edit=renew#edit-renew';
 $renewalControls=static fn(string $html)=>storefrontDom($html)->query('//form[@action="'.$renewUrl.'"]|//*[@formaction="'.$renewUrl.'"]|//a[@href="'.$renewOpen.'"]|//dialog[@id="edit-renew"]|//select[@id="renew-years"]')->length;
-$payLinks=static fn(string $html)=>count(domainPage($html)['invoice']['links']??[]);
+// Where the page leads to pay, wherever that link is. History only names past invoices.
+$payLinks=static fn(string $html)=>array_map(static fn($a)=>$a->value,iterator_to_array(storefrontDom($html)->query('//a[not(ancestor::section[@id="history"])]/@href[contains(.,"/invoices/")]')));
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);
 $cycles=new RenewalCycles($bindings,$clock);$cycles->retireUnpaid($op->id);
 same(['state'=>'cancelled'],$owners->present($d->fresh(),false)->renewalInvoice,'Adopted retired cycle remains visible without forms');
@@ -132,11 +134,11 @@ foreach(['unpaid','refund'] as $replacementCase){
     same($op->operation_key.':replacement:'.($replacementCase==='unpaid'?1:2),$replacement->operation_key,'Adopted replacement has its own cycle key: '.$replacementCase);
     same(route('invoices.show',$replacement->invoice_id),$response->getTargetUrl(),'Adopted POST returns replacement invoice: '.$replacementCase);
     $after=$debt();same($response->getTargetUrl(),$post()->getTargetUrl(),'Adopted replacement POST retry returns same invoice: '.$replacementCase);same($after,$debt(),'Adopted retry creates no duplicate debt: '.$replacementCase);
-    $html=$page();same(1,$payLinks($html),'One adopted pending cycle panel: '.$replacementCase);
+    $html=$page();same([$response->getTargetUrl()],$payLinks($html),'One adopted pending cycle panel: '.$replacementCase);
     expect($renewalControls($html)===0,'Adopted current debt replaces request form: '.$replacementCase);
     $item=App\Models\InvoiceItem::findOrFail($replacement->invoice_item_id);$rawItem=$item->getRawOriginal();
     DB::table('invoice_items')->where('id',$item->id)->update(['price'=>'0.01']);$html=$page();
-    expect(domainPage($html)['invoice']['state']==='review'&&$renewalControls($html)===0,'Adopted invalid retained item shows review: '.$replacementCase);
+    same(['review',[],0],[domainPage($html)['invoice']['state'],$payLinks($html),$renewalControls($html)],'Adopted invalid retained item shows review and nothing to pay: '.$replacementCase);
     DB::table('invoice_items')->where('id',$item->id)->update($rawItem);
 
     if($replacementCase==='refund'){break;}

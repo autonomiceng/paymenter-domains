@@ -73,7 +73,7 @@ foreach(['Enom','NameSilo','enom','namesilo']as$registrar){expect(!str_contains(
 $shown=static fn(array $page,string $key)=>[$page[$key]['state']??null,$page[$key]['opens']??null];
 foreach(['ns1.host.example','ns2.host.example']as$host){expect(str_contains($page['nameservers']['text'],$host),'Nameservers row: '.$host);}
 same(['nameservers','dns',false],[$page['nameservers']['opens'],$page['dns']['opens'],isset($page['glue'])],'DNS rows and what they open; no glue row without a record on file');
-expect(str_contains($page['dns']['text'],'2'),'The DNS row counts the records');
+same(2,(int)$page['dns']['value'],'The DNS row counts the records');
 same(1,$dom->query('//*[@data-domains-key="nameservers"]//dialog//a[contains(@href,"edit=glue")]')->length,'The way to add one is in Edit nameservers');
 // A refused add stands with the record it met, among others, and is still said when that record is not listed.
 $met=static fn(string $host)=>storefrontDom($render($g=$domain(['management'=>$management(['glue'=>['records'=>[['host'=>'ns1.'.$name,'ip'=>'192.0.2.10'],['host'=>'ns2.'.$name,'ip'=>'192.0.2.11']],'progress'=>['id'=>7,'pending'=>false,'text'=>'Met '.$host,'host'=>$host]]])]),$summary($g)))->query('//*[@data-domains-key="glue"]//*[@role="status"]');
@@ -157,7 +157,7 @@ $isolated=['staged'=>true,'actions'=>['contacts'=>'/domains/1/manage/contacts']]
 $d=$domain(['management'=>$management(['contacts'=>$isolated])]);$dom=storefrontDom($html=$render($d,$summary($d)));$contacts=domainPage($html)['contacts'];
 same(['/domains/1/manage/contacts'],$contacts['forms'],'Isolated-profile registrar uses one ordinary save form');
 same('text',$dom->query('//dialog[@id="edit-contacts"]//input[@name="contact[first_name]"]')->item(0)->getAttribute('type'),'Contact details remain editable');
-expect(!str_contains(implode(' ',$contacts['links']),'new=1'),'No manual profile start-over action');
+same(0,$dom->query('//*[@data-domains-key="contacts"]//a[contains(@href,"new=1")]')->length,'No manual profile start-over action');
 same(0,$dom->query('//input[@type="checkbox"]')->length,'No checkboxes on the page');
 // Slots, and the Auto-renew row with its switch.
 same([['2027-03-01'],false,false],[$page['expires']['dates'],isset($page['invoice']),isset($page['due'])],'The slots of a domain without a renewal invoice');
@@ -216,9 +216,10 @@ $d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'a
 $page=domainPage($html);same([false,[]],[isset($page['expires']),$page['notice']['links']],'Credited order: no expiry, and the notice asks for nothing');
 $d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'order'=>['state'=>'cancelled','kind'=>'registration']]);
 $support=['/tickets/create'];
-same(['couldnt_read',$support],[($expires=$read($d)['expires'])['state'],$expires['links']],'A closed order with no credit still needs us');
+$ended=static fn(OwnedDomain $d):array=>[($page=$read($d))['notice']['state'],$page['expires']['state'],$page['expires']['links']];
+same(['cancelled','couldnt_read',$support],$ended($d),'A closed order with no credit still needs us');
 $d=$domain(['expiry'=>null,'renewNow'=>[],'order'=>['state'=>'failed','kind'=>'transfer']]);
-same(['couldnt_read',$support],[($expires=$read($d)['expires'])['state'],$expires['links']],'A failed order: the state, then the fix');
+same(['failed','couldnt_read',$support],$ended($d),'A failed order: the state, then the fix');
 same(['not_set','contacts'],$shown($read($domain(['owner'=>null])),'contacts'),'Contacts not on file are added');
 same(['not_read_yet','lock'],$shown($read($domain(['management'=>$management(['lock'=>['state'=>null]])])),'lock'),'Unknown lock can still be set');
 $pending=$domain(['status'=>'Pending transfer','tone'=>'prog','renewal'=>'','expiry'=>null,'management'=>[],'renewNow'=>[],'autoRenew'=>[],'actions'=>['show'=>'/domains/1','code'=>'/domains/1/transfer-code'],

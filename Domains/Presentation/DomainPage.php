@@ -46,7 +46,7 @@ final class DomainPage
             // A payment on its way leaves nothing to pay, as on a renewal invoice (DomainStates::renewalInvoice).
             'url' => $order['invoice'], 'label' => $order['processing'] ?? false ? 'Open invoice' : 'Pay invoice'];
     }
-    /** The one notice at the top of the page: text, tone and its one action, or null when nothing needs doing.
+    /** The one notice at the top of the page: text, tone, its one action and the state of a domain or order that ended, or null when nothing needs doing.
      * Amber (warn) means the customer has a step. Work that is ours reads blue (ours()), as Under review does. */
     public static function notice(OwnedDomain $d, ?string $support = null, ?DomainSummary $s = null): ?array
     {
@@ -68,11 +68,11 @@ final class DomainPage
             $d->syncPaused => self::ours('Sync paused: the demo registrar is off.', $contact),
             $d->setupPending => self::ours('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know.', $contact),
             $order === 'unpaid' => null, // The order section has the one payment action.
-            $order === 'cancelled' && isset($d->order['return']) => ['tone' => 'warn', 'text' => 'This order was cancelled. '.$d->order['return'], 'action' => $contact],
-            $order === 'cancelled' && isset($d->order['credit']) => ['tone' => 'warn', 'text' => $d->order['credit'], 'action' => null],
-            $order === 'cancelled' && ($d->order['unpaid'] ?? false) => ['tone' => 'prog', 'text' => 'This order was cancelled. Nothing was charged.', 'action' => null],
-            $order === 'cancelled' => ['tone' => 'warn', 'text' => 'This order was cancelled. Ask us to start it again.', 'action' => $contact],
-            $order === 'failed' => ['tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
+            $order === 'cancelled' && isset($d->order['return']) => ['state' => State::Cancelled, 'tone' => 'warn', 'text' => 'This order was cancelled. '.$d->order['return'], 'action' => $contact],
+            $order === 'cancelled' && isset($d->order['credit']) => ['state' => State::Cancelled, 'tone' => 'warn', 'text' => $d->order['credit'], 'action' => null],
+            $order === 'cancelled' && ($d->order['unpaid'] ?? false) => ['state' => State::Cancelled, 'tone' => 'prog', 'text' => 'This order was cancelled. Nothing was charged.', 'action' => null],
+            $order === 'cancelled' => ['state' => State::Cancelled, 'tone' => 'warn', 'text' => 'This order was cancelled. Ask us to start it again.', 'action' => $contact],
+            $order === 'failed' => ['state' => State::Failed, 'tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
             $setup && $phase === 'cutoff' && ($d->setup['contacts'] ?? false) => ['tone' => 'warn', 'text' => 'The auth code deadline passed. Update your details so we can finish the transfer.', 'action' => ['label' => 'Update details', 'url' => $setup]],
             $setup && self::optionalSetup($d) => ['tone' => 'prog', 'text' => 'Choose nameservers before registration starts, or we use '.(implode(', ', $d->setup['defaultNameservers'] ?? []) ?: 'the registrar’s default nameservers').'.', 'action' => ['label' => 'Choose nameservers', 'url' => $setup]],
             (bool) $setup => ['tone' => 'warn', 'text' => 'Finish setup to start registration.', 'action' => ['label' => 'Finish setup', 'url' => $setup]],
@@ -87,12 +87,12 @@ final class DomainPage
             $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word), $contact),
             // An Off switch is why changes stop, so its own notice below wins over a stopped read, which the rows already say.
             // In redemption nothing else can be done, so this step comes before anything about records or changes.
-            $d->redemption => ['tone' => 'err', 'text' => 'This domain will be deleted unless we restore it.'.($d->restoreFee === null ? '' : ' '.AfterExpiry::RESTORES), 'action' => Missing::ticket($support)],
+            $d->redemption => self::pastExpiry(State::Redemption, Missing::ticket($support), $d->restoreFee === null ? '' : ' '.AfterExpiry::RESTORES),
             ($d->recordNotice || self::checkHeld($d)) && !($d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF) => [
                 'tone' => 'prog',
                 'text' => ($d->recordNotice ?? self::READ_HELD).($d->changesUnavailable && $changeReason ? ' '.$changeReason : ''),
                 'action' => $contact, 'readHeld' => true],
-            $d->statusReason === DomainStatus::LATE => ['tone' => 'err', 'text' => 'This domain has expired. '.$d->statusReason.'.', 'action' => $contact],
+            $d->statusReason === DomainStatus::LATE => self::pastExpiry(State::Expired, $contact),
             $d->dnsCorrection => $nameservers,
             self::initialRead($d) => ['tone'=>'prog','text'=>self::INITIAL_READ,'action'=>null],
             $d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF => ['tone' => 'prog', 'text' => 'Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.', 'action' => $contact],
@@ -105,6 +105,11 @@ final class DomainPage
         }
         return $notice;
     }
+    /** What the notice says of a domain past its expiry, by its state. */
+    public const PAST_EXPIRY = ['expired' => 'This domain has expired. '.DomainStatus::LATE.'.', 'redemption' => 'This domain will be deleted unless we restore it.'];
+    /** One state picks the notice's key and its sentence, so they always agree. */
+    private static function pastExpiry(State $state, ?array $action, string $more = ''): array
+    { return ['state' => $state, 'tone' => 'err', 'text' => self::PAST_EXPIRY[$state->value].$more, 'action' => $action]; }
     /** The nameserver step: the domain stopped using ours, or the registration settings were not applied. Null without one.
      * asks: the customer has this step, even in a blue notice, so the page does not also say no action is needed. */
     private static function nameserverNotice(OwnedDomain $d, ?array $contact): ?array
