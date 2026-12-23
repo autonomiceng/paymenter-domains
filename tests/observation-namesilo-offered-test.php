@@ -64,26 +64,29 @@ class HostingFixture extends App\Classes\Extension\Server {
     }
 }
 class_alias(HostingFixture::class,'Paymenter\Extensions\Servers\HostingFixture\HostingFixture');
+$manual=commerceHosting();$manual->update(['name'=>'Synthetic Basic','slug'=>'basic']);
 $plan=commerceHosting();$plan->update(['name'=>'Synthetic Plus','server_id'=>App\Models\Server::create(['name'=>'Synthetic panel','extension'=>'HostingFixture','type'=>'server'])->id]);
-$host=static function($owner)use($plan,$d){
+$host=static function($owner,$plan)use($d){
     $service=App\Models\Service::create(['user_id'=>$owner,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
     $service->properties()->create(['name'=>'Domain','key'=>'domain','value'=>$d->domain]);
     return $service;
 };
-$host(commerceUser()->id);
+$host(commerceUser()->id,$plan);
 $none=static function()use($customer,$d){
     $page=domainPage($customer());
     same(['support',['/plans/'.$d->domain]],[$page['dns']['opens'],$page['hosting']['links']??[]],'Only support and the theme offer without hosting of our own');
 };
 $none();
-$hosting=$host($d->user_id);
-$serviceUrl=route('services.show',$hosting->id);
-$linked=static function(string ...$urls)use($customer,$plan){
+// The older plan has no server. At the same status the plan with a server wins.
+$basic=$host($d->user_id,$manual);
+$hosting=$host($d->user_id,$plan);
+$linked=static function($service,string ...$actions)use($customer){
+    $urls=[route('services.show',$service->id),...$actions];
     $html=$customer();$page=domainPage($html);
-    same(['hosting',$urls,false,true],[$page['dns']['opens'],$page['dns']['links'],isset($page['hosting']),str_contains($page['dns']['value'],$plan->name)],'The hosting row links to the service once and offers no editor or new plan');
+    same(['hosting',$urls,false,true],[$page['dns']['opens'],$page['dns']['links'],isset($page['hosting']),str_contains($page['dns']['value'],$service->product->name)],'The hosting row links to the service once and offers no editor or new plan');
     return storefrontDom($html);
 };
-$links=$linked($serviceUrl,'/panel/'.$d->domain)->query('//*[@data-domains-key="dns"]//a');
+$links=$linked($hosting,'/panel/'.$d->domain)->query('//*[@data-domains-key="dns"]//a');
 same($plan->name,trim($links->item(0)->textContent),'The product name opens the service beside the panel action');
 $link=$links->item(1);
 same([$plan->slug,'_blank'],[trim($link->textContent),$link->getAttribute('target')],'The first URL button keeps its label and target');
@@ -91,10 +94,10 @@ class_alias(App\Classes\Extension\Server::class,'Paymenter\Extensions\Servers\Ba
 $plan->server->update(['extension'=>'BasicHosting']);
 $warnings=0;
 Illuminate\Support\Facades\Log::listen(static function($event)use(&$warnings){if($event->level==='warning'){$warnings++;}});
-$linked($serviceUrl);
+$linked($hosting);
 same(0,$warnings,'A server without actions needs no warning');
 $plan->server->update(['extension'=>'HostingFixture']);
-foreach (['function','throw'] as $mode) { HostingFixture::$mode=$mode;$linked($serviceUrl); }
+foreach (['function','throw'] as $mode) { HostingFixture::$mode=$mode;$linked($hosting); }
 HostingFixture::$mode='link';
 $dnsRow=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'];
 expect(RecordFamilies::value($dnsRow,Reader::Customer)->state===null,'The control panel step is the row\'s value, not a note under Not supported');
@@ -110,11 +113,17 @@ $d->fresh()->update(['observation'=>$saved]);
 Illuminate\Support\Facades\Auth::setUser($user);
 $tools=App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $ds='//*[@data-domains-key="ds"]|//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]';
-expect($linked($serviceUrl,'/panel/'.$d->domain)->query($ds)->length>0,'Active hosting can enable DNSSEC');
+expect($linked($hosting,'/panel/'.$d->domain)->query($ds)->length>0,'Active hosting can enable DNSSEC');
 $hosting->update(['status'=>'suspended']);
-same(0,$linked($serviceUrl)->query($ds)->length,'Suspended hosting leaves an empty DNSSEC row and its editor hidden');
+$before=$warnings;
+same(0,$linked($basic)->query($ds)->length,'An active plan without a server wins over suspended hosting and leaves empty DNSSEC hidden');
+same($before,$warnings,'A plan without a server needs no extension lookup');
+$basic->update(['status'=>'suspended']);
+same(0,$linked($hosting)->query($ds)->length,'Suspended hosting leaves an empty DNSSEC row and its editor hidden');
+$hosting->update(['status'=>'cancelled']);
+same(0,$linked($basic)->query($ds)->length,'A suspended plan without a server still opens its service and leaves empty DNSSEC hidden');
 $tools->update(['value'=>'0']);
-$hosting->update(['status'=>'cancelled']);$none();
+$basic->update(['status'=>'cancelled']);$none();
 $saveTemplate('Other nameservers',['ns1.other.example.net','ns2.other.example.net']);
 same($external,$step(),'Nameservers that are not ours keep their own DNS host');
 // DNSSEC the registrar would not read leaves the record list it gave.

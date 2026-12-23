@@ -116,7 +116,7 @@ final class RecordFamilies
         };
         return Value::state($word,$reader,$note);
     }
-    /** Only active hosting counts as a DNS host for DNSSEC. Keep the service beside it for the suspended row.
+    /** Only active hosting with a server counts for DNSSEC. Other matching services still name the row.
      * @return array{string,?Service} */
     public static function dnsHost(Domain $d,array $servers): array
     {
@@ -126,14 +126,15 @@ final class RecordFamilies
         // The editor and the records row must agree on the same service during this page read.
         $hosting=AccountPageReads::get(__METHOD__,$d->user_id.':'.$d->domain,fn()=>Service::where('user_id',$d->user_id)
             ->whereIn('status',[Service::STATUS_ACTIVE,Service::STATUS_SUSPENDED])->orderBy('status')
-            ->whereHas('product',fn($q)=>$q->whereNotNull('server_id')->whereNotIn('server_id',Account::select('server_id')))
+            ->whereHas('product',fn($q)=>$q->whereNull('server_id')->orWhereNotIn('server_id',Account::select('server_id')))
+            ->withExists(['product as has_server'=>fn($q)=>$q->whereNotNull('server_id')])->orderByDesc('has_server')
             ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$d->domain]))->first());
-        return [$hosting?->status===Service::STATUS_ACTIVE?'hosting':'ours',$hosting];
+        return [$hosting?->status===Service::STATUS_ACTIVE&&$hosting->has_server?'hosting':'ours',$hosting];
     }
     /** Only the customer needs the server's own button. Function buttons must run on the service page. */
     private static function panel(Service $hosting): ?array
     {
-        if ($hosting->status!==Service::STATUS_ACTIVE) { return null; }
+        if ($hosting->status!==Service::STATUS_ACTIVE||!$hosting->has_server) { return null; }
         try {
             if (!ExtensionHelper::hasFunction($hosting->product->server,'getActions')) { return null; }
             foreach (ExtensionHelper::getActions($hosting) as $action) {
@@ -206,7 +207,7 @@ final class RecordFamilies
                 $counted=$count.' '.$unit;
                 $limit=match(true){
                     $kind!=='dns'||!$outside=>'',
-                    $host==='hosting'=>'With '.$hosting->product->name,
+                    $hosting?->status===Service::STATUS_ACTIVE=>'With '.$hosting->product->name,
                     $hosting!==null=>$hosting->product->name.' (Suspended)',
                     $host==='ours'=>'',
                     default=>'Ask your DNS host for these records.',
