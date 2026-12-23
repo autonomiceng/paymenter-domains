@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit,
 use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, NameserverEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\CorrectionProgress;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 /** Encrypted facts only. No anchor, operation state, correction closure or financial writer. */
 final class ObservationProjection
 {
@@ -63,7 +64,13 @@ final class ObservationProjection
         return ['name'=>$d->domain, 'generation'=>$d->authority_generation, 'account_fingerprint'=>$d->account_fingerprint,
             'operation_key'=>$read['operation_key'], 'at'=>$read['at'], 'facts'=>$read['facts']];
     }
-    /** A confirmed renewal can settle saved expiry-only drift, never foreign or unrelated facts. */
+    /** Past its confirmed expiry, the later date the last registrar read gave for this same name and account: it was restored there. */
+    public static function restored(Domain $d, \DateTimeImmutable $now): ?string
+    {
+        $facts=$d->observation['facts']??null;$date=is_array($facts)?substr((string)($facts['expiry']??''),0,10):'';
+        return $date!==''&&self::matches($d,$facts)&&($facts['owned']??null)===true&&DomainBilling::expired($d,$now)&&$date>$d->provider_expires_at->format('Y-m-d')?$date:null;
+    }
+    /** A confirmed renewal or restore can settle saved expiry-only drift, never foreign or unrelated facts. */
     public static function renewed(Domain $d, ?\DateTimeInterface $priorExpiry): bool
     {
         $p=$d->observation??[];$facts=$p['facts']??null;

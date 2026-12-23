@@ -12,6 +12,11 @@ use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 // Ordinary admission uses the completed nonpremium purchase, never a fabricated provider domain ID.
 $renewBindings = new AccountBindings($registry);
 $admission = new RenewalAdmission(
@@ -149,4 +154,31 @@ $assessment = $reader->renewalAssessment($query, $ctx(2));
 same(null, $assessment->evidence()->premium, 'Provider never fabricates nonpremium evidence');
 $wire->during = static fn () => DB::table('domains_domains')->where('id', $holding->id)->update(['confirmed_revision' => 2]);
 same(RenewalCode::Anchor, $check()->code, 'Changed NameSilo authority during reads refuses');
+// Past its expiry, the scheduled sweep asks the registry once a day. NameSilo itself never says redemption.
+DB::table('domains_domains')->where('id', $holding->id)->update(['confirmed_revision' => 1]);
+(new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock);
+$registry = null; $asked = 0;
+app()->instance(Rdap::class, new Rdap(static function (string $url) use (&$registry, &$asked, $holding): array {
+    if (str_contains($url, '/dns.json')) { return ['status' => 200, 'body' => json_encode(['services' => [[['com'], ['https://rdap.example.com/']]]])]; }
+    $asked++; if ($registry === null) { throw new RuntimeException('Synthetic registry outage'); }
+    return ['status' => 200, 'body' => json_encode(['objectClassName' => 'domain', 'ldhName' => $holding->domain, 'status' => $registry, 'events' => [
+        ['eventAction' => 'registration', 'eventDate' => '2026-10-18T00:00:00Z'], ['eventAction' => 'expiration', 'eventDate' => '2028-10-18T00:00:00Z']]])];
+}));
+$sweep = static function (string $day, ?array $status) use ($clock, $holding, &$registry, &$asked): array {
+    $clock->instant = new DateTimeImmutable($day.'T12:00:00Z'); $registry = $status; $before = $asked;
+    foreach ([1, 2] as $turn) {
+        fixtureScan('domain', (int) $holding->server_id, $holding->id - 1);
+        (new RuntimeWork($clock, app(RuntimePorts::class)))->tick(); $clock->instant = $clock->now()->modify('+61 seconds');
+    }
+    $d = $holding->fresh();
+    return [$asked - $before, DomainStates::project($d, DomainStateInputs::load([$d->id => $d], [$d->service_id => $d->service]), $clock->now())->status[0], DomainDecisions::status($d)['key']];
+};
+same([0, 'active', 'active'], $sweep('2027-10-17', ['redemption period']), 'Before its expiry the registry is not asked');
+same([1, 'expired', 'expired'], $sweep('2027-11-20', ['auto renew period']), 'A clean registry answer leaves an expired domain renewable, with one read a day');
+same([1, 'redemption', 'redemption'], $sweep('2027-11-21', ['redemption period']), 'Redemption at the registry shows to the customer and staff');
+same([1, 'redemption', 'redemption'], $sweep('2027-11-22', null), 'An unreachable registry keeps the last answer and is not asked again that day');
+same([1, 'redemption', 'redemption'], $sweep('2027-12-22', ['pending delete']), 'Pending delete stays in redemption');
+same([1, 'expired', 'expired'], $sweep('2027-12-23', ['active']), 'The registry listing neither state ends it');
+same([1, 'expired', 'expired'], $sweep('2027-12-24', null), 'An unreachable registry never starts redemption');
 echo "Native NameSilo no-ID completion and ordinary renewal admission passed\n"; $nativeSuccessful = true;

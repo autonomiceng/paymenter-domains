@@ -2,15 +2,19 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
+use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, RenewalStatus};
+use Paymenter\Extensions\Servers\Domains\Operations\{Authority\OperationClaims, FairDueScan};
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalRequest};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 /**
- * The registrar's renewal read put this holding in redemption. The read is saved beside the active status, so every later
- * read keeps running: a renewable read or a later registrar expiry (a restore) ends it, and so does a new confirmed expiry.
+ * The registrar's renewal read or the registry put this holding in redemption. The answer is saved beside the active status, so
+ * every later read keeps running: a renewable read, a later registrar expiry (a restore) or a new confirmed expiry ends it, and
+ * a clean registry answer ends the registry's own.
  */
 final class RenewalRedemption
 {
@@ -28,6 +32,26 @@ final class RenewalRedemption
             if ($redemption) { $p['redemption'] = ['identity' => ObservationRecords::identity($d), 'expiry' => $request->expiry, 'at' => $now->format(DATE_ATOM)]; }
             $d->update(['observation' => $p]);
             return hash_equals($l['stamp'], $stamp) ? $l['stampForHeldRows']() : $stamp;
+        });
+    }
+    /** Asks the registry about a held name past its confirmed expiry: one read a UTC day, failed or not, and never from a page.
+     * Redemption period or pending delete records it. Leaving needs an answer for this name that lists neither, and ends only
+     * the registry's own record, since a registrar can hold a name in redemption longer. No usable answer changes nothing. */
+    public static function registry(Domain $seed, Rdap $rdap, \DateTimeImmutable $now): void
+    {
+        OperationClaims::outside();
+        if (!in_array($seed->status, ['active', 'grace', 'expired'], true) || !DomainBilling::expired($seed, $now) || RenewalOwnership::blocked($seed) || ObservationProjection::restored($seed, $now) !== null
+            || !FairDueScan::room(20) || !Cache::add('domains.registry-status:'.$seed->id.':'.$now->format('Y-m-d'), true, 86400)) { return; }
+        $answer = $rdap->precheck($seed->domain, today: $now);
+        $redemption = in_array($answer['code'], ['transfer_redemption', 'transfer_pending_delete'], true);
+        if (!$redemption && ($answer['warning'] !== null || $answer['code'] === 'transfer_not_registered')) { return; }
+        FreshTransaction::run(static function () use ($seed, $redemption, $now): void {
+            $d = HoldingLocks::take($seed)['domain']; $p = $d->observation ?? [];
+            if (ObservationRecords::identity($d) !== ObservationRecords::identity($seed) || $d->provider_expires_at != $seed->provider_expires_at
+                || self::current($d) === $redemption || !$redemption && ($p['redemption']['source'] ?? null) !== 'registry') { return; }
+            unset($p['redemption']);
+            if ($redemption) { $p['redemption'] = ['identity' => ObservationRecords::identity($d), 'expiry' => $d->provider_expires_at->format('Y-m-d'), 'at' => $now->format(DATE_ATOM), 'source' => 'registry']; }
+            $d->update(['observation' => $p]);
         });
     }
     /** Caller holds the observation locks. A registrar expiry past the one in redemption means the domain was restored. */

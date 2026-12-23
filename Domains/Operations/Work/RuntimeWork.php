@@ -17,10 +17,11 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, Refun
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 /** Sole scheduler authority. Bounded durable account turns; each financial authority rechecks its own locks. */
 final readonly class RuntimeWork
@@ -115,12 +116,14 @@ final readonly class RuntimeWork
     }
     private function domains(Account $a): void
     {
+        $rdap=app(Rdap::class); // One reader a sweep, so the registry list is read once.
         $page=static function($rows)use(&$observed):void{$observed=AcquisitionRetirement::observe($rows->pluck('id')->all());};
         foreach(FairDueScan::rows('domain',(int)$a->server_id,Domain::where('server_id',$a->server_id),25,null,$page) as $d){
             $this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id,$observed),(int)$d->id);
             $this->attempt('native_identity',fn()=>NativeIdentityDiscrepancies::inspect($d,$this->clock->now()->getTimestamp()),(int)$d->id);
             // A released name has no holding left to bill or correct; the checks above still watch its order for late money.
             if($d->reservation_name===null){continue;}
+            $this->attempt('registry_status',fn()=>RenewalRedemption::registry($d,$rdap,$this->clock->now()),(int)$d->id);
             $this->bill($d);$this->attempt('corrections',fn()=>$this->ports->corrections($d),(int)$d->id);
         }
     }

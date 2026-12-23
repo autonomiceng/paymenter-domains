@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
@@ -148,7 +149,7 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     $clock->instant=new DateTimeImmutable('2027-10-21T12:00:00Z');expect(app(Reminders::class)->remind($d->id),'Installed expired notice sends');$mail=Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last();$mailPairs[$i][]=str_replace([$d->domain,url('/domains/'.$d->id)],['example.com','DOMAIN_URL'],$mail->render());
 }
 same($mailPairs[0],$mailPairs[1],'Actual installed holder planners produce identical normalized renewal/expired emails');
-Queue::fake();$clock->instant=$now;
+Queue::fake();$clock->instant=$now;app()->instance(Rdap::class,new Rdap($noExchange)); // The sweep asks the registry about expired domains.
 $balances=app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances::class);$balanceOrder=[];
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\RegistrarBalances::class,new class($balanceOrder) {
     public function __construct(private array &$seen){}
