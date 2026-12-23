@@ -105,17 +105,14 @@ staffPanel();Auth::login($staff);$pageClass=Paymenter\Extensions\Servers\Domains
 $page=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->assertSuccessful();
 $page->assertActionDoesNotExist('reprice');$page->assertActionVisible('stop')->mountAction('stop')->assertActionMounted('stop');$page->unmountAction();
 // Stop and Resume sit in the Renewal row itself.
-$renewalButtons=static function(string $html):array{$doc=new DOMDocument();@$doc->loadHTML('<?xml encoding="UTF-8">'.$html);$x=new DOMXPath($doc);
-    $rows=$x->query('//div[@data-domains-row][starts-with(normalize-space(div[contains(concat(" ",@class," ")," domains-panel-row-k ")]),"Auto-renew")]');
-    $all=fn(?DOMNode $in)=>array_values(array_filter(array_map(fn($b)=>trim(preg_replace('/\s+/',' ',$b->textContent)),iterator_to_array($x->query($in?'.//button':'//button',$in))),fn(string $b)=>in_array($b,HoldingActions::LABELS,true)));
-    return [$rows->length,$rows->length===1?$all($rows->item(0)):[],$all(null)];};
-$stopRow=$renewalButtons($page->html());same([1,['Turn off'],['Turn off']],$stopRow,'Turn off shows once, in the Renewal row: '.json_encode($stopRow));
+$renewalButtons=static function($view):array{preg_match_all("/wire:click=\"mountAction\('(stop|resume)'/",html_entity_decode($view->html(),ENT_QUOTES),$all);return [domainPage($view->html())['auto_renew']['actions'],$all[1]];};
+same([['stop'],['stop']],$renewalButtons($page),'Turn off shows once, in the Renewal row');$turnOff=$page->instance()->getAction('stop')->getLabel();
 $onPolicy=$d->fresh()->renewal_policy;
 $d->fresh()->update(['renewal_policy'=>[...$onPolicy,'owner_auto_renew'=>false]]);
 $offPage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->assertActionVisible('stop');
 $block=$offPage->instance()->getAction('stop')->getLabel();
-expect($block!==$stopRow[1][0],'Blocking customer renewal is distinct from turning off an enabled setting');
-$offPage->assertSee($block)->mountAction('stop')->assertActionMounted('stop');
+expect($block!==$turnOff,'Blocking customer renewal is distinct from turning off an enabled setting');
+same([['stop'],['stop']],$renewalButtons($offPage),'The Renewal row offers it once');$offPage->mountAction('stop')->assertActionMounted('stop');
 same($block,$offPage->instance()->getMountedAction()->getModalSubmitActionLabel(),'The confirmation offers the same action');
 $d->fresh()->update(['renewal_policy'=>$onPolicy]);
 $afterRenewal=$clock->instant;$clock->instant=new DateTimeImmutable('2026-10-18T12:00:00Z');
@@ -132,7 +129,7 @@ same($beforeInvalidReason,$d->fresh()->getRawOriginal(),'Renewal reason field er
 $page->unmountAction();
 $stopPage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->mountAction('stop');
 $stopPage->setActionData(['reason'=>'Stop through owned staff modal'])->callMountedAction()->assertNotified('Auto-renew turned off')->assertRedirect(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('view',['record'=>$d->id]));same(true,$d->fresh()->renewal_policy['renewals_stopped'],'Actual modal invokes owned action');
-same([1,['Turn on'],['Turn on']],$renewalButtons(Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->html()),'After a stop, Turn on shows once, in the Renewal row');
+same([['resume'],['resume']],$renewalButtons(Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])),'After a stop, Turn on shows once, in the Renewal row');
 $stalePage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->mountAction('resume');
 $s->fresh()->forceFill(['label'=>'Changed after modal opened'])->save();$stalePage->setActionData(['reason'=>'Stale modal refusal control'])->callMountedAction()->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't update renewal")->body('This domain changed. Reload the page and try again.'))->assertSet('mountedActions',[]);
 $permissionPage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->mountAction('resume')->setActionData(['reason'=>'Permission changed after review']);$beforeRevocation=$d->fresh()->getRawOriginal('renewal_policy');$staff->role->update(['permissions'=>['admin.domains.view']]);

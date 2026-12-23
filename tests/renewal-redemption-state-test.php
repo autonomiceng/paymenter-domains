@@ -147,7 +147,7 @@ same([$prior->getRawOriginal('provider_expires_at'),$prior->getRawOriginal('rene
 $page=static fn()=>Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);
 DB::table('domains_operations')->where('id',$op->id)->update(['return_to'=>null]);
 same(StaffHoldingReview::RESTORE_OWED,restoreRefusal($d,$staff,$clock),'A refund that is not finished still refuses it');DB::table('domains_operations')->where('id',$op->id)->update(['return_to'=>'account_credit']);
-expect(isset(domainPage($page()->html())['restored']),'The page offers it');
+same(['restored'],domainPage($page()->html())['restored']['actions']??null,'The page offers it');
 $page()->assertActionVisible('restored')->call('mountAction','restored',[],['recordKey'=>(string)$d->id])->call('callMountedAction')->assertHasNoActionErrors();
 $restored=$d->fresh();$record=last($restored->renewal_policy['staff_holdings']);
 same(['2028-10-18',$prior->confirmed_revision+1,false],[$restored->provider_expires_at->format('Y-m-d'),$restored->confirmed_revision,$restored->observation['drift']],'The confirmed date follows the registrar and sync agrees');

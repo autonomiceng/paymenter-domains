@@ -27,7 +27,7 @@ $list=Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($d->dom
 same(DomainResource::getUrl('view',['record'=>$d->id]),$list->instance()->getTable()->getRecordUrl($d->fresh()),'The registered alert opens its staff domain page');
 $fenced=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful();
 $fenced->assertActionHidden('sync_now');
-expect(str_contains(panelRowText($fenced->html(),'Next invoice')??'','Paused'),'The invoice schedule stays visible as paused during departure review');
+same('paused',domainPage($fenced->html())['due']['state'],'The invoice schedule stays visible as paused during departure review');
 same('On',DomainDecisions::for($d->fresh())['Renewal']['value'],'The saved Auto-renew preference stays visible');
 // Pausing collection keeps the existing debt's identity and amount visible, with or without a due date.
 same($money,$nativeMoney(),'The preceding staff list and detail preserve all native money records');
@@ -36,15 +36,14 @@ foreach ([null,$invoice->due_at] as $due) {
     // Synthetic retained-data variant; the normal invoice writer keeps its immutable calendar guard.
     Illuminate\Support\Facades\DB::table('invoices')->where('id',$invoice->id)->update(['due_at'=>$due]);$unchanged=$nativeMoney();
     $paused=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful();
-    $line=panelRowText($paused->html(),'Next invoice')??'';
+    $shown=domainPage($paused->html());$line=$shown['due']['text'];
     expect(str_contains($line,\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$invoice->id))&&str_contains($line,(string)$invoice->fresh()->formattedTotal),'Paused renewal shows the native invoice identity and total');
     same($unchanged,$nativeMoney(),'Viewing paused invoice details preserves all money records');
-    same(null,panelRowText($paused->html(),'Open invoice'),'The paused renewal invoice is listed once, in Next invoice');
+    same(false,isset($shown['invoice']),'The paused renewal invoice is listed once, in Next invoice');
 }
 // Staff who may open the invoice reach it from the Next invoice line.
 $billing=staffUser([Staff::VIEW,'admin.invoices.update']);Illuminate\Support\Facades\Auth::setUser($billing);
-$linked=new DOMXPath((static function(string $html){$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);return $dom;})(Livewire::actingAs($billing)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html()));
-same(1,$linked->query('//div[@data-domains-row][starts-with(normalize-space(div[contains(concat(" ",@class," ")," domains-panel-row-k ")]),"Next invoice")]//a[@href="'.\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceUrl((int)$invoice->id).'"]')->length,'The paused Next invoice links the renewal invoice');
+same([\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceUrl((int)$invoice->id)],domainPage(Livewire::actingAs($billing)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html())['due']['links'],'The paused Next invoice links the renewal invoice');
 Illuminate\Support\Facades\Auth::setUser($viewer);
 $money=$nativeMoney();
 

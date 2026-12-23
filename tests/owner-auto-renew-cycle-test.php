@@ -47,9 +47,10 @@ $daily=static function($domain)use($clock):void{
 };
 $renewals=static fn($domain)=>$domain->operations()->where('action','renew')->orderBy('id')->get();
 $open=static fn($domain)=>Invoice::whereIn('id',$renewals($domain)->pluck('invoice_id'))->where('status','pending')->pluck('id')->all();
-// What the dialog says Off does, and which of the invoice and the two last days it names.
-$asks=static function($domain,$invoice)use($owners,$page):array {
-    $text=(string)storefrontDom($page($domain))->query('//form[@id="form-auto-renew"]//dialog/p')->item(0)?->textContent;
+// The Auto-renew row's own dialog: what it says Off does, and which of the invoice and the two last days it names.
+$dialog=static fn($domain,string $path)=>storefrontDom($page($domain))->query('//*[@data-domains-key="auto_renew"]//dialog'.$path);
+$asks=static function($domain,$invoice)use($owners,$dialog):array {
+    $text=(string)$dialog($domain,'/p')->item(0)?->textContent;
     return [$owners->present($domain->fresh())->autoRenew['invoice']??null,...array_map(static fn($fact)=>str_contains($text,$fact),[$invoice->number,StaffTime::day('2027-10-18'),StaffTime::day('2028-10-18')])];
 };
 // The staff button: its confirm, then the same turn-off with the staff member's review.
@@ -114,11 +115,10 @@ foreach([
         $staffOff($d);$daily($d);same([true,'pending'],[$stopped($d),$invoice->fresh()->status],'Staff Off keeps an invoice being paid');
         $payment->update(['status'=>InvoiceTransactionStatus::Failed]);$daily($d);same($closedBy($ownOp),$closedBy($op),'The daily run closes it once the payment fails');
     },
-    'partly paid'=>static function()use($billed,$asks,$ownerOn,$controller,$req,$session,$page,$staffAsks,$staffOff,$stopped,$daily,$user):void {
+    'partly paid'=>static function()use($billed,$asks,$dialog,$ownerOn,$controller,$req,$session,$staffAsks,$staffOff,$stopped,$daily,$user):void {
         [$d,,$invoice]=$billed('partly-paid');ExtensionHelper::addPayment($invoice,null,'1.00',isCreditTransaction:true); // Account credit first, the card later.
         same(['partial',true,false,false],$asks($d,$invoice),'The dialog names the partly paid invoice');
-        $dialog=static fn(string $path)=>storefrontDom($page($d))->query('//form[@id="form-auto-renew"]//dialog'.$path);
-        same([[route('invoices.show',$invoice),Missing::supportUrl()],0],[array_map(static fn($a)=>$a->getAttribute('href'),iterator_to_array($dialog('//a'))),$dialog('//button[@type="submit"]')->length],'It links the invoice and support, and offers no turn-off');
+        same([[route('invoices.show',$invoice),Missing::supportUrl()],0],[array_map(static fn($a)=>$a->getAttribute('href'),iterator_to_array($dialog($d,'//a'))),$dialog($d,'//button[@type="submit"]')->length],'It links the invoice and support, and offers no turn-off');
         $session->forget('errors');$controller->save($req($d,['enabled'=>'0','confirmed'=>'1']),$d->id);
         same([true,'pending',RenewalCycles::OFF_REFUSED],[$ownerOn($d),$invoice->fresh()->status,$session->get('errors')?->first('auto-renew')],'Money on the invoice saves nothing and says so');$session->forget('errors');
         [$said,$offered]=$staffAsks($d);$refused=null;try{$staffOff($d);}catch(DomainException $e){$refused=$e->getMessage();}
@@ -133,13 +133,13 @@ foreach([
 same([],$failures,'Turning Auto-renew off beside an open invoice');
 Carbon\Carbon::setTestNow(null);$clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');
 staffPanel();Auth::login(staffUser([Staff::VIEW]));$save($d,false);
-$facts=DomainDecisions::for($d->fresh());same([['Off','Turned off by customer'],false,'cancelled'],[[$facts['Renewal']['value'],$facts['Renewal']['sub']],isset($facts['Open invoice']),$next->fresh()->status],'Staff sees owner Off and no invoice left to pay');
+$facts=DomainDecisions::for($d->fresh());same([['Off',true],false,'cancelled'],[[$facts['Renewal']['value'],$facts['Renewal']['ownerOff']],isset($facts['Open invoice']),$next->fresh()->status],'Staff sees owner Off and no invoice left to pay');
 Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager::class,['ownerRecord'=>$d->fresh(),'pageClass'=>Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class])
     ->assertSee('Auto-renew turned off')->assertSee(trim($user->first_name.' '.$user->last_name)?:'Customer');
 $staffActor=staffUser([Staff::VIEW]);
 DB::table('domains_events')->where('subject_type','domain')->where('subject_id',$d->id)->where('kind','owner_auto_renew')->update(['details'=>'invalid ciphertext']);
 Auth::login($staffActor);
-same(['Off','Turned off by customer'],[DomainDecisions::for($d->fresh())['Renewal']['value'],DomainDecisions::for($d->fresh())['Renewal']['sub']],'Unreadable audit does not break staff facts');
+$facts=DomainDecisions::for($d->fresh())['Renewal'];same(['Off',true],[$facts['value'],$facts['ownerOff']],'Unreadable audit does not break staff facts');
 $native=\Livewire\Livewire::actingAs($staffActor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id]);
 $native->assertSuccessful();
 \Livewire\Livewire::actingAs($staffActor)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager::class,['ownerRecord'=>$d->fresh(),'pageClass'=>Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class])

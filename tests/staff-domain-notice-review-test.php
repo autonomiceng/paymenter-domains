@@ -64,8 +64,9 @@ $head=static function(string $payment,string $label)use($money,$long,$invoiceUrl
     expect(str_contains($text,$payment),$label.': the payment notice stays beside the read problem');
     expect(str_contains($html,'href="'.e($invoiceUrl).'"'),$label.': the invoice link stays beside the read problem');
     // A notice keeps one link: the read problem keeps its own, and the invoice gets its own row with its link.
-    expect(in_array($accountUrl,panelNoticeLinks($html),true),$label.': the read problem keeps its account link');
-    expect(str_contains((string)panelRowText($html,'Invoice to check'),'Open invoice'),$label.': the invoice has its own row with Open invoice');
+    $links=array_merge(...array_column(domainPage($html)['notices'],'links'));
+    expect(in_array($accountUrl,$links,true),$label.': the read problem keeps its account link');
+    expect(!in_array($invoiceUrl,$links,true),$label.': the invoice link is outside the notice');
 };
 ObligationAlerts::record($long->fresh(),'acquisition_late_money',$timestamp,$order->id);
 $head('Payment activity after the order closed. Check the invoice and payments before contacting the customer.','Late money');
@@ -86,10 +87,11 @@ expect(str_contains($step,'>Check request #'.$order->id.'</a>'),'The stopped rea
 $items=0;DB::listen(function($q)use(&$items):void{if(preg_match('/from "invoice_items" where "invoice_id" in/',$q->sql)){$items++;}});
 $page=Livewire::actingAs($money)->test(ViewDomain::class,['record'=>$long->id]);
 same(1,$items,'The page reads the payment notice once per render');
+$pays=static fn():bool=>str_contains(implode(' ',array_column(domainPage($page->html())['notices']??[],'text')),'Payment received after credit.');
 // A refresh reads it again: the same page drops the notice once the payment is resolved.
-expect(str_contains(panelNoticesText($page->html()),'Payment received after credit.'),'The page shows the payment notice before it is resolved');
+expect($pays(),'The page shows the payment notice before it is resolved');
 DB::table('domains_operations')->where('id',$replacement->id)->update(['action'=>'register']);
-expect(str_contains(panelNoticesText($page->html()),'Payment received after credit.'),'Within one render the page reuses the notice it read');
+expect($pays(),'Within one render the page reuses the notice it read');
 $page->call('pollManagement');
-expect(!str_contains(panelNoticesText($page->html()),'Payment received after credit.'),'A refresh reads the notice again');
+expect(!$pays(),'A refresh reads the notice again');
 echo "Staff domain reminder review and fallback slots passed.\n";$nativeSuccessful=true;

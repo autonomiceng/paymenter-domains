@@ -216,13 +216,12 @@ $clock->instant=$clock->now()->modify('+1 minute');Carbon\Carbon::setTestNow($cl
 $dnsPage=Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$dnsDomain->id]);
 $row=domainPage($dnsPage->html())['dns'];
 expect((int)$row['value']===2&&in_array($confirmedAt,array_map('strtotime',$row['dates']),true),'DNS keeps its confirmed records, SRV included, and their time after a failed read');
-$notice=storefrontDom($dnsPage->html())->query('//*[@data-piece="notice"]//button[contains(@*[name()="wire:click"],"sync_now")]');
-same(1,$notice->length,'Staff can retry the failed read from its notice');
+same(['sync_now'],domainPage($dnsPage->html())['notice']['actions'],'Staff can retry the failed read from its notice');
 $request=ManagementProgress::for($dnsDomain->fresh())['dns']['text'];expect(str_contains($row['text'],$request),'The saved request remains separate from the failed read');
 // Advance the engine and UI clocks before recording the recovered observation.
 $readAt=$clock->now()->modify('+1 minute');$clock->instant=$readAt;Carbon\Carbon::setTestNow($readAt);Carbon\CarbonImmutable::setTestNow($readAt);
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($dnsDomain->fresh(),$inventory(),$readAt);
-$dnsPage->call('pollManagement');$available=(string)panelRowText($dnsPage->html(),'DNS records');
-expect(str_contains($available,'1 record')&&str_contains($available,'1 SRV')&&str_contains($available,'Saved.'),'Recovered DNS retains both counts and the saved change');
+$dnsPage->call('pollManagement');$row=domainPage($dnsPage->html())['dns'];
+same([[1,1],true],[$row['counts'],str_contains($row['text'],ManagementProgress::for($dnsDomain->fresh())['dns']['text'])],'Recovered DNS retains both counts and the saved change');
 $dnsPage->assertSee(StaffTime::at($readAt->getTimestamp()));
 echo "Management pending controls, duplicate requests, local status and immediate start passed.\n";$nativeSuccessful=true;

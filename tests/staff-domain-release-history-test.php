@@ -116,7 +116,7 @@ expect(count($laterRow)===1&&!str_contains($laterRow[0],$reason),'A History-only
 // The poll ran with the History tab open; the status notice lives on the Overview tab, so the polled page opens it.
 app('livewire')->flushState();
 [,$overviewEffects]=app('livewire')->update($pageSnapshot,['activeRelationManager'=>null],[]);
-expect(($pageEffects['html']??'')!==''&&str_contains(panelNoticesText($overviewEffects['html']??''),$reason),'After the poll the status notice says the Orders-off reason');
+expect(($pageEffects['html']??'')!==''&&str_contains(implode(' ',array_column(domainPage($overviewEffects['html']??'')['notices']??[],'text')),$reason),'After the poll the status notice says the Orders-off reason');
 // With Orders off in the head, a Registrar alert keeps its whole cause and the row drops only the paused words.
 \Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($released->domain->fresh(),'renewal_funds',time());
 $cause=DomainDecisions::alertCause('renewal_funds');

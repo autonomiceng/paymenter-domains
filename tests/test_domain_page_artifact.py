@@ -9,11 +9,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class Actions(HTMLParser):
+class Page(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.actions = []
-        self.current = None
+        self.keys = []
+        self.links = []
         self.headings = []
         self.heading = None
 
@@ -22,21 +22,18 @@ class Actions(HTMLParser):
         if tag == 'h1':
             self.heading = []
             self.headings.append(self.heading)
-        if tag in ('a', 'button'):
-            self.current = {'tag': tag, 'href': dict(attrs).get('href'), 'text': []}
+        attrs = dict(attrs)
+        self.keys.append(attrs.get('data-domains-key'))
+        if tag == 'a':
+            self.links.append(attrs.get('href'))
 
     def handle_data(self, data):
         if self.heading is not None:
             self.heading.append(data)
-        if self.current is not None:
-            self.current['text'].append(data)
 
     def handle_endtag(self, tag):
         if tag == 'h1':
             self.heading = None
-        if self.current is not None and tag == self.current['tag']:
-            self.actions.append((' '.join(''.join(self.current['text']).split()), self.current['href']))
-            self.current = None
 
 
 def main():
@@ -48,10 +45,10 @@ def main():
         for mode in ('dark', 'light'):
             artifact = Path(temporary)/f'domain-page-invoice-due-{mode}.html'
             assert artifact.is_file(), f'{mode}: invoice-due artifact must be generated'
-            parser = Actions()
+            parser = Page()
             parser.feed(artifact.read_text())
-            assert ('INV-1043 (Unpaid)', '/invoices/1043') in parser.actions, f'{mode}: the invoice is its own link'
-            assert all(label != 'Renew now' for label, _ in parser.actions), f'{mode}: no competing renewal request'
+            assert 'invoice' in parser.keys and '/invoices/1043' in parser.links, f'{mode}: the invoice is its own link'
+            assert 'renew' not in parser.keys, f'{mode}: no competing renewal request'
             headings = [' '.join(''.join(heading).split()) for heading in parser.headings]
             assert len(headings) == 1 and 'invoice-due.example' in headings[0], f'{mode}: one heading names the domain: {headings}'
         print('Invoice-due dark/light artifacts name the domain and link the invoice without Renew now.')

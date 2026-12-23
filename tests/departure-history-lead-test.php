@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Registrar and payment transports are synthetic.
 declare(strict_types=1);
 require __DIR__.'/departure-confirm.php';
+require_once __DIR__.'/Support/storefront.php';
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 
 $nativeSuccessful=false;
@@ -14,8 +15,9 @@ same('departed-0',is_array($entries[0])?($entries[0]['__key']??null):null,'Histo
 same([],array_values(array_filter($entries,fn($e)=>is_array($e)&&($e['__key']??null)==='ended-'.$closed)),'The closed renewal adds no separate ended row');
 same(1,count(array_filter($entries,fn($e)=>$e instanceof Paymenter\Extensions\Servers\Domains\Models\Operation&&(int)$e->id===$closed)),'The renewal request itself stays in History');
 // Cancellation brings the invoice to zero. Both staff views still identify the issued renewal amount.
+$billing=staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.invoices.update']);
 $amount='$'.number_format((float)$price,2);
-$overview=panelRowText($page($staff)->html(),'Renewal');
+$overview=storefrontDom($page($billing)->html())->query('//*[@data-piece="row"][.//a[@href="'.Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceUrl((int)$invoice->id).'"]]')->item(0)?->textContent;
 $history=collect($entries)->first(fn($row)=>is_array($row)&&($row['__key']??null)==='departed-1');
 same([true,true],[str_contains((string)$overview,$amount),str_contains((string)$history['sub'],$amount)],'Overview and History show the original renewal amount');
 // Customer History: the departure's own rows tell what happened to the renewal, so the request adds no row.

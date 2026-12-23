@@ -18,7 +18,7 @@ $page=static function($op)use($staff,$class):array {
     $dom=new DOMDocument;@$dom->loadHTML($html);$xpath=new DOMXPath($dom);
     $text=static fn($node)=>trim(preg_replace('/\s+/',' ',$node?->textContent??''));
     // The head says the domain's own state; the status step is the notice that follows it.
-    $head=$text($xpath->query('//*[@data-piece="head-line"]')->item(0)).' '.panelNoticesText($html);
+    $read=domainPage($html);$head=implode(' ',[$read['status']['text'],...array_column($read['notices']??[],'text')]);
     $entry=static fn(string $label)=>$xpath->query('//*[@data-piece="trace"]/li[.//*['.$class('domains-panel-step-t').' and normalize-space(.)="'.$label.'"]]');
     return [$head,$text($xpath->query('//*[@data-piece="trace"]/li[.//*['.$class('domains-panel-step-w').']]')->item(0)),$entry,$text,$xpath];
 };
