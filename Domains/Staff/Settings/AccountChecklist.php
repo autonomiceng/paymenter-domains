@@ -25,7 +25,6 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Missing};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalBillingSettings};
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -86,7 +85,7 @@ final class AccountChecklist
         if ($binding !== null && $a->registrar_key === 'enom') {
             $on=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored($binding);
             $ready=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::available($binding);
-            $cause=$ready?null:(EnomTestRenewal::accepted($binding)?'Ask your site admin to record Enom’s late renewal evidence.':'Late renewal is paused. Turn on Renewals first.');
+            $cause=$ready?null:($settings->purchaseAccepted('renewal')?'Ask your site admin to record Enom’s late renewal evidence.':'Late renewal is paused. Turn on Renewals first.');
             $rows[]=self::paused($a,self::row('Late renewal',$on?'On':'Off',$on?'success':null,$on?null:$cause,$ready||$on?'late_renewal':null,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::HELP));
         }
         if($a->registrar_key==='namesilo'){$rows[]=self::row('Late renewal','Not supported',null,null,null,'Renew expired domains only through a registrar-supported late renewal process. NameSilo late renewal is not available here.');}
@@ -96,11 +95,12 @@ final class AccountChecklist
     private static function transfers(Account $a,?object $binding,?bool $gate,\Closure $off): array
     {
         if($a->environment==='live'&&$binding===null){return [...self::unavailable(self::TRANSFER_LABEL,self::TRANSFERS),'cause'=>'Restore the API connection first.'];}
+        $switch=$binding===null?null:RegistrarRegistry::settings($binding)->switch('transfer');
         if($a->environment==='live'){
-            if(!EnomTestTransfer::enabled($binding)&&!EnomTestTransfer::stored($binding)){return self::unavailable(self::TRANSFER_LABEL,self::siteOff($a));}
-            return self::writeSwitch($a,self::TRANSFER_LABEL,'transfer',EnomTestTransfer::stored($binding),'Lets customers move a domain here with an auth code, for TLDs with Transfers on in What you sell. Orders must be on too.');
+            if(!$switch['available']){return self::unavailable(self::TRANSFER_LABEL,self::siteOff($a));}
+            return self::writeSwitch($a,self::TRANSFER_LABEL,'transfer',$switch['on'],'Lets customers move a domain here with an auth code, for TLDs with Transfers on in What you sell. Orders must be on too.');
         }
-        if($binding!==null&&(EnomTestTransfer::enabled($binding)||EnomTestTransfer::stored($binding))){$on=EnomTestTransfer::stored($binding);return self::row(self::TRANSFER_LABEL,$on?'On':'Off',$on?'success':null,self::transferCause($on),'test_transfer',self::TRANSFERS);}
+        if($switch!==null&&$switch['available']){$on=$switch['on'];return self::row(self::TRANSFER_LABEL,$on?'On':'Off',$on?'success':null,self::transferCause($on),'test_transfer',self::TRANSFERS);}
         $help=match(true){$a->registrar_key!=='enom'=>self::siteOff($a),$binding===null=>'Restore the API connection first.',
             config('domains.enom_identity.environment')!=='test'=>'Set domains.enom_identity.environment to test in the site config, then reload this page.',
             config('domains.enom_catalogue.enabled')!==true=>'Set domains.enom_catalogue.enabled to true in the site config, then reload this page.',
@@ -185,7 +185,7 @@ final class AccountChecklist
     /** A bad saved calendar can't be saved back, so this switch waits for Edit schedule. It only works while Renewals is on, so otherwise the row says so with no switch. On with a bad calendar keeps its switch: it shows what customers can still do. */
     private static function renewEarly(int $server): array
     {
-        try { $a=Account::where('server_id',$server)->firstOrFail();$renewing=EnomTestRenewal::on(AccountBindings::binding($a)); } catch (\Throwable) { $renewing=false; }
+        try { $a=Account::where('server_id',$server)->firstOrFail();$renewing=RegistrarRegistry::settings(AccountBindings::binding($a))->renewalsOn(); } catch (\Throwable) { $renewing=false; }
         $billing=RenewalBillingSettings::read($server);$on=$renewing&&$billing['manual'];$bad=$billing['issue_days']===null;
         $help='Lets customers pay for a renewal before the invoice goes out.';$blocked=match(true){!$renewing=>'Needs Renewals on.',$bad=>'Fix the invoice days first.',default=>null};
         if($blocked!==null&&!$on){return self::row('Customer can renew early',$blocked,null,null,null,$help);}

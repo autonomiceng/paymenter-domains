@@ -136,7 +136,7 @@ same([false,$activationReceipt['evidence'],false,true,true],[$withdrawn['registr
 same($historyBefore+1,$staffHistoryCount(),'Withdrawal records one audit entry');
 $deny(fn()=>$write('activate',[...$activation,'confirmed'=>false]));
 $write('activate',['registration'=>false,'renewal'=>false,'management'=>false,'transfer'=>false,'confirmed'=>true]);
-expect(!EnomTestRenewal::on($binding)&&!EnomTestManagement::stored($binding)&&!Account::where('server_id',$server->id)->sole()->processing_enabled,'All Off clears retained permissions and billing without resuming Orders');
+expect(!\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::settings($binding)->switch('renewal')['on']&&!EnomTestManagement::stored($binding)&&!Account::where('server_id',$server->id)->sole()->processing_enabled,'All Off clears retained permissions and billing without resuming Orders');
 $deny(fn()=>$write('activate',$activation));
 config(['domains.support_url'=>'https://support.example.com','domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 fixtureBalance((int) $server->id,['read_at'=>$activationBalance->read_at]);
