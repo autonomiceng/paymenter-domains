@@ -6,6 +6,8 @@ require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationReconciliation, RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 // Enom's clock has no zone. It runs seven hours behind ours here.
 $enomTime=static fn(int $afterSend):string=>$now->modify('-7 hours')->modify($afterSend.' seconds')->format('n/j/Y g:i:s A');
@@ -29,7 +31,7 @@ $show([]);$r=$reconcile->run($op->id);
 same([['TP_GetOrdersByDomain'],'uncertain','transfer_status_unavailable',true,null],[$observe->calls,$r->state,$r->policy['reconciliation']['reason'],$r->policy['reconciliation']['staff_alert'],$number($r)],'No order yet changes nothing and asks nothing else');
 $next($op);$observe->calls=[];$show([$row(-86400,'6001'),$row(1)]);$r=$reconcile->run($op->id);
 same(['7001','transfer_pending',false],[$number($r),$r->policy['reconciliation']['reason'],$r->policy['reconciliation']['staff_alert']],'The one order made at our send is ours; an older one for the name is not');
-same(['TP_GetOrdersByDomain','TP_GetOrder'],array_slice($observe->calls,0,2),'The found order is confirmed by its own read');
+same(['TP_GetOrdersByDomain','TP_GetOrder'],array_values(array_filter($observe->calls,static fn($call)=>str_starts_with($call,'TP_'))),'The found order is confirmed by one read of its own');
 same([$original,1],[DB::table('domains_operation_evidence')->where(['operation_id'=>$op->id,'kind'=>'reply'])->sole('evidence')->evidence,DB::table('domains_operation_evidence')->where(['operation_id'=>$op->id,'kind'=>'found_reply'])->count()],'The unknown reply stays as recorded beside the found one');
 $next($op);$observe->calls=[];$observe->fault='';$observe->unowned=false;$r=$reconcile->run($op->id);
 expect(!in_array('TP_GetOrdersByDomain',$observe->calls,true),'A known number is never looked up again');
@@ -59,4 +61,34 @@ foreach([...$cases,'wrong count'=>[$row(1)],'order of another date'=>[$row(2)],'
 foreach(['1','30','-5'] as $edge){$op=$lose('lost-edge'.$edge.'-placeholder.com');$show([$row((int)$edge)]);$observe->orderHead='<OrderTypeID>1</OrderTypeID><OrderDate>'.$enomTime((int)$edge).'</OrderDate>';same('7001',$number($reconcile->run($op->id)),'Inside the send window: '.$edge);}
 $op=$lose('lost-type-placeholder.com');$show([$row(1)]);$observe->orderHead='<OrderTypeID>3</OrderTypeID><OrderDate>'.$enomTime(1).'</OrderDate>';
 same(null,$number($reconcile->run($op->id)),'Another order type is not ours');
+// An order made by hand 12 seconds before our send. Enom stamps its list at once, but the answer takes 8 seconds.
+$op=$lose('lost-slow-placeholder.com');$show([$row(-12)]);$list=$observe->list;
+$observe->list=static function()use($list,$clock):string{$body=$list();$clock->instant=$clock->instant->modify('+8 seconds');return $body;};$observe->orderHead='<OrderTypeID>1</OrderTypeID><OrderDate>'.$enomTime(-12).'</OrderDate>';
+same(null,$number($reconcile->run($op->id)),'A slow lookup cannot move an earlier order into the send window');
+// The window follows the send. Here it left 20 seconds after the seal.
+$op=$lose('lost-late-send-placeholder.com');DB::table('domains_operation_attempts')->where('id',$op->acquisitionAttemptFacts()->token->attemptId)->update(['grant_consumed_at'=>$now->modify('+20 seconds')->format('Y-m-d H:i:s')]);
+$show([$row(10)]);$observe->orderHead='<OrderTypeID>1</OrderTypeID><OrderDate>'.$enomTime(10).'</OrderDate>';
+same(null,$number($reconcile->run($op->id)),'An order between the seal and the send is not ours');
+$op=$lose('lost-never-left-placeholder.com');DB::table('domains_operation_attempts')->where('id',$op->acquisitionAttemptFacts()->token->attemptId)->update(['grant_consumed_at'=>null]);
+$show([$row(1)]);$r=$reconcile->run($op->id);
+same([null,false],[$number($r),in_array('TP_GetOrdersByDomain',$observe->calls,true)],'A sealed transfer that never left is not looked up');
+// What the finding check saw counts like any other check's status.
+$fields=static fn($r)=>array_keys(array_diff_key(RegistrarAnswers::results($r,$r->acquisitionAttemptFacts(),false)['transfer_rejected']??[],['match'=>true]));$asked=[];
+foreach(['known','lost'] as $kind){
+    $name='pending-then-cancelled-'.$kind.'-placeholder.com';$op=$kind==='known'?$prepare(placeholderComFixtureName($name)):$lose($name);$show([$row(1)]);
+    $observe->fault='pending';$observe->unowned=true;$r=$reconcile->run($op->id);same('transfer_pending',$r->policy['reconciliation']['reason'],'Pending first: '.$kind);
+    $next($op);$observe->fault='reject';$r=$reconcile->run($op->id);same('rejected',$r->policy['reconciliation']['transfer_status'],'Cancelled next: '.$kind);$asked[$kind]=$fields($r);
+}
+expect(in_array('case_reference',$asked['known'],true),'A known pending transfer asks staff for the case');same($asked['known'],$asked['lost'],'A found one asks for the same');
+$op=$lose('completed-then-rejected-placeholder.com');$show([$row(1)]);$observe->fault='';$r=$reconcile->run($op->id);
+same(['7001','uncertain',true],[$number($r),$r->state,$r->acquisitionAttemptFacts()->purchaseEvidence->transferSeenCompleted],'Completed counts at once while ownership is unproved');
+same([],$fields($r),'A completed order takes no rejection');
+// Staff's own check finds it, and History shows that check.
+require_once __DIR__.'/Support/staff-panel.php';
+$op=$lose('lost-staff-check-placeholder.com');$show([]);$first=$reconcile->run($op->id)->policy['status_check'];$next($op);$show([$row(1)]);
+$staff=staffUser(['admin.domains.view','admin.domains.operations.recheck']);app()->instance(OperationReconciliation::class,$reconcile);$op=$op->fresh();
+(new StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'recheck',StaffOperationReview::ticket($staff->id,$op->domain_id,$op->id,'recheck',StaffOperationReview::stamp($op,$op->domain),$clock),'Check the lost transfer');
+$entry=$op->fresh()->policy['staff_actions'];$entry=end($entry);
+same(['7001','read_finished','checked',$clock->now()->getTimestamp()],[$number($op),$entry['phase'],$entry['check']['outcome']??null,$entry['check']['at']??null],'History keeps the result of the check that found it');
+expect($first['at']!==$entry['check']['at'],'The earlier check is not the one shown');
 $nativeSuccessful=true;

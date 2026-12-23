@@ -23,25 +23,28 @@ final class TransferState
         return TransferStatus::Unknown;
     }
 
-    /** The one order a lost send made, as its row in Enom's list for the name. False while none shows, null when unclear: neither proves anything. */
-    public static function sentOrder(AttemptEvidence $attempt, ProtocolResult $list, \DateTimeImmutable $now): array|false|null
+    /** The one order a lost send made, as its row in Enom's list for the name, asked and answered at these times.
+     * False while none shows, null when unclear: neither proves anything. */
+    public static function sentOrder(AttemptEvidence $attempt, ProtocolResult $list, \DateTimeImmutable $asked, \DateTimeImmutable $answered): array|false|null
     {
         $rows = $list->value('transferorder') ?? [];
         if (is_array($rows) && !array_is_list($rows)) { $rows = [$rows]; }
         if ($list->status !== 'success' || !is_array($rows) || $list->value('ordercount') !== (string) count($rows)) { return null; }
-        // Enom's times have no zone. Both come from its clock in one reply, so their difference is the order's age.
+        // Enom's times have no zone. Both come from its clock in one reply, so their difference is the order's age
+        // at some moment between our asking and its answer. That dates the order to a range, not a point.
         $time = static fn (mixed $v): int|false => is_string($v) && ($t = \DateTimeImmutable::createFromFormat('!n/j/Y g:i:s A', $v, new \DateTimeZone('UTC')))
             && $t->format('n/j/Y g:i:s A') === $v ? $t->getTimestamp() : false;
-        $asked = $time($list->value('requestdatetime')); $found = [];
+        $stamp = $time($list->value('requestdatetime')); $sent = $attempt->grantConsumedAt->getTimestamp(); $found = []; $fits = false;
         foreach ($rows as $row) {
             $made = $time($row['orderdate'] ?? null);
-            if ($asked === false || $made === false) { return null; }
-            $after = $now->getTimestamp() - ($asked - $made) - $attempt->windowStart->getTimestamp();
-            if ($after >= -5 && $after <= 30) { $found[] = $row; } // Enom dates an order about a second after we send. A send ends within 25.
+            if ($stamp === false || $made === false) { return null; }
+            $first = $asked->getTimestamp() - ($stamp - $made) - $sent; $last = $answered->getTimestamp() - ($stamp - $made) - $sent;
+            // Enom dates an order about a second after we send. A send ends within 25.
+            if ($last >= -5 && $first <= 30) { $found[] = $row; $fits = $first >= -5 && $last <= 30; }
         }
         if ($found === []) { return false; }
         $login = $found[0]['loginid'] ?? null; $b = $attempt->binding;
-        return count($found) === 1 && self::validReference($found[0]['transferorderid'] ?? null) && is_string($login) && $login !== ''
+        return count($found) === 1 && $fits && self::validReference($found[0]['transferorderid'] ?? null) && is_string($login) && $login !== ''
             && (new AccountBinding('enom', $b->serverId, $b->environment, $login))->matches($b) ? $found[0] : null;
     }
 }

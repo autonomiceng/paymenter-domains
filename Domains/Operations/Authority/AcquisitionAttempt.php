@@ -54,7 +54,6 @@ final readonly class AcquisitionAttempt
             }
         }
         $current = $rows[$facts->token->attemptId] ?? [];
-        if (isset($current['found_reply'])) { $current['reply'] = $current['found_reply']; } // The unknown reply's own row stays as recorded.
         $claim = $current['claim'] ?? [];
         if (($claim['source'] ?? null) !== 'local' || ($claim['outcome'] ?? null) !== 'claimed'
             || ($claim['evidence']['identity'] ?? null) !== $facts->token->claimKey) {
@@ -132,7 +131,8 @@ final readonly class AcquisitionAttempt
 
     public function history(): array { return $this->history; }
 
-    public function reply(): ?array { return $this->rows['reply'] ?? null; }
+    /** A found reply stands in for the lost one. attempt() keeps the original, so finding it leaves the attempt's identity alone. */
+    public function reply(): ?array { return $this->rows['found_reply'] ?? $this->rows['reply'] ?? null; }
 
     public function decision(): ?array { return $this->rows['decision'] ?? null; }
 

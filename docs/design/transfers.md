@@ -104,9 +104,10 @@ A sent transfer that finally failed keeps its reservation and an unresolved fina
 alone never starts a return. Its exit is a reviewed staff answer (`TransferRejections`): staff with
 `admin.domains.manage` and `admin.invoices.update` record the registrar's confirmation that this exact transfer
 is finally rejected (Enom order reference, or NameSilo rejected status) with the final USD charge and registrar
-refund. The request closes as `transfer_fee_absorbed` with the absorbed fee as its actual cost. Once Enom reports
-that exact TransferOrderID completed, neither the answer nor `RefundProof` accepts a rejection. NameSilo's status names
-only the domain, so a reviewed case may still explain a completion left by an older transfer.
+refund. The request closes as `transfer_fee_absorbed` with the absorbed fee as its actual cost. Once Enom reports that
+exact TransferOrderID completed, also in the check that first finds a lost number, neither the answer nor
+`RefundProof` accepts a rejection. NameSilo's status names only the domain, so a reviewed case may still explain a
+completion left by an older transfer.
 `RefundProof::purchaseReturn` accepts only that matching answer, and a staff-reviewed `creditRejected` then
 returns the payment as above. Five covered observations and audited bounded resume remain the reconciliation policy.
 
@@ -116,14 +117,16 @@ returns the payment as above. Five covered observations and audited bounded resu
 Normal matching Pending currently consumes the inherited five-covered-poll cap and raises an unresolved staff
 alert; twenty audited resumes bound lifetime observation.
 
-A sent Enom transfer without its TransferOrderID is looked up by name (`TP_GetOrdersByDomain`) in its normal
-checks. `TransferState::sentOrder` takes an order only when it is the one row dated from 5 seconds before to 30 seconds
-after our send, under our login, and the count matches the rows. Its age is the reply's time minus `orderdate`, so
-Enom's missing zone does not matter. `TP_GetOrder` must then show that order with our one domain, type 1, the same date and a known
-status, and no other request for the name may hold the number. The number is saved once as `found_reply` evidence;
-the unknown reply's own row stays, and every reader then sees the found one as the reply. No order found, or an
-unclear answer, proves nothing: the usual alert stays, nothing is sent again and nothing is refunded. An order made by hand
-under the same login, for the same name and in those seconds can't be told from ours if ours never arrived.
+A sent Enom transfer without its TransferOrderID is looked up by name (`TP_GetOrdersByDomain`) in its normal checks,
+if it was let out at all (`grant_consumed_at`). `TransferState::sentOrder` takes an order only when it is the one row
+dated from 5 seconds before to 30 seconds after that moment, under our login, and the count matches the rows. Its age
+is the reply's time minus `orderdate`, so Enom's missing zone does not matter. Enom stamps the reply somewhere between
+our asking and its answer, so both ends must fit; a slow answer finds nothing and the next check asks again.
+`TP_GetOrder` must then show that order with our one domain, type 1, the same date and a known status, and no other
+request for the name may hold the number. The number is saved once as `found_reply` evidence; the unknown reply's own
+row stays, and every reader then sees the found one as the reply. No order found, or an unclear answer, proves
+nothing: the usual alert stays, nothing is sent again and nothing is refunded. An order made by hand under the same
+login, for the same name and in those seconds can't be told from ours if ours never arrived.
 
 Twelve 25-second requests exhaust the 300-second execution budget without the older
 ten-request margin; seal/send still require 25seconds of remaining execution time.

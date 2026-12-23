@@ -75,7 +75,8 @@ final class ReconciliationEvidence
                 ?RegistrarAnswers::processedAt($answer['processed_at']):null,
             historyScan: \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryScan::load($op->policy['history_scan'] ?? null),
             billZone: $binding->registrarKey === 'enom' ? EnomBillZones::measured($binding, $server) : null,
-            expiryUnread: $admission !== null && array_key_exists('base_expiry', $admission) && $admission['base_expiry'] === null);
+            expiryUnread: $admission !== null && array_key_exists('base_expiry', $admission) && $admission['base_expiry'] === null,
+            grantConsumedAt: $renewal ? null : $sealed->grantConsumedAt);
     }
     /** Exactly one charged original order AND owned full-term expiry; neither read alone is completion. */
     public static function completion(AttemptEvidence $attempt, Evidence $facts, \DateTimeImmutable $now): ?array

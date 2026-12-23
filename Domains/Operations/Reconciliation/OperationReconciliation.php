@@ -122,21 +122,24 @@ final class OperationReconciliation
         $limiter = $read->watch ? new TransferReadBudget($this->clock, $runtime) : $runtime;
         $context = $check->context = new RequestContext($attempt->binding, RequestOrigin::Background, $read->until,
             new RequestBudget(25), $this->clock, $limiter, deferOnReservationLimit: $read->watch);
-        $context->observePurchase(function (PurchaseReadFact $fact) use ($read, $attempt): void {
-            try {
-                if ($this->attempts->mergePurchaseEvidence($read->token, $attempt, $fact, $this->clock->now()) !== Transition::Applied) {
-                    throw new \DomainException('Purchase seal changed.');
-                }
-            } catch (\Throwable $error) {
-                throw new PurchaseEvidenceFailed('Purchase evidence was not saved.', previous: $error);
-            }
-        });
+        $context->observePurchase(fn (PurchaseReadFact $fact) => $this->saveFact($read, $fact));
         $work = fn () => $this->bindings->reader($attempt->binding->serverId)->reconcile($attempt, $context, $read->mode);
         $result = $read->watch ? BackgroundReads::run($attempt->binding, $work) : $work();
         $result->requireAttempt($attempt);
         $facts = $result->result()->evidence();
         if ($sample = $facts->billZoneSample) { EnomBillZones::record($attempt->binding, $sample); }
         return $facts;
+    }
+
+    private function saveFact(AcquisitionRead $read, PurchaseReadFact $fact): void
+    {
+        try {
+            if ($this->attempts->mergePurchaseEvidence($read->token, $read->attempt, $fact, $this->clock->now()) !== Transition::Applied) {
+                throw new \DomainException('Purchase seal changed.');
+            }
+        } catch (\Throwable $error) {
+            throw new PurchaseEvidenceFailed('Purchase evidence was not saved.', previous: $error);
+        }
     }
 
     private function readCaptured(int $id, RegistrarCheck $check, AcquisitionRead $read): Operation
@@ -146,7 +149,9 @@ final class OperationReconciliation
         try {
             $facts = $this->exchange($read, $check);
             if ($read->attempt->transferNumberLost() && $facts->transferReference !== null) {
-                if ($found = $this->keepFound($id, $read, $facts->transferReference)) { $read = $found; } else { $facts = new Evidence(); }
+                if ($found = $this->keepFound($id, $read, $facts->transferReference)) {
+                    $read = $found; $this->saveFact($read, PurchaseReadFact::transfer($facts->transfer, $facts->transferReference));
+                } else { $facts = new Evidence(); }
             }
             // Scan progress is reusable after the deadline. Positive proof still needs an in-time read.
             $now = $this->clock->now();
