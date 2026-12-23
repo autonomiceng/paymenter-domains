@@ -19,8 +19,8 @@ final class DsState
     /** Why staff can't change DS records on this TLD, naming it; null when they can. */
     public static function refusal(Domain $d): ?string
     { return self::off($d)?($d->tld?str_replace('this TLD','.'.$d->tld,self::STAFF):self::STAFF):null; }
-    /** What keeps a domain from the registrar's own nameservers: a DS record (true), DS records nobody read yet (false), or the day after the last
-     * one went. Others can remember the record that long, and would refuse every answer from servers that don't sign. Null when nothing does. */
+    /** What a switch of nameservers waits for: a DS record (true), DS records nobody read yet (false), or the day after the last one went.
+     * Others can remember the record that long, and would refuse every answer from other nameservers. Null when nothing does. */
     public static function nameserversWait(Domain $d): \DateTimeImmutable|bool|null
     {
         $records=ObservationProjection::sections($d)['ds']['facts']['records']??null;if ($records!==[]) { return $records!==null; }

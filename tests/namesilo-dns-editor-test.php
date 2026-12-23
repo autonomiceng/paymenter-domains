@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, OwnerFormValidation, OwnerPorts};
 // A middle change that used its five unsent tries keeps the editor after a settings change, and a fresh save finishes the rest.
 $setup('dns-form',[$a,$txt,$caa,$srv]);
 $seed=$submit($d,$driver,'dns',['records'=>[$a,$txt,$cname,$savedSrv]]);Cache::flush();
@@ -121,5 +121,10 @@ $switch=function(array $ds)use($wire,$ms,$clock,$observer,&$d,$dnsSend):array{
 };
 same([422,0],$switch([['keyTag'=>'27578','algorithm'=>'13','digestType'=>'2','digest'=>str_repeat('a',64)]]),'A DS record blocks the switch');
 same(true,DsState::nameserversWait($d->fresh()),'The record itself was read');
+// The customer form and the staff form refuse any other nameservers too.
+$move=fn(string $host,$who)=>(new ManagementForms($management,$ports))->submit($who,$d->fresh(),'nameservers',['confirmed'=>'1','nameservers'=>"ns1.$host\nns2.$host"],bin2hex(random_bytes(32)));
+foreach([$user,$staff]as$who){try{$move('other.example.net',$who);expect(false,'A signed domain moves nowhere');}
+    catch(OwnerFormValidation $e){same('Remove the DS record in DNSSEC before switching nameservers.',$e->messages($d->domain)['nameservers'],'The form says why');}}
 same([302,1],$switch([]),'A domain without DS records can switch');
+same('queued',$move('other.example.net',$staff)->state,'So can it to any other nameservers');
 $nativeSuccessful=true;echo "namesilo-dns-editor-test.php passed\n";

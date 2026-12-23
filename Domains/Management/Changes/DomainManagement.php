@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
@@ -103,6 +103,9 @@ final class DomainManagement
                 if (!self::holds($op, $token, false)) { throw new \DomainException('Management claim changed.'); }
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action); $this->features->requireManagement();
                 $this->noInflight($op);
+                // A DS record may have been read since the form. A correction brings back the order's own nameservers, so it is no switch.
+                if ($op->action === 'nameservers' && !isset($op->policy['management']['correction'])
+                    && OwnerNameservers::refusal($l['domain'], $op->policy['management']['input']['nameservers'] ?: RegistrarRegistry::nameservers($op->registrar_key))) { throw new ManagementStopped('nameservers_ds'); }
                 $driver->requireFrozen($op->action, $op->policy['management']['input'] ?? null, $prepared);
                 GlueRecords::prepared($l['domain'],$records,$this->clock->now());
                 Operations::apply($op, OperationEvent::Note, ['payload' => $prepared]);

@@ -47,6 +47,15 @@ $cases=[
 $offers=static fn()=>array_keys($owners->present($d->fresh())->management['ds']['actions']??[]);$addsDs=static fn()=>storefrontDom($page())->query('//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]')->length;
 $before=Operation::count();$controller->manage($post('ds_add',$cases['ds_add']),$d->id,'ds_add');same([['ds_delete'],0,$before,\Paymenter\Extensions\Servers\Domains\Presentation\DsState::UNSIGNED],[$offers(),$addsDs(),Operation::count(),$session->get('errors')?->first('owner_action')],'No DS record on DNS nobody signs');
 $ours=$state->ns;$answers(['ns1.customer.example','ns2.customer.example']);same(['ds_add','ds_delete'],$offers(),'Another DNS host can sign');
+// A DS record names the keys of the DNS host in use, so no switch to other nameservers while it is there or for the day after.
+$move=static fn(string $host)=>['nameservers'=>"ns1.$host\nns2.$host"];
+$refused=static function(string $words,string $when,array $inputs)use($controller,$post,&$d,$session):void{
+    foreach($inputs as$input){
+        $session->forget('errors');$before=Operation::count();$controller->manage($post('nameservers',$input),$d->id,'nameservers');
+        same($before,Operation::count(),'No switch '.$when);expect(str_contains((string)$session->get('errors')?->first('nameservers'),$words),'The form says why '.$when);
+    }
+};
+$writes=static fn()=>count(array_filter($state->calls,static fn($call)=>$call[0]==='ModifyNS'));
 foreach($cases as$action=>$payload){
     if($action==='glue_add'){$answers($ours);}
     Cache::flush();$before=Operation::count();$io=count($state->calls);$r=$post($action,$payload);$stale=clone $r;
@@ -60,6 +69,13 @@ foreach($cases as$action=>$payload){
     }
     same('succeeded',$management->run($op->id,$driver)->state,$action.' uses existing grant and typed readback');
     if($action==='ds_add'){same(1,count($owners->present($d->fresh())->management['ds']['records']),'Single DS tuple renders');}
+    if($action==='ds_add'){
+        $refused('Remove the DS record in DNSSEC before switching nameservers.','while a DS record exists',[$move('other.example'),['registrar'=>'1']]);
+        // The record can also be read after the form was sent. The last check before the send ends the request.
+        Cache::flush();$sent=$writes();$op=$management->run($submit($d,$driver,'nameservers',['nameservers'=>['ns1.other.example','ns2.other.example']])->id,$driver);
+        same(['rejected','nameservers_ds',$sent],[$op->state,$op->safe_code,$writes()],'A queued switch is not sent');
+        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh())['nameservers']['text'],'Remove the DS record'),'Its row says what to do');
+    }
     if($action==='glue_update'){$writes=array_values(array_filter($state->calls,fn($c)=>$c[0]==='UpdateNameServer'));same('2606:4700:4700::1111',end($writes)[1]['OldIP'],'Old IP comes from fresh preflight');}
 }
 // With no host on file there is one way to add one, also right after the last one went or the first one was refused.
@@ -103,6 +119,15 @@ expect(str_contains($rowText(),'The SRV records change failed.'),'The SRV failur
 $server->settings()->where('key','domains_dns_tools')->update(['value'=>'0']);$dto=$owners->present($d->fresh());
 foreach(['dns','srv','ds']as$kind){same([],$dto->management[$kind]['actions']??[],'Tools off removes each action');}
 same('The registrar confirmed the last DS record was deleted. DNSSEC is Off.',$dto->management['ds']['progress']['text']??null,'DNSSEC keeps its confirmed final-deletion status when tools are off');expect(isset($dto->management['glue']),'Glue follows its own engine authority');
+// The day after the last DS record: saving the nameservers in use is no switch, and any other ones wait.
+$passes=static function(string $host,string $when)use($controller,$post,&$d,&$driver,$management):void{
+    Cache::flush();$before=Operation::count();$controller->manage($post('nameservers',['nameservers'=>$host]),$d->id,'nameservers');same($before+1,Operation::count(),$when);
+    same('succeeded',$management->run($d->operations()->orderByDesc('id')->firstOrFail()->id,$driver)->state,$when.' and is made');
+};
+$passes(implode("\n",$ours),'The nameservers in use can be saved');
+$refused('You can switch on ','for the day after the last DS record',[$move('other.example')]);
+$clock->instant=$clock->now()->modify('+1 day +1 minute');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
+$passes($move('other.example')['nameservers'],'A day later the switch passes');
 // In redemption the page offers the ticket and nothing else, and an old form changes nothing.
 $ticket=$owners->present($d->fresh());expect(($ticket->management['glue']['actions']??[])!==[],'The domain has changes to offer until then');
 $inRedemption($d);$d=$d->fresh();$clock->instant=$d->provider_expires_at->addDays(38)->toDateTimeImmutable();$dom=storefrontDom($page());

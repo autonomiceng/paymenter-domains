@@ -70,6 +70,10 @@ final class Rdap
                 || $transferred && ($transferred > $today || $transferred < $created || $expiry && $transferred >= $expiry)) { return $unknown; }
             $result = ['allowed' => true, 'code' => null, 'warning' => null, 'expires_at' => $expiry?->format('Y-m-d'),
                 'registrar_locked' => (bool) array_intersect($statuses, ['clienttransferprohibited', 'servertransferprohibited'])];
+            // A signed domain only works with the nameservers that hold its keys.
+            if (($data['secureDNS']['delegationSigned'] ?? null) === true && ($hosts = array_filter(array_column($data['nameservers'] ?? [], 'ldhName'), static fn ($host) => is_string($host) && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)))) {
+                $result['signed_nameservers'] = array_map(static fn ($host) => strtolower(rtrim($host, '.')), array_values($hosts));
+            }
             foreach (['redemptionperiod' => 'transfer_redemption', 'pendingdelete' => 'transfer_pending_delete', 'pendingtransfer' => 'transfer_pending'] as $status => $code) {
                 if (in_array($status, $statuses, true)) { return array_replace($result, ['allowed' => false, 'code' => $code]); }
             }

@@ -174,11 +174,17 @@ with one public IPv4 address per host and refuses IPv6 input before a write (`Re
 idempotency key: unknown-after-send stays read-only reconciliation and never replays. NameSilo's stated limits are per-account `/api` concurrency 1 with at least
 1-second spacing and `/apibatch` concurrency 2 to 4.
 
-## The registrar's own nameservers and DNSSEC
+## Nameserver switches and DNSSEC
 
-The registrar's own nameservers do not sign a zone, so a DS record left at the registry would break the domain there.
-`OwnerNameservers::change` refuses them from the customer and staff forms while a DS record exists, for one day after
-our last DS removal, and when DS was never read. `DsState::nameserversWait` decides, and its words say what to do.
+A DS record at the registry names the keys of the DNS host that signs today, so any other nameservers would break the
+domain. `OwnerNameservers::refusal` is the one rule. It refuses a switch while a DS record exists and for one day after
+our last DS removal. While nobody has read the DS records, it refuses only the registrar's own nameservers, which never
+sign. `DsState::nameserversWait` says what to wait for. The customer form, the staff form and the DNS records page ask
+when they save. `DomainManagement` asks again under the lock before the send and ends the request unsent as
+`nameservers_ds`. A correction after an order brings back the order's own nameservers and is not a switch.
+
+Before a transfer there is no DS list. `OwnerSetup` asks the registry's public RDAP answer instead, and a signed domain
+takes only its present nameservers. No answer refuses nothing.
 
 ## DNS records page
 
