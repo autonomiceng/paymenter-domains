@@ -126,17 +126,19 @@ $cases['closed-credit']=static function()use($fixed):void {extract($fixed);
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
 };
 
-// The departure email can't be built, so nobody has told the customer about the credit yet.
-$cases['email-broken']=static function()use($fixed,$fixture,$creditMails):void {extract($fixed);
+// No departure email names the credit, because it can't be built or only the in-app notice is on, so the refund email tells it.
+foreach(['email-broken'=>['body'=>'{{ departure_email_missing_helper() }}'],'app-only'=>['mail_enabled'=>'never','in_app_enabled'=>'force']] as $case=>$template){
+$cases[$case]=static function()use($fixed,$fixture,$creditMails,$case,$template):void {extract($fixed);
     $pin();
     require __DIR__.'/Support/reminder-mail.php';restore_exception_handler();
-    App\Models\NotificationTemplate::where('key','domains_domain_departed')->update(['body'=>'{{ departure_email_missing_helper() }}']);
-    checkedWait(StoredWait::paidUnclaimed($renewal),fn()=>App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,$renewal->amount,'0.00','departure-email-broken'),
-        fn()=>$cash($owner),'The renewal is paid and never sent');
-    same(MoneyOutcome::Applied,$confirm()->outcome,'Confirmation credits the renewal without its email');
+    App\Models\NotificationTemplate::where('key','domains_domain_departed')->update($template);
+    checkedWait(StoredWait::paidUnclaimed($renewal),fn()=>App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,$renewal->amount,'0.00','departure-'.$case),
+        fn()=>$cash($owner),'The renewal is paid and never sent: '.$case);
+    same(MoneyOutcome::Applied,$confirm()->outcome,'Confirmation credits the renewal without its email: '.$case);
     ReminderSchedules::enroll($d->server_id);(new Reminders($clock,$bindings))->remind((int)$d->id);
-    same([MoneyDisplay::notice($renewal->amount)],$creditMails(),'The refund email tells the customer about the credit');
+    same([MoneyDisplay::notice($renewal->amount)],$creditMails(),'The refund email tells the customer about the credit: '.$case);
 };
+}
 
 // A late card receipt on a departed holding goes back to the old owner's card and never touches the new holding.
 $cases['late-card']=static function()use($fixed):void {extract($fixed);

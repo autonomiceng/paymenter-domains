@@ -159,7 +159,7 @@ final class HoldingDeparture
     /** Reserves the one departure email (mocks 08, 08b, 08c) under the decision's locks. Returns the Email sent fact for
      * the history entry: delivery key, subject and recipient. Building the email data or a template or channel failure
      * leaves the staff alert and never blocks the confirmation; database errors pass through to the decision.
-     * The credits it names count as told, so only a later credit sends a refund email. */
+     * The credits its email names count as told, so only a later credit sends a refund email. */
     private static function notice(array $l,array $record,array $told,\DateTimeImmutable $now,?array &$claim): ?array
     {
         $d=$l['domain'];$user=$l['user'];$identity='departure:'.$record['identity']['service_id'].':'.$record['identity']['authority_generation'];
@@ -180,7 +180,7 @@ final class HoldingDeparture
                 'support_url'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()??'','company'=>\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company()];
             $claim=ReminderDelivery::reserve((int)$d->id,$identity,'domains_domain_departed',$data,$user,$now->getTimestamp());
             if(!$claim){return null;}
-            foreach($told as $credit){Audit::append((int)$d->id,'notice_suppressed',['template'=>'domains_domain_order_refunded','at'=>$now->format(DATE_ATOM)],hash('sha256',$d->id.':'.$credit),'domain',(int)$user->id);}
+            foreach($claim['mail']?$told:[] as $credit){Audit::append((int)$d->id,'notice_suppressed',['template'=>'domains_domain_order_refunded','at'=>$now->format(DATE_ATOM)],hash('sha256',$d->id.':'.$credit),'domain',(int)$user->id);}
             return ['delivery_key'=>hash('sha256',$d->id.':'.$identity),'subject'=>$claim['mail']?->envelope()->subject,'to'=>$claim['mail']?(string)$user->email:null];
         }
         catch(\Illuminate\Database\QueryException|\PDOException $e){throw $e;}
