@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
-use Paymenter\Extensions\Servers\Domains\Money\{Complimentary\ComplimentaryAccounts, MoneyDisplay};
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
@@ -213,7 +213,7 @@ final class DomainPage
             // A domain that ended without a registration has no date, so its slot goes.
             'expires' => $expires['missing'] || $date !== null || isset($expires['value'])
                 ? ['label' => self::expiryLabel($date === null ? null : $d->daysLeft ?? $s?->daysLeft), 'value' => $expires['value'] ?? $date, 'date' => $d->expiry, 'support' => isset($expires['value']) && ($expires['support'] ?? true)] + $expires : null,
-            'renewal_price' => $renews && $d->renewalPrice ? ['value' => $d->renewalPrice === ComplimentaryAccounts::LABEL ? $d->renewalPrice : MoneyDisplay::perYear($d->renewalPrice)] : null,
+            'renewal_price' => $renews && $d->renewalPrice ? ['value' => $d->complimentary ? $d->renewalPrice : MoneyDisplay::perYear($d->renewalPrice)] : null,
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
             'invoice' => self::invoice($d, $sheet->slots['invoice'] ?? null),
             'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null, 'wide' => true],

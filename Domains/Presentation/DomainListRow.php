@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\{Admin\Support\Panel\Value, Money\MoneyDisplay};
-use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 /** Cells of the client Domains list, derived from the registration summary. */
 final class DomainListRow
@@ -15,20 +14,21 @@ final class DomainListRow
     { return ['missing' => false, 'tone' => null, 'value' => self::AFTER[$word], 'note' => null, 'support' => false]; }
     /** Expires while an order is open. Unpaid orders have no expiry yet. Null when the order doesn't decide it.
      * calm: a paid order has no date to read yet, so its row never says the read failed.
-     * $funding false: the page notice already says Complimentary, so the cause doesn't say it again. */
+     * $funding false: the page notice already says Complimentary, so the cause doesn't say it again. funding: the cause says it. */
     public static function orderExpires(array $order, ?string $support, bool $funding = true): ?array
     {
         $word = ($order['kind'] ?? null) === 'transfer' ? 'transfer' : 'registration';
         // A complimentary order has nothing paid, so it says what it is, as the page notice and receipt do.
         $complimentary = $funding && ($order['complimentary'] ?? false);
         $basis = ($order['complimentary'] ?? false) ? ($funding ? 'Complimentary. ' : '') : 'Paid. ';
+        $named = $complimentary ? ['funding' => true] : [];
         return match ($order['state'] ?? null) {
             'unpaid' => ['missing' => false, 'tone' => null, 'note' => null],
             'paid' => match (true) {
-                ($order['next'] ?? null) === 'setup_required' => ['missing' => true, 'calm' => true, 'cause' => $basis.'Finish setup to start the '.$word.'.', 'fix' => null],
-                ($order['next'] ?? null) === 'setup_optional' => ['missing' => true, 'calm' => true, 'cause' => $basis.'We’re starting the '.$word.'. You can choose nameservers before it’s sent.', 'fix' => null],
+                ($order['next'] ?? null) === 'setup_required' => ['missing' => true, 'calm' => true, 'cause' => $basis.'Finish setup to start the '.$word.'.', 'fix' => null] + $named,
+                ($order['next'] ?? null) === 'setup_optional' => ['missing' => true, 'calm' => true, 'cause' => $basis.'We’re starting the '.$word.'. You can choose nameservers before it’s sent.', 'fix' => null] + $named,
                 // With no notice above it, a complimentary row says what the page notice says.
-                $complimentary && !isset($order['next']) && !DomainPage::orderHeld($order) => ['missing' => true, 'calm' => true, 'cause' => $basis.DomainPage::finishing($word), 'fix' => null],
+                $complimentary && !isset($order['next']) && !DomainPage::orderHeld($order) => ['missing' => true, 'calm' => true, 'cause' => $basis.DomainPage::finishing($word), 'fix' => null] + $named,
                 default => self::after($word),
             },
             'cancelled' => isset($order['credit']) || ($order['unpaid'] ?? false) ? ['missing' => false, 'tone' => null, 'note' => null] : ['missing' => true, 'cause' => 'Order cancelled', 'fix' => Missing::support($support)],
@@ -90,10 +90,9 @@ final class DomainListRow
         }
         // A closed renewal is an outcome the owner must see, whichever way auto-renew is set.
         if ($s->renewalClosed) { return ['value'=>$s->renewalOffShown()?'Off':'On','note'=>DomainPage::INVOICE['closed'].'. Contact support.','invoiceMissing'=>false,'invoiceCause'=>null,'invoiceFix'=>null]; }
-        $complimentary = $s->renewalPrice === ComplimentaryAccounts::LABEL;
         // Complimentary is said once per row: a pending complimentary order's Expires already says it.
-        $price = !$s->renewalInvoiceMissing && $s->renewalPrice && !($complimentary && str_starts_with(self::expires($s)['cause'] ?? '', 'Complimentary. '))
-            ? ($complimentary ? $s->renewalPrice : MoneyDisplay::perYear($s->renewalPrice)) : null;
+        $price = !$s->renewalInvoiceMissing && $s->renewalPrice && !($s->complimentary && (self::expires($s)['funding'] ?? false))
+            ? ($s->complimentary ? $s->renewalPrice : MoneyDisplay::perYear($s->renewalPrice)) : null;
         // Under review is blue, as on the domain page: the check is ours.
         return ['value' => $s->renewalOffShown()?'Off':'On', 'note' => $s->renewalInvoiceCancelled?DomainPage::INVOICE['cancelled']:($s->renewalInvoicePaid ? DomainPage::PAID_LABEL.' '.strtolower(DomainPage::INVOICE['paid']).($s->renewalGoesAt ? '. '.RenewalRepeatWait::GOES : '') : ($s->renewalInvoiceReview ? DomainPage::PAID_LABEL.': '.DomainPage::INVOICE['review'] : $price)),
             'noteState' => $s->renewalInvoiceReview ? ['label' => DomainPage::INVOICE['review'], 'tone' => 'prog'] : null,

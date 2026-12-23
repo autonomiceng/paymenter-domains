@@ -5,7 +5,6 @@
     $show = $domain->actions['show'];
     $renewOpen = request()->query('edit') === 'renew' || session('domains_failed_form') === $domain->renewNow['url'];
     $renewalOn = $domain->autoRenew ? $domain->autoRenew['enabled'] : $domain->renewal !== 'Off';
-    $complimentary = $domain->renewalPrice === \Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL;
     $terms = $domain->renewNow['terms'];
     $lines = $renewalChoices['lines'] ?? [];
     $first = $lines[reset($terms)] ?? null;
@@ -18,7 +17,7 @@
             ($remaining === 1 ? $renewal.' for the next year.' : MoneyDisplay::perYear($renewal).' for the next '.$remaining.' years.');
     };
     $expiryText = static fn (?array $line) => isset($line['expiry']) ? StaffTime::day($line['expiry']) : 'Confirmed after renewal';
-    $totalText = static fn (?array $line) => $complimentary ? MoneyDisplay::charge('0.00') : (isset($line['total']) ? MoneyDisplay::charge($line['total']) : 'Shown on the invoice');
+    $totalText = static fn (?array $line) => $domain->complimentary ? MoneyDisplay::charge('0.00') : (isset($line['total']) ? MoneyDisplay::charge($line['total']) : 'Shown on the invoice');
 @endphp
 <dialog id="edit-renew" class="domains-confirm domains-edit domains-dialog-sheet" aria-labelledby="edit-renew-title" @if ($renewOpen) open @endif>
 @include('domains::management.edit-heading', ['id' => 'renew', 'title' => 'Renew '.$domain->name, 'open' => $renewOpen, 'cancel' => $show])
@@ -48,6 +47,6 @@
 @if ($domain->renewNow['repeat_at'] ?? null)<p class="domains-hint" role="note" data-renewal-repeat>The invoice is due now. If paid by @include('domains::partials.moment', ['at' => $domain->renewNow['repeat_at']]), the renewal request goes to the registrar then.</p>@endif
 @if ($domain->renewNow['late'] ?? false)<p class="domains-hint">Late renewal @include('domains::partials.help', ['id' => 'late-renewal', 'label' => 'Late renewal', 'helpText' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::HELP])</p>@endif
 @include('domains::management.edit-buttons', ['open' => $renewOpen, 'cancel' => $show,
-    'label' => $complimentary ? 'Confirm renewal' : 'Create invoice'])
+    'label' => $domain->complimentary ? 'Confirm renewal' : 'Create invoice'])
 </form>
 </dialog>

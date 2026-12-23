@@ -1,7 +1,7 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. The Auto-renew row: the switch, who pays and when, and its form. Turning it off confirms in a dialog. --}}
 @php
     $on = $domain->autoRenew ? $domain->autoRenew['enabled'] : $domain->renewal !== 'Off';
-    $line = \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::ownerLine($domain, $on, $domain->renewalPrice === \Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL);
+    $line = \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::ownerLine($domain, $on);
     [$before, $after] = $line['link'] === null ? [$line['text'], ''] : explode($line['link'], $line['text'], 2);
     $action = ($sheet ?? \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($domain, $support ?? null))->action('auto_renew');
     $plain = \Paymenter\Extensions\Servers\Domains\Presentation\Plain::class;

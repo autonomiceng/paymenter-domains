@@ -84,7 +84,7 @@ final class DomainSummaries
                 daysLeft:$expiry?$state->daysLeft:null,
                 renewalInvoiceMissing:$invoiceMissing,expiryWaits:$waits,order:$order,abandoned:$op && UnpaidAcquisitionProof::terminal($op,$t) && UnpaidAcquisitionProof::neverPaid($op),
                 renewalInvoicePaid:$invoicePaid,renewalInvoiceReview:$invoiceReview,renewalGoesAt:$goes,renewalClosed:$renewalClosed,
-                renewalInvoiceCancelled:$invoiceCancelled,renewalInvoiceOverdue:$invoiceOverdue);
+                renewalInvoiceCancelled:$invoiceCancelled,renewalInvoiceOverdue:$invoiceOverdue,complimentary:$t->price_mode==='complimentary');
         }
         return $out;
     }

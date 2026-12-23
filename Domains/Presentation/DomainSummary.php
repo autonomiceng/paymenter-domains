@@ -9,7 +9,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * daysLeft: whole days from today to the expiry date. renewalInvoiceMissing: auto-renew is on and the renewal invoice
  * should exist by now but does not, before expiry (the list shows Expired after it). renewalInvoiceOverdue: the same, kept after expiry
  * for the detail page. expiryWaits: what the missing expiry waits for (import, registration or transfer).
- * order: a pending order's payment, as on OwnedDomain.
+ * order, complimentary: as on OwnedDomain.
  * abandoned: a cart order closed unpaid and never sent. Staff keep the record; customer lists leave it out. */
 final readonly class DomainSummary
 {
@@ -42,7 +42,8 @@ final readonly class DomainSummary
         public ?string $renewalGoesAt=null,
         public bool $renewalClosed=false,
         public bool $renewalInvoiceCancelled=false,
-        public bool $renewalInvoiceOverdue=false
+        public bool $renewalInvoiceOverdue=false,
+        public bool $complimentary=false
     ) {}
     /** An order cancelled before any payment arrived or started: it never held a domain, so it is not an inactive domain. */
     public function neverPaidOrder(): bool { return ($this->order['state']??null)==='cancelled' && ($this->order['unpaid']??false)===true; }
