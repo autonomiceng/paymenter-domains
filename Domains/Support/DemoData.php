@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Support;
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 /** Decides whether a record is seeded demo data. Demo records keep their real status, Missing values and actions;
  * they only gain the Demo tag after their name. Markers are the ones the offline demo seed writes. */
 final class DemoData
@@ -51,8 +52,8 @@ final class DemoData
     public static function syncPaused(Domain $domain, ?Account $account = null): bool
     {
         if (!self::is($domain)) { return false; }
-        $account ??= Account::where('server_id', $domain->server_id)->where('registrar_key', $domain->registrar_key)
-            ->where('account_fingerprint', $domain->account_fingerprint)->first();
+        $account ??= AccountPageReads::get(__METHOD__, $domain->server_id.'|'.$domain->registrar_key.'|'.$domain->account_fingerprint, static fn () => Account::where('server_id', $domain->server_id)
+            ->where('registrar_key', $domain->registrar_key)->where('account_fingerprint', $domain->account_fingerprint)->first());
         return $account !== null && self::paused($account);
     }
     /** The one demo-paused rule, for client and staff pages: the demo runtime skips the demo Enom account while Enom runs

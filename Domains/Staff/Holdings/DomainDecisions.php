@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, Setting
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, Staff};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -100,7 +100,7 @@ final class DomainDecisions
     public static function registered(Domain $d): bool { return $d->adoptionPending()||in_array($d->status,self::REGISTERED,true); }
     /** Nothing renews on these, so renewal facts do not apply. A cancellation's saved intent stays as a guard and is not shown. */
     public static function ended(Domain $d): bool { return in_array($d->status,['cancelled','registration_rejected','transfer_rejected'],true); }
-    /** $notice is the page's notice (notice()) when the page already read it, false when not. $edits is the page's DomainEditActions::for(), whose Auto Pay answer is used again. */
+    /** $notice is the page's notice (notice()) when the page already read it, false when not. $edits is the page's DomainEditActions::for(), whose Auto Pay answer and reader are used again. */
     public static function for(Domain $d, array|false|null $notice=false, ?array $families=null, ?string $shownAlert=null, array $edits=[]): array
     {
         Staff::requireView();
@@ -179,7 +179,7 @@ final class DomainDecisions
         $f['Service']=$service?Facts::row($d->domain.' registration',sub:'Service #'.$service->id,
             url:Facts::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$service->id]))):Facts::row(null,sub:'Service #'.$d->service_id.' not found. Check the Services page.');
         // The customer's page prints the same renewal invoice, due day and Auto Pay answer; staff get their own link. An open, paid or returned renewal stays the invoice shown; any other gives way to another open one. A pending order has no renewal yet.
-        $now=app(Clock::class)->now();$state=str_ends_with($d->status,'_pending')?null:DomainStates::project($d,DomainStateInputs::one($d),$now);$shared=$state?->invoiceLink;$open=$shared['open']??false;
+        $now=app(Clock::class)->now();$state=str_ends_with($d->status,'_pending')?null:DomainStates::project($d,$edits['reads']??DomainStateInputs::one($d),$now);$shared=$state?->invoiceLink;$open=$shared['open']??false;
         $other=isset($shared['status'])&&($open||$shared['paid'])?null:DB::table('domains_operations as o')->join('invoices as i','i.id','=','o.invoice_id')->where('o.domain_id',$d->id)
             ->where('o.service_id',$d->service_id)->where('i.status','pending')->where(fn($q)=>$q->where('o.action','!=','renew')->when($pending,fn($q)=>$q->orWhereNotIn('o.state',RequestStatus::FINISHED)))->max('i.id');
         $invoice=$other===null?(isset($shared['status'])?$shared:null):['id'=>(int)$other,'status'=>'pending','action'=>'open'];
@@ -248,11 +248,14 @@ final class DomainDecisions
     /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have. */
     public static function alertCause(string $code, ?Domain $d=null): string
     { if($code==='departure_review'&&$d){$a=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp());return ($a['state']==='delayed'?'Delayed. ':'').'Check the departure. Not in our registrar account. Expires '.(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($a['expiry'])?->text??'unknown').'.';} return $code==='observation_review'?'Sync stopped. '.self::stoppedStep($d):(ObligationAlerts::LABELS[$code]??'Domain alert needs review.'); }
+    /** One domain's staff inputs, read once while its page is drawn. */
+    private static function inputs(Domain $d): array
+    { return AccountPageReads::get(__METHOD__,(int)$d->id,fn()=>StaffDomainInputs::for([$d])[$d->id]); }
     /** Puts each cause under its row, collecting causes without a row on the Open alerts row. */
     private static function alerts(Domain $d, array $f, array|false|null $notice, ?string $shownAlert): array
     {
         // The head names a held order, or the top alert when no notice takes its place, so a review alert on a row would only repeat them.
-        $inputs=StaffDomainInputs::for([$d])[$d->id]; $status=self::status($d,$inputs);
+        $inputs=self::inputs($d); $status=self::status($d,$inputs);
         if ($notice===false) { $notice=DomainNotices::notice($d); } $resumeNotice=$notice['resume']??false;
         $op=$d->latestAcquisition; $named=$op&&in_array($op->state,['held','uncertain'],true)&&in_array($d->status,StaffDomainStatus::ACQUIRING,true)?(int)$op->id:(in_array($status['alert'],['operation_review','held_obligation'],true)&&($notice===null||($notice['resume']??false))?$status['request']:null);
         // One link at a time: another held request stays in the rail, and the head names it once this one clears.
@@ -289,7 +292,7 @@ final class DomainDecisions
     /** The customer's status words and the staff next step (StaffDomainStatus). $inputs (StaffDomainInputs) are passed by the list and the filter, which batch them. */
     public static function status(Domain $d, ?array $inputs=null): array
     {
-        $inputs??=StaffDomainInputs::for([$d])[$d->id]; $op=$d->latestAcquisition;
+        $inputs??=self::inputs($d); $op=$d->latestAcquisition;
         // Staff read the same clock as the customer pages, so both agree on the expiry day.
         // Saved request data that can't be read must not break the list.
         // The customer reads an unpaid cancel as plain Cancelled. Staff still check the closed order until it is retired,

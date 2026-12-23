@@ -55,7 +55,7 @@ expect(!str_contains($response->getContent(),'PRIVATE-PASSWORD'),'Confirm step n
 $r=$post('privacy_disable',['password'=>'PRIVATE-PASSWORD']);$r->request->remove('confirmed');$controller->manage($r,$d->id,'privacy_disable');
 expect(empty($session->get('_old_input')),'Privacy requests retain no submitted fields');
 $session->forget(['_old_input','domains_failed_form']);app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
-// Compare the same real holding in both projections, including activity; only form availability differs.
+// Compare the same real holding in both projections, including activity; only forms and what the page alone shows differ.
 DB::flushQueryLog();DB::enableQueryLog();$full=$owners->present($d->fresh());$fullQueries=DB::getQueryLog();
 DB::flushQueryLog();$row=$owners->present($d->fresh(),false);$rowQueries=DB::getQueryLog();DB::disableQueryLog();
 DB::flushQueryLog();DB::enableQueryLog();\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($d->fresh());$calendarQueries=DB::getQueryLog();DB::disableQueryLog();
@@ -69,7 +69,7 @@ expect(str_contains($calendarSettings[0]['query'],'"settingable_id" in ('),'Bill
 same([],$row->management,'List rows contain no management forms');
 // Try again needs form availability, so list rows never offer it.
 $listProgress=array_map(static fn($step)=>array_key_exists('retry',$step)?[...$step,'retry'=>false]:$step,$full->progress);
-same([...get_object_vars($full),'management'=>[],'changesUnavailable'=>false,'changesRefused'=>null,'owner'=>null,'progress'=>$listProgress],get_object_vars($row),'Other row facts remain identical');
+same([...get_object_vars($full),'management'=>[],'changesUnavailable'=>false,'changesRefused'=>null,'owner'=>null,'history'=>[],'restoreFee'=>null,'autoPayCovers'=>null,'progress'=>$listProgress],get_object_vars($row),'Other row facts remain identical');
 $list=storefrontDom((new OwnedDomainController($owners))->index($r)->render());
 same(1,$list->query('//tbody/tr')->length,'Index retains the owned row');
 expect(str_contains($list->query('//tbody/tr')->item(0)->textContent,$full->name),'Index retains domain name');

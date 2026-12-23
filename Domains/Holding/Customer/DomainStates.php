@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalAutoPay, RenewalBillingSettings, RenewalCycles, RenewalRedemption, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 /** The one DomainStatus state for a customer domain. The Domains list, the domain page, the service card and
  * /services all resolve through here, so a domain carries the same label on every page.
@@ -92,10 +93,12 @@ final class DomainStates
     /** Whether renewal invoices go out by themselves on this registrar account. */
     public static function invoicesScheduled(Domain $d): bool
     {
-        try {
-            $account = Account::where('server_id', $d->server_id)->first();
-            return $account && RenewalBillingSettings::read((int) $d->server_id)['scheduled'] && !Accounts::holdsRenewalInvoices(AccountBindings::binding($account));
-        } catch (\DomainException) { return false; }
+        return AccountPageReads::get(__METHOD__, (int) $d->server_id, static function () use ($d): bool {
+            try {
+                $account = Account::where('server_id', $d->server_id)->first();
+                return $account && RenewalBillingSettings::read((int) $d->server_id)['scheduled'] && !Accounts::holdsRenewalInvoices(AccountBindings::binding($account));
+            } catch (\DomainException) { return false; }
+        });
     }
     /** Whether the linked method covers the open renewal invoice. Null without a payable invoice or a linked method, or when it can't be read. */
     public static function autoPay(Domain $d, ?DomainState $state, Clock $clock): ?bool

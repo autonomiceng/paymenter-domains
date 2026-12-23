@@ -21,9 +21,9 @@ final readonly class NativePresenter
     public function services(User $owner,array $ids): array
     {
         if(count($ids)>250){throw new \InvalidArgumentException('At most 250 services per batch.');}
-        $result=[];
-        foreach(Domain::whereIn('service_id',$ids)->where('user_id',$owner->id)->whereHas('service',fn($q)=>$q->where('user_id',$owner->id))
-            ->with(['service.cancellation','service.user'])->get() as $d){$dto=$this->owned->present($d,false);
+        $result=[];$domains=Domain::whereIn('service_id',$ids)->where('user_id',$owner->id)->whereHas('service',fn($q)=>$q->where('user_id',$owner->id))
+            ->with(['service.cancellation','service.user','service.billingAgreement.gateway'])->get()->keyBy('id');
+        foreach($this->owned->pages($domains) as $id=>$dto){$d=$domains[$id];
                 // Service rows offer setup only when the order waits for it. An optional nameserver choice stays on the domain page,
                 // so a paid registration that goes ahead on its own reads as pending, not as waiting for the customer.
                 $actions=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::optionalSetup($dto)?array_diff_key($dto->actions,['setup'=>true]):$dto->actions;

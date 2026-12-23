@@ -323,10 +323,10 @@ same(['rejected','refund_approved'],[$retry->fresh()->state,$retry->fresh()->saf
 [$returned,$returnedDomain]=$makeRenewal(placeholderComFixtureName('renew-credit-replace-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
 $refunds->refundHeld($staff,$returned->id,'service_cancelled');
 $attempt=InvoiceTransaction::create(['invoice_id'=>$returned->invoice_id,'amount'=>$returned->amount,'fee'=>'0.00','status'=>'processing']);
-\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($returnedDomain,$clock);commerceReject(fn()=>$billing->requestOptions($returnedDomain));
+\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($returnedDomain,$clock);commerceReject(fn()=>$billing->renewalChoices($returnedDomain));
 $attempt->update(['status'=>'failed']);// A moving attempt still refuses; once declined it is not money.
 \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($returnedDomain,$clock);
-expect($billing->requestOptions($returnedDomain)['terms']!==[],'Settlement recovery unblocks the owner renewal preview without issuing debt');
+expect($billing->renewalChoices($returnedDomain)['terms']!==[],'Settlement recovery unblocks the owner renewal preview without issuing debt');
 $replacement=$billing->invoice($returnedDomain->id,$user);
 expect($replacement->id!==$returned->invoice_id,'Exact full returned credit releases ordinary replacement');
 same(null,$returned->fresh()->policy['renewal_replacement']['actor_id'],'System replacement audit has no invented staff actor');
@@ -341,7 +341,7 @@ foreach(['owner','gift'] as $kind){
     $refunds->refundHeld($staff,$returned->id,'service_cancelled');
     same('paid',$returnedInvoice->fresh()->status,'The offline receipt paid the old invoice');
     \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($returnedDomain,$clock);
-    expect($billing->requestOptions($returnedDomain)['terms']!==[],'Native full-return proof permits the replacement preview');
+    expect($billing->renewalChoices($returnedDomain)['terms']!==[],'Native full-return proof permits the replacement preview');
     $issue=fn()=>$kind==='owner'?$billing->invoice($returnedDomain->id,$user):$cycles->complimentary($returnedDomain->id,$staff,1,new \Paymenter\Extensions\Servers\Domains\Data\Money('8.00','USD'),'staff_reviewed');
     commerceReject($issue);
     same(1,$returnedDomain->operations()->where('action','renew')->count(),'Open payment blocks '.$kind.' replacement');
@@ -364,16 +364,16 @@ $clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->update(
 MoneyReceiptGateway::$outcome='pending';$refunds->refundHeld($staff,$returned->id,'service_cancelled');
 $key=MoneyFacts::returnOf($returned->fresh())['allocations'][0]['key'];
 $recover=fn()=>\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($returnedDomain,$clock);
-$recover();commerceReject(fn()=>$billing->requestOptions($returnedDomain));
+$recover();commerceReject(fn()=>$billing->renewalChoices($returnedDomain));
 MoneyReceiptGateway::$returns[$key]['state']='review';$refunds->creditRejected($returned->id);
-$recover();commerceReject(fn()=>$billing->requestOptions($returnedDomain));
+$recover();commerceReject(fn()=>$billing->renewalChoices($returnedDomain));
 MoneyReceiptGateway::complete($returnedInvoice,$key);$refunds->creditRejected($returned->id);MoneyReceiptGateway::$outcome='refunded';
 ReplacementReceiptGateway::$ledger=[ [...MoneyReceiptGateway::$returns[$key],'invoice_id'=>(int)$returnedInvoice->id,'user_id'=>(int)$user->id,
     'currency'=>'USD','payment_intent_id'=>$receipt->transaction_id,'allocation_key'=>$key,'return_key'=>MoneyReceiptGateway::$returns[$key]['key']] ];
 commerceReject(fn()=>DB::transaction(fn()=>RefundPayment::requireCurrent($returned->fresh(),HoldingLocks::take($returnedDomain))));
 $recover();
 expect(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::reviewed($returned->fresh(),$returnedDomain->fresh()),'Completed original-method return authorizes replacement');
-expect($billing->requestOptions($returnedDomain)['terms']!==[],'Completed original-method return releases the replacement preview');
+expect($billing->renewalChoices($returnedDomain)['terms']!==[],'Completed original-method return releases the replacement preview');
 foreach(['credited','pending','review','credit_row','partial_return','changed_receipt','extra_debt'] as $change){
     DB::beginTransaction();
     try {
@@ -382,7 +382,7 @@ foreach(['credited','pending','review','credit_row','partial_return','changed_re
         elseif($change==='partial_return'){DB::table('invoice_transactions')->where('id',$receipt->id)->update(['refunded_amount'=>'0.50']);}
         elseif($change==='changed_receipt'){DB::table('invoice_transactions')->where('id',$receipt->id)->update(['transaction_id'=>'changed_receipt']);}
         else{InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded']);}
-        $locks=ReplacementReceiptGateway::$locks;commerceReject(fn()=>$billing->requestOptions($returnedDomain));
+        $locks=ReplacementReceiptGateway::$locks;commerceReject(fn()=>$billing->renewalChoices($returnedDomain));
         same($locks,ReplacementReceiptGateway::$locks,'Owner preview never locks the receipt ledger');
         commerceReject(fn()=>RenewalCycles::next(HoldingLocks::take($returnedDomain)));
     } finally { DB::rollBack();ReplacementReceiptGateway::$ledger[0]['state']='refunded'; }

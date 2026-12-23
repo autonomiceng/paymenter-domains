@@ -160,6 +160,6 @@ same($newService,$service->fresh()->getAttributes(),'The late receipt leaves the
 same(0,$new->operations()->count(),'No old receipt work attaches to the new holding');
 App\Models\InvoiceItem::withoutEvents(fn () => $invoice->items()->create(['reference_type'=>$service->getMorphClass(),'reference_id'=>$service->id,'quantity'=>1,'price'=>'1.00','description'=>'Foreign owner historical item']));
 $presenter = new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts());
-same([], $presenter->present($new->fresh(),false)->history, 'Even a native item on the new service cannot expose the old owner invoice');
+same([], $presenter->present($new->fresh())->history, 'Even a native item on the new service cannot expose the old owner invoice');
 echo "Adoption of a departed name isolates owners, history and late receipts, and refuses invalid departures.\n";
 $nativeSuccessful=true;

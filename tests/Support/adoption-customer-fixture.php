@@ -39,15 +39,15 @@ DB::table('invoices')->where('id',$old->id)->update(['number'=>'H-100']);
 $collision=App\Models\Invoice::create(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>'paid']);DB::table('invoices')->where('id',$collision->id)->update(['number'=>(string)$old->id]);
 $r=$reader->preview($target,new StaffContext($staff->id,'Verified original customer',true));$a=$r;$d=$commit->confirm($a->ticket(), $staff);
 config(['settings.company_name'=>' <Synthetic & Company> ']);
-$billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);$owners=new OwnedDomains($clock,new OwnerPorts(),billing:$billing);$dto=$owners->present($d,false);
+$billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);$owners=new OwnedDomains($clock,new OwnerPorts(),billing:$billing);$dto=$owners->present($d);
 $prepared=get_defined_vars();
 $run=static function(string $part)use($prepared):void {extract($prepared);
 if($part==='display'){
 same('Off',$dto->renewal,'DNR badge');same(['label'=>'Imported','state'=>'Completed'],$dto->progress[0],'Adoption activity');same($old->fresh()->number,$dto->history[0]['number'],'Batch native invoice number');same('Paid',$dto->history[0]['status'],'Historical invoice label');
 same(route('invoices.show',$old->fresh()),$dto->history[0]['url'],'Historical URL uses native number route key despite numeric ID collision');
-$issued=DB::table('invoices')->where('id',$old->id)->value('created_at');DB::table('invoices')->where('id',$old->id)->update(['created_at'=>'2026-01-15 09:00:00']);same('2026-01-15',$owners->present($d,false)->history[0]['date'],'History dates an unpaid-by-gateway invoice by its issue date');
+$issued=DB::table('invoices')->where('id',$old->id)->value('created_at');DB::table('invoices')->where('id',$old->id)->update(['created_at'=>'2026-01-15 09:00:00']);same('2026-01-15',$owners->present($d)->history[0]['date'],'History dates an unpaid-by-gateway invoice by its issue date');
 $paidAt=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$old->id,'amount'=>'13.00','fee'=>'0.00','status'=>'succeeded','created_at'=>'2026-01-20 10:00:00','updated_at'=>'2026-01-20 10:00:00']);
-same('2026-01-20',$owners->present($d,false)->history[0]['date'],'History dates a paid invoice by its payment');DB::table('invoice_transactions')->where('id',$paidAt)->delete();DB::table('invoices')->where('id',$old->id)->update(['created_at'=>$issued]);
+same('2026-01-20',$owners->present($d)->history[0]['date'],'History dates a paid invoice by its payment');DB::table('invoice_transactions')->where('id',$paidAt)->delete();DB::table('invoices')->where('id',$old->id)->update(['created_at'=>$issued]);
 $html=view('domains::show',['domain'=>$dto])->render();
 expect(!str_contains($html,'Company&gt; Registration')&&!str_contains($html,'<Synthetic & Company>'),'Detail has no registration badge and never renders the company unescaped');$auto=adoptionSettingRow($html,'Auto-renew');expect($auto!==null&&str_contains($auto['text'],'Off')&&isset($auto['links']['Contact support']),'A cancelled renewal reads Off and asks for support');
 $activity=storefrontDom($html);
@@ -68,7 +68,7 @@ $preference=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRen
 $refused=false;try{$preference->set($owner,$d->id,true);}catch(DomainException){$refused=true;}expect($refused,'Adopted DNR switch cannot be toggled');
 same([],$owners->present($d)->autoRenew,'Adopted hard stop hides switch');same([],$owners->present($d)->renewNow,'Adopted hard stop hides manual request');
 $text=strip_tags(preg_replace('~<(script|style)\b[^>]*>.*?</\1>~si','',$html));foreach(['Enom','NameSilo','account-enom','synthetic-secret','provider_domain_id','account_fingerprint']as$private){expect(!str_contains($text,$private),'Customer excludes registrar/private identity');}
-$money=scenarioMoney();$clock->time=new DateTimeImmutable('2027-10-21T00:00:00Z');$expired=$owners->present($d,false);same(['Expired','err'],[$expired->status,$expired->tone],'Read-only expired display');same($dto->history,$expired->history,'Expired history remains accessible');same('example.com',$d->fresh()->reservation_name,'Expired name stays reserved');same($money,scenarioMoney(),'Presentation never rewrites finances');
+$money=scenarioMoney();$clock->time=new DateTimeImmutable('2027-10-21T00:00:00Z');$expired=$owners->present($d);same(['Expired','err'],[$expired->status,$expired->tone],'Read-only expired display');same($dto->history,$expired->history,'Expired history remains accessible');same('example.com',$d->fresh()->reservation_name,'Expired name stays reserved');same($money,scenarioMoney(),'Presentation never rewrites finances');
 try{$owners->owned($other,$d->id);expect(false,'Cross-owner detail must refuse');}catch(Illuminate\Database\Eloquent\ModelNotFoundException){}
 return;
 }

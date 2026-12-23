@@ -233,13 +233,31 @@ final class DomainBilling
     public static function issuedLine(Operation $op, \App\Models\InvoiceItem $item): bool
     { try { return PricingRule::minor($item->price) > 0 && PricingRule::minor($item->price) === PricingRule::minor(PricingRule::total((string) ($op->policy['price']['annual_gross'] ?? ''), (int) $op->term)); } catch (\InvalidArgumentException|\RuntimeException) { return false; } }
 
-    /** Owner preview reads without a transaction or row locks. The writer repeats every check under HoldingLocks. */
-    public function requestOptions(Domain $d): array
-    { return array_intersect_key($this->options($d), ['terms' => 1, 'order_by' => 1, 'late' => 1]); }
-
     /** Owner renewal form lines: each offered year with its total, first-year and later-year price, and new expiry.
-     * Totals equal the invoice amount (annual price times years); renewal invoices after it stay annual. */
-    public function renewalChoices(Domain $d): array { return $this->options($d); }
+     * Totals equal the invoice amount (annual price times years); renewal invoices after it stay annual.
+     * Reads without a transaction or row locks. The writer repeats every check under HoldingLocks. */
+    public function renewalChoices(Domain $d): array
+    {
+        $l = HoldingLocks::take($d, advisory: true, catalogue: $this->catalogue);
+        $l['settings'] = $l['server']->settings()->orderBy('id')->get();
+        // Replacement proof needs all invoice members, including unexpected retained items.
+        $l['items'] = \App\Models\InvoiceItem::whereIn('invoice_id', $l['invoices']->pluck('id'))->orderBy('id')->get();
+        RenewalCycles::next($l);
+        $late = self::late($l, $this->clock);
+        $this->requireRequest($l, true, $late ? 1 : null, $late);
+        $support = self::renewalTerms($l, $this->clock, $late);
+        if ($late) { return ['terms' => ($support[1]['available'] ?? false) ? [1] : [], 'order_by' => null, 'late' => true]; }
+        $annual = $l['domain']->price_mode==='complimentary'?'0.00':$this->native->quote($l)['annual_gross'];
+        $terms = array_keys(array_filter($support, static fn (array $term) => $term['available']));
+        $lines = [];
+        foreach ($terms as $years) {
+            $rate = $years === 1 || $l['domain']->price_mode === 'complimentary' ? $annual
+                : self::termPrice($l, $years, $rule ??= Pricing::rule($l['tld']))['annual_gross'];
+            $lines[$years] = TermSupport::lines($rate, $rate, $years) + ['expiry' => $support[$years]['expiry']];
+        }
+        return ['terms' => $terms, 'order_by' => BillingCalendar::lastDay($l['domain'], $this->clock->now()->getTimezone()),
+            'lines' => $lines, 'next_annual' => $annual];
+    }
 
     /** Renewal years for the locked holding, none after its last day unless the caller holds a late quote. Without a catalogue offer, only annual renewal is supported. */
     public static function renewalTerms(array $l, Clock $clock, bool $late = false): array
@@ -249,31 +267,6 @@ final class DomainBilling
         if (!TermSupport::annualBilling($d->tld) || BillingCalendar::passed(BillingCalendar::lastDay($d, $clock->now()->getTimezone()), $clock->now()) && !$late) { return []; }
         return $l['catalogue']?->renewalTerms(AccountBindings::binding($l['account']), $l['tld'], $l['prices'], $d->provider_expires_at)
             ?? TermSupport::renewal(null, null, $d->provider_expires_at, $clock->now());
-    }
-
-    private function options(Domain $d): array
-    {
-        return (function () use ($d): array {
-            $l = HoldingLocks::take($d, advisory: true, catalogue: $this->catalogue);
-            $l['settings'] = $l['server']->settings()->orderBy('id')->get();
-            // Replacement proof needs all invoice members, including unexpected retained items.
-            $l['items'] = \App\Models\InvoiceItem::whereIn('invoice_id', $l['invoices']->pluck('id'))->orderBy('id')->get();
-            RenewalCycles::next($l);
-            $late = self::late($l, $this->clock);
-            $this->requireRequest($l, true, $late ? 1 : null, $late);
-            $support = self::renewalTerms($l, $this->clock, $late);
-            if ($late) { return ['terms' => ($support[1]['available'] ?? false) ? [1] : [], 'order_by' => null, 'late' => true]; }
-            $annual = $l['domain']->price_mode==='complimentary'?'0.00':$this->native->quote($l)['annual_gross'];
-            $terms = array_keys(array_filter($support, static fn (array $term) => $term['available']));
-            $lines = [];
-            foreach ($terms as $years) {
-                $rate = $years === 1 || $l['domain']->price_mode === 'complimentary' ? $annual
-                    : self::termPrice($l, $years, $rule ??= Pricing::rule($l['tld']))['annual_gross'];
-                $lines[$years] = TermSupport::lines($rate, $rate, $years) + ['expiry' => $support[$years]['expiry']];
-            }
-            return ['terms' => $terms, 'order_by' => BillingCalendar::lastDay($l['domain'], $this->clock->now()->getTimezone()),
-                'lines' => $lines, 'next_annual' => $annual];
-        })();
     }
 
     /** New-debt eligibility only. Existing invoices keep their own dates and terms. */

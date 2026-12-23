@@ -50,7 +50,7 @@ foreach([false,true] as $complimentary){
     $html=$render();
     expect(str_contains($html,'>Renew now</a>'),'Eligible '.($complimentary?'complimentary':'paid').' customer sees Renew now');
     expect(str_contains($html,'<option value="1"'),'Customer renewal offers its supported annual term');
-    same([1],$ownerBilling->requestOptions($d->fresh())['terms'],'Advisory terms agree with the native page');
+    same([1],$ownerBilling->renewalChoices($d->fresh())['terms'],'Advisory terms agree with the native page');
     $preview = $ownerBilling->renewalChoices($d->fresh());
     same($complimentary?'0.00':'10.40',$preview['next_annual'],'Customer sees the authorized renewal price');
     same($before,Invoice::count(),'Advisory page creates no invoice');

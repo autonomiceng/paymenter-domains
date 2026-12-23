@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow,DomainStatus};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaries, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainSummaries, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 /** Owner pages; creation and writes have distinct controllers. */
 final readonly class OwnedDomainController
@@ -50,21 +51,21 @@ final readonly class OwnedDomainController
         $state=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::orderProgress($this->owners->present($holding,false));
         return response()->json($state)->header('Cache-Control','no-store, private');
     }
-    public function show(Request $request,int $domain) { return $this->page($request,$domain,'show'); }
-    public function setup(Request $request,int $domain) { return $this->page($request,$domain,'setup'); }
-    public function code(Request $request,int $domain) { return $this->page($request,$domain,'code'); }
+    public function show(Request $request,int $domain) { return AccountPageReads::during(fn()=>$this->page($request,$domain,'show')); }
+    public function setup(Request $request,int $domain) { return AccountPageReads::during(fn()=>$this->page($request,$domain,'setup')); }
+    public function code(Request $request,int $domain) { return AccountPageReads::during(fn()=>$this->page($request,$domain,'code')); }
     private function page(Request $request,int $id,string $page)
     {
         $holding=$this->owners->owned($request->user(),$id);
-        $summary=$page==='show'?(new DomainSummaries())->one($request->user(),$id,now('UTC')->getTimestamp()):null;
-        $domain=$this->owners->present($holding);
+        $in=DomainStateInputs::one($holding);
+        $summary=$page==='show'?(new DomainSummaries())->one($request->user(),$id,now('UTC')->getTimestamp(),$in):null;
+        $domain=$this->owners->present($holding,in:$in);
         // A confirmed departure shows its saved record read-only (mocks 02, 02b, 02c); its outcomes lead History.
         $departed=$page==='show'?\Paymenter\Extensions\Servers\Domains\Presentation\DepartedOwnerPage::of($holding,$summary):null;
         if($departed){$domain=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($domain),'progress'=>[...$departed['history'],...$domain->progress]]);}
         $recordFamilies=$holding->status==='active'&&!$domain->setupPending?\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($holding,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()):null;
         if($recordFamilies){$domain=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($domain,$recordFamilies);}
-        $renewalChoices=[];
-        if(isset($domain->renewNow['url'])){try{$renewalChoices=app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling::class)->renewalChoices($holding);}catch(\Throwable){}}
+        $renewalChoices=isset($domain->renewNow['url'])?$in->choices[$id]:[];
         abort_if($page==='code'&&!isset($domain->actions['code']),404);
         abort_if($page==='setup'&&!isset($domain->actions['setup']),404);
         $keys=[];

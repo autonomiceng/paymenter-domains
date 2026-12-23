@@ -302,7 +302,7 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
                 same($invoice->id, $withoutRoute->invoice($d->id, $user, 1)->id, 'Missing capability route keeps the existing invoice');
                 same($before, $snapshot(), 'Retained debt keeps its term, amount and dates');
                 $cycles->retireUnpaid($unpaid->id);
-                same([1], $withoutRoute->requestOptions($d)['terms'], 'Missing capability route offers only annual owner renewal');
+                same([1], $withoutRoute->renewalChoices($d)['terms'], 'Missing capability route offers only annual owner renewal');
                 same([1], array_keys($cycles->complimentaryOptions($d->id, $staff)['terms']), 'Missing capability route offers only annual staff renewal');
                 $before = $snapshot();
                 commerceReject(fn () => $withoutRoute->invoice($d->id, $user, 2));

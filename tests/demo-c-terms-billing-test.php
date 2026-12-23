@@ -24,7 +24,7 @@ $ending = DB::table('domains_tlds')->where(['server_id' => $server->id, 'tld' =>
 $saved = $ending->sole()->catalogue_facts;
 $minimum = new Facts(['renew' => [2]], [], true, false, false, 'synthetic', $clock->now(), $clock->now()->modify('+1 day'));
 $ending->update(['catalogue_facts' => OfferState::encodeFacts($minimum)]);
-same([], $billing->requestOptions($d)['terms'], 'A two-year minimum blocks the retained annual option');
+same([], $billing->renewalChoices($d)['terms'], 'A two-year minimum blocks the retained annual option');
 same(null, $billing->invoice($d->id), 'The annual scheduler skips a two-year minimum');
 commerceReject(fn () => $billing->invoice($d->id, $user, 1));
 same($before, $debt(), 'Neither path issues a one-year invoice');
@@ -35,7 +35,7 @@ $annual->update(['cost_enabled' => false, 'wholesale' => null]);
 same(null, $billing->invoice($d->id), 'A withdrawn annual price stops new scheduled debt');
 same($before, $debt(), 'A withdrawal leaves existing invoices alone');
 $annual->update(['cost_enabled' => $old->cost_enabled, 'wholesale' => $old->wholesale]);
-same([1], $billing->requestOptions($d)['terms'], 'No exact quote offers annual renewal only');
+same([1], $billing->renewalChoices($d)['terms'], 'No exact quote offers annual renewal only');
 foreach ([$user, null] as $actor) {
     commerceReject(fn () => $billing->invoice($d->id, $actor, 2));
     same($before, $debt(), 'Longer owner or scheduled request creates no debt');

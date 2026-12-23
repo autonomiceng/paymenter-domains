@@ -109,9 +109,9 @@ $op = Operation::create(operationRow(['domain_id' => $d->id, 'service_id' => $d-
     'base_expires_at' => $d->provider_expires_at, 'expected_expires_at' => $d->provider_expires_at->addYear(), 'payload' => [],
     'policy' => ['price' => ['annual_gross' => '10.00'], 'calendar' => ['due' => '2027-10-13'], 'renewal' => ['confirmed_revision' => $d->confirmed_revision, 'provider_domain_id' => $d->provider_domain_id, 'term' => 1,
         'product_id' => (int) $service->product_id, 'annual_plan_id' => (int) $service->plan_id, 'user_id' => (int) $service->user_id, 'order_id' => (int) $service->order_id]]], $line));
-same(3, count($presenter->present($d->fresh(), false)->history), 'Native history includes the exact issued renewal with null reference');
+same(3, count($presenter->present($d->fresh())->history), 'Native history includes the exact issued renewal with null reference');
 DB::table('domains_operations')->where('id', $op->id)->update(['invoice_item_id' => $invoices['paid'][1]->id]);
-same(2, count($presenter->present($d->fresh(), false)->history), 'The renewal invoice is excluded if its exact item is not on it');
+same(2, count($presenter->present($d->fresh())->history), 'The renewal invoice is excluded if its exact item is not on it');
 DB::table('domains_operations')->where('id', $op->id)->update(['invoice_item_id' => $line->id]);
 $l = DB::transaction(fn () => HoldingLocks::take($d));
 $counterfactual = $l; $counterfactual['advisory']=true; $counterfactual['domain'] = clone $d; $counterfactual['domain']->snapshot = ['holding' => [...$d->snapshot['holding'], 'do_not_renew' => false]]; $counterfactual['cancel'] = collect();
