@@ -10,6 +10,8 @@ final readonly class AttemptEvidence
 {
     /** No usable original order identity was retained, so only accepted history can place the order. */
     public function replyLost(): bool { return !$this->executionFacts || $this->providerReference === null; }
+    public function transferNumberLost(): bool { return $this->query->action === Action::Transfer && $this->binding->registrarKey === 'enom' && $this->transferReference === null; }
+    public function withTransferReference(string $reference): self { return new self(...[...get_object_vars($this), 'transferReference' => $reference]); }
     /** Allow a delayed NameSilo renewal only within the accepted listing lag and at most two minutes. */
     public function latestOrder(?\DateTimeImmutable $observed, int $settledLag = 0): \DateTimeImmutable
     {

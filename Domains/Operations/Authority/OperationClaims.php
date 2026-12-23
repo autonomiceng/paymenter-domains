@@ -474,7 +474,7 @@ final class OperationClaims
         return $decision;
     }
 
-    private static function replyFacts(?DriverResult $result, ?SendFailure $failure, bool $unsent): array
+    public static function replyFacts(?DriverResult $result, ?SendFailure $failure = null, bool $unsent = false): array
     {
         $facts = ['execution' => $result?->jsonSerialize()];
         if ($failure && !$result && !$unsent) { $facts['send_failure'] = $failure->facts(); }

@@ -82,6 +82,18 @@ expect($reply !== null, 'Unknown acknowledgement retains its reply');
 same(null, $reply['evidence']['evidence']['transferReference'] ?? null, 'Unknown acknowledgement cannot invent a reference');
 same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn(array $p)=>$p['Command']==='TP_CreateOrder')),'Unknown acknowledgement still represents one physical send');
 $reset();app(RuntimeWork::class)->operation($lost->id);same('uncertain',$lost->fresh()->state,'Unknown acknowledgement never completes by guess');expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Unknown acknowledgement cannot charge twice');
+// The installed reader looks the order up by name. Enom's own dates place it at our send.
+$sentAt=$lost->fresh()->acquisitionAttemptFacts()->sealedAt;$clock->at=new DateTimeImmutable('@'.$lost->fresh()->policy['reconciliation']['next_at']);
+Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
+$enomTime=static fn(DateTimeImmutable $at):string=>$at->setTimezone(new DateTimeZone('America/Los_Angeles'))->format('n/j/Y g:i:s A');
+$lists=static fn(array $p):?string=>match($p['Command']){
+    'TP_GetOrdersByDomain'=>'<TransferOrder><transferorderid>7001</transferorderid><loginid>live-uid</loginid><orderdate>'.$enomTime($sentAt->modify('+1 second')).'</orderdate><statusid>4</statusid></TransferOrder><ordercount>1</ordercount><RequestDateTime>'.$enomTime($clock->now()).'</RequestDateTime>',
+    'TP_GetOrder'=>'<TransferOrder><TransferOrderID>7001</TransferOrderID><OrderTypeID>1</OrderTypeID><OrderDate>'.$enomTime($sentAt->modify('+1 second')).'</OrderDate><StatusID>4</StatusID><TransferOrderDetail><SLD>'.explode('.',$lostName,2)[0].'</SLD><TLD>com</TLD><StatusID>13</StatusID></TransferOrderDetail></TransferOrder>',
+    default=>null};
+$reset();$GLOBALS['enomWire']['reply']=static fn(array $p):string=>($body=$lists($p))===null?$setupReply($p):'<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$body.'</interface-response>';
+app(RuntimeWork::class)->operation($lost->id);
+same(['7001','transfer_pending'],[$lost->fresh()->acquisitionAttempt()->reply()['evidence']['evidence']['transferReference']??null,$lost->fresh()->policy['reconciliation']['reason']],'The installed worker finds the lost order');
+expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Finding an order sends nothing');
 // Another worker can reserve after admission; only the atomic physical guard can preserve checkout headroom.
 EnomLiveCalls::reserve($binding);
 $ledger=DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>hash('sha256','live-uid'),'day'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::day()]);

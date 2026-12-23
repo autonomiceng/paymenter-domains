@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Acquisition evidence as seen by checkout, staff, profile and refund readers. */
 final readonly class AcquisitionAttempt
 {
-    private const KINDS = ['claim', 'admission', 'reply', 'decision', 'test_capacity', 'capacity', 'answer', 'settlement'];
+    private const KINDS = ['claim', 'admission', 'reply', 'decision', 'test_capacity', 'capacity', 'answer', 'settlement', 'found_reply'];
     private const HISTORY_KINDS = ['claim' => true, 'capacity' => true, 'test_capacity' => true];
 
     private function __construct(public AttemptFacts $facts, private string $action, private array $rows, private array $origin, private array $history) {}
@@ -54,6 +54,7 @@ final readonly class AcquisitionAttempt
             }
         }
         $current = $rows[$facts->token->attemptId] ?? [];
+        if (isset($current['found_reply'])) { $current['reply'] = $current['found_reply']; } // The unknown reply's own row stays as recorded.
         $claim = $current['claim'] ?? [];
         if (($claim['source'] ?? null) !== 'local' || ($claim['outcome'] ?? null) !== 'claimed'
             || ($claim['evidence']['identity'] ?? null) !== $facts->token->claimKey) {

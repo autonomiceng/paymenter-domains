@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferFollowup, T
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryScan, PurchaseReadFact, ReadRefusal, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AttemptEvidence, Evidence, RequestBudget, RequestContext, RequestOrigin, SendState, TransferStatus,
+    AttemptEvidence, Disposition, DriverResult, Evidence, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState, TransferStatus,
 };
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
@@ -145,6 +145,9 @@ final class OperationReconciliation
         $callCapBlocked = false;
         try {
             $facts = $this->exchange($read, $check);
+            if ($read->attempt->transferNumberLost() && $facts->transferReference !== null) {
+                if ($found = $this->keepFound($id, $read, $facts->transferReference)) { $read = $found; } else { $facts = new Evidence(); }
+            }
             // Scan progress is reusable after the deadline. Positive proof still needs an in-time read.
             $now = $this->clock->now();
             $observed = $now < $read->until ? AcquisitionObservation::from($read, $facts, $now)
@@ -168,6 +171,19 @@ final class OperationReconciliation
         $readStarted = !$read->watch || ($check->context?->exchanges() ?? 0) > 0;
         return $observed->covered ? $this->finishObserved($id, $read, $observed, $check, $readStarted)
             : $this->finishUnavailable($id, $read, $observed, $check, $readStarted, $callCapBlocked);
+    }
+
+    /** Saves a number this read found where the lost reply would have put it, unless another request for the name has it. */
+    private function keepFound(int $id, AcquisitionRead $read, string $number): ?AcquisitionRead
+    {
+        return $this->claims->locked($id, function ($op, $domain) use ($read, $number): ?AcquisitionRead {
+            if (!$this->matchesRead($op, $domain, $read->stamp, $read->token) || Operation::where(['action' => 'transfer', 'registrar_key' => 'enom'])
+                ->whereHas('domain', fn ($q) => $q->where('domain', $domain->domain))->get()
+                ->contains(fn ($other) => ($other->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'] ?? null) === $number)) { return null; }
+            $this->attempts->recordFoundReply($read->token->attempt, OperationClaims::replyFacts(new DriverResult($read->attempt->binding, Disposition::Pending,
+                SendState::Sent, ResultReason::Processing, new Evidence(transfer: TransferStatus::Pending, transferReference: $number))));
+            return new AcquisitionRead(...[...get_object_vars($read), 'attempt' => $read->attempt->withTransferReference($number)]);
+        });
     }
 
     private function finishUnavailable(int $id, AcquisitionRead $read, AcquisitionObservation $observed, RegistrarCheck $check,

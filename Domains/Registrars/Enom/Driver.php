@@ -325,12 +325,25 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         }
         return TransferStatus::Unknown;
     }
+    /** The attempt with its order number once Enom proves which order is ours, else unchanged. A known status also proves the order holds our domain alone. */
+    private function findTransfer(AttemptEvidence $attempt, RequestContext $context): AttemptEvidence
+    {
+        $row = TransferState::sentOrder($attempt, $this->read(ReadCommand::TransferOrders, $this->parts($attempt->query->name), $context), $context->now());
+        if (!$row) { return $attempt; }
+        $found = $attempt->withTransferReference($row['transferorderid']);
+        $order = $this->read(ReadCommand::Transfer, ['TransferOrderID' => $row['transferorderid']], $context);
+        return TransferState::read($found, $order) !== TransferStatus::Unknown && $order->value('transferorder.ordertypeid') === '1'
+            && $order->value('transferorder.orderdate') === $row['orderdate'] ? $found : $attempt;
+    }
     public function reconcile(AttemptEvidence $attempt, #[\SensitiveParameter] RequestContext $context, StatusRead $mode = StatusRead::Full): ReconciliationResult
     {
         $this->binding()->requireMatch($context->binding); $this->binding()->requireMatch($attempt->binding);
+        $original = $attempt;
+        if ($attempt->transferNumberLost()) { $attempt = $this->findTransfer($attempt, $context); }
+        if ($attempt->transferNumberLost()) { $mode = StatusRead::Overdue; } // Without the number, stop at its unknown status.
         $transfer = $mode === StatusRead::Full ? null : $this->transferStatus($attempt, $context);
         if ($transfer !== null && $mode->statusOnly($transfer)) {
-            return new ReconciliationResult($attempt,new DriverResult($this->binding(),Disposition::Unknown,SendState::PossiblySent,
+            return new ReconciliationResult($original,new DriverResult($this->binding(),Disposition::Unknown,SendState::PossiblySent,
                 ResultReason::Unresolved,new Evidence(transfer:$transfer,transferReference:$attempt->transferReference)));
         }
         $identity = $this->identity($attempt->query->name, $context);
@@ -390,7 +403,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
                 }
             }
         }
-        return new ReconciliationResult($attempt, new DriverResult($this->binding(), Disposition::Unknown,
+        return new ReconciliationResult($original, new DriverResult($this->binding(), Disposition::Unknown,
             SendState::PossiblySent, ResultReason::Unresolved, new Evidence(domain: $domain, candidates: $candidates, historyComplete: $complete, transfer: $transfer, transferReference: $attempt->transferReference, historyScan: $scan, billZoneSample: $sample)));
     }
     private static function readNameservers(ProtocolResult $reply, \DateTimeImmutable $observedAt): ?NameserverEvidence
