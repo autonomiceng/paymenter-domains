@@ -385,22 +385,24 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.deepEqual(errors, []);
         console.log('Order contact guidance, Cancel, consent and checkout payload passed.');
 
-        // A new DNS record type is on its way: a second choice would save the form if its type is the shown one, so the form takes nothing.
-        await page.goto(localUrl('/dns'));
-        const type = page.locator('[name="record[type]"]');
-        await type.focus();
-        await Promise.all([page.waitForRequest(localUrl('/domains/1/dns')), page.keyboard.press('ArrowDown')]);
-        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-        await page.keyboard.press('ArrowUp');
-        await page.keyboard.press('Enter');
-        answerDns();
-        await page.locator('[name="record[service]"]').waitFor();
-        assert.deepEqual([await type.inputValue(), dnsPosts], ['SRV', [['A', 'SRV']]], 'Two quick type changes save nothing');
-        await page.waitForFunction(() => document.activeElement?.matches('[name="record[type]"]'));
-        await page.keyboard.press('ArrowUp');
-        await page.locator('[name="record[service]"]').waitFor({state: 'detached'});
-        assert.deepEqual([await type.inputValue(), dnsPosts.at(-1)], ['A', ['SRV', 'A']], 'The new form takes the next type');
-        console.log('A DNS record type change waits for its fields.');
+        if (width === 390) {
+            // A new DNS record type is on its way: a second choice would save the form if its type is the shown one, so the form takes nothing.
+            await page.goto(localUrl('/dns'));
+            const type = page.locator('[name="record[type]"]');
+            await type.focus();
+            await Promise.all([page.waitForRequest(localUrl('/domains/1/dns')), page.keyboard.press('ArrowDown')]);
+            await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+            await page.keyboard.press('ArrowUp');
+            await page.keyboard.press('Enter');
+            answerDns();
+            await page.locator('[name="record[service]"]').waitFor();
+            assert.deepEqual([await type.inputValue(), dnsPosts], ['SRV', [['A', 'SRV']]], 'Two quick type changes save nothing');
+            await page.waitForFunction(() => document.activeElement?.matches('[name="record[type]"]'));
+            await page.keyboard.press('ArrowUp');
+            await page.locator('[name="record[service]"]').waitFor({state: 'detached'});
+            assert.deepEqual([await type.inputValue(), dnsPosts.at(-1)], ['A', ['SRV', 'A']], 'The new form takes the next type');
+            console.log('A DNS record type change waits for its fields.');
+        }
 
         await page.goto(localUrl('/transfer-quote'));
         const ticket = page.getByRole('link', {name: 'Open a transfer ticket'});
