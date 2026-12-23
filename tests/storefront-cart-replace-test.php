@@ -177,6 +177,26 @@ Illuminate\Support\Once::flush();
 $adjusted = $controller->search($request('/domains/register', ['name'=>$second, 'replace'=>(string)$line->id], 'GET'))->getData()['replace'];
 same('$35.72', TermChoice::cartTotal($line->fresh(), $line->plan), 'The cart includes the tax on the current term');
 same(['$33.00', null], [$adjusted['price'], $adjusted['compare']], 'The current domain uses the same base as the other offers without claiming an amount due today');
+// Tax changes what a cart line costs, never the saving search shows for it.
+$sale = [1 => '1.99', 2 => '12.98', 3 => '23.97', 5 => '45.95'];
+$salePlans = array_map(static function (string $amount, int $years) use ($two, $twoPrice) {
+    $plan = $two->replicate()->forceFill(['billing_period' => $years]);
+    return $plan->setRelation('prices', collect([$twoPrice->replicate()->forceFill(['price' => $amount])]));
+}, $sale, array_keys($sale));
+$coupon = App\Models\Coupon::create(['code' => 'TAXTEN', 'type' => 'percentage', 'value' => 10, 'applies_to' => 'price', 'recurring' => 0]);
+$couponLine = (clone $line)->setRelation('cart', (clone $cart)->forceFill(['coupon_id' => $coupon->id]));
+$charged = static fn ($item): array => array_map(static fn ($plan) => TermChoice::cartTotal($item, $plan), $salePlans);
+foreach ([
+    'tax on top' => [true, 'exclusive', ['$2.15', '$14.05', '$25.95', '$49.74'], ['$1.93', '$12.65', '$23.36', '$44.77']],
+    'tax included' => [true, 'inclusive', ['$1.99', '$12.98', '$23.97', '$45.95'], ['$1.79', '$11.68', '$21.57', '$41.36']],
+    'no tax' => [false, 'inclusive', ['$1.99', '$12.98', '$23.97', '$45.95'], ['$1.79', '$11.68', '$21.57', '$41.36']],
+] as $case => [$enabled, $type, $totals, $discountedTotals]) {
+    config(['settings.tax_enabled' => $enabled, 'settings.tax_type' => $type]);
+    Illuminate\Support\Once::flush();
+    same([$totals, $discountedTotals], [$charged($line), $charged($couponLine)], 'What each term costs, then with a coupon: '.$case);
+    same([storefrontTermFacts($sale)->registrationSaving(), null], [TermChoice::cartSaving($line, $salePlans), TermChoice::cartSaving($couponLine, $salePlans)],
+        'The cart has the saving search shows, and none beside a coupon: '.$case);
+}
 config($taxConfig);
 $rate->delete();
 Illuminate\Support\Once::flush();

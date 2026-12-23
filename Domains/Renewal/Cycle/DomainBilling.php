@@ -109,9 +109,10 @@ final class DomainBilling
                         'code' => $price['staff_alert'] ?? 'unknown_margin', 'at' => $this->clock->now()->format(DATE_ATOM)]]]);
                 }
                 // Match native renewal credit policy; HoldingLocks already locked the invoice-currency credit row.
+                // A late order showed no total, so its customer pays the invoice after seeing it.
                 $credit = $l['credit'];
                 $remaining = PricingRule::minor($invoice->fresh()->remaining);
-                if (config('settings.credits_auto_use', true) && $remaining > 0
+                if (($late === null || $actor === null) && config('settings.credits_auto_use', true) && $remaining > 0
                     && $credit && PricingRule::minor($credit->amount) >= $remaining) {
                     AccountCredit::post($l, Posting::autoPay((int) $invoice->id, $remaining));
                 }
