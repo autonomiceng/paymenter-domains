@@ -24,6 +24,12 @@ $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$mak
         commerceReject(fn()=>$bridge->transferIn(new \Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation($binding,$state->query,$op->operation_key,($r->acquisitionAttempt()?->attempt() ?? [])['claim_key'],1,'operation:'.$r->id.':seal',\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::payloadDigest($r),new Paymenter\Extensions\Servers\Domains\Data\Money('7.00','USD')),
             new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+25 seconds'),new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock)));
     }
+    // The registry's date from either fresh read is kept: the read right before the send can fail.
+    $state->mode='ok';$state->reads=0;$op=$newTransfer(placeholderComFixtureName('second-read-lost-'.$i.'-placeholder.com'),$i);$makeTransfer($i);
+    $state->during=static function(int $read)use($state):void{$state->rdapUnknown=$read===2;};
+    checkedAttempt(['pending',2,'2027-01-01'],static fn()=>$engine->execute($op->id),
+        static fn($r)=>[$r->state,$state->reads,$r->acquisitionAttempt()?->transferAdmission()['base_expiry']],'A date that only the first read saw is sealed');
+    $state->during=null;$state->rdapUnknown=false;
 };
 
 // Paired native authority refusals: real funding/reservation rows and synthetic provider reads.

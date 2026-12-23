@@ -20,6 +20,13 @@ same('observed',$r->domain->fresh()->observation['nameservers']['state']??null,'
 expect(RenewalAuthority::completed($r,$r->domain,$binding),'Transfer anchor accepted');
 $calls=$observe->calls; $reconcile->run($r->id); same($calls,$observe->calls,'Repeated completed reconciliation performs no I/O');
 $op=$prepare('no-status-expiry'); $observe->expiration=[]; same('succeeded',$reconcile->run($op->id)->state,'Optional expiration absent uses proven domain expiry');
+// A registry that publishes no expiry date: the registrar's own date counts with our exact charge and a full year.
+$op=$prepare('no-old-expiry'); changeAcquisitionEvidence($op,'admission',static fn(array $facts):array=>array_replace_recursive($facts,['transfer_admission'=>['base_expiry'=>null]]));
+$observe->fault='short'; $observe->expiration=[]; same('uncertain',$reconcile->run($op->id)->state,'Less than a year after the order adds no year');
+expect(in_array('orderDetails',$observe->calls,true),'The status check read the order');
+$observe->fault=''; $clock->instant=$clock->now()->modify('+2 minutes'); $reconcile->resume($op->id,'provider_facts_updated'); $r=$reconcile->run($op->id);
+same(['succeeded','2028-01-01',null],[$r->state,$r->domain->fresh()->provider_expires_at?->format('Y-m-d'),$r->acquisitionAttempt()->reconciliation()['base_expiry']??null],'NameSilo completes without the old expiry');
+expect(RenewalAuthority::completed($r,$r->domain->fresh(),$binding),'The domain can renew from the registrar\'s date');
 $op = $prepare('mismatched-status-expiry');
 $observe->expiration = ['expiration' => '2027-01-01'];
 $r = $reconcile->run($op->id);

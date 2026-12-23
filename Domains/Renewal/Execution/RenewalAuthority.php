@@ -129,9 +129,6 @@ final readonly class RenewalAuthority
         // A renewal completes only on its settlement row; proof still held for charge review is not completion.
         $purchase = $op->acquisitionAttempt();
         $p = $renewal ? ($renewal->settlement()['evidence'] ?? []) : ($purchase?->reconciliation() ?? []);
-        try { if ($op->action === 'transfer' && (($p['transfer_status'] ?? null) !== 'completed'
-            || !is_numeric($op->term) || !($base = $purchase?->transferAdmission()['base_expiry'] ?? null) || ($p['base_expiry'] ?? null) !== $base
-            || TermSupport::extend(\Carbon\CarbonImmutable::parse($base), (int) $op->term)->format('Y-m-d') !== ($p['expiry'] ?? null))) { return false; } } catch (\Exception) { return false; }
         if ($op->state !== 'succeeded' || !in_array($op->action, ['register', 'renew', 'transfer'], true) || $op->service_id !== $domain->service_id
             || $op->server_id !== $domain->server_id || $op->registrar_key !== $domain->registrar_key
             || $op->account_fingerprint !== $binding->fingerprint || $op->authority_generation !== $domain->authority_generation
@@ -149,6 +146,8 @@ final readonly class RenewalAuthority
             $reference = $renewal ? $renewal->orderReference() : ($purchase?->decision()['evidence']['registration']['order_reference'] ?? $purchase?->reply()['evidence']['evidence']['registration']['orderReference'] ?? null);
             if ($p['source'] === 'accepted_history' && $reference === null) { $original->provider_order_id = null; }
             $attempt = ReconciliationEvidence::attempt($original, $domain, $binding);
+            if ($op->action === 'transfer' && (($p['transfer_status'] ?? null) !== 'completed' || ($p['base_expiry'] ?? null) !== $attempt->beforeExpiry?->value
+                || !ReconciliationEvidence::yearAdded($attempt, $p['expiry'], $p['processed_at'] ?? '', $p['charge']['amount'] ?? ''))) { return false; }
             $precision = ExpiryPrecision::from($p['processed_precision'] ?? 'instant');
             if ($precision === ExpiryPrecision::Local && !in_array($p['source'],['captured_order','staff_answer'],true)) { return false; }
             $processed = new DateEvidence($p['processed_at'] ?? '', $precision, $p['processed_source'] ?? 'retained_order',

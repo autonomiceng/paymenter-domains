@@ -71,8 +71,11 @@ initial RDAP bootstrap) within the same 300-second execution/360-second lease;
 every exchange remains capped at 25seconds and the actual remaining deadline.
 
 The original seal stores immutable transfer_admission: explicit premium=false, name/year/cost, observed lock
-rules, base_expiry and rdap_unchecked. Missing RDAP expiry stays null, with explicit unchecked provenance; it
-permits advisory dispatch but cannot prove a subsequent added year. NameSilo's explicit availability premium=0
+rules, base_expiry and rdap_unchecked. A date that either fresh read saw is kept. Missing RDAP expiry stays null,
+with explicit unchecked provenance, and permits advisory dispatch. A known date must be extended by exactly the term.
+With a sealed null, completion takes the registrar's expiry when every other check passes, the charge is exactly the
+authorized one and the expiry is at least the term after the order was processed (`ReconciliationEvidence::yearAdded`,
+also used by `RenewalAuthority`). The old date stays null and the domain's history says that the added year wasn't checked. NameSilo's explicit availability premium=0
 is independent ordinary-name proof; missing premium remains closed, regardless of account prices or Active
 status.
 
