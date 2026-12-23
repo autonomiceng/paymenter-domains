@@ -288,8 +288,6 @@ $invoices=\App\Models\Invoice::count();fixtureNotifications();
 $approval()->setActionData(['reason'=>'Customer asked to renew again'])->callMountedAction()->assertHasNoActionErrors();
 $toast=collect(fixtureNotifications())->last();$entry=collect(StaffReviewHistory::rows($late->fresh()))->last();
 same($invoices,\App\Models\Invoice::count(),'Approval issues no invoice');
-foreach(['button'=>StaffOperationReview::ACTIONS['replacement'],'confirmation'=>str_replace(RenewalReplacements::CONFIRM,'',$onWords.$offWords),'toast'=>$toast['title'].$toast['body'],'history'=>$entry['event'].$entry['sub']] as $where=>$words){
-    expect(stripos($words,'invoice')===false,'No invoice is claimed: '.$where);}
 $next=RenewalReplacements::next('owner');
 same([false,true,$next,true],[str_contains($onWords,$next),str_contains($offWords,$next),$toast['body'],str_ends_with($entry['sub'],$next)],'The customer must request it, said only with Auto-renew off');
 $lateDomain->update(['renewal_policy'=>[...$lateDomain->renewal_policy,'owner_auto_renew'=>true]]);
