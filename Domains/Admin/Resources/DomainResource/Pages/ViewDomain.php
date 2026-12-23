@@ -567,10 +567,7 @@ class ViewDomain extends RecordDetailPage
         // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step.
         $checking=in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&!in_array($fact['sub']??null,[DomainDecisions::CHECK_KEY,DomainDecisions::LATER],true)&&DomainRows::family($family)->waits();
         if ($fact===null||$checking||$family['read_failed']||($family['state']==='unsupported'&&!isset($fact['progress'])&&!isset($fact['saved']))) {
-            // Not supported already says the TLD takes no DS changes; a failed read does not.
-            $refusal=$family['kind']==='ds'&&$family['state']!=='unsupported'?\Paymenter\Extensions\Servers\Domains\Presentation\DsState::refusal($this->getRecord()):null;
-            $value=DomainRows::family($refusal===null?$family:[...$family,'staff'=>$refusal],$this->shownReads());
-            return $this->row($family['label'],['value'=>$value,'progress'=>$fact['progress']??null],$side);
+            return $this->row($family['label'],['value'=>DomainRows::family($family,$this->shownReads()),'progress'=>$fact['progress']??null],$side);
         }
         if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }
         if ($family['kind']==='dns'&&$family['state']==='complete') { $fact['asOf']=$family['at']; }

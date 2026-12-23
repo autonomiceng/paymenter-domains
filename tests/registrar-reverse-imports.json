@@ -67,9 +67,6 @@
  "Operations/Work/RuntimeWork.php": [
   "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
- "Presentation/DsState.php": [
-  "Registrars\\NameSilo\\DsRegistryPolicy"
- ],
  "Registrars/Accounts/AccountBindings.php": [
   "Registrars\\Enom\\RuntimeFactory",
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox",

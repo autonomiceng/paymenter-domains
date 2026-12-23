@@ -124,24 +124,50 @@ $switch=function(array $ds)use($read,&$d,$dnsSend):array{
 };
 $ds=[['keyTag'=>'27578','algorithm'=>'13','digestType'=>'2','digest'=>str_repeat('a',64)]];same([422,0],$switch($ds),'A DS record blocks the switch');
 same(true,DsState::nameserversWait($d->fresh()),'The record itself was read');
-// DS records can't be changed on our pages here, so the customer and staff each read a step they can take, wherever the switch is refused.
-$dns=domainPage($dnsOpen()->getContent())['dns'];same(['ds',true],[$dns['state'],str_contains($dns['text'],DsState::REMOVE)],'The DNS page names the way out');
+$remove=DsState::waitText(true);$dns=domainPage($dnsOpen()->getContent())['dns'];same(['ds',true],[$dns['state'],str_contains($dns['text'],$remove)],'The DNS page names the way out');
 // The customer form and the staff form refuse any other nameservers too.
 $move=fn(string $host,$who)=>(new ManagementForms($management,$ports))->submit($who,$d->fresh(),'nameservers',['confirmed'=>'1','nameservers'=>"ns1.$host\nns2.$host"],bin2hex(random_bytes(32)));
 foreach([$user,$staff]as$who){try{$move('other.example.net',$who);expect(false,'A signed domain moves nowhere');}
-    catch(OwnerFormValidation $e){same(DsState::REMOVE,$e->messages($d->domain,[],$d->registrar_key)['nameservers'],'The form says why');
-        same(DsState::REMOVE_STAFF,(new ReflectionMethod(DomainEditActions::class,'failure'))->invoke(null,$d,'nameservers',[],$e),'Staff read their own step');}}
+    catch(OwnerFormValidation $e){same($remove,$e->messages($d->domain,[],$d->registrar_key)['nameservers'],'The form says why');
+        same(DsState::REMOVE_STAFF,(new ReflectionMethod(DomainEditActions::class,'failure'))->invoke(null,$d,'nameservers',[],$e),'Staff can ask the customer to remove the records');}}
 // A DS record we have read stays known until a whole list shows it is gone, however little the next read gives.
 $bad=['digest'=>'XYZ']+$ds[0];
 foreach([[$bad],[$ds[0],$bad]] as $rows){
     $read($rows);same([false,true],[isset(ObservationProjection::sections($d->fresh())['ds']),DsState::nameserversWait($d->fresh())],'A partly read DS list: '.count($rows));}
-same(DsState::REMOVE,(function()use($move,$user,$d){try{$move('other.example.net',$user);}catch(OwnerFormValidation $e){return $e->messages($d->domain,[],$d->registrar_key)['nameservers'];}})(),'So a partly read list blocks the switch');
+same($remove,(function()use($move,$user,$d){try{$move('other.example.net',$user);}catch(OwnerFormValidation $e){return $e->messages($d->domain,[],$d->registrar_key)['nameservers'];}})(),'So a partly read list blocks the switch');
 same([302,1],$switch([]),'A domain without DS records can switch');
 $read([$bad]);same(false,DsState::nameserversWait($d->fresh()),'After a whole list without records, an unread one proves nothing');
 $read([$ds[0],$bad]);same(true,DsState::nameserversWait($d->fresh()),'One valid record in a partly read list proves the domain is signed');$read([]);
 $op=$move('other.example.net',$staff);same('queued',$op->state,'So can it to any other nameservers');
-// A record found after the form was sent ends the request unsent, in the same words.
+// A record found after the form was sent ends the request unsent.
 $read($ds);
 $op=$management->run($op->id,$driver);same('nameservers_ds',$op->safe_code,'It was not sent');
-same([true,true],[str_ends_with(ManagementProgress::for($d->fresh())['nameservers']['text'],DsState::REMOVE),str_ends_with(Labels::operationReason($op),DsState::REMOVE_STAFF)],'The stopped request says the same');
+same([true,true],[str_ends_with(ManagementProgress::for($d->fresh())['nameservers']['text'],$remove),str_ends_with(Labels::operationReason($op),DsState::REMOVE_STAFF)],'The stopped request gives each reader their own step');
+// DNSSEC on our own page: a record goes in, is read back and comes out as the last one.
+$setup('dns-ds',[$a],['ns1.provider.example.net','ns2.provider.example.net']);$read([]);
+$dsRow=function()use(&$d,$owners,$request){return domainPage((new OwnedDomainController($owners))->show($request(),$d->id)->render())['ds']['text'];};$saved=fn()=>$owners->present($d->fresh())->management['ds']['records']??null;
+$dsSend=function(string $action,array $ds,bool $confirmed=false)use(&$d,$request,$controller){$r=$request();$r->setMethod('POST');
+    $r->request->replace(['_request_key'=>FormKeys::issue($r,'owner:'.$d->id.':'.$action),'ds'=>$ds]+($confirmed?['confirmed'=>'1']:[]));return $controller->manage($r,$d->id,$action);};
+$dsRun=function()use(&$d,$management,&$driver){$op=$d->operations()->orderByDesc('id')->first();Cache::flush();return $management->run($op->id,$driver);};
+$options=static function(string $field)use($page):array{
+    $values=[];
+    foreach($page()->query('//select[@name="ds['.$field.']"]/option') as $option){
+        if(($value=$option->getAttribute('value'))!==''){$values[$value]=$value;}
+    }
+    sort($values,SORT_NUMERIC);return $values;
+};
+same([['3','5','7','8','10','12','13','14','15','16'],['1','2','4']],[$options('algorithm'),$options('digest_type')],'The form offers what NameSilo takes');
+$key=['key_tag'=>'27578','algorithm'=>'15','digest_type'=>'4','digest'=>str_repeat('b',96)];$tuple=['algorithm'=>15,'digest'=>str_repeat('B',96),'digest_type'=>4,'key_tag'=>27578];
+same([422,[]],[$dsSend('ds_add',['algorithm'=>'6']+$key)->getStatusCode(),$wire->writes],'An algorithm NameSilo does not take stays on the form');
+$dsSend('ds_add',$key);same('succeeded',$dsRun()->state,'The record is added');same([$tuple],$saved(),'The page shows the record as read back');
+same(true,DsState::nameserversWait($d->fresh()),'It blocks a switch of nameservers at once');
+// NameSilo refuses the next one. The saved list stays, and the customer reads why and what to do.
+$wire->answer=$refusing('dnsSecAddRecord',['code'=>280,'detail'=>'Synthetic registry refusal']);$dsSend('ds_add',['key_tag'=>'1']+$key);$op=$dsRun();$wire->answer=null;
+same(['rejected','management_provider_refused',[$tuple]],[$op->state,$op->safe_code,$saved()],'A refused record leaves the saved list as it was');
+expect(str_contains($dsRow(),DsState::event($op,$d->fresh())['text'])&&!str_contains($dsRow(),'Synthetic'),'The row says so in our words');
+same([422,2],[$dsSend('ds_delete',$key)->getStatusCode(),count($wire->writes)],'Removing the record asks first');
+$dsSend('ds_delete',$key,true);same('succeeded',$dsRun()->state,'The last record is removed');same([[],[]],[$saved(),$wire->ds],'The list is empty');
+// A TLD whose registry takes public keys.
+$wire->ds=[['keyTag'=>'27578','algorithm'=>'15']];$dsSend('ds_add',$key);
+same([DsState::KEY_RECORDS,3],[$session->get('errors')?->first('owner_action'),count($wire->writes)],'Key records are left alone, and the customer reads what to do');
 $nativeSuccessful=true;echo "namesilo-dns-editor-test.php passed\n";

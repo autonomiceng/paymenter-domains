@@ -22,8 +22,8 @@
 @if ($moving)<p>@include('domains::management.pending', ['setting' => 'nameservers', 'progress' => $moving])</p>
 @elseif (!$saved)<p><span class="domains-panel-st" data-domains-tone="ok">In use</span></p>
 @else<p><span class="domains-panel-st" data-domains-tone="muted">Not in use.</span>
-@if ($state === 'ds' && !$saved['off'])<a class="domains-a" href="{{ $domain->actions['show'] }}#ds">Remove the DS record</a> in DNSSEC before switching nameservers.
-@elseif (in_array($state, ['ds', 'wait', 'unread'], true))@include('domains::partials.ticket-text', ['text' => DsState::waitText($saved['wait'], $saved['off'])])
+@if ($state === 'ds')<a class="domains-a" href="{{ $domain->actions['show'] }}#ds">Remove all DS records</a> in DNSSEC before switching nameservers.
+@elseif (in_array($state, ['wait', 'unread'], true))@include('domains::partials.ticket-text', ['text' => DsState::waitText($saved['wait'])])
 @elseif ($state === 'failed')<span class="domains-tone-text-err" role="alert">The nameservers weren’t changed. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</span>
 @elseif ($state === 'unconfirmed')<span class="domains-tone-text-err" role="alert">{{ RequestStatus::NOT_CONFIRMED.ManagementProgress::CHECK_FIRST }}</span>
 @else Records saved here do nothing until you switch to them.@endif</p>@endif

@@ -120,9 +120,7 @@ foreach (['enom','namesilo'] as $registrar) {
     try { $reader->discover(new ManagementRequest($foreign,'foreign','example.com','discovery',[]),$ctx());expect(false,'Foreign reader request refused'); } catch (\Paymenter\Extensions\Servers\Domains\Data\AccountBindingMismatch) {}
     same([],$calls,'Identity mismatch makes no observation wire');
     if ($registrar==='namesilo') {
-        // C1: NameSilo DS is readable while DS mutation stays Off (empty policy map).
         same('supported',$reader->observationCapabilities()['families']['ds'],'NameSilo DS read is supported');
-        same([Paymenter\Extensions\Servers\Domains\Data\Support::Unsupported,null],[$reader->capabilities()->get('ds')->support,$reader->dsMutationPolicy('example.com')],'DS read support grants no DS mutation');
         same(['state'=>'complete','records'=>[]],$reader->discover($request,$ctx())['ds'],'Explicit empty DS list is complete');
         $tuple=['key_tag'=>123,'algorithm'=>13,'digest_type'=>2,'digest'=>str_repeat('AB',32)];
         $dsRows=[$tuple,['key_tag'=>124,'algorithm'=>13,'digest_type'=>2,'digest'=>'XYZ']];$out=$reader->discover($request,$ctx());

@@ -3,17 +3,15 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarResult, ReplyState};
 
-/** Recognized DS wire formats do not establish registry support. */
 final class Ds
 {
     /** The whole reply for a domain without DS records. Any other reply without the list stays unread. */
     private const NO_RECORDS = 'You have not created any DS records for this domain yet.';
     /** The names NameSilo sends, and the ones its documentation gives them. */
     private const FIELDS = ['keyTag' => 'key_tag', 'digestType' => 'digest_type'];
-    /** SHA-1, SHA-256, SHA-384 wire lengths (RFCs 4034, 4509, 6605). Unknown formats refuse. */
-    private const DIGEST_LENGTHS = [1 => 40, 2 => 64, 4 => 96];
 
     public static function tuple(#[\SensitiveParameter] array $row): array
     {
@@ -24,7 +22,7 @@ final class Ds
         $algorithm = self::integer($row['algorithm'] ?? null, 1, 255);
         $digestType = self::integer($row['digest_type'] ?? null, 1, 255);
         $digest = $row['digest'] ?? null;
-        $length = self::DIGEST_LENGTHS[$digestType] ?? null;
+        $length = ManagementPayload::DIGEST_LENGTHS[$digestType] ?? null;
         if (!is_string($digest) || $length === null || strlen($digest) !== $length || !preg_match('/^[a-fA-F0-9]+$/D', $digest)) {
             throw new \DomainException('Unrecognized DS digest format.');
         }
@@ -66,6 +64,13 @@ final class Ds
             if ($rows && !$records) { return $unknown; }
             return ['state' => $complete ? 'complete' : 'partial', 'records' => $records];
         } catch (\Throwable) { return $unknown; }
+    }
+
+    /** The registry of this TLD takes public keys, so the domain's saved rows have no digest. */
+    public static function keyRecords(#[\SensitiveParameter] string $body): bool
+    {
+        try { $rows = self::reply($body, 'dnsSecListRecords')['ds_record'] ?? null; } catch (\DomainException|\JsonException) { return false; }
+        return is_array($rows) && array_filter($rows, static fn (mixed $row): bool => $row instanceof \stdClass && ($row->digest ?? '') === '') !== [];
     }
 
     /** NameSilo's refusal of this command: one of these codes in an exact, whole reply. */

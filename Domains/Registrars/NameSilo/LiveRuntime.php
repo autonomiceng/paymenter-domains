@@ -81,7 +81,7 @@ final class LiveRuntime
             $renewal=new RenewalAcceptance($binding,true,true,25,localCheck:static fn($b)=>$current($b,'renewal'));
             $registration=new Registration($binding,$profiles,$exchange);$registration->useReservation($transport->reservation);
             $transfer=new Transfer($binding,$profiles,$exchange);$transfer->useReservation($transport->reservation);
-            $management=new Management($binding,$exchange,DsRegistryPolicy::DEPLOYMENT_FACTS,$clock);$management->useReservation($transport->reservation);
+            $management=new Management($binding,$exchange);$management->useReservation($transport->reservation);
             $ports=RuntimeComposition::make($binding,$bindings,$clock,$features,$accepted,$renewal,app(TransferPrecheck::class),
                 $registration,$transfer,$exchange,$management,$features->management,$profiles,
                 observationReader:new ObservationReader($binding,$exchange,records:true),

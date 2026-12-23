@@ -22,7 +22,7 @@ final class OwnerFormValidation extends \DomainException
                 'nameservers'=>OwnerNameservers::message($this->nameservers,$input['nameservers']??null,$domain),
                 'ds.key_tag'=>'Enter a number from 0 to 65535.',
                 'ds.algorithm','ds.digest_type'=>'Choose an option from the list.',
-                'ds.digest'=>'Enter the digest your DNS provider gives you: 64 characters for SHA-256 or 40 for SHA-1.',
+                'ds.digest'=>'Copy the digest and select the digest type your DNS provider gave you.',
                 'glue.host'=>'Enter a hostname under '.$domain.', such as ns1.'.$domain.'.',
                 'glue.ip'=>RegistrarRegistry::ipv4Glue($registrar)?'Enter one public IPv4 address.':'Enter one public IPv4 or IPv6 address.',
                 default=>$this->refusals[$field]??self::fieldMessage($field,$registrar)??'Check this field.',

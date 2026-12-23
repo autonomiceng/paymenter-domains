@@ -68,7 +68,7 @@
         return ($section['family']['state'] ?? null) === 'unknown'
             && empty($section['family']['read_failed']) && empty($section['actions']) && empty($section['current'])
             && empty($section['inventory']) && empty($section['caa']) && ($section['records'] ?? null) === null
-            && empty($section['progress']) && empty($section['off']);
+            && empty($section['progress']);
     });
 @endphp
 @foreach ($sections as $title => $caps)

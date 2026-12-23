@@ -40,6 +40,12 @@ final class RegistrarRegistry
     public static function dnsDelta(string $registrar): bool { return $registrar === 'namesilo'; }
     /** The record types a form offers. */
     public static function dnsTypes(string $registrar): array { return self::dnsDelta($registrar) ? DnsRecord::SHARED : array_keys(DnsRecord::TYPES); }
+    /** The DS algorithms and digest types a registrar takes: Enom's list, and the ones NameSilo adds (measured 2026-12-22). @return array{algorithm:list<int>,digest_type:list<int>} */
+    public static function dsTypes(string $registrar): array
+    {
+        $more = $registrar === 'namesilo';
+        return ['algorithm' => [3, 5, 7, 8, 10, 12, 13, 14, ...($more ? [15, 16] : [])], 'digest_type' => [1, 2, ...($more ? [4] : [])]];
+    }
     public static function ipv4Glue(string $registrar): bool { return $registrar === 'namesilo'; }
     public static function namedGlue(string $registrar): bool { return $registrar === 'enom'; }
     /** Enom quotes a yearly rate only, so a multi-year renewal that cost more than its quote waits for review. */

@@ -5,6 +5,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/owner-records.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 foreach(['custom','unconfirmed'] as $delegation){
     $ns=['ns1.customer.example','ns2.customer.example'];
@@ -67,11 +68,11 @@ foreach($cases as$action=>$payload){
     same('succeeded',$management->run($op->id,$driver)->state,$action.' uses existing grant and typed readback');
     if($action==='ds_add'){same(1,count($owners->present($d->fresh())->management['ds']['records']),'Single DS tuple renders');}
     if($action==='ds_add'){
-        $refused('Remove the DS record in DNSSEC before switching nameservers.','while a DS record exists',[$move('other.example'),['registrar'=>'1']]);
+        $refused(DsState::REMOVE,'while a DS record exists',[$move('other.example'),['registrar'=>'1']]);
         // The record can also be read after the form was sent. The last check before the send ends the request.
         Cache::flush();$sent=$writes();$op=$management->run($submit($d,$driver,'nameservers',['nameservers'=>['ns1.other.example','ns2.other.example']])->id,$driver);
         same(['rejected','nameservers_ds',$sent],[$op->state,$op->safe_code,$writes()],'A queued switch is not sent');
-        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh())['nameservers']['text'],'Remove the DS record'),'Its row says what to do');
+        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh())['nameservers']['text'],DsState::REMOVE),'Its row says what to do');
     }
     if($action==='glue_update'){$writes=array_values(array_filter($state->calls,fn($c)=>$c[0]==='UpdateNameServer'));same('2606:4700:4700::1111',end($writes)[1]['OldIP'],'Old IP comes from fresh preflight');}
 }

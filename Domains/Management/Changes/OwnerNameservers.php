@@ -51,7 +51,7 @@ final class OwnerNameservers
         if (!array_diff($now,$servers)&&!array_diff($servers,$now)) { return null; }
         if ($signed!==null) { return ['kind'=>'transfer','now'=>$signed]; }
         $wait=DsState::nameserversWait($d);
-        return $wait===null||$wait===false&&!RegistrarRegistry::registrarDns($d->registrar_key,$servers)?null:['kind'=>'ds','wait'=>$wait,'off'=>DsState::off($d)];
+        return $wait===null||$wait===false&&!RegistrarRegistry::registrarDns($d->registrar_key,$servers)?null:['kind'=>'ds','wait'=>$wait];
     }
     /** The nameservers a form asks for: the typed ones, or the registrar's own. */
     public static function change(Domain $d,#[\SensitiveParameter] array $p): array
@@ -71,7 +71,7 @@ final class OwnerNameservers
             'hostname'=>$value." isn't a valid hostname. Use a name like ns1.example.com.",
             'duplicate'=>$duplicate.' is listed more than once.',
             'external'=>'Use nameservers outside '.$domain.', such as ns1.example.com.',
-            'ds'=>DsState::waitText($reason['wait'],$reason['off']),
+            'ds'=>DsState::waitText($reason['wait']),
             'transfer'=>$reason['now']?'Enter your current nameservers for this transfer ('.implode(', ',$reason['now']).').':self::UNCHECKED,
             'format'=>'Enter nameservers as hostnames, one per line.',
             default=>'These nameservers cannot be used for this domain. Contact support.',

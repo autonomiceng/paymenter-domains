@@ -15,18 +15,17 @@ final class DsMapping implements \JsonSerializable
     public static function listRecords(string $domain): self
     { return new self('dnsSecListRecords', ['domain' => CanonicalName::normalize($domain)]); }
 
-    public static function add(string $domain, #[\SensitiveParameter] array $record, DsRegistryPolicy $policy): self
-    { return new self('dnsSecAddRecord', self::record($domain, $record, $policy)); }
+    public static function add(string $domain, #[\SensitiveParameter] array $record): self
+    { return new self('dnsSecAddRecord', self::record($domain, $record)); }
 
     /** Provider deletion identifies the full tuple, not a DNS record ID. */
-    public static function delete(string $domain, #[\SensitiveParameter] array $record, DsRegistryPolicy $policy): self
-    { return new self('dnsSecDeleteRecord', self::record($domain, $record, $policy)); }
+    public static function delete(string $domain, #[\SensitiveParameter] array $record): self
+    { return new self('dnsSecDeleteRecord', self::record($domain, $record)); }
 
-    private static function record(string $domain, #[\SensitiveParameter] array $record, DsRegistryPolicy $policy): array
+    private static function record(string $domain, #[\SensitiveParameter] array $record): array
     {
         $domain = CanonicalName::normalize($domain);
         $tuple = Ds::tuple($record);
-        if (!$policy->allows($domain, $tuple)) { throw new \DomainException('DS registry policy does not admit this tuple.'); }
         return ['domain' => $domain, 'digest' => $tuple['digest'], 'keyTag' => $tuple['key_tag'],
             'digestType' => $tuple['digest_type'], 'alg' => $tuple['algorithm']];
     }

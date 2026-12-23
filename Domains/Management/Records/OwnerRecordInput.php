@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Records;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, OwnerFormValidation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** Browser adaptation only. The existing driver and engine revalidate and authorize the request. */
 final class OwnerRecordInput
 {
@@ -13,15 +14,17 @@ final class OwnerRecordInput
             try { $validate(); } catch (\Throwable) { $errors[]=$field; }
         };
         if (str_starts_with($action,'ds_')) {
-            $ds=is_array($p['ds']??null)?$p['ds']:[];
+            $ds=is_array($p['ds']??null)?$p['ds']:[];$taken=$action==='ds_add'?RegistrarRegistry::dsTypes($registrar):[];
             foreach (['key_tag','algorithm','digest_type'] as $f) {
-                $check('ds.'.$f,static function()use($ds,$f):void {
+                $check('ds.'.$f,static function()use($ds,$f,$taken):void {
                     $v=ManagementPayload::integer($ds[$f]??null);
-                    if ($f==='algorithm'&&!in_array($v,[3,5,7,8,10,12,13,14],true)||$f==='digest_type'&&!in_array($v,[1,2],true)) { throw new \DomainException; }
+                    if (isset($taken[$f])&&!in_array($v,$taken[$f],true)) { throw new \DomainException; }
                 });
             }
             $digestTuple=[...$ds,'algorithm'=>13,'key_tag'=>0];
             $check('ds.digest',static fn()=>ManagementPayload::ds($digestTuple)); $result=['ds'=>$ds];
+            // The confirm step says what removing it does, the last one too.
+            if ($action==='ds_delete') { $result['confirm_last_delete']=($p['confirmed']??null)==='1'; }
         } else {
             $host=$p['host']??'';
             $check('glue.host',static fn()=>ManagementPayload::normalize('glue_delete',['host'=>$host],$name,$registrar));

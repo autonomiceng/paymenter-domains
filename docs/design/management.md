@@ -79,7 +79,7 @@ declares `PrivacyMode::Free` and refuses paid privacy purchase and renewal. Free
 supported types and limits. Whole-list DNS and provider-specific absence proofs remain adapter-specific.
 NameSilo contacts require copy-on-write customer profiles, non-default readback and asynchronous association
 confirmation under the contact profile authority. Capabilities an adapter does not support stay explicitly
-unsupported (NameSilo: auth-code display). NameSilo DS writes stay off until reviewed registry facts allow them.
+unsupported (NameSilo: auth-code display).
 Auth-code email must not claim delivery or display a code.
 
 No scheduler may replay sealed management operations. Provider identity, origins/rates, Enom management
@@ -130,11 +130,10 @@ financial settlement; paid financial uncertainty remains separate.
 ## NameSilo management
 
 The account-bound NameSilo port (`Registrars/NameSilo/Management`) declares free privacy and supports nameservers,
-contacts, lock/unlock, privacy toggles, auto-renewal off, auth-code email, registered-nameserver glue and DNS records.
-DNS records change as a sequence of one-record writes, each confirmed against a fresh complete list. A write NameSilo
-refuses while the list stays the same [ends the request](management-sequence.md). DS writes stay
-off until reviewed registry facts allow them (`DsRegistryPolicy::DEPLOYMENT_FACTS` is empty today). Paid privacy,
-auth-code display and DS without those facts refuse before I/O or billing. Interactive calls use `/api`,
+contacts, lock/unlock, privacy toggles, auto-renewal off, auth-code email, registered-nameserver glue, DNS records and
+[DS records](namesilo-ds-primitives.md). DNS and DS records change as a sequence of one-record writes, each confirmed against a fresh complete list. A write NameSilo
+refuses while the list stays the same [ends the request](management-sequence.md). Paid privacy
+and auth-code display refuse before I/O or billing. Interactive calls use `/api`,
 background/reconciliation `/apibatch`; the injected sender inherits deadlines, budgets and the
 1 MiB response bound. Preparation preserves every frozen desired key; the engine permits only
 Enom's existing `old_ip` and paid `privacy_terms` enrichment (base remains frozen; renewal expected date follows that base, purchase target follows dispatch day).
@@ -182,8 +181,6 @@ our last DS removal. While nobody has read the DS records, it refuses only the r
 sign. `DsState::nameserversWait` says what to wait for. The customer form, the staff form and the DNS records page ask
 when they save. `DomainManagement` asks again under the lock before the send and ends the request unsent as
 `nameservers_ds`. A correction after an order brings back the order's own nameservers and is not a switch.
-Where our pages can't change DS records (`DsState::off`), `DsState::REMOVE` sends the customer to a ticket and
-`DsState::REMOVE_STAFF` sends staff to the registrar account and then Sync now.
 
 Before a transfer there is no DS list. `OwnerSetup` asks the registry's public RDAP answer instead, and a signed domain
 takes only its present nameservers. The signed fact counts even when the rest of the answer can't be used. When the

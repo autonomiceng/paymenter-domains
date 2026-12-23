@@ -61,7 +61,7 @@ final readonly class DnsPage
     private static function saved(Domain $d,OwnedDomain $page,string $state): array
     {
         $wait=DsState::nameserversWait($d);
-        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'off'=>DsState::off($d),'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
+        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
             'now'=>ObservationProjection::nameservers($d)?->nameservers??[],'new'=>RegistrarRegistry::nameservers($d->registrar_key)];
     }
     private static function item(array $row,?string $action,int $index): array

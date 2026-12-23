@@ -50,7 +50,7 @@ final class ManagementRead
     private static function tuple(array $v): array
     {
         if (count($v)!==4 || array_diff(array_keys($v),['algorithm','digest','digesttype','keytag'])) { throw new \DomainException('Malformed DS.'); }
-        return ManagementInput::ds(['algorithm'=>$v['algorithm'],'digest'=>$v['digest'],'digest_type'=>$v['digesttype'],'key_tag'=>$v['keytag']]);
+        return ManagementInput::ds(['algorithm'=>$v['algorithm'],'digest'=>$v['digest'],'digest_type'=>$v['digesttype'],'key_tag'=>$v['keytag']],'enom');
     }
     private static function ds(ProtocolResult $r): array
     {

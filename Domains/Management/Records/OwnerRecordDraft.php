@@ -18,7 +18,7 @@ final class OwnerRecordDraft
             }
             return $out;
         };
-        if ($cap==='ds') { $values=['ds'=>$clean($p['ds']??[],['key_tag'=>5,'algorithm'=>5,'digest_type'=>5,'digest'=>64])]; }
+        if ($cap==='ds') { $values=['ds'=>$clean($p['ds']??[],['key_tag'=>5,'algorithm'=>5,'digest_type'=>5,'digest'=>96])]; }
         elseif ($cap==='glue') { $values=$clean($p,['host'=>253,'ip'=>220]); }
         elseif ($cap==='nameservers') { $values=['nameservers'=>is_string($p['nameservers']??null)?mb_strcut($p['nameservers'],0,4096,'UTF-8'):'']; }
         else { $values=[]; }
