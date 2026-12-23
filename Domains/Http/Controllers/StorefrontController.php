@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
@@ -153,7 +154,7 @@ final class StorefrontController extends Controller
         $user = $request->user();
         if (!$user) { return null; }
         $id = Domain::where('reservation_name', $name)->where('user_id', $user->id)->nativeOwner($user->id)->value('id');
-        return $id === null ? null : (int) $id;
+        return $id === null || !DomainReservations::held($name) ? null : (int) $id;
     }
 
     private function inAccount(string $name, int $id, bool $transfer, bool|string $mode): array

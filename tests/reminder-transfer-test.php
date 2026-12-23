@@ -41,6 +41,7 @@ foreach([0,1] as $i){
     same(false,$reminders->remind($d->id),'Final-week notice deduplicates');
     $clock->instant=$now->modify('+30 days');same(false,$reminders->remind($d->id),'No code request at cutoff');
     $inputs->expireMissingCode($op->id);config(['settings.mail_disable'=>true]);
+    same(false,\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::held($d->domain),'A returned payment frees the name at both registrars');
     $queued=Mail::queued(DomainNotice::class)->count();$appCount=Notification::where('user_id',$d->user_id)->count();
     same(false,$reminders->remind($d->id),'Forced credit mail cannot fall back to app-only acceptance');
     same(0,fixtureNoticeEvents($d->id,'domains_domain_order_refunded')->count(),'Unavailable forced credit mail consumes no delivery identity');

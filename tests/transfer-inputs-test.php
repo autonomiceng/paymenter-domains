@@ -112,6 +112,42 @@ nativeFixtureCases([
         expect(MoneyFacts::returnOf($retry->fresh())!==null,'Replacement retains original once-credit evidence');
         $clock->instant=$now;
     },
+    // A customer who missed the code deadline can order the same name again once the card refund finished, and so can
+    // anyone else. Money kept for another line on the invoice doesn't matter.
+    'card-return' => static function () use ($pin, $new, $inputs, $user, $other, $now, $clock, $product, $offers, $native, $bindings, $reads): void {
+        $pin();
+        require_once __DIR__.'/Support/storefront.php';require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';storefrontViews();$session=app('request')->session();
+        class_exists('Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe',false)||class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+        App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card','type'=>'gateway','enabled'=>true]);
+        MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='pending';
+        $op=$new(placeholderComFixtureName('transfer-card-return-placeholder.com'),false);$name=$op->domain->domain;
+        DB::transaction(static fn()=>$op->invoice->items()->create(['description'=>'Hosting','price'=>'5.00','quantity'=>1]));
+        checkedWait(StoredWait::missingCode($op),static function()use($op,$inputs):void{
+            App\Helpers\ExtensionHelper::addPayment($op->invoice->fresh(),'AeStripe',$op->invoice->fresh()->total,'0.00','synthetic-card-transfer');$inputs->paymentAccepted($op->id);
+        },static fn()=>MoneyReceiptGateway::$sends,'The card payment waits for the code');
+        $rdap=new Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap(static fn($url)=>['status'=>200,'body'=>json_encode(str_contains($url,'dns.json')?['services'=>[[['com'],['https://rdap.example.com/']]]]
+            :['objectClassName'=>'domain','ldhName'=>$name,'status'=>['active'],'events'=>[['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2027-01-01T00:00:00Z']]])]);
+        $eligibility=activeFixtureEligibility($bindings,$clock,$offers,new Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck($rdap));
+        $controller=new Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController(activeFixtureStorefront($offers,$native,$bindings,$eligibility,$clock));
+        $search=static function($actor)use($controller,$name,$session):string{
+            app('request')->cookies->remove('cart');Illuminate\Support\Once::flush();
+            $r=Illuminate\Http\Request::create('/domains/check','POST',['domain'=>$name,'mode'=>'transfer']);$r->setLaravelSession($session);$r->setUserResolver(static fn()=>$actor);
+            $r->merge(['_request_key'=>Paymenter\Extensions\Servers\Domains\Http\FormKeys::issue($r,'search')]);
+            return $controller->check($r)->getData(true)['status'];
+        };
+        $reads->available=false;$reads->transferable=true; // The name is registered elsewhere, so it can transfer.
+        same(['in_account','transfer_refused'],[$search($user),$search($other)],'An open order keeps the name');
+        $clock->instant=$now->modify('+30 days');$inputs->expireMissingCode($op->id);$clock->instant=$now;
+        same(['original_payment','transfer_rejected'],[$op->fresh()->return_to,$op->domain->fresh()->status],'The missed deadline closes the order and starts the card refund');
+        same(['in_account','transfer_refused'],[$search($user),$search($other)],'A refund that is still pending keeps the name');
+        MoneyReceiptGateway::complete($op->invoice,array_key_first(MoneyReceiptGateway::$returns));
+        same(500,Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id)['N'],'The hosting money stays on the invoice');
+        same(['transferable','transferable'],[$search($user),$search($other)],'A finished refund frees the name for everyone');
+        $cart=commerceCart($user);commerceAdd($cart,$product,$name);
+        checkedAttempt([null,2],static fn()=>commerceCheckout($user,$cart),
+            static fn()=>[$op->domain->fresh()->reservation_name,Domain::where('domain',$name)->count()],'The same customer can order the transfer again');
+        same('in_account',$search($user),'The new order keeps the name');$reads->available=true;$reads->transferable=false;
+    },
     // The paused-site check certifies only unpaid or held never-sent work: a paid transfer still missing its code keeps the
     // site from pausing, and containment refuses it, until the code arrives or staff hold it.
     'paused-gate' => static function () use ($pin, $new): void {

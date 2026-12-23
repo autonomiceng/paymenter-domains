@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureProof;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
 
 final class DomainReservations
 {
@@ -55,22 +55,34 @@ final class DomainReservations
     {
         $domain = Domain::where('reservation_name', $name)->lockForUpdate()->first();
         if (!$domain) { return; }
-        $operations = $domain->operations()->orderBy('id')->lockForUpdate()->get();
-        if (!in_array($domain->status, ['registration_rejected', 'transfer_rejected', 'cancelled'], true)
-            || $domain->provider_expires_at !== null || $domain->provider_domain_id !== null
-            || $operations->whereIn('action', ['register', 'transfer'])->isEmpty()
-            || $operations->contains(static fn (Operation $op): bool => !self::resolved($op, $domain))) {
-            throw new \DomainException('This domain already has an order.');
-        }
+        if (!self::finished($domain, true)) { throw new \DomainException('This domain already has an order.'); }
         // Single release writer; ordinary model edits cannot clear a reservation.
         Domain::whereKey($domain->id)->update(['reservation_name' => null]);
     }
 
+    /** Whether an order here still keeps the name. Searches read this, so they offer a name exactly when checkout would release it. */
+    public static function held(string $name): bool
+    {
+        $domain = Domain::where('reservation_name', $name)->first();
+        return $domain !== null && !self::finished($domain, false);
+    }
+
+    /** The order was never sent, or its transfer code timed out, and its payment went back. */
+    private static function finished(Domain $domain, bool $lock): bool
+    {
+        if (!in_array($domain->status, ['registration_rejected', 'transfer_rejected', 'cancelled'], true)
+            || $domain->provider_expires_at !== null || $domain->provider_domain_id !== null) { return false; }
+        $operations = $domain->operations()->orderBy('id')->when($lock, static fn ($q) => $q->lockForUpdate())->get();
+        return $operations->whereIn('action', ['register', 'transfer'])->isNotEmpty()
+            && !$operations->contains(static fn (Operation $op): bool => !self::resolved($op, $domain));
+    }
+
     private static function resolved(Operation $operation, Domain $domain): bool
     {
-        // A paid acquisition must retain its exact holding identity until timeout credit commits.
+        // A paid acquisition keeps its exact holding identity until its own share is back in full. The old invoice is only
+        // read: checkout must not lock it after these rows, and a finished return never needs this holding again.
         if (in_array($operation->action, ['register','transfer'], true) && $operation->funding_basis === 'paid_invoice'
-            && $operation->returnTo() !== 'account_credit') { return false; }
+            && !RefundPayment::returned($operation)) { return false; }
         if ((int) $operation->authority_generation < 1 || $operation->account_fingerprint === null
             || $operation->state !== 'rejected' || $operation->confirmed_expires_at !== null
             || (int) $operation->service_id !== (int) $domain->service_id

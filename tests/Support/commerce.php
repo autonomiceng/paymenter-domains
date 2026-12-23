@@ -40,16 +40,18 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
         Category::create(['name' => 'Domains', 'slug' => 'domains', 'description' => 'Domains']);
     }
     $registry = new RegistrarRegistry;
-    $reads = (object) ['calls' => 0, 'premium' => false, 'available' => true];
+    $reads = (object) ['calls' => 0, 'premium' => false, 'available' => true, 'transferable' => false];
     $verifier = new class implements AccountVerifier {
         public function verify(Environment $env, #[SensitiveParameter] array $credentials): string { return $credentials['token']; }
     };
     foreach (['enom', 'namesilo'] as $key) {
         $registry->register($key, ['token'], $verifier, static function (AccountBinding $b, array $c) use ($eligible, $reads): FakeRegistrar {
             expect(Illuminate\Support\Facades\DB::transactionLevel() === 0, 'No provider reads under locks'); $reads->calls++;
-            return new FakeRegistrar($b, new Capabilities($b, []), $eligible
+            $driver = new FakeRegistrar($b, new Capabilities($b, []), $eligible
                 ? new DriverResult($b, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, new Evidence(premium: $reads->premium, available: $reads->available))
                 : new DriverResult($b, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unverified));
+            if ($reads->transferable) { $driver->transferable = new DriverResult($b, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, new Evidence(premium: false, available: true)); }
+            return $driver;
         },authenticator:$key==='namesilo'&&$nameSiloLocal?new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {
             public function authenticate(Environment $environment,array $credentials):void { /* Synthetic connectivity only. */ }
         }:null);
