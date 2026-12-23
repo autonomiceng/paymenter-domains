@@ -74,11 +74,11 @@ trait RegistrarPage
     }
     protected function actions(): array
     {
-        $id = $this->account;$setup = fn (string $name) => SettingsActions::setup($id, $this->reviewStamp, $name);
-        if (!$this->record()) { return [$setup('configure'), $setup('enroll_sandbox')]; }
-        return [...($this->record()->environment === 'test' && !$this->record()->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []),
-            // Enom's API user row has its own Edit.
-            ...($this->record()->registrar_key === 'enom' || !$this->editsLogin() ? [] : [Sheet::more([$setup('configure')])])];
+        $id = $this->account;$a = $this->record();$setup = fn (string $name) => SettingsActions::setup($id, $this->reviewStamp, $name);
+        if (!$a) { return [$setup('configure'), $setup('enroll_sandbox')]; }
+        return [...($a->environment === 'test' && !$a->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []),
+            // Enom's API user row has its own Edit. The status is asked while the page is drawn, when its reads are shared.
+            ...($a->registrar_key === 'enom' ? [] : [Sheet::more([$setup('configure')->hidden(fn () => !$this->editsLogin())])])];
     }
     /** The connection notice has Edit API credentials when that is the fix, and a site that is off allows no edit. Otherwise the page keeps its own. */
     protected function editsLogin(): bool

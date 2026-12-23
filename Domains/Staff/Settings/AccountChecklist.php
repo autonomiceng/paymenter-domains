@@ -70,7 +70,7 @@ final class AccountChecklist
         $rows[]=self::transfers($a,$binding,$gates['transfer'],$off);
         $settings=$binding?RegistrarRegistry::settings($binding):null;
         foreach(['renewal'=>['Renewals',self::RENEWALS],'management'=>['DNS, nameservers and contacts',self::MANAGEMENT]] as $key=>[$label,$help]){
-            $switch=$settings?->switch($key);
+            $switch=$switches[$key]=$settings?->switch($key);
             $row=match(true){
                 $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
                 !$switch['available']=>self::unavailable($label,self::siteOff($a)),
@@ -88,7 +88,7 @@ final class AccountChecklist
             $on=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored($binding);
             $ready=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::available($binding);
             $cause=match(true){$ready=>null,$settings->purchaseAccepted('renewal')=>'Ask your site admin to record Enom’s late renewal evidence.',
-                $settings->switch('renewal')['on']=>null,default=>'Turn on Renewals first.'};
+                $switches['renewal']['on']=>null,default=>'Turn on Renewals first.'};
             $rows[]=self::paused($a,self::row('Late renewal',$on?'On':'Off',$on?'success':null,$on?null:$cause,$ready||$on?'late_renewal':null,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::HELP));
         }
         if($a->registrar_key==='namesilo'){$rows[]=self::row('Late renewal','Not supported',null,null,null,'Renew expired domains only through a registrar-supported late renewal process. NameSilo late renewal is not available here.');}
