@@ -109,6 +109,12 @@ unset($configurePage);gc_collect_cycles();
 // A separate read works without processing or acceptance. It is not ownership proof.
 ObservationSchema::install();\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema::install();
 $GLOBALS['enrollmentExpectedTimeout']=10000;
+foreach (['code_113'=>'address','code_110'=>'key','html'=>null] as $mode=>$refusal) {
+    $GLOBALS['enrollmentMode']=$mode;
+    checkConnectionRefusal($staff,$s->id,'NameSilo',$refusal);
+    $balanceClock->instant=$balanceClock->now()->modify('+5 seconds');
+}
+$GLOBALS['enrollmentMode']='ok';
 $n=$GLOBALS['enrollmentCalls'];$probePage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$s->id])->mountAction($action('probe',$s));
 $probePage->assertActionEnabled($action('probe',$s))->setActionData(['reason'=>'Check sandbox balance'])->callMountedAction()
     ->assertHasNoActionErrors()->assertNotified('Connection works')->assertSet('mountedActions',[]);
