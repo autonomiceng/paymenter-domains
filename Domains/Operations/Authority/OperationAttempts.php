@@ -51,7 +51,7 @@ final class OperationAttempts
             && !($ledger ? $ledger->settled($attempt, unsealed: true) : self::hasAcquisitionSettlementEvidence($attempt->token, $lock, unsealed: true));
     }
 
-    /** Only the transport's durable local refusal proves the physical grant was unused. */
+    /** Only the transport's durable local refusal, or the registrar's own answer, proves the send bought nothing. */
     public static function locallyRefused(AttemptFacts $attempt, bool $lock = false, ?SendLedger $ledger = null): bool
     {
         if (!$attempt->sealed() || $attempt->claimedAt === null || $attempt->sealedAt < $attempt->claimedAt
@@ -59,7 +59,7 @@ final class OperationAttempts
         $token = $attempt->token;
         $evidence = static fn (string $kind): ?array => $ledger ? $ledger->first($token, $kind) : self::evidence($token->operationId, $token->attemptId, $kind, $lock);
         $reply = $evidence('reply');
-        if (($reply['source'] ?? null) !== 'local_refusal' || ($reply['outcome'] ?? null) !== 'unsent'
+        if (!in_array($reply['source'] ?? null, WireOutcome::UNSENT_SOURCES, true) || ($reply['outcome'] ?? null) !== 'unsent'
             || !is_string($reply['recorded_at'] ?? null)) { return false; }
         $at = new \DateTimeImmutable($reply['recorded_at']);
         $grant = $attempt->grantConsumedAt;

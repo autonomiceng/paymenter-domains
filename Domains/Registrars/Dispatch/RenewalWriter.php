@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, RefusalKind};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -68,8 +68,7 @@ final class RenewalWriter
         catch (RenewalUnsent) { return self::unsent($binding); }
         if (!is_string($body) || strlen($body) > 1048576) { throw new \RuntimeException('Renewal response unavailable.'); }
         $evidence = $decode($body);
-        return $evidence === null
-            ? new DriverResult($binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved)
+        return $evidence instanceof RefusalKind ? DriverResult::refused($binding, $evidence)
             : new DriverResult($binding, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, new Evidence(renewalExecution: $evidence));
     }
     /** The grant is spent inside the claimed wire, after the capacity and deadline checks. The spend's locks can wait,

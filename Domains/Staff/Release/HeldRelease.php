@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Release;
 use Illuminate\Support\Facades\Auth;
+use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{ContactSetup, NewAccountLimits};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
@@ -23,7 +24,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationWrites;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalEligibility, RenewalPhase};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationWriter, PurchaseSendState, StepKey, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationWriter, PurchaseSendState, StepKey, OperationEvent, Operations, Transition};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 /** Releases a held request back to the queue. The offer and the locked writer run the same check over complete native facts. */
 final class HeldRelease
 {
@@ -49,7 +51,11 @@ final class HeldRelease
             };
             return AcquisitionResult::admit($op, $admission, $op->acquisitionAttemptFacts()?->token, $clock, $queue);
         }
-        if($op->action==='renew'){unset($policy['renewal_execution']);OperationWriter::at($now)->releaseCurrent((int)$op->id,StepKey::renew());}
+        if($op->action==='renew'){
+            unset($policy['renewal_execution']);$writer=OperationWriter::at($now);
+            if(!in_array($reason,ResultReason::REFUSED_HOLDS,true)){$writer->releaseCurrent((int)$op->id,StepKey::renew());}
+            elseif($writer->releaseUnsent(RenewalAttempt::of($op)->attempt()->token)!==Transition::Applied){throw new OperationRefused(OperationFailure::ProviderEvidence);}
+        }
         Operations::apply($op, OperationEvent::Release, ['safe_code'=>null,'policy'=>$policy]);
         return AcquisitionAdmissionOutcome::Applied;
     }
@@ -132,7 +138,7 @@ final class HeldRelease
         if($contactHold&&($blocked=$automatic?ContactStepRetries::blocked($op):ContactProfileHold::releaseBlocked($op))!==null){
             return new ReleaseFacts(...$context,contactBlocked:$blocked);
         }
-        $refused = $acquisition && ($code === 'acquisition_definitely_unsent'
+        $refused = $op->action === 'renew' ? in_array($code, ResultReason::REFUSED_HOLDS, true) && RenewalAttempt::of($op)->locallyRefused() : (in_array($code, ['acquisition_definitely_unsent', ...ResultReason::REFUSED_HOLDS], true)
             && in_array(OperationAttempts::purchaseSend($op)->state, [PurchaseSendState::LocalRefusal, PurchaseSendState::Released], true)
             || AcquisitionRetryProof::moneyRelease($op,$now??app(Clock::class)->now()));
         return new ReleaseFacts(...$context,unsentHoldRetry:AcquisitionRetryProof::unsentHoldRetryable($op),

@@ -3,12 +3,12 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Contract;
 
-/** Why a registrar did not place a paid registration. Each driver sorts its own replies; RegistrationRefusals decides what follows. */
+/** Why a registrar did not place a paid order. Each driver sorts its own replies; DriverResult and RegistrationRefusals decide what follows. */
 enum RefusalKind: string
 {
     /** The name, term or ending: the same order can never succeed. */
     case Order = 'order';
-    /** Our request, key or account. */
+    /** Our key or account. Only a documented or recorded reply that proves nothing was bought; the same for Funds. */
     case Account = 'account';
     case Funds = 'funds';
     /** Nothing usable came back. */

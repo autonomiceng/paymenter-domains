@@ -418,12 +418,13 @@ final class OperationClaims
                 && $result?->disposition === Disposition::Rejected
                 && $result->sendState === SendState::DefinitelyUnsent
                 && $result->reason === ResultReason::Unsent;
+            $refused = $sealed && !$hasReply ? $result?->refusedHold() : null;
             if ($sealed && !$hasReply) {
                 $reply = self::replyFacts($result, $failure, $unsent);
-                $outcome = $unsent ? WireOutcome::localRefusal('transport', $reply)
+                $outcome = $unsent ? WireOutcome::localRefusal('transport', $reply) : ($refused ? WireOutcome::registrarRefusal($reply)
                     : ($result && $result->sendState !== SendState::DefinitelyUnsent
                         ? WireOutcome::reply($result->sendState, $result->disposition->value, $reply)
-                        : WireOutcome::unknown($reply));
+                        : WireOutcome::unknown($reply)));
                 if ($this->attempts->recordReply($claimed->acquisitionWorker, $outcome) !== Transition::Applied) { return $op; }
             } elseif (!$sealed && $this->attempts->releasePreSeal($claimed->acquisitionWorker) !== Transition::Applied) {
                 return $op;
@@ -433,10 +434,11 @@ final class OperationClaims
             $completion = !$expired && $sealed && $result
                 ? $this->recordDecision($op, $domain, $claimed->acquisitionWorker, $result) : null;
             // A transfer the registrar took as pending keeps its read schedule; any other sealed result waits for proof.
-            $state = $unsent ? 'held' : (!$expired && $op->action === 'transfer' && $result?->disposition === Disposition::Pending
+            $state = $unsent || $refused ? 'held' : (!$expired && $op->action === 'transfer' && $result?->disposition === Disposition::Pending
                 && $result->sendState === SendState::Sent ? 'pending' : 'uncertain');
             $reason = match (true) {
                 $unsent => 'acquisition_definitely_unsent',
+                $refused !== null => $refused,
                 $expired => $late ? ($op->safe_code ?? 'stale_claim') : 'stale_claim',
                 default => 'reconciliation_required',
             };

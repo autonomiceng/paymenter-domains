@@ -40,9 +40,11 @@ This table records provider meanings; command pages generally show only 300. The
 policy below determines which refusals are authoritative for each mapped command.
 An inapplicable code leaves the outcome unknown. Each driver sorts a refused registration into one
 [kind](../../Domains/Registrars/Contract/RefusalKind.php), and `RegistrationRefusals` decides by kind alone, the same
-for both registrars. Only a refused order proves rejection: for `registerDomain`, 114, 263 or 267 in a matching reply
-containing only `code` and `detail`. The other codes are about our request, key or balance, so the paid order waits
-with Check status. The sealed attempt retains the kind and code. Once the locked writer verifies a refused order again,
+for both registrars. A refused order proves rejection: for `registerDomain`, 114, 263 or 267 in a matching reply
+containing only `code` and `detail`. A reply that refuses our key, account or funds (109-113, 116-120, or Enom's
+"Bad User name or Password") proves nothing was bought: a registration, transfer or renewal goes on hold with that
+reason, and Release sends it once more under its own reservation. Codes about the request itself (101-108) wait with
+Check status. The sealed attempt retains the kind and code. Once the locked writer verifies a refused order again,
 Domains starts the return automatically. Eligible AE Stripe funds go back through the original
 payment and the rest becomes account credit. If Domains cannot verify the gateway owner of an
 AE Stripe receipt with a card share, the return stops before allocation or account credit.

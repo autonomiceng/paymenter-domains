@@ -8,3 +8,20 @@ $purchaseRefusal='<interface-response><RRPCode>541</RRPCode><RRPText>Data manage
     .'<MinPeriod>1</MinPeriod><MaxPeriod>10</MaxPeriod><Server>TEST</Server><Site>Enom</Site><IsLockable>True</IsLockable><IsRealTimeTLD>True</IsRealTimeTLD>'
     .'<TimeDifference>+00.00</TimeDifference><ExecTime>0.01</ExecTime><Done>true</Done><TrackingKey>synthetic-tracking</TrackingKey>'
     .'<RequestDateTime>11/7/2026 6:42:36 AM</RequestDateTime><debug/></interface-response>';
+// The reply each registrar gives to any paid order it did not place because of our key, account or balance.
+// Enom's is its recorded sign-in refusal; no reply of Enom's to a low balance is recorded.
+$accountRefusal=static fn(string $command):string=>'<interface-response><nazca/><Command>'.$command.'</Command><APIType>API</APIType><Language>eng</Language><ErrCount>1</ErrCount>'
+    .'<errors><Err1>Bad User name or Password</Err1></errors><ResponseCount>1</ResponseCount><responses><response><ResponseNumber>304155</ResponseNumber>'
+    .'<ResponseString>Validation error; invalid ; loginid</ResponseString></response></responses><MinPeriod/><MaxPeriod>10</MaxPeriod><Site/><Done>true</Done></interface-response>';
+$codeReply=static fn(string $command,int $code):string=>json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>$code,'detail'=>'synthetic']],JSON_THROW_ON_ERROR);
+// Staff press Release twice, each time from the page they saw before the first press. Returns whether each press was accepted.
+$releaseTwice=static function(App\Models\User $staff,Paymenter\Extensions\Servers\Domains\Models\Operation $op,Paymenter\Extensions\Servers\Domains\Contracts\Clock $clock):array {
+    Illuminate\Support\Facades\Auth::setUser($staff);$op=$op->fresh();
+    expect(Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($op,$clock->now()),'Staff can release the refused order');$op=$op->fresh();
+    $tickets=array_map(static fn()=>Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ticket($staff->id,$op->domain_id,$op->id,'release',
+        Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($op,$op->domain),$clock),[1,2]);
+    return array_map(static function(string $ticket)use($staff,$op,$clock):bool {
+        try{(new Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'release',$ticket,'Synthetic account fix');return true;}
+        catch(DomainException){return false;}
+    },$tickets);
+};

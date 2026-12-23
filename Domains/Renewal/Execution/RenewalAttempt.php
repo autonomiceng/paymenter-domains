@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptFacts, OperationAttempts, StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptFacts, OperationAttempts, StepKey, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{FundsWaits, RenewalReservation};
 
 /**
@@ -166,11 +166,11 @@ final readonly class RenewalAttempt
     /** The sealed send mode, ordinary or grace; null when never sealed. */
     public function mode(): ?string { return $this->sealed?->mode; }
 
-    /** Negative proof: the final transport proved it stopped before the wire. No reply, settlement or answer gives this. */
+    /** Negative proof: the final transport stopped before the wire, or the registrar refused our account. No other reply, settlement or answer gives this. */
     public function locallyRefused(): bool
     {
         $reply = $this->evidence['reply'] ?? null;
-        return $this->sealed?->sendState === SendState::DefinitelyUnsent && ($reply['source'] ?? null) === 'local_refusal' && ($reply['outcome'] ?? null) === 'unsent';
+        return $this->sealed?->sendState === SendState::DefinitelyUnsent && in_array($reply['source'] ?? null, WireOutcome::UNSENT_SOURCES, true) && ($reply['outcome'] ?? null) === 'unsent';
     }
 
     /** Whether the original reply was recorded: absent, recorded as lost, or recorded. */

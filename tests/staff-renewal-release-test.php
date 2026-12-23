@@ -101,4 +101,17 @@ $admissionReads=[ReadCommand::Info,ReadCommand::RenewalInfo,ReadCommand::Check,R
 same([...$admissionReads,...$admissionReads],$state->calls,'Both complete admission read sets repeated before send');same(1,$state->writes,'Exactly one admitted send');
 (new RunOperation($op->id))->handle($work);same(1,$state->writes,'Duplicate runtime delivery cannot send again');
 same($money,[DB::table('invoices')->count(),DB::table('invoice_transactions')->count(),$op->fresh()->invoice_id],'No new invoice or payment required');
+// Enom refused our sign-in: the renewal waits for staff, never for the automatic retry, and Release sends it once more. Any other error stays unconfirmed.
+require __DIR__.'/Support/registration-refusal-reply.php';
+foreach(['refused'=>$accountRefusal('Extend'),'other'=>str_replace('Bad User name or Password','Domain is locked',$accountRefusal('Extend'))] as $kind=>$reply){
+    [$op,$d,$b]=$makeRenewal(placeholderComFixtureName('release-'.$kind.'-placeholder.com'));$state->hold='False';$state->refusal=$reply;$writes=$state->writes;$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
+    $runRenewal($op,$b);$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();
+    $held=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries::recover($op->id,$clock);$runRenewal($op,$b);
+    same([...$kind==='refused'?['held','registrar_refused_account']:['uncertain','renewal_confirmation_required'],1],[$held->state,$held->safe_code,$state->writes-$writes],'An answered renewal is not sent again by itself: '.$kind);
+    if($kind==='other'){commerceReject(static fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($held,$held->domain));continue;}
+    \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($held,$held->domain);
+    same([true,false],$releaseTwice($staff,$held,$clock),'The second press changes nothing');same(1,$state->writes-$writes,'Release itself sends nothing');
+    $state->refusal=null;Cache::flush();$runRenewal($op,$b);$runRenewal($op,$b);
+    same(['pending',2],[$op->fresh()->state,$state->writes-$writes],'The released renewal is sent once');
+}
 echo "Unsent renewal admission release and runtime readmission passed\n";$nativeSuccessful=true;

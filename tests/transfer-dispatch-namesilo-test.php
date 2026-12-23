@@ -13,6 +13,7 @@ $fixtureRetainedTransfer = true;
 require __DIR__.'/Support/transfer-dispatch-fixture.php';
 $assertTransferGuards(1);
 $assertTransferDispatch(1);
+$assertTransferRefused(1);
 // A contact read with no reply retries by itself on the read schedule, then sends without staff.
 $op = $newTransfer(placeholderComFixtureName('transfer-contact-read-retry-placeholder.com'), 1);
 $makeTransfer(1); $state->calls = []; $state->mode = ''; $state->contactReadLost = true;

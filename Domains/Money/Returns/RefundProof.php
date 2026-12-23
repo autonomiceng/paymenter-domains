@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, Operation
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactProfileHold, RegistrationRefusals};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\SendState;
+use Paymenter\Extensions\Servers\Domains\Data\{ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, PurchaseFinalAnswer, PurchaseSendState, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -109,8 +109,10 @@ final class RefundProof
         return $op->safe_code !== 'transfer_not_registered' || ExecutionWindow::pastTransferCutoff($op, $at ?? app(Clock::class)->now());
     }
 
-    /** A renewal seal commits possibly_sent; ONLY its exact typed local prewire result can override it. */
-    private const REFUSAL = ['disposition' => 'rejected', 'send_state' => 'definitely_unsent', 'reason' => 'unsent', 'discrepancies' => []];
+    /** A renewal seal commits possibly_sent; ONLY its exact typed local prewire result, or the registrar's refusal of our account, can override it. */
+    private const REFUSALS = [['disposition' => 'rejected', 'send_state' => 'definitely_unsent', 'reason' => 'unsent', 'discrepancies' => []],
+        ['disposition' => 'rejected', 'send_state' => 'sent', 'reason' => 'registrar_refused_account', 'discrepancies' => []],
+        ['disposition' => 'rejected', 'send_state' => 'sent', 'reason' => 'registrar_refused_funds', 'discrepancies' => []]];
     /** Identity and money shape every payment return needs: the request still belongs to this holding and its funding is known. */
     private static function requireOwned(Operation $op, Domain $d, bool $purchase = false): void
     {
@@ -136,7 +138,7 @@ final class RefundProof
     }
     /**
      * A renewal is unsent only through its rows; its JSON copy is not read. Never sealed means no send, so its only
-     * other proof is its own terminal row. A sealed attempt is unsent only through the final transport's local refusal.
+     * other proof is its own terminal row. A sealed attempt is unsent only through the final transport's local refusal or the registrar's own.
      */
     private static function requireRenewalUnsent(Operation $op, RenewalAttempt $r): void
     {
@@ -150,7 +152,7 @@ final class RefundProof
             : $op->funding_basis === 'complimentary' && is_array($authorization)
                 && $r->sealedFunding($op) === ['basis' => 'complimentary', 'authorization' => $authorization];
         $claimKey = $r->claimKey();
-        if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved'], true) || !$r->locallyRefused() || $r->reply() !== self::REFUSAL
+        if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved', ...ResultReason::REFUSED_HOLDS], true) || !$r->locallyRefused() || !in_array($r->reply(), self::REFUSALS, true)
             || !is_string($claimKey) || !preg_match('/^[a-f0-9]{32}$/D', $claimKey) || $r->requestDigest() === null
             || $r->sentAt() === null || $r->authorizedCost() === null || !in_array($r->mode(), ['ordinary', 'grace'], true) || !$funded) {
             throw new \DomainException('Sealed attempt is not proven prewire refusal.');

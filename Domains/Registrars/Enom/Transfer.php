@@ -36,7 +36,7 @@ final class Transfer extends TransferProtocol
         $nested = $reply->value('transferorder.transferorderid'); $top = $reply->value('transferorderid');
         $id = $nested !== null && $top !== null && $nested !== $top ? null : ($nested ?? $top);
         if ($reply->status !== 'success' || !is_string($id) || !preg_match('/^[1-9][0-9]{0,19}$/D', $id)) {
-            return new DriverResult($op->binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved);
+            return DriverResult::refused($op->binding, Registration::refusal($reply));
         }
         // TransferOrderID is not a billing OrderID. Charge discovery uses its own accepted history contract.
         return new DriverResult($op->binding, Disposition::Pending, SendState::Sent, ResultReason::Processing,

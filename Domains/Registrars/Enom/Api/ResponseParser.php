@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api;
 
 final class ResponseParser
 {
+    public const SIGN_IN_REFUSED = 'identity_credentials_refused';
     /** @param (\Closure(?string, mixed): void)|null $purchaseDiagnostic Receives a raw error field for immediate redaction. */
     public function parse(ReadCommand|RegistrationCommand|ManagementCommand $command, #[\SensitiveParameter] string $body,
         ?\Closure $purchaseDiagnostic = null): ProtocolResult
@@ -39,7 +40,7 @@ final class ResponseParser
         if ($command === ReadCommand::Balance && $data['errcount'] === '1'
             && (($data['errors']['err1'] ?? null) === 'Bad User name or Password'
                 || ($data['responses']['response']['responsenumber'] ?? null) === '304155')) {
-            return new ProtocolResult('rejected', 'identity_credentials_refused');
+            return new ProtocolResult('rejected', self::SIGN_IN_REFUSED);
         }
         if ($command === ReadCommand::Info && $this->domainNotFound($data)) { return new ProtocolResult('rejected','domain_not_in_account'); }
         $code = $data['rrpcode'] ?? $data['responsecode'] ?? null;
@@ -78,6 +79,7 @@ final class ResponseParser
         #[\SensitiveParameter] array $data): ?ProtocolResult
     {
         if (trim($data['errcount'], '0') !== '') {
+            if ($command instanceof RegistrationCommand && $this->signInRefused($data)) { return new ProtocolResult('rejected', self::SIGN_IN_REFUSED); }
             return new ProtocolResult($command instanceof ReadCommand||$command instanceof ManagementCommand&&$this->refused($command,$data)
                 ||$command===RegistrationCommand::Purchase&&$this->purchaseRefused($data) ? 'rejected' : 'unknown', $code);
         }
@@ -116,6 +118,13 @@ final class ResponseParser
                 ||!in_array($response['responsestring']??null,['Domain name not found','Validation error; not found; domain name(s)'],true)){return false;}
         }
         return true;
+    }
+
+    /** Enom's recorded sign-in refusal alone, before it reads the order. Any order, charge or second error beside it proves nothing. */
+    private function signInRefused(#[\SensitiveParameter] array $data): bool
+    {
+        return $data['errcount'] === '1' && ($data['errors'] ?? null) === ['err1' => 'Bad User name or Password']
+            && !in_array($data['rrpcode'] ?? null, ['200', '1300'], true) && $this->noPurchaseFacts(array_diff_key($data, ['errors' => true]));
     }
 
     /** The observed order-creation refusal only. A registry error without this text is still uncertain. */

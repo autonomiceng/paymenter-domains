@@ -68,6 +68,15 @@ for ($cycle=0;$cycle<2;$cycle++) {
         same(0,$writes,'NameSilo release grants no dispatch');$wire->auto='No';$wire->commands=[];Cache::flush();Illuminate\Support\Facades\Auth::login($user);
     }
     if($cycle===0){require __DIR__.'/Support/namesilo-account-guard-renewal.php';}
+    if($cycle===1){
+        // The registrar refused our balance: the renewal waits for staff, never for the automatic retry, and Release sends it once more.
+        require __DIR__.'/Support/registration-refusal-reply.php';
+        $refusal=$codeReply('renewDomain',119);$paid=$writes;$engine->run($renewal->id,$writer);$clock->instant=$clock->now()->modify('+16 minutes');
+        $held=RenewalRetries::recover($renewal->id,$clock);$engine->run($renewal->id,$writer);
+        same(['held','registrar_refused_funds',1],[$held->state,$held->safe_code,$writes-$paid],'A refused renewal is not sent again by itself');
+        same([true,false],$releaseTwice($staff,$held,$clock),'The second press changes nothing');same(1,$writes-$paid,'Release itself sends nothing');
+        $refusal=null;$wire->commands=[];Cache::flush();Illuminate\Support\Facades\Auth::login($user);
+    }
     $sentRenewal=$cycle===0?withNameSiloGuardLimiter(4,static function($limiter)use($binding,$engine,$writer,$renewal,&$writes,$clock,$wire) {
         Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
         $paid=$writes;
@@ -143,9 +152,9 @@ for ($cycle=0;$cycle<2;$cycle++) {
         expect(RenewalAuthority::completed($completed,$holding->fresh(),$binding),'Shortening the history lag does not invalidate a settled renewal');
     }
 }
-same(2,$writes,'Repeated cycles send once each');
+same(3,$writes,'Repeated cycles send once each, and the refused one once more');
 $clock->instant=new DateTimeImmutable('2029-09-27T12:00:00Z'); $observeRenewal(); $bill=$billing->invoice($holding->id,$user);
 $renewal=Operation::where('invoice_id',$bill->id)->sole(); App\Helpers\ExtensionHelper::addPayment($bill,null,$renewal->amount); Cache::flush();
 $wire->during=static function () use ($wire) { $wire->during=static function () use ($wire) { $wire->during=static function () use ($wire) { $wire->during=static function () use ($wire) { $wire->during=static function () use ($wire) { $wire->during=static function () use ($wire) { $wire->during=static function () use ($wire) { $wire->status='Expired'; }; }; }; }; }; }; };
-same('held',$engine->run($renewal->id,$writer)->state,'Final exact Active recheck refuses changed status'); same(2,$writes,'Unsafe final status sends nothing');
+same('held',$engine->run($renewal->id,$writer)->state,'Final exact Active recheck refuses changed status'); same(3,$writes,'Unsafe final status sends nothing');
 echo "NameSilo renewal history, repeat anchors and final Active recheck passed\n"; $nativeSuccessful=true;

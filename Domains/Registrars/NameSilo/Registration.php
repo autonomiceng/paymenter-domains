@@ -33,15 +33,16 @@ final class Registration extends RegistrationProtocol
         $nexus = \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs::nameSiloNexus(end($parts), $payload['registry'] ?? null);
         return PurchaseMapping::register($query->name, $query->years, $privacy, $roles['registrant'], $payload['nameservers'] ?? [], $nexus);
     }
-    /** Only a refused name, term or ending is about the order; the other documented codes are our request, key or balance. */
-    private static function refusal(RegistrarResult $purchase): RefusalKind
+    /** Only a refused name, term or ending is about the order. The scope of a documented code names our key, account or balance. */
+    public static function refusal(RegistrarResult $purchase): RefusalKind
     {
         return match (true) {
             $purchase->code === null => RefusalKind::NoAnswer,
             $purchase->outcome !== Outcome::Rejected => RefusalKind::Unknown,
             in_array($purchase->code, [114, 263, 267], true) => RefusalKind::Order,
             $purchase->scope === RejectionScope::Funds => RefusalKind::Funds,
-            default => RefusalKind::Account,
+            $purchase->scope === RejectionScope::Account => RefusalKind::Account,
+            default => RefusalKind::Unknown,
         };
     }
     protected function sendRegistration(AdmittedOperation $op, RequestContext $ctx, #[\SensitiveParameter] array $payload, string $origin, int $timeoutMs): DriverResult

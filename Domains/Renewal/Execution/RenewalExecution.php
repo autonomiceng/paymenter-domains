@@ -206,14 +206,14 @@ final class RenewalExecution
             // The reply belongs to the exact attempt this grant sealed. A replaced attempt or an earlier reply projects nothing.
             if ($this->attempts->recordReply($token, self::outcome($result, $failure, $descriptor)) !== Transition::Applied) { return $op; }
             $facts = $result?->evidence()->renewalExecution;
-            $unsent = $result?->sendState === SendState::DefinitelyUnsent;
+            $hold = $result?->sendState === SendState::DefinitelyUnsent ? 'renewal_definitely_unsent' : $result?->refusedHold();
             $worker = Operations::worker($op)?->token->attemptId === $token->attemptId;
             $transition = RenewalDecision::reply($worker, $op->state, $op->safe_code, $result?->sendState, $result?->disposition,
-                $context->deadline > $this->clock->now());
+                $context->deadline > $this->clock->now(), $result?->refusedHold());
             // The recorded reply advances the renewal's revision once, whether or not its state changes.
             // A reply that reaches a renewal its worker no longer holds keeps its state and its evidence.
             Operations::apply($op, $worker ? OperationEvent::Reply : OperationEvent::Note, ['provider_order_id' => $facts?->orderReference, 'safe_code' => $transition['safe_code'],
-                'policy' => [...$op->policy, 'renewal_execution' => ['staff_alert' => true, 'reason' => $unsent ? 'renewal_definitely_unsent' : 'awaiting_unique_charge', 'refundable_later' => $unsent && $this->hasPayment($op, $locks->facts())]]],
+                'policy' => [...$op->policy, 'renewal_execution' => ['staff_alert' => true, 'reason' => $hold ?? 'awaiting_unique_charge', 'refundable_later' => $hold !== null && $this->hasPayment($op, $locks->facts())]]],
                 $transition['state'], revise: true); return $op;
         }) ?? Operation::findOrFail($id);
     }
@@ -266,12 +266,13 @@ final class RenewalExecution
         Operations::apply($op, OperationEvent::Defer, ['safe_code' => $hold['safe_code'],
             'policy' => [...$op->policy, 'renewal_execution' => [...$hold['renewal_execution'], ...$facts]]], $hold['state'], revise: $released);
     }
-    /** The sealed attempt's wire outcome. Only the typed local refusal proves no send; no reply stays unknown. */
+    /** The sealed attempt's wire outcome. Only the typed local refusal and the registrar's own one prove nothing was bought; no reply stays unknown. */
     /** The acceptance is kept only for the sealed query, so its order reference binds this attempt. */
     private static function outcome(?\Paymenter\Extensions\Servers\Domains\Data\DriverResult $result, ?SendFailure $failure, AdmittedOperation $descriptor): WireOutcome
     {
         if (!$result) { return WireOutcome::unknown($failure ? ['send_failure' => $failure->facts()] : []); }
         if ($result->sendState === SendState::DefinitelyUnsent) { return WireOutcome::localRefusal($result->reason->value, ['result' => $result->jsonSerialize()]); }
+        if ($result->refusedHold() !== null) { return WireOutcome::registrarRefusal(['result' => $result->jsonSerialize()]); }
         $facts = $result->evidence()->renewalExecution;
         $acceptance = $facts && $facts->query->matches($descriptor->query)
             ? ['query' => ['name' => $facts->query->name, 'years' => $facts->query->years], 'order_reference' => $facts->orderReference] : null;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, DateEvidence, DomainSnapshot, Evidence, ExpiryPrecision, Query, QuoteEvidence, RenewalEvidence, RenewalStatus};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RefusalKind;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, RegistrationCommand, ResponseParser};
 
 /** Renewal assessment and command mapping. Operations owns admission and the send grant. */
@@ -16,19 +17,19 @@ final class Renewal
         $params = $command === RegistrationCommand::GraceRenew ? ['DomainName' => $query->name, 'NumYears' => 1]
             : ['SLD' => $sld, 'TLD' => $tld, 'NumYears' => $query->years];
         return [$command->value, $params + ['UseCreditCard' => 'no'],
-            static fn (#[\SensitiveParameter] string $body): ?RenewalEvidence => self::acknowledgement($command, $query, $body)];
+            static fn (#[\SensitiveParameter] string $body): RenewalEvidence|RefusalKind => self::acknowledgement($command, $query, $body)];
     }
 
-    private static function acknowledgement(RegistrationCommand $command, Query $query, #[\SensitiveParameter] string $body): ?RenewalEvidence
+    private static function acknowledgement(RegistrationCommand $command, Query $query, #[\SensitiveParameter] string $body): RenewalEvidence|RefusalKind
     {
         $reply = (new ResponseParser)->parse($command, $body); $ref = $reply->value('orderid');
         $grace = $command === RegistrationCommand::GraceRenew && $reply->value('reactivatedomainname.status') === 'true';
         if ($grace) {
             $nested = $reply->value('reactivatedomainname.orderid');
-            if ($ref !== null && $ref !== $nested) { return null; }
+            if ($ref !== null && $ref !== $nested) { return RefusalKind::Unknown; }
             $ref = $nested;
         }
-        if ($reply->status !== 'success' || (!$grace && !in_array($reply->code, ['200', '1300'], true))) { return null; }
+        if ($reply->status !== 'success' || (!$grace && !in_array($reply->code, ['200', '1300'], true))) { return Registration::refusal($reply); }
         return new RenewalEvidence($query, is_string($ref) && preg_match('/^[1-9][0-9]{0,19}$/D', $ref) ? $ref : null);
     }
 
