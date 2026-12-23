@@ -40,14 +40,15 @@ final readonly class NativePresenter
     {
         $rows = [];
         foreach ((new DomainSummaries)->listed($owner, app(Clock::class)->now()->getTimestamp()) as $key => $domain) {
-            if (DomainListRow::tab($domain) === 'inactive') { continue; }
+            $tab = DomainListRow::tab($domain);
+            if ($tab === 'inactive') { continue; }
             $id = (int) substr($key, strlen('managed:'));
             $status = CustomerValues::status($domain->statusState, $domain->statusReason);
             $expires = DomainListRow::expires($domain);
             $day = Fact::day($domain->expiry);
             $missing = $expires['missing'] ? CustomerValues::unread($expires['cause'], $expires['calm'] ?? false) : null;
             $rows[$id] = [
-                'id' => $id, 'name' => $domain->name, 'url' => $domain->urls['detail'], 'demo' => $domain->demo, 'testEnvironment' => $domain->testEnvironment,
+                'id' => $id, 'tab' => $tab, 'name' => $domain->name, 'url' => $domain->urls['detail'], 'demo' => $domain->demo, 'testEnvironment' => $domain->testEnvironment,
                 'status' => $status ? ['key' => $status->state->value, 'label' => $status->word, 'tone' => $status->tone->value] : null,
                 'expires' => ['day' => $day?->datetime, 'text' => $day?->text ?? $missing?->word ?? $expires['value'] ?? null,
                     'tone' => $missing?->tone->value ?? $expires['tone'] ?? null, 'note' => $missing?->sub ?? $expires['note'] ?? null,
