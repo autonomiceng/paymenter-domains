@@ -7,7 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 final readonly class DomainSheet
 {
     /** The page's sections and their rows, in order. */
-    public const SECTIONS = ['DNS' => ['nameservers', 'dns', 'ds', 'glue'], 'Registration' => ['registrar', 'auto_renew', 'contacts', 'lock', 'privacy', 'auth_code_email']];
+    public const SECTIONS = ['DNS' => ['nameservers', 'dns', 'hosting', 'ds', 'glue'], 'Registration' => ['registrar', 'auto_renew', 'contacts', 'lock', 'privacy', 'auth_code_email']];
     /** Every slot by its key, with its name. The pages print the keys (data-domains-key) on slots and rows alike. */
     public const SLOTS = ['status' => 'Status', 'expires' => 'Expires', 'returned' => 'Refunded', 'renew_by' => 'Renew online by', 'renewal_price' => 'Renewal price', 'restore_fee' => 'Restore fee', 'invoice' => 'Renewal invoice', 'due' => 'Due', 'auto_pay' => 'Auto Pay'];
     /** @param array<string,?string> $slots @param array<string,array<string,?string>> $rows each section's rows @param array<string,?string> $actions every row's, also of one that does not show
@@ -30,7 +30,7 @@ final readonly class DomainSheet
         $actions = array_map(fn (string $row) => $redemption ? null : self::opens($row, $records[$row] ?? []), array_combine($all = array_merge(...array_values(self::SECTIONS)), $all));
         if (($renewal['ending'] ?? false) && $actions['auto_renew'] === 'support') { $head = 'keep_support'; $actions['auto_renew'] = null; }
         $shows = fn (string $row): bool => isset($records[$row]) && match ($row) {
-            'dns' => !$redemption, 'auto_renew' => !$redemption && !($renewal['expired'] ?? false),
+            'dns', 'hosting' => !$redemption, 'auto_renew' => !$redemption && !($renewal['expired'] ?? false),
             // A DS record breaks a domain nobody signs, so the row needs a DNS host that can, or a record to remove.
             'ds' => self::known($records[$row]) || !$redemption && in_array($records['dns']['family']['host'] ?? null, ['hosting', 'other'], true),
             // Without a host the way to add one is in the nameserver editor, so the row shows only when that is closed.

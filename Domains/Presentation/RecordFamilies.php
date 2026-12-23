@@ -2,7 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
+use App\Helpers\ExtensionHelper;
 use App\Models\Service;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -44,6 +47,11 @@ final class RecordFamilies
             if($key==='dns'){$section['inventory']=$facts['families']['dns']['records']??[];$section['caa']=$facts['caa'];$section['caa_at']=$facts['caa_at'];
                 $section['fixed']=[...array_values(array_filter($section['fixed']??[],fn($r)=>($r['type']??null)!=='CAA')),...array_map(fn($r)=>['name'=>$r['name'],'type'=>'CAA','address'=>$r['value'],'ttl'=>$r['ttl']],$facts['caa'])];}
             $management[$key]=$section;
+        }
+        if (!$page->redemption && isset($facts['hosting'])) {
+            $management['dns']['panel']=self::panel($facts['hosting']);
+        } elseif (!$page->redemption && !$page->departureSuspected && view()->exists('components.domain-actions')) {
+            $management['hosting']=['actions'=>['hosting'=>true]];
         }
         return new OwnedDomain(...[...get_object_vars($page),'management'=>$management,'recordNotice'=>$facts['notice']?DomainPage::READ_HELD.($facts['last_complete_at']?' Last updated '.Fact::date(strtotime($facts['last_complete_at']),Reader::Customer)->text.'.':''):null]);
     }
@@ -108,16 +116,31 @@ final class RecordFamilies
         return Value::state($word,$reader,$note);
     }
     /** Who answers DNS for this domain: its hosting with us (and that service), ours without hosting, or another host.
-     * Only running hosting for this same domain has a control panel that holds its zone. @return array{string,?int} */
+     * Suspended hosting still serves the zone. @return array{string,?Service} */
     public static function dnsHost(Domain $d,array $servers): array
     {
         $set=static fn(array $hosts)=>collect($hosts)->map(fn($host)=>strtolower(rtrim((string)$host,'.')))->sort()->values()->all();
-        $ours=$set(SiteDnsDefault::profile()?->nameservers??[]);
+        $ours=AccountPageReads::get(__METHOD__,'site',static fn()=>$set(SiteDnsDefault::profile()?->nameservers??[]));
         if(!$ours||$set($servers)!==$ours){return ['other',null];}
-        $hosting=Service::where('user_id',$d->user_id)->where('status','active')
+        // The editor and the records row must agree on the same service during this page read.
+        $hosting=AccountPageReads::get(__METHOD__,$d->user_id.':'.$d->domain,fn()=>Service::where('user_id',$d->user_id)
+            ->whereIn('status',[Service::STATUS_ACTIVE,Service::STATUS_SUSPENDED])->orderBy('status')
             ->whereHas('product',fn($q)=>$q->whereNotNull('server_id')->whereNotIn('server_id',Account::select('server_id')))
-            ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$d->domain]))->value('id');
-        return $hosting===null?['ours',null]:['hosting',(int)$hosting];
+            ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$d->domain]))->first());
+        return $hosting===null?['ours',null]:['hosting',$hosting];
+    }
+    /** Only the customer needs the server's own button. Function buttons must run on the service page. */
+    private static function panel(Service $hosting): ?array
+    {
+        if ($hosting->status!==Service::STATUS_ACTIVE) { return null; }
+        try {
+            foreach (ExtensionHelper::getActions($hosting) as $action) {
+                if (($action['type']??null)==='button' && !empty($action['url']) && !empty($action['label'])) {
+                    return array_intersect_key($action,['url'=>true,'label'=>true,'target'=>true]);
+                }
+            }
+        } catch (\Throwable $error) { UnexpectedError::log($error,'hosting actions',$hosting->id); }
+        return null;
     }
     public static function read(Domain $d,\DateTimeImmutable $now): array
     {
@@ -161,6 +184,7 @@ final class RecordFamilies
         // internet uses that list then, so nobody reads it as the domain's records.
         $servers=$readable?ObservationProjection::nameservers($d):null;$host=$hosting=null;
         if($servers?->state==='observed'){[$host,$hosting]=RegistrarRegistry::registrarDns($d->registrar_key,$servers->nameservers)?['registrar',null]:self::dnsHost($d,$servers->nameservers);}
+        if ($hosting) { $status['hosting']=$hosting; }
         if($host!==null&&$host!=='registrar'){
             foreach(['dns','srv'] as $kind){$status['families'][$kind]=['expectation'=>'unsupported','state'=>'unknown','records'=>[],'last_good'=>null]+$status['families'][$kind];}
         }
@@ -176,10 +200,14 @@ final class RecordFamilies
                 if($kind==='dns'){$count+=count($status['families']['srv']['records']??[]);}
                 $unit=match($kind){'nameservers'=>'nameservers','contacts'=>'contacts','flags'=>'settings',default=>'records'};if($count===1){$unit=rtrim($unit,'s');}
                 $counted=$count.' '.$unit;
-                $limit=match(true){$kind!=='dns'||!$outside||$host==='ours'=>'',$host==='hosting'=>'In your hosting control panel',default=>'Ask your DNS host for these records.'};
+                $limit=match(true){
+                    $kind!=='dns'||!$outside||$host==='ours'=>'',
+                    $host==='hosting'=>$hosting->status===Service::STATUS_ACTIVE?'With '.$hosting->product->name:$hosting->product->name.' (Suspended)',
+                    default=>'Ask your DNS host for these records.',
+                };
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
-                    ...($kind==='dns'?['host'=>$host,'hosting'=>$hosting,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),
+                    ...($kind==='dns'?['host'=>$host,'hosting'=>$hosting?->id,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),
                     'customer'=>$limit,
                     'staff'=>$kind==='dns'&&$host==='ours'?'Change these on our nameservers.':$limit];
                 $index=array_key_last($rows);

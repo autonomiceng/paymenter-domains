@@ -36,7 +36,7 @@
 @else
 <x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')]]">
 <x-slot:slots>@include('domains::management.owner-slots')</x-slot:slots>
-<x-slot:actions>@if (!$unpaid && $sheet->offersChanges() && !$domain->departureSuspected && view()->exists('components.domain-actions'))<x-dynamic-component component="domain-actions" :domain="$domain->name" />@endif
+<x-slot:actions>
 @isset($domain->actions['cancel'])<button class="domains-btn domains-btn--outline-danger domains-btn--sm" type="submit" form="cancel-order" data-domains-key="cancel_order">Cancel order</button>@endisset
 @if ($domain->departureSuspected && isset($sections['Registration']) && in_array('auto_renew', $sections['Registration'], true))<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" data-domains-key="renew" aria-disabled="true" aria-describedby="departure-pause">Renew now</button>
 @elseif ($sheet->head === 'pay')<a class="domains-btn domains-btn--primary domains-btn--sm" data-domains-key="pay" href="{{ $domain->invoiceLink['url'] }}?pay=1">{{ ($domain->invoiceLink['shared'] ?? false) ? 'Pay invoice ·' : 'Pay' }} {{ $domain->invoiceLink['left'] ?? 'invoice' }}</a>
@@ -62,7 +62,7 @@
 @if ($sections)
 @php
     $caps = array_merge(...array_values($sections));
-    $records = array_diff($caps, ['registrar', 'auto_renew']);
+    $records = array_diff($caps, ['registrar', 'auto_renew', 'hosting']);
     $unreadRows = ($recordFamilies ?? null) && collect($recordFamilies['rows'] ?? [])->contains('state', 'unknown');
     // If every record is waiting on its first read, the first section's note gives that state once.
     $allUnread = !$readHeld && ($recordFamilies ?? null) && $records && collect($records)->every(function ($cap) use ($domain) {

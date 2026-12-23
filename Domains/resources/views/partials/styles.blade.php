@@ -73,6 +73,7 @@
 .domains .domains-a { color: var(--e-accent); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 /* Standalone action links stay plain until hovered (domains-a--alone marks one in markup); links inside a sentence are underlined. */
 .domains .domains-a--alone { text-decoration: none; }
+.domains .domains-row__a .domains-a:has(.domains-i) { display: inline-flex; align-items: center; gap: .375rem; }
 .domains .domains-row__a .domains-a, .domains .domains-card dd > .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { text-decoration: none; }
 .domains .domains-a:hover { text-decoration: underline; }
 @media (pointer: coarse), (max-width: 639px) { .domains .domains-row__a .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { display: inline-flex; align-items: center; min-height: 2.75rem; } }
@@ -635,7 +636,6 @@
 /* A notice about one section is a plain row at its top: the mark and one sentence, no box. */
 .domains .domains-notice--sec { padding: .75rem 1.5rem; border: 0; border-top: 1px solid var(--e-line); border-radius: 0; font-size: inherit; }
 @media (max-width: 639px) { .domains .domains-notice--sec { padding-inline: 1rem; } }
-/* The head's hosting link sits under its status line. */
 @media (max-width: 719px) {
     .domains .domains-ph ~ .domains-notice, .domains .domains-head--page ~ .domains-notice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
     .domains .domains-ph ~ .domains-notice > a, .domains .domains-head--page ~ .domains-notice > a { grid-column: 2; justify-self: start; }
