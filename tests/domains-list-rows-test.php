@@ -5,7 +5,10 @@ require __DIR__.'/Support/owned.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 
 $op=$newTransfer(placeholderComFixtureName('rows-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
@@ -112,4 +115,10 @@ same($oneCancelled,$threeCancelled,'No queries per additional cancelled unpaid o
 $statusOf=static function(string $name)use($orders,$norm):?string{foreach($orders->query('//tbody/tr') as $row){if($norm($orders->query('td[1]/a',$row)->item(0))===$name){return $norm($orders->query('td[@data-label="Status"]',$row)->item(0));}}return null;};
 same([true,null],[str_contains((string)$statusOf(placeholderComFixtureName('cancelled-order1-placeholder.com')),'Under review'),$statusOf(placeholderComFixtureName('cancelled-order2-placeholder.com'))],
     'From the batch, a processing payment needs review and a never-paid cancelled order is left off the list');
+// A closed renewal nobody can read puts its own domain under review. The list and that domain's own state still show.
+$shown=static fn(DOMXPath $list)=>array_map(static fn($row)=>[$norm($list->query('td[1]/a',$row)->item(0)),$norm($list->query('td[@data-label="Status"]',$row)->item(0))],iterator_to_array($list->query('//tbody/tr')));
+$whole=$shown($orders);$damaged=$d->fresh();
+$clone('domains_operations',$op->id,['operation_key'=>RenewalCycles::key($damaged),'invoice_id'=>null,'invoice_item_id'=>null,'action'=>'renew','state'=>'rejected','safe_code'=>FundsWaits::RENEWAL_CLOSED,'policy'=>'unreadable']);
+$inputs=DomainStateInputs::one($damaged);same([true,'review'],[$inputs->unproven($damaged),DomainStates::project($damaged,$inputs,$clock->now())->cycle['status']??null],'Its renewal is under review');
+same($whole,$shown($render()[0]),'Every domain still shows');
 echo "Client Domains list: Renewal on every state and a fixed query count passed.\n";$nativeSuccessful=true;

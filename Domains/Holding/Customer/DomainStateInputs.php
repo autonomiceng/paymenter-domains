@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use App\Models\{Credit, Invoice, InvoiceItem, InvoiceTransaction, Server, ServiceCancellation};
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
@@ -85,8 +86,12 @@ final class DomainStateInputs
     /** A retired or refunded cycle permits a replacement only when billing's proof holds over every request in the generation. */
     private function prove(): void
     {
-        $retired = $this->cycles->filter(fn ($op) => isset($this->domains[$op->domain_id])
-            && RenewalCycles::replacementCandidate($op, $this->domains[$op->domain_id]));
+        $retired = $this->cycles->filter(function ($op): bool {
+            if (!isset($this->domains[$op->domain_id])) { return false; }
+            // One request that can't be read puts only its own domain under review, never the whole list.
+            try { return RenewalCycles::replacementCandidate($op, $this->domains[$op->domain_id]); }
+            catch (DecryptException) { $this->unproven[$op->domain_id] = true; return false; }
+        });
         if ($retired->isEmpty()) { return; }
         $credits = Credit::whereIn('user_id', array_map(fn ($d) => $d->user_id, $this->domains))->where('currency_code', 'USD')->get()->keyBy('user_id');
         $ids = $retired->keys()->all();
