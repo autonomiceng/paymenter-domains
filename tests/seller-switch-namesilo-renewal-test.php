@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory as Inventory;
   Queue::fake();
 $renewBindings = new AccountBindings($registry); $authority = new RenewalAuthority($renewBindings, $clock,offers: $GLOBALS['caps']??null);
 $guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
@@ -49,6 +50,20 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
         try { $billing->invoice($holding->id, $user); throw new LogicException('Renewals off must refuse a new invoice'); }
         catch (Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e) { same(Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff, $e->reason, 'An account that cannot send renewals gets no new invoice'); }
         config(['domains.namesilo_test.renewal' => true]);
+        // NameSilo takes no renewal on the day before expiry, so nobody can order one then: not the owner, the schedule or staff.
+        foreach ([Inventory::ISSUE_DAYS => 2, Inventory::DUE_DAYS => 1] as $key => $days) { $holding->service->product->server->settings()->updateOrCreate(['key' => $key], ['value' => $days, 'type' => 'integer']); }
+        $clock->instant = new DateTimeImmutable('2027-10-17T12:00:00Z');
+        foreach (['owner page' => fn () => $billing->requestOptions($holding->fresh()), 'owner' => fn () => $billing->invoice($holding->id, $user), 'schedule' => fn () => $billing->invoice($holding->id)] as $who => $order) {
+            try { $order(); $reason = null; } catch (Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e) { $reason = $e->reason; }
+            same(Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::OutsideCalendar, $reason, 'Too late for the '.$who);
+        }
+        same([], $cycles->complimentaryOptions($holding->id, $staff)['terms'], 'Staff get no renewal to fund');
+        commerceReject(fn () => $cycles->complimentary($holding->id, $staff, 1, new Money('8.95', 'USD'), 'staff_reviewed'));
+        same(0, Operation::where('domain_id', $holding->id)->where('action', 'renew')->count(), 'No order that cannot be sent');
+        // The day before that still works, and the invoice never falls due on a day it cannot be used.
+        $clock->instant = new DateTimeImmutable('2027-10-16T12:00:00Z');
+        same('2027-10-16', $billing->requestOptions($holding->fresh())['order_by'], 'The page names the last day');
+        same('2027-10-16', $billing->invoice($holding->id)?->due_at->format('Y-m-d'), 'The scheduled invoice is due on the last day');
     }
     $bill = $billing->invoice($holding->id, $user); $op = Operation::where('invoice_id', $bill->id)->sole();
     same($tlds[0]->server_id, SalesPolicy::where('tld', 'com')->sole()->server_id, 'Enom sells while NameSilo renews');

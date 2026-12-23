@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, 
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
@@ -239,12 +239,13 @@ final class DomainBilling
      * Totals equal the invoice amount (annual price times years); renewal invoices after it stay annual. */
     public function renewalChoices(Domain $d): array { return $this->options($d); }
 
-    /** Renewal years for the locked holding. Without a catalogue offer, only annual renewal is supported. */
+    /** Renewal years for the locked holding, none once its registrar stops taking renewals. Without a catalogue offer, only
+     * annual renewal is supported. */
     public static function renewalTerms(array $l, Clock $clock): array
     {
         $d = $l['domain'];
         if (RenewalRedemption::current($d)) { throw new RenewalRefused(RenewalCode::Restore); }
-        if (!TermSupport::annualBilling($d->tld)) { return []; }
+        if (!TermSupport::annualBilling($d->tld) || $clock->now() >= RegistrarRegistry::renewalUntil($d->registrar_key, $d->provider_expires_at->format('Y-m-d')) && !self::late($l, $clock)) { return []; }
         return $l['catalogue']?->renewalTerms(AccountBindings::binding($l['account']), $l['tld'], $l['prices'], $d->provider_expires_at)
             ?? TermSupport::renewal(null, null, $d->provider_expires_at, $clock->now());
     }
@@ -257,7 +258,7 @@ final class DomainBilling
             // Replacement proof needs all invoice members, including unexpected retained items.
             $l['items'] = \App\Models\InvoiceItem::whereIn('invoice_id', $l['invoices']->pluck('id'))->orderBy('id')->get();
             RenewalCycles::next($l);
-            $late = self::expired($l['domain'], $this->clock->now()) && EnomLateRenewal::accepted(AccountBindings::binding($l['account']));
+            $late = self::late($l, $this->clock);
             $this->requireRequest($l, true, $late ? 1 : null, $late);
             $support = self::renewalTerms($l, $this->clock);
             if ($late) { return ['terms' => ($support[1]['available'] ?? false) ? [1] : [], 'order_by' => null, 'late' => true]; }
@@ -271,7 +272,7 @@ final class DomainBilling
             }
             $scheduled = RenewalBillingSettings::enabled($l['settings']->pluck('value', 'key'))
                 && !RenewalStop::stopped($l) && in_array(1, $terms, true);
-            return ['terms' => $terms, 'order_by' => BillingCalendar::shift($l['domain']->provider_expires_at, -1),
+            return ['terms' => $terms, 'order_by' => BillingCalendar::lastDay($l['domain']->registrar_key, $l['domain']->provider_expires_at, $this->clock->now()->getTimezone()),
                 'lines' => $lines, 'next_annual' => $annual,
                 'scheduled_annual' => $scheduled ? $annual : null];
         })();
@@ -292,16 +293,21 @@ final class DomainBilling
         if (Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
         $now = $this->clock->now();
         $today = $now->format('Y-m-d');
-        if (!$late && ($manual ? $today >= $calendar['expiry'] : ($today < $calendar['issue'] || $today >= $calendar['due']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
+        $last = BillingCalendar::lastDay($l['domain']->registrar_key, $expiry, $now->getTimezone());
+        if (!$late && ($today > $last || !$manual && ($today < $calendar['issue'] || $today >= $calendar['due']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
         $term = $years ?? 1;
         if (!TermSupport::valid($term) || TermSupport::beyondHorizon(TermSupport::extend($expiry, $term), $now)) {
             throw new \DomainException(self::HORIZON_EXCEEDED);
         }
         if ($late && $l['operations']->contains(fn ($op) => $op->action === 'renew' && $op->base_expires_at == $l['domain']->provider_expires_at && isset($op->policy['renewal']['late']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
         if ($late) { $calendar['issue'] = $calendar['due'] = $today; }
-        elseif ($manual) { $calendar['due'] = min($calendar['expiry'], max($calendar['due'], $today)); }
+        else { $calendar['due'] = min($last, $manual ? max($calendar['due'], $today) : $calendar['due']); }
         return $calendar;
     }
+
+    /** The domain expired and its account still takes late renewals. */
+    private static function late(array $l, Clock $clock): bool
+    { return self::expired($l['domain'], $clock->now()) && EnomLateRenewal::accepted(AccountBindings::binding($l['account'])); }
 
     public static function expired(Domain $domain, \DateTimeImmutable $now): bool { return BillingCalendar::reached($domain->provider_expires_at?->format('Y-m-d'), $now); }
 }

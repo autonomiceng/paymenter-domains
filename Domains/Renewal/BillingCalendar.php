@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 /** Shared read-only calendar for native billing and adoption review. */
@@ -28,6 +29,13 @@ final class BillingCalendar
     }
     public static function requireTiming(int $issue, int $due): void
     { if ($issue <= $due || $due < self::MIN_DUE || $issue > self::MAX_ISSUE) { throw new \DomainException(self::INVALID); } }
+
+    /** The last whole day a new ordinary renewal can be ordered: before expiry, and while its registrar still takes one. */
+    public static function lastDay(string $registrar, \DateTimeImmutable $expiry, \DateTimeZone $zone): string
+    {
+        $until = RegistrarRegistry::renewalUntil($registrar, $expiry->format('Y-m-d'))->setTimezone($zone);
+        return min(self::shift($expiry, -1), self::shift($until, -1));
+    }
 
     public static function shift(\DateTimeImmutable $day, int $days): string
     { return $day->modify(sprintf('%+d days', $days))->format('Y-m-d'); }
