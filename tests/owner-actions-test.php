@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
 use Paymenter\Extensions\Servers\Domains\Dns\{DnsAnswer, DnsQuery};
-use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeDnsReader;
 foreach([0,1]as$i){
     $op=$newTransfer('owner-code-'.$i.'-placeholder.com',$i,true,false);$d=$op->domain;$exact='  Synthetic:Case-Sensitive + % é雪  ';
@@ -98,7 +97,7 @@ foreach([['signed',1,true,$chosen,$present],['unsigned',1,false,$chosen,null],['
     same($allowed===null&&!$unchecked,isset($op->fresh()->policy['owner_setup']),'Other nameservers before a transfer: '.$case);
     same((int)array_key_exists('nameservers',$more),count($dns->calls),'DNS is asked only for names the registry left out: '.$case);
     $said=$session->get('errors')?->first('nameservers');
-    if($unchecked){expect(str_starts_with($said,OwnerNameservers::KEEP)&&str_ends_with($said,DsState::UNREAD),'A list nobody can check is not saved, and the refusal says how to go on');continue;}
+    if($unchecked){same(OwnerNameservers::UNCHECKED,$said,'A list nobody can check is not saved, and the refusal says how to go on');continue;}
     if($allowed===null){continue;}
     if($i){foreach(explode("\n",$present)as$host){expect(str_contains($said,$host),'It names the nameservers to keep');}}
     else{same(OwnerNameservers::KEEP,$said,'With no list it says to keep them');}

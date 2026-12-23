@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Registra
 /** Browser input grammar only. Provider and operation validation still apply. */
 final class OwnerNameservers
 {
-    public const KEEP='Keep your current nameservers during this transfer.';
+    public const KEEP='Keep your current nameservers during this transfer.',
+        UNCHECKED='We couldn’t check your current nameservers. Try again later or open a ticket.';
     public static function lines(#[\SensitiveParameter] mixed $text): array
     {
         return is_string($text)?array_values(array_filter(array_map('trim',preg_split('/\r\n|\n|\r/',$text)),static fn($v)=>$v!=='')):[];
@@ -71,7 +72,7 @@ final class OwnerNameservers
             'duplicate'=>$duplicate.' is listed more than once.',
             'external'=>'Use nameservers outside '.$domain.', such as ns1.example.com.',
             'ds'=>DsState::waitText($reason['wait'],$reason['off']),
-            'transfer'=>$reason['now']?'Enter your current nameservers for this transfer ('.implode(', ',$reason['now']).').':self::KEEP.' '.DsState::UNREAD,
+            'transfer'=>$reason['now']?'Enter your current nameservers for this transfer ('.implode(', ',$reason['now']).').':self::UNCHECKED,
             'format'=>'Enter nameservers as hostnames, one per line.',
             default=>'These nameservers cannot be used for this domain. Contact support.',
         };
