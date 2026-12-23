@@ -85,7 +85,7 @@ final class AccountChecklist
         if ($binding !== null && $a->registrar_key === 'enom') {
             $on=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored($binding);
             $ready=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::available($binding);
-            $cause=$ready?null:($settings->purchaseAccepted('renewal')?'Ask your site admin to record Enom’s late renewal evidence.':'Late renewal is paused. Turn on Renewals first.');
+            $cause=$ready?null:($settings->purchaseAccepted('renewal')?'Ask your site admin to record Enom’s late renewal evidence.':'Turn on Renewals first.');
             $rows[]=self::paused($a,self::row('Late renewal',$on?'On':'Off',$on?'success':null,$on?null:$cause,$ready||$on?'late_renewal':null,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::HELP));
         }
         if($a->registrar_key==='namesilo'){$rows[]=self::row('Late renewal','Not supported',null,null,null,'Renew expired domains only through a registrar-supported late renewal process. NameSilo late renewal is not available here.');}

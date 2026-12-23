@@ -109,7 +109,7 @@ foreach (['registration','transfer'] as $kind) {
     }
     expect(str_contains($detail->evaluate('string(//*[@id="domain-order"])'),$bill->number),"The $kind detail names the invoice that pays for the order");
     same(null,DomainPage::notice($domain,'/tickets/create',$row),'No duplicate warning for ordinary nonpayment');
-    same(0,$detail->query('//*[@id="renewal"]')->length,"No renewal before $kind");
+    same(0,$detail->query('//*[@id="auto-renew"]')->length,"No renewal before $kind");
     same(null,DomainListRow::cells($row)['expires'],"No expiry read error before $kind");
 }
 $list=DomainListRow::expires($summary($paid));

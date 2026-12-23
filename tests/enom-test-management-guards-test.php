@@ -45,6 +45,10 @@ $liveSetting->value=json_encode(['fingerprint'=>$live->fingerprint,'feature'=>'m
 expect(Policy::stored($live)&&!Policy::accepted($live),'New Live consent still requires activation');
 $engine=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
 foreach(['domains.enom_writes.management'=>false,'domains.enom_catalogue.enabled'=>false,'domains.enom_identity.environment'=>'live'] as $key=>$value){$old=config($key);config([$key=>$value]);commerceReject(fn()=>$engine->request($user,$d->id,'lock',['locked'=>false],hash('sha256',$key),$driver));config([$key=>$old]);}
+// Glue changes are allowed at Enom under the same consent.
+$op=$engine->request($user,$d->id,'glue_add',['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8'],hash('sha256','glue'),$driver);
+same('succeeded',$engine->run($op->id,$driver)->state,'A glue record is added at Enom');
+Policy::requireAction($b,'glue_update');Policy::requireAction($b,'glue_delete');
 $op=$engine->request($user,$d->id,'lock',['locked'=>false],hash('sha256','proof'),$driver);
 // Unsent proof needs the exact live operation reservation.
 $refuse=static function(Closure $f):void{try{$f();throw new LogicException('Reservation should refuse');}catch(EnomTestCallLimit){}};

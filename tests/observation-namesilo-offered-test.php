@@ -35,8 +35,8 @@ foreach (['dns','srv','ds'] as $kind) {
     same(State::NotSupported,DomainRows::family($rows[$kind])->state,'External DNS has no stale record warning for '.$kind);
 }
 // On our own nameservers the customer is told where to change records: the control panel only while hosting for this domain runs.
-$step=static fn():string=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns']['customer'];
-$external=$step();
+$step=static fn(string $reader='customer'):string=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'][$reader];
+$external=$step();$staffExternal=$step('staff');
 $saveTemplate=static function(string $name,array $servers)use($user):void {
     $template=Illuminate\Support\Facades\DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>$name,'enabled'=>true,'nameservers'=>$servers,'edited_by'=>$user->id,'reason'=>'Synthetic default']));
     fixtureBusinessChoice(Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY,(string)$template->id);
@@ -44,12 +44,16 @@ $saveTemplate=static function(string $name,array $servers)use($user):void {
 $saveTemplate('Our nameservers',array_reverse($record['settings']['nameservers']['facts']['nameservers']));
 $ticket=$step();
 expect(str_contains($ticket,'ticket')&&$ticket!==$external,'Our nameservers with no hosting send the customer to a ticket');
+expect($step('staff')!==$staffExternal,'Staff are not sent to an outside DNS host for records on our own nameservers');
 $plan=commerceHosting();$plan->update(['server_id'=>App\Models\Server::create(['name'=>'Synthetic panel','extension'=>'Plesk','type'=>'server'])->id]);
 $hosting=App\Models\Service::create(['user_id'=>$d->user_id,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
 $hosting->properties()->create(['name'=>'Domain','key'=>'domain','value'=>$d->domain]);
 expect(str_contains($step(),'control panel'),'Running hosting for this domain has the control panel');
 $dnsRow=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'];
 expect(RecordFamilies::value($dnsRow,Reader::Customer)->state===null,'The control panel step is the row\'s value, not a note under Not supported');
+require_once __DIR__.'/Support/staff-panel.php';require_once __DIR__.'/Support/storefront.php';staffPanel();$staffPage=static fn(string ...$more)=>storefrontDom(Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,...$more]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html());
+same(1,$staffPage('admin.services.view','admin.services.update')->query('//a[normalize-space()="Open hosting"][contains(@href,"/'.$hosting->id.'/")]')->length,'Staff open the hosting service from the DNS records row');
+same(0,$staffPage()->query('//a[normalize-space()="Open hosting"]')->length,'Staff who cannot edit services get no link to one');
 $saved=$d->fresh()->observation;$newer=$saved;
 $newer['sections']['nameservers']=['name'=>$d->domain,'generation'=>$d->authority_generation,'account_fingerprint'=>$d->account_fingerprint,'operation_key'=>'moved-ns','at'=>$clock->now()->format(DATE_ATOM),'facts'=>['nameservers'=>['ns1.moved.example.net','ns2.moved.example.net']]];
 $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A confirmed move to other nameservers ends the control panel step before the next full read');

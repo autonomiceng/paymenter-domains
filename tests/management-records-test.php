@@ -67,6 +67,7 @@ foreach([['Added already','glue_add','8.8.8.8','8.8.8.8',null,'succeeded','readb
     same($sent,count(array_filter($state->calls,fn($v)=>str_ends_with($v[0],'NameServer'))),$case.': writes');
     $now=$appears??$has;same([$now,$now],[$state->glue[$host]??null,$d->fresh()->observation['record_reads'][$host]['facts']['ip']],$case.': the domain has the registrar\'s address');
     $calls=$state->calls;$management->run($op->id,$driver);same($calls,$state->calls,$case.': ended');
+    if($end==='rejected'){same($code==='glue_host_exists',str_contains(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh())['glue']['text'],'Edit it to use '.$ip),$case.': only a host that exists tells the customer to edit it to the address they asked for');}
 }
 [$d,$driver]=$holding(placeholderComFixtureName('manage-glue-unknown-placeholder.com'));$state->fault='CheckNSStatus';$op=$submit($d,$driver,'glue_add',['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8']);same('held',$management->run($op->id,$driver)->state,'Unknown host status never means absent');
 foreach([['A','192.0.2.53'],['AAAA','2001:db8::53'],['CNAME','alias.example.com.'],['URL','https://example.com/path'],['FRAME','http://example.com/'],['MXE','198.51.100.53']] as [$type,$address]){same($address,DnsRecord::host(['name'=>'www','type'=>$type,'address'=>$address])['address'],'Source DNS type validated');}

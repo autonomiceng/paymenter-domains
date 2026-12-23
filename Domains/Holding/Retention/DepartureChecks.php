@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers;
+use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, HoldingReadRetry};
@@ -19,7 +20,6 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 final class DepartureChecks
 {
     public const PAUSED='Registrar changes paused while we check this domain.';
-    public const RENEWAL_WAITS='Renewal waits while we check this domain.';
     public const REGISTRAR=['lock','auth_code_email','contacts','contact_profile','nameservers','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     public function __construct(private DnsReader $dns,private Clock $clock,private ?\Closure $factory=null) {}
     public static function suspected(Domain $d): bool
@@ -64,13 +64,19 @@ final class DepartureChecks
         if(RegistrationDns::registrarDns($d)){return 'registrar';}
         return 'other';
     }
-    /** The staff words for dnsCase(): a short title for the Nameservers row and a sentence for the DNS records row. @return array{0:string,1:string}|null */
+    /** The last read's nameservers when they are the site's own, so staff see them by name. Also read after a confirmed departure. */
+    public static function ourHosts(Domain $d): ?array
+    {
+        $read=ObservationProjection::nameservers($d);
+        return $read?->state==='observed'&&RecordFamilies::dnsHost($d,$read->nameservers)[0]!=='other'?$read->nameservers:null;
+    }
+    /** The staff words for dnsCase(): a short title for the Nameservers row and a sentence for the DNS records row; none for our own nameservers. @return array{0:string,1:string}|null */
     public static function staffDnsCase(Domain $d): ?array
     {
         $product=match($d->registrar_key){'enom'=>'Enom DNS','namesilo'=>'NameSilo DNSOwl',default=>null};
         return match(self::dnsCase($d)){
             'registrar'=>["Our registrar's DNS",($product?'On '.$product.', our':'On our')." registrar's DNS."],
-            'other'=>['Other nameservers','On other nameservers.'],
+            'other'=>self::ourHosts($d)===null?['Other nameservers','On other nameservers.']:null,
             default=>null};
     }
     /** The public registry's last answer lists a registrar other than this holding's: the transfer completed, so our

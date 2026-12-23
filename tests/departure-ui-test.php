@@ -50,14 +50,12 @@ foreach($mx['inventory'] as $i=>$record){
     $text=$mxRows->item($i)?->textContent??'';
     $check(str_contains($text,$record['address']) && str_contains($text,(string)$record['mx_pref']),'Saved MX priority accompanies '.$record['address']);
 }
-// The staff head says where and when the absence was read; Registration dates the absence read.
+// First read says where and when the absence was read, and Registration dates it too.
 $staffDom=Dom\HTMLDocument::createFromString('<!doctype html><meta charset="utf-8">'.$page->html(),LIBXML_NOERROR);
-$fresh=$d->fresh();$read=\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(strtotime($fresh->observation['renewal_ownership']['at']));
-$detail=(string)$staffDom->querySelector('[data-piece="head-detail"]')?->textContent;
-foreach([\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::registrar($fresh),(string)$fresh->server->name,$read] as $fact){$check($fact!==''&&str_contains($detail,$fact),'The staff head names the registrar, account and absence read time: '.$fact);}
-$owned=null;foreach($staffDom->querySelectorAll('[data-piece="row"]') as $row){if(trim((string)$row->querySelector('.domains-panel-row-k')?->textContent)==='In registrar account'){$owned=$row->textContent;}}
-$check($owned!==null&&str_contains($owned,$read),'In registrar account carries the absence read time');
-$absenceAt=strtotime($fresh->observation['renewal_ownership']['at']);
+$fresh=$d->fresh();$absenceAt=strtotime($fresh->observation['renewal_ownership']['at']);$first=$staffDom->querySelector('[id$="-row-first-read"]');
+foreach([\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::registrar($fresh),(string)$fresh->server->name] as $fact){$check($fact!==''&&str_contains((string)$first?->textContent,$fact),'First read names the registrar and account: '.$fact);}
+$owned=null;foreach($staffDom->querySelectorAll('[data-piece="row"]') as $row){if(trim((string)$row->querySelector('.domains-panel-row-k')?->textContent)==='In registrar account'){$owned=$row;}}
+foreach([$first,$owned] as $row){$check($row?->querySelector('[wire\:key="moment-'.$absenceAt.'"]')!==null,'The row carries the absence read time');}
 $railReads=$staffDom->querySelectorAll('[data-piece="trace"] [wire\:key="moment-'.$absenceAt.'"]');
 $check($railReads->length===1,'Activity lists the absence read at its recorded time');
 $absenceRow=$railReads->item(0)?->closest('[data-domains-tone]');

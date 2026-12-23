@@ -29,8 +29,7 @@ same(null,$off['note'],'Orders off disables edit controls without inventing a cu
 $blockedRow=$view();
 $blockedRow->assertSee($off['held'])->assertSeeHtml('aria-disabled="true"');
 // Email auth code is a row like the others: under Registration, with its words, and blocked with the reason when changes are on hold.
-$blockedRow->assertSeeInOrder(['Registrar records','Registration','Transfer lock','Email auth code',\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::authCodeRoute($d),'Email code','Registrar auto-renew'])->assertSee($off['held']);
-expect(in_array('Email auth code',DomainDecisions::SECTIONS['Registration'],true)&&!in_array('Auth code',DomainDecisions::SECTIONS['Contacts and DNS'],true),'The row sits under Registration');
+$blockedRow->assertSeeInOrder(['Registration','Transfer lock','Email auth code',\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::authCodeRoute($d),'Email code','Registrar auto-renew'])->assertSee($off['held']);
 $processing(true);
 $view()->assertSeeInOrder(['Transfer lock','Email auth code','Email code','Registrar auto-renew']);
 same('Email code',DomainEditActions::for($d->fresh())['rows']['Email auth code'][0]->getLabel(),'The live button says what the mock says');

@@ -29,9 +29,6 @@ final class AfterExpiry
         return $fee === null ? null : MoneyDisplay::charge(NativeDomainGuard::gross($fee, HoldingNativeLocks::tax($user)));
     }
 
-    /** The "?" beside a renewal price, before redemption. */
-    public static function help(string $fee): string { return 'In redemption, the restore fee is '.$fee.' including a one-year renewal.'; }
-
     /** @param list<string> $endings @return array{fees: array<string, string>, emails: ?array{list<int>, list<int>}} */
     public static function read(array $endings): array
     {

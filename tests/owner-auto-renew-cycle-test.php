@@ -41,7 +41,7 @@ DB::table('domains_events')->where('subject_type','domain')->where('subject_id',
 Auth::login($staffActor);
 same(['Off','Turned off by customer'],[DomainDecisions::for($d->fresh())['Renewal']['value'],DomainDecisions::for($d->fresh())['Renewal']['sub']],'Unreadable audit does not break staff facts');
 $native=\Livewire\Livewire::actingAs($staffActor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id]);
-$native->assertSuccessful()->assertSee('Billing');
+$native->assertSuccessful();
 \Livewire\Livewire::actingAs($staffActor)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager::class,['ownerRecord'=>$d->fresh(),'pageClass'=>Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class])
     ->assertSuccessful()->assertSee('Auto-renew changed')->assertDontSee('invalid ciphertext');
 echo "Owner renewal payment, later cycle and staff facts passed.\n";$nativeSuccessful=true;

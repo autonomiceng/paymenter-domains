@@ -47,6 +47,16 @@ $name=(fn(string $n)=>ctype_digit($n)?'Invoice #'.$n:$n)(Paymenter\Extensions\Se
 same([5,true,true],[count($departed),str_contains((string)$departed[1]['event'],$name),str_contains((string)$departed[4]['sub'],$d->fresh()->user->email)],'History lists the confirmation, the closed invoice, the credit, the released name and the email');
 same(trim($staff->first_name.' '.$staff->last_name)?:'Staff',$departed[0]['by'],'The confirmation row names the staff member who confirmed');
 expect(str_contains((string)$departed[2]['sub'],'$'.number_format($saved['credit_minor']/100,2)),'The Added to account credit row carries the saved credit amount');
+// Our own nameservers are listed by name, as they were before the departure was confirmed.
+$fresh=$d->fresh();$hosts=['ns1.site-dns.example.net','ns2.site-dns.example.net'];$p=$fresh->observation;
+if(isset($p['sections']['nameservers'])){$p['sections']['nameservers']['facts']['nameservers']=$hosts;}else{$p['nameservers']['nameservers']=$hosts;}
+$was=$fresh->only(['observation','renewal_policy']);$seed=static fn(array $values)=>$d->fresh()->forceFill($values)->saveQuietly();
+$seed(['observation'=>$p,'renewal_policy'=>[...$fresh->renewal_policy,'departure'=>[...$fresh->renewal_policy['departure'],'dns_case'=>'other']]]);
+$listsHosts=static fn()=>array_map(static fn($host)=>str_contains(Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->html(),$host),$hosts);
+same([false,false],$listsHosts(),'Nameservers elsewhere stay unnamed');
+$profile=Illuminate\Support\Facades\DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>'Site DNS','nameservers'=>$hosts,'enabled'=>true,'edited_by'=>$staff->id,'reason'=>'Synthetic site default']));
+fixtureClearBusinessChoice(Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY);fixtureBusinessChoice(Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY,(string)$profile->id);
+same([true,true],$listsHosts(),'Our own nameservers show by name');$seed($was);
 // A dispute lost after the departure opens an account hold on the departed domain. Billing offers Release hold, which clears it.
 require_once __DIR__.'/Support/money-receipt.php';
 class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');

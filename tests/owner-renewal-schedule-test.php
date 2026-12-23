@@ -5,6 +5,7 @@ require __DIR__.'/Support/owner-auto-renew.php';
 use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 [$op]=$prepare(placeholderComFixtureName('owner-calendar-placeholder.com'));
 $d=$op->domain()->firstOrFail();
@@ -53,29 +54,24 @@ foreach(['pending','paid','cancelled'] as $status){
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);
 DB::table('domains_operations')->where('id',$renewal->id)->update(['state'=>'held']);
 same([],$owners->present($d->fresh())->renewalSchedule,'Invoice under review never falls back to projected dates');
-// Staff must not forecast another payment for an early invoice already paid in this cycle.
+// Staff see no other invoice for a cycle that has one.
 Illuminate\Support\Facades\Auth::setUser(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]));
-// The issue date forecast lives on Next invoice; the Renewal line names only the payment way.
-$staffForecast=static fn()=>(string)(Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())['Next invoice']['value']??'');
-$issue=Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($expected['issue'])->text;
-expect(!str_contains($staffForecast(),$issue),'An issued pending invoice replaces the staff payment forecast');
-expect(array_key_exists('Next invoice',Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())),'An unpaid renewal retains its invoice obligation');
+$staff=static fn():array=>Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh());
+same(Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INVOICE['review'],$staff()['Open invoice']['sub']??null,'A held renewal keeps its invoice, under review');
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);
 foreach(['queued','succeeded'] as $state){
     $renewal->update(['state'=>$state]);
-    expect(!str_contains($staffForecast(),$issue),'A paid '.$state.' renewal cannot forecast another payment for this cycle');
-    expect(!array_key_exists('Next invoice',Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())),'A paid '.$state.' renewal cannot forecast another invoice for this cycle');
+    expect(!array_key_exists('Next invoice',$staff()),'A paid '.$state.' renewal leaves no invoice to chase');
 }
-// A cancelled unpaid cycle may be replaced, and a paid older cycle does not settle this one.
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'cancelled']);
+// A paid older cycle does not settle this one.
 $renewal->update(['state'=>'rejected','safe_code'=>'renewal_cancelled_unpaid']);
-expect(str_contains($staffForecast(),$issue),'A cancelled unpaid renewal retains the future payment forecast');
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);
-DB::table('domains_operations')->where('id',$renewal->id)->update(['base_expires_at'=>$d->provider_expires_at->subYear(),'safe_code'=>null]);
-expect(str_contains($staffForecast(),$issue),'A paid older cycle cannot hide this cycle payment forecast');
-expect(array_key_exists('Next invoice',Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($d->fresh())),'An unsettled current cycle retains its invoice forecast');
+$older=$d->fresh();$older->provider_expires_at=$d->provider_expires_at->subYear();
+DB::table('domains_operations')->where('id',$renewal->id)->update(['base_expires_at'=>$older->provider_expires_at,'operation_key'=>RenewalCycles::key($older),'safe_code'=>null]);
+expect(!isset($staff()['Open invoice']),'A paid older cycle is not the invoice of this one');
 // Fully returned funding with replacement authority no longer pays for the current cycle.
-DB::table('domains_operations')->where('id',$renewal->id)->update(['base_expires_at'=>$d->provider_expires_at]);
+DB::table('domains_operations')->where('id',$renewal->id)->update(['base_expires_at'=>$d->provider_expires_at,'operation_key'=>RenewalCycles::key($d)]);
 $renewal->refresh()->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);
 App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,$renewal->amount);
@@ -84,7 +80,6 @@ $refundStaff=staffUser(['admin.domains.manage','admin.invoices.update']);
 Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::recoverDomain($d->fresh(),$clock);
 same('paid',$invoice->fresh()->status,'A refunded invoice retains its native paid status');
 expect(Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::reviewed($renewal->fresh(),$d->fresh()),'Returned funding releases this cycle for replacement');
-expect(str_contains($staffForecast(),$issue),'A refunded renewal authorized for replacement retains the future payment forecast');
 // A late payment on an early renewal closed unpaid becomes credit, not funding for this cycle.
 $closedInvoice=$billing->invoice($d->id,$user,1);
 $closedRenewal=Operation::where('invoice_id',$closedInvoice->id)->sole();
@@ -94,5 +89,4 @@ App\Helpers\ExtensionHelper::addPayment($closedInvoice->id,null,$closedRenewal->
 (new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock))->creditRejected($closedRenewal->id);
 same('cancelled',$closedInvoice->fresh()->status,'A late receipt leaves the closed invoice cancelled');
 expect(MoneyFacts::lateReturns($closedRenewal->fresh())!==[],'The closed renewal payment is returned as account credit');
-expect(str_contains($staffForecast(),$issue),'A late-paid closed renewal credited to the account retains the future payment forecast');
 $nativeSuccessful=true;echo "Owner renewal schedule passed.\n";

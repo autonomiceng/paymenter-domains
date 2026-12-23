@@ -168,7 +168,7 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                         ->blocked('Transfers can\'t be turned on without a Live registrar account.'),
                 ], null, 'kit-toggle-orders'),
                 Sheet::section('Payment', [
-                    SettingsRow::make('Auto-renew', Value::plain(Plain::On, 'Paid by Auto Pay. We charge Visa 4242 $10.99 on Oct 14, 2027.')),
+                    SettingsRow::make('Auto-renew', Value::plain(Plain::On, 'Auto Pay is set to use the card ending 4242.')),
                 ], null, 'kit-toggle-payment'),
                 Sheet::section('Domain lock', [
                     Row::make('Transfer lock', Value::plain(Plain::On))->actions(self::kit('lock', 'Turn off', 'Transfer lock')),

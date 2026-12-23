@@ -16,6 +16,12 @@ final class Facts
         $invoice=\App\Models\Invoice::find($id);
         return $invoice&&\App\Admin\Resources\InvoiceResource::canEdit($invoice)?self::url(fn()=>\App\Admin\Resources\InvoiceResource::getUrl('edit',['record'=>$id])):null;
     }
+    /** The service's edit page, when this staff member may edit it. */
+    public static function serviceUrl(int $id): ?string
+    {
+        $service=\App\Models\Service::find($id);
+        return $service&&\App\Admin\Resources\ServiceResource::canEdit($service)?self::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$id])):null;
+    }
     /** The staff invoice name, as the staff invoice list shows it: its number (INV-26) once it has one, else "Proforma #" and its ID. */
     public static function invoiceName(int $id): string
     {

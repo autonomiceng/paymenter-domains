@@ -40,6 +40,13 @@ $check('customer /domains',function()use($customer,$d):void{Auth::setUser($custo
 DB::table('domains_domains')->where('id',$d->id)->update(['renewal_policy'=>$stored]);Auth::setUser($actor);
 $observation=$d->fresh()->getRawOriginal('observation');DB::table('domains_domains')->where('id',$d->id)->update(['observation'=>'batch6-explicit-unreadable-fixture']);
 $check('staff unreadable observation',fn()=>$view()->assertSuccessful()->assertSee(DomainDecisions::CHECK_KEY));
+// A confirmed departure keeps its saved record and Billing beside the unreadable read, whichever DNS case it saved.
+$kept=$d->fresh()->only(['status','renewal_policy']);$seed=static fn(array $values)=>$d->fresh()->forceFill($values)->saveQuietly();
+foreach(['other','registrar'] as $case){
+    $seed(['status'=>'departed','renewal_policy'=>[...$kept['renewal_policy'],'departure'=>['reason'=>array_key_first(\Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture::REASONS),'note'=>'Synthetic departure note','actor_id'=>(int)$actor->id,'confirmed_at'=>$clock->now()->format(DATE_ATOM),'dns_case'=>$case,'invoices'=>[]]]]);
+    $check('confirmed departure, '.$case,fn()=>$view()->assertSuccessful()->assertSee('Synthetic departure note')->assertSee('Service #'.$d->service_id));
+}
+$seed($kept);
 // A cached manual result outlives encrypted facts becoming unreadable. Both result paths must still render.
 $job=new SyncDomainRecords((int)$actor->id,(int)$d->id,$d->authority_generation,$d->account_fingerprint);
 $key=$job->uniqueId().':result';$before=$d->fresh()->getRawOriginal();

@@ -6,7 +6,10 @@ namespace Paymenter\Extensions\Servers\Domains\Installation;
 
 use Illuminate\Support\Facades\Schema;
 
-/** A feature's table definitions; Registry orders them and Verification checks them. */
+/**
+ * A feature's table definitions; Registry orders them and Verification checks them. A feature returns its Baseline
+ * class's definitions until it changes a table; then it writes its own in full and ships a SchemaChange.
+ */
 abstract class TableSchema
 {
     abstract protected static function definitions(): array;
