@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     HoldingReadRetry, ObservationProjection, ObservationWork, ReadProjection, ReadState, ReadStates,
@@ -189,7 +190,8 @@ final class DomainDecisions
             $off=match(true) {$renewal===null=>null,RenewalStop::adopted($renewal)=>'Set at import',$pending=>'Until import',
                 RenewalStop::blocksExisting($renewal)=>'Service cancellation pending',$cancel=>'Cancels at period end',
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
-                self::accountRenewalsOff($d)=>self::ACCOUNT_RENEWALS_OFF,default=>null};
+                self::accountRenewalsOff($d)=>self::ACCOUNT_RENEWALS_OFF,
+                AdoptionRenewalEligibility::unproven($d)=>AdoptionRenewalEligibility::STAFF,default=>null};
             $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread,help:self::help()['Renewal']):Facts::row($off?'Off':'On',sub:$off,help:self::help()['Renewal']);
             $f['Renewal price']=self::price($d,$service,$observation);
             if ($renewal !== null) {

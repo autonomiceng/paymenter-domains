@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\{Operations\Reconciliation\OperationTerminalProof, Catalogue\TermSupport};
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, ExpiryPrecision, Money};
@@ -74,6 +75,9 @@ final readonly class RenewalAuthority
                         && WriteMoney::compare((new Money($prior->cost['actual']['amount'] ?? '', 'USD'))->amount,
                             (new Money($admission['cost']['amount'] ?? '', 'USD'))->amount) === 0;
                 } catch (\InvalidArgumentException | \TypeError) {}
+                if ($l['identity_source']['kind'] === 'adoption') {
+                    $nonpremium = AdoptionRenewalEligibility::confirmation($domain) !== null;
+                }
                 // A longer term is admissible only through its named debt's frozen exact-term rule.
                 $termRule = TermSupport::admits($request->years, $issued?->policy['renewal'] ?? null);
                 return [$binding, $domain->domain, $current, $retail, $nonpremium, $capabilityUntil, $termRule];

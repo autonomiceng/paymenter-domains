@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -20,7 +21,7 @@ final readonly class OwnerAutoRenew
     public static function available(array $l): bool
     {
         $d=$l['domain'];$service=$l['service']??$d->service;
-        return !$d->adoptionPending() && $d->billing_managed && $d->status==='active'
+        return !$d->adoptionPending() && !AdoptionRenewalEligibility::unproven($d) && $d->billing_managed && $d->status==='active'
             && $d->provider_expires_at!==null && $service?->status==='active' && !RenewalStop::blocked($l) && !RenewalRedemption::current($d);
     }
     /** Only the native end-of-period request goes. The owner's saved choice stays as it was. */

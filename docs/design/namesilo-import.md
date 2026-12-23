@@ -25,14 +25,14 @@ or fabricated instant precision. Privacy, lock and normalized nameservers are re
 encrypted holding snapshot. Contact profiles are not imported or associated. Commit retains
 native IDs/locks, replay behavior and evidence, after another unlocked read, with no purchase or invoice.
 
-Active state (`ordinary` in the shared import DTO) does not prove non-premium renewal cost.
-`AdoptionRenewalEligibility` enforces that: imported NameSilo holdings cannot obtain new
-manual or scheduled renewal debt, and the staff preview/modal does not promise a charge/date
-or renewal. Existing NameSilo execution still requires genuine non-premium acquisition proof;
-import fabricates none. No configuration flag or TLD catalogue price clears this restriction.
-Relaxing it needs domain-specific renewal price evidence.
+NameSilo does not report premium status for an owned domain. Before confirming, check that
+NameSilo shows its standard renewal price for that name in that account. Staff with import
+permissions can confirm during import or later on the domain page. The encrypted renewal
+policy retains the staff ID, name, time, domain, holding generation and registrar account.
+Without matching evidence, billing and registrar spending stay blocked. The first renewal
+is for one year. Later renewals use the usual terms. A move requires fresh confirmation.
 Owner do-not-renew intent and native cancellations are preserved independently.
 
 Offline tests exercise the real admitted read runtime with a namespaced fake physical wire,
 shared preview/commit, no-money/no-operation behavior, encrypted settings, nullable reference,
-date precision, local replay and both billing refusals. They establish no provider acceptance.
+date precision, local replay, billing refusals and one paid renewal. They establish no provider acceptance.

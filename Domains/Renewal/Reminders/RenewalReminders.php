@@ -89,6 +89,7 @@ final class RenewalReminders
         $unproven=AdoptionRenewalEligibility::unproven($d);
         if(!$op&&$renewOn){try{$calendar=BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing());}catch(\Throwable){$alert('reminder_failed');return null;}
             if(BillingCalendar::reached($complimentary?$calendar['due']:$calendar['issue'], $utc)){if(!$retired){$alert($unproven?'imported_renewal_unproven':($complimentary?'missing_execution':'missing_obligation'));}return null;}}
+        if($unproven&&$complimentary){return null;}
         if($unknown&&!$op&&$renewOn&&!$complimentary){return null;}
         if(($offset=self::offset($schedule,$days))===null){return null;}
         $data=['complimentary'=>$complimentary&&$renewOn,'can_turn_on'=>RenewalStop::offReason($l)==='owner'&&OwnerAutoRenew::available($l)];

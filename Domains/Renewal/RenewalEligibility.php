@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal;
 
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -32,6 +33,8 @@ final class RenewalEligibility
                 || $d->price_mode === 'complimentary' && ComplimentaryAccounts::authorization((int) $l['service']->user_id))) {
             return RenewalCode::Authority;
         }
+        if ($phase !== RenewalPhase::Settlement && AdoptionRenewalEligibility::unproven($d)) { return RenewalCode::Authority; }
+        if ($request && $request->years !== 1 && AdoptionRenewalEligibility::annualOnly($d)) { return RenewalCode::Term; }
         if ($phase === RenewalPhase::Execution && ($request === null || !self::current($l, $request))) { return RenewalCode::Anchor; }
         $spends = $phase === RenewalPhase::Issue || $phase === RenewalPhase::Execution;
         if ($spends && ($d->renewal_policy['automatic_spend_paused'] ?? false)) { return RenewalCode::Paused; }

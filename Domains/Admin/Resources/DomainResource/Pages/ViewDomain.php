@@ -3,6 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages;
 use Filament\Actions\Action;
+use Filament\Forms\Components\{Checkbox, Hidden};
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionMapping, AdoptionRenewalEligibility};
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
@@ -290,6 +292,31 @@ class ViewDomain extends RecordDetailPage
     { return Sheet::button(OperationActions::scheduledReads($this->getRecord())[0]??Action::make('resume_observation')->hidden()); }
     public function notice_reviewAction(): Action
     { return Sheet::button(NoticeReview::action($this->getRecord())); }
+    public function confirm_priceAction(): Action
+    {
+        $d=$this->getRecord();
+        return Sheet::button(Action::make('confirm_price')->label('Confirm')->extraAttributes(['aria-label'=>'Confirm standard renewal price'])
+            ->visible(fn()=>AdoptionRenewalEligibility::unproven($d) && collect(AdoptionCommit::PERMISSIONS)->every(Staff::can(...)))
+            ->modalHeading('Confirm standard renewal price')->modalSubmitActionLabel('Confirm')
+            ->schema([Hidden::make('scope')->default(fn()=>AdoptionMapping::stamp(AdoptionRenewalEligibility::scope($d))),
+                Checkbox::make('standard_price')->label(AdoptionRenewalEligibility::LABEL)->accepted()->required()])
+            ->action(function(array $data)use($d):void {
+                try { app(AdoptionCommit::class)->confirmPrice($d,Auth::user(),$data['scope']); }
+                catch (\Throwable $error) {
+                    \Filament\Notifications\Notification::make()->danger()->title('Could not confirm the renewal price')
+                        ->body(UnexpectedError::explain($error,'renewal price confirmation',$d->id,'Reload the domain and check the registrar account.'))->send();
+                }
+            }));
+    }
+    private function standardPrice(Domain $d): Row
+    {
+        $proof=AdoptionRenewalEligibility::confirmation($d);
+        $value=$proof ? Value::fact(Fact::entered($proof['name']) ?? Fact::words('Staff #'.$proof['actor_id']),'Confirmed',Fact::date($proof['at'],Reader::Staff))
+            : Value::state(State::NeedsReview,Reader::Staff);
+        $row=Row::make('Standard renewal price',$value);
+        $action=$this->getAction('confirm_price',false);
+        return $action?->isVisible() ? $row->actions($action) : $row;
+    }
     protected function sectionOrder(): array { return ['Departure','DNS','Registration','Billing']; }
     protected function sections(): array
     {
@@ -356,6 +383,7 @@ class ViewDomain extends RecordDetailPage
         foreach ($placed as $title=>$labels) {
             $rows=[];
             foreach (array_intersect($labels,array_keys($facts+$records)) as $label) { $rows[]=$records[$label]??$this->row($label,$facts[$label],$this->side($label,$facts[$label],$edits,$label===$slot?$review:null)); }
+            if ($title==='Registration' && AdoptionRenewalEligibility::needsStaff($d) && !\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::adopted(['domain'=>$d])) { array_unshift($rows,$this->standardPrice($d)); }
             $held=$title==='Registration'?self::heldOrderRow($d):null;
             $sections[]=Section::make($title,[...array_filter([$notices[$title]??null]),...($held?[$held]:[]),...$rows]);
         }
