@@ -9,13 +9,15 @@
     document.addEventListener('change', async event => {
         const box = event.target.closest('[data-dns-record]');
         if (!box || event.target.name !== 'record[type]') return;
-        const form = event.target.form;
+        const form = event.target.form, body = new URLSearchParams(new FormData(form));
+        // Until the new fields are here, typing would be lost and a second choice could save.
+        box.inert = true;
         try {
-            const response = await fetch(form.action, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams(new FormData(form))});
+            const response = await fetch(form.action, {method: 'POST', credentials: 'same-origin', body});
             const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-dns-record]');
             next.querySelector('[autofocus]')?.removeAttribute('autofocus');
             box.replaceWith(next); next.querySelector('select').focus();
-        } catch { form.submit(); }
+        } catch { box.inert = false; form.submit(); }
     });
     document.querySelectorAll('[data-contact-fields]').forEach(group => {
         const requiredCountries = JSON.parse(group.dataset.stateCountries);

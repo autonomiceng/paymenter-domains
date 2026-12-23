@@ -86,6 +86,10 @@ foreach ([
     writeRenderArtifact($out.'/label-'.$case.'.html', view('domains::partials.client-script')->render());
 }
 
+// The DNS record form as the server answers a new type.
+writeRenderArtifact($out.'/dns-types.json', json_encode(array_map(static fn ($type) => view('domains::dns', ['form' => ['key' => null, 'row' => DnsRecord::blank($type)]] + $cases['dns'])->render(),
+    ['A' => 'A', 'SRV' => 'SRV']), JSON_THROW_ON_ERROR));
+
 // Render real contact fields so the client check covers both initial suggestions and country changes.
 $contacts = [];
 foreach (['US', 'CA', 'GB', 'AU', ''] as $country) {
