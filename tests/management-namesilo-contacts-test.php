@@ -26,7 +26,10 @@ $cases['contacts']=static function()use($holding,$submit,$management,$ms,$writes
     $stage->refresh(); $id=$stage->managementAttempt()?->ack['profile_id'];
     expect($stage->profile_fingerprint !== null,'Verified creation claims the provider identity'); $stageNonce=hash('sha256','stage-association'); Cache::flush(); $ms->calls=[]; $ms->apply=false;
     $op=$management->request($user,$d->id,'contacts',$input,$stageNonce,$driver);
+    $seen=$d->fresh()->observation;$seen['facts']['verification']=['required'=>true,'email'=>'old@example.com','due'=>'2027-01-04','suspension'=>null];$d->fresh()->update(['observation'=>$seen]);
     same('uncertain',$management->run($op->id,$driver)->state,'Association ack without readback remains uncertain');
+    $check=$d->fresh()->observation['facts']['verification'];
+    same([true,null,null],[$check['required'],$check['email'],$check['due']],'A sent contact change drops the old destination, not the requirement');
     same(['contactDomainAssociate'],array_column($writes(),0),'Association gets its own one-write grant');
     expect(!isset($op->fresh()->managementAttempt()->reads[0]['facts']['contacts']),'Unconfirmed association retains no desired-as-observed contacts');
     same(null,ManagementProfiles::approved($d),'A used stage is no longer offered');

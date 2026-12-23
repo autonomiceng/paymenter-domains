@@ -123,8 +123,8 @@ trait ManagementReadback
             if ($terminal) { ManagementSequence::end($op, $l['operations'], $this->clock->now()); }
             $known = $ok && $confirmed && ManagementEvidence::resolved($op,$l['domain']);
             if ($known) {
-                // Changing contacts invalidates the destination, but only a fresh registrar check can lift a suspension.
-                if (isset($projection['facts']['verification']) && in_array($op->action,['contacts','privacy_enable','privacy_disable'],true)) {
+                // The change may have met the requirement, but only a fresh registrar check can lift a suspension.
+                if (isset($projection['facts']['verification']) && in_array($op->action,self::MOVES_VERIFICATION,true)) {
                     $projection['facts']['verification']=['required'=>null,'suspension'=>$projection['facts']['verification']['suspension']??null];
                 }
                 $section = ManagementProgress::setting($op->action);
