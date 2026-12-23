@@ -306,7 +306,8 @@ $excluded=[
     // Reminder retention diagnostics are not operation reason codes.
     // These results have their own owner/money presenters, not operation reason labels.
     'OwnedDomains.php'=>['closed','credited','paid','pending','registration','returned','review','split'], // registration: a word in the transfer-out date line.
-    'DomainStates.php'=>['closed','paid','pending','review'], // Renewal invoice states, shown by DomainPage::slots.
+    'DomainStates.php'=>['closed','paid','pending','review', // Renewal invoice states, shown by DomainPage::slots.
+        'expired','order_cancelled','transfer_stays'], // Customer status keys from reasonKey, never written as request reasons.
     'Storefront.php'=>['ending'],
     'DepartureChecks.php'=>['hosting','other','registrar'], // DNS cases for the departure review, worded by dnsNote and staffDnsCase.
     'ReceiptReturns.php'=>['credit','original','split'],

@@ -2,6 +2,7 @@
 // Native producer gates and customer order/copy pairs. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/runtime-records-ready.php';
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Illuminate\Support\Facades\{DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
@@ -20,12 +21,14 @@ $state->fault='';app(ObservationWork::class)->resume($job->id,'staff_records_res
 $p=$d->fresh()->observation;unset($p['records']);$d->fresh()->update(['observation'=>$p]);$html=$page();same(['Checking',''],[trim(storefrontDom($html)->query('//li[@id="dns"]//span[@data-record-family="dns"]')->item(0)?->textContent??''),trim(storefrontDom($html)->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)->textContent)],'Unheld unknown record says Checking once, beside the label');expect(!str_contains($html,'our team resumes'),'Unheld note has no false manual hold');
 $neutral=storefrontDom($html);
 $registrarLines=$neutral->query('//dialog[@id="edit-nameservers"]/form/p[normalize-space()="Registrar: Enom."]|//dialog[@id="confirm-nameservers"]/p[normalize-space()="Registrar: Enom."]');
-same(0,$registrarLines->length,'While the first read is pending the nameserver editor is closed, so nothing names the registrar');
-$visible=strip_tags(preg_replace('~<(style|script)\b[^>]*>.*?</\1>~si','',$neutral->document->saveHTML()));
-// The auth code confirm names who sends the code, because no mail from us follows. Nothing else does.
-$route=Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::authCodeRoute($d->fresh());$visible=html_entity_decode($visible,ENT_QUOTES|ENT_HTML5);
-same(1,substr_count($visible,$route),'The auth code confirm names the sender and the recipient');$visible=str_replace($route,'',$visible);
-foreach(['enom','namesilo']as$name){expect(!str_contains(strtolower($visible),$name),'Customer copy stays registrar-neutral');}
+same(0,$registrarLines->length,'While the first read is pending the nameserver editor is closed');
+$sender=OwnedDomains::authCodeSender($d);$recipient=OwnedDomains::authCodeRecipient($d->fresh());
+$confirm=$neutral->evaluate('string(//dialog[@id="confirm-auth_code_email"])');
+same([1,1],[substr_count($confirm,$sender),substr_count($confirm,$recipient)],'The auth code confirm names the sender and the recipient');
+same($sender,trim($neutral->evaluate('string(//*[@data-domains-key="registrar"]/*[2])')),'The registration row identifies the registrar');
+$outside=$neutral->query('//text()[not(ancestor::style or ancestor::script or ancestor::dialog[@id="confirm-auth_code_email"] or ancestor::*[@data-domains-key="registrar"])]');
+$visible=implode(' ',array_map(fn($node)=>$node->nodeValue,iterator_to_array($outside)));
+foreach(['enom','namesilo']as$name){expect(!str_contains(strtolower($visible),$name),'Only Registration and the auth code confirmation name the registrar');}
 // A failed ordinary read while processing is off stops scheduled work without a record hold.
 $bindings->setProcessing($d->server_id,false);$observation->fault='info_missing';$dueRecords();$runtimePorts->initialManagedRecordObservations();
 same('read_no_evidence',DB::table('domains_observation_work')->where('id',$job->id)->value('safe_code'),'Paused ordinary read failure stops its job');
