@@ -203,12 +203,7 @@ final class DomainDecisions
             $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread,help:self::help()['Renewal']):Facts::row($off?'Off':'On',sub:$off,help:self::help()['Renewal']);
             [$f['Renewal price'],$amount]=self::price($d,$service,$observation);
             if ($renewal !== null) {
-                $calendar = [];
-                if ($d->provider_expires_at !== null && !$renewalInvoice && !$settledRenewal) {
-                    $server = \App\Models\Server::with('settings')->find($d->server_id);
-                    $dates = BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($server?->settings ?? collect()));
-                    if (!BillingCalendar::passed($dates['issue'], app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')))) { $calendar = $dates; }
-                }
+                $calendar = $d->provider_expires_at !== null && !$renewalInvoice && !$settledRenewal ? self::invoiceDates($d) : [];
                 $autoPay = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay::ready($service);
                 // Off: the line gives the reason. On: it says how the renewal is paid.
                 $f['Renewal']['sub'] = $off ?: \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::line(true, $amount, $autoPay, $autoPay ? $service->billingAgreement->name : null, $calendar, $d->price_mode === 'complimentary');
@@ -468,12 +463,18 @@ final class DomainDecisions
             sub:match(true) {$code==='below_cost'=>'Below cost',$code!==null=>'Cost missing',$d->price_mode==='complimentary'=>\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL.'. '.($company!==''?$company.' covers':'We cover').' registrar costs.',$amount===null=>'No renewal price set. Check the linked service.',default=>null},
             tone:$code===null?null:'danger'),$amount];
     }
+    /** The next invoice's dates. None once its issue day passed, or while the account's saved days are ones billing refuses. */
+    private static function invoiceDates(Domain $d): array
+    {
+        $server=\App\Models\Server::with('settings')->find($d->server_id);
+        try { $dates=BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($server?->settings??collect())); } catch (\DomainException) { return []; }
+        return BillingCalendar::passed($dates['issue'], app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))) ? [] : $dates;
+    }
     private static function nextInvoice(Domain $d): array
     {
         if (!$d->provider_expires_at) { return Facts::row(null,sub:Missing::fills('after the expiry date syncs')); }
-        $server=\App\Models\Server::with('settings')->find($d->server_id);
-        $issue=BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($server?->settings??collect()))['issue'];
-        return !BillingCalendar::passed($issue, app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))) ? Facts::row(StaffTime::day($issue)) : Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.');
+        $dates=self::invoiceDates($d);
+        return $dates ? Facts::row(StaffTime::day($dates['issue'])) : Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.');
     }
     /** Progress takes its own line under a row's words, so Contacts keeps its email; a Missing cause gives way to it. A settled or replaced result says nothing.
      * A stopped change reads its request's line, never the sentence written for the customer. It names its request only when that is $named, the one the head names (headRequest),

@@ -392,6 +392,10 @@ same(['succeeded','2028-01-01',null],[$r->state,$r->domain->fresh()->provider_ex
 expect(RenewalAuthority::completed($r,$r->domain->fresh(),$binding),'The domain can renew from the registrar\'s date');
 $noted=static fn($row)=>array_column(array_filter(DomainHistory::entries($row->domain->fresh()),'is_array'),'sub','__key')['ended-'.$row->id]!==null;
 same([true,false],[$noted($r),$noted($completed)],'Only this transfer carries a note on its last row');
+// Evidence that can't be read leaves out the note only: the last row, and every row around it, stays.
+$rows=static fn($row)=>array_column(array_filter(DomainHistory::entries($row->domain->fresh()),'is_array'),'event','__key');$before=$rows($r);
+$restore=changeAcquisitionEvidence($r,'claim',static fn()=>[]);
+same([$before,false],[$rows($r),$noted($r)],'Unreadable evidence keeps the history');$restore();
 // Renewal authority accepts the exact completed transfer anchor.
 $renewalFacts=(new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null))->capture(new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($completed->domain_id,$completed->authority_generation,$completed->domain->confirmed_revision,'2028-01-01','456'));
 same($completed->domain->domain,$renewalFacts[1],'Transfer anchor admitted by execution consumer');

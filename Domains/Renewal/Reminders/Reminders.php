@@ -106,27 +106,31 @@ final readonly class Reminders
         }
         return $notice;
     }
+    /** A closed order can credit more than once. Each credit is told once, by its own delivery identity. @return array<string,array{int,int,string}> */
+    public static function credits(\Paymenter\Extensions\Servers\Domains\Models\Operation $op,array $money):array
+    {
+        $credits=[];$removed=DisputeRecoveries::removedReceipts($money);
+        foreach(ReceiptReturns::returns($op,$money) as $plan){
+            // Each later credit keeps its own delivery identity: its number, or 'closed' for the closed receipt return.
+            $identity='refund:'.$op->id.($plan['increment']==='refund'?'':':'.(str_starts_with($plan['increment'],'late:')?substr($plan['increment'],5):$plan['increment']));
+            // A lost dispute removed credit from this receipt, here or on a peer, so a notice saying the credit can be used would be wrong.
+            if($plan['bridge_minor']>0&&!DisputeRecoveries::planRemoved($plan,$removed)){$credits[$identity]=[$plan['bridge_minor'],$plan['credit_id'],'domains-credit:'.$op->id.':'.$plan['increment'].':'];}
+            // A released allocation commits after its plan's local credit and needs a separate delivery identity.
+            foreach($plan['allocations'] as $a){
+                $r=$money['released'][$op->id][$a['key']]??null;
+                if(!$r||$r['minor']<=0||DisputeRecoveries::planRemoved(['payments'=>[],'allocations'=>[$a]],$removed)){continue;}
+                $credits[$identity.':released:'.hash('sha256',$a['key'])]=[$r['minor'],$r['credit_id'],'domains-credit:'.$op->id.':void:'.hash('sha256',$a['key']).':'];
+            }
+        }
+        return $credits;
+    }
     private static function refund(array $l,\DateTimeImmutable $now,array &$alerts):?array
     {
         $d=$l['domain'];$read=[];
         foreach($l['operations'] as $op){
             // An unreadable money record sends no credit notice until staff review it.
-            // A closed order can credit more than once, and each credit gets its own notice.
             if($op->return_to===null||!($money=self::money($op,$read))){continue;}
-            $credits=[];$removed=DisputeRecoveries::removedReceipts($money);
-            foreach(ReceiptReturns::returns($op,$money) as $plan){
-                // Each later credit keeps its own delivery identity: its number, or 'closed' for the closed receipt return.
-                $identity='refund:'.$op->id.($plan['increment']==='refund'?'':':'.(str_starts_with($plan['increment'],'late:')?substr($plan['increment'],5):$plan['increment']));
-                // A lost dispute removed credit from this receipt, here or on a peer, so a notice saying the credit can be used would be wrong.
-                if($plan['bridge_minor']>0&&!DisputeRecoveries::planRemoved($plan,$removed)){$credits[$identity]=[$plan['bridge_minor'],$plan['credit_id'],'domains-credit:'.$op->id.':'.$plan['increment'].':'];}
-                // A released allocation commits after its plan's local credit and needs a separate delivery identity.
-                foreach($plan['allocations'] as $a){
-                    $r=$money['released'][$op->id][$a['key']]??null;
-                    if(!$r||$r['minor']<=0||DisputeRecoveries::planRemoved(['payments'=>[],'allocations'=>[$a]],$removed)){continue;}
-                    $credits[$identity.':released:'.hash('sha256',$a['key'])]=[$r['minor'],$r['credit_id'],'domains-credit:'.$op->id.':void:'.hash('sha256',$a['key']).':'];
-                }
-            }
-            foreach($credits as $identity=>[$minor,$creditId,$prefix]){
+            foreach(self::credits($op,$money) as $identity=>[$minor,$creditId,$prefix]){
             if($op->state!=='rejected'||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation!==$d->authority_generation){continue;}
             $credit=$l['credit'];
             if(!$credit||$credit->id!==$creditId||(int)$credit->user_id!==(int)$l['service']->user_id||$credit->currency_code!=='USD'){continue;}

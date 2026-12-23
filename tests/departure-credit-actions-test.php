@@ -20,8 +20,9 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyReques
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureProof, HoldingDeparture};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{Reminders, ReminderSchedules};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainHistory, StaffHoldingReview};
-use Paymenter\Extensions\Servers\Domains\Money\{Returns\ReceiptReturns, Returns\RefundPayment, StripeGateway};
+use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, Returns\ReceiptReturns, Returns\RefundPayment, StripeGateway};
 // Every case starts from the same issued renewal followed by the registrar's definite absence. Each case adds its own
 // payment history, then runs the real staff departure decision or refund sweep against it.
 $nativeSuccessful=false;
@@ -38,11 +39,13 @@ $confirm=static function()use($staff,$d,$clock){
 // Pin each case to the prepared read and Carbon clocks explicitly, whatever a reset restores.
 $pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
 $pin=static function()use($clock,$pinned):void{[$clock->instant,$native,$immutable]=$pinned;Carbon\Carbon::setTestNow($native);Carbon\CarbonImmutable::setTestNow($immutable);};
-$fixed=compact('d','invoice','renewal','cash','owner','amount','confirm','clock','pin');
+$fixed=compact('d','invoice','renewal','cash','owner','amount','confirm','clock','pin','bindings');
 
 // A paid unsent renewal goes back where each payment came from: the card share to its card, the rest to the old owner's
 // account credit, inside the departure decision.
-$cases['card-return']=static function()use($fixed,$fixture):void {extract($fixed);
+// The amounts in the refund emails sent so far.
+$creditMails=static fn()=>Mail::queued(DomainNotice::class,static fn($mail)=>$mail->emailTemplate->key==='domains_domain_order_refunded')->map(static fn($mail)=>$mail->data['amount'])->values()->all();
+$cases['card-return']=static function()use($fixed,$fixture,$creditMails):void {extract($fixed);
     $pin();
     require __DIR__.'/Support/reminder-mail.php';restore_exception_handler();
     Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
@@ -65,6 +68,8 @@ $cases['card-return']=static function()use($fixed,$fixture):void {extract($fixed
     same([['operation_id'=>(int)$op->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','card_minor'=>$card,'credit_minor'=>$bank]],$held->renewal_policy['departure']['invoices'],'The record names both shares');
     $email=Mail::queued(DomainNotice::class)->sole()->data['renewals'][0];
     same(['$'.PricingRule::decimal($amount),'$'.PricingRule::decimal($card),'$2.00'],[$email['amount'],$email['card'],$email['credit']],'The email names what was paid and both shares');
+    ReminderSchedules::enroll($d->server_id);$reminders=new Reminders($clock,$bindings);
+    $reminders->remind((int)$d->id);same([],$creditMails(),'The credit the departure email named gets no second email');
     $refunds=new Refunds($clock);$refunds->creditRejected((int)$op->id);
     same([$before+$bank,1],[$cash($owner),MoneyReceiptGateway::$sends],'A pending card return adds no credit and no second return');
     $history=static fn()=>implode(' ',array_column(array_filter(DomainHistory::entries($d->fresh()),static fn($r)=>is_array($r)&&str_starts_with((string)($r['__key']??''),'departed-')),'sub'));
@@ -73,6 +78,8 @@ $cases['card-return']=static function()use($fixed,$fixture):void {extract($fixed
     $key=array_key_first(MoneyReceiptGateway::$returns);MoneyReceiptGateway::$returns[$key]=[...MoneyReceiptGateway::$returns[$key],'state'=>'void','refund_id'=>null];
     $refunds->creditRejected((int)$op->id);$refunds->creditRejected((int)$op->id);
     same($before+$amount,$cash($owner),'A cancelled card return falls back to account credit once');
+    $reminders->remind((int)$d->id);$reminders->remind((int)$d->id);
+    same([MoneyDisplay::notice(PricingRule::decimal($card))],$creditMails(),'The card share credited later gets its own email once');
     same([true,false],[str_contains($history(),'$'.PricingRule::decimal($amount)),str_contains($history(),'$'.PricingRule::decimal($card))],'History names what was credited, not the refund first planned');
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
 };
@@ -118,6 +125,20 @@ $cases['closed-credit']=static function()use($fixed):void {extract($fixed);
     same([['operation_id'=>(int)$renewal->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','card_minor'=>0,'credit_minor'=>$amount]],$held->renewal_policy['departure']['invoices'],'The record names the credited invoice');
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
 };
+
+// No departure email names the credit, because it can't be built or only the in-app notice is on, so the refund email tells it.
+foreach(['email-broken'=>['body'=>'{{ departure_email_missing_helper() }}'],'app-only'=>['mail_enabled'=>'never','in_app_enabled'=>'force']] as $case=>$template){
+$cases[$case]=static function()use($fixed,$fixture,$creditMails,$case,$template):void {extract($fixed);
+    $pin();
+    require __DIR__.'/Support/reminder-mail.php';restore_exception_handler();
+    App\Models\NotificationTemplate::where('key','domains_domain_departed')->update($template);
+    checkedWait(StoredWait::paidUnclaimed($renewal),fn()=>App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,$renewal->amount,'0.00','departure-'.$case),
+        fn()=>$cash($owner),'The renewal is paid and never sent: '.$case);
+    same(MoneyOutcome::Applied,$confirm()->outcome,'Confirmation credits the renewal without its email: '.$case);
+    ReminderSchedules::enroll($d->server_id);(new Reminders($clock,$bindings))->remind((int)$d->id);
+    same([MoneyDisplay::notice($renewal->amount)],$creditMails(),'The refund email tells the customer about the credit: '.$case);
+};
+}
 
 // A late card receipt on a departed holding goes back to the old owner's card and never touches the new holding.
 $cases['late-card']=static function()use($fixed):void {extract($fixed);

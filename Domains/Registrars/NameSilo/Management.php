@@ -93,7 +93,7 @@ class Management extends ManagementProtocol
     protected function validateRead(string $command, #[\SensitiveParameter] array $p): void
     {
         if (in_array($command,['getDomainInfo','listRegisteredNameServers','dnsListRecords','dnsSecListRecords'],true) &&array_keys($p) === ['domain'] && is_string($p['domain']) && CanonicalName::normalize($p['domain']) === $p['domain']) { return; }
-        if ($command === 'contactList' && array_keys($p) === ['contact_id'] && self::id($p['contact_id'])) { return; }
+        if ($command === 'contactList' && ($p === [] || array_keys($p) === ['contact_id'] && self::id($p['contact_id']))) { return; }
         throw new \DomainException('Invalid named management read.');
     }
     protected function writeCommand(string $action): string
@@ -226,7 +226,10 @@ class Management extends ManagementProtocol
             case 'auto_renew_off': $ok = $facts['auto_renew'] === false; $facts = ['auto_renew' => $facts['auto_renew']]; break;
             case 'auth_code_email': return new ManagementResult(true); // Engine requires original live email acknowledgement.
             case 'contact_profile':
-                if (!self::id($r->profileId)) { break; }
+                if ($r->profileId === null) { // The contactAdd reply was lost, so the account's contact list decides.
+                    $id = ManagementProfiles::created($r, self::reply($this->read($r, $c, 'contactList', []), 'contactList'));
+                    return new ManagementResult($id !== null, false, ['profile_id' => $id], $id === null);
+                }
                 $this->profile($r, $c, $r->profileId);
                 $facts = ['profile_id' => $r->profileId]; $ok = true; break;
             case 'contacts':

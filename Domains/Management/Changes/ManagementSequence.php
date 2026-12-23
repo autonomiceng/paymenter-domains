@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 /** Frozen management deltas in the existing ledger. The final delta carries the owner request. */
 final class ManagementSequence
 {
@@ -84,6 +84,14 @@ final class ManagementSequence
         if (!$step || self::started($parent,$operations)) { throw new \DomainException('Management sequence already started.'); }
         self::pair($parent,$step);
         ManagementAuthority::retire($step, ['actor_id'=>$actor, 'at'=>$at->format(DATE_ATOM)], $at);
+    }
+    /** The registrar refused the prerequisite, so the owner's unsent request ends with it and can be saved again. */
+    public static function refuseParent(Operation $step, $operations, \DateTimeImmutable $at): void
+    {
+        $parent=$operations->firstWhere('operation_key',self::parentKey($step->policy['management'] ?? null));
+        if (!$parent || !self::prerequisite($parent->policy['management'] ?? null) || !in_array($parent->state,['queued','held'],true) || !ManagementEvidence::idle($parent)) { return; }
+        self::pair($parent,$step);
+        Operations::apply($parent, OperationEvent::Close, ['safe_code'=>'management_provider_refused','completed_at'=>$at]);
     }
     /** Enter the predecessor through the same engine. Unknown sealed work is only read, never sent again. */
     public static function prepare(int $id, DomainManagement $engine, ManagementProtocol $driver, RequestOrigin $origin, \DateTimeImmutable $now, int $seconds): bool

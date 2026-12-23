@@ -96,6 +96,7 @@ trait ManagementReadback
             // After an expired write lease, a scheduled read may save newer records before this readback finishes.
             $newer = $evidence !== null && self::evidence($l['domain']) !== $evidence;
             $facts = $result->facts(); $ack = $op->managementAttempt()?->ack ?? [];
+            if ($op->action === 'contact_profile' && $ack === [] && $result->confirmed) { $this->attempts->acknowledge($op, $read, $ack = ['profile_id'=>$facts['profile_id']]); }
             $email=$op->action==='auth_code_email'&&($ack['email_accepted']??null)===true&&($result->confirmed||$result->emailAccepted); $confirmed=$result->confirmed&&$op->action!=='auth_code_email';
             $ok = ($confirmed || $email) && ($op->action!=='contact_profile'||isset($ack['profile_id'])) && (!in_array($op->action,['privacy_purchase','privacy_renew'],true) || isset($ack['order_id']));
             if ($ok && $op->action === 'contact_profile') {
@@ -116,6 +117,7 @@ trait ManagementReadback
             Operations::apply($op, OperationEvent::Reply, [
                 'safe_code' => $email ? 'auth_email_accepted' : ($ok ? 'readback_confirmed' : ($refused?$result->reason??'management_provider_refused':'management_unconfirmed')),
                 'completed_at' => ($ok||$terminal) ? $this->clock->now() : null], $ok ? 'succeeded' : ($terminal ? 'rejected' : 'uncertain'));
+            if ($terminal) { ManagementSequence::refuseParent($op, $l['operations'], $this->clock->now()); }
             $known = $ok && $confirmed && ManagementEvidence::resolved($op,$l['domain']);
             if ($known) {
                 $section = ManagementProgress::setting($op->action);

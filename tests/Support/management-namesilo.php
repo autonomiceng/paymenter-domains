@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 Queue::fake(); $management = new DomainManagement($readBindings, $clock, new WriteFeatures(management:true), true);
 $ms = (object) ['calls'=>[], 'ns'=>['ns1.provider.example.net','ns2.provider.example.net'], 'locked'=>true, 'privacy'=>false, 'renew'=>false,
-    'glue'=>[], 'ids'=>[], 'domainIds'=>[], 'profiles'=>[], 'next'=>900000, 'apply'=>true, 'fault'=>'', 'during'=>null, 'route'=>'api', 'live'=>false];
+    'glue'=>[], 'ids'=>[], 'domainIds'=>[], 'profiles'=>[], 'next'=>900000, 'apply'=>true, 'fault'=>'', 'during'=>null, 'route'=>'api', 'live'=>false, 'note'=>null];
 $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): string {
     same(0, DB::transactionLevel(), 'Management I/O outside locks');
     // OTE's batch route refuses the contact, privacy, DNS and DS calls (2026-12-16), so OTE background work sends them to /api.
@@ -28,6 +28,9 @@ $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): s
         // Recorded 2026-12-22: a host with several addresses is only those addresses, one host comes without a list and none without a hosts key.
         $hosts=array_map(static fn($host,$ips)=>count($ips)>1?$ips:['host'=>$host,'ip'=>$ips[0]],array_map(strval(...),array_keys($ms->glue)),array_values($ms->glue));
         $reply=['code'=>300,'detail'=>'success']+($hosts?['hosts'=>isset($hosts[1])?$hosts:$hosts[0]]:[]);
+    } elseif ($cmd === 'contactList' && !$p) {
+        $rows=[]; foreach ($ms->profiles as $id=>$row) { $rows[]=$row+['contact_id'=>(string)$id,'default_profile'=>'0']; }
+        $reply += ['contact'=>count($rows)===1?$rows[0]:$rows]+($ms->note===null?[]:['note'=>$ms->note]);
     } elseif ($cmd === 'contactList') {
         $reply['contact'] = ($ms->profiles[$p['contact_id']] ?? []) + ['contact_id'=>$p['contact_id'],'default_profile'=>$ms->fault==='default'?'1':'0'];
         if ($ms->fault === 'mismatch') { $reply['contact']['email']='different@example.com'; }
