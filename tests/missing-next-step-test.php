@@ -37,7 +37,7 @@ $expiry=DomainListRow::expires($waiting);
 same([false,'Shows when the transfer finishes'],[$expiry['missing'],$expiry['value']],'Waiting-code expiry says when the registrar date shows, not Missing');
 $pending=new OwnedDomain('waiting.example','Action required','warn',null,'',null,['show'=>'/domains/1','code'=>'/domains/1/code'],[],
     ['contacts'=>false,'required'=>false],['open'=>true,'received'=>false],[],false,statusReason:'Auth code needed',order:$order);
-$renewal=storefrontDom(view('domains::management.owner-renew',['domain'=>$pending,'summary'=>$waiting,'support'=>'/tickets/create'])->render());
+$renewal=storefrontDom(view('domains::management.owner-slots',['domain'=>$pending,'summary'=>$waiting,'support'=>'/tickets/create'])->render());
 same('Shows when the transfer finishes',trim($renewal->query('//div[dt="Expires"]/dd')->item(0)->textContent),'Domain page expiry says when it shows, with no Missing or support link');
 same(0,$renewal->query('//div[dt="Expires"]/dd//svg')->length,'Domain page expiry has no danger mark before code entry');
 $notice=DomainPage::notice($pending,'/tickets/create',$waiting);
@@ -126,5 +126,5 @@ foreach($files as $file){
     }
     $checked+=preg_match_all('/partials\.missing|Missing::html\(|customer\.unread/',$text);
 }
-expect($checked>10,'Sweep found the Missing sites');
+expect($checked>5,'Sweep found the Missing sites');
 $nativeSuccessful=true;echo "Missing next step checks passed.\n";

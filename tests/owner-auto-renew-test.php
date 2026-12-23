@@ -33,9 +33,13 @@ $card->delete();same(false,$owners->present($d->fresh())->autoPay,'A removed car
 $d->service->update(['billing_agreement_id'=>null]);$card->forceDelete();App\Models\Gateway::whereKey($gateway->id)->delete();
 same([],$owners->present($d->fresh(),false)->autoRenew,'Read-only presentation hides switch');
 $save($d,true);same(0,$audit(),'Legacy On is idempotent without a write');
-$html=$page($d);foreach(['form="form-auto-renew" class="domains-btn domains-btn--secondary domains-btn--sm">Turn off</button>','Turn off auto-renew?','>Turn off auto-renew<',$d->domain.' expires on Oct 18, 2027 unless you renew it.','name="confirmed"','name="_token"'] as $text){expect(str_contains($html,$text),'Switch renders '.$text);}
+// The switch: what its button says, the value it posts and whether it asks first.
+$switch=static function(string $html):array{$dom=storefrontDom($html);$form=$dom->query('//form[@id="form-auto-renew"]')->item(0);
+    return [trim((string)$dom->query('//button[@form="form-auto-renew"]')->item(0)?->textContent),$form?->getAttribute('action'),$dom->query('.//input[@name="enabled"]',$form)->item(0)?->getAttribute('value'),$dom->query('.//dialog//button[@name="confirmed"][@value="1"]',$form)->length];};
+$html=$page($d);same(['Turn off',route('domains.domains.auto-renew',$d->id),'0',1],$switch($html),'On offers Off, after its confirm step');
+expect(str_contains(storefrontDom($html)->query('//form[@id="form-auto-renew"]//dialog')->item(0)->textContent,$d->domain.' expires on '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-10-18')),'The confirm step names the domain and its last day');
 // Without a known expiry date the warning still says the domain expires unless renewed.
-$undated=view('domains::management.owner-auto-renew',['keys'=>['auto-renew'=>'key'],'domain'=>(object)['name'=>$d->domain,'expiry'=>null,'autoRenew'=>['url'=>'/auto-renew','enabled'=>true],'actions'=>['show'=>'/domain']]])->render();
+$undated=view('domains::management.owner-auto-renew-row',['keys'=>['auto-renew'=>'key'],'domain'=>new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owners->present($d->fresh())),'expiry'=>null])])->render();
 expect(str_contains($undated,$d->domain.' expires unless you renew it.'),'Undated switch warns the domain expires');
 $stale=$req($d,['enabled'=>'0','confirmed'=>'1']);$controller->save($stale,$d->id);
 try{$controller->save($stale,$d->id);expect(false,'Replay refused');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(419,$e->getStatusCode(),'Consumed key rejected');}
@@ -43,14 +47,14 @@ $save($d,false);same(1,$audit(),'Repeated Off adds no audit');
 $dto=$owners->present($d->fresh());same(['Off','owner',false],[$dto->renewal,$dto->renewalOff,$dto->autoRenew['enabled']??null],'Owner Off is distinct and reversible');
 expect(isset($dto->renewNow['url']),'Owner Off still offers manual renewal');
 $html=$page($d);expect(str_contains($html,'datetime="2027-10-18"')&&str_contains($html,'>Renew now</a>'),'Off keeps the expiry and manual renewal available');
-expect(str_contains($html,'form="form-auto-renew" class="domains-btn domains-btn--secondary domains-btn--sm">Turn on</button>')&&!str_contains($html,'Turn off auto-renew?'),'Off shows On switch');
+same(['Turn on',route('domains.domains.auto-renew',$d->id),'1',0],$switch($html),'Off offers On, at once');
 // The owner notice offers renewal through the day before expiry.
 $clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
 expect(isset($owners->present($d->fresh())->renewNow['url']),'Owner Off offers renewal one day before expiry');
 expect(str_contains($page($d),'>Renew now</a>'),'Late owner page offers renewal');
 $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');$late=$page($d);
 expect(!isset($owners->present($d->fresh())->renewNow['url']),'Cutoff hides manual renewal');
-expect(str_contains($late,'datetime="2027-10-18"'),'The expiry remains visible after the renewal cutoff');
+expect(str_contains($late,\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-10-18')),'The expiry remains visible after the renewal cutoff');
 expect(!str_contains($late,'Renew now'),'No renewal promise after cutoff');
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
 $summary=(new DomainSummaries)->one($user,$d->id);expect($summary->renewalOff,'List summary also shows Off');

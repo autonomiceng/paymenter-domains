@@ -20,7 +20,7 @@ final readonly class OwnerAutoRenew
     {
         $d=$l['domain'];$service=$l['service']??$d->service;
         return !$d->adoptionPending() && $d->billing_managed && $d->status==='active'
-            && $d->provider_expires_at!==null && $service?->status==='active' && !RenewalStop::blocked($l);
+            && $d->provider_expires_at!==null && $service?->status==='active' && !RenewalStop::blocked($l) && !RenewalRedemption::current($d);
     }
     public function set(User $actor,int $id,bool $enabled): void
     {

@@ -1,67 +1,11 @@
 @use('Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay')
 @use('Paymenter\Extensions\Servers\Domains\Presentation\StaffTime')
-{{-- MIT, Copyright (c) 2026 Autonomic Engineering. The Renewal section: expiry, Auto-renew, Auto Pay, price, next invoice and Renew now. --}}
+{{-- MIT, Copyright (c) 2026 Autonomic Engineering. The Renew dialog, opened from Renew now in the page head. --}}
 @php
-    $page = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::class;
-    $expires = $page::expires($domain, $summary ?? null, $support);
-    $invoice = $page::nextInvoice($domain, $summary ?? null, $support);
-    $payment = \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::class;
-    $restore = \Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry::class;
     $show = $domain->actions['show'];
-    $renewOpen = request()->query('edit') === 'renew' || session('domains_failed_form') === ($domain->renewNow['url'] ?? false);
-    // A domain that ended without a registration (closed unpaid, or cancelled and credited) has no date: the row is left out, not None.
-    $showExpires = $expires['missing'] || $domain->expiry !== null || isset($expires['value']);
-    // In redemption only a restore is possible: its fee replaces the renewal rows. What became of a payment still shows.
-    if ($domain->redemption && !$domain->renewalPaid) { $invoice = null; }
-    $renewalRows = $domain->renewal !== '' && !$domain->setupPending && !$domain->redemption;
-    // Renew now sits on the Expires row: a quiet link, until expiry is near (the date turns amber within 30 days) or the renewal is late.
-    $renewSoon = ($expires['tone'] ?? null) !== null || ($domain->renewNow['late'] ?? false);
-    // Renew now needs a registrar expiry date, so the Expires row is always there to hold it.
-    $renewable = isset($domain->renewNow['url']) && !$domain->renewalInvoice;
+    $renewOpen = request()->query('edit') === 'renew' || session('domains_failed_form') === $domain->renewNow['url'];
     $renewalOn = $domain->autoRenew ? $domain->autoRenew['enabled'] : $domain->renewal !== 'Off';
     $complimentary = $domain->renewalPrice === \Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL;
-    $scheduledInvoice = $renewalRows && $renewalOn && !$complimentary && isset($domain->actions['autoPay'])
-        ? $payment::scheduledInvoice($domain, $summary ?? null, $renewalChoices['scheduled_annual'] ?? null)
-        : null;
-    if ($scheduledInvoice && isset($summary->renewalDueAt)) {
-        $invoice = ['value' => 'Due '.StaffTime::day($summary->renewalDueAt).'.'];
-    }
-    // A row's "?" next to its label.
-    $help = static fn (string $id, string $label, ?string $text = null) => new \Illuminate\Support\HtmlString(view('domains::partials.help', array_filter(['id' => $id, 'label' => $label, 'helpText' => $text]))->render());
-@endphp
-@if ($showExpires || $renewalRows || $invoice || isset($domain->renewNow['url']))
-<x-domains::customer.section id="renewal" title="Renewal">
-<x-domains::customer.rows>
-@if ($showExpires)
-<x-domains::customer.row label="Expires">@if ($expires['missing'])<x-domains::customer.unread :cause="$expires['cause']" :fix="$expires['fix']" :calm="$expires['calm'] ?? false" />@elseif (isset($expires['value']))<span class="domains-card__v">{{ $expires['value'] }}</span>@if (($expires['support'] ?? true) && ($expires['note'] || \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl())) <span class="domains-sub">{{ $expires['note'] }} @include('domains::partials.contact-support')</span>@endif@else<span class="domains-date domains-card__v{{ $expires['tone'] ? ' domains-tone-text-'.$expires['tone'] : '' }}">@include('domains::partials.date', ['date' => $domain->expiry, 'fallback' => 'None'])</span>@if ($expires['note']) <span class="domains-sub">{{ $expires['note'] }}</span>@endif @endif@if ($domain->departureSuspected)<span class="domains-sub" id="departure-renew-pause">{{ \Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::RENEWAL_WAITS }}</span><span class="domains-row__a domains-card__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-renew-pause">Renew now</button></span>@elseif ($renewable)<span class="domains-row__a domains-card__a"><a class="domains-btn {{ $renewSoon ? 'domains-btn--primary' : 'domains-btn--secondary' }} domains-btn--sm" data-dialog-open href="{{ $show }}?edit=renew#edit-renew">Renew now</a></span>@endif</x-domains::customer.row>
-@endif
-@if ($renewalRows)
-<x-domains::customer.row label="Auto-renew" :setting="true" :help="$help('auto-renew', 'Auto-renew')">{{ \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::plain($renewalOn ? \Paymenter\Extensions\Servers\Domains\Presentation\Plain::On : \Paymenter\Extensions\Servers\Domains\Presentation\Plain::Off, $payment::ownerLine($renewalOn, $complimentary)) }}
-@if ($domain->departureSuspected)<span class="domains-sub" id="departure-auto-renew-pause">{{ \Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::RENEWAL_WAITS }}</span>@endif
-<span class="domains-row__a domains-card__a">@if ($domain->departureSuspected)<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-auto-renew-pause">{{ $renewalOn ? 'Turn off' : 'Turn on' }}</button>@elseif ($domain->autoRenew)<button type="submit" form="form-auto-renew" class="domains-btn domains-btn--secondary domains-btn--sm">{{ $domain->autoRenew['enabled'] ? 'Turn off' : 'Turn on' }}</button>@elseif (isset($domain->actions['keep']) && view()->exists('services.cancellation-actions'))<a class="domains-a" href="{{ $domain->actions['keep'] }}">Keep service</a>@elseif ($domain->renewal === 'Off' && $support)<a class="domains-a" href="{{ $support }}">Contact support</a>@endif</span>
-</x-domains::customer.row>
-{{-- Auto Pay is the account setting that pays renewal invoices; it has nothing to pay while Auto-renew is off or the domain is complimentary. Status and one link, never a second switch. --}}
-@if (isset($domain->actions['autoPay']) && $renewalOn && !$complimentary)
-<x-domains::customer.row label="Auto Pay"><span class="domains-card__v">{{ $payment::autoPayState($domain->autoPay, $domain->autoPayMethod) }}</span>
-@if ($scheduledInvoice)<span class="domains-sub">{{ $scheduledInvoice }}</span>@endif
-<span class="domains-row__a domains-card__a"><a class="domains-a" href="{{ $domain->actions['autoPay'] }}">{{ $payment::autoPayLink($domain->autoPay, $domain->autoPayAccount) }}</a></span>
-</x-domains::customer.row>
-@endif
-@endif
-{{-- A known restore fee always has the price row that carries its "?". --}}
-@if ($renewalRows && $domain->renewalPrice && ($domain->restoreFee !== null || (!$scheduledInvoice && !($domain->renewNow['late'] ?? false) && $domain->renewal === 'On')))
-<x-domains::customer.row label="Renewal price" :help="$domain->restoreFee === null ? null : $help('restore-fee', 'Renewal price', $restore::help($domain->restoreFee))"><span class="domains-card__v">{{ $complimentary ? $domain->renewalPrice : MoneyDisplay::perYear($domain->renewalPrice) }}</span></x-domains::customer.row>
-@endif
-@if ($domain->redemption && $domain->restoreFee !== null)
-<x-domains::customer.row label="Restore fee"><span class="domains-card__v">{{ $domain->restoreFee }}</span><span class="domains-sub">{{ $restore::INCLUDES }}</span></x-domains::customer.row>
-@endif
-@if ($invoice && (!$scheduledInvoice || isset($summary->renewalDueAt)))
-<x-domains::customer.row :label="$invoice['label'] ?? ($domain->redemption ? $page::PAID_LABEL : 'Next invoice')">@if ($invoice['notIssued'] ?? false)<x-domains::customer.unread :value="\Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::notIssued($invoice['cause'])" :fix="$invoice['fix'] ?? null" />@elseif ($invoice['missing'] ?? false)<x-domains::customer.unread :cause="$invoice['cause'] ?? null" :fix="$invoice['fix'] ?? null" />@elseif (isset($invoice['tone']))@if ($invoiceState = \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::step($invoice['value'])){{ \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state($invoiceState, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer) }}@else @include('domains::partials.status-pill', ['pill' => ['label' => $invoice['value'], 'tone' => $invoice['tone']]])@endif @if (isset($invoice['note']))<span class="domains-sub">{{ $invoice['note'] }}</span>@endif @else<span class="domains-card__v">{{ $invoice['value'] }}</span>@if (isset($invoice['note']) && !isset($invoice['at'])) <span class="domains-sub">{{ $invoice['note'] }}</span>@endif @isset($invoice['at']) <span class="domains-sub">{{ $invoice['note'] }} @include('domains::partials.moment', ['at' => $invoice['at']]).</span>@endisset @isset($invoice['action']) <span class="domains-row__a domains-card__a"><a class="domains-a" href="{{ $invoice['action']['url'] }}">{{ $invoice['action']['label'] }}</a></span>@endisset @endif</x-domains::customer.row>
-@endif
-</x-domains::customer.rows>
-@include('domains::management.owner-auto-renew')
-@if ($renewable)
-@php
     $terms = $domain->renewNow['terms'];
     $lines = $renewalChoices['lines'] ?? [];
     $first = $lines[reset($terms)] ?? null;
@@ -104,6 +48,3 @@
     'label' => $complimentary ? 'Confirm renewal' : 'Create invoice'])
 </form>
 </dialog>
-@endif
-</x-domains::customer.section>
-@endif

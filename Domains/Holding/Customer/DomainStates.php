@@ -2,12 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
-use Paymenter\Extensions\Servers\Domains\{Dns\CompanyLabels, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Dns\CompanyLabels, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalAutoPay, RenewalBillingSettings, RenewalCycles, RenewalRedemption, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalCycles, RenewalRedemption};
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 /** The one DomainStatus state for a customer domain. The Domains list, the domain page, the service card and
  * /services all resolve through here, so a domain carries the same label on every page.
@@ -31,9 +32,9 @@ final class DomainStates
         if ($op && self::current($op, $d) && in_array($d->status, ['registration_pending', 'transfer_pending', 'needs_review'], true)) {
             $register = $op->action === 'register';
             $state = match (true) {
-                ($wait = \Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::waitWord($op->state, $op->safe_code)) !== null => [$wait, null],
-                \Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::readsAs($op->state, $op->safe_code) === 'setup_required' => ['setup_required', null],
-                $op->state === 'held' || \Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::readsAs($op->state, $op->safe_code) === 'needs_review' => $register ? ['registration_held', null] : ['held', 'Transfer on hold'],
+                ($wait = RequestStatus::waitWord($op->state, $op->safe_code)) !== null => [$wait, null],
+                RequestStatus::readsAs($op->state, $op->safe_code) === 'setup_required' => ['setup_required', null],
+                $op->state === 'held' || RequestStatus::readsAs($op->state, $op->safe_code) === 'needs_review' => $register ? ['registration_held', null] : ['held', 'Transfer on hold'],
                 $op->state === 'uncertain' => $register ? ['registration_unconfirmed', null] : ['uncertain', 'Transfer not confirmed'],
                 default => null,
             };
@@ -58,19 +59,47 @@ final class DomainStates
         $order = $op ? OwnedDomains::order($d, $op, $in->invoice($op->invoice_id, $d), OwnedDomains::closed($in->service($d)?->status, $in->stopped($d)), $in->paying(), $in->money()) : [];
         $status = $policy === null ? ['needs_review', null] : OwnedDomains::orderStatus(self::managed($d, $op, $daysLeft, $off), $d, $order);
         $renewal = $policy !== null && $d->status === 'active' ? ($off ? 'Off' : 'On') : '';
-        // Unreadable renewal settings show no renewal invoice: the status already says we are checking the domain.
-        try { $cycle = $policy === null ? [] : self::cycle($d, $in, $now); } catch (\Throwable) { $cycle = ['current' => ['status' => 'review']]; }
+        $cycle = self::readCycle($d, $in, $now);
         try { $calendar = $d->provider_expires_at ? BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($in->settings($d))) : null; } catch (\Throwable) { $calendar = null; }
         // Billing stops issuing on the clock's own date, so the projection uses that date too, not UTC.
         $imported = $d->provenance === 'adopted' && $renewal === 'On' && !isset($cycle['current']) && $d->provider_expires_at !== null && ($calendar === null || BillingCalendar::reached($calendar['due'], $now));
-        $invoice = $in->invoice($in->cycle($d)?->invoice_id, $d); $paid = $invoice !== null && ($invoice->status === 'paid' || in_array((int) $invoice->id, $in->paying(), true));
-        return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $cycle['early'] ?? false, $calendar, $imported, $daysLeft, $paid);
+        return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $calendar, $imported, $daysLeft, self::renewalInvoice($d, $in, $now, $cycle));
     }
+    /** The renewal invoice customers and staff both show: which one, its payment status, and what a customer can do with it now.
+     * status: pending, processing, paid, review, closed, cancelled or returned, null once settled and replaceable. open: it is still owed.
+     * action: pay, open (nothing to pay), support, or null while it is under review, in redemption or in a suspected departure.
+     * due: the day a payable one is due. */
+    public static function renewalInvoice(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now, ?array $cycle = null): array
+    {
+        $op = $in->cycle($d); $invoice = $in->invoice($op?->invoice_id, $d);
+        if (!$invoice || !self::current($op, $d)) { return []; }
+        $cycle ??= self::readCycle($d, $in, $now); $read = $cycle['current'] ?? $cycle['retained'] ?? null;
+        $status = $invoice->status === 'pending' && $in->paymentProcessing($invoice) ? 'processing' : ($read['status'] ?? ($read ? 'pending' : null));
+        $held = in_array(self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now), false)[0], ['redemption', 'departure_suspected'], true);
+        $action = $held ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
+        return ['id' => (int) $invoice->id, 'name' => $invoice->number ?: 'Proforma #'.$invoice->id, 'url' => route('invoices.show', $invoice), 'paid' => $invoice->status === 'paid', 'status' => $status,
+            'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
+            'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null];
+    }
+    /** Whether renewal invoices go out by themselves on this registrar account. */
+    public static function invoicesScheduled(Domain $d): bool
+    {
+        try {
+            $account = Account::where('server_id', $d->server_id)->first();
+            return $account && RenewalBillingSettings::read((int) $d->server_id)['scheduled'] && !Accounts::holdsRenewalInvoices(AccountBindings::binding($account));
+        } catch (\DomainException) { return false; }
+    }
+    /** Whether the linked method covers the open renewal invoice. Null without a payable invoice or a linked method, or when it can't be read. */
+    public static function autoPay(Domain $d, ?DomainState $state, Clock $clock): ?bool
+    { return ($state?->invoiceLink['action'] ?? null) === 'pay' && RenewalAutoPay::ready($d->service) ? (new AutoPayAuthorization($clock))->collects($state->invoiceLink['id']) : null; }
+    /** cycle() for a page: unreadable renewal settings show no renewal invoice, since the status already says we are checking the domain. */
+    private static function readCycle(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): array
+    { try { return RenewalStop::policy($d) === null ? [] : self::cycle($d, $in, $now); } catch (\Throwable) { return ['current' => ['status' => 'review']]; } }
     /** This expiry's renewal invoice as billing sees it: current (its pending invoice link or an owner status), or retained once
      * settled when nothing replaces it, with the current invoice's due date. A renewal without an expiry is ours to check. */
     public static function cycle(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): array
     {
-        if (!$d->provider_expires_at) { return ['current' => $in->renewed($d) ? ['status' => 'review'] : null]; }
+        if (!$d->provider_expires_at) { return ['current' => $in->cycle($d) ? ['status' => 'review'] : null]; }
         $cycle = $in->cycle($d);
         if (!$cycle) { return []; }
         $check = $in->check($cycle);
@@ -88,8 +117,8 @@ final class DomainStates
         $l = $in->ledger($d, collect([$cycle]));
         try { $invoice = DomainBilling::existingInvoice($cycle, $l, allowCancelled: true); } catch (\Throwable) { return ['current' => $review]; }
         $due = $invoice->due_at?->format('Y-m-d');
-        // Still pending after its deadline: under review until the writer, once AE has cleared its payments, closes it.
-        if ($invoice->status === 'pending' && RenewalCycles::expiredInvoice($cycle, $now)) { return ['current' => ['status' => 'review'], 'due' => $due]; }
+        // Still pending after its deadline: under review until the writer, once AE has cleared its payments, closes it. A payment on its way still says so.
+        if ($invoice->status === 'pending' && RenewalCycles::expiredInvoice($cycle, $now)) { return ['current' => ['status' => $in->paymentProcessing($invoice) ? 'processing' : 'review'], 'due' => $due]; }
         $current = match (self::issuedState($cycle, $invoice, $d, $l)) {
             // A failed charge (Auto Pay or a card) leaves the invoice open: the page says so instead of only "Invoice ready".
             'pending' => ['invoice' => route('invoices.show', $invoice), ...($in->paymentDeclined($cycle, $invoice) ? ['declined' => true] : [])],
@@ -97,7 +126,7 @@ final class DomainStates
             'closed' => ['status' => 'closed'],
             'cancelled' => ['status' => 'cancelled'],
             default => $review };
-        return ['current' => $current, 'due' => $due, 'early' => isset($current['invoice']) && RenewalCycles::early($cycle, $now) !== null];
+        return ['current' => $current, 'due' => $due];
     }
     /** A checked renewal invoice as the owner reads it: pending (pay it), paid, closed, cancelled, or review while we check it.
      * A cancelled invoice reads cancelled only when its ledger $l proves the renewal unpaid and unsent; otherwise we check it. */

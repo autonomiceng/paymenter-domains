@@ -52,7 +52,7 @@ expect(str_starts_with($notice['text'],$step)&&str_contains($notice['text'],$con
 $action=isset($shown->management['nameservers'])?'Change nameservers':'Contact support';
 same($action,$notice['action']['label']??null,'Nameserver correction keeps its step');
 $html=view('domains::show',['domain'=>$shown,'summary'=>$summary])->render();
-same('Renewal being checked.',DomainPage::nextInvoice($shown,$summary,'/support')['note']??null,'Nameserver correction: the renewal row does not say no action is needed');
+same('Renewal being checked.',DomainPage::slots($shown,$summary,'/support')['Invoice']['note']??null,'Nameserver correction: the renewal row does not say no action is needed');
 $status = storefrontDom($html)->query('//*[@role="status"][.//a[normalize-space(.)="'.$action.'"]]')->item(0);
 expect($status && str_contains($status->textContent,$step) && str_contains($status->textContent,$confirming),'Rendered nameserver correction includes the registrar check and its action');
 same($before,$ledger(),'Page, list and notices are read-only');

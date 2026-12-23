@@ -31,22 +31,11 @@ same($finance,[$original->fresh()->getAttributes(),$d->fresh()->provider_expires
 // Held/stopped customer rows and the shared page notice explain recovery together.
 $p=$d->fresh()->observation;unset($p['records']);$d->fresh()->update(['observation'=>$p]);
 ObservationRecords::hold($d->fresh(),'records_unavailable',$clock->now());
-// Each family renders on a page of its own, so one family's row cannot stand in for the other's.
-$familyPage=static function(string $kind)use(&$d,$owners,$post):string {
-    storefrontViews();app('view')->getFinder()->flush();
-    $data=(new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($post('dns'),$d->id)->getData();
-    $data['domain']=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($data['domain']),'management'=>[$kind=>$data['domain']->management[$kind]]]);
-    return view('domains::show',$data)->render();
-};
 foreach(['held','stopped']as$readState){
  if($readState==='stopped'){\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d->fresh())->update(['safe_code'=>'read_unavailable','tries'=>5]);}
  $heldHtml=$page();same($readState==='stopped'?1:0,storefrontDom($heldHtml)->query('//*[@data-piece="notice"]//a')->length,'Recovery action only when stopped');
- foreach(['dns'=>'srv','srv'=>'dns']as$kind=>$other){
-  $alone=$familyPage($kind);$dom=storefrontDom($alone);same(0,$dom->query('//li[@id="'.$other.'"]')->length,$readState.' '.$kind.' page renders that family alone');
-  $row=$dom->query('//li[@id="'.$kind.'"]')->item(0);
-  $word=$readState==='stopped'?\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead:\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet;
-  expect($row&&str_contains($row->textContent,$word->label()),$readState.' '.$kind.' shows the read state');
-  same($readState==='stopped'?1:0,$dom->query('//*[@data-piece="notice"]//a')->length,$readState.' '.$kind.' page recovery');
- }
+ $row=storefrontDom($heldHtml)->query('//li[@id="dns"]')->item(0);
+ $word=$readState==='stopped'?\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead:\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet;
+ expect($row&&str_contains($row->textContent,$word->label()),$readState.' DNS records show the read state');
 }
 echo "Native record producer gates, numeric DNS/SRV and source identity pairs passed.\n";$nativeSuccessful=true;

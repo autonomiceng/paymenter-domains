@@ -22,11 +22,11 @@ $m['ds']+=['records'=>[],'recordCheckHeld'=>false];$m['ds']['actions']=['ds_add'
 $m['lock']['state']=true;
 $m['privacy']+=['free'=>true,'price'=>null,'state'=>true];$m['privacy']['actions']=['privacy_enable'=>'/domains/1/manage/privacy_enable','privacy_disable'=>'/domains/1/manage/privacy_disable'];
 $m['contacts']+=['staged'=>false,'limits'=>ContactDetails::limits('enom'),'saved'=>[],'approved'=>null];
-$m['auth_code_email']['route']='Enom emails the auth code to jane@example.com, the domain owner’s address.';$m['auth_code_email']['recipient']='jane@example.com, domain owner';
+$m['auth_code_email']['route']='Enom emails the auth code to jane@example.com, the domain owner’s address.';$m['auth_code_email']['recipient']='jane@example.com';
 $history=[['number'=>'INV-1042','status'=>'Paid','url'=>'/invoices/1042','date'=>'2027-01-04']];
 $progress=[['label'=>'Nameservers','state'=>'Done','date'=>'2026-10-20'],['label'=>'Registration','state'=>'Done','date'=>'2026-03-01']];
 $domain=static fn(string $name,array $more=[])=>new OwnedDomain(...[...['name'=>$name,'status'=>'Active','tone'=>'ok','expiry'=>'2027-03-01','renewal'=>'On','renewalPrice'=>'$14.99',
-    'actions'=>['show'=>'/domains/1'],'progress'=>$progress,'setup'=>[],'transfer'=>[],'management'=>$m,'testEnvironment'=>false,'history'=>$history,'owner'=>['name'=>'Jane Doe','email'=>'jane@example.com'],
+    'actions'=>['show'=>'/domains/1','billing'=>'/services/1','autoPay'=>'/account/payment-methods'],'progress'=>$progress,'setup'=>[],'transfer'=>[],'management'=>$m,'testEnvironment'=>false,'history'=>$history,'owner'=>['name'=>'Jane Doe','email'=>'jane@example.com'],
     'renewNow'=>['url'=>'/domains/1/renew','terms'=>[1,2,3],'order_by'=>'2027-02-28'],'autoRenew'=>['url'=>'/domains/1/auto-renew','enabled'=>true]],...$more]);
 $summary=static fn(OwnedDomain $d,array $more=[])=>new DomainSummary($d->name,null,'managed','domain.registration.platform',[],DomainSummaryStrings::all(),...[
     'expiry'=>$d->expiry,'expiryPrecision'=>'date','expirySource'=>null,'renewalDueAt'=>'2027-02-01','renewalPrice'=>$d->renewalPrice,
@@ -41,12 +41,41 @@ $cases=[
     'pending'=>[$domain('pending-transfer.example',['status'=>'Pending transfer','tone'=>'prog','renewal'=>'','expiry'=>null,'management'=>[],'renewNow'=>[],'autoRenew'=>[],'progress'=>[['label'=>'Transfer','state'=>'In progress']],'history'=>[],
         'actions'=>['show'=>'/domains/1','code'=>'/domains/1/transfer-code'],'transfer'=>['open'=>true,'received'=>false,'phase'=>'editing']]),['expiryWaits'=>'transfer','renewalDueAt'=>null]],
 ];
-$cases['invoice-due']=[$domain('invoice-due.example',['expiry'=>'2028-10-25','renewalDue'=>'2028-10-18','renewNow'=>['invoice'=>'/invoices/1043']]),['daysLeft'=>733]];
+$cases['invoice-due']=[$domain('invoice-due.example',['expiry'=>'2028-10-25','renewalDue'=>'2028-10-18','renewNow'=>['invoice'=>'/invoices/1043'],'invoiceLink'=>['name'=>'INV-1043','url'=>'/invoices/1043','paid'=>false,'status'=>'pending','action'=>'pay']]),['daysLeft'=>733]];
 $cases['saved-auth-code']=[new OwnedDomain(...[...get_object_vars($cases['pending'][0]),'name'=>'saved-code.example','transfer'=>['open'=>true,'received'=>true,'phase'=>'editing']]),$cases['pending'][1]];
+// Each state of the page as drawn: where DNS lives, glue, a failed read, redemption and the renewal invoice.
+$family=static fn(string $kind,array $more=[])=>['kind'=>$kind,'label'=>$kind,'state'=>'complete','value'=>'Complete','count'=>0,'counted'=>'0 records','at'=>'2026-10-22T12:00:00Z','last_good_at'=>null,'confirmed'=>null,'customer'=>'','staff'=>'',...$more];
+$dns=static fn(array $row)=>[...array_diff_key($m,['dns'=>1,'ds'=>1,'privacy'=>1]),'dns'=>['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>$family('dns',['state'=>'unsupported',...$row])],'ds'=>$m['ds']];
+$sheet=static fn(array $management,array $more=[])=>$domain('example.com',['management'=>$management,'progress'=>[],'history'=>[],'expiry'=>'2027-12-21','autoPay'=>true,'autoPayMethod'=>'Visa **** 4242',...$more]);
+$ours=$dns(['host'=>'ours','customer'=>'To change DNS records, open a ticket.']);$at=['daysLeft'=>424,'renewalIssueAt'=>'2027-11-21'];
+$registrar=$m;$registrar['dns']['family']=$family('dns',['host'=>'registrar','count'=>5]);$registrar['srv']=['label'=>'SRV records','url'=>null,'actions'=>[],'records'=>[['service'=>'sip','protocol'=>'tcp','priority'=>1,'weight'=>1,'port'=>5060,'target'=>'sip.example.com']]];
+$glue=$ours;$glue['glue']['records']=[['host'=>'ns1.example.com','ip'=>'203.0.113.10']];$glue['glue']['actions']=array_map(static fn($a)=>'/domains/1/manage/'.$a,['glue_add'=>'glue_add','glue_update'=>'glue_update','glue_delete'=>'glue_delete']);
+$two=$glue;$two['glue']['records'][]=['host'=>'ns2.example.com','ip'=>'203.0.113.11'];
+$quiet=array_map(static fn($section)=>[...$section,'actions'=>[]],$ours);
+$unpaid=['renewNow'=>['invoice'=>'/invoices/198'],'invoiceLink'=>['name'=>'INV-198','url'=>'/invoices/198','paid'=>false,'status'=>'pending','action'=>'pay']];
+$redeemed=['status'=>'Redemption','tone'=>'err','expiry'=>'2026-09-14','daysLeft'=>-39,'redemption'=>true,'restoreFee'=>'$189.98','renewNow'=>[],'autoRenew'=>[],'management'=>$quiet];
+$cases+=[
+    'sheet-hosting'=>[$sheet($dns(['host'=>'hosting','hosting'=>1,'customer'=>'In your hosting control panel'])),$at],
+    'sheet-no-hosting'=>[$sheet($ours),$at],
+    'sheet-registrar'=>[$sheet($registrar),$at],
+    'sheet-elsewhere'=>[$sheet($dns(['host'=>'other','customer'=>'Ask your DNS host for these records.'])),$at],
+    'sheet-nameservers-form'=>[$sheet($ours),$at,'nameservers'],
+    'sheet-glue-add'=>[$sheet($ours),$at,'glue-add'],
+    'sheet-glue'=>[$sheet($glue),$at],
+    'sheet-glue-edit'=>[$sheet($glue),$at,'glue'],
+    'sheet-glue-two'=>[$sheet($two),$at,'glue'],
+    'sheet-failed-read'=>[$sheet($ours,['recordNotice'=>'We couldn’t refresh this domain’s details. Last updated Oct 20, 2026.']),$at],
+    'sheet-redemption'=>[$sheet([],$redeemed),['daysLeft'=>-39]],
+    'sheet-redemption-processing'=>[$sheet([],[...$redeemed,...$unpaid,'invoiceLink'=>['status'=>'processing','action'=>null]+$unpaid['invoiceLink']]),['daysLeft'=>-39]],
+    'sheet-past-due'=>[$sheet($ours,['expiry'=>'2026-11-05','autoPay'=>false,'renewalDue'=>'2026-10-20','renewalPastDue'=>true,...$unpaid]),['daysLeft'=>13]],
+    'sheet-paid'=>[$sheet($ours,['renewNow'=>['status'=>'paid'],'invoiceLink'=>['paid'=>true,'status'=>'paid','action'=>'open']+$unpaid['invoiceLink']]),['daysLeft'=>13]],
+    'sheet-returned'=>[$sheet($ours,['renewNow'=>['status'=>'returned','note'=>'We added $10.99 to account credit.'],'invoiceLink'=>['paid'=>true,'status'=>'returned','action'=>'open']+$unpaid['invoiceLink']]),['daysLeft'=>13]],
+];
 // Paymenter default theme colours (themes/default/views/layouts/colors.blade.php), so both modes read as they do in the client area.
 $colors=':root{--color-primary:229 100% 64%;--color-neutral:220 25% 85%;--color-base:0 0% 0%;--color-muted:0 0% 40%;--color-success:142 71% 45%;--color-error:0 75% 60%;--color-warning:25 95% 53%;--color-info:210 100% 60%;--color-background:100 100% 100%;--color-background-secondary:0 0% 97%}'
     .'.dark{--color-neutral:0 0% 17%;--color-base:100 100% 100%;--color-muted:220 0% 53%;--color-background:240 18% 9%;--color-background-secondary:240 13% 11%}';
-foreach($cases as $case=>[$d,$more]){
+foreach($cases as $case=>$shown){
+    [$d,$more]=$shown;request()->query->set('edit',$shown[2]??null);
     $html=view('domains::show',['domain'=>$d,'summary'=>$summary($d,$more)])->render();
     if ($case === 'invoice-due') {
         $headings = storefrontDom($html)->query('//h1');
@@ -59,7 +88,7 @@ foreach($cases as $case=>[$d,$more]){
     foreach(['enom','namesilo']as$registrar){expect(!str_contains(strtolower($dom->document->textContent),$registrar),'No registrar names outside the auth code row: '.$case);}
     expect(!str_contains($html,'—'),'No em dashes: '.$case);
     foreach(['dark','light']as$mode){
-        $doc=str_replace(['<html>','<head>','</head>'],['<html lang="en" class="'.$mode.'">','<head><meta charset="utf-8">','<style>'.$colors.'body{margin:0;padding:32px;background:hsl(var(--color-background));font:15px/1.5 system-ui}</style></head>'],$html);
+        $doc=str_replace(['<html>','<head>','</head>'],['<html lang="en" class="'.$mode.'">','<head><meta charset="utf-8">','<style>'.$colors.'*{box-sizing:border-box}h1,h2,h3,p,dl,dd,ul,ol{margin:0;padding:0}ul,ol{list-style:none}body{margin:0;padding:32px;background:hsl(var(--color-background));font:15px/1.5 system-ui}</style></head>'],$html);
         writeRenderArtifact($out.'/domain-page-'.$case.'-'.$mode.'.html',$doc);
     }
 }

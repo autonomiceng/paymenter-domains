@@ -7,9 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain;
 storefrontViews();
 $domain=new OwnedDomain('example.com','Pending registration','info',null,'',null,['show'=>'/domains/1'],[],[],[],[],false,order:['state'=>'paid','kind'=>'registration']);
 $html=view('domains::partials.activity',['domain'=>$domain])->render();
-expect(str_contains($html,'Registration is in progress.')&&!str_contains($html,'No changes yet.'),'Pending registration History explains the work in progress');
+expect(str_contains($html,'Registration is in progress.'),'Pending registration History explains the work in progress');
 $transfer=new OwnedDomain(...[...get_object_vars($domain),'status'=>'Pending transfer','order'=>['state'=>'paid','kind'=>'transfer']]);
-expect(str_contains($html=view('domains::partials.activity',['domain'=>$transfer])->render(),'Transfer is in progress.')&&!str_contains($html,'No changes yet.'),'Paid transfer History explains the work in progress');
+expect(str_contains($html=view('domains::partials.activity',['domain'=>$transfer])->render(),'Transfer is in progress.'),'Paid transfer History explains the work in progress');
 foreach(['Pending registration'=>true,'Under review'=>false] as $status=>$said){
     $review=new OwnedDomain(...[...get_object_vars($domain),'status'=>$status,'order'=>['state'=>'paid','kind'=>'registration','progress'=>'held']]);
     $html=view('domains::partials.activity',['domain'=>$review])->render();
@@ -17,5 +17,5 @@ foreach(['Pending registration'=>true,'Under review'=>false] as $status=>$said){
     expect(!str_contains(view('domains::partials.activity',['domain'=>$review,'notice'=>['text'=>'This registration is under review.']])->render(),'under review'),'The page notice already says it: '.$status);
 }
 $active=new OwnedDomain(...[...get_object_vars($domain),'status'=>'Active','order'=>[]]);
-expect(str_contains(view('domains::partials.activity',['domain'=>$active])->render(),'No changes yet.'),'An active domain still has its ordinary empty History');
+same('',trim(view('domains::partials.activity',['domain'=>$active])->render()),'History shows only with entries');
 $nativeSuccessful=true;echo "Registration history passed.\n";

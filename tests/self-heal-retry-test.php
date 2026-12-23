@@ -25,6 +25,7 @@ $assertFamily=static function(?State $expected,?int $queued=null,string $kind='d
  $status=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now());
  foreach($familyViews() as $surface=>$html){
   $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$html);$xp=new DOMXPath($dom);
+  if($surface==='customer'&&$kind==='srv'){continue;} // SRV has no row of its own.
   $node=$xp->query('//*[@data-record-family="'.$kind.'"]')->item(0);
   expect($node!==null,$surface.' renders the '.$kind.' family');
   if($queued!==null){
@@ -38,7 +39,7 @@ $assertFamily=static function(?State $expected,?int $queued=null,string $kind='d
   }else{
    same($expected->label(),trim($node->textContent),$surface.' unread state');
   }
-  if($surface==='customer'&&$queued===null){same(1,substr_count($dom->textContent,$status['read_cause']),'One cause above the unread rows');}
+  if($surface==='customer'&&$queued===null){same(1,substr_count($dom->textContent,\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::READ_HELD),'One cause above the unread rows');}
  }
 };
 // Discover creates a due-now row. Yield at the existing catalogue seam before claiming any work.

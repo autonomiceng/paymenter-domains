@@ -70,9 +70,21 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
 
     /** Plain-read final check for gateways already holding payment locks. False is an answer; an error is thrown, and grants no debit. */
     public function renewalAutoPayStillAllowed(int $invoiceId, array $expected): bool
+    { return ($current=$this->current($invoiceId))!==null && $current===$expected; }
+
+    /** Whether Auto Pay covers an issued invoice, for the pages: the final check's answer, then the gateway's, which knows its retries. Null when either can't be read, which is not a "no". */
+    public function collects(int $invoiceId): ?bool
+    {
+        try { return DB::transaction(fn():?bool=>$this->current($invoiceId)===null?false:StripeGateway::covers(Invoice::findOrFail($invoiceId))); }
+        catch(\Exception $error) { UnexpectedError::log($error,'renewal Auto Pay answer',$invoiceId);return null; }
+    }
+
+    /** The whole check with plain reads: no locks and no writes. */
+    private function current(int $invoiceId): ?array
     {
         try {
             $op=Operation::where('invoice_id',$invoiceId)->sole();
+            if(!self::granted($op)){return null;}
             $domain=$op->domain()->firstOrFail();$service=Service::findOrFail($domain->service_id);
             $server=$service->product->server;$account=Account::where('server_id',$domain->server_id)->firstOrFail();
             $cancel=NativeCancellation::withIntents(ServiceCancellation::where('service_id',$service->id)->get(),[(int)$service->id],true);
@@ -86,17 +98,19 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
                 'configs'=>$service->configs()->get(),'upgrades'=>DB::table('product_upgrades')->where('product_id',$service->product_id)->orWhere('upgrade_id',$service->product_id)->get(),
                 'links'=>DB::table('config_option_products')->where('product_id',$service->product_id)->get()];
             if($domain->adoptionPending()||!$domain->billing_managed||$domain->reservation_name!==$domain->domain
-                ||$account->account_fingerprint!==$domain->account_fingerprint||$account->registrar_key!==$domain->registrar_key){return false;}
+                ||$account->account_fingerprint!==$domain->account_fingerprint||$account->registrar_key!==$domain->registrar_key){return null;}
             $identity_source=HoldingIdentitySource::resolve($domain,HoldingNativeIdentity::capture($domain,$native,$tld),$account,$cancel);
-            $current=$this->context($op,compact('domain','service','server','account','cancel','operations','invoices','items','transactions','identity_source'),false);
-            return $current!==null && $current===$expected;
-        } catch(\DomainException|ModelNotFoundException) { return false; }
+            return $this->context($op,compact('domain','service','server','account','cancel','operations','invoices','items','transactions','identity_source'),false);
+        } catch(\DomainException|ModelNotFoundException) { return null; }
     }
+
+    /** The renewal's own part of the check, before its ledger is read: a customer's own invoice never had permission. */
+    private static function granted(Operation $op): bool
+    { return isset($op->policy['renewal_auto_pay'])&&$op->action==='renew'&&in_array($op->state,['waiting','queued'],true)&&RenewalCycles::registrarVirgin($op); }
 
     private function context(Operation $op,array $l,bool $lock): ?array
     {
-        if(!isset($op->policy['renewal_auto_pay'])||$op->action!=='renew'||!in_array($op->state,['waiting','queued'],true)||!RenewalCycles::registrarVirgin($op)
-            ||!RenewalBillingSettings::read((int)$op->server_id,$lock)['scheduled']
+        if(!self::granted($op)||!RenewalBillingSettings::read((int)$op->server_id,$lock)['scheduled']
             ||Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))
             ||($l['domain']->renewal_policy['automatic_spend_paused']??false)){return null;}
         app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account'],!$lock);

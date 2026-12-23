@@ -101,8 +101,8 @@ same($issued,$ledger(),'Duplicate submit creates no second invoice');
 $refused($d,['years'=>'3'],'This domain already has a renewal invoice for a different term. Pay that invoice, or contact support to change it.');
 same($issued,$ledger(),'Different term on an issued cycle creates no invoice');
 same(['invoice'=>route('invoices.show',$invoice)],$owners->present($d->fresh())->renewNow,'Issued cycle links its invoice instead of a form');
-$html=$page($d);expect(str_contains($html,'Pay invoice')&&str_contains($html,'href="'.route('invoices.show',$invoice).'"')&&!str_contains($html,'Create invoice'),'Issued page links the invoice');
-expect(str_contains($html,'Invoice ready. Due Oct 11, 2027.')&&!str_contains($html,'Early renewal not paid'),'Customer reads the same early renewal words as staff');
+$html=$page($d);$slots=storefrontDom($html);expect(!str_contains($html,'Create invoice'),'Issued page has no second request');
+same([route('invoices.show',$invoice),'Oct 11, 2027'],[$slots->query('//div[dt="Invoice"]/dd/a')->item(0)?->getAttribute('href'),trim($slots->query('//div[dt="Due"]/dd')->item(0)?->textContent??'')],'Issued page links the invoice, with its due date');
 $setting('domains_manual_renewals_enabled',false);
 same(['invoice'=>route('invoices.show',$invoice)],$owners->present($d->fresh())->renewNow,'Off retains the issued-invoice link');
 same(route('invoices.show',$invoice),$controller->renew($req($d,['years'=>'1']),$d->id)->getTargetUrl(),'Turning requests off still returns the issued invoice');
@@ -131,23 +131,23 @@ $shows=static function(array $texts,string $label,$domain=null)use($page,$d):voi
 // Paid and held labels read stored states on the late domain's own renewal, so the native cycle keeps its billed debt.
 $controller->renew($req($late,['years'=>'1']),$late->id);$label=Operation::where('domain_id',$late->id)->where('action','renew')->sole();
 DB::table('invoices')->where('id',$label->invoice_id)->update(['status'=>'paid']);same(['status'=>'paid'],$cycle($late),'Paid cycle shows payment received');
-$shows(['Paid','Current expiry date. It updates when the renewal completes.'],'Paid page',$late);
+$shows(['Paid','It updates when the renewal completes.'],'Paid page',$late);
 DB::table('invoices')->where('id',$label->invoice_id)->update(['status'=>'pending']);DB::table('domains_operations')->where('id',$label->id)->update(['state'=>'held']);
 same(['status'=>'review'],$cycle($late),'Held cycle shows review');$shows(['Under review'],'Review page',$late);
 StoredWait::unpaid($op,'pending')->check('The native cycle still waits on its unpaid invoice');same('pending',$invoice->fresh()->status,'The native cycle still waits on its unpaid invoice');
 DB::transaction(fn()=>$invoice->fresh()->update(['status'=>'cancelled']));$cancelled=$ledger();
-same(['status'=>'cancelled'],$cycle(),'Cancelled invoice shows its status');$shows(['Invoice cancelled','Contact support'],'Cancelled page');
+same(['status'=>'cancelled'],$cycle(),'Cancelled invoice shows its status');$shows(['(Cancelled)','Contact support'],'Cancelled page');
 $refused($d,['years'=>'2'],OwnerRenewalController::CANCELLED);same($cancelled,$ledger(),'Cancelled cycle request creates no invoice');
 (new RenewalCycles($bindings,$clock))->retireUnpaid($op->id);
 DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 same(['status'=>'review'],$cycle(),'Retired cycle with payment history shows review');DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible after cutoff');
-$shows(['Invoice cancelled'],'Retired cutoff page');
+$shows(['(Cancelled)'],'Retired cutoff page');
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');$setting('domains_manual_renewals_enabled',false);
 same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with requests off');$setting('domains_manual_renewals_enabled',true);
 $server->settings()->updateOrCreate(['key'=>'domains_due_days'],['value'=>'invalid','type'=>'string']);same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with invalid calendar');$server->settings()->where('key','domains_due_days')->delete();
 same([1],$cycle()['terms']??null,'Retired unpaid cycle offers a replacement request');
-$html=$page($d);expect(str_contains($html,'Create invoice')&&!str_contains($html,'Invoice cancelled'),'Retired page shows the form, not the status');$assertRenewalForm($html);
+$html=$page($d);expect(str_contains($html,'Create invoice')&&!str_contains($html,'(Cancelled)'),'Retired page shows the form, not the status');$assertRenewalForm($html);
 // Replacement proof covers every debt, even beyond one page or under an unexpected key.
 $copies=[];$copyInvoices=[];$copyItems=[];
 $duplicate=static function(Operation $original,string $key,?string $base=null)use(&$copyInvoices,&$copyItems):Operation {
@@ -204,7 +204,7 @@ foreach([strtoupper($replacement->operation_key),strtoupper($op->operation_key),
     $copy=$duplicate($op->fresh(),$key);$copies[]=$copy->id;
 }
 same(['invoice'=>$replacementUrl],$bounded(fn()=>$cycle()),'Large unrelated history preserves the current invoice');
-$html=$page($d);expect(str_contains($html,'Pay invoice'),'Large history page still links the current invoice');
+$html=$page($d);expect(str_contains($html,'(Unpaid)'),'Large history page still links the current invoice');
 DB::table(Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema::EVIDENCE)->whereIn('operation_id',$copies)->delete();DB::table('domains_operations')->whereIn('id',$copies)->delete();
 DB::table('invoice_items')->whereIn('id',$copyItems)->delete();DB::table('invoices')->whereIn('id',$copyInvoices)->delete();
 

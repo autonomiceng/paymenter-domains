@@ -14,14 +14,14 @@
             $note = new \Illuminate\Support\HtmlString(e($note).$help);
         }
         return [
-            'label' => ($step['url'] ?? null) ? 'Invoice #'.$step['number'] : ($step['label'] === 'WHOIS privacy' && !\Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN ? 'Domain change' : $step['label']),
+            'label' => ($step['url'] ?? null) ? (ctype_digit($step['number']) ? 'Invoice #' : '').$step['number'] : ($step['label'] === 'WHOIS privacy' && !\Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN ? 'Domain change' : $step['label']),
             'url' => $step['url'] ?? null, 'state' => $values::step($word), 'word' => $word, 'by' => $step['by'] ?? null,
             'reason' => $note, 'date' => $step['date'] ?? null, 'moment' => $step['moment'] ?? false,
         ];
     }, $rows);
     // Work under review is said once: by the page's status or notice when either says so, else here.
     $empty = match (true) {
-        !in_array($domain->order['kind'] ?? null, ['registration', 'transfer'], true) || ($domain->order['state'] ?? null) !== 'paid' => 'No changes yet.',
+        !in_array($domain->order['kind'] ?? null, ['registration', 'transfer'], true) || ($domain->order['state'] ?? null) !== 'paid' => null,
         !\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::orderHeld($domain->order) => ucfirst($domain->order['kind']).' is in progress.',
         $domain->status === \Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview->label() || str_contains($notice['text'] ?? '', ' is under review.') => null,
         default => ucfirst($domain->order['kind']).' is under review.',

@@ -60,6 +60,8 @@ final class DomainBilling
             $existing = $l['operations']->filter(fn ($op) => $op->operation_key === $key || str_starts_with($op->operation_key, $key.':replacement:'))->last();
             if($existing){RenewalReplacements::recover($existing,$l,$this->clock);}
             if ($existing && !RenewalCycles::replacementCandidate($existing, $d)) {
+                // Only a restore helps in redemption, so an old Renew now form is not sent on to the invoice.
+                if ($actor && RenewalRedemption::current($d)) { throw new RenewalRefused(RenewalCode::Restore); }
                 if ($actor && self::expired($d, $this->clock->now()) && (!isset($existing->policy['renewal']['late']) || RenewalCycles::expiredInvoice($existing, $this->clock->now()))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
                 return self::existingInvoice($existing, $l, $years);
             }
@@ -269,11 +271,8 @@ final class DomainBilling
                     : self::termPrice($l, $years, $rule ??= Pricing::rule($l['tld']))['annual_gross'];
                 $lines[$years] = TermSupport::lines($rate, $rate, $years) + ['expiry' => $support[$years]['expiry']];
             }
-            $scheduled = RenewalBillingSettings::enabled($l['settings']->pluck('value', 'key'))
-                && !RenewalStop::stopped($l) && in_array(1, $terms, true);
             return ['terms' => $terms, 'order_by' => BillingCalendar::lastDay($l['domain'], $this->clock->now()->getTimezone()),
-                'lines' => $lines, 'next_annual' => $annual,
-                'scheduled_annual' => $scheduled ? $annual : null];
+                'lines' => $lines, 'next_annual' => $annual];
         })();
     }
 

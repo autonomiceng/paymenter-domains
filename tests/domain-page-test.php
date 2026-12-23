@@ -39,11 +39,8 @@ $summary=static fn(OwnedDomain $d,array $more=[])=>new DomainSummary($d->name,nu
     'urls'=>['detail'=>'/domains/1','support'=>'/tickets/create'],...$more]);
 $render=static fn(OwnedDomain $d,?DomainSummary $s=null)=>view('domains::show',['domain'=>$d,'summary'=>$s])->render();
 $norm=static fn(?DOMNode $n)=>$n?trim(preg_replace('/\s+/',' ',$n->textContent)):null;
-// A card's text, its pieces joined by a space: a value and the sentence under it are separate blocks.
-$card=static fn(DOMXPath $dom,string $label)=>($dd=$dom->query('//section[@id="renewal"]//dt[normalize-space(text())="'.$label.'"]/following-sibling::dd[1]')->item(0))?trim(preg_replace('/\s+/',' ',implode(' ',array_map(fn($t)=>$t->nodeValue,iterator_to_array($dom->query('.//text()',$dd)))))):null;
-// A Renewal card value and its actions: the value stays on one line, the actions sit on their own line below it.
-$split=static fn(DOMXPath $dom,string $label)=>[$norm($dom->query('//section[@id="renewal"]//dt[normalize-space(text())="'.$label.'"]/following-sibling::dd[1]/*[contains(@class,"domains-card__v") or (@data-piece="value")]')->item(0)),
-    array_map($norm,iterator_to_array($dom->query('//section[@id="renewal"]//dt[normalize-space(text())="'.$label.'"]/following-sibling::dd[1]/span[contains(@class,"domains-card__a")]//*[self::a or self::button][contains(@class,"domains-a") or contains(@class,"domains-btn")]')))];
+// A slot under the title: its text, pieces joined by a space.
+$slot=static fn(DOMXPath $dom,string $label)=>($dd=$dom->query('//div[dt="'.$label.'"]/dd')->item(0))?trim(preg_replace('/\s+/',' ',implode(' ',array_map(fn($t)=>$t->nodeValue,iterator_to_array($dom->query('.//text()',$dd)))))):null;
 
 // Held and unresolved paid transfers retain their progress through the real order projection.
 foreach (['held','uncertain'] as $state) {
@@ -73,7 +70,6 @@ $editor=$norm($dom->query('//dialog[@id="edit-nameservers"]')->item(0));foreach(
 $outsideEditors=storefrontDom($html);foreach(iterator_to_array($outsideEditors->query('//dialog'))as$dialog){$dialog->parentNode->removeChild($dialog);}
 foreach(['Enom','NameSilo','enom','namesilo']as$registrar){expect(!str_contains($outsideEditors->document->textContent,$registrar),'No registrar name outside editors: '.$registrar);}
 
-// As the approved mock: Renewal then Settings on the sheet, History in the rail.
 
 // Rows: label, value, one action.
 // A value piece is a word and a line under it with no space between the nodes, so row text joins its text nodes with spaces.
@@ -81,18 +77,21 @@ $joined=static fn(?DOMNode $n)=>$n?trim(preg_replace('/\s+/',' ',implode(' ',arr
 $text=static fn(string $id)=>$joined($dom->query('//li[@id="'.$id.'"]/span[contains(@class,"domains-row__v")]')->item(0));
 $action=static fn(string $id)=>array_map($norm,iterator_to_array($dom->query('//li[@id="'.$id.'"]/*[contains(@class,"domains-row__a")]//*[self::a or self::button]')));
 $row=static fn(DOMXPath $x,string $id)=>[$joined($x->query('//li[@id="'.$id.'"]/span[contains(@class,"domains-row__v")]')->item(0)),array_map($norm,iterator_to_array($x->query('//li[@id="'.$id.'"]/*[contains(@class,"domains-row__a")]//*[self::a or self::button]')))];
-// slop-sweep: the Registrar records row gives the count; this row lists every name, one per line, untruncated.
 same(['ns1.host.example ns2.host.example',['Edit']],[$text('nameservers'),$action('nameservers')],'Nameservers row: every name');
 same(1,$dom->query('//li[@id="nameservers"]/span[contains(@class,"domains-row__v")]/span[contains(@class,"domains-ns-list")]')->length,'All names sit in one list');
-expect(str_contains($html,'.domains .domains-ns-list { display: flex; flex-direction: column;')&&!str_contains($html,'line-clamp'),'One name per line, never cut off');
-expect(str_contains($html,'.domains .domains-sheet .domains-card dt, .domains .domains-sheet .domains-row__l { font-size: inherit; font-weight: 400; }'),'Settings labels are the size of the Renewal labels');
 same(['2 records',['Edit']],[$text('dns'),$action('dns')],'DNS records row');
-same(['No glue records known here',['Manage']],[$text('glue'),$action('glue')],'Glue row does not claim an unread inventory is empty');
-same('/domains/1?edit=glue#edit-glue',$dom->query('//li[@id="glue"]/span[contains(@class,"domains-row__a")]/a[@data-dialog-open]')->item(0)?->getAttribute('href'),'Glue Manage opens its editor');
-foreach(['partial'=>'No glue records known here','complete'=>'0 records']as$state=>$value){
-    $glue=$domain(['management'=>$management(['glue'=>['family'=>['state'=>$state,'value'=>ucfirst($state),'kind'=>'glue','count'=>0,'at'=>null,'last_good_at'=>null,'customer'=>'']]])]);
-    same([$value,['Manage']],$row(storefrontDom($render($glue)),'glue'),'Glue row distinguishes '.$state.' inventory');
-}
+same(0,$dom->query('//li[@id="glue"]')->length,'No glue row without a record on file');
+same(1,$dom->query('//li[@id="nameservers"]//dialog//a[contains(@href,"edit=glue")]')->length,'The way to add one is in Edit nameservers');
+// A refused add stands with the record it met, among others, and is still said when that record is not listed.
+$met=static fn(string $host)=>storefrontDom($render($g=$domain(['management'=>$management(['glue'=>['records'=>[['host'=>'ns1.'.$name,'ip'=>'192.0.2.10'],['host'=>'ns2.'.$name,'ip'=>'192.0.2.11']],'progress'=>['id'=>7,'pending'=>false,'text'=>'Met '.$host,'host'=>$host]]])]),$summary($g)))->query('//li[@id="glue"]//*[@role="status"]');
+same([1,'192.0.2.11'],[($at=$met('ns2.'.$name))->length,$norm($at->item(0)?->previousElementSibling)],'A refused add is said once, under the address it met');
+same([1,'Glue records Met ns3.'.$name],[($at=$met('ns3.'.$name))->length,$joined($at->item(0)?->parentNode)],'It is still said, with the label, when that record is not listed');
+// A suspected departure closes the nameserver editor, and glue waits with it: no way to add one, and saved ones only show.
+$left=static fn(array $records)=>storefrontDom($render($g=$domain(['departureSuspected'=>true,'management'=>$management(['glue'=>['records'=>$records]])]),$summary($g)));
+$glue=($x=$left([['host'=>'ns1.'.$name,'ip'=>'192.0.2.10']]))->query('//*[@id="glue"]')->item(0);
+expect(str_contains((string)$glue?->textContent,'ns1.'.$name),'The saved glue host shows while a departure is checked');
+expect(str_contains((string)$glue?->textContent,'192.0.2.10'),'So does its address');
+same(0,$x->query('//form[contains(@action,"/manage/glue_")]|//*[@id="glue"]//a[@href]|//*[@id="glue"]//button[not(@aria-disabled="true") and not(@disabled)]')->length,'Nothing there can change it');
 // An unread family can still have saved values. Hiding empty rows must retain those values, without granting edits.
 $unreadRows=static function(string $cap,array $values=[])use($domain):DOMXPath{
     $family=['kind'=>$cap,'state'=>'unknown','value'=>'Unknown','at'=>null,'last_good_at'=>null,'customer'=>''];
@@ -104,7 +103,6 @@ foreach([
     ['ds',['records'=>[['key_tag'=>54321]]],['54321']],
     ['dns',['inventory'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.42','ttl'=>300]]],['192.0.2.42']],
     ['dns',['family_only'=>true,'inventory'=>[],'caa'=>[['name'=>'@','type'=>'CAA','value'=>'0 issue ca.saved.example','ttl'=>3600]]],['0 issue ca.saved.example']],
-    ['ds',['records'=>[]],[]],
 ]as[$cap,$values,$saved]){
     $retained=$unreadRows($cap,$values);$retainedRow=$retained->query('//li[@id="'.$cap.'"]');
     same(1,$retainedRow->length,'Unread '.$cap.' keeps its saved values visible');
@@ -112,7 +110,7 @@ foreach([
     same(0,$retained->query('//li[@id="'.$cap.'"]//form')->length,'Saved '.$cap.' values grant no edits');
 }
 same(0,$unreadRows('nameservers')->query('//li[@id="nameservers"]')->length,'An unread setting without values or actions remains hidden');
-same(['Off',['Add DS record']],[$text('ds'),$action('ds')],'DNSSEC row');
+same(0,$dom->query('//li[@id="ds"]')->length,'No DNSSEC row where nobody signs');
 same(['On',['Turn off']],[$text('lock'),$action('lock')],'Transfer lock row');
 same([null,[]],[$text('privacy'),$action('privacy')],'Paid privacy is hidden while its DTO data stays intact');
 same(false,$d->management['privacy']['state'],'Hiding privacy does not change stored state');
@@ -121,11 +119,6 @@ same(['Jane Doe jane@example.com',['Edit']],[$text('contacts'),$action('contacts
 same('Contacts',$norm($dom->query('//li[@id="contacts"]/span[contains(@class,"domains-row__l")]/text()')->item(0)),'Contacts row label');
 same('Contacts',$norm($dom->query('//dialog[@id="edit-contacts"]//h3')->item(0)),'Contacts dialog title');
 same(0,$dom->query('//*[contains(@class,"domains-row__a")]//*[self::a or self::button][not(contains(@class,"domains-a")) and not(contains(@class,"domains-btn"))]')->length,'Every row action is a link or a button');
-expect(str_contains($html,'.domains .domains-row__a .domains-a, .domains .domains-card dd > .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { text-decoration: none; }'),'Standalone row actions keep their link style');
-expect(str_contains($html,'.domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn):hover { text-decoration: none; }'),'In-place row buttons have an explicit no-underline hover exception; other row links underline like links');
-$inlineHover=strpos($html,'.domains .domains-a:hover { text-decoration: underline; }');
-$actionHover=strpos($html,'.domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn):hover { text-decoration: none; }');
-expect($inlineHover!==false&&$actionHover!==false&&$actionHover>$inlineHover,'Action hover exceptions follow the inline rule so equal-specificity link buttons keep no underline');
 // Filled button text: stock Paymenter dark sets the inverted text colour to grey (1.46:1 on primary), so buttons use their own tokens.
 expect(!str_contains($html,'var(--color-inverted'),'Button text never uses the theme inverted text colour');
 foreach(['.domains .domains-btn--primary { background: var(--e-accent); color: var(--e-on-accent);','.domains .domains-btn--danger { background: var(--e-danger); color: var(--e-on-danger); }',
@@ -155,7 +148,7 @@ foreach($fills as$label=>[$token,$hslFill]){
 }
 same(['Synthetic recipient',['Email code']],[$text('auth_code_email'),$action('auth_code_email')],'Auth code row');
 same(0,$dom->query('//li[@id="auto_renew_off"]')->length,'Registrar auto-renew row is staff only');
-foreach(['nameservers'=>'nameservers','dns'=>'dns-records','glue'=>'glue-records','ds'=>'dnssec','lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anchor){
+foreach(['lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anchor){
     same(1,$dom->query('//li[@id="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help: '.$id);
 }
 // Editors open in a dialog; without script the link opens it on the server.
@@ -176,12 +169,6 @@ same(0,$dom->query('//li[@id="contacts"]//a[contains(@href,"new=1")]')->length,'
 // One term for the owner: no visible text on the page says registrant.
 $visible=implode(' ',array_map(static fn($n)=>$n->nodeValue,iterator_to_array($dom->query('//body//text()[not(ancestor::style) and not(ancestor::script)]'))));
 expect(stripos($visible,'registrant')===false,'Page text says owner, never registrant');
-// Renewal card at desktop width: labels and Missing plus its fix stay on one line each; the cause sits below.
-expect(str_contains($html,'.domains .domains-card > div { position: relative; display: flex; flex-wrap: wrap;'),'Renewal card rows put the value under the label when both do not fit, large text included');
-expect(str_contains($html,'.domains .domains-card dd { flex: 1 1 7rem; min-width: 0;'),'Renewal card values keep room beside the label at phone width and can wrap');
-expect(!preg_match('/\\.domains \\.domains-card (dt|dd)[^{]*\\{[^}]*nowrap|\\.domains-card__v \\{[^}]*nowrap/',$html),'Renewal card labels and values never force one line, so large text cannot run past the card');
-expect(str_contains($html,'.domains .domains-card__a { display: flex; justify-content: flex-end;'),'Renewal card actions sit right-aligned on their own line');
-expect(str_contains($html,'.domains .domains-missing__line { flex-wrap: nowrap; white-space: nowrap; }'),'Missing and its fix share one line at desktop width');
 expect(str_contains($html,'Up to 50 records. Saving replaces the list.'),'DNS limit hint');
 same(0,$dom->query('//input[@type="checkbox"]')->length,'No checkboxes on the page');
 same(['Delete','Delete'],array_map(fn($b)=>$norm($b->firstChild),iterator_to_array($dom->query('//dialog[@id="edit-dns"]//tbody//button[@data-delete-record][@type="submit"][@value="1"]'))),'Each DNS record has a Delete action');
@@ -234,84 +221,52 @@ foreach (['dns' => [
     }
 }
 
-// Renewal card: active, auto-renew on.
-// Renew now is the Expires row's action, at the end of the row as the mock places every row action, not loose under the card.
-same(['Mar 1, 2027',['Renew now']],$split($dom,'Expires'),'Expires date, with Renew now as its row action');
-same(0,$dom->query('//section[@id="renewal"]//div[contains(@class,"domains-panel__b")]/a[.="Renew now"]')->length,'Renew now is not loose under the card');
+// Slots, and the Auto-renew row with its switch.
+same(['Mar 1, 2027','$14.99 / year',null,null],[$slot($dom,'Expires'),$slot($dom,'Renewal price'),$slot($dom,'Invoice'),$slot($dom,'Due')],'The slots of a domain without a renewal invoice');
+same(1,$dom->query('//a[@data-dialog-open][.="Renew now"]')->length,'Renew now once');
 same('0',$dom->query('//form[@id="form-auto-renew"]//input[@name="enabled"]')->item(0)?->getAttribute('value'),'Enabled renewal action requests turning it off');
 
-same('$14.99 / year',$card($dom,'Renewal price'),'Renewal price');
-same(1,$dom->query('//section[@id="renewal"]//a[@data-dialog-open][.="Renew now"]')->length,'Renew now button');
-// Four months before expiry Renew now is a secondary button, not the page's main action.
-same('domains-btn domains-btn--secondary domains-btn--sm',$dom->query('//section[@id="renewal"]//a[@data-dialog-open][.="Renew now"]')->item(0)?->getAttribute('class'),'Renew now stays secondary until renewal is near');
 // The last day to renew online is a fact about expiry, so it sits under the dialog's Expires date.
 same(['Renew online by Feb 28, 2027.'],array_map($norm,iterator_to_array($dom->query('//dialog[@id="edit-renew"]//dt[.="Expires"]/following-sibling::dd[1]/span[@class="domains-sub"][time[@datetime="2027-02-28"]]'))),'The renewal deadline sits under the dialog Expires date');
 same(1,$dom->query('//form[@id="form-auto-renew"][@action="/domains/1/auto-renew"]//input[@name="enabled"][@value="0"]')->length,'The auto-renew form requests turning off future invoices');
 same(1,$dom->query('//form[@id="form-auto-renew"]//dialog[@id="confirm-auto-renew"]//button[@name="confirmed"][@value="1"]')->length,'Turning off auto-renew requires confirmation');
 same(0,$dom->query('//div[contains(@class,"domains-notice")]')->length,'An active domain has no notice');
-same('No changes yet.',$norm($dom->query('//section[@id="history"]//p')->item(0)),'Empty history');
+same(0,$dom->query('//section[@id="history"]')->length,'No History without entries');
 
-// Expiring soon, invoice not issued yet.
-$d=$domain(['expiry'=>'2026-11-02']);$dom=storefrontDom($render($d,$summary($d,['daysLeft'=>10,'renewalInvoiceMissing'=>true,'renewalIssueAt'=>'2026-10-03'])));
-same('Nov 2, 2026 In 10 days Renew now',$card($dom,'Expires'),'Expires soon');
-same('domains-btn domains-btn--primary domains-btn--sm',$dom->query('//dt[normalize-space(text())="Expires"]/following-sibling::dd[1]/span[contains(@class,"domains-card__a")]/a[.="Renew now"]')->item(0)?->getAttribute('class'),'Near expiry Renew now leads, still in its row');
-same(1,$dom->query('//section[@id="renewal"]//dd//*[contains(@class,"domains-tone-text-warn")]')->length,'Warn colour within 30 days');
-same("Not issued yet Expected Oct 3, 2026. Contact support",$card($dom,'Next invoice'),'A missing invoice names the expected date');
-// Expired with renewal On: the list shows Expired, and the page still says the invoice due before expiry was never issued.
-$d=$domain(['status'=>'Expired','tone'=>'err','expiry'=>'2026-10-01']);$dom=storefrontDom($render($d,$summary($d,['daysLeft'=>-21,'renewalInvoiceOverdue'=>true,'renewalIssueAt'=>'2026-09-01'])));
-same("Not issued yet Expected Sep 1, 2026. Contact support",$card($dom,'Next invoice'),'An expired domain never says its invoice issues on a passed date');
-// Planned, due, paid and cancelled invoices.
-// Renewal On: an Auto Pay row says whether the renewal invoice is charged to the saved card, with its link when there is one.
+// The Auto-renew row names the linked method, with the payment link when there is one.
 $on=$domain(['renewal'=>'On','actions'=>['show'=>'/domains/1','autoPay'=>'/services/1#auto-pay']]);
-$autoPay=static fn(DOMXPath $dom)=>$dom->query('//section[@id="renewal"]//a[@href="/services/1#auto-pay"]')->length;
+$autoPay=static fn(DOMXPath $dom)=>$dom->query('//li[@id="auto-renew"]//a[@href="/services/1#auto-pay"]')->length;
 same(1,$autoPay(storefrontDom($render($on,$summary($on)))),'Renewal links to the service payment controls');
 $on=$domain(['renewal'=>'On','autoPay'=>true]);
 same(0,$autoPay(storefrontDom($render($on,$summary($on)))),'No payment link without its URL');
-$scheduled=$domain(['renewal'=>'On','autoPay'=>true,'autoPayMethod'=>'Visa **** 4242',
-    'actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods'],
-    'renewalSchedule'=>['issue'=>'2027-02-01','due'=>'2027-02-08']]);
-$scheduledSummary=$summary($scheduled,['renewalIssueAt'=>'2027-02-01','renewalDueAt'=>'2027-02-08']);
-$forecast=static function(array $choices)use($scheduled,$scheduledSummary,$card):string {
-    $html=view('domains::show',['domain'=>$scheduled,'summary'=>$scheduledSummary,'renewalChoices'=>$choices])->render();
-    return (string) $card(storefrontDom($html),'Auto Pay');
-};
-$quoted=$forecast(['scheduled_annual'=>'18.40']);
-$issue = \Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($scheduledSummary->renewalIssueAt)->text;
-foreach (['$18.40',$issue,'4242'] as $fact) { expect(str_contains($quoted,$fact),'Auto Pay shows a verified billing fact: '.$fact); }
-expect(!str_contains($forecast(['next_annual'=>'18.40']),'$'),'A manual quote is not an Auto Pay forecast');
+$linked=$domain(['renewal'=>'On','autoPay'=>true,'autoPayMethod'=>'Visa **** 4242','actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods']]);
+expect(str_contains((string)$row(storefrontDom($render($linked,$summary($linked))),'auto-renew')[0],'the card ending 4242'),'The row names the linked card');
 
 // An unlinked domain follows the account switch: Manage while Auto Pay is on for the account, Turn on while it is off.
-$link=static fn(DOMXPath $dom)=>trim((string)$dom->query('//section[@id="renewal"]//a[@href="/account/payment-methods"]')->item(0)?->textContent);
+$link=static fn(DOMXPath $dom)=>trim((string)$dom->query('//li[@id="auto-renew"]//a[@href="/account/payment-methods"]')->item(0)?->textContent);
 $unlinked=static fn(bool $account)=>$domain(['renewal'=>'On','autoPay'=>false,'autoPayAccount'=>$account,'actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods']]);
 $accountOn=$unlinked(true);$accountOff=$unlinked(false);
-same(RenewalPayment::autoPayLink(true),$link(storefrontDom($render($accountOn,$summary($accountOn)))),'Account On: an unlinked domain offers to manage Auto Pay');
-same(RenewalPayment::autoPayLink(false),$link(storefrontDom($render($accountOff,$summary($accountOff)))),'Account Off: an unlinked domain offers to turn it on');
-same(false,RenewalPayment::autoPayLink(true)===RenewalPayment::autoPayLink(false),'The two link actions differ');
+same(['Manage Auto Pay','Turn on Auto Pay'],[$link(storefrontDom($render($accountOn,$summary($accountOn)))),$link(storefrontDom($render($accountOff,$summary($accountOff))))],'An unlinked domain follows the account switch');
 // Auto Pay has nothing to pay while Auto-renew is off, so the row and its link leave.
 $off=$domain(['renewal'=>'Off','renewalOff'=>'owner','autoRenew'=>['url'=>'/domains/1/auto-renew','enabled'=>false],'actions'=>['show'=>'/domains/1','autoPay'=>'/services/1#auto-pay']]);
 same(0,$autoPay(storefrontDom($render($off,$summary($off)))),'No Auto Pay link while Auto-renew is off');
-$d=$domain();same('Issues Feb 1, 2027. Due Feb 8, 2027.',$card(storefrontDom($render($d,$summary($d,['renewalDueAt'=>'2027-02-08','renewalIssueAt'=>'2027-02-01']))),'Next invoice'),'Planned invoice says when it is issued and when it is due');
-$d=$domain(['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9']]);$dom=storefrontDom($render($d,$summary($d)));
-same('Due Feb 1, 2027 Pay invoice',$card($dom,'Next invoice'),'Due invoice');
-same(0,$dom->query('//a[.="Renew now"]')->length,'No Renew now while an invoice is due');
-// After a failed charge (Auto Pay or a card), the row says it failed and what to do, not only that the invoice is ready.
-$d=$domain(['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9','declined'=>true]]);
-same('Due Feb 1, 2027 The last payment failed. Pay the invoice with another card. Pay invoice',$card(storefrontDom($render($d,$summary($d))),'Next invoice'),'A failed charge says so with its next step');
-same('Paid Current expiry date. It updates when the renewal completes.',$card(storefrontDom($render($domain(['renewNow'=>['status'=>'paid']]))),'Renewal invoice').' '.preg_replace('/^.*2027 /','',$card(storefrontDom($render($domain(['renewNow'=>['status'=>'paid']]))),'Expires')),'Paid invoice');
-same("Couldn't read Invoice cancelled Contact support",$card(storefrontDom($render($d=$domain(['renewNow'=>['status'=>'cancelled']]),$summary($d))),'Next invoice'),'Cancelled invoice');
-$dom=storefrontDom($render($d=$domain(['renewal'=>'Off','renewNow'=>['status'=>'review']]),$summary($d)));
-// The review is ours to clear: blue Under review, never a red Missing with nothing for the customer to do.
-same(1,$dom->query('//dt[starts-with(normalize-space(.),"Next invoice")]/following-sibling::dd//*[@data-domains-tone and .="Under review"]')->length,'Next invoice reads Under review');
-same(1,$dom->query('//dt[starts-with(normalize-space(.),"Next invoice")]/following-sibling::dd//*[@data-domains-tone]')->length,'One state while we check the renewal, not a value we have not got');
-// An expired domain asks the customer to contact support, so a renewal under review there never says no action is needed.
-$d=$domain(['status'=>'Expired','tone'=>'err','expiry'=>'2026-10-01','statusReason'=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE,'renewNow'=>['status'=>'review']]);
-same('Under review Renewal being checked.',$card(storefrontDom($render($d,$summary($d,['daysLeft'=>-22]))),'Next invoice'),'Expired: Under review without the reassurance');
+// An open renewal invoice is one link, in its slot, and Renew now is away.
+$issued=['name'=>'INV-9','url'=>'/invoices/9','status'=>'pending','action'=>'pay'];
+$d=$domain(['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9'],'invoiceLink'=>$issued]);$dom=storefrontDom($render($d,$summary($d)));
+same(['INV-9 (Unpaid)','Feb 1, 2027'],[$slot($dom,'Invoice'),$slot($dom,'Due')],'The invoice slots');
+same(['INV-9 (Unpaid)'],array_map($norm,iterator_to_array($dom->query('//a[@href="/invoices/9"]'))),'One way to pay');
+same(0,$dom->query('//a[.="Renew now"]|//dialog[@id="edit-renew"]')->length,'No second request while an invoice is open');
+$d=$domain(['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9','declined'=>true],'invoiceLink'=>$issued]);
+expect(str_contains((string)$slot(storefrontDom($render($d,$summary($d))),'Invoice'),DomainPage::DECLINED),'A failed charge says so with its next step');
+foreach(['paid'=>['INV-9 (Paid)',0,'open'],'cancelled'=>['INV-9 (Cancelled) Contact support',1,'support'],'review'=>['INV-9 (Under review) Renewal being checked.',0,null]]as$state=>[$words,$support,$opens]){
+    $dom=storefrontDom($render($d=$domain(['renewNow'=>['status'=>$state],'invoiceLink'=>['status'=>$state,'action'=>$opens]+$issued]),$summary($d)));
+    same([$words,$support,0],[$slot($dom,'Invoice'),$dom->query('//div[dt="Invoice"]//a[normalize-space()="Contact support"]')->length,$dom->query('//a[.="Renew now" or .="Pay invoice"]')->length],'Invoice slot: '.$state);
+}
 
 // Auto-renew off by the owner, and stopped by staff.
 $d=$domain(['renewal'=>'Off','renewalOff'=>'owner','autoRenew'=>['url'=>'/domains/1/auto-renew','enabled'=>false]]);$html=$render($d,$summary($d));$dom=storefrontDom($html);
 same('1',$dom->query('//form[@id="form-auto-renew"]//input[@name="enabled"]')->item(0)?->getAttribute('value'),'Disabled renewal action requests turning it on');
 
-same(null,$card($dom,'Next invoice'),'No next invoice while off');
 expect(!str_contains($html,'Auto-renew is off.'),'No auto-renew notice');
 $d=$domain(['renewal'=>'Off','renewalOff'=>'staff','autoRenew'=>[],'renewNow'=>[]]);$dom=storefrontDom($render($d,$summary($d)));
 same(0,$dom->query('//form[@id="form-auto-renew"]')->length,'A staff stop cannot be undone by the customer');
@@ -320,28 +275,26 @@ same(0,$dom->query('//form[@id="form-auto-renew"]')->length,'A staff stop cannot
 // Missing expiry; pending transfer; setup; cutoff; import; demo sync paused; test mode.
 // Renew now needs a registrar expiry, so a domain without one has no Renew now.
 $d=$domain(['expiry'=>null,'renewNow'=>[]]);$dom=storefrontDom($render($d,$summary($d)));
-same('Not read yet Fills in by itself after the next sync',$card($dom,'Expires'),'Unread expiry: its state, then its cause');
-same('Not read yet Fills in by itself after the next sync',$card($dom,'Next invoice'),'Unread next invoice: its state, then its cause');
+same('Not read yet Fills in by itself after the next sync',$slot($dom,'Expires'),'Unread expiry: its state, then its cause');
 // Credited: one state, nothing to fix. No Missing and no Contact support, here or in the notice.
 $d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'order'=>['state'=>'cancelled','kind'=>'registration','credit'=>'$12.00 added to account credit.']]);$html=$render($d,$summary($d));$dom=storefrontDom($html);
 // r16: no registration means no date; the page leaves out Renewal rather than say Expires None.
-same([0,0],[$dom->query('//section[@id="renewal"]')->length,$dom->query('//dt[normalize-space(.)="Expires"]')->length],'Credited order: no Renewal card and no Expires None');
+same(null,$slot($dom,'Expires'),'Credited order: no Expires None');
 same(0,$dom->query('//div[contains(@class,"domains-notice")]//a')->length,'Credited order: the notice asks for nothing');
 $d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'order'=>['state'=>'cancelled','kind'=>'registration']]);
-same("Couldn't read Order cancelled Contact support",$card(storefrontDom($render($d,$summary($d))),'Expires'),'A closed order with no credit still needs us');
+same("Couldn't read Order cancelled Contact support",$slot(storefrontDom($render($d,$summary($d))),'Expires'),'A closed order with no credit still needs us');
 $d=$domain(['expiry'=>null,'renewNow'=>[],'order'=>['state'=>'failed','kind'=>'transfer']]);$dom=storefrontDom($render($d,$summary($d)));
-same("Couldn't read Transfer did not finish Contact support",$card($dom,'Expires'),'A failed order: the state, the cause, then the fix');
-same(['/tickets/create'],array_map(fn($a)=>$a->value,iterator_to_array($dom->query('//section[@id="renewal"]//dt[normalize-space(text())="Expires"]/following-sibling::dd[1][*[@data-piece="value"]/*[@data-domains-tone="err"]]/a/@href'))),'A failed order: Couldn\'t read, then the one fix');
+same("Couldn't read Transfer did not finish Contact support",$slot($dom,'Expires'),'A failed order: the state, the cause, then the fix');
 $d=$domain(['owner'=>null]);$dom=storefrontDom($render($d,$summary($d)));
-same(['Not set Add them with Edit.',['Edit']],$row($dom,'contacts'),'Contacts not on file say what to do next');
+same(['Not set',['Add']],$row($dom,'contacts'),'Contacts not on file are added');
 $d=$domain(['management'=>$management(['lock'=>['state'=>null]])]);$dom=storefrontDom($render($d,$summary($d)));
 same(['Not read yet Fills in by itself within a day',['Change']],$row($dom,'lock'),'Unknown lock names its cause');
 $pending=$domain(['status'=>'Pending transfer','tone'=>'prog','renewal'=>'','expiry'=>null,'management'=>[],'renewNow'=>[],'autoRenew'=>[],'actions'=>['show'=>'/domains/1','code'=>'/domains/1/transfer-code'],
     'transfer'=>['open'=>true,'received'=>false,'phase'=>'editing']]);
 $dom=storefrontDom($render($pending,$summary($pending,['expiryWaits'=>'transfer'])));
 same('Enter the auth code from your current registrar. Enter auth code',$norm($dom->query('//div[contains(@class,"domains-notice")]')->item(0)),'Pending transfer notice');
-same('Shows when the transfer finishes',$card($dom,'Expires'),'Pending transfer expiry says when it shows, not Missing');
-same([null,null],[$card($dom,'Auto-renew'),$card($dom,'Next invoice')],'No renewal timing for an inactive domain');
+same('Shows when the transfer finishes',$slot($dom,'Expires'),'Pending transfer expiry says when it shows, not Missing');
+same([null,[]],$row($dom,'auto-renew'),'No renewal for an inactive domain');
 $saved=new OwnedDomain(...[...get_object_vars($pending),'transfer'=>['open'=>true,'received'=>true,'phase'=>'editing']]);
 $dom=storefrontDom($render($saved));
 same(1,$dom->query('//a[@href="/domains/1/transfer-code" and normalize-space(.)="Change auth code"]')->length,'Saved transfer code still offers the authorized editor');
@@ -354,10 +307,10 @@ $import=$domain(['status'=>'Under review','tone'=>'prog','renewal'=>'','manageme
 same('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know. Contact support',$norm(storefrontDom($render($import))->query('//div[contains(@class,"domains-notice")]')->item(0)),'Import notice');
 $demo=$domain(['management'=>[],'demo'=>true,'syncPaused'=>true]);$html=$render($demo,$summary($demo,['demo'=>true]));$dom=storefrontDom($html);
 same(1,$dom->query('//div[contains(@class,"domains-notice")]')->length,'One notice');
-same('Sync paused: the demo registrar is off. Nameservers show when it resumes. Contact support',$norm($dom->query('//div[contains(@class,"domains-notice")]')->item(0)),'Demo sync paused notice');
-same('Not read yet Fills in by itself when sync resumes',$joined($dom->query('//li[@id="nameservers"]/span[contains(@class,"domains-row__v")]')->item(0)),'Paused nameservers are Not read yet and say when they fill in');
+same(1,$dom->query('//div[contains(@class,"domains-notice")]//a[@href="/tickets/create"]')->length,'The sync notice opens a support ticket');
+same('Not read yet',$joined($dom->query('//li[@id="nameservers"]/span[contains(@class,"domains-row__v")]')->item(0)),'Paused nameservers are Not read yet');
 $paused=$domain(['demo'=>true,'syncPaused'=>true,'management'=>$management(['dns'=>['records'=>null],'ds'=>['records'=>null],'lock'=>['state'=>null],'privacy'=>['state'=>null]])]);$html=$render($paused,$summary($paused,['demo'=>true]));$dom=storefrontDom($html);
-foreach(['nameservers','dns','glue','ds','lock']as$id){same(['Not read yet Fills in by itself when sync resumes',[]],$row($dom,$id),'Paused '.$id.' is Not read yet with no action');}
+foreach(['nameservers','dns','lock']as$id){same(['Not read yet',[]],$row($dom,$id),'Paused '.$id.' is Not read yet with no action');}
 same(0,substr_count(strip_tags($html),'Fills in by itself within a day'),'Paused rows wait for the sync to resume');
 same(1,$dom->query('//h1//span[contains(@class,"domains-demo-tag")][not(contains(@class,"domains-demo-tag--test"))]')->length,'Demo tag');
 $test=$domain(['testEnvironment'=>true]);$dom=storefrontDom($render($test));
@@ -381,19 +334,12 @@ same(['This domain has expired. Contact support to check whether it can still be
 
 // History: changes with dates and renewal invoices.
 $d=$domain(['progress'=>[['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-20'],['label'=>'WHOIS privacy','state'=>'Completed','date'=>'2026-10-21','by'=>'Ada']],'history'=>[['number'=>'INV-7','status'=>'Paid','url'=>'/invoices/7','date'=>'2026-09-30']]]);$dom=storefrontDom($render($d));
-same([['Nameservers','Oct 20, 2026, 12:00 AM UTC','Completed'],['Domain change','By Ada','Oct 21, 2026, 12:00 AM UTC','Completed'],['Invoice #INV-7','Sep 30, 2026','Paid']],array_map(static fn(DOMNode $li)=>[...array_map($norm,iterator_to_array($dom->query('./div/*',$li))),$norm($dom->query('./span[last()]',$li)->item(0))],iterator_to_array($dom->query('//section[@id="history"]//ol[@class="domains-trace"]/li'))),'History steps: what, when, how it ended; privacy keeps its actor and date under a neutral label');
+same([['Nameservers',false,'2026-10-20','Completed'],['Domain change',true,'2026-10-21','Completed'],['INV-7',false,'2026-09-30','Paid']],array_map(static fn(DOMNode $li)=>[$norm($dom->query('./div/*[1]',$li)->item(0)),str_contains($li->textContent,'Ada'),substr((string)$dom->query('.//time/@datetime',$li)->item(0)?->nodeValue,0,10),$norm($dom->query('./span[last()]',$li)->item(0))],iterator_to_array($dom->query('//section[@id="history"]//ol[@class="domains-trace"]/li'))),'History steps: what, who, when, how it ended; privacy keeps its actor and date under a neutral label');
 same(['ok','ok','ok'],array_map(fn($n)=>$n->value,iterator_to_array($dom->query('//section[@id="history"]//li/@data-domains-tone'))),'Finished steps carry the done tone');
-same(1,$dom->query('//section[@id="history"]//a[@href="/invoices/7"][.="Invoice #INV-7"]')->length,'Invoice step links');
+same(1,$dom->query('//section[@id="history"]//a[@href="/invoices/7"][.="INV-7"]')->length,'Invoice step links');
 // The mark span is empty; it shows only when the stylesheet draws its hexagon (content), as in the approved mock.
 expect(preg_match('/\.domains-trace li > \.domains-status::before \{[^}]*content: ""/',file_get_contents(dirname(__DIR__).'/Domains/resources/views/partials/styles.blade.php'))===1,'History marks are drawn');
 
-// Every help popover the page uses has an anchor.
-foreach(['nameservers','dns','glue','ds','lock','privacy','auth_code_email','contacts','auto-renew']as$id){expect(isset(OwnerHelp::SECTIONS[$id]),'Help section: '.$id);}
-expect(str_contains($html, '.domains .domains-rows > .domains-row { position: relative;'), 'Help popovers anchor to the full managed row');
-expect(str_contains($html, '.domains .domains-card > div { position: relative;'), 'Card help anchors to the full card entry');
-
-expect(str_contains($html, '.domains .domains-ph { position: relative;'), 'Status help anchors to the full page header');
-expect(preg_match('/\\.domains \\.domains-help-pop \\{[^}]*white-space: normal;/s',$html)===1, 'Card help resets inherited label nowrap');
 $d=$domain(['dnsCorrection'=>true]);$html=$render($d,$summary($d));$dom=storefrontDom($html);
 same('The registered nameservers do not match the registration settings. Set up DNS with your provider, then change nameservers. Change nameservers',$norm($dom->query('//div[contains(@class,"domains-notice")]')->item(0)),'Refused registration DNS gives a quiet next step');
 
@@ -404,4 +350,8 @@ foreach([[true,null,'then change nameservers.','Change nameservers'],[false,'/su
     expect(str_contains($notice['text'],$step),'Correction describes an available next step: '.json_encode([$editor,$support,$notice]));
     same($label,$notice['action']['label']??null,'Correction action follows actual availability');
 }
+// The last known nameservers keep their row while changes wait, but there is no editor to send the customer to.
+$waiting=$management();$waiting['nameservers']['actions']=[];
+$dom=storefrontDom($render($d=$domain(['dnsCorrection'=>true,'management'=>$waiting]),$summary($d)));
+same([1,0,'/tickets/create'],[$dom->query('//li[@id="nameservers"]')->length,$dom->query('//a[contains(@href,"edit=nameservers")]')->length,$dom->query('//*[@data-piece="notice"]//a')->item(0)?->getAttribute('href')],'The correction leads to support while no nameserver change is open');
 $nativeSuccessful=true;echo "Client domain page checked.\n";

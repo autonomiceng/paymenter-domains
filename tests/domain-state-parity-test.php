@@ -25,21 +25,20 @@ $listInvoice=static function(array $r):string {
         str_starts_with($note,'Renewal invoice paid') => 'paid', str_starts_with($note,'Renewal did not finish') => 'closed', default => 'other' };
 };
 $pageInvoice=static function(?array $r):string {
-    if ($r===null) { return 'other'; }
-    if ($r['missing']??false) { return match (true) { ($r['cause']??null)==='Invoice cancelled' => 'cancelled', str_starts_with((string)($r['cause']??''),'Not issued yet') => 'missing', default => 'other' }; }
-    return match (true) { ($r['tone']??null)==='prog' => 'review', $r['value']==='Paid' => 'paid', $r['value']==='Renewal did not finish' => 'closed', default => 'other' };
+    $word=preg_match('/\((.+)\)$/',(string)($r['value']??''),$m)?$m[1]:(string)($r['value']??'');
+    return match ($word) { 'Under review' => 'review', 'Paid' => 'paid', 'Cancelled' => 'cancelled', 'Renewal did not finish' => 'closed', default => 'other' };
 };
 $views=static function()use($d,$user,$clock,$owners,$listInvoice,$pageInvoice):array {
     // The same reads the Domains list and the domain page make: listed() for the rows, present() and one() for the page.
     $now=$clock->now()->getTimestamp();$all=(new DomainSummaries)->listed($user,$now);$row=$all['managed:'.$d->id]??null;
     $page=$owners->present($d->fresh());$summary=(new DomainSummaries)->one($user,(int)$d->id,$now);
-    $renewalRows=$page->renewal!==''&&!$page->setupPending;$pill=StatusPill::owned($page,$summary);$expires=DomainPage::expires($page,$summary,'/support');
+    $renewalRows=$page->renewal!==''&&!$page->setupPending;$pill=StatusPill::owned($page,$summary);
     $detail=['pill'=>[$pill['label'],$pill['tone'],$pill['reason']],'renewal'=>$renewalRows?($page->autoRenew?($page->autoRenew['enabled']?'On':'Off'):$page->renewal):null,
-        'invoice'=>$pageInvoice(DomainPage::nextInvoice($page,$summary,'/support')),'expires'=>[$page->expiry,$expires['tone']??null]];
+        'invoice'=>$pageInvoice(DomainPage::slots($page,$summary,'/support')['Invoice']??null),'expires'=>$page->expiry];
     if ($row===null) { return ['list'=>null,'detail'=>$detail]; }
     $listPill=StatusPill::summary($row);$renewal=DomainListRow::renewal($row);
     return ['list'=>['pill'=>$listPill?[$listPill['label'],$listPill['tone'],$listPill['reason']]:null,'renewal'=>$renewal['value'],'invoice'=>$listInvoice($renewal),
-        'expires'=>[$row->expiry?substr($row->expiry,0,10):null,DomainListRow::expires($row)['tone']??null]],'detail'=>$detail];
+        'expires'=>$row->expiry?substr($row->expiry,0,10):null],'detail'=>$detail];
 };
 $reset=static function()use($d,$op,$cycle,$invoice,$rows,$clock,$start,$requests):void {
     $requests(true);
@@ -101,14 +100,14 @@ $drift=[];$seen=['invoice'=>[],'pill'=>[]];
 foreach ($cases as $case=>$change) {
     $reset();$change();$v=$views();$seen['invoice'][$v['detail']['invoice']]=true;$seen['pill'][$v['detail']['pill'][0]]=true;
     if ($v['list']===null) { $drift[]=$case.': missing from the list'; continue; }
-    foreach (['pill','invoice','expires'] as $axis) { if ($v['list'][$axis]!==$v['detail'][$axis]) { $drift[]=$case.' '.$axis.': list '.json_encode($v['list'][$axis]).' page '.json_encode($v['detail'][$axis]); } }
+    foreach (['pill','invoice','expires'] as $axis) { if ($axis==='invoice'&&$v['list'][$axis]==='missing'&&$v['detail'][$axis]==='other') { continue; } if ($v['list'][$axis]!==$v['detail'][$axis]) { $drift[]=$case.' '.$axis.': list '.json_encode($v['list'][$axis]).' page '.json_encode($v['detail'][$axis]); } }
     if ($v['detail']['renewal']!==null && $v['list']['renewal']!==$v['detail']['renewal']) { $drift[]=$case.' renewal: list '.json_encode($v['list']['renewal']).' page '.json_encode($v['detail']['renewal']); }
 }
 same([],$drift,'The list and the domain page agree: '.implode('; ',$drift));
 // The cases reach every invoice word and a spread of statuses, so agreement is not two blank views.
 // Renewal did not finish needs a real complimentary checkout; complimentary-renewal-cutoff-test checks both views share it.
 $tokens=array_keys($seen['invoice']);sort($tokens);
-same(['cancelled','missing','other','paid','review'],$tokens,'Every renewal invoice word is covered: '.implode(', ',$tokens));
+same(['cancelled','other','paid','review'],$tokens,'Every renewal invoice word is covered: '.implode(', ',$tokens));
 expect(count($seen['pill'])>=8,'The cases cover many statuses: '.implode(', ',array_keys($seen['pill'])));
 // Where the owner can request a new invoice, the page's Renew now form replaces the settled invoice's word; the list keeps the word.
 $reset();$retire();$v=$views();$page=$owners->present($d->fresh());

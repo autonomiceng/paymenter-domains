@@ -47,13 +47,13 @@ same(1,storefrontDom($html)->query('//h2[@id="nameservers"]')->length,'Escaped i
 // Popovers: a real button with a name that controls its text, ending in a link to an existing anchor.
 $section=static fn(string $label,array $extra=[])=>['label'=>$label,'url'=>'/domains/1/manage/x','actions'=>[],...$extra];
 $management=['nameservers'=>$section('Nameservers',['max'=>12,'defaults'=>false,'current'=>null]),'lock'=>$section('Transfer lock'),'auth_code_email'=>$section('Transfer code',['route'=>'Enom emails the auth code to the domain owner’s email address.','recipient'=>'The domain owner’s email address']),
-    'privacy'=>$section('Domain privacy',['free'=>true,'price'=>null,'actions'=>['privacy_enable'=>'/e']]),'glue'=>$section('Glue records',['records'=>[],'recordCheckHeld'=>false,'actions'=>['glue_add'=>'/a']]),'ds'=>$section('DNSSEC',['records'=>[],'recordCheckHeld'=>false,'actions'=>['ds_add'=>'/d']])];
+    'privacy'=>$section('Domain privacy',['free'=>true,'price'=>null,'actions'=>['privacy_enable'=>'/e']]),'glue'=>$section('Glue records',['records'=>[],'recordCheckHeld'=>false,'actions'=>['glue_add'=>'/a']]),'ds'=>$section('DNSSEC',['records'=>[['key_tag'=>54321,'algorithm'=>13,'digest_type'=>2,'digest'=>str_repeat('A',64)]],'recordCheckHeld'=>false,'actions'=>['ds_add'=>'/d']])];
 $domain=new OwnedDomain('example.com','Active','ok','2027-01-15','On','$14.00',['show'=>'/domains/1'],[],
     ['contacts'=>false,'required'=>false,'nameservers'=>true,'privacy'=>false,'defaults'=>true,'maxNameservers'=>12],[],$management,false,autoRenew:['url'=>'/domains/1/auto-renew','enabled'=>true]);
 $dom=storefrontDom(view('domains::show',['domain'=>$domain])->render());
 same(0,$dom->query('//a[normalize-space()="Domain help"]')->length,'Help is said once, in each row popover, not again in the header');
 $buttons=$dom->query('//*[@data-help]/button');
-same(count($management),$buttons->length,'Each visible section and Auto-renew have one help button');
+same(3,$buttons->length,'The three security rows have one help button each');
 foreach ($buttons as $button) {
     same(['button','false'],[$button->getAttribute('type'),$button->getAttribute('aria-expanded')],'Help trigger is a collapsed button');
     expect(str_starts_with($button->getAttribute('aria-label'),'About '),'Help trigger has an accessible name');
@@ -64,5 +64,5 @@ foreach ($buttons as $button) {
     same(route('domains.help'),$path,'Learn more opens the help page');
     expect(array_key_exists($anchor,OwnerHelp::ANCHORS),'Learn more points to an existing anchor: '.$anchor);
 }
-foreach (array_diff(array_keys($management),['privacy']) as $cap) { same(1,$dom->query('//li[@id="'.$cap.'"]/span[@class="domains-row__l"]//*[@data-help]/button[@aria-controls="help-'.$cap.'"]')->length,'Help button next to the title: '.$cap); }
+foreach (['ds','lock','auth_code_email'] as $cap) { same(1,$dom->query('//li[@id="'.$cap.'"]//*[@data-help]/button[@aria-controls="help-'.$cap.'"]')->length,'The row has its own help: '.$cap); }
 $nativeSuccessful=true;echo "Owner help checks passed.\n";

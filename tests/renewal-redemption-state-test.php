@@ -41,15 +41,29 @@ try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RenewalRefused $refus
 same(RenewalCode::Restore,$refused?->reason,'Renew now issues no invoice and refuses with the restore code');
 same(DomainStatus::RESTORE.'.',OwnerRenewalController::refusal($refused),'Renew now gives the restore step, not the expiry-date refusal');
 same($restore,$seen(),'The quote read shows the restore step to the customer and staff');
-same(null,$redemptionInvoice($d,'2027-10-25'),'Redemption shows no upcoming renewal invoice');
+same('2 (Cancelled)',$redemptionInvoice($d,'2027-10-25'),'Redemption keeps the cancelled invoice, has no new one and leaves support to its ticket');
 // A renewable quote clears it and still issues the late renewal invoice.
 $state->expired='Expired';Cache::flush();$invoice=$billing->invoice($d->id,$user,1);
 same(['expired',DomainStatus::LATE,'expired'],array_slice($seen(),0,3),'A renewable read returns the domain to late renewal');
 $op=Operation::where('invoice_id',$invoice->id)->sole();
-$renewable=$d->fresh()->observation;$inRedemption($d->fresh());
-same(null,$redemptionInvoice($d,'2027-10-25'),'Nor an unpaid one');
+$renewable=$d->fresh()->observation;
+// While we check whether the domain left, the customer still sees the invoice, with no way to pay it.
+$slots=static fn():array=>DomainPage::slots($owners->present($d->fresh(),false),null,null);
+DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'failed','created_at'=>now(),'updated_at'=>now()]);
+same([route('invoices.show',$invoice),DomainPage::DECLINED],[$slots()['Invoice']['url']??null,$slots()['Invoice']['note']??null],'An open renewal invoice links to its payment and says the last one failed');
+$d->fresh()->forceFill(['observation'=>[...$renewable,'renewal_ownership'=>['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($d->fresh()),'owned'=>false,'at'=>$clock->now()->format(DATE_ATOM)]]])->saveQuietly();
+$gone=$slots();same([true,null,null,false],[str_contains($gone['Invoice']['value']??'','(Unpaid)'),$gone['Invoice']['url']??null,$gone['Invoice']['note']??null,isset($gone['Due'])],'A suspected departure keeps the invoice and takes the payment away, after a failed one too');
+DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
+$d->fresh()->forceFill(['observation'=>$renewable])->saveQuietly();$inRedemption($d->fresh());
+try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RenewalRefused $refused){}
+same(RenewalCode::Restore,$refused?->reason,'An old Renew now form is refused before it reaches the unpaid invoice');
+expect(str_ends_with((string)$redemptionInvoice($d,'2027-10-25'),'(Unpaid)'),'An unpaid one shows its number and state, with no way to pay it');
+DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'processing','created_at'=>now(),'updated_at'=>now()]);
+expect(str_ends_with((string)$redemptionInvoice($d,'2027-10-25'),'('.__('invoices.payment_processing').')'),'A payment on its way shows in the invoice slot, with no way to pay again');
+expect(str_ends_with((string)$redemptionInvoice($d,'2027-11-25'),'('.__('invoices.payment_processing').')'),'Also once the invoice is past its deadline');
+DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 same('review',DomainStates::cycle($d->fresh(),DomainStateInputs::one($d->fresh()),new DateTimeImmutable('2027-11-25'))['current']['status']??null,'Past its deadline an unpaid invoice is under review too');
-same(null,$redemptionInvoice($d,'2027-11-25'),'Which redemption also hides');
+expect(str_contains((string)$redemptionInvoice($d,'2027-11-25'),DomainPage::INVOICE['review']),'Which redemption also shows');
 $d->fresh()->forceFill(['observation'=>$renewable])->saveQuietly();
 \App\Helpers\ExtensionHelper::addPayment($invoice,null,$op->amount,isCreditTransaction:true);Cache::flush();[$engine,$writer]=$compose($b);
 $writes=$state->writes;$state->expired='RGP';

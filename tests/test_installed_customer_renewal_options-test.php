@@ -28,25 +28,21 @@ $cataloguePorts->apply(new Paymenter\Extensions\Servers\Domains\Catalogue\FeedOb
 $staff=commerceUser();$role=Role::create(['name'=>'Funding reviewer','permissions'=>['admin.domains.manage','admin.domains.fund']]);$staff->update(['role_id'=>$role->id]);
 $request=Request::create('/domains/'.$d->id,'GET');$request->setUserResolver(fn()=>$user);$request->setLaravelSession($session);
 $render=fn()=>(new OwnedDomainController($owners))->show($request,$d->id)->render();
-// Renewal On and no renewal invoice yet: the page says when it issues, then that it is missing. After expiry the list shows Expired
-// and the page still says the invoice was never issued, never that it issues on a passed date.
+// Renewal On and no renewal invoice yet: the page has no invoice slot, and the list says when an invoice is late. After expiry the list shows Expired.
 $dates=BillingCalendar::dates($d->fresh()->provider_expires_at, ...BillingCalendar::timing($server->fresh()->settings));
-$expires=$d->fresh()->provider_expires_at->format('Y-m-d');$at=$clock->instant;$contact=Paymenter\Extensions\Servers\Domains\Presentation\Missing::support(null);
+$expires=$d->fresh()->provider_expires_at->format('Y-m-d');$at=$clock->instant;
 expect($d->fresh()->provenance!=='adopted'&&$dates['issue']<$expires,'A registered domain with its renewal invoice issued before expiry');
 $facts=static function(string $day)use($clock,$user,$d,$owners):array {
     $clock->instant=new DateTimeImmutable($day.'T12:00:00Z');
     $s=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,$d->id,$clock->now()->getTimestamp());
-    return [$s,Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::renewal($s),Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($owners->present($d->fresh()),$s,null)];
+    return [$s,Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::renewal($s),Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($owners->present($d->fresh()),$s,null)['Invoice']['value']??null];
 };
-$date=static fn(string $day)=>CarbonImmutable::parse($day,'UTC')->format('M j, Y');
 try{
-    [$s,$row,$next]=$facts((new DateTimeImmutable($dates['issue']))->modify('-1 day')->format('Y-m-d'));
-    same(['Issues '.$date($dates['issue']).'. Due '.$date($dates['due']).'.',false],[$next['value']??null,$row['invoiceMissing']],'Before its issue date the page says when the invoice issues');
-    [$s,$row,$next]=$facts((new DateTimeImmutable($dates['issue']))->modify('+1 day')->format('Y-m-d'));
-    same([true,'Not issued yet. Expected '.$date($dates['issue']).'.',$contact],[$row['invoiceMissing'],$next['cause']??null,$next['fix']??null],'Past its issue date the list and page say the invoice is missing');
-    [$s,$row,$next]=$facts((new DateTimeImmutable($expires))->modify('+1 day')->format('Y-m-d'));
-    same([false,false,'expired'],[$s->renewalInvoiceMissing,$row['invoiceMissing'],$s->statusState],'After expiry the list shows Expired, not a missing invoice');
-    same([true,'Not issued yet. Expected '.$date($dates['issue']).'.',$contact],[$next['missing']??false,$next['cause']??null,$next['fix']??null],'After expiry the page still says the invoice was never issued');
+    foreach([[$dates['issue'],'-1 day',false],[$dates['issue'],'+1 day',true],[$expires,'+1 day',false]] as [$day,$move,$late]){
+        [$s,$row,$slot]=$facts((new DateTimeImmutable($day))->modify($move)->format('Y-m-d'));
+        same([$late,null],[$row['invoiceMissing'],$slot],"A late invoice shows on the list, and the page has no slot without one: $day $move");
+    }
+    same('expired',$s->statusState,'After expiry the list shows Expired');
 }finally{$clock->instant=$at;}
 foreach([false,true] as $complimentary){
     if($complimentary){ComplimentaryAccounts::set($user->id,$staff,true,'Synthetic funding authorization',$clock);}
@@ -57,10 +53,6 @@ foreach([false,true] as $complimentary){
     same([1],$ownerBilling->requestOptions($d->fresh())['terms'],'Advisory terms agree with the native page');
     $preview = $ownerBilling->renewalChoices($d->fresh());
     same($complimentary?'0.00':'10.40',$preview['next_annual'],'Customer sees the authorized renewal price');
-    same(null,$preview['scheduled_annual'],'Manual renewal pricing cannot forecast a disabled scheduled invoice');
-    $server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
-    same($preview['next_annual'],$ownerBilling->renewalChoices($d->fresh())['scheduled_annual'],'Scheduled renewal can forecast the annual invoice');
-    $server->settings()->where('key','domains_billing_enabled')->update(['value'=>false]);
     same($before,Invoice::count(),'Advisory page creates no invoice');
     $bindings->setProcessing($server->id,false);
     expect(!str_contains($render(),'>Renew now</a>'),'Processing off still hides customer renewal');
@@ -79,35 +71,35 @@ $summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSumma
 expect(!$summary->renewalInvoiceMissing,'Funded complimentary renewal is not a missing invoice on the list');
 $row=Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::renewal($summary);
 same('Renewal invoice paid',$row['note'],'List and customer page agree on the issued renewal state');
-same('Paid',Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($owners->present($d->fresh()),$summary,null)['value'],'Detail shows the same paid receipt');
+expect(str_ends_with(Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($owners->present($d->fresh()),$summary,null)['Invoice']['value'],'(Paid)'),'Detail shows the same paid receipt');
 // An issued invoice is never called missing after expiry.
-try{[$s,$row,$next]=$facts((new DateTimeImmutable($expires))->modify('+1 day')->format('Y-m-d'));same(['Paid',false],[$next['value']??null,$s->renewalInvoiceOverdue],'After expiry an issued invoice keeps its own state');}finally{$clock->instant=$at;}
+try{[$s,$row,$next]=$facts((new DateTimeImmutable($expires))->modify('+1 day')->format('Y-m-d'));same([true,false],[str_ends_with((string)$next,'(Paid)'),$s->renewalInvoiceOverdue],'After expiry an issued invoice keeps its own state');}finally{$clock->instant=$at;}
 // An informational receipt cannot hide a changed/nonzero line or a foreign owner.
 $item=$invoice->items()->sole();$item->forceFill(['price'=>'1.00'])->saveQuietly();
 $summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,$d->id,$clock->now()->getTimestamp());
 expect($summary->renewalInvoiceReview && !$summary->renewalInvoicePaid,'Changed complimentary receipt remains under review');
-same('Under review',Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($owners->present($d->fresh()),$summary,null)['value'],'Changed receipt detail stays under review');
-// The customer's actual page keeps the refusal: the rendered Renewal card says Under review, never Paid, and moves nothing.
+expect(str_contains(Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($owners->present($d->fresh()),$summary,null)['Invoice']['value'],'Under review'),'Changed receipt detail stays under review');
+// The customer's actual page keeps the refusal: the rendered invoice slot says Under review, never Paid, and moves nothing.
 $money=static fn():string=>serialize([DB::table('invoices')->get(),DB::table('invoice_items')->get(),DB::table('invoice_transactions')->get(),DB::table('credits')->get(),\Paymenter\Extensions\Servers\Domains\Models\Operation::all()->map->getRawOriginal()->all()]);
 $unchanged=$money();$dom=new DOMDocument;@$dom->loadHTML($render());
-$card=(new DOMXPath($dom))->query('//section[@id="renewal"]//dt[normalize-space(text())="Next invoice"]/following-sibling::dd[1]')->item(0);
+$card=(new DOMXPath($dom))->query('//div[dt="Invoice"]/dd')->item(0);
 $card=trim(preg_replace('/\s+/',' ',(string)$card?->textContent));
-expect(str_starts_with($card,'Under review')&&!str_contains($card,'Paid'),'Rendered changed receipt stays under review, got: '.$card);
+expect(str_contains($card,'Under review')&&!str_contains($card,'Paid'),'Rendered changed receipt stays under review, got: '.$card);
 same($unchanged,$money(),'Rendering the changed receipt moves no money and changes no request');
 $item->forceFill(['price'=>'0.00'])->saveQuietly();$invoice->forceFill(['user_id'=>$staff->id])->saveQuietly();
 $summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,$d->id,$clock->now()->getTimestamp());
 expect($summary->renewalInvoiceReview && !$summary->renewalInvoicePaid,'Foreign receipt cannot supply list payment state');
-same('Under review',Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($owners->present($d->fresh()),$summary,null)['value'],'Foreign receipt detail stays under review');
+expect(str_contains(Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($owners->present($d->fresh()),$summary,null)['Invoice']['value'],'Under review'),'Foreign receipt detail stays under review');
 $invoice->forceFill(['user_id'=>$user->id])->saveQuietly();
 $held=\Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$invoice->id)->sole();$held->update(['state'=>'uncertain']);
 $summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,$d->id,$clock->now()->getTimestamp());
 expect($summary->renewalInvoiceReview&&!$summary->renewalInvoicePaid,'Held complimentary receipt remains Under review on list');
-same('Under review',Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($owners->present($d->fresh()),$summary,null)['value'],'Held complimentary detail matches list');
+expect(str_contains(Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($owners->present($d->fresh()),$summary,null)['Invoice']['value'],'Under review'),'Held complimentary detail matches list');
 
 // Cancellation is only a presentation verdict after complete ledger membership validation.
 $held->update(StoredWait::seed('payment'));$invoice->forceFill(['status'=>'cancelled'])->saveQuietly();
 $summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,$d->id,$clock->now()->getTimestamp());
 // Complimentary cancelled receipts are not ordinary debt: they remain under review.
-same('Under review',Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($owners->present($d->fresh()),$summary,null)['value'],'Cancelled complimentary receipt cannot masquerade as ordinary cancelled debt');
+expect(str_contains(Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($owners->present($d->fresh()),$summary,null)['Invoice']['value'],'Under review'),'Cancelled complimentary receipt cannot masquerade as ordinary cancelled debt');
 
 $nativeSuccessful=true;echo "Native paid and complimentary customer renewal options passed.\n";

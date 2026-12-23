@@ -61,7 +61,7 @@ foreach(['no queued read'=>[null,false],'running read'=>[['due_at'=>$now->getTim
         $off=new OwnedDomain(...[...get_object_vars($page),'changesUnavailable'=>true,'changesRefused'=>RuntimeIneligible::PROCESSING_DISABLED]);
         $customer=storefrontDom(view('domains::show',['domain'=>RecordFamilies::owner($off,$facts),'recordFamilies'=>$facts,'summary'=>null])->render());
         $notice=$customer->query('//*[@data-piece="notice"]')->item(0)?->textContent??'';
-        expect(str_contains($notice,$facts['read_cause'])&&substr_count($notice,DomainPage::PAUSED)===1,'An overdue read keeps the reason Orders have paused changes');
+        expect(str_contains($notice,DomainPage::READ_HELD)&&substr_count($notice,DomainPage::PAUSED)===1,'An overdue read keeps the reason Orders have paused changes');
     }
     $families($facts,ucfirst($case),$checking);
 }

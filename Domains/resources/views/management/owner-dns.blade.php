@@ -42,6 +42,7 @@
 </tbody></table></div>
 @if ($section['fixed']??[])@foreach (\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::fixedNotes($section['fixed']) as $note)<p class="domains-hint">{{ $note }}</p>@endforeach@endif
 <p class="domains-hint">{{ count($draft['records'] ?? $section['records']) === 50 ? 'Up to 50 records. Saving replaces the list. To add one, edit or delete a record first.' : 'Up to 50 records. Saving replaces the list. Fill a blank row to add one.' }}</p>
+@if ($isDns && isset($srv['actions']['srv']))<p><a class="domains-a" data-dialog-open href="{{ $domain->actions['show'] }}?edit=srv#edit-srv">{{ $srv['label'] }}</a></p>@endif
 @include('domains::management.edit-buttons', ['open' => $editOpen ?? false, 'cancel' => $domain->actions['show'], 'label' => 'Save'])
 @php($confirmOpen = ($section['retry']['confirm'] ?? false) && $section['retry']['action'] === $cap)
 @include('domains::management.owner-confirm', ['id'=>$cap, 'open'=>$confirmOpen, 'cancel'=>$domain->actions['show'].'?edit='.$cap.'#edit-'.$cap, 'title'=>'Delete records?', 'button'=>'Save and delete',

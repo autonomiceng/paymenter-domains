@@ -2,47 +2,38 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-/** The Auto-renew row's visible line: how the renewal is paid, with amount, method and date when known.
- * Staff and customers read the same words. Dates come from the saved billing calendar, never guessed from expiry. */
+/** The Auto-renew row's line: how renewals are set to be paid. It never says what will be charged or when. */
 final class RenewalPayment
 {
-    /** The owner's Auto-renew line. How the invoice is paid has its own Auto Pay row, so this says only whether one is sent. */
-    public static function ownerLine(bool $on, bool $complimentary = false): string
+    /** The owner's line. link: the words in it that open Payment methods, null for none.
+     * @return array{text:string,link:?string} */
+    public static function ownerLine(OwnedDomain $domain, bool $on, bool $complimentary = false): array
     {
-        if (!$on) { return self::line(false, null, false, null, []); }
-        return $complimentary ? 'Complimentary. Nothing is charged.' : 'We send a renewal invoice each year.';
+        $invoices = $on && $domain->invoicesScheduled;
+        $text = self::setting($invoices, $complimentary, $domain->autoPay ? (string) $domain->autoPayMethod : null, 'your');
+        if (!$invoices || $complimentary || !isset($domain->actions['autoPay'])) { return ['text' => $text, 'link' => null]; }
+        if ($domain->autoPay) { return ['text' => $text, 'link' => 'Auto Pay']; }
+        // Manage while the account switch is On, so the link never offers to turn on what is already on.
+        $link = $domain->autoPayAccount ? 'Manage Auto Pay' : 'Turn on Auto Pay';
+        return ['text' => $text.' '.$link, 'link' => $link];
     }
-
-    /** The owner's Auto Pay row, in the same words as the service page: state, card, and the one link label. */
-    public static function autoPayState(bool $autoPay, ?string $method): string
+    /** The same words for the customer and staff, empty when complimentary: Renewal price says that. $invoices: renewal invoices go out by themselves. $method: the linked method's saved name, null without one. */
+    public static function setting(bool $invoices, bool $complimentary, ?string $method, string $whose = 'the'): string
     {
-        if (!$autoPay) { return 'Off. You pay each renewal invoice.'; }
-        $method = trim((string) $method);
-        if (preg_match('/^link\b/i', $method)) { return 'On, Link wallet'; }
-        if (preg_match('/^(?:card|visa|mastercard|amex|american express|discover|jcb|diners(?: club)?|unionpay|cartes bancaires|eftpos(?: au)?) (?:(?:\*{4}|•{4})\h+|ending )([0-9]{4})$/iuD', $method, $last)) {
-            return 'On, card ending '.$last[1];
-        }
-        return 'On';
+        return match (true) {
+            !$invoices => 'Automatic renewal invoices are off.',
+            $complimentary => '',
+            $method === null => 'Auto Pay isn’t set up for this domain.',
+            default => 'Auto Pay is set to use '.self::method(trim($method), $whose).'.',
+        };
     }
-
-    /** The forecast uses the regular quote and saved issue date. An issued invoice or a missed issue date takes precedence. */
-    public static function scheduledInvoice(OwnedDomain $domain, ?DomainSummary $summary, ?string $annual): ?string
+    /** Only a card gives its last four digits. */
+    private static function method(string $method, string $whose): string
     {
-        if (!$domain->autoPay || $domain->departureSuspected || $domain->renewalInvoice || !$summary
-            || $summary->renewalInvoiceMissing || $summary->renewalInvoiceOverdue) { return null; }
-        $issue = $domain->renewalSchedule['issue'] ?? null;
-        if ($issue !== $summary->renewalIssueAt || $issue === null) { return null; }
-        $amount = Fact::money($annual);
-        $day = Fact::day($issue);
-        return $amount && $day ? 'We expect a '.$amount->text.' invoice on '.$day->text.'. Auto Pay is set to pay any balance.' : null;
+        if (preg_match('/^link\b/i', $method)) { return $whose.' Link wallet'; }
+        return preg_match('/^(?:card|visa|mastercard|amex|american express|discover|jcb|diners(?: club)?|unionpay|cartes bancaires|eftpos(?: au)?) (?:(?:\*{4}|•{4})\h+|ending )([0-9]{4})$/iuD', $method, $last)
+            ? 'the card ending '.$last[1] : $whose.' saved payment method';
     }
-
-    /** Manage while the domain or the account switch is On, so the link never offers to turn on what is already on. */
-    public static function autoPayLink(bool $autoPay, bool $account = false): string
-    {
-        return $autoPay || $account ? 'Manage Auto Pay' : 'Turn on Auto Pay';
-    }
-
     /** @param array{issue?:string,due?:string} $calendar */
     public static function line(bool $on, ?string $amount, bool $autoPay, ?string $method, array $calendar, bool $complimentary = false): string
     {

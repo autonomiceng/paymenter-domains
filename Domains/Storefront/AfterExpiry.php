@@ -16,6 +16,8 @@ final class AfterExpiry
 {
     /** Beside every restore fee, whichever registrar it comes from. */
     public const INCLUDES = 'Includes a one-year renewal.';
+    /** The same fact in a sentence of its own. */
+    public const RESTORES = 'The restore fee includes a one-year renewal.';
 
     /** What this customer pays to restore the domain at the registrar that holds it, tax included like the renewal price
      * on the same page. Null for a domain we don't bill or may not hold, and when the fee can't be worked out. */

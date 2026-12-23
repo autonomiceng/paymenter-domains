@@ -58,7 +58,7 @@ foreach ($cases as $case=>[$domain,$acquisition,$label,$reason]) {
     }
     $row=$list->query('//tbody/tr')->item(0);
     $show=storefrontDom($controller->show($request(),$d->id)->render());
-    $header=$show->query('//*[@data-piece="head-line"]')->item(0);
+    $header=$show->query('//*[@data-piece="head-line"]//div[dt="Status"]')->item(0);
     $native=app()->make(NativePresenter::class,['owned'=>$owners])->service($user,(int)$d->service_id);
     $seen=['list'=>$text($list,'domains-panel-st',$list->query('td[@data-label="Status"]',$row)->item(0)),'detail'=>$text($show,'domains-panel-st',$header),'services page'=>[$native?->status]];
     foreach ($seen as $page=>$labels) { same([$label],$labels,'One status label on the '.$page.': '.$case); }
@@ -100,7 +100,7 @@ same([$next,[]],$expired(),'Tickets off: the same words, with no link to a 404')
 config(['settings.tickets_disabled'=>false]);
 // Redemption has no renewal route, so its next step is restoration through support, not a renewal check.
 DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'redemption','provider_expires_at'=>$day(-40)]);
-same(['This domain has expired. Contact support to check whether the domain can be restored.',[route('tickets.create')]],$expired(),'Redemption names restoration through support');
+same(['This domain will be deleted unless we restore it.',[route('tickets.create')]],$expired(),'Redemption names restoration through support');
 // Saving a paid transfer code updates every customer status before a worker picks up the request.
 foreach ([0,1] as $registrar) {
     $saved=$newTransfer(placeholderComFixtureName('saved-status-'.$registrar.'-placeholder.com'),$registrar,true,false);
