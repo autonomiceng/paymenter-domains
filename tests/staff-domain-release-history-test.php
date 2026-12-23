@@ -120,11 +120,9 @@ expect(($pageEffects['html']??'')!==''&&str_contains(implode(' ',array_column(do
 // With Orders off in the head, a Registrar alert keeps its whole cause and the row drops only the paused words.
 \Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($released->domain->fresh(),'renewal_funds',time());
 $cause=DomainDecisions::alertCause('renewal_funds');
-$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.str_replace('</',' </',Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$released->domain_id])->assertSuccessful()->html()));
-$registrar=(new DOMXPath($dom))->query('//div[@data-domains-row][normalize-space(div[contains(concat(" ",@class," ")," domains-panel-row-k ")])="Registrar"]');
-same(1,$registrar->length,'One rendered Registrar row');$registrarText=trim(preg_replace('/\s+/',' ',$registrar->item(0)->textContent));
+$shown=domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$released->domain_id])->assertSuccessful()->html());$registrarText=$shown['registrar']['text'];
 same(1,substr_count($registrarText,$cause),'The Registrar row says the whole alert cause once: '.$registrarText);
 expect(!str_contains(strtolower($registrarText),strtolower(\Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused->label())),'The Registrar row leaves Orders off to the head: '.$registrarText);
-expect(str_contains(preg_replace('/\s+/',' ',$dom->documentElement->textContent),$reason),'The head still says Orders are off');
+expect(str_contains(implode(' ',array_column($shown['notices']??[],'text')),$reason),'The head still says Orders are off');
 DB::table('domains_obligation_alerts')->where('domain_id',$released->domain_id)->delete();
 echo "Staff release history passed.\n";$nativeSuccessful=true;

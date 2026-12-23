@@ -130,7 +130,7 @@ class ViewDomain extends RecordDetailPage
     /** Each fact's row in the sheet. The other facts are for staff alone and always show. */
     private const ROWS=['Nameservers'=>'nameservers','DNS records'=>'dns','DS records'=>'ds','Glue records'=>'glue','Renewal'=>'auto_renew','Contacts'=>'contacts','Transfer lock'=>'lock','WHOIS privacy'=>'privacy','Email auth code'=>'auth_code_email'];
     /** Keys of rows only staff see. */
-    private const STAFF_ROWS=['In registrar account'=>'in_account','Last sync'=>'last_sync'];
+    private const STAFF_ROWS=['In registrar account'=>'in_account','Last sync'=>'last_sync','Registrar'=>'registrar'];
     /** The customer page asks the same class which slots and rows this state shows and what each opens; staff bring their own edits. */
     private function sheet(): DomainSheet
     {
