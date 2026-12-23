@@ -113,9 +113,11 @@ $refused(static fn () => $detail->getHeader(), 'A page polls only one of its own
 $fast = new class extends DetailPage {
     protected function head(): Head { return Head::make('Example', Reader::Staff); }
     protected function sections(): array { return [Section::make('Records', [Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Partial::make('domains::partials.moment', ['at' => '2026-03-04T05:06:07Z'])])]; }
+    protected function actions(): array { return [Filament\Actions\Action::make('view')->link()]; }
     public function refresh(): void {}
     protected function poll(): ?array { return ['refresh', 2, true]; }
 };
+$refused(static fn () => (new ReflectionMethod($fast, 'getHeaderActions'))->invoke($fast), 'A page head refuses an action drawn as a link');
 $refused(static fn () => $fast->getHeader(), 'A Detail page outside a record keeps 5 or 60 seconds');
 $refused(static fn () => $fast->content(Filament\Schemas\Schema::make($fast)), 'A partial view belongs on a record Detail page');
 $refused(static fn () => Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Partial::make('filament-panels::pages.page'), 'A partial is one of the extension\'s own views');

@@ -241,7 +241,7 @@ class ViewDomain extends RecordDetailPage
     private function customerView(Domain $d): Action
     {
         $user=$d->user;
-        return Action::make('impersonate')->label('View as customer')->link()->color('gray')
+        return Action::make('impersonate')->label('View as customer')->color('gray')
             ->visible(fn()=>$user&&(int)$user->id!==(int)Auth::id()&&Auth::user()?->hasPermission('admin.users.impersonate'))
             ->action(function()use($user,$d):void { session()->put('impersonating',$user->id); $this->redirect(route('domains.domains.show',$d->id)); });
     }
