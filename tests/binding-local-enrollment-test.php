@@ -151,7 +151,7 @@ same(1, $guardContext->budget->remaining(), 'Local Live account guard reads noth
 $local->setProcessing(10, true, syntheticActivation());
 $rotated = $local->configure(10, 'namesilo', Environment::Live, ['api_key' => 'placeholder-key-two'], $review(10));
 same($localBinding->fingerprint, $rotated->fingerprint, 'Key rotation retains local budget and holding lineage');
-same([$identity, 'https://live.example.com', false], [$a->fresh()->stable_identity, $a->fresh()->live_site, $a->fresh()->processing_enabled], 'Rotation preserves identity/site and pauses processing');
+same([$identity, 'https://live.example.com', true], [$a->fresh()->stable_identity, $a->fresh()->live_site, $a->fresh()->processing_enabled], 'Rotation preserves identity/site and leaves Orders as staff left them');
 $reject(fn () => $local->requireCredentialRevision($localBinding, $revision));
 foreach (['same-key' => ['placeholder-key-two'], 'A-B-A' => ['placeholder-key-one', 'placeholder-key-two']] as $scenario => $keys) {
     $holdingRevision = $local->holdingCredentialRevision($localBinding);

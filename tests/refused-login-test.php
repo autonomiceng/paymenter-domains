@@ -87,7 +87,7 @@ foreach($repairs as $finder=>$repair){
     $repair();same('Active',$status(),'The pause ends after the '.$finder.' was refused');
 }
 same(true,(bool)Account::where('server_id',$server->id)->value('processing_enabled'),'Saving a key for the same account keeps Orders on');
-foreach($requests as $kind=>$op){expect(in_array($op->fresh()->state,['queued','waiting'],true),'The '.$kind.' still waits: '.$op->fresh()->state);}
+foreach($requests as $kind=>$op){same('queued',$op->fresh()->state,'The '.$kind.' still waits');}
 same([],$requests['registration']->fresh()->acquisitionAttempt()?->history()['capacity_deferrals']??[],'The registration keeps its tries');
 // A late reply to the key staff just replaced says nothing about the new one.
 $at('+31 minutes');$refused=[$key()];$during=static fn()=>$configure('THIRD-TEST-TOKEN');

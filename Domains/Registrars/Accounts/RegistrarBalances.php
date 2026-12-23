@@ -49,7 +49,8 @@ final readonly class RegistrarBalances
         try{
             // Reserve the same per-login wire limiter used by the existing driver reads.
             $r=$c->withReservedWire(fn () => LiveReservations::forConsumer($source === 'manual' ? \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff : \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Balance, fn () => BalanceReads::read($reader,$c,$source)));
-            return $r->evidence()->balance&&$r->disposition===Disposition::Accepted?'refreshed':'read_failed';
+            if(!$r->evidence()->balance||$r->disposition!==Disposition::Accepted){return 'read_failed';}
+            AccountReadBudget::saveRefusedKey($binding,null);return 'refreshed';
         }catch(\Throwable $e){if($e instanceof EnomTestCallLimit){return 'test_call_refused';}if($e instanceof LoginRefused){return 'login_refused';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
     }
     public static function fundsUrl(string $registrar,string $environment): string

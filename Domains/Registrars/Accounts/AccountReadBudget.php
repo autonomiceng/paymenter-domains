@@ -26,7 +26,7 @@ final class AccountReadBudget implements ReadLimiter
     /** The one saved fact: this account's saved key was refused, and no key was saved or read passed since. */
     public static function loginRefused(int $server): bool
     { return DB::table('domains_read_budgets')->where('server_id', $server)->whereNotNull('refused_key')->exists(); }
-    /** $key names the refused key's revision; null ends the pause. The caller holds the account lock. */
+    /** $key names the refused key's revision; null ends the pause, after a saved key or a passed login check. */
     public static function saveRefusedKey(AccountBinding $binding, ?string $key): void
     { DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)->update(['refused_key' => $key]); }
     public function acquire(AccountBinding $binding, RequestOrigin $origin): string

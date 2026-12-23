@@ -126,9 +126,11 @@ class StaffSettingsWrites
                 $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->firstOrFail());
                 $driver=RegistrarRegistry::settings($binding)->balanceReader($this->bindings);
                 $result=BalanceReads::read($driver,new RequestContext($binding,RequestOrigin::Interactive,$now->modify('+10 seconds'),new RequestBudget(1),$clock,AccountReadBudget::loginCheck(Runtime::limiter())),'manual');
-                \Illuminate\Support\Facades\DB::transaction(function()use($r,$result){$r->lockActor();$r->lockAccounts();$r->check(true);
-                    $r->record($result->disposition===\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted?'connection_verified':'connection_unverified');});
-                if($result->disposition!==\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted){throw new \DomainException(self::NOT_VERIFIED);}$phase='connection_finished';
+                $passed=$result->disposition===\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted;
+                \Illuminate\Support\Facades\DB::transaction(function()use($r,$binding,$passed){$r->lockActor();$r->lockAccounts();$r->check(true);
+                    if($passed){AccountReadBudget::saveRefusedKey($binding,null);}
+                    $r->record($passed?'connection_verified':'connection_unverified');});
+                if(!$passed){throw new \DomainException(self::NOT_VERIFIED);}$phase='connection_finished';
             }finally{$r->finish($phase);}return null;
         }
         $r->local(function()use($r,$data,$now):void{

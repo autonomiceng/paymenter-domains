@@ -200,7 +200,7 @@ foreach(['Time','Change','Detail','By','Sales settings changed','Reviewed &lt;st
 }
 $history->searchTable('no such change')->assertDontSee('Sales settings changed')->assertSee('No changes match');
 // The setup actions are the same on both tabs, so a change can start from History.
-$headerNames=static fn(string $page)=>array_keys(Livewire::actingAs($admin)->test($page,['account'=>$enom->server_id])->instance()->getCachedHeaderActions());
+$headerNames=static fn(string $page)=>array_keys(Livewire::actingAs($admin)->test($page,['account'=>$silo->server_id])->instance()->getCachedHeaderActions());
 expect($headerNames(RegistrarAccount::class)!==[],'The account has setup actions');
 same($headerNames(RegistrarAccount::class),$headerNames(RegistrarHistory::class),'History keeps the account\'s setup actions');
 $detail=$history->instance()->getTable()->getColumn('reason');same([true,2],[$detail->canWrap(),$detail->getLineClamp()],'History Detail wraps to 2 lines');
@@ -466,7 +466,7 @@ $noKeys=function()use($checklist,$enom){foreach([...array_values($checklist()),.
 $site='https://billing.example.com';config(['app.url'=>$site,'domains.enom_live.site'=>$site,'domains.enom_live.catalogue'=>false,'domains.enom_live.accounts'=>[]]);
 same(['Not available yet',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'Live with no opt-in shows no switch');same(['Not available yet',null],[$checklist()['Transfers (Experimental)']['value'],$checklist()['Transfers (Experimental)']['action']],'Live transfers with no deployment approval or saved opt-in show no switch');$noKeys();
 config(['domains.enom_live.catalogue'=>true]);$noKeys();
-config(['domains.enom_live.accounts'=>[$enom->stable_identity=>['fingerprint'=>$liveBinding->fingerprint]]]);DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site]);
+config(['domains.enom_live.accounts'=>[$enom->stable_identity=>['fingerprint'=>$liveBinding->fingerprint]]]);DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'processing_enabled'=>false]);
 // Verified Live credentials and a saved site do not replace current activation.
 $bindings->configure((int)$enom->server_id,'enom',Environment::Live,['token'=>$enom->stable_identity]);
 $liveEvidence=['fingerprint'=>$liveBinding->fingerprint,'site'=>$site,'confirmed_on'=>$clock->now()->format('Y-m-d'),
