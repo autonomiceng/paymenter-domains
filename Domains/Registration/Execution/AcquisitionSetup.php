@@ -62,6 +62,6 @@ final class AcquisitionSetup
                     && $error->fields === ['nameservers'] && TermSupport::valid((int) $op->term)
                     && NewDomainDns::compatibleProfile($op) !== null;
             }
-        } catch (\Exception) { return false; }
+        } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
     }
 }

@@ -8,15 +8,16 @@ use App\Models\InvoiceTransaction;
 use Illuminate\Support\Facades\DB;
 // Payment reversal, authority generation, reservation, owner, paused processing, payload and cancellation
 // each change during preflight from the one prepared claim fixture; the reset restores rows and fakes after each.
+$other = commerceUser();
 foreach (['reversal', 'generation', 'reservation', 'owner', 'pause', 'payload', 'cancel'] as $change) {
-    $cases[$change] = static function () use ($change, $new, $preflight, $assertNoSend, $bindings, $user, $ports): void {
+    $cases[$change] = static function () use ($change, $new, $preflight, $assertNoSend, $bindings, $other, $ports): void {
         $op = $new('changed-'.$change.'.example.com');
-        $preflight->during = static function ($claimed, $domain) use ($change, $bindings, $user) {
+        $preflight->during = static function ($claimed, $domain) use ($change, $bindings, $other) {
             match ($change) {
                 'reversal' => InvoiceTransaction::create(['invoice_id' => $claimed->invoice_id, 'amount' => '-0.01', 'fee' => '0.00', 'status' => 'succeeded']),
                 'generation' => DB::table('domains_domains')->where('id', $domain->id)->update(['authority_generation' => 2]),
                 'reservation' => DB::table('domains_domains')->where('id', $domain->id)->update(['reservation_name' => null]),
-                'owner' => DB::table('services')->where('id', $domain->service_id)->update(['user_id' => $user->id + 999]),
+                'owner' => DB::table('services')->where('id', $domain->service_id)->update(['user_id' => $other->id]),
                 'pause' => $bindings->setProcessing($domain->server_id, false),
                 'payload' => $claimed->fresh()->update(['payload' => $claimed->payload + ['changed' => true]]),
                 'cancel' => App\Models\ServiceCancellation::create(['service_id' => $domain->service_id, 'reason' => 'Synthetic', 'type' => 'end_of_period']),

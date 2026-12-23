@@ -48,7 +48,6 @@ $pending = function (string $label) use ($prepare, $reconcile, $observe, $clock,
 
 $op = $pending('overdue-proved');
 $p = $op->policy;
-$p['reconciliation']['next_at'] = $clock->now()->modify('+30 days')->getTimestamp();
 $legacy = $p;
 unset($legacy['reconciliation']['last_transfer_read']);
 $op->update(['policy' => $legacy]);
@@ -106,6 +105,23 @@ App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'
 $r = $restart->run($op->id);
 same('succeeded', $r->state, 'Late completion after loss requires matching ownership, term and charge');
 same($sent, $state->calls, 'Follow-up never resends a transfer');
+
+// Our own database stopped a sent second-week check, before or after its answer was saved: it keeps the daily pace and asks no staff.
+$broken = null;
+DB::listen(static function ($query) use (&$broken): void {
+    if ($broken === null || !in_array($broken, array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'function'), true)) { return; }
+    $broken = null;
+    throw new Illuminate\Database\QueryException('sqlite', $query->sql, [], new PDOException('Synthetic lock timeout'));
+});
+foreach (['mergePurchaseEvidence', 'finishObserved'] as $stop) {
+    $op = $pending('overdue-'.strtolower($stop));
+    $broken = $stop; $now = $clock->now()->getTimestamp();
+    try { $restart->run($op->id); } catch (Illuminate\Database\QueryException) {}
+    same([null, ['TP_GetOrder'], $expected($now-86400, 'pending', $now+86400, null)], [$broken, $observe->calls, $view($op->fresh(), $now)], $stop.': the next check is due a day later');
+    $clock->instant = $clock->now()->modify('+1 day');
+    $r = $restart->run($op->id); $now = $clock->now()->getTimestamp();
+    same([['TP_GetOrder', 'TP_GetOrder'], $expected($now, 'pending', $now+86400, null)], [$observe->calls, $view($r, $now)], $stop.': that check reads the transfer again');
+}
 
 $op = $pending('overdue-outage');
 $observe->fault = 'down';

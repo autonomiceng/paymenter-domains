@@ -12,16 +12,17 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
 // would send, on its own paid operation from the one prepared write fixture. The reset restores rows and fakes.
 $pinned = [$clock->now(), Carbon\Carbon::getTestNow(), Carbon\CarbonImmutable::getTestNow()];
 $pin = static function () use ($clock, $pinned): void { [$clock->instant, $native, $immutable] = $pinned; Carbon\Carbon::setTestNow($native); Carbon\CarbonImmutable::setTestNow($immutable); };
+$other = commerceUser();
 $boundaryCases = ['funding', 'seal-reference', 'owner', 'generation', 'reservation', 'pause', 'peer', 'acceptance', 'lease',
     'context', 'budget', 'cost', 'policy', 'refund'];
 foreach ($boundaryCases as $change) {
-    $cases[$change] = static function () use ($change, $new, $pin, $build, $enomBinding, $dispatch, $transport, $bindings, $clock, $fixturePorts, $fixtureClock, &$engine): void {
+    $cases[$change] = static function () use ($change, $new, $pin, $build, $enomBinding, $dispatch, $transport, $bindings, $clock, $fixturePorts, $fixtureClock, $other, &$engine): void {
         $pin();
         $op = $new(placeholderComFixtureName('boundary-'.$change.'-placeholder.com'));
         $beforeClock = $clock->instant;
         $build($enomBinding, $op);
         $changedSeal = false;
-        $dispatch->before = static function ($admitted, $context) use ($change, $op, $bindings, $enomBinding, $clock, $fixturePorts, $fixtureClock, &$changedSeal) {
+        $dispatch->before = static function ($admitted, $context) use ($change, $op, $bindings, $enomBinding, $clock, $fixturePorts, $fixtureClock, $other, &$changedSeal) {
             $domain = $op->domain;
             match ($change) {
                 'funding' => InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => '-0.01', 'fee' => '0.00', 'status' => 'succeeded']),
@@ -33,7 +34,7 @@ foreach ($boundaryCases as $change) {
                     $facts['funding_reference']['proof_digest'] = str_repeat('0', 64);
                     return $facts;
                 }),
-                'owner' => DB::table('services')->where('id', $op->service_id)->update(['user_id' => 99999]),
+                'owner' => DB::table('services')->where('id', $op->service_id)->update(['user_id' => $other->id]),
                 'generation' => DB::table('domains_domains')->where('id', $domain->id)->update(['authority_generation' => 2]),
                 'reservation' => DB::table('domains_domains')->where('id', $domain->id)->update(['reservation_name' => null]),
                 'pause' => $bindings->setProcessing($op->server_id, false),

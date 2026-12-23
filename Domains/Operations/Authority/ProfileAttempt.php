@@ -52,10 +52,10 @@ final readonly class ProfileAttempt
             $observed === null ? null : new \DateTimeImmutable($observed, new \DateTimeZone('UTC')));
     }
 
-    /** ready: no seal yet; sealed: possibly sent, no reply; created: reply kept its ID; verified: read back; unsent; uncertain. */
+    /** ready: no seal yet, or an unsent one was released; sealed: possibly sent, no reply; created: reply kept its ID; verified: read back; unsent; uncertain. */
     public function state(): string
     {
-        if (!$this->facts->sealed()) { return 'ready'; }
+        if (!$this->facts->sealed() || $this->facts->released) { return 'ready'; }
         return match ($this->replySource) {
             null => 'sealed',
             'local_refusal' => $this->facts->sendState === SendState::DefinitelyUnsent ? 'unsent' : 'uncertain',
@@ -65,7 +65,7 @@ final readonly class ProfileAttempt
     }
 
     /** The step used its one grant: its contactAdd left here, or its retry adopted a matching contact. */
-    public function dispatched(): bool { return $this->facts->grantConsumedAt !== null; }
+    public function dispatched(): bool { return $this->facts->grantConsumedAt !== null && !$this->facts->released; }
 
     /** The step already spent its one retry, so a second unanswered contactAdd stays for staff. */
     public static function retried(int $operationId, bool $lock = false): bool

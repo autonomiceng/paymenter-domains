@@ -45,7 +45,7 @@ try {
 } finally {
     DB::table('domains_read_budgets')->where('server_id',$b->serverId)->update(['account_fingerprint'=>$b->fingerprint]);
 }
-// Real provider wrappers retain storage causes only for observation; neither path dispatches.
+// A database error is never the registrar's answer: it leaves both drivers in every context, and nothing is sent.
 $enomWire=new class implements \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Transport {
     public int $calls=0;
     public function send($env,$command,$parameters,$uid,$token,$timeoutMs):string{$this->calls++;throw new LogicException('Unexpected send');}
@@ -60,9 +60,17 @@ $drivers=[new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(new \
 \Illuminate\Support\Facades\Schema::rename('domains_read_budgets','unavailable_read_budgets');
 try{foreach($drivers as $driver){foreach([false,true] as $stop){
     $ctx=new RequestContext($driver->binding(),RequestOrigin::Background,$clock->now()->modify('+1 minute'),new RequestBudget(5),$clock,$budget,stopOnReadFailure:$stop);$code=null;
-    try{$result=$driver->readDomain('example.com',$ctx);}catch(Throwable $error){$code=\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure::code($error);}
-    same($stop?'storage_unavailable':null,$code,'Provider wrapper preserves observation budget-storage cause: '.$driver->binding()->registrarKey);
-    if(!$stop){same(\Paymenter\Extensions\Servers\Domains\Data\Disposition::Unknown,$result->disposition,'Ordinary read keeps unknown-result contract');}
-}}}finally{\Illuminate\Support\Facades\Schema::rename('unavailable_read_budgets','domains_read_budgets');}
+    try{$driver->readDomain('example.com',$ctx);}catch(Throwable $error){$code=\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure::code($error);}
+    same('storage_unavailable',$code,'The driver passes the database error on: '.$driver->binding()->registrarKey);
+}}
+    $attempt=new \Paymenter\Extensions\Servers\Domains\Data\AttemptEvidence($b,new \Paymenter\Extensions\Servers\Domains\Data\Query('example.com',\Paymenter\Extensions\Servers\Domains\Data\Action::Register,1),'storage-error',1,
+        \Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord::RecordedNull,\Paymenter\Extensions\Servers\Domains\Data\SendState::PossiblySent,$clock->now()->modify('-1 minute'),$clock->now());
+    $ctx=new RequestContext($b,RequestOrigin::Background,$clock->now()->modify('+1 minute'),new RequestBudget(5),$clock,$budget);$thrown=null;
+    try{(new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Correlation(new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client($b,'synthetic',$nsWire)))->inspect($attempt,$ctx);}catch(Throwable $error){$thrown=$error::class;}
+    same(\Illuminate\Database\QueryException::class,$thrown,'An order search the database stopped is not an incomplete history');
+}finally{\Illuminate\Support\Facades\Schema::rename('unavailable_read_budgets','domains_read_budgets');}
 same([0,0],[$enomWire->calls,$nsWire->calls],'Storage refusal never dispatches either provider');
+$ctx=new RequestContext($b,RequestOrigin::Background,$clock->now()->modify('+1 minute'),new RequestBudget(1),$clock);
+try{$ctx->withinRead($b,static fn()=>throw new PDOException('Synthetic lock timeout'));}catch(PDOException){}
+same(0,$ctx->exchanges(),'A database error inside the wire comes before the send');
 $nativeSuccessful=true; echo "Durable per-account/wire budgets passed\n";

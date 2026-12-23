@@ -15,7 +15,7 @@ final class EnomLiveCalls
     public static function reserve(AccountBinding $b,?Money $cost=null): string
     {
         OperationClaims::outside();
-        try{return self::reservations()->reserve($b,$cost);}catch(\Throwable){EnomTestCalls::refuse();}
+        try{return self::reservations()->reserve($b,$cost);}catch(\PDOException $error){throw $error;}catch(\Throwable){EnomTestCalls::refuse();}
     }
     public static function facts(AccountBinding $b): string
     {
@@ -30,7 +30,7 @@ final class EnomLiveCalls
         if(!EnomLive::requested()){return '';}
         $uid=strtolower($uid);
         foreach(Account::where('registrar_key','enom')->where('environment','live')->get() as $a){
-            try{$binding=AccountBindings::binding($a);if($a->stable_identity===$uid&&EnomLive::enabled($binding,'catalogue')){return self::reserve($binding);}}catch(\Throwable){continue;}
+            try{$binding=AccountBindings::binding($a);if($a->stable_identity===$uid&&EnomLive::enabled($binding,'catalogue')){return self::reserve($binding);}}catch(\PDOException $error){throw $error;}catch(\Throwable){continue;}
         }
         EnomTestCalls::refuse();
     }

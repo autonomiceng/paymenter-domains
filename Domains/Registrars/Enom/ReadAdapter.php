@@ -33,7 +33,7 @@ final class ReadAdapter
                 return $this->client->read($command, $parameters, min(Client::MAX_TIMEOUT_MS, $remaining));
             } catch (EnomTestCallLimit $refusal) {
                 throw new EnomTestCallLimit($refusal->reason);
-            } catch (\Throwable) {
+            } catch (\PDOException $error) { throw $error; } catch (\Throwable) {
                 $context->exchangeFailed();
                 return new ProtocolResult('unknown', 'transport');
             }

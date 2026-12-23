@@ -114,6 +114,11 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     $claims->finish($sealed,new DriverResult($b,$b->registrarKey==='enom'?Disposition::Unknown:Disposition::Accepted,SendState::Sent,$b->registrarKey==='enom'?ResultReason::Unresolved:ResultReason::Acknowledged,new Evidence(registration:new RegistrationEvidence($query,'9001',$b->registrarKey==='enom'?null:$expiry,null,[]))));
     $originalAttempt=$op->fresh()->acquisitionAttempt()?->attempt();
     $bindings->setProcessing($a->server_id,false);app(RuntimeWork::class)->operation($op->id);same('succeeded',$op->fresh()->state,'Paused runtime reconciliation completes original fake order: '.$op->fresh()->state.' / '.$op->fresh()->safe_code);$bindings->setProcessing($a->server_id,true,static fn()=>null);$d->refresh();same($originalAttempt,array_diff_key($op->fresh()->acquisitionAttempt()?->attempt(),['reconciliation'=>true]),'Background completion retains the original reply');same([],$writer->calls,'Background captured recovery never invokes a writer');
+    // An account that isn't ready is skipped: its correction work fails no job.
+    $notReady=new RuntimePorts;$notReady->register($b->fingerprint,static fn()=>throw new RuntimeException('Synthetic broken composition'));$code=$op->fresh()->safe_code;
+    DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>'registration_correction_required']);
+    checkedAttempt(['registration_correction_required'],fn()=>(new RuntimeWork($clock,$notReady))->operation($op->id),fn()=>[$op->fresh()->safe_code],'Its correction waits for the account');
+    DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>$code]);
     ReminderSchedules::enroll($a->server_id);$schedule=ReminderSchedules::read($a->server_id);ReminderSchedules::save($staff,$a->server_id,$schedule->revision,true,'60,30,7,1','3','Review installed reminders');
     App\Models\Server::find($a->server_id)->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['type'=>'boolean','value'=>true]);$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$offerPorts);

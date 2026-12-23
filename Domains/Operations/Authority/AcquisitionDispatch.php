@@ -48,7 +48,7 @@ final readonly class AcquisitionDispatch
                 $preflight?->requireAtSeal($op, $domain, $ready);
                 $writer?->requireAtSeal($op, $domain, $ready);
                 $wire?->requireReservedCapacity();
-            } catch (\Throwable $failure) {
+            } catch (\PDOException $error) { throw $error; } catch (\Throwable $failure) {
                 // Use the same cutoff before a local refusal can overwrite the funds wait.
             }
             $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
@@ -78,7 +78,7 @@ final readonly class AcquisitionDispatch
                     || $dispatchUntil < $requestUntil) {
                     throw new \DomainException('Insufficient dispatch lease or changed request.');
                 }
-            } catch (ReadDeferred $error) {throw $error;} catch (\Throwable $error) {
+            } catch (ReadDeferred|\PDOException $error) {throw $error;} catch (\Throwable $error) {
                 $reason ??= $error instanceof WriteHeld ? $error->reason :
                     ($error instanceof RuntimeIneligible && $error->reason === RuntimeReason::ProcessingOff
                         ? 'processing' : OperationClaims::fundingHold($op,$error,'seal_authority_invalid'));

@@ -40,9 +40,9 @@ final class RegistrarClient implements \JsonSerializable
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent, cause: $limit->cause());
         } catch (ReadNotSent) {
             return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);
-        } catch (ReadRefusal $deferred) {
-            // Any other local refusal, such as a used-up daily read share, is the caller's deferral.
-            throw $deferred;
+        } catch (ReadRefusal|\PDOException $error) {
+            // Any other local refusal, such as a used-up daily read share, is the caller's deferral; a database error is no answer.
+            throw $error;
         } catch (\Throwable) {
             // Do not retain/chain errors, raw response, URL or transport diagnostic text.
         }

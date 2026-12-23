@@ -16,12 +16,9 @@ final class EnomTestWriteReservation
     }
     public static function active(AccountBinding $b,string $action): bool
     { return self::$scope!==null&&self::$scope->fingerprint===$b->fingerprint&&self::$scope->action===$action; }
-    /** The unsent proof: armed and not yet handed to cURL. */
-    public static function unsent(AccountBinding $b,string $action): bool
-    { return self::active($b,$action)&&self::$scope->day!==null&&!self::$scope->consumed; }
-    /** The unsent proof for one operation. */
+    /** The unsent proof for one operation: armed and not yet handed to cURL. */
     public static function unconsumed(AccountBinding $b,string $action,int $id): bool
-    { return self::unsent($b,$action)&&self::$scope->id===$id; }
+    { return self::active($b,$action)&&self::$scope->id===$id&&self::$scope->day!==null&&!self::$scope->consumed; }
     /** Arm the scope. TEST arms with '' (EnomTestSendLimit counts the send); LIVE reserves its UTC day. */
     public static function reserve(AccountBinding $b,string $action,?\Paymenter\Extensions\Servers\Domains\Data\Money $cost=null): void
     {

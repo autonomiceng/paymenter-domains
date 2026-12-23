@@ -24,7 +24,7 @@ final class ReadRuntime
                         if($write||!$accepted||$accepted($binding,$stamp)!==true){throw new \DomainException;}
                         ($binding->environment===Environment::Live?new NameSiloLiveReservationPolicy:new TestReservationPolicy)->requireFeature($binding,'catalogue');
                         return $credentials($stamp);
-                    }catch(\Throwable){throw new \DomainException('NameSilo runtime read acceptance unavailable.');}
+                    }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new \DomainException('NameSilo runtime read acceptance unavailable.');}
                 };
                 $key=$current(false)['api_key'];
                 if($caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed()){
@@ -32,7 +32,7 @@ final class ReadRuntime
                     return new Driver(new Client($binding,$key,new AdmittedTransport($binding,$current)),$actions,$clock);
                 }
                 throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE);
-            }catch(\Throwable){throw new \DomainException('NameSilo runtime reader unavailable.');}
+            }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new \DomainException('NameSilo runtime reader unavailable.');}
         };
     }
 }

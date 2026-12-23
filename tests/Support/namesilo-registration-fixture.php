@@ -54,3 +54,18 @@ $exchange = static function ($origin, $command, $parameters, $timeout) use ($reg
     } elseif ($command !== 'removeAutoRenewal') { throw new LogicException('Unexpected protocol command'); }
     return json_encode(['request' => ['operation' => $command], 'reply' => $reply], JSON_THROW_ON_ERROR);
 };
+/** Fails each query of $read in turn: a database error must leave as itself, never as a refusal or the registrar's answer. */
+$everyQueryFails = static function (Closure $read): void {
+    $at = $seen = 0; $sql = '';
+    Illuminate\Support\Facades\DB::listen(static function ($query) use (&$at, &$seen, &$sql): void {
+        if (++$seen === $at) { $sql = $query->sql; throw new Illuminate\Database\QueryException('sqlite', $query->sql, [], new PDOException('Synthetic lock timeout')); }
+    });
+    for ($at = 1; ; $at++) {
+        $seen = 0; $thrown = null;
+        try { $read(); } catch (Throwable $error) { $thrown = $error::class; }
+        if ($seen < $at) { break; }
+        same(Illuminate\Database\QueryException::class, $thrown, 'The database error leaves as itself: '.$sql);
+    }
+    same(null, $thrown, 'With no database error the read succeeds'); expect($at > 10, 'The read runs its own account checks');
+    $at = 0;
+};

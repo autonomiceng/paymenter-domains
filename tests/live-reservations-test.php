@@ -111,7 +111,11 @@ DB::listen(static function($query)use($clock):void {
 $refuses(fn()=>$calls->reserve($other));
 same(4,(int)DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>hash('sha256',"namesilo\0live\0shared-local-account"),'day'=>'2026-11-02'])->value('used'),'Rollover refusal retains the unsent reservation');
 Schema::rename(EnomLiveCallSchema::TABLE,'domains_live_reservations_unreadable');
-$refuses(fn()=>$calls->reserve($other));
+// A database error is an error, never a used-up limit.
+foreach([fn()=>$calls->reserve($other),fn()=>$calls->usage($other),fn()=>$calls->headroomOpen($other),fn()=>$calls->catalogueAllowance($other),fn()=>EnomLiveCalls::reserve($enom)] as $work){
+    try{$work();$thrown=null;}catch(Throwable $error){$thrown=$error::class;}
+    same(Illuminate\Database\QueryException::class,$thrown,'An unreadable ledger is not a limit');
+}
 Schema::rename('domains_live_reservations_unreadable',EnomLiveCallSchema::TABLE);
 echo "Shared Live reservations preserve account lineage, provider isolation, UTC limits and checkout headroom.\n";
 $nativeSuccessful=true;

@@ -141,7 +141,7 @@ final class RuntimeFactory
                 throw new EnomTestCallLimit($error->reason);
             } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
                 throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure($error->category,$error->timeoutMs);
-            } catch (\Throwable) {
+            } catch (\PDOException $error) { throw $error; } catch (\Throwable) {
                 // Discard cURL/raw-response/credential-bearing exceptions, including their causes.
                 throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure('other',max(1,min(25000,$timeoutMs)));
             } finally {

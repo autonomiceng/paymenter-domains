@@ -109,6 +109,7 @@ final class DomainOperations
             } catch (EnomTestCallLimit) { if(BalanceRetries::active($route)){return $this->claims->holdUnclaimed($id,'write_rate_limited');} return $this->claims->holdUnclaimed($id,$route->action==='transfer'?'enom_test_transfer_call_cap':'enom_test_call_cap'); }
             catch (ReadDeferred) { return $route->fresh(); }
             catch (WriteHeld $held) { return $this->claims->holdUnclaimed($id,$held->reason); }
+            catch (\PDOException $error) { throw $error; }
             catch (\Throwable) { return $this->claims->holdUnclaimed($id,$route->action==='transfer'?'enom_test_transfer_setup_required':'enom_test_setup_required'); }
         }
         return $this->executeClaimed($id,$entry);
@@ -202,16 +203,21 @@ final class DomainOperations
         } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
             return $this->interrupted($op,$binding,$result,failure:$error);
         } catch (\Throwable $error) {
+            // A database error before the seal says nothing about the order: its lease ends and the next worker starts again.
+            if ($error instanceof \PDOException && !$op->acquisitionAttemptFacts()?->sealed()) { throw $error; }
             // Never chain a provider/input exception or expose raw evidence through diagnostic traces.
-            return $this->interrupted($op,$binding,$result,OperationClaims::fundingHold($op,$error)); // Completion never repeats a send.
+            return $this->interrupted($op,$binding,$result,OperationClaims::fundingHold($op,$error),cause:$error); // Completion never repeats a send.
         }
     }
-    private function interrupted(Operation $op,AccountBinding $binding,?DriverResult $result,?string $reason=null,?Money $cost=null,?\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $failure=null,?array $read=null): Operation
+    private function interrupted(Operation $op,AccountBinding $binding,?DriverResult $result,?string $reason=null,?Money $cost=null,?\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $failure=null,?array $read=null,?\Throwable $cause=null): Operation
     {
-        $unsent = $this->writer instanceof RegistrationBridge && ($this->writer->unconsumed((int) $op->id)
-            || ($op->registrar_key === 'enom' && $result === null && $op->acquisitionWorker !== null
-                && ($attempt = OperationAttempts::attempt($op->acquisitionWorker))?->sealed()
-                && $attempt->grantConsumedAt === null));
+        $unsent = $this->writer instanceof RegistrationBridge && $this->writer->unconsumed((int) $op->id, $cause ?? $failure);
+        if ($this->writer instanceof RegistrationBridge && $op->registrar_key === 'enom' && $result === null && $op->acquisitionWorker !== null
+            && ($attempt = OperationAttempts::attempt($op->acquisitionWorker))?->sealed()) {
+            // The send check's own hold keeps the staff release and the balance schedule.
+            if ($unsent && $attempt->grantConsumedAt !== null && ($held = $this->claims->holdTestCallCap($op))) { return $held; }
+            $unsent = $attempt->grantConsumedAt === null;
+        }
         if($unsent){$result=new DriverResult($binding,Disposition::Rejected,
             SendState::DefinitelyUnsent,ResultReason::Unsent,
             rejectionBasis:RejectionBasis::DefinitelyUnsent);}

@@ -41,7 +41,7 @@ foreach(['processing','server','binding'] as $drift){
         if($drift==='server'){DB::table((new App\Models\Server)->getTable())->where('id',$binding->serverId)->update(['enabled'=>false]);}
         if($drift==='binding'){$other=new AccountBinding('enom',$binding->serverId,Environment::Test,'other-account');DB::table('domains_accounts')->where('id',$account->id)->update(['stable_identity'=>$otherIdentityBytes,'account_fingerprint'=>$other->fingerprint]);}
     }]);
-    $worker->operation($op->id);same(0,$GLOBALS['enomWire']['inits'],'Post-seal drift refused before cURL: '.$drift);same('uncertain',$op->fresh()->state,'Sealed local refusal remains uncertain');
+    $worker->operation($op->id);same(0,$GLOBALS['enomWire']['inits'],'Post-seal drift refused before cURL: '.$drift);same('held',$op->fresh()->state,'A sealed request that never left is held, not uncertain: '.$drift);
     DB::table((new App\Models\Server)->getTable())->where('id',$binding->serverId)->update(['enabled'=>true]);
     DB::table('domains_accounts')->where('id',$account->id)->update(['stable_identity'=>$identityBytes,'account_fingerprint'=>$binding->fingerprint,'processing_enabled'=>false]);
 }

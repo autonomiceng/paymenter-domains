@@ -112,5 +112,7 @@ foreach($orders as [$route,$mode,$id]){
 config(['domains.provider_send_guard'=>null]);
 same("Not sent: couldn't confirm the order's contact at NameSilo. The customer's details passed our checks.",
     \Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('contact_profile_proof_required'),'The hold covers refusal before creation and unresolved creation or readback');
+$GLOBALS['profileReply']=static fn($command)=>json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'success','balance'=>'123.45']],JSON_THROW_ON_ERROR);
+$everyQueryFails(static fn()=>TestRuntime::reader($binding,$clock)($binding)->balance(new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(10),$clock)));
 echo "Installed NameSilo TEST orders prepare contacts with independent physical send grants.\n";
 $nativeSuccessful=true;

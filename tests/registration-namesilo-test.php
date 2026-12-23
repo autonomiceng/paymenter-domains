@@ -4,10 +4,16 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/namesilo-registration-base.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, Refunds};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountReadBudget, Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\PriceHoldRetries;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations};
@@ -59,28 +65,59 @@ foreach ($refusals as $kind => $registrars) { foreach ($registrars as $registrar
         same($body === null ? null : $kind, $result->acquisitionAttempt()->reply()['evidence']['evidence']['registrationRefusal']['record']['kind'] ?? null, 'The driver sorts its own reply');
     };
 } } }
+// The purchase switch guards only what runs inside: the fixture engine sends through its own transport.
+$on = static function (Closure $work): mixed {
+    config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.registration' => true]);
+    try { return $work(); } finally { config(['domains.enom_writes.registration' => false]); }
+};
+$wait = static function (int $seconds) use ($clock): void {
+    $clock->instant = $clock->now()->modify('+'.$seconds.' seconds'); Carbon\Carbon::setTestNow($clock->now()); Carbon\CarbonImmutable::setTestNow($clock->now());
+};
+/** The shared paid order at one registrar, whose purchase reply is always lost. */
+$lost = static function (string $registrar, int &$sends) use ($pin, $registration, $makeEngine, $orders, $exchange, $clock, $fixturePorts): int {
+    $pin(); [$account, $id] = $orders[$registrar]; $registration->calls = [];
+    activeCommerceFacts($clock->now(), $clock->now()->modify('+30 days'), $fixturePorts);
+    $makeEngine($account, static function ($origin, $command, $parameters, $timeout) use ($exchange, &$sends): string {
+        if (!in_array($command, ['Purchase', 'registerDomain'], true)) { return $exchange($origin, $command, $parameters, $timeout); }
+        $sends++; throw new RuntimeException('Synthetic lost reply');
+    });
+    return $id;
+};
+// The registrar's own drivers, whose wire no case may reach.
+$drivers = ['enom' => static fn ($b, $uid) => new Enom\Driver(new Enom\ReadAdapter($b, $uid, 'synthetic', new class implements Enom\Api\Transport {
+    public function send($env, $command, $parameters, $uid, $token, $timeoutMs): string { throw new LogicException('Unexpected send'); }
+}), ['com']), 'namesilo' => static fn ($b) => new NameSilo\Driver(new NameSilo\Client($b, 'synthetic', new class implements NameSilo\Api\DeadlineTransport {
+    public function send($env, $origin, $request, $key): NameSilo\Api\TransportResponse { throw new LogicException('Unexpected send'); }
+    public function sendWithin($env, $origin, $request, $key, $timeoutMs): NameSilo\Api\TransportResponse { throw new LogicException('Unexpected send'); }
+}))];
+// A database error before the send is no answer about the order: nothing is held or sent, and the next worker sends it once.
+$broken = [];
+DB::listen(static function ($query) use (&$broken): void {
+    if ($broken === [] || array_diff($broken, array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'function')) !== []) { return; }
+    $broken = []; throw new QueryException('sqlite', $query->sql, [], new PDOException('Synthetic lock timeout'));
+});
+foreach (['enom claim' => ['claim', 'validate'], 'enom seal' => ['seal', 'validate'], 'namesilo account' => ['guardPurchase'],
+    'namesilo claim' => ['claim', 'validate'], 'namesilo seal' => ['seal', 'validate'], 'enom read' => ['acquire', 'availability'], 'namesilo read' => ['acquire', 'availability']] as $case => $step) {
+    $cases['database error '.$case] = static function () use ($lost, $case, $step, $on, $wait, $runRegistration, $registration, $drivers, $clock, &$broken, &$engine): void {
+        $sends = 0; $id = $lost(explode(' ', $case)[0], $sends); $broken = $step;
+        $run = static fn () => $runRegistration(Operation::findOrFail($id));
+        if ($step[0] === 'acquire') { $registration->driver = $drivers[explode(' ', $case)[0]]; app()->instance(Runtime::class, new Runtime); app()->instance(ReadLimiter::class, new AccountReadBudget($clock)); }
+        try { $step[0] === 'claim' ? $on($run) : $run(); $thrown = null; } catch (Throwable $error) { $thrown = $error::class; }
+        finally { $registration->driver = null; app()->offsetUnset(Runtime::class); app()->offsetUnset(ReadLimiter::class); }
+        $op = Operation::findOrFail($id);
+        same([QueryException::class, false, null, 0], [$thrown, $op->state === 'held', $op->safe_code, $sends], 'The error neither holds nor sends the order');
+        $wait(RunOperation::LEASE_SECONDS + 1);
+        checkedAttempt(['uncertain', 1], static fn () => $engine->execute($id), static function (Operation $op) use (&$sends): array { return [$op->state, $sends]; }, 'The next worker sends the order once');
+    };
+}
 // A price rise found before the send: three spaced tries, then staff Release, and one purchase once the price fits again.
 foreach (array_keys($orders) as $registrar) {
-    $cases['price rise '.$registrar] = static function () use ($pin, $registration, $makeEngine, $orders, $registrar, $exchange, $runRegistration, $clock, $fixturePorts, $staff, &$engine): void {
-        $pin(); [$account, $id] = $orders[$registrar]; $sends = 0; $registration->calls = []; $registration->quote = '6.01';
-        activeCommerceFacts($clock->now(), $clock->now()->modify('+30 days'), $fixturePorts);
-        // The purchase switch guards only the retry and Release here: the fixture engine sends through its own transport.
-        config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true]);
-        $on = static function (Closure $work): mixed {
-            config(['domains.enom_writes.registration' => true]);
-            try { return $work(); } finally { config(['domains.enom_writes.registration' => false]); }
-        };
+    $cases['price rise '.$registrar] = static function () use ($lost, $registration, $registrar, $on, $wait, $runRegistration, $clock, $staff, &$engine): void {
+        $sends = 0; $id = $lost($registrar, $sends); $registration->quote = '6.01';
         $retry = static fn (): bool => $on(static fn () => PriceHoldRetries::readmit($id, $clock));
-        $makeEngine($account, static function ($origin, $command, $parameters, $timeout) use ($exchange, &$sends): string {
-            if (!in_array($command, ['Purchase', 'registerDomain'], true)) { return $exchange($origin, $command, $parameters, $timeout); }
-            $sends++; throw new RuntimeException('Synthetic lost reply');
-        });
         $held = static function (Operation $op) use (&$sends): array { return [$op->state, $op->safe_code, $sends]; };
         $rise = ['held', 'registrar_price_increased', 0];
         same($rise, $held($runRegistration(Operation::findOrFail($id))), 'A higher price holds the paid order unsent');
-        $wait = static function (int $seconds) use ($clock): void {
-            $clock->instant = $clock->now()->modify('+'.$seconds.' seconds'); Carbon\Carbon::setTestNow($clock->now()); Carbon\CarbonImmutable::setTestNow($clock->now());
-        };
         foreach ([900, 3600, 21600] as $seconds) {
             $wait($seconds - 1); same(false, $retry(), 'A try waits its turn');
             $wait(1); same(true, $retry(), 'The order goes again by itself');

@@ -8,6 +8,7 @@ use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\{Cache, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Price};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestWriteReservation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
@@ -97,11 +98,13 @@ $compose = static function ($binding, bool $enabled = true, bool $grace = true) 
     $accepted = new RenewalAcceptance($binding, true, true, 25, $grace); $features = new WriteFeatures(renewal: $enabled);
     $service = new RenewalAdmission($authority, $renewBindings, $accepted, $clock);
     $engine = new RenewalExecution($renewBindings, $authority, $service, $accepted, $features, $clock);
-    $writer = new RenewalWriter($binding, $features, $accepted, fn () => $engine, static function ($origin, $command, $params, $timeout) use ($state) {
+    $writer = new RenewalWriter($binding, $features, $accepted, fn () => $engine, static function ($origin, $command, $params, $timeout) use ($state, $binding) {
         same(0, DB::transactionLevel(), 'Renewal wire outside locks'); expect($timeout > 0 && $timeout <= 25000, 'Bounded write timeout');
         same('https://resellertest.enom.com/interface.asp', $origin, 'Fixed test origin');
         same('no', $params['UseCreditCard'], 'Account balance only'); $state->writes++; $state->lastWrite = [$command,$params];
         if ($state->afterWrite) { ($state->afterWrite)(); }
+        // As the installed exchange does right before the send: an armed reservation is used up.
+        if (($day = EnomTestWriteReservation::prepare($binding, 'renewal')) !== null) { EnomTestWriteReservation::consume($binding, 'renewal', $day); }
         if ($state->lost) { throw $state->lost instanceof Throwable ? $state->lost : new RuntimeException('Synthetic lost response'); }
         if ($command === 'UpdateExpiredDomains') { return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done><ReactivateDomainName><Status>true</Status><OrderID>'.$state->order.'</OrderID></ReactivateDomainName></interface-response>'; }
         return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>'.$state->order.'</OrderID></interface-response>';

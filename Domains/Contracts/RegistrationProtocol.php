@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestBudget, Re
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchReadiness, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RegistrarRegistry};
 /** Explicitly injected bounded protocol port; no default network sender or installed composition. */
 abstract class RegistrationProtocol extends RegistrationTransport
 {
@@ -19,9 +20,9 @@ abstract class RegistrationProtocol extends RegistrationTransport
         if($op->server_id!==$this->binding->serverId||$op->account_fingerprint!==$this->binding->fingerprint){throw new WriteHeld('write_acceptance_required');}
         $entered=false;
         try{return $this->reservation->run($op->action==='transfer'?'transfer':'registration',(int)$op->id,function()use(&$entered,$work){$entered=true;return $work();});}
-        catch(\Throwable $error){if($entered){throw $error;}throw new WriteHeld('write_acceptance_required');}
+        catch(\Throwable $error){if($entered||$error instanceof \PDOException){throw $error;}throw new WriteHeld('write_acceptance_required');}
     }
-    final public function unconsumed(int $id): bool { return $this->reservation?->unconsumed($id)??false; }
+    final public function unconsumed(int $id,?\Throwable $error=null): bool { return RegistrarFactories::unsent($this->binding,$this->reservation,'purchase',$id,$error); }
     final protected function reserved(): bool { return $this->reservation!==null; }
     final public function reservePurchase(Operation $op,DispatchReadiness $ready): void
     { if($this->reservation){[$command,$parameters]=$this->purchaseReservation($op,$ready);$this->reservation->reserve($command,$parameters,$ready->cost);} }
@@ -31,7 +32,7 @@ abstract class RegistrationProtocol extends RegistrationTransport
     { $this->exchange = new \SensitiveParameterValue($exchange); }
     final public function guardAccount(AccountBinding $binding, Clock $clock, \DateTimeImmutable $deadline): void
     {
-        \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::settings($this->binding)->guardPurchase(
+        RegistrarRegistry::settings($this->binding)->guardPurchase(
             static fn () => new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget(1), $clock, Runtime::limiter()));
     }
     final public function bindsTo(AccountBinding $binding): bool { return $this->binding->matches($binding); }

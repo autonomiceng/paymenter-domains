@@ -25,20 +25,14 @@ final readonly class StripeGateway
             ? 'Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.' : null; }
         catch (\DomainException $refused) { return $refused->getMessage(); }
     }
-    /** AE receipts on an invoice with no AE gateway row, even deleted. False only when AE holds none or was provably never installed; missing or unreadable AE refuses. */
+    /** AE receipts on an invoice with no AE gateway row, even deleted. False only when AE holds none or was provably never installed; missing AE refuses and a database error leaves. */
     public static function receipts(Invoice $invoice, bool $locked=false): bool { return self::receiptReader()($invoice,$locked); }
     /** receipts() for many invoices: without AE source, one install-history read answers them all. */
     public static function receiptReader(): \Closure
     {
-        if (class_exists(ReceiptPresence::class)) { return fn(Invoice $invoice,bool $locked=false): bool=>self::readable(fn()=>ReceiptPresence::hasForInvoice($invoice,locked: $locked)); }
-        return self::readable(fn()=>DB::table('migrations')->useWritePdo()->where('migration',self::INSTALL_MIGRATION)->exists()) ? throw new \DomainException(
+        if (class_exists(ReceiptPresence::class)) { return fn(Invoice $invoice,bool $locked=false): bool=>ReceiptPresence::hasForInvoice($invoice,locked: $locked); }
+        return DB::table('migrations')->useWritePdo()->where('migration',self::INSTALL_MIGRATION)->exists() ? throw new \DomainException(
             "Card payment records can't be read because the card gateway is missing. Restore it, then reconcile the invoice before retrying.") : fn(): bool=>false;
-    }
-    private static function readable(\Closure $read): bool
-    {
-        try { return $read(); } catch (\Illuminate\Database\QueryException|\PDOException $error) {
-            throw new \DomainException('Card payment records could not be read. Restore database access and reconcile the invoice before retrying.',0,$error);
-        }
     }
     /** The configured AE gateway, typed by AE's published contract. Any other gateway, or AE source missing, refuses. */
     public static function checked(Gateway $row): self

@@ -21,7 +21,7 @@ final class AccountGuard
             Server::whereKey($binding->serverId)->where('extension','Domains')->where('enabled',true)->firstOrFail();
             $binding->requireMatch(AccountBindings::binding(Account::where('server_id', $binding->serverId)->sole()));
             if (!app(AccountBindings::class)->configurationAvailable($binding->serverId)) { throw new \DomainException; }
-        }catch(ReadDeferred $deferred){throw $deferred;}
+        }catch(ReadDeferred|\PDOException $error){throw $error;}
         catch(\Throwable $e){
             try{Log::warning('NameSilo account guard held a request.',['exception_class'=>$e::class]);}
             catch(\Throwable){ /* Diagnostics must not bypass the hold. */ }

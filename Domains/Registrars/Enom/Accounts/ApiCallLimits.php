@@ -48,7 +48,7 @@ final class ApiCallLimits
             if(!is_array($saved)||array_diff(array_keys($saved),$test?['day','minute']:['day'])){throw new \DomainException;}
             foreach($test?['day','minute']:['day'] as $key){if(!is_int($saved[$key]??null)||$saved[$key]<1||$saved[$key]>self::MAX){throw new \DomainException;}}
             return ['day'=>$saved['day'],'minute'=>$test?$saved['minute']:null];
-        }catch(\Throwable){return ['day'=>null,'minute'=>null];}
+        }catch(\PDOException $error){throw $error;}catch(\Throwable){return ['day'=>null,'minute'=>null];}
     }
     public static function forAccount(Account $a): ?array
     {

@@ -47,7 +47,10 @@ final class RuntimePorts
         if(!$ports['management_protocol']->bindsTo($binding)){throw new \DomainException('Runtime management binding changed.');}
         return $ports;
     }
-    public function accepted(Account $account): bool {try{$this->composition($account);return true;}catch(\Exception){return false;}}
+    public function accepted(Account $account): bool { return $this->ready($account) !== null; }
+    /** An account that isn't ready yet has no ports: every caller skips it and the next scan looks again. */
+    private function ready(Account $account): ?array
+    { try { return $this->composition($account); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return null; } }
     public function recordDiscoveryAccepted(Account $account): bool
     { return $this->accepted($account)&&(isset($this->factories[$account->account_fingerprint])||(!TestCatalogue::testDeployment(AccountBindings::binding($account))&&!EnomLive::deployment(AccountBindings::binding($account)))||EnomTestManagement::accepted(AccountBindings::binding($account))); }
     /** Local composition and feature facts only; these never confer processing or provider acceptance. */
@@ -77,20 +80,16 @@ final class RuntimePorts
     {
         $a=Account::where('server_id',$domain->server_id)->firstOrFail();
         if(!$a->processing_enabled||$a->account_fingerprint!==$domain->account_fingerprint){return;}
-        $ports=$this->composition($a);$op=CorrectionWork::produce($domain,$ports['management'],$ports['management_protocol']);
+        if(!$ports=$this->ready($a)){return;}
+        $op=CorrectionWork::produce($domain,$ports['management'],$ports['management_protocol']);
         if($op){app(RuntimeDispatch::class)->enqueue((int)$op->id);}
     }
-    public function operation(Operation $op, bool $skipUnavailable = false, ?string $handler = null): void
+    public function operation(Operation $op, ?string $handler = null): void
     {
         $a=Account::where('server_id',$op->server_id)->firstOrFail();$d=Domain::findOrFail($op->domain_id);
         if($a->account_fingerprint!==$op->account_fingerprint||$d->authority_generation!==$op->authority_generation){throw new \DomainException('Runtime authority changed.');}
         $handler??=RuntimeCandidates::handler($op,app(Clock::class)->now(),$a->processing_enabled);
-        if($handler===null){return;}
-        try { $ports = $this->composition($a); }
-        catch (\Throwable $error) {
-            if ($skipUnavailable) { return; }
-            throw $error;
-        }
+        if($handler===null||!$ports=$this->ready($a)){return;}
         $id=(int)$op->id;
         $correction = $op->policy['management']['correction'] ?? null;
         $action = $correction === null ? $op->action

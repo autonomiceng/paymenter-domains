@@ -124,7 +124,7 @@ final class AdmittedTransport implements DeadlineTransport
             }
             return new TransportResponse(200,$body);
         }catch(LiveReservationLimit $limit){throw new LiveReservationLimit($limit->dailyCap);}
-        catch(ReadDeferred $deferred){throw $deferred;}
+        catch(ReadDeferred|\PDOException $error){throw $error;}
         catch(SendFailure $failure){throw new SendFailure($failure->category,$failure->timeoutMs);}
         catch(\Throwable){
             if (!$write && !$started) { throw new ReadNotSent('NameSilo transport outcome unresolved.'); }

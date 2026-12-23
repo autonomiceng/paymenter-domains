@@ -147,6 +147,13 @@ foreach(['budget','deadline'] as $refusal){
     $before=(array)$row($a);same(Disposition::Unknown,BalanceReads::read($readDriver,$c,'preflight')->disposition,'Local driver refusal returns an unknown result');
     same($before,(array)$row($a),'Returned local '.$refusal.' refusal retains successful balance');
 }
+$stopped=new class implements \Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter {
+    public function acquire(AccountBinding $binding,RequestOrigin $origin):string{throw new PDOException('Synthetic lock timeout');}
+    public function release(AccountBinding $binding,RequestOrigin $origin,string $token):void{}
+};
+$before=(array)$row($a);$thrown=null;
+try{BalanceReads::read($readDriver,new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock,$stopped),'preflight');}catch(PDOException $error){$thrown=$error;}
+expect($thrown!==null,'A database error leaves the balance read');same($before,(array)$row($a),'A database error never marks the saved balance unread');
 same(0,$noWire->calls,'Returned local refusals make no physical requests');
 BalanceReads::read($readDriver,new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock),'preflight');
 same(1,$noWire->calls,'Transport failure consumes exactly one physical read');same('read_failed',$row($a)->last_error_code,'Consumed transport failure invalidates balance');

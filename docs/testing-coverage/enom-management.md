@@ -17,7 +17,7 @@ claim success or expose destructive forms. Other actions remain unavailable.
 Every physical request counts against the per-login Enom TEST send limit
 (`domains.enom_test_sends_per_day` and `domains.enom_test_sends_per_minute`). The count
 is taken right before transport and never refunded. The write is marked sent only after
-that. A proven limit/deadline refusal before the mark stays held and definitely unsent. The owner can submit a fresh request when capacity remains. A consumed/lost-response write remains uncertain, with read-only
+that. Any error before the mark stays held and definitely unsent: our limit, a deadline or a database error. The owner can submit a fresh request when capacity remains. A consumed/lost-response write remains uncertain, with read-only
 reconciliation, no resend and no automatic credit.
 
 The installed ZIP scenario uses offline synthetic XML through existing reviewed

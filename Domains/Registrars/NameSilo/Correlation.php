@@ -103,7 +103,7 @@ final class Correlation
                 }
             }
             $readingListedOrders = false;
-        } catch (\RuntimeException|\InvalidArgumentException) { $complete = false; } // Exhaustion/refusal never resolves the original attempt.
+        } catch (\PDOException $error) { throw $error; } catch (\RuntimeException|\InvalidArgumentException) { $complete = false; } // Exhaustion/refusal never resolves the original attempt.
         finally { if ($readingListedOrders) { $markGap(); } }
         return new Evidence(candidates: $candidates, historyComplete: $complete);
     }

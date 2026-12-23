@@ -44,13 +44,13 @@ final class ProfileContactOperations
             $retry=$step?->state()==='uncertain'&&!ProfileAttempt::retried((int)$r->id,true)
                 &&AcquisitionResult::window($r)?->origin===AcquisitionAdmission::ContactRetry->value;
             // Any worker may seal the step's live unsealed claim; an ended one is replaced with the same binding.
-            if(!$retry&&($step?->facts->sealed()||$step?->facts->claiming($this->clock->now()))){return $step;}
+            if(!$retry&&$step&&($step->state()!=='ready'||$step->facts->claiming($this->clock->now()))){return $step;}
             $claim=$retry?$this->writer()->retryProfile($step->facts->token,$ctx->deadline,$binding)
                 :$this->writer()->claim((int)$r->id,StepKey::profile(),$ctx->deadline,$binding);
             if(!$claim instanceof AttemptToken){throw new \DomainException('Profile attempt unavailable.');}
             return $this->step($r,$op);
         },'before');
-        try {return $this->profile($op);}catch(\Throwable){} // Fresh verified evidence survives worker reconstruction.
+        try {return $this->profile($op);}catch(\PDOException $error){throw $error;}catch(\Throwable){} // Fresh verified evidence survives worker reconstruction.
         $worker=null;
         try {
             $feature=match($op->action){'register'=>'registration_contact','transfer'=>'transfer_contact'};
@@ -64,8 +64,9 @@ final class ProfileContactOperations
                     return $this->readback($current,$op,$ctx,$parameters);
                 }catch(\Throwable $e){
                     // Only the sealing worker knows how its send ended. It proves no send while its grant is still unconsumed.
-                    if($worker!==null){$this->retain($op,$worker,fn()=>$this->reservation->unconsumed((int)$op->id)
-                        ?WireOutcome::localRefusal('contact_grant_unconsumed'):WireOutcome::unknown());}
+                    // When our own database stopped it unsent, the step opens again for the next worker.
+                    if($worker!==null){$unsent=$this->reservation->unconsumed((int)$op->id);
+                        $this->retain($op,$worker,fn()=>$unsent?WireOutcome::localRefusal('contact_grant_unconsumed'):WireOutcome::unknown(),$unsent&&$e instanceof \PDOException);}
                     throw $this->cause($e,$op,$worker);
                 }
             });
@@ -74,9 +75,9 @@ final class ProfileContactOperations
     /** A refusal before the contact step sealed sent nothing, so it keeps its own hold and retry path instead of the contact hold. */
     private function cause(\Throwable $e,Operation $op,?AttemptToken $worker): \Throwable
     {
-        if($e instanceof WriteHeld){return $e;}
+        if($e instanceof WriteHeld||$worker===null&&$e instanceof \PDOException){return $e;}
         try{$state=ProfileAttempt::load((int)$op->id)?->state();}catch(\DomainException){$state=null;}
-        if($e instanceof OperationRefused&&$e->reason===OperationFailure::FundingChanged&&in_array($state,['ready','created','verified'],true)){return $e;}
+        if(($e instanceof \PDOException||$e instanceof OperationRefused&&$e->reason===OperationFailure::FundingChanged)&&in_array($state,['ready','created','verified'],true)){return $e;}
         if($worker!==null||$state!=='ready'){return new WriteHeld('contact_profile_proof_required');}
         if(!Account::where('server_id',$this->binding->serverId)->value('processing_enabled')){return new WriteHeld('processing');}
         // Local limits hold as rate limited, outside the quick requeue, so ContactStepRetries paces and bounds every retry.
@@ -108,7 +109,7 @@ final class ProfileContactOperations
     {
         $sent=false;
         try{$body=$ctx->withinRead($this->binding,function(int $remaining)use(&$sent):string {$sent=true;return $this->exchange('contactList',[],$remaining);});}
-        catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
+        catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal||$e instanceof \PDOException){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
         try{$reply=self::reply($body,'contactList');$rows=array_key_exists('contact',$reply)?$reply['contact']:[];}catch(\Throwable){throw WriteHeld::checkFailed('contact','error_reply');}
         if(!is_array($rows)){throw WriteHeld::checkFailed('contact','error_reply');} // A malformed list proves nothing, so it never leads to a second contactAdd.
         $rows=array_is_list($rows)?$rows:[$rows];
@@ -145,11 +146,11 @@ final class ProfileContactOperations
         });
     }
     /** The sealing worker's one outcome for its dispatched attempt; a step with a reply keeps it. */
-    private function retain(Operation $op,AttemptToken $worker,\Closure $outcome): bool
+    private function retain(Operation $op,AttemptToken $worker,\Closure $outcome,bool $reopen=false): bool
     {
-        return DB::transaction(function()use($op,$worker,$outcome):bool {
+        return DB::transaction(function()use($op,$worker,$outcome,$reopen):bool {
             Operation::whereKey($op->id)->lockForUpdate()->firstOrFail(['id']);
-            return $this->writer()->recordReply($worker,$outcome())===Transition::Applied;
+            return $this->writer()->recordReply($worker,$outcome())===Transition::Applied&&(!$reopen||$this->writer()->releaseUnsent($worker)===Transition::Applied);
         });
     }
     private function readback(ProfileAttempt $step,Operation $op,RequestContext $ctx,array $parameters): string
@@ -158,7 +159,7 @@ final class ProfileContactOperations
         // A sent read that fails is a failed registrar check that retries; only a reply that differs is a contact problem.
         // A read refused before it left the host (a ReadRefusal) keeps the contact step's retry, so it never uses up registrar read retries.
         try{$body=$ctx->withinRead($this->binding,function(int $remaining)use($id,&$sent):string {$sent=true;return $this->exchange('contactList',['contact_id'=>$id],$remaining);});}
-        catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
+        catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal||$e instanceof \PDOException){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
         try{$reply=self::reply($body,'contactList');}
         catch(\Throwable){$code=json_decode($body,true)['reply']['code']??null;throw WriteHeld::checkFailed('contact','error_reply',is_int($code)||is_string($code)?(string)$code:null);} // Only a numeric code is kept.
         RegistrationProfiles::requireReadback($reply,$parameters,$id);
