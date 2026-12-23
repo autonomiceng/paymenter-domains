@@ -97,12 +97,12 @@ $dnsCases=['live-list'=>$dns($five),'live-add'=>$dns($five,$new('A')),'live-edit
     'wrong-address'=>$dns($five,$wrong('A',['name'=>'shop','value'=>'shops.example.com'])),'wrong-server'=>$dns($five,$wrong('MX',['value'=>'203.0.113.25'])),'wrong-beside-cname'=>$dns($five,$wrong('TXT',['name'=>'www','value'=>'site-check=4f2a'],$five)),'wrong-cname'=>$dns($five,$wrong('CNAME',['value'=>'shops.example.com'],$five)),
     'sending'=>$dns($five,sending:'mx'),'sending-checking'=>$dns($five,sending:'mx',plain:'Checking',sent:true),'sending-slow'=>$dns($five,sending:'mx',plain:'Taking longer than usual.',sent:true),'sending-unknown'=>$dns($five,sending:'mx',plain:null,sent:true),
     'failed'=>$dns($five,$edit('mx',['failed'=>'save'])),'failed-delete'=>$dns($five,$edit('mx',['failed'=>'delete'])),'full'=>$dns(array_fill(0,50,'a'))];
-$row=static fn(array $prepared,array $servers=['ns1.hosting.example','ns2.hosting.example'])=>[$domain('example.com',['management'=>[...$m,'nameservers'=>['current'=>$servers]+$m['nameservers'],'dns'=>[...$m['dns'],'url'=>'/domains/1/dns','prepared'=>$prepared]]]),['daysLeft'=>129]];
-$waiting=$row(['3 saved at the registrar',null,'Edit saved records']);$waiting[0]=new OwnedDomain(...['management'=>['nameservers'=>['progress'=>['pending'=>true,'id'=>7,'text'=>'Sending to the registrar…']]+$waiting[0]->management['nameservers']]+$waiting[0]->management]+get_object_vars($waiting[0]));
-$cases+=['row-sending'=>$waiting,'row-saved'=>$row(['1 saved at the registrar',null,'Edit saved records']),'row-none'=>$row(['None',null,'Prepare records']),
-    'row-elsewhere'=>$row(['Live records at your DNS host','1 saved at the registrar','Edit saved records'],$theirs),'row-elsewhere-none'=>$row(['Live records at your DNS host',null,'Prepare records'],$theirs)];
+$row=static fn(int $prepared,array $servers=['ns1.hosting.example','ns2.hosting.example'])=>[$domain('example.com',['management'=>[...$m,'nameservers'=>['current'=>$servers]+$m['nameservers'],'dns'=>[...$m['dns'],'url'=>'/domains/1/dns','prepared'=>$prepared,'family'=>$family('dns',['state'=>'unsupported','host'=>$servers===$theirs?'other':'ours'])]]]),['daysLeft'=>129]];
+$waiting=$row(3);$waiting[0]=new OwnedDomain(...['management'=>['nameservers'=>['progress'=>['pending'=>true,'id'=>7,'text'=>'Sending to the registrar…']]+$waiting[0]->management['nameservers']]+$waiting[0]->management]+get_object_vars($waiting[0]));
+$cases+=['row-sending'=>$waiting,'row-saved'=>$row(1),'row-none'=>$row(0),
+    'row-elsewhere'=>$row(1,$theirs),'row-elsewhere-none'=>$row(0,$theirs)];
 // The nameserver form when DNSSEC keeps the domain from the registrar's own nameservers.
-$refusals=['ns-ds'=>true,'ns-wait'=>new DateTimeImmutable('2026-12-24T01:36:00Z'),'ns-unread'=>false];$cases+=array_map(fn()=>$row(['None',null,'Prepare records']),$refusals);
+$refusals=['ns-ds'=>true,'ns-wait'=>new DateTimeImmutable('2026-12-24T01:36:00Z'),'ns-unread'=>false];$cases+=array_map(fn()=>$row(0),$refusals);
 foreach([...$cases,...array_map(fn($data)=>[$data['page']->domain,$data],$dnsCases)] as $case=>$shown){
     [$d,$more]=$shown;request()->query->set('edit',$shown[2]??null);
     $refused=isset($refusals[$case]);app('view')->share('errors',(new Illuminate\Support\ViewErrorBag)->put('default',new Illuminate\Support\MessageBag($refused?['nameservers'=>DsState::waitText($refusals[$case])]:[])));

@@ -41,6 +41,8 @@ final readonly class DomainSheet
             default => isset($have['family']['hosting']) ? 'hosting' : (($have['family']['host'] ?? null) === 'ours' ? 'support' : null),
         };
     }
+    /** How many DNS records wait at the registrar while other nameservers answer, the same for customers and staff. */
+    public static function saved(int $count): string { return ($count ?: 'None').' saved at the registrar'; }
     /** A record is on file, or a change to one is under way, failed or was just refused. */
     private static function known(array $have): bool
     {

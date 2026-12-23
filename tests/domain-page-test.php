@@ -151,6 +151,12 @@ same(0,$dom->query('//li[@id="auto_renew_off"]')->length,'Registrar auto-renew r
 foreach(['lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anchor){
     same(1,$dom->query('//li[@id="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help: '.$id);
 }
+// Only support changes records on our own nameservers. No read sees them, so the row has a ticket link and no value, also after a failed read.
+foreach([false,true]as$unread){
+    $m=$management();$m['dns']=['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>['kind'=>'dns','state'=>'unsupported','host'=>'ours','read_failed'=>$unread]];
+    $dom=storefrontDom($render($d=$domain(['management'=>$m]),$summary($d)));
+    same(['support',0,1],[DomainPage::sheet($d)->action('dns'),$dom->query('//li[@id="dns"]//*[@data-record-family or contains(@class,"domains-row__v")]')->length,$dom->query('//li[@id="dns"]//a[@href="'.\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl().'"]')->length],'Records on our own nameservers');
+}
 // Editors open in a dialog; without script the link opens it on the server.
 same(1,$dom->query('//li[@id="nameservers"]//a[@data-dialog-open][@href="/domains/1?edit=nameservers#edit-nameservers"]')->length,'Change opens the editor');
 same(1,$dom->query('//li[@id="nameservers"]//dialog[@id="edit-nameservers"][not(@open)]//textarea[@name="nameservers"]')->length,'Editor dialog closed by default');

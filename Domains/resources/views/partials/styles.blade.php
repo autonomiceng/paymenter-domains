@@ -704,6 +704,8 @@
     .domains .domains-dns-inventory td::before { content: attr(data-label); color: var(--e-muted); font: 400 .8125rem var(--font-sans, sans-serif); }
 }
 .domains .domains-row__a { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .75rem; font-size: .8125rem; font-weight: 500; }
+/* A row without a value: the action stays at the end, on the label's line. */
+.domains .domains-rows > .domains-row > .domains-row__l + .domains-row__a { grid-column: 2 / -1; }
 /* An edit in place (a ?edit= dialog link, or its disabled stand-in) is a small outlined button; every other row link stays a link. */
 .domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn) { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 .75rem; border: 1px solid var(--e-line); border-radius: .375rem; color: var(--e-fg); white-space: nowrap; }
 .domains .domains-sub { display: block; margin-top: .1875rem; font-size: .75rem; font-weight: 400; color: var(--e-muted); }
@@ -760,6 +762,7 @@
     /* As in the mock, a row's action sits beside its label and status. Top-aligned, so a tall value (contacts, a nameserver list) doesn't pull it down. */
     .domains .domains-rows > .domains-row:has(> .domains-row__a) > .domains-row__l { grid-column: 1; }
     .domains .domains-rows > .domains-row > .domains-row__a { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+    .domains .domains-rows > .domains-row > .domains-row__l + .domains-row__a { grid-row: 1; align-self: center; }
     .domains .domains-sheet .domains-card > div { grid-template-columns: minmax(0, 1fr); padding: .5rem 1rem; }
     /* Two controls beside a value leave it a sliver on a phone: the value and its line take the full width, the controls follow. */
     .domains .domains-sheet .domains-card dd:has(> .domains-card__a > :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }

@@ -22,8 +22,7 @@ final class RecordFamilies
             $section['family']=$family;
             // While the registrar's nameservers don't answer, the row says what is saved there for later.
             if ($key==='dns'&&($section['saved']??false)&&isset($section['records'])) {
-                $n=count($section['records'])+count($section['fixed'])+count($management['srv']['records']??[]);$saved=$n?$n.' saved at the registrar':null;
-                $management[$key]=[...$section,'prepared'=>[...$family['host']==='ours'?[$saved??'None',null]:['Live records at your DNS host',$saved],$n?'Edit saved records':'Prepare records']];continue;
+                $management[$key]=[...$section,'prepared'=>count($section['records'])+count($section['fixed'])+count($management['srv']['records']??[])];continue;
             }
             // A failed recheck can leave only the last confirmed DNS list for the owner to copy.
             if ($key === 'dns' && !empty($section['unavailable']) && !$facts['current_read'] && isset($family['confirmed'])) {
@@ -63,8 +62,8 @@ final class RecordFamilies
     {
         $state=$row['state']; $kind=$row['kind']??null; $day=static fn(string $at)=>Fact::date(strtotime($at),$reader); $own=static fn(?string $at)=>$at&&!in_array($day($at),array_map($day,array_filter($shown)));
         $note=($row[$reader===Reader::Staff?'staff':'customer']??'')?:null;
-        // Our own nameservers without hosting: only support changes what they answer, and the row links there (DomainSheet).
-        if ($state==='unsupported'&&$reader===Reader::Customer&&($row['host']??null)==='ours') { return Value::state(match(true) { $row['read_failed']??false=>State::CouldntRead,$row['initial_read_pending']??false=>State::Checking,default=>State::NotReadYet },$reader); }
+        // Our own nameservers without hosting: the row opens a ticket and has no value (DomainSheet). This one is for a row that opens nothing now.
+        if ($state==='unsupported'&&$reader===Reader::Customer&&($row['host']??null)==='ours') { return Value::state(State::NotReadYet,$reader); }
         if ($state==='unsupported') { return ($row['host']??null)==='hosting'?Value::fact(Fact::lines([$note])):Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;

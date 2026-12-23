@@ -86,7 +86,7 @@ $dnsSend(['record'=>['type'=>'A','name'=>'www','value'=>'8.8.4.4']]);$finish();s
 // The domain page leads here, and both panels count what is saved apart from what answers.
 $way=static fn()=>storefrontDom($page())->query('//a[contains(@href,"/domains/'.$d->id.'/dns")]/ancestor::*[contains(concat(@class," "),"domains-row ")][1]');
 $viewer=staffUser(['admin.domains.view']);$staff=static function()use(&$d,$viewer,$user):array{Auth::setUser($viewer);try{return DomainDecisions::for($d->fresh())['DNS records'];}finally{Auth::setUser($user);}};
-$found=$way();same(1,$found->length,'The domain page leads to the saved records');same('2',trim(preg_replace('/\D+/',' ',$found->item(0)->textContent)),'It counts them');same([true,'2'],[$staff()['saved'],strtok($staff()['value'],' ')],'Staff see the same records, not in use');
+$found=$way();same(1,$found->length,'The domain page leads to the saved records');same('2',trim(preg_replace('/\D+/',' ',$found->item(0)->textContent)),'It counts them');same([2,2],[$staff()['saved'],\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($owners->present($d->fresh()),\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()))->management['dns']['prepared']??null],'Both panels count the same records');
 // owner-record-errors-test.php has the same rule in the ordinary nameserver form, staff-domain-record-edits-test.php in the staff form.
 $switch=static function(string $why)use($dnsSend,$refused,$rows,$saved):void{
     $before=Operation::count();$count=count($rows());$refused($dnsSend(['do'=>'switch']),$why);
@@ -116,7 +116,7 @@ $synced=static function(array $to,string $why)use($clock,&$d,$moved):void{
     same([],$moved()[0],$why);
 };
 $synced(['dns1.name-services.com','dns2.name-services.com'],'The registrar’s own nameservers are already there');
-$state->apply=true;$state->ns=['dns1.name-services.com','dns2.name-services.com'];Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The switch is confirmed');same(null,$saved(),'The records are in use');expect($state->ns!==$theirs,'The registrar answers now');same(2,count($rows()),'With the same records');same(false,$staff()['saved'],'Staff see them in use');
+$state->apply=true;$state->ns=['dns1.name-services.com','dns2.name-services.com'];Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The switch is confirmed');same(null,$saved(),'The records are in use');expect($state->ns!==$theirs,'The registrar answers now');same(2,count($rows()),'With the same records');same(null,$staff()['saved'],'Staff see them in use');
 $submit($d,$driver,'nameservers',['nameservers'=>$theirs]);$state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'A change away has no answer yet');same([true,[$state->ns,$theirs,false]],[$waits(),$moved()],'Nor does the page say the records are in use');
 $synced(array_reverse($theirs),'The new nameservers are already there');
 $state->apply=true;$state->ns=$theirs;Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The change away is confirmed');
