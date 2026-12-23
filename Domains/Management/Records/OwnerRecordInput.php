@@ -44,8 +44,6 @@ final class OwnerRecordInput
                 if (count($errors)===$before) { $check($action.'.records.'.$i,static fn()=> $action==='dns'?DnsRecord::host($row):DnsRecord::srv($row)); }
                 $clean[]=$row; $sources[]=$source;
             }
-            // NameSilo replaces the editable rows only; read-only rows stay, so an empty list is a real request.
-            if (!$clean&&$types===null) { $errors[]=$action.'.records.count'; }
             $digest=$p['preimage_digest']??null;
             if (!is_string($digest)||!preg_match('/^[a-f0-9]{64}$/D',$digest)) { $errors[]=$action.'.records.preimage'; }
             $result=['records'=>$clean,'preimage_digest'=>$digest];

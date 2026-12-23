@@ -28,7 +28,7 @@ class ManagementPayload
         if (in_array($action, ['ds_add', 'ds_delete'], true)) { return ['ds' => self::ds($p['ds'] ?? [])]; }
         if (in_array($action, ['dns', 'srv'], true)) {
             $rows = $p['records'] ?? null; $digest = $p['preimage_digest'] ?? null;
-            if (!is_array($rows) || !array_is_list($rows) || !$rows || count($rows) > 50 || !is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) { throw new \DomainException('Complete DNS list and preimage required.'); }
+            if (!is_array($rows) || !array_is_list($rows) || count($rows) > 50 || !is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) { throw new \DomainException('Complete DNS list and preimage required.'); }
             return ['records' => array_map(fn (#[\SensitiveParameter] $row) => $action === 'dns' ? DnsRecord::host($row) : DnsRecord::srv($row), $rows), 'preimage_digest' => $digest];
         }
         throw new \DomainException('Unsupported management action.');

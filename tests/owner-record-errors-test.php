@@ -8,6 +8,9 @@ App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 $observer=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation($readBindings,$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock),$ports);
 $observer->run($d->id);
+$gone=['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8','_delete'=>'1']],'preimage_digest'=>str_repeat('a',64)];
+same([],\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordInput::payload('dns',$gone,$d->domain)['records'],'The form can delete every record');
+same(422,$controller->manage($post('dns',$gone),$d->id,'dns')->getStatusCode(),'With nothing saved, asking for nothing is refused');
 foreach(['dns'=>['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8']],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest([])],
     'srv'=>['records'=>[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>0,'port'=>443,'target'=>'sip.example.com.']],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest([],'srv')],
     'glue_add'=>['host'=>'ns1.record-errors-placeholder.com','ip'=>'8.8.8.8']]as$action=>$payload){Illuminate\Support\Facades\Cache::flush();same('succeeded',$management->run($submit($d,$driver,$action,$payload)->id,$driver)->state,'Proven editable state');}
@@ -64,7 +67,7 @@ foreach(['unknown'=>0,'complete'=>$legacyForms] as $settingsState=>$expected){
     same($expected,$nameserverForms(),'A current '.$settingsState.' nameserver read sets the editor');
 }
 $p['records']=$legacyRecords;$d->fresh()->update(['observation'=>$p]);
-foreach ([['records'=>[]],['records'=>[null]],['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8']],'preimage_digest'=>'bad']] as $index=>$payload) {
+foreach ([['records'=>null],['records'=>[null]],['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8']],'preimage_digest'=>'bad']] as $index=>$payload) {
     // JSON represents null rows and empty arrays that form encoding cannot express.
     $r=$post('dns',$payload+['preimage_digest'=>str_repeat('a',64)],true);$response=$controller->manage($r,$d->id,'dns');same(422,$response->getStatusCode(),'List error is a direct retry');
     expect(str_contains($response->getContent(),['Keep between 1 and 50 records.','Check record 1. These values don’t work together.','We couldn’t save this change. Reload the page and try again.'][$index]),'Cause-specific list error is visible');

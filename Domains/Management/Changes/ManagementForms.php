@@ -46,6 +46,7 @@ final readonly class ManagementForms
             'dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'=>OwnerRecordInput::payload($action,$p,$d->domain,$d->registrar_key),
             default=>[],
         };
+        if ($records&&!$current&&!$payload['records']) { throw new OwnerFormValidation([$action.'.records.count']); } // Nothing saved and nothing asked.
         if ($action==='srv') { $payload=OwnerRecords::restoreSrv($d,$payload); }
         if ($action==='nameservers') {
             try { $this->ports->forDomain($d)->validate($action,$payload,$d->domain); }
