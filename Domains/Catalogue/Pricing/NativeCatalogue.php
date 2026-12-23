@@ -72,7 +72,8 @@ class NativeCatalogue
     {
         $server = $display === null ? $product->server()->first() : $display['servers']->get($product->server_id);
         if ($settings->isEmpty() && $server?->extension !== 'Domains') { return null; }
-        $value = static fn (string $key) => $settings->where('key', $key)->count() === 1 ? $settings->firstWhere('key', $key)->value : null;
+        $byKey = $settings->groupBy('key');
+        $value = static fn (string $key) => $byKey->get($key)?->count() === 1 ? $byKey[$key][0]->value : null;
         $id = $value(SettingsInventory::TLD_ID); $action = $value(SettingsInventory::ACTION);
         $tld = is_string($id) && preg_match('/^[1-9][0-9]*$/D', $id) ? ($display === null ? Tld::find((int) $id) : $display['tlds']->get((int) $id)) : null;
         $account = $tld ? ($display === null ? Account::where('server_id', $tld->server_id)->first() : $display['accounts']->get($tld->server_id)) : null;

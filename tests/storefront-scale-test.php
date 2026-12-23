@@ -132,6 +132,32 @@ echo 'Routed warm endings queries: '.$count."\n";
 expect($count <= 8, 'A cache hit scans account state only, with at most eight queries; got '.$count);
 expect(!preg_grep('/domains_tlds|domains_prices|products|plans/i', $queries), 'Warm hit must not fetch the offer/native catalogue');
 same($before, $reads->calls, 'Cold and warm routed displays never resolve a provider');
+// The transfer check answers from the first ending that sells; the price list reads products only for endings on sale.
+$productsRead = static function (Closure $read): array {
+    $loaded = 0; Cache::flush();
+    Product::retrieved(static function () use (&$loaded, &$counting): void { if ($counting) { $loaded++; } });
+    $counting = true; try { $value = $read(); } finally { $counting = false; }
+    return [$value, $loaded];
+};
+$intent = static fn (bool $sell, bool $transfers) => ['catalogue_intent' => \Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json(
+    new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell: $sell, longest: 1, transfers: $transfers))];
+DB::table('domains_tlds')->update($intent(true, true));
+[$offered, $loaded] = $productsRead($routed->hasTransferOffers(...));
+same(true, $offered, 'The first endings offer transfers');
+expect($loaded > 0 && $loaded <= 40, 'A sold transfer is found in the first few endings; products read: '.$loaded);
+// The only ending with transfers may be the last one.
+DB::table('domains_tlds')->where('tld', '!=', $names[598])->update($intent(true, false));
+[$offered] = $productsRead($routed->hasTransferOffers(...));
+same(true, $offered, 'The last ending alone still offers transfers');
+$kept = ['scaleaa', $names[300], $names[598]];
+DB::table('domains_tlds')->update($intent(true, false));
+DB::table('domains_tlds')->whereNotIn('tld', $kept)->update($intent(false, false));
+[$list, $loaded] = $productsRead($routed->endings(...));
+same(array_values(array_filter($rows, static fn ($row) => in_array($row['tld'], $kept, true))), array_values($list), 'Endings still on sale keep their exact rows');
+same(6, $loaded, 'Only the products of the three endings on sale are read');
+[$offered, $loaded] = $productsRead($routed->hasTransferOffers(...));
+same([false, 6], [$offered, $loaded], 'No transfer for sale answers no');
+DB::table('domains_tlds')->update($intent(true, false));
 // A corrupt row in a batch cannot withdraw healthy siblings, even on that same account.
 DB::table('domains_tlds')->where('tld', 'scaleaa')->update(['catalogue_facts' => '{invalid']);
 Cache::flush();

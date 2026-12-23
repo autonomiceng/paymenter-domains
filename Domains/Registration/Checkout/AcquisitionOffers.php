@@ -75,11 +75,12 @@ final class AcquisitionOffers
     }
 
     /** display(), one ending at a time: a whole-catalogue reader keeps only what it needs from each ending, never
-     * every ending's native models at once. An ending's transferOpen entry is set before it is yielded. */
-    public function displayEach(array $endings, ?array &$transferOpen = null): \Generator
+     * every ending's native models at once. An ending's transferOpen entry is set before it is yielded.
+     * $first: how many endings of an account to read first, for a caller that may stop early. */
+    public function displayEach(array $endings, ?array &$transferOpen = null, ?int $first = null): \Generator
     {
         $generation = CatalogueActivation::generation(); $current = null; $offers = [];
-        foreach ($this->eligibleRows($endings, transferOpen: $transferOpen) as $offer) {
+        foreach ($this->eligibleRows($endings, transferOpen: $transferOpen, first: $first) as $offer) {
             extract($offer);
             if ($name !== $current) {
                 if ($offers) { yield $current => $offers; }
@@ -144,7 +145,7 @@ final class AcquisitionOffers
     /** Evaluate every catalogue-supported acquisition term under the current public gates. Endings are read in
      * batches that are released before the next one, so a whole-catalogue read stays within a fixed memory size.
      * A database error always leaves: a caller must never take it for an ending nobody sells. */
-    private function eligibleRows(array $endings, ?int $serverId = null, ?array &$transferOpen = null, int $batch = self::BATCH): \Generator
+    private function eligibleRows(array $endings, ?int $serverId = null, ?array &$transferOpen = null, int $batch = self::BATCH, ?int $first = null): \Generator
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Display requires unlocked reads.'); }
         $policies = SalesPolicy::whereIn('tld', $endings)->when($serverId !== null, static fn ($q) => $q->where('server_id', $serverId))->get();
@@ -160,27 +161,31 @@ final class AcquisitionOffers
             } catch (\PDOException $error) { throw $error; } catch (\Throwable) { continue; /* Missing/disabled/invalid account withdraws only its own endings. */ }
             try { $savedEndings = $settings?->get($id)?->value; }
             catch (\Throwable) { $savedEndings = ''; }
-            foreach (array_chunk($group->pluck('tld')->all(), $batch) as $names) {
+            $names = $group->pluck('tld')->all();
+            foreach (array_filter([array_slice($names, 0, $first ?? 0), ...array_chunk(array_slice($names, $first ?? 0), $batch)]) as $names) {
+                $offers = $native = null; // the batch before this one
                 $tlds = Tld::where('server_id', $id)->whereIn('tld', $names)->get()->keyBy('tld');
-                $native = $this->native->displayBatch($tlds->all());
-                try {
-                    foreach ($this->ports->displayBatch([new Query($b, $names, 'register')])[0] as $name => $rows) {
-                        $tld = $tlds[$name] ?? null;
-                        if ($settings !== null && ($rows['transfer:1'] ?? null)?->transferOpen($savedEndings, $now)) {
-                            $transferOpen[$name] = true;
-                        }
-                        foreach ($rows as $key => $row) {
-                            if ($row->decision->action === 'renew') { continue; }
-                            try {
-                                $price = $row->price(); $annual = $rows['renew:1']->price();
-                                $action = $price->action; $term = $price->term;
-                                $product = $native[$tld->id][$action]['product'] ?? null;
-                                $plan = $native[$tld->id][$action]['plans'][$term] ?? null;
-                                yield compact('name', 'key', 'b', 'credential', 'row', 'price', 'annual', 'product', 'plan');
-                            } catch (\Throwable) { /* This ending/term is unavailable; keep healthy siblings. */ }
-                        }
+                try { $offers = $this->ports->displayBatch([new Query($b, $names, 'register')])[0]; }
+                catch (\PDOException $error) { throw $error; } catch (\Throwable) { continue 2; /* An unreadable account withdraws only its own remaining endings. */ }
+                // Only endings with something on sale need their products, plans and plan prices.
+                $selling = array_filter($offers, static fn ($rows) => array_filter($rows, static fn ($row) => $row->decision->available && $row->decision->action !== 'renew'));
+                $native = $this->native->displayBatch($tlds->intersectByKeys($selling)->all());
+                foreach ($offers as $name => $rows) {
+                    $tld = $tlds[$name] ?? null;
+                    if ($settings !== null && ($rows['transfer:1'] ?? null)?->transferOpen($savedEndings, $now)) {
+                        $transferOpen[$name] = true;
                     }
-                } catch (\PDOException $error) { throw $error; } catch (\Throwable) { continue 2; /* An unreadable account withdraws only its own remaining endings. */ }
+                    foreach ($rows as $key => $row) {
+                        if ($row->decision->action === 'renew') { continue; }
+                        try {
+                            $price = $row->price(); $annual = $rows['renew:1']->price();
+                            $action = $price->action; $term = $price->term;
+                            $product = $native[$tld->id][$action]['product'] ?? null;
+                            $plan = $native[$tld->id][$action]['plans'][$term] ?? null;
+                            yield compact('name', 'key', 'b', 'credential', 'row', 'price', 'annual', 'product', 'plan');
+                        } catch (\Throwable) { /* This ending/term is unavailable; keep healthy siblings. */ }
+                    }
+                }
             }
         }
     }
