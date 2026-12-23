@@ -63,33 +63,31 @@ final class Registration extends RegistrationProtocol
             $infoRequest = RegistrarRequest::domainInfo($op->query->name);
             $info = $parser->parse($this->request($op, $ctx, $origin, 'getDomainInfo', $infoRequest->parameters()), $infoRequest, '');
             if ($info->outcome === Outcome::Success) {
-                $nameservers = self::readNameservers($info->value('nameservers'), $ctx);
+                $nameservers = Driver::readNameservers($info->value('nameservers'), $ctx);
                 if (!$this->reserved() && $info->value('auto_renew') !== 'No') {
                     // Fixed ancillary removal; never resubmit registerDomain.
                     $this->request($op, $ctx, $origin, 'removeAutoRenewal', ['domain' => $op->query->name]);
                     $correctedInfo = $parser->parse($this->request($op, $ctx, $origin, 'getDomainInfo', $infoRequest->parameters()), $infoRequest, '');
                     if ($correctedInfo->outcome === Outcome::Success) {
-                        $nameservers = self::readNameservers($correctedInfo->value('nameservers'), $ctx) ?? $nameservers;
+                        $nameservers = Driver::readNameservers($correctedInfo->value('nameservers'), $ctx) ?? $nameservers;
                         $info = $correctedInfo;
                     }
                 }
-                if ($info->outcome === Outcome::Success) {
-                    $expiry = new DateEvidence($info->value('expires'), ExpiryPrecision::Date, 'namesilo_domain_info');
-                    $snapshot = new DomainSnapshot($op->binding, $op->query->name, true, $expiry,
-                        $info->value('auto_renew') === 'Yes', $info->value('private') === 'Yes', nameservers: $nameservers);
-                    if ($snapshot->providerAutoRenew === false) { $confirmed[] = 'auto_renew'; }
-                    if ($snapshot->privacy === $privacy) { $confirmed[] = 'privacy'; }
-                    $actualContacts = $info->value('contact_ids'); $expectedContacts = $roles;
-                    if (is_array($actualContacts)) {
-                        ksort($actualContacts); ksort($expectedContacts);
-                        if ($actualContacts === $expectedContacts) { $confirmed[] = 'contacts'; }
-                    }
-                    if ($nameservers !== null) {
-                        $actualNs = $nameservers->nameservers;
-                        $expectedNs = array_map('strtolower', $payload['nameservers']);
-                        sort($actualNs); sort($expectedNs);
-                        if ($actualNs === $expectedNs) { $confirmed[] = 'nameservers'; }
-                    }
+                $expiry = new DateEvidence($info->value('expires'), ExpiryPrecision::Date, 'namesilo_domain_info');
+                $snapshot = new DomainSnapshot($op->binding, $op->query->name, true, $expiry,
+                    $info->value('auto_renew') === 'Yes', $info->value('private') === 'Yes', nameservers: $nameservers);
+                if ($snapshot->providerAutoRenew === false) { $confirmed[] = 'auto_renew'; }
+                if ($snapshot->privacy === $privacy) { $confirmed[] = 'privacy'; }
+                $actualContacts = $info->value('contact_ids'); $expectedContacts = $roles;
+                if (is_array($actualContacts)) {
+                    ksort($actualContacts); ksort($expectedContacts);
+                    if ($actualContacts === $expectedContacts) { $confirmed[] = 'contacts'; }
+                }
+                if ($nameservers !== null) {
+                    $actualNs = $nameservers->nameservers;
+                    $expectedNs = array_map('strtolower', $payload['nameservers']);
+                    sort($actualNs); sort($expectedNs);
+                    if ($actualNs === $expectedNs) { $confirmed[] = 'nameservers'; }
                 }
             }
         } catch (\Throwable) { /* Durable acceptance must survive readback/deadline/transport errors. */ }
@@ -105,13 +103,5 @@ final class Registration extends RegistrationProtocol
         return new DriverResult($op->binding, $discrepancies ? Disposition::AcceptedWithDiscrepancy : Disposition::Accepted,
             SendState::Sent, $discrepancies ? ResultReason::Fallback : ResultReason::Acknowledged,
             new Evidence(domain: $snapshot, charge: $charge, registration: $facts), $discrepancies);
-    }
-
-    private static function readNameservers(mixed $rows, RequestContext $context): ?NameserverEvidence
-    {
-        if (!is_array($rows) || !array_is_list($rows) || count($rows) < 2 || count($rows) > 13
-            || count(array_filter($rows, static fn ($row) => is_array($row) && is_string($row['nameserver'] ?? null))) !== count($rows)) { return null; }
-        try { return NameserverEvidence::observed(array_column($rows, 'nameserver'), 'namesilo_domain_info', $context->now()); }
-        catch (\Throwable) { return null; }
     }
 }

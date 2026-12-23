@@ -29,7 +29,7 @@ BASELINE = {
     'Management/Records/OwnerRecords.php': (0, 1), 'Models/DnsTemplate.php': (0, 1),
     'Operations/Authority/AcquisitionRetryProof.php': (0, 1),
     'Operations/Reconciliation/AcquisitionRead.php': (0, 1), 'Registrars/Enom/Expiry.php': (0, 1),
-    'Registrars/NameSilo/Driver.php': (0, 1), 'Registrars/NameSilo/Registration.php': (0, 1),
+    'Registrars/NameSilo/Driver.php': (0, 1),
     'Renewal/Execution/RenewalRepeatWait.php': (0, 1), 'Registrars/Accounts/BalanceForecast.php': (0, 1),
     'Storefront/Checkout/CartCheckoutRefresh.php': (0, 1),
     'Holding/Customer/NativePresenter.php': (0, 1), 'Storefront/Search/PublicRegistryReader.php': (0, 1), 'Storefront/Search/Rdap.php': (0, 2),
