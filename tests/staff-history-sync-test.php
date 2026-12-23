@@ -44,4 +44,18 @@ same(['Newer offset entry','Older UTC entry'],array_slice(array_column($ordered,
 foreach([null,$t->id] as $scope){
     expect(collect(TldFacts::history($server->id,$scope))->contains(fn($row)=>$row['change']==='Prices synced'&&$row['reason']===''),'Reviewed price sync remains in staff History after later feed entries');
 }
+// A price read keeps how many costs it saw and only the costs it changed. One that changed none writes nothing.
+$read=static function(array $totals)use($ports,$binding,$clock,$server):?array {
+    $clock->instant=$clock->instant->modify('+1 minute');$costs=[];$last=Illuminate\Support\Facades\DB::table('domains_events')->max('id');
+    foreach($totals as $action=>$total){$costs[]=new Paymenter\Extensions\Servers\Domains\Catalogue\Cost($action,1,true,$total,Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->instant,$clock->instant->modify('+1 day'));}
+    $q=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['net'],'register');
+    $ports->apply(new Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,'net',$costs),$ports->readOffers($q,Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
+    $rows=DB::table('domains_events')->where('id','>',$last)->get();same(true,$rows->count()<2,'One read writes at most one entry');
+    return $rows->isEmpty()?null:Paymenter\Extensions\Servers\Domains\Audit\Audit::details($rows[0])['input'];
+};
+$totals=['register'=>'8.0000','renew'=>'8.0000','transfer'=>'8.0000'];
+$first=$read($totals);same([3,3],[$first['observed'],count($first['observations'])],'The first read keeps every cost');
+same(null,$read($totals),'A read that repeats every cost keeps nothing');
+$second=$read([...$totals,'renew'=>'9.0000']);
+same([3,['renew:1'=>'9.0000']],[$second['observed'],array_map(static fn($cost)=>$cost['total'],$second['observations'])],'A later read keeps only the cost that changed');
 $nativeSuccessful=true;echo "Staff edit survives syncs in History and Activity.\n";

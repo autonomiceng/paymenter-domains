@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceWriter;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CurrentCost, PriceWriter};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
@@ -68,7 +68,7 @@ final class OfferPublication
             if (!$this->publish($command, $offer, $servers, $accounts, $policy, $native, $preserveRetained, $now, $basis)) { return $revision; }
         }
         $result = OfferState::revision($target, $defaults, $policy);
-        if (!$reviewed) { $this->audit($servers[$binding->serverId], $command, $revision, $result, $now); }
+        if (!$reviewed) { $this->audit($servers[$binding->serverId], $command, $revision, $result, $now, $targetPrices); }
         $this->afterCommit();
         return $result;
     }
@@ -188,14 +188,16 @@ final class OfferPublication
         return true;
     }
 
-    private function audit(Server $server, Command $command, Revision $before, Revision $after, \DateTimeImmutable $now): void
+    /** A price read keeps how many costs it saw and only those that differ from the saved ones ($prices) in more than age. */
+    private function audit(Server $server, Command $command, Revision $before, Revision $after, \DateTimeImmutable $now, iterable $prices = []): void
     {
+        $saved = static fn ($cost) => OfferState::savedCost(collect($prices)->first(static fn ($p) => $p->action === $cost->action && (int) $p->term === $cost->term && $p->currency === 'USD'));
         StaffSettingsReview::append($server, ['key' => bin2hex(random_bytes(16)), 'actor_id' => $this->actorId,
             'at' => $now->format(DATE_ATOM), 'action' => 'catalogue_'.($command instanceof Edit ? $command->kind : ($command instanceof FeedObserved ? 'feed' : 'facts')),
             'phase' => 'completed', 'tld' => $command->tld(), 'before' => get_object_vars($before), 'after' => get_object_vars($after),
             'input' => $command instanceof Edit ? ['intent' => $command->intent, 'pricing_rule' => $command->rule,
                 'retained_annual_retail' => $command->retail, 'seller_actions' => $command->actions]
-                : ($command instanceof FeedObserved ? ['observations' => array_map(OfferState::encodeCost(...), $command->costs)]
+                : ($command instanceof FeedObserved ? ['observed' => count($command->costs), 'observations' => array_map(OfferState::encodeCost(...), array_filter($command->costs, static fn ($cost) => ($old = $saved($cost)) === null || !CurrentCost::repeats($old, $cost)))]
                     : ['facts' => OfferState::decode(OfferState::encodeFacts($command->facts))])]);
     }
 
