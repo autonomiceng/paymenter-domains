@@ -128,16 +128,14 @@ final class StaffReviewHistory
         // A seal makes the request pending before its worker sends, so pending proves a send only once no worker holds it.
         return $sent||$op->state==='succeeded'||$op->state==='pending'&&Operations::worker($op)===null?self::SENT:RequestStatus::STATES['uncertain'][1];
     }
-    /** When the request went to the registrar: its seal time, else when its attempt started (startedAt). */
+    /** When the request left for the registrar, else when it was sealed to go, else when its attempt started (startedAt). */
     public static function sentAt(Operation $op, ?RenewalAttempt $renewal = null): ?\DateTimeImmutable
     {
-        if ($op->action==='renew') {
-            try { if ($at=($renewal??RenewalAttempt::of($op))->windowStart()) { return $at; } } catch (\Throwable) {}
-        } elseif (AcquisitionAttempt::key($op->action)) {
-            try { if (($a=$op->acquisitionAttemptFacts())?->sealedAt && !$a->released) { return $a->sealedAt; } } catch (\Throwable) {}
-        } else {
-            try { if ($at=$op->managementAttempt()?->sealedAt()) { return $at; } } catch (\Throwable) {}
-        }
+        $purchase=AcquisitionAttempt::key($op->action)!==null;
+        try {
+            $sent=$op->action==='renew'?($renewal??RenewalAttempt::of($op))->attempt():($purchase?$op->acquisitionAttemptFacts():$op->managementAttemptFacts());
+            if ($sent?->sealedAt && !($purchase && $sent->released)) { return $sent->grantConsumedAt??$sent->sealedAt; }
+        } catch (\Throwable) {}
         return self::startedAt($op);
     }
     /** When the request's attempt started, read from the ledger: a purchase or change claim (a retry keeps the first claim's

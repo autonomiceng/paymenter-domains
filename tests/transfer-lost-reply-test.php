@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationReconciliation, RegistrarAnswers};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 // Enom's clock has no zone. It runs seven hours behind ours here.
 $enomTime=static fn(int $afterSend):string=>$now->modify('-7 hours')->modify($afterSend.' seconds')->format('n/j/Y g:i:s A');
@@ -79,6 +79,7 @@ same(null,$number($reconcile->run($op->id)),'A slow lookup cannot move an earlie
 $op=$lose('lost-late-send-placeholder.com',static function()use($clock,$now):void{$clock->instant=$now->modify('+20 seconds');});
 $show([$row(10)]);$observe->orderHead='<OrderTypeID>1</OrderTypeID><OrderDate>'.$enomTime(10).'</OrderDate>';
 same(null,$number($reconcile->run($op->id)),'An order between the seal and the send is not ours');
+same($now->getTimestamp()+20,StaffReviewHistory::sentAt($op->fresh())?->getTimestamp(),'History says when it left, as Enom does');
 // The worker stalls after the seal, and the check comes before the send.
 $op=$ready('lost-never-left-placeholder.com');$show([$row(1)]);$r=null;
 $send($op,static function()use(&$r,$op,$reconcile,$clock,$now):void{$clock->instant=$now->modify('+6 minutes');$r=$reconcile->run($op->id);});
