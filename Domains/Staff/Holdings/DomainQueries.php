@@ -46,8 +46,8 @@ final class DomainQueries
             ->orWhereExists(fn($rows)=>$own($rows,'domains_operations')->where(fn($q)=>$q->whereIn('row.state',['queued','held','uncertain'])->orWhereNotNull('row.return_to')->orWhere('row.safe_code','refund_approved')))
             ->orWhereNotExists(fn($rows)=>$rows->selectRaw('1')->from('domains_accounts as row')->whereColumn('row.server_id','domains_domains.server_id')
                 ->whereColumn('row.registrar_key','domains_domains.registrar_key')->whereColumn('row.account_fingerprint','domains_domains.account_fingerprint')))
-            ->pluck('domains_domains.id')->all();
-        (clone $q)->reorder()->where('domains_domains.status','active')->whereIntegerNotInRaw('domains_domains.id',$ids)->chunkById(200,static function($page)use(&$ids):void {
+            ->toBase()->pluck('domains_domains.id')->all();
+        (clone $q)->reorder()->where('domains_domains.status','active')->whereIntegerNotInRaw('domains_domains.id',$ids)->chunkById(500,static function($page)use(&$ids):void {
             $reads=new ReadStates($page);
             foreach($page as $d){
                 try{$read=$reads->of($d);$quiet=$read->readable&&!$read->stopped&&!HoldingReadRetry::absent($d);}catch(\Throwable){$quiet=false;}
@@ -60,7 +60,7 @@ final class DomainQueries
     private static function rows(Builder $q, \Closure $keep, ?array $ordersOff=null, ?array $candidates=null): Builder
     {
         $ids=[]; $release=$candidates!==null;
-        (clone $q)->reorder()->when($release,fn($q)=>$q->whereIntegerInRaw('domains_domains.id',$candidates))->with(['latestAcquisition' => fn ($q) => $q->withAcquisitionStep()])->chunkById($release ? 100 : 200,function ($page) use (&$ids,$keep,$ordersOff,$release): void {
+        (clone $q)->reorder()->when($release,fn($q)=>$q->whereIntegerInRaw('domains_domains.id',$candidates))->with(['latestAcquisition' => fn ($q) => $q->withAcquisitionStep()])->chunkById($release ? 500 : 200,function ($page) use (&$ids,$keep,$ordersOff,$release): void {
             $inputs=StaffDomainInputs::for($page,$ordersOff,$release);
             foreach ($page as $d) {
                 if($release){
