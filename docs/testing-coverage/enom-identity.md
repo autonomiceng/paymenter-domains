@@ -28,7 +28,7 @@ The separate TEST catalogue opt-in, boolean `domains.enom_catalogue.enabled`, pe
 catalogue/search/cart reads.
 Prices and seller publication require the documented staff steps. Neither opt-in installs
 write ports or enables billing, processing or action features. Same-account verified
-rotation retains the binding and pauses processing; another authenticated UID cannot replace it.
+rotation retains the binding and leaves Orders as staff left them; another authenticated UID cannot replace it.
 
 ## Offline coverage
 

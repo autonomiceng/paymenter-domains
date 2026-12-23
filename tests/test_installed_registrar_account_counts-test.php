@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\{Auth,Cache,Crypt,DB};
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarSetup};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
@@ -105,8 +106,7 @@ $note=(new ReflectionMethod(RegistrarSetup::class,'note'))->invoke(null,null,['v
 expect(!$note['act'],'The Note does not make a retried read a job: '.json_encode($note));
 $failRead('configuration_unverified');
 $fix=RegistrarFacts::dueGap($account,$unpriced);
-same(["1 renewal not priced yet. The price read failed: Couldn't verify the registrar account settings. Use More, then Edit API credentials. We then fill the cost on the next read.",true],
-    [$fix['text']??null,$fix['act']??null],'A cause staff must fix is amber with its step');
+same([true,true],[str_contains($fix['text']??'',(string)SettingsActions::setup($server,'','configure')->getLabel()),$fix['act']??null],'A cause staff must fix names the action that fixes it');
 expect(str_contains((string)RegistrarFacts::dueLine($fix),'domains-warn'),'A staff-fix read failure is amber');
 same([],array_diff(array_keys(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::SYNC_STEPS),array_keys(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::CAUSES)),'Every staff step names a known cause');
 DB::table('domains_accounts')->where('server_id',$server)->update(['offer_feed_failure'=>null,'offer_work'=>null]);

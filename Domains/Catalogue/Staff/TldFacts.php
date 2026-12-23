@@ -360,8 +360,8 @@ final class TldFacts
         'catalogue_import_failed'=>"Couldn't save the new prices",'catalogue_interrupted'=>'Sync stopped before it finished'];
     /** Price-read failures staff must fix, each with its next step. We retry every other failure automatically. */
     public const SYNC_STEPS=['account_unavailable'=>'Check this registrar account on Registrars.',
-        'binding_mismatch'=>'Use More, then Edit API credentials.','configuration_unverified'=>'Use More, then Edit API credentials.',
-        'catalogue_reader_unavailable'=>'Use More, then Edit API credentials.',
+        'binding_mismatch'=>'Use Edit API credentials.','configuration_unverified'=>'Use Edit API credentials.',
+        'catalogue_reader_unavailable'=>'Use Edit API credentials.',
         'encryption_unavailable'=>'Ask your site admin to check the encryption key.',
         'catalogue_acceptance_unavailable'=>'Open What you sell and save it for this account.',
         'catalogue_evidence_invalid'=>'Open What you sell and check the terms for this account.',

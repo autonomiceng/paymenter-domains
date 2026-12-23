@@ -162,7 +162,7 @@ acquisition and cancels its native service (`D/Domains/Money/Returns/CreditsReje
 
 Keep credentials in native encrypted server settings, encrypted before first save; no duplicate
 store or credential migration. Verified rotation must preserve the immutable account identity
-and pauses processing (`D/Domains/Registrars/Accounts/AccountBindings.php`). Native encrypted
+and leaves Orders as staff left them (`D/Domains/Registrars/Accounts/AccountBindings.php`). Native encrypted
 settings decrypt on retrieval and Edit Server fills every setting into form state
 (`P/app/Events/Setting/Retrieved.php`;
 `P/app/Admin/Resources/ServerResource/Pages/EditServer.php`). Native server-edit admins
