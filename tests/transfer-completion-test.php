@@ -170,6 +170,9 @@ $restoreProof = changeAcquisitionEvidence($r, 'settlement', static function (arr
 try { expect(!RenewalAuthority::completed($r->fresh(), $r->domain, $binding), 'Succeeded label lacks status proof'); }
 finally { $restoreProof(); }
 $unresolved=$prepare(placeholderComFixtureName('unresolved-transfer-placeholder.com'));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
+$staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
+$role=\App\Models\Role::create(['name'=>'Transfer answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
 $restoreTransfer=nativeRegistrarCheckpoint($clock,$observe);
 foreach (['pending','status','charge','duplicate','short','owner','expiry','late','nohistory','reversed','race','reject_owned','reject_charge'] as $fault) {
     $restoreTransfer();$op=$unresolved->fresh();$observe->fault=$fault;
@@ -191,7 +194,9 @@ foreach (['pending','status','charge','duplicate','short','owner','expiry','late
     if (str_starts_with($fault,'reject')) {
         same($fault==='reject_owned'?'transfer_rejection_contradiction':'transfer_rejection_unreconciled',$r->policy['reconciliation']['reason'],'A charge alone needs finality and fee evidence; ownership still conflicts');
         same(null,$refunds->creditRejected($r->id),'A rejection and charge read alone never returns money');
-        same(true,\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::eligible($r,$clock->now()),'Staff can record the final answer when the records disagree');
+        \Illuminate\Support\Facades\Auth::setUser($staff);
+        $answers=[\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers::eligible($r,$clock->now()),\Paymenter\Extensions\Servers\Domains\Admin\Actions\EnomAnswerAction::make($r,'stamp')->isVisible()];
+        same($fault==='reject_owned'?[false,false]:[true,true],$answers,'Staff can record the final answer, unless the registrar shows the domain as ours');
     }
 }
 $op=$prepare(placeholderComFixtureName('sent-rejected-transfer-placeholder.com')); $observe->fault='reject'; $r=$reconcile->run($op->id);
@@ -199,10 +204,7 @@ same('uncertain',$r->state,'Rejected status and empty history cannot prove final
 same(null,$refunds->creditRejected($r->id),'Unproved finality cannot return money'); commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::releaseTerminal($r->domain->domain));
 same(null,MoneyFacts::returnOf($r->fresh()),'Sent rejection never credited'); same($r->domain->domain,$r->domain->fresh()->reservation_name,'Sent rejection retains reservation');
 // Existing native fixture is needed for audited account/attempt locks and the real payment-return lifecycle.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(AccountBindings::class,$readBindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class,$refunds);
-$staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
-$role=\App\Models\Role::create(['name'=>'Transfer answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
 $settings=new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites($readBindings);
 $staffCredit = static function ($op) use ($staff, $clock): void {
     $op->refresh(); $domain = $op->domain;

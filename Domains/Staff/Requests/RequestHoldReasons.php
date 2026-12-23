@@ -26,6 +26,7 @@ final class RequestHoldReasons
         $connection=$registrar+['step'=>'check the registrar account connection'];
         $settings=$domain+['step'=>'check the domain settings'];
         $profile=ContactProfileHold::CODE===$op->safe_code?ContactProfileHold::releaseBlocked($op):null;
+        [$feature,$switch]=match($op->action){'register'=>['registration','Registrations'],'transfer'=>['transfer','Transfers'],'renew'=>['renewal','Renewals'],default=>['management','DNS, nameservers and contacts']};
         $fix=match($op->safe_code){
             'staff_review_required'=>$account?->processing_enabled&&OperationActions::relevant('release',$op)?self::staffHold($op):$staff+['cause'=>''],
             'new_account_review_required'=>['blocked'=>NewAccountLimits::read()===null?NewAccountLimits::UNREADABLE:null],
@@ -33,10 +34,13 @@ final class RequestHoldReasons
             'processing','processing_off'=>$account?->processing_enabled?$staff:$orders,
             'funding','balance','registrar_balance_insufficient_or_unknown','registrar_balance_insufficient'=>['link'=>'registrars','link_label'=>'Go to balance','line'=>BalanceRetries::MESSAGE,'fallback'=>'The registrar balance is too low, so ask billing staff to add funds and release the hold.'],
             'awaiting_acceptance','write_disabled','write_acceptance_required','renewal_acceptance_required','late_renewal_paused','grace_capability_unaccepted'=>
-                ['feature'=>true,'link'=>'registrars','link_label'=>'Go to System checks','line'=>'Ask the site administrator to enable this request type on the registrar account.'],
+                ['feature'=>true,'link'=>'registrars','link_label'=>'Go to System checks','line'=>'Ask the site administrator to '
+                    .(in_array($op->safe_code,['late_renewal_paused','grace_capability_unaccepted'],true)?'check Late renewal':'turn on '.$switch).' for this account.'],
             'authority','renewal_authority_invalid','renewal_binding_changed','claim_authority_invalid','seal_authority_invalid',
             'configuration_unavailable','configuration_unverified','transfer_setup_review_required','enom_test_transfer_setup_required','enom_test_setup_required',
             'binding_mismatch','account_unavailable'=>$connection,
+            'registrar_refused_account'=>$registrar+['line'=>'Check the registrar account and API key before releasing the hold.','fallback'=>'Ask domain staff to check the registrar account and API key.'],
+            'registrar_refused_funds'=>['link'=>'registrars','link_label'=>'Go to balance','line'=>'Check the registrar balance and add funds if needed before releasing the hold.','fallback'=>'Ask billing staff to check the registrar balance and add funds if needed.'],
             'namesilo_account_guard'=>$connection+['cause'=>'We could not verify the NameSilo account'],
             'registration_authority_changed'=>$connection+['cause'=>'The registrar account changed during the request'],
             'contact_details_required','registration_correction_required','registration_evidence_required'=>$domain+['line'=>'Ask the customer to complete the missing details on the order page.'],
@@ -51,7 +55,7 @@ final class RequestHoldReasons
             'registrar_price_increased','renewal_cost_overrun'=>$domain+['line'=>'Check the spending limit on the domain because the registrar price exceeds it.'],
             'reads','registrar_read_failed','renewal_reads_unavailable','read_failed','read_exception','read_deadline','read_no_evidence','usd_balance_required','enom_test_transfer_usd_balance_required'=>['step'=>'check the registrar account'],
             'write_rate_limited','renewal_rate_limited','enom_test_call_cap','enom_test_transfer_call_cap','enom_test_management_call_cap','enom_test_renewal_call_cap'=>
-                $registrar+['line'=>'Ask the site administrator to check why our request limit stopped this order.'],
+                $registrar+['line'=>'Ask the site administrator '.(Labels::requestStatus($op)['reason']===Labels::NOT_SENT_TO_ENOM?'why the request wasn’t sent to Enom.':'to check why our request limit stopped this order.')],
             'owner','provider_membership_unconfirmed','domain_not_in_account'=>$registrar+['step'=>'verify the domain belongs to this registrar account'],
             'provider_auto_renew_unconfirmed','renewal_state_unconfirmed','state','target_changed'=>$domain+['step'=>'check the domain at the registrar'],
             'name_unavailable','premium_name'=>$domain,
@@ -65,11 +69,10 @@ final class RequestHoldReasons
             $fix=$orders+['blocked'=>$fix['blocked']??self::ORDERS_FIRST];
         }
         if (isset($fix['feature']) && $account) {
-            $feature=match($op->action){'register'=>'registration','transfer'=>'transfer','renew'=>'renewal',default=>'management'};
             $test=$account->environment==='test';
             $key=$op->registrar_key==='namesilo'?'domains.namesilo_'.($test?'test':'live').'.'.$feature:'domains.'.($test?'enom_writes':'enom_live').'.'.$feature;
             if(config($key,$op->registrar_key==='namesilo'&&$test)!==true){
-                $fix['blocked']='Ask the site administrator to enable this request type on the site.';
+                $fix['blocked']='Ask the site administrator to turn on '.($feature==='management'?$switch:lcfirst($switch)).' for this site.';
             } elseif (!isset($fix['blocked']) && $op->safe_code==='write_disabled' && $feature==='registration'
                 && $op->registrar_key==='namesilo' && $account->environment==='live' && Accounts::nameSiloLiveContactCreationDisabled($feature)) {
                 $fix['link']=$fix['link_label']=null;

@@ -146,8 +146,9 @@ final class DomainNotices
         $approval=$op&&RequestStatus::readsAs($op->state,$op->safe_code)==='needs_review';
         if ($op&&(RequestStatus::needsStaff($op->state,$op->safe_code)||ObligationAlerts::sentTransfer($op))&&in_array($d->status,StaffDomainStatus::ACQUIRING,true)
             &&ObligationAlerts::review($op,$d->operations()->get(),$d,app(Clock::class)->now()->getTimestamp())!==ObligationAlerts::CLEAR) {
-            $cause=rtrim(preg_replace('/^Not sent: /','',(string)Labels::reason($op->safe_code,$op->funding_basis==='complimentary')),'.');
-            $title=Labels::action($op->action).($op->state==='held'?' not sent'.($cause===''?'':': '.(preg_match('/\A(?:Enom|NameSilo)\b/',$cause)?$cause:lcfirst($cause))).'.':' not confirmed by the registrar.');
+            // A Live account's send check hold names its saved cause, as the request does.
+            $cause=rtrim(preg_replace('/^Not sent: /','',(string)(str_ends_with((string)$op->safe_code,'_call_cap')?Labels::requestStatus($op)['reason']:Labels::reason($op->safe_code,$op->funding_basis==='complimentary'))),'.');
+            $title=$cause===Labels::NOT_SENT_TO_ENOM?Labels::action($op->action).' '.lcfirst($cause).'.':(in_array($op->safe_code,\Paymenter\Extensions\Servers\Domains\Data\ResultReason::REFUSED_HOLDS,true)?$cause.'.':Labels::action($op->action).($op->state==='held'?' not sent'.($cause===''?'':': '.(preg_match('/\A(?:Enom|NameSilo)\b/',$cause)?$cause:lcfirst($cause))).'.':' not confirmed by the registrar.'));
             // The transfer was sent: the fix is with the old registrar.
             if ($approval) { $title=Labels::action($op->action).' sent: '.lcfirst($cause).'. '.RequestFacts::OLD_REGISTRAR_FIX; }
             // A held order's cause reads as its request Review says it.

@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
     TransferStatus,
 };
 use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource, StatusRead};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource, RefusalKind, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, RegistrarRequest as Request, RegistrarResult, RejectionScope, ReplyState, ResponseParser};
 
 /** Named reads only. Construction/quotes do not prove provider identity, sale eligibility or renewal safety. */
@@ -158,8 +158,8 @@ final class Driver implements RegistrarDriver, AvailabilityList
     {
         $mapping = PurchaseMapping::renew($query->name, $query->years, false);
         $params = array_intersect_key($mapping->parameters(), ['domain' => true, 'years' => true, 'auto_renew' => true]);
-        return [$mapping->command, $params, static fn (#[\SensitiveParameter] string $body): ?RenewalEvidence =>
-            (new ResponseParser)->parse($body, $mapping, '')->outcome === Outcome::Success ? new RenewalEvidence($query, null) : null];
+        return [$mapping->command, $params, static fn (#[\SensitiveParameter] string $body): RenewalEvidence|RefusalKind =>
+            ($reply = (new ResponseParser)->parse($body, $mapping, ''))->outcome === Outcome::Success ? new RenewalEvidence($query, null) : Registration::refusal($reply)];
     }
 
     public function readRenewalDomain(string $name, #[\SensitiveParameter] RequestContext $context): DriverResult

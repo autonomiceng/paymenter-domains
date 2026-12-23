@@ -51,7 +51,7 @@ final class OperationAttempts
             && !($ledger ? $ledger->settled($attempt, unsealed: true) : self::hasAcquisitionSettlementEvidence($attempt->token, $lock, unsealed: true));
     }
 
-    /** Only the transport's durable local refusal proves the physical grant was unused. */
+    /** Only the transport's durable local refusal, or the registrar's own answer, proves the send bought nothing. */
     public static function locallyRefused(AttemptFacts $attempt, bool $lock = false, ?SendLedger $ledger = null): bool
     {
         if (!$attempt->sealed() || $attempt->claimedAt === null || $attempt->sealedAt < $attempt->claimedAt
@@ -59,7 +59,7 @@ final class OperationAttempts
         $token = $attempt->token;
         $evidence = static fn (string $kind): ?array => $ledger ? $ledger->first($token, $kind) : self::evidence($token->operationId, $token->attemptId, $kind, $lock);
         $reply = $evidence('reply');
-        if (($reply['source'] ?? null) !== 'local_refusal' || ($reply['outcome'] ?? null) !== 'unsent'
+        if (!in_array($reply['source'] ?? null, WireOutcome::UNSENT_SOURCES, true) || ($reply['outcome'] ?? null) !== 'unsent'
             || !is_string($reply['recorded_at'] ?? null)) { return false; }
         $at = new \DateTimeImmutable($reply['recorded_at']);
         $grant = $attempt->grantConsumedAt;
@@ -311,6 +311,11 @@ final class OperationAttempts
             ->whereIn('kind', ['observation', 'held', 'settlement', 'answer', PurchaseFinalAnswer::KIND, ...($unsealed ? ['admission', 'reply', 'decision'] : [])])
             ->when($lock, fn ($q) => $q->lockForUpdate())->first(['id']) !== null;
     }
+
+    /** The hold code of the registrar's last refusal of this order, from any attempt, or null. It only keeps money where it is: a newer attempt needs its own proof. */
+    public static function registrarRefusal(int $operationId, bool $lock = false): ?string
+    { return ($row = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $operationId, 'kind' => 'reply', 'source' => 'registrar_refusal'])
+        ->when($lock, fn ($q) => $q->lockForUpdate())->orderByDesc('id')->first(['evidence'])) ? self::decodeEvidence($row->evidence)['result']['reason'] : null; }
 
     /** Decrypted evidence of one kind for an attempt, or for the operation when no attempt is given. */
     public static function evidence(int $operationId, ?int $attemptId, string $kind, bool $lock = false): ?array

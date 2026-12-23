@@ -15,13 +15,13 @@ final class RegistrationRefusals
     private const REPLY = ['disposition' => 'rejected', 'send_state' => 'sent', 'reason' => 'proven_rejected', 'discrepancies' => []];
     private const DECISION = ['disposition' => 'rejected', 'rejection_basis' => 'provider_proof', 'charge_absent' => true];
 
-    /** Only a refusal of the order itself proves no purchase and returns the payment. Every other kind waits for staff. */
+    /** Only a refusal of the order itself returns the payment. Every other kind waits for staff. */
     public static function result(AdmittedOperation $op, RefusalKind $kind, ?RegistrarReply $reply): DriverResult
     {
         $evidence = new Evidence(registrarReply: $reply, registrationRefusal: new RegistrationRefusal($op, $kind));
         return $kind === RefusalKind::Order
             ? new DriverResult($op->binding, Disposition::Rejected, SendState::Sent, ResultReason::ProvenRejected, $evidence, rejectionBasis: RejectionBasis::ProviderProof)
-            : new DriverResult($op->binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved, $evidence);
+            : DriverResult::refused($op->binding, $kind, $evidence);
     }
 
     public static function record(Operation $op, Domain $d, DriverResult $result): ?array

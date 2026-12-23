@@ -418,12 +418,13 @@ final class OperationClaims
                 && $result?->disposition === Disposition::Rejected
                 && $result->sendState === SendState::DefinitelyUnsent
                 && $result->reason === ResultReason::Unsent;
+            $refused = $sealed && !$hasReply ? $result?->refusedHold() : null;
             if ($sealed && !$hasReply) {
                 $reply = self::replyFacts($result, $failure, $unsent);
-                $outcome = $unsent ? WireOutcome::localRefusal('transport', $reply)
+                $outcome = $unsent ? WireOutcome::localRefusal('transport', $reply) : ($refused ? WireOutcome::registrarRefusal($reply)
                     : ($result && $result->sendState !== SendState::DefinitelyUnsent
                         ? WireOutcome::reply($result->sendState, $result->disposition->value, $reply)
-                        : WireOutcome::unknown($reply));
+                        : WireOutcome::unknown($reply)));
                 if ($this->attempts->recordReply($claimed->acquisitionWorker, $outcome) !== Transition::Applied) { return $op; }
             } elseif (!$sealed && $this->attempts->releasePreSeal($claimed->acquisitionWorker) !== Transition::Applied) {
                 return $op;
@@ -433,10 +434,11 @@ final class OperationClaims
             $completion = !$expired && $sealed && $result
                 ? $this->recordDecision($op, $domain, $claimed->acquisitionWorker, $result) : null;
             // A transfer the registrar took as pending keeps its read schedule; any other sealed result waits for proof.
-            $state = $unsent ? 'held' : (!$expired && $op->action === 'transfer' && $result?->disposition === Disposition::Pending
+            $state = $unsent || $refused ? 'held' : (!$expired && $op->action === 'transfer' && $result?->disposition === Disposition::Pending
                 && $result->sendState === SendState::Sent ? 'pending' : 'uncertain');
             $reason = match (true) {
                 $unsent => 'acquisition_definitely_unsent',
+                $refused !== null => $refused,
                 $expired => $late ? ($op->safe_code ?? 'stale_claim') : 'stale_claim',
                 default => 'reconciliation_required',
             };
@@ -520,9 +522,9 @@ final class OperationClaims
         });
     }
     /** Record the counter refusal, or leave completion to the caller when the sealed purchase lacks physical no-send proof. */
-    public function holdTestCallCap(Operation $claimed): ?Operation
+    public function holdTestCallCap(Operation $claimed, string $cause = 'send_check'): ?Operation
     {
-        return $this->locked((int)$claimed->id,function($op)use($claimed):?Operation {
+        return $this->locked((int)$claimed->id,function($op)use($claimed, $cause):?Operation {
             $worker = AcquisitionAttempt::lockedClaim($op, $claimed);
             if ($worker === null || AcquisitionAttempt::key($op->action) === null) { return $op; }
             $attempt = $op->acquisitionAttempt();
@@ -536,11 +538,11 @@ final class OperationClaims
             $continuation = AcquisitionResult::continuation($op, true);
             $now = $this->clock->now();
             if (!$sealed && AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED) { return $op; }
-            return $this->refuseTestCapacity($op, $worker->token, $now, $continuation->lane === AcquisitionLane::BalancePurchase);
+            return $this->refuseTestCapacity($op, $worker->token, $now, $continuation->lane === AcquisitionLane::BalancePurchase, $cause);
         });
     }
 
-    private function refuseTestCapacity(Operation $op, AttemptToken $token, \DateTimeImmutable $now, bool $balance): Operation
+    private function refuseTestCapacity(Operation $op, AttemptToken $token, \DateTimeImmutable $now, bool $balance, string $cause): Operation
     {
         $attempt = $op->acquisitionAttempt();
         $sealed = $attempt->sealed();
@@ -556,7 +558,7 @@ final class OperationClaims
             $op->action === 'transfer' => 'enom_test_transfer_call_cap',
             default => 'enom_test_call_cap',
         };
-        Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason]);
+        Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason, 'policy' => [...$op->policy ?? [], 'send_refusal' => $cause]]);
         if ($reason === 'write_rate_limited') { BalanceRetries::held($op, $now); }
         else { AcquisitionResult::schedule($op, null, null); }
         return $op;

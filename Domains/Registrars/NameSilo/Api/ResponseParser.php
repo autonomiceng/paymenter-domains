@@ -41,8 +41,8 @@ final class ResponseParser
             $financialRead = in_array($request->command, ['listOrders', 'orderDetails', 'getDomainInfo'], true);
             $evidence = array_intersect(['order_amount', 'order_number', 'order_details'], array_keys($reply))
                 || ($financialRead && array_key_exists('order', $reply));
-            // Only the documented error envelope can authorize a registration return.
-            if ($request->command === 'registerDomain' && array_diff(array_keys($reply), ['code', 'detail'])) {
+            // Only the documented error envelope can prove that a paid order was not placed.
+            if (in_array($request->command, ['registerDomain', 'transferDomain', 'renewDomain'], true) && array_diff(array_keys($reply), ['code', 'detail'])) {
                 return new RegistrarResult(Outcome::Unknown, $code);
             }
             $rejected = self::refusal($request->command, $code) && !$evidence;

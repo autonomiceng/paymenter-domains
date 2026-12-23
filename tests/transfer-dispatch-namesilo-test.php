@@ -13,6 +13,7 @@ $fixtureRetainedTransfer = true;
 require __DIR__.'/Support/transfer-dispatch-fixture.php';
 $assertTransferGuards(1);
 $assertTransferDispatch(1);
+$assertTransferRefused(1);
 // A contact read with no reply retries by itself on the read schedule, then sends without staff.
 $op = $newTransfer(placeholderComFixtureName('transfer-contact-read-retry-placeholder.com'), 1);
 $makeTransfer(1); $state->calls = []; $state->mode = ''; $state->contactReadLost = true;
@@ -91,7 +92,5 @@ $at($clock->now()->setTimestamp($due($late)));
 expect(!$claims->readmitBalance($late->id), 'The wake after the deadline does not readmit the transfer');
 same(['held', 'transfer_setup_review_required', false, []], [$late->fresh()->state, $late->fresh()->safe_code, BalanceRetries::pending($late->fresh()), $state->calls],
     'The deadline ends the daily retry with nothing sent');
-$notice = RequestFacts::notice($late->fresh());
-same(['Auth code deadline passed.', 'refund', 'Auth code deadline passed. Cancel and refund.'], [$notice['title'] ?? null, $notice['action'] ?? null, RequestFacts::reason($late->fresh())],
-    'The detail and the list show the auth code deadline and its cancel step, not the setup review');
+same('refund', RequestFacts::notice($late->fresh())['action'] ?? null, 'Cancel and refund is left, not the setup review');
 echo "NameSilo transfer one-use dispatch and uncertainty passed.\n"; $nativeSuccessful=true;

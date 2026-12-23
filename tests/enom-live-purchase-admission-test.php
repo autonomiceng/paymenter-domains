@@ -15,11 +15,13 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeWork};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{LiveActivation, LiveReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
 
 $transferEnvironment = 'live';
 $purchaseReply = static function (array $form): string {
@@ -195,6 +197,11 @@ commerceCheckout($user, $cart)->assertHasNoErrors();
 $order = Domain::where('domain', $name)->sole()->operations()->sole();
 App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount);
 same([null, null, true, 'enom_test_call_cap', 0], $fail(['EnomLive', 'Registration'], $order), 'A database error at the final check holds the order as not sent');
+$shown = static function (Operation $held) use ($staff): array {
+    Auth::setUser($staff);
+    return ['list' => Labels::requestStatus($held)['reason'], 'request' => RequestFacts::notice($held)['title'], 'domain' => DomainNotices::notice($held->domain->fresh())['title']];
+};
+$databaseError = $shown($order);
 $setTime($clock->now()->modify('+361 seconds'));
 Auth::setUser($staff);
 (new StaffOperations($clock))->run($staff, $order->domain_id, $order->id, 'release', StaffOperationReview::ticket($staff->id, $order->domain_id,
@@ -207,6 +214,21 @@ $setTime($clock->now()->modify('+361 seconds'));
 $run($order);
 same([1, 'uncertain', 'possibly_sent'], [$purchases(), $order->fresh()->state, $order->fresh()->acquisitionAttemptFacts()->sendState->value],
     'The released order is sent once, and the same error after the send never sends it again');
+// The daily cap stops an order with the same hold, and every page tells the two causes apart.
+$wire();
+$cart = commerceCart($user);
+$name = placeholderComFixtureName('live-daily-call-cap-placeholder.com');
+commerceAdd($cart, $product, $name);
+commerceCheckout($user, $cart)->assertHasNoErrors();
+$order = Domain::where('domain', $name)->sole()->operations()->sole();
+App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount);
+$cap = 'domains.enom_live.accounts.live-uid.daily_call_cap';
+$allowed = config($cap);
+config([$cap => (int) DB::table(EnomLiveCallSchema::TABLE)->where('day', LiveReservations::day())->value('used')]);
+$run($order);
+config([$cap => $allowed]);
+$order->refresh();
+same(['enom_test_call_cap', 0, []], [$order->safe_code, $purchases(), array_intersect_assoc($databaseError, $shown($order))], 'No page gives the daily cap as the cause of a database error');
 
 $observed = [];
 $day = $clock->now()->modify('+2 days');

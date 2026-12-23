@@ -5,6 +5,7 @@ require_once __DIR__.'/acquisition-evidence-fixture.php';
 require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/transfer-fixture.php';
 require_once __DIR__.'/money-receipt.php';
+require_once __DIR__.'/stored-waits.php';
 
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$makeTransfer,&$engine,$refunds,$user,&$bridge,&$binding,$clock): void {
@@ -32,6 +33,36 @@ $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$mak
     $state->during=null;$state->rdapUnknown=false;
 };
 
+// Only a registrar that refused our account or balance proves it took no transfer. Staff Release then sends it once more.
+require __DIR__.'/registration-refusal-reply.php';
+$assertTransferRefused = static function (int $i) use ($state, $newTransfer, $makeTransfer, &$engine, $refunds, $clock, $accountRefusal, $codeReply, $releaseTwice): void {
+    $role = App\Models\Role::create(['name' => 'Transfer release', 'permissions' => ['admin.domains.view', 'admin.domains.manage', 'admin.domains.fund', 'admin.invoices.update', 'admin.domains.operations.release']]);
+    $staff = commerceUser(); $staff->update(['role_id' => $role->id]); $send = $i === 0 ? 'TP_CreateOrder' : 'transferDomain';
+    $replies = $i === 0 ? ['account' => $accountRefusal($send), 'order' => str_replace('Bad User name or Password', 'Domain is locked', $accountRefusal($send))]
+        : ['account' => $codeReply($send, 110), 'funds' => $codeReply($send, 119), 'order' => $codeReply($send, 265)];
+    foreach ($replies as $kind => $reply) {
+        $state->mode = 'refused'; $state->refusal = $reply; $state->calls = [];
+        $op = $newTransfer(placeholderComFixtureName('refused-'.$i.'-'.$kind.'-placeholder.com'), $i);
+        $sends = static fn (): int => count(array_keys($state->calls, $send, true));
+        $run = static function (int $total, ?Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures $features = null) use ($makeTransfer, $i, &$engine, $op, $sends) { $makeTransfer($i, $features); return checkedAttempt([$total], static fn () => $engine->execute($op->id), static fn (): array => [$sends()], 'Transfer sends so far'); };
+        $run(1); $refunds->retryPending(); $held = $run(1);
+        same([$kind === 'order' ? 'uncertain' : 'held', $kind === 'order' ? 'reconciliation_required' : 'registrar_refused_'.$kind, 'transfer_pending', 1],
+            [$held->state, $held->safe_code, $held->domain->status, $sends()], 'The answered transfer waits, is not returned and is not sent again: '.$kind);
+        if ($kind === 'order') { commerceReject(static fn () => RefundProof::requireUnsent($held, $held->domain)); continue; }
+        RefundProof::requireUnsent($held, $held->domain);
+        // Past the auth code deadline a released transfer could not be sent, so the notice names Cancel and refund.
+        $now = $clock->instant; app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock); Illuminate\Support\Facades\Auth::setUser($staff);
+        $clock->instant = Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($held, $now);
+        same('refund', Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($held->fresh())['action'] ?? null, 'A refused transfer past its deadline can only be cancelled'); $clock->instant = $now;
+        same([true, false], $releaseTwice($staff, $held, $clock), 'The second press changes nothing'); same(1, $sends(), 'Release itself sends nothing');
+        // Transfers went off before the worker reached the released order. Once they are on, staff release it again.
+        $state->mode = ''; $stopped = $run(1, new Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures);
+        same(['held', 'write_disabled'], [$stopped->state, $stopped->safe_code], 'Transfers off stop the released transfer before it is sent');
+        same([true, false], $releaseTwice($staff, $stopped, $clock), 'The stopped transfer is released again, once');
+        $run(2); $sent = $run(2);
+        same(['pending', 2], [$sent->state, $sends()], 'The released transfer is sent once: '.$kind);
+    }
+};
 // Paired native authority refusals: real funding/reservation rows and synthetic provider reads.
 $assertTransferGuards=static function(int $i)use($state,$newTransfer,$makeTransfer,&$engine,$offers):void {
     // Reuse one native paid fixture; each refusal starts from the same unsent operation.

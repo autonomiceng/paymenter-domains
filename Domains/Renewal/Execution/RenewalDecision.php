@@ -37,7 +37,7 @@ final class RenewalDecision
 
     /** $worker: the sealed send's worker still holds it, so its reply decides the state. */
     public static function reply(bool $worker, string $state, ?string $code, ?SendState $send, ?Disposition $disposition,
-        bool $inTime): array
+        bool $inTime, ?string $refusedHold = null): array
     {
         if (!$worker) {
             return ['state' => $state, 'safe_code' => $code];
@@ -45,6 +45,8 @@ final class RenewalDecision
         if ($send === SendState::DefinitelyUnsent) {
             return ['state' => 'held', 'safe_code' => 'renewal_definitely_unsent'];
         }
+        // Only staff send it again: a retry by itself would repeat the refusal.
+        if ($refusedHold !== null) { return ['state' => 'held', 'safe_code' => $refusedHold]; }
         $accepted = $inTime && in_array($disposition, [Disposition::Accepted, Disposition::Pending], true);
         return ['state' => $accepted ? 'pending' : 'uncertain', 'safe_code' => 'renewal_confirmation_required'];
     }

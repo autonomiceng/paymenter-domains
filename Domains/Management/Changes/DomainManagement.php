@@ -156,7 +156,8 @@ final class DomainManagement
             $refusal = $driver->sendRefusal($op, AccountBindings::binding($l['account']), $sealed, $error, $refusals);
             if ($refusal !== null) {
                 $this->attempts->stop($op, $token, refusal: $refusal);
-                Operations::apply($op, OperationEvent::Hold, ['safe_code'=>$refusal === 'unsent' ? 'management_definitely_unsent' : 'enom_test_management_call_cap']);
+                Operations::apply($op, OperationEvent::Hold, ['safe_code'=>$refusal === 'unsent' ? 'management_definitely_unsent' : 'enom_test_management_call_cap',
+                    'policy'=>[...$op->policy, 'send_refusal'=>ManagementProtocol::refusalCause($error)]]);
                 return $op;
             }
 

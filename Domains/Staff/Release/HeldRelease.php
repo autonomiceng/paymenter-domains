@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Release;
 use Illuminate\Support\Facades\Auth;
+use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{ContactSetup, NewAccountLimits};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
@@ -16,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationWrites;
@@ -24,6 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalEligibility, RenewalPhase};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationWriter, PurchaseSendState, StepKey, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalRetries};
 /** Releases a held request back to the queue. The offer and the locked writer run the same check over complete native facts. */
 final class HeldRelease
 {
@@ -49,7 +51,8 @@ final class HeldRelease
             };
             return AcquisitionResult::admit($op, $admission, $op->acquisitionAttemptFacts()?->token, $clock, $queue);
         }
-        if($op->action==='renew'){unset($policy['renewal_execution']);OperationWriter::at($now)->releaseCurrent((int)$op->id,StepKey::renew());}
+        if($op->action==='renew'){unset($policy['renewal_execution']);OperationWriter::at($now)->releaseCurrent((int)$op->id,StepKey::renew());
+            if(!RenewalAttempt::of($op)->untouched()){throw new OperationRefused(OperationFailure::ProviderEvidence);}}
         Operations::apply($op, OperationEvent::Release, ['safe_code'=>null,'policy'=>$policy]);
         return AcquisitionAdmissionOutcome::Applied;
     }
@@ -81,15 +84,16 @@ final class HeldRelease
     public static function require(Operation $op,array $l,\DateTimeImmutable $now,bool $automatic=false): void
     {
         if ($op->safe_code===NewAccountLimits::CODE && NewAccountLimits::read()===null) {
-            throw new \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused(NewAccountLimits::UNREADABLE);
+            throw new StaffReviewRefused(NewAccountLimits::UNREADABLE);
         }
         $facts=self::facts($op,$l,$now,$automatic);$proof=ReleaseDecision::decide($facts);
         if($proof instanceof ReleaseRefusal){throw new \DomainException($proof->message($facts));}
+        if(RenewalRetries::refusedTooLate($op,$now)){throw new StaffReviewRefused('Can’t release this hold. Reload the page to see why.');}
         if ($proof === ReleaseProof::Unsent) {
             $prior = RefundProof::requireUnsent($op, $l['domain'], at: $now);
             if (AcquisitionAttempt::key($op->action)
                 && (!ContactProfileHold::allowsPurchaseDisposition($op, \Illuminate\Support\Facades\DB::transactionLevel() > 0)
-                    || (!($prior?->current && $prior->sealed()) && !RefundProof::registrarUnattempted($op, allowClaim: true)))) {
+                    || (!$prior?->sealed() && !RefundProof::registrarUnattempted($op, allowClaim: true)))) {
                 throw new OperationRefused(OperationFailure::ProviderEvidence);
             }
         } elseif ($proof === ReleaseProof::Unattempted) {
@@ -132,9 +136,12 @@ final class HeldRelease
         if($contactHold&&($blocked=$automatic?ContactStepRetries::blocked($op):ContactProfileHold::releaseBlocked($op))!==null){
             return new ReleaseFacts(...$context,contactBlocked:$blocked);
         }
-        $refused = $acquisition && ($code === 'acquisition_definitely_unsent'
-            && in_array(OperationAttempts::purchaseSend($op)->state, [PurchaseSendState::LocalRefusal, PurchaseSendState::Released], true)
-            || AcquisitionRetryProof::moneyRelease($op,$now??app(Clock::class)->now()));
+        $send = $acquisition ? OperationAttempts::purchaseSend($op) : null;
+        // A released order that a switch or limit stopped before its next claim still has its refused attempt as the latest one.
+        $refused = $send === null ? in_array($code, ResultReason::REFUSED_HOLDS, true) && RenewalAttempt::of($op)->locallyRefused()
+            : (in_array($code, ['acquisition_definitely_unsent', ...ResultReason::REFUSED_HOLDS], true) && in_array($send->state, [PurchaseSendState::LocalRefusal, PurchaseSendState::Released], true)
+                || in_array($code, [...ReleaseDecision::ORDINARY, ...ReleaseDecision::DEPLOYMENT], true) && $send->state === PurchaseSendState::Released && $send->latest->sealed()
+                || AcquisitionRetryProof::moneyRelease($op,$now??app(Clock::class)->now()));
         return new ReleaseFacts(...$context,unsentHoldRetry:AcquisitionRetryProof::unsentHoldRetryable($op),
             accountGuardRetry:AcquisitionRetryProof::accountGuardRetryable($op), purchaseRefused: $refused);
     }

@@ -23,17 +23,16 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling,Tra
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
 use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Holding\Identity\HoldingIdentitySource, Holding\Identity\HoldingNativeIdentity, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\Missing, Presentation\RequestStatus, Presentation\State, Registrars\Enom\Accounts\EnomTestRegistration};
+use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
     CapturedChargeReview, OperationTerminalProof, RegistrarAnswers, RegistrarCheck,
 };
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, RenewalReplacements};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalDecision, RenewalRepeatWait, RenewalReplacements, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementProgress};
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalDecision;
 /** Request page facts and its one notice. A null fact value is Missing and its "_sub" key names the cause. A page that lists
  * several requests passes each renewal's facts from one RenewalAttempt::loaded() read. */
 final class RequestFacts
@@ -128,6 +127,7 @@ final class RequestFacts
                 $out['invoice_sub']=$op->invoice_id ? null : Missing::NO_INVOICE;
             }
             if (self::pastCutoff($op,$blockedCode)) { $out['cutoff']='Auth code deadline passed.'; }
+            elseif ($op->state==='held' && $r && ($r->unsealed()||$r->locallyRefused()) && RenewalRetries::refusedTooLate($op,app(Clock::class)->now())) { $out['cutoff']='Too late to send this renewal.'; }
             $admissionHold=$op->state==='held'&&RenewalCycles::registrarVirgin($op)&&ReleaseDecision::renewalAdmission((string)$op->action,$op->safe_code);
             if ($op->registrar_key==='namesilo' && $op->action==='renew' && ($admissionHold || !$r->untouched())
                 && (($p['renewal_execution']['reason']??null)==='provider_auto_renew_unconfirmed'
@@ -179,7 +179,7 @@ final class RequestFacts
                 $out['registrar_refund']='If '.($who=PaidUncertainty::registrar($op)).' charged for this transfer, ask '.$who.' support for a refund.';
             }
             // Completed, Failed and Cancelled requests are final, so a lost send response no longer leaves the result unconfirmed.
-            $unsent=$op->state==='held'&&in_array($op->safe_code,['acquisition_definitely_unsent','management_definitely_unsent','renewal_definitely_unsent'],true);
+            $unsent=$op->state==='held'&&in_array($op->safe_code,['acquisition_definitely_unsent','management_definitely_unsent','renewal_definitely_unsent',...ResultReason::REFUSED_HOLDS],true);
             $unknown=!$unsent&&!in_array($op->state,RequestStatus::FINISHED,true) && ($op->state==='uncertain' || ($r ? $r->replyRecord()===ExecutionRecord::RecordedNull || $r->sealed()
                 : ($purchase ? $acquisition?->sealed() && $acquisition->hasOriginalClaim()
                     : $op->managementAttempt()?->sealed())));
@@ -255,7 +255,7 @@ final class RequestFacts
         try {
             if (self::delayedTransfer($op)) { return 'Transfer is taking too long.'; }
             if(self::automaticTransfer($op)){return self::AUTO_TRANSFER;}
-            if(self::pastCutoff($op,invoices:$release['invoices']??null)){return 'Auth code deadline passed.'.($op->funding_basis==='complimentary'?' Closes automatically.':' Cancel and refund.');}
+            if(self::pastCutoff($op,invoices:$release['invoices']??null)){return 'Auth code deadline passed'.($op->funding_basis==='complimentary'?'. Closes automatically.':'');}
             return ($op->state==='held'||$op->state==='queued'&&$ordersOff?self::readyMessage($op,$accounts,$release):null)
                 ??self::paidWaiting($op,$accounts)??Labels::requestStatus($op,grants:$grants)['reason']??self::paidMoving($op);
         }
@@ -266,7 +266,7 @@ final class RequestFacts
      * nothing more, and a list passes its invoice statuses ($invoices, as StaffDomainInputs::invoiceStatuses). */
     private static function pastCutoff(Operation $op, bool $blockedCode=false, ?array $invoices=null): bool
     {
-        if ($op->state!=='held' || !OperationActions::transferCutoff($op) || !($op->safe_code==='transfer_setup_review_required'||$blockedCode
+        if ($op->state!=='held' || !OperationActions::transferCutoff($op) || !(in_array($op->safe_code,['transfer_setup_review_required',...ResultReason::REFUSED_HOLDS],true)||$blockedCode
             ||$op->safe_code==='staff_review_required'&&OperationActions::customerOwes($op,$invoices)==='code')) { return false; }
         try { \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($op,$op->domain); return true; } catch (\DomainException) { return false; }
     }
@@ -573,8 +573,8 @@ final class RequestFacts
             return ['title'=>(($facts['manage']??false)?'Correct':'Ask domain staff to correct').' the remaining '.Labels::corrections($op).' on the domain page.','tone'=>'warning','link'=>'domain'];
         }
         // TransferInputs::expireMissingCode closes a complimentary one by itself: it has nothing to return.
-        if (isset($facts['cutoff'])) { return $op->funding_basis==='complimentary'?['title'=>$facts['cutoff'].' The order closes automatically.','tone'=>'warning']
-            :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
+        if (isset($facts['cutoff'])) { return $op->funding_basis==='complimentary'?['title'=>$op->action==='renew'?'It’s too late to send this renewal, so it closes automatically.':'The auth code deadline passed, so the order closes automatically.','tone'=>'warning']
+            :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>$op->action==='renew'?'It’s too late to send this renewal, so ask billing staff to cancel and refund.':'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
         if ($op->action==='transfer' && TransferPolling::applies($op)) {
             $r=$op->policy['reconciliation']??[]; $delayed=self::delayedTransfer($op);
             $expected=TransferPolling::expected($op); $alert=($r['staff_alert']??false)&&!$expected;

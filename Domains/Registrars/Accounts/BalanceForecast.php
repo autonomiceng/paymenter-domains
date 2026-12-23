@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
+use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Renewal\BillingCalendar};
 use App\Models\{Invoice,Server,ServiceCancellation};
@@ -87,8 +88,8 @@ final class BalanceForecast
     {
         // Unreadable evidence never proves a renewal unsent: count it as possibly spent, like an unknown send.
         if($attempt===null){return true;}
-        // A sealed local prewire refusal is still unsent, but only with the full retained proof.
-        if($op->state==='held'&&$op->safe_code==='renewal_definitely_unsent'){
+        // A sealed local prewire refusal, or the registrar's refusal of our account, is still unsent, but only with the full retained proof.
+        if($op->state==='held'&&in_array($op->safe_code,['renewal_definitely_unsent',...ResultReason::REFUSED_HOLDS],true)){
             try{RefundProof::requireUnsent($op,$domain,$attempt);return false;}catch(\DomainException){}
         }
         return in_array($op->state,['pending','uncertain','succeeded'],true)||$attempt->sealed()||$attempt->replyOutcome()!==null

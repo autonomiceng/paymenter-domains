@@ -39,6 +39,12 @@ final class RenewalRetries
         return LateRenewalQuote::deadline($op)
             ??(str_starts_with($seen,$day.'T')?new \DateTimeImmutable($seen):RegistrarRegistry::renewalUntil($op->registrar_key,$day));
     }
+    /** The registrar refused this renewal and a worker could no longer seal it. The Release offer, its press, the notice and the sweep share this time. */
+    public static function refusedTooLate(Operation $op,\DateTimeImmutable $now): bool
+    {
+        $send=$now->modify('+25 seconds');
+        return $op->action==='renew'&&OperationAttempts::registrarRefusal((int)$op->id)!==null&&(self::sendUntil($op,$op->domain)<=$send||FundsWaits::elapsed($op,$send));
+    }
     public static function readDue(Operation $op,\DateTimeImmutable $now): bool
     {
         return $op->safe_code!==RenewalCode::Reads->value||new \DateTimeImmutable($op->policy['renewal_execution']['eligible_at']??'@0')<=$now;

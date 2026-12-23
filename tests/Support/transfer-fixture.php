@@ -139,6 +139,7 @@ $exchange = static function ($origin,$command,$p,$timeout) use ($state): string 
     else {
         if ($state->mode === 'lost') { throw new RuntimeException('Synthetic response loss'); }
         if ($state->mode === 'malformed') { return '{}'; }
+        if ($state->mode === 'refused') { return $state->refusal; }
         if ($command === 'TP_CreateOrder') {
             same($state->enomOrigin,$origin,'Fixed Enom route');
             same([1,0,1,0,'no'],[$p['DomainCount'],$p['PreConfig'],$p['Lock'],$p['Renew'],$p['UseCreditCard']],'Frozen external-transfer flags');

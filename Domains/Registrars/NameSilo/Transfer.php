@@ -39,7 +39,7 @@ final class Transfer extends TransferProtocol
         $mapping=$this->mapping($op->query,$payload,$op->operationKey,$op->desiredStateDigest);
         $reply = (new ResponseParser)->parse($this->request($op, $ctx, $origin, $mapping->command, $mapping->parameters()), $mapping, '');
         if (!in_array($reply->outcome, [Outcome::Success, Outcome::Fallback], true)) {
-            return new DriverResult($op->binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved);
+            return DriverResult::refused($op->binding, Registration::refusal($reply));
         }
         // 301/302 fallback acks remain pending; completion readback owns all correction work.
         return new DriverResult($op->binding, Disposition::Pending, SendState::Sent, ResultReason::Processing, new Evidence(transfer: TransferStatus::Pending));

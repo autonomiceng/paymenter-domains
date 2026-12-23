@@ -19,6 +19,7 @@ same(['100.00','USD',null,'preflight'],[$balanceRow->amount,$balanceRow->currenc
 same(2,$state->reads,'Transfer performs exactly two fresh preflight reader acquisitions');
 foreach(array_slice($state->readers,-2) as $reader){same(1,count(array_filter($reader->calls,fn($call)=>$call==='balance')),'Each transfer observation reads balance exactly once');}
 
+$assertTransferRefused(0);
 $state->mode='';
 $op=$newTransfer(placeholderComFixtureName('rdap-unchecked-placeholder.com')); $makeTransfer(); $state->rdapUnknown=true; $r=$engine->execute($op->id);
 same(true,$r->acquisitionAttempt()?->transferAdmission()['rdap_unchecked'],'Explicit unchecked provenance'); same(null,$r->acquisitionAttempt()?->transferAdmission()['base_expiry'],'Missing baseline never inferred');

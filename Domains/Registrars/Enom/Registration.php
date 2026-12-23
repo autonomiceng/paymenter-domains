@@ -20,14 +20,13 @@ final class Registration extends RegistrationProtocol
         if ($binding->registrarKey !== 'enom') { throw new \InvalidArgumentException('Wrong registration registrar.'); }
         parent::__construct($binding, $exchange);
     }
-    /** The parser rejects a purchase only for the recorded "failed to create order" reply. */
-    private static function refusal(ProtocolResult $purchase, ?RegistrarReply $reply): RefusalKind
+    /** The parser rejects a purchase only for the recorded "failed to create order" and sign-in replies. No low-funds reply is recorded. */
+    public static function refusal(ProtocolResult $purchase, ?RegistrarReply $reply = null): RefusalKind
     {
         return match (true) {
+            $purchase->code === ResponseParser::SIGN_IN_REFUSED => RefusalKind::Account,
             $purchase->status === 'rejected' => RefusalKind::Order,
             $reply === null => RefusalKind::NoAnswer,
-            $reply->text === 'Insufficient funds' => RefusalKind::Funds,
-            $reply->text === 'Bad User name or Password' => RefusalKind::Account,
             default => RefusalKind::Unknown,
         };
     }

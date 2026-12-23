@@ -198,13 +198,13 @@ final class DepartureConfirm
         if($shown!==null&&($line=$outcome($shown))!==null){
             $facts['Next invoice']['sub']=new HtmlString(str_replace(e(DepartureChecks::RENEWAL_WAITS),e($line.' '.DepartureChecks::RENEWAL_WAITS),$html));
         }
-        // A paid renewal never sent has no open invoice for the row, so the row names it with its outcome.
+        // A paid renewal that bought nothing has no open invoice for the row, so the row names it with its outcome.
         foreach($p['credit_minor'] as $invoice=>$minor){
             if($invoice===$shown){continue;}
             $url=Facts::invoiceUrl((int)$invoice);$name=self::invoice((int)$invoice);
             $paid=\App\Models\Invoice::find($invoice);
             $total=$paid ? MoneyDisplay::charge((string)$paid->total, $paid->currency_code) : '';
-            $rest=($total!==''?', '.$total:'').', paid, never sent to the registrar. '.$outcome((int)$invoice);
+            $rest=($total!==''?', '.$total:'').', paid renewal, not completed. '.$outcome((int)$invoice);
             $facts['Next invoice']=[...($facts['Next invoice']??Facts::row('Paused')),'value'=>'Paused',
                 'sub'=>new HtmlString(e($name.$rest.' '.DepartureChecks::RENEWAL_WAITS).($url?' <a class="fi-link domains-link" href="'.e($url).'">Open invoice</a>':''))];
             break;

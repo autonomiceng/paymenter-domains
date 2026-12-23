@@ -33,7 +33,7 @@ final class TransferRejections
             &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,['pending','uncertain','held'],true)
                 &&($op->policy['reconciliation']['transfer_status']??null)==='rejected'
                 &&in_array($op->policy['reconciliation']['reason']??null,['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed','transfer_rejection_contradiction'],true))
-            &&$op->provider_order_id===null&&$op->confirmed_expires_at===null
+            &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&$attempt->facts->purchaseEvidence->ownership==='none'
             &&$attempt->reconciliation()===null&&$attempt->answer()===null
             &&!$op->returnMarked()&&$op->closeAuthority()===null&&!array_key_exists('actual',$op->cost??[]);
     }

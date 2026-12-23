@@ -133,7 +133,7 @@ final class OperationActions
             ?MoneyDisplay::exact((string)$op->cost['estimated'], (string)($op->cost['currency']??'USD')):null;
         $cost=$cost===null?'':' '.$registrar.' charges about '.$cost.' from the registrar balance.';
         if ($account?->processing_enabled) { return ['Send to '.$registrar.' now?','Release and send',"Queues the {$kind} to send to {$registrar}, usually within a few minutes.{$cost} Once sent, it can't be taken back."]; }
-        return ['Release hold?','Release hold','The '.$kind.' waits in the queue and goes to '.$registrar.' once Orders is on for this registrar account.'];
+        return ['Release hold?','Release hold','Queues the '.$kind.'. Nothing goes to '.$registrar.' while Orders is off for this registrar account.'];
     }
     /** What release queues: the request type, marked test on a test account. */
     private static function queueWords(Operation $op, Account $account): string
@@ -276,12 +276,11 @@ final class OperationActions
     public static function refundWords(Operation $op): string
     {
         $order=in_array($op->action,['register','transfer'],true); $minor=ReceiptReturns::closingRefund($op);
-        // One desktop line: what ends, the amount, and why there is no registrar cost (P-LAY-14).
-        return ($order?'Cancels the order':'Cancels this unsent request')
+        // One desktop line (P-LAY-14): what ends and the amount. The action shows only while nothing was bought, so just an open contact step adds a line.
+        return 'Cancels '.($order?'the order':'this request')
             .' and refunds '.($minor>0?MoneyDisplay::charge($minor):'what is left of the payment').'.'
             .(ContactProfileHold::awaitingReadback($op)?' NameSilo received the contact but never received the registration.':
-                (ContactProfileHold::unanswered($op)?' '.ContactProfileHold::UNANSWERED_REFUND:
-                ($order?' Nothing went to '.PaidUncertainty::registrar($op).'.':'')));
+                (ContactProfileHold::unanswered($op)?' '.ContactProfileHold::UNANSWERED_REFUND:''));
     }
     /** Cancel and refund commits the cancel before any money moves. When the refund then fails, say both facts and the
      * retry, which reuses the same refund. Null when the cancel did not commit or the refund has finished. */

@@ -67,12 +67,7 @@ same(['purchase',$clock->now()->format(DATE_ATOM),['amount'=>'6.00','currency'=>
 expect(is_string($refusal['dispatch_attempted_at'])&&$refusal['dispatch_attempted_at']!=='','Persisted refusal retains the prior seal time');
 same($op->domain->snapshot['checkout'], CheckoutEvidence::require($historyOperation, $op->domain), 'Persisted request still verifies its holding checkout');
 same('Not sent: stopped by our test send check',Labels::requestStatus($historyOperation)['reason'],'Staff History shows the safe refusal reason');
-// Reuse the held operation to exercise the real account mode lookup used by staff History.
-DB::table('domains_accounts')->where('server_id',$historyOperation->server_id)->update(['environment'=>'live']);
-app('request')->attributes->remove('domains.account.environment.'.$historyOperation->server_id);
-same('Not sent: our daily call cap reached',Labels::requestStatus($historyOperation)['reason'],'Live History names our daily safety cap');
-DB::table('domains_accounts')->where('server_id',$historyOperation->server_id)->update(['environment'=>'test']);
-app('request')->attributes->remove('domains.account.environment.'.$historyOperation->server_id);
+same('send_guard',$historyOperation->policy['send_refusal']??null,'The hold saves our send guard as its cause, not the daily cap it never reached');
 foreach(['write_rate_limited','renewal_rate_limited'] as $code){
     $limited=clone $historyOperation;$limited->safe_code=$code;
     same('Not sent: our request limit reached. Try later.',Labels::requestStatus($limited)['reason'],'Local request guards keep ownership of their limit');

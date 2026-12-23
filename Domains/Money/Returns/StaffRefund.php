@@ -228,7 +228,7 @@ final class StaffRefund
                 ...$amounts,'suggested_minor'=>$suggested];
         }
         $quote = ['currency'=>$invoice->currency_code,'refundable_minor'=>$limit,'refusal'=>$refusal,'lines'=>$lines,
-            'delete_refusal'=>'Registrar deletion is unavailable. Keep completed domains or close a whole unsent request.'];
+            'delete_refusal'=>'A refund can’t delete a domain at the registrar.'];
         $stamp = hash('sha256',json_encode([$quote,$stamps,$money['receipts'],$money['T'],$payment->fee,
             $invoice->adjustmentNotes->map(fn($note)=>$note->getRawOriginal())->values(),
             $invoice->items->map(fn($item)=>$item->getRawOriginal())->values()],JSON_THROW_ON_ERROR));
