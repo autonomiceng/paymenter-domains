@@ -37,6 +37,26 @@ foreach(['custom','complimentary'] as $mode){
 DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'standard']);
 $bill=$ownerBilling->invoice((int)$d->id,$user);
 same($renewNow,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(number_format((float)$bill->total,2,'.','')),'The actual next annual invoice matches both panels');
+// A page of domains reads its endings' prices together, and each still shows its own.
+$now=$clock->now()->getTimestamp();$summaries=new DomainSummaries;
+$reads=static function(array $ids) use ($summaries,$user,$now): array { DB::flushQueryLog();DB::enableQueryLog();$rows=$summaries->batch($user,$ids,$now);$n=count(DB::getQueryLog());DB::disableQueryLog();return [$n,$rows]; };
+$copy=static function(string $table, int $id, array $values): int { $row=(array)DB::table($table)->where('id',$id)->first();unset($row['id']);return DB::table($table)->insertGetId([...$row,...$values]); };
+$com=DB::table('domains_tlds')->where('server_id',$d->server_id)->where('tld',$d->tld)->sole();
+$more=[];$expected=['managed:'.$d->id=>$renewNow];
+foreach (['net','org','info','biz','dev','app','xyz','shop'] as $i=>$tld) {
+    DB::table('domains_tlds')->where('server_id',$d->server_id)->where('tld',$tld)->delete();
+    $copy('domains_tlds',(int)$com->id,['tld'=>$tld,'catalogue_retained_annual_retail'=>(30+$i).'.00']);
+    $service=$copy('services',(int)$d->service_id,['price'=>'10.99']);
+    $more[]=$id=$copy('domains_domains',(int)$d->id,['domain'=>'price-'.$i.'.'.$tld,'sld'=>'price-'.$i,'reservation_name'=>'price-'.$i.'.'.$tld,'tld'=>$tld,'service_id'=>$service,'provider_domain_id'=>null]);
+    $expected['managed:'.$id]='$'.(30+$i).'.00';
+}
+[$few,$first]=$reads([$d->id,$more[0]]);[$all,$rows]=$reads([$d->id,...$more]);
+same($expected,array_map(static fn($row)=>$row->renewalPrice,$rows),'Each domain in the list shows its own ending\'s renewal price');
+same($few,$all,'Seven more endings add no reads to the list');
+// Another account's fingerprint on one ending refuses the whole read: the others are then read one by one.
+DB::table('domains_tlds')->where('server_id',$d->server_id)->where('tld','net')->update(['account_fingerprint'=>str_repeat('0',64)]);
+same([...$expected,'managed:'.$more[0]=>'$10.99'],array_map(static fn($row)=>$row->renewalPrice,$reads([$d->id,...$more])[1]),'One changed ending loses only its own price');
+echo 'List queries for 2 and 9 endings: '.$few.', '.$all."\n";
 App\Models\Currency::create(['code'=>'EUR','name'=>'Euro','prefix'=>'€','suffix'=>'','format'=>'1,234.56']);
 DB::table('services')->where('id',$d->service_id)->update(['currency_code'=>'EUR']);
 same(null,$owners->present($d->fresh())->renewalPrice,'Non-USD page omits the renewal display');

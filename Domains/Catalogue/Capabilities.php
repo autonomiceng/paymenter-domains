@@ -92,6 +92,9 @@ final class Capabilities
             return $this->holding($b, $locked, [])['retail'] ?? throw new \DomainException('No retained annual retail.');
         }
         ($this->authorize)(new Query($b, [$name], 'renew'), Context::Holder); return $this->ports->loadBatch([new Query($b, [$name], 'renew')], Context::Holder)[0][0]->renewal(); }
+    /** The offer rows holder() prices from, for a page of endings in one read. @return list<Publication\ReadOffer> */
+    public function holders(AccountBinding $b, array $names): array
+    { $q = new Query($b, $names, 'renew'); ($this->authorize)($q, Context::Holder); return $this->ports->loadBatch([$q], Context::Holder)[0]; }
     public function cost(AccountBinding $b, string $name): ?Cost
     {
         ($this->authorize)(new Query($b, [$name], 'renew'), Context::Holder);
