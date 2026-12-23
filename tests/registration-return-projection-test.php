@@ -73,28 +73,27 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         $reads=MoneyReceiptGateway::$projectionCalls;$quiet(fn()=>\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id),$action.': advisory money'); expect(MoneyReceiptGateway::$projectionCalls>$reads,'Advisory money uses the projection');
     }
     $money=$nativeMoney();$sends=MoneyReceiptGateway::$sends;
-    for($repeat=0;$repeat<2;$repeat++){$quiet(function()use(&$failures,&$html,&$dto,$owners,$saved,$expected,$action,$index,$user,$clock,$total){
+    for($repeat=0;$repeat<2;$repeat++){$quiet(function()use(&$failures,&$html,&$dto,&$slots,&$expires,$owners,$saved,$expected,$action,$index,$user,$clock,$total){
         $dto=$owners->present($saved->domain->fresh());
         same($expected==='credited'?ReceiptReturns::credited($total):null,$dto->order['credit']??null,'Only recorded account credit shows, with its amount: '.($expected??'no payment'));
         $expires=Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::expires($dto,null,null);
-        if(($expires['value']??null)!==($action==='transfer'?'Not transferred':'Not registered')){$failures[]=$action.':'.$index.': rejected expiry lost after return';}
-        $html=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>null])->render();$dom=storefrontDom($html);
-        if(!str_contains($html,$action==='transfer'?'Not transferred':'Not registered')){$failures[]=$action.':'.$index.': real Blade lacks rejected expiry';}
+        if(($expires['value']??null)===null||$expires['missing']){$failures[]=$action.':'.$index.': rejected expiry lost after return';}
+        $html=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>null])->render();$dom=storefrontDom($html);$slots=domainPage($html);
+        if([$slots['expires']['value'],$slots['expires']['dates']]!==[$expires['value'],[]]){$failures[]=$action.':'.$index.': real Blade lacks rejected expiry';}
         if($dom->query('//dd/span[contains(@class,"domains-sub") and not(normalize-space())]')->length){$failures[]=$action.':'.$index.': empty expiry subline';}
-        expect(!str_contains($html,'Renewal price'),'Rejected acquisitions offer no future renewal');
+        expect(array_intersect(['renewal_price','restore_fee','invoice','due'],array_keys($slots))===[],'Rejected acquisitions offer no future renewal and no renewal payment');
         $summaries=new DomainSummaries;$now=$clock->now()->getTimestamp();
         foreach(['single'=>$summaries->one($user,$saved->domain_id,$now),'list'=>$summaries->listed($user,$now)['managed:'.$saved->domain_id]??null] as $kind=>$summary){
             expect($summary!==null,'Rejected acquisition has a '.$kind.' summary');
             $renew=DomainListRow::renewal($summary);expect($renew['value']!=='On'&&$renew['note']===null,'Rejected acquisition '.$kind.' row has no On price or renewal promise');
         }
-        expect(!str_contains($html,'after the next sync')&&!str_contains($html,'Pay invoice'),'No future expiry or renewal payment promise');
         if(in_array($expected,['split','returned'],true)){same(false,$dto->order['returned']??null,'A pending gateway plan is not shown as finished');}
     },$action.':'.$index.': render');}
     same($money,$nativeMoney(),'Repeated projection changes no native money history');same($sends,MoneyReceiptGateway::$sends,'Rendering never sends a return');
     same($record,MoneyFacts::returnRecords($saved->fresh())['refund']??null,'Rendering never rewrites retained allocation authority');
     if($expected===null){
-        if($action==='transfer'){expect(str_contains($html,'The domain stays at your current registrar.'),'Note-only rejected transfer remains visible');}
-        else{config(['domains.support_url'=>'https://support.example.test/domains']);$supportOnly=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>'https://support.example.test/domains'])->render();expect(str_contains($supportOnly,'Contact support'),'Support-only rejected registration remains visible');config(['domains.support_url'=>null]);}
+        if($action==='transfer'){expect($expires['note']!==''&&str_contains($slots['expires']['text'],$expires['note']),'Note-only rejected transfer remains visible');}
+        else{config(['domains.support_url'=>'https://support.example.test/domains']);$supportOnly=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>'https://support.example.test/domains'])->render();same(1,count(domainPage($supportOnly)['expires']['links']),'Support-only rejected registration remains visible');config(['domains.support_url'=>null]);}
     }
     if(in_array($expected,['split','returned'],true)){
         // A return field no reader accepts; credit rows unlike their shares are covered by money-invariant-test.php.

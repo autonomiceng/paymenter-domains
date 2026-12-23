@@ -22,20 +22,17 @@ $off=Crypt::encryptString(json_encode(['owner_auto_renew'=>false]));
 // The renewal invoice as each view words it: paid, review, cancelled, closed, missing, or other (a due invoice, a planned date or nothing).
 $listInvoice=static function(array $r):string {
     $note=(string)($r['note']??'');
-    return match (true) { $r['invoiceMissing'] => 'missing', isset($r['noteState']) => 'review', $note==='Invoice cancelled' => 'cancelled',
-        str_starts_with($note,'Renewal invoice paid') => 'paid', str_starts_with($note,'Renewal did not finish') => 'closed', default => 'other' };
+    return match (true) { $r['invoiceMissing'] => 'missing', isset($r['noteState']) => 'review', $note===DomainPage::INVOICE['cancelled'] => 'cancelled',
+        str_starts_with($note,DomainPage::PAID_LABEL.' '.strtolower(DomainPage::INVOICE['paid'])) => 'paid', str_starts_with($note,DomainPage::INVOICE['closed']) => 'closed', default => 'other' };
 };
-$pageInvoice=static function(?array $r):string {
-    $word=preg_match('/\((.+)\)$/',(string)($r['value']??''),$m)?$m[1]:(string)($r['value']??'');
-    return match ($word) { 'Under review' => 'review', 'Paid' => 'paid', 'Cancelled' => 'cancelled', 'Renewal did not finish' => 'closed', default => 'other' };
-};
+$pageInvoice=static fn(?array $r):string=>in_array($r['state']??null,['review','paid','cancelled','closed'],true)?$r['state']:'other';
 $views=static function()use($d,$user,$clock,$owners,$listInvoice,$pageInvoice):array {
     // The same reads the Domains list and the domain page make: listed() for the rows, present() and one() for the page.
     $now=$clock->now()->getTimestamp();$all=(new DomainSummaries)->listed($user,$now);$row=$all['managed:'.$d->id]??null;
     $page=$owners->present($d->fresh());$summary=(new DomainSummaries)->one($user,(int)$d->id,$now);
     $renewalRows=$page->renewal!==''&&!$page->setupPending;$pill=StatusPill::owned($page,$summary);
     $detail=['pill'=>[$pill['label'],$pill['tone'],$pill['reason']],'renewal'=>$renewalRows?($page->autoRenew?($page->autoRenew['enabled']?'On':'Off'):$page->renewal):null,
-        'invoice'=>$pageInvoice(DomainPage::slots($page,$summary,'/support')['Invoice']??null),'expires'=>$page->expiry];
+        'invoice'=>$pageInvoice(DomainPage::slots($page,$summary,'/support')['invoice']??null),'expires'=>$page->expiry];
     if ($row===null) { return ['list'=>null,'detail'=>$detail]; }
     $listPill=StatusPill::summary($row);$renewal=DomainListRow::renewal($row);
     return ['list'=>['pill'=>$listPill?[$listPill['label'],$listPill['tone'],$listPill['reason']]:null,'renewal'=>$renewal['value'],'invoice'=>$listInvoice($renewal),

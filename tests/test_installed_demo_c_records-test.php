@@ -238,7 +238,7 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     $same([],$owner->management['dns']['actions'],'Historical DNS grants no edits');
     $customer=storefrontDom(view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render());
     $staff=storefrontDom($staffPage($actor)->assertActionEnabled('sync_now')->html());
-    $ds=$staff->query('//*[@data-piece="row"][starts-with(normalize-space(.),"DS records")]')->item(0);
+    $ds=$staff->query('//*[@data-domains-key="ds"]')->item(0);
     $refusal=DsState::refusal($staffDomain);
     $check($ds&&$refusal&&substr_count($ds->textContent,$refusal)===1,$case.' failed read keeps the staff DS policy refusal');
     $same($case==='held'?1:0,$staff->query('.//time',$ds)->length,'Only the previously confirmed DS inventory has a date');
@@ -247,8 +247,8 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
         $same(1,$notices->length,$case.' one '.$reader.' notice');
         $cause=$notices->item(0)?->textContent??'';
         $check(str_contains($cause,$reader==='staff'?$causeExpected:\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::READ_HELD)&&!str_contains($cause,'DNSSEC'),$case.' '.$reader.' sees the current primary failure');
-        foreach(['nameservers'=>['Nameservers',$servers[0],$dnsAt],'contacts'=>['Contacts','Confirmed Registrant',$glueAt],'glue'=>['Glue records','ns.orbit-placeholder.com',$glueAt]] as $kind=>[$label,$value,$at]){
-            $row=$dom->query($dom===$staff?'//*[@data-piece="row"][starts-with(normalize-space(.),"'.$label.'")]':'//li[@id="'.$kind.'"]')->item(0);
+        foreach(['nameservers'=>[$servers[0],$dnsAt],'contacts'=>['Confirmed Registrant',$glueAt],'glue'=>['ns.orbit-placeholder.com',$glueAt]] as $kind=>[$value,$at]){
+            $row=$dom->query('//*[@data-domains-key="'.$kind.'"]')->item(0);
             $check($row&&str_contains($row->textContent,$value)&&!str_contains($row->textContent,'Requested Owner')&&!str_contains($row->textContent,'ns1.example.net'),$case.' '.$reader.' confirmed '.$kind);
             if($kind==='glue'){
                 foreach(['ns.orbit-placeholder.com'=>['192.0.2.20',$at],$hostEdit['facts']['host']=>[$hostEdit['facts']['ip'],$hostEdit['at']]] as $host=>[$ip,$when]){
@@ -299,7 +299,7 @@ $owner=RecordFamilies::owner($requested,$status);
 $staff=storefrontDom(Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$limited->id])->html());
 $customer=storefrontDom(view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render());
 foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$dom){
-    $row=$dom->query($dom===$staff?'//*[@data-piece="row"][starts-with(normalize-space(.),"Glue records")]':'//li[@id="glue"]')->item(0);
+    $row=$dom->query('//*[@data-domains-key="glue"]')->item(0);
     // Staff read the first host's check time in the records head, so only the later edit has its own date. The customer's row is hosts and addresses.
     $checkHost($dom,$row,$reader,$first,'8.8.8.8',null);
     $checkHost($dom,$row,$reader,$second,'8.8.4.4',$dom===$staff?$hostEdit['at']:null);

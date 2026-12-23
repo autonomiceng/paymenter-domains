@@ -31,9 +31,7 @@ $p=$d->fresh()->observation;unset($p['records']);$d->fresh()->update(['observati
 ObservationRecords::hold($d->fresh(),'records_unavailable',$clock->now());
 foreach(['held','stopped']as$readState){
  if($readState==='stopped'){\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d->fresh())->update(['safe_code'=>'read_unavailable','tries'=>5]);}
- $heldHtml=$page();same($readState==='stopped'?1:0,storefrontDom($heldHtml)->query('//*[@data-piece="notice"]//a')->length,'Recovery action only when stopped');
- $row=storefrontDom($heldHtml)->query('//li[@id="dns"]')->item(0);
- $word=$readState==='stopped'?\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead:\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet;
- expect($row&&str_contains($row->textContent,$word->label()),$readState.' DNS records show the read state');
+ $held=domainPage($page());same($readState==='stopped'?1:0,count($held['notice']['links']??[]),'Recovery action only when stopped');
+ same(($readState==='stopped'?\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead:\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet)->value,$held['dns']['state'],$readState.' DNS records show the read state');
 }
 echo "Native record producer gates, numeric DNS/SRV and source identity pairs passed.\n";$nativeSuccessful=true;

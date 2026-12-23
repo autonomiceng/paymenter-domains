@@ -224,7 +224,7 @@ final class DomainDecisions
         }
         if ($invoice) {
             $covers=match(true) {$invoice!==$shared=>null,array_key_exists('autoPay',$edits)=>$edits['autoPay'],default=>DomainStates::autoPay($d,$state,app(Clock::class))};
-            $f['Open invoice']=[...Facts::row(Facts::invoiceName($invoice['id']),sub:DomainPage::invoiceWord($invoice['status']),url:Facts::invoiceUrl($invoice['id'])),'action'=>$invoice['action'],'covers'=>$covers];
+            $f['Open invoice']=[...Facts::row(Facts::invoiceName($invoice['id']),sub:DomainPage::invoiceWord($invoice['status']),url:Facts::invoiceUrl($invoice['id'])),'action'=>$invoice['action'],'state'=>$invoice['status'],'covers'=>$covers];
             if ($covers!==null) { $f['Auto Pay']=Facts::row(DomainPage::autoPayWord($covers)); }
         }
         if ($registered && ($families['read_failed']??($sync==='failed'))) {

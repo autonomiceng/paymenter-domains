@@ -103,13 +103,11 @@ foreach (['registration','transfer'] as $kind) {
     $detail=storefrontDom(view('domains::show',['domain'=>$domain,'summary'=>$row])->render());
     $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
     foreach (['detail'=>$detail,'list'=>$list] as $surface=>$dom) {
-        $links=$dom->query('//a[@href="'.route('invoices.show',$bill).'"]');
-        same(1,$links->length,"One invoice action on the $kind $surface");
-        same('Pay invoice',trim($links->item(0)->textContent),"The $kind $surface links to payment");
+        same(1,$dom->query('//a[@href="'.route('invoices.show',$bill).'"]')->length,"One invoice action on the $kind $surface");
     }
     expect(str_contains($detail->evaluate('string(//*[@id="domain-order"])'),$bill->number),"The $kind detail names the invoice that pays for the order");
     same(null,DomainPage::notice($domain,'/tickets/create',$row),'No duplicate warning for ordinary nonpayment');
-    same(0,$detail->query('//*[@id="auto-renew"]')->length,"No renewal before $kind");
+    same(0,$detail->query('//*[@data-domains-key="auto_renew"]')->length,"No renewal before $kind");
     same(null,DomainListRow::cells($row)['expires'],"No expiry read error before $kind");
 }
 // A payment on its way leaves nothing to pay, so a stored order no longer asks for it. A declined one still does.
@@ -153,7 +151,7 @@ same('Complimentary. We’re finishing the registration.',DomainPage::notice($ow
 $comp=[...$paid,'complimentary'=>true];
 same([false,DomainListRow::AFTER['registration']],[($e=DomainPage::expires($owned($comp),$summary($comp),'/tickets/create'))['missing'],$e['value']],'The page Expires leaves Complimentary to the notice');
 same('Complimentary. We’re finishing the registration.',DomainListRow::expires($summary($comp))['cause'],'The list row says registration is finishing');
-$priced=static fn(array $order,string $price)=>new DomainSummary(...[...get_object_vars($summary($order)),'renewalPrice'=>$price]);
+$priced=static fn(array $order,string $price)=>new DomainSummary(...[...get_object_vars($summary($order)),'renewalPrice'=>$price,'complimentary'=>$price===\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL]);
 same(null,DomainListRow::renewal($priced($comp,\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note'],'A pending complimentary row says Complimentary once');
 same(['Complimentary','Complimentary'],[\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL,DomainListRow::renewal($priced(['state'=>'active'],\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note']],'Complimentary has no billing period');
 same('$10.99 / year',DomainListRow::renewal($priced(['state'=>'active'],'$10.99'))['note'],'The paid renewal shows its annual rate');

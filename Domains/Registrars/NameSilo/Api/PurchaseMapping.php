@@ -8,6 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 /** The Domains catalogue admits the name and its sold ending before any mapping; mappings check syntax only. */
 final class PurchaseMapping implements \JsonSerializable
 {
+    /** The most hosts NameSilo takes for a domain. */
+    public const MAX_NAMESERVERS = 13;
     private readonly \SensitiveParameterValue $payload;
 
     private function __construct(public readonly string $command, #[\SensitiveParameter] array $parameters)
@@ -58,8 +60,8 @@ final class PurchaseMapping implements \JsonSerializable
     /** Shared local template and purchase validation, including in-zone hosts when the domain is known. */
     public static function nameservers(array $nameservers,?string $domain=null): array
     {
-        if (!array_is_list($nameservers) || count($nameservers) < 2 || count($nameservers) > 13) {
-            throw new \InvalidArgumentException('Supply between 2 and 13 nameservers.');
+        if (!array_is_list($nameservers) || count($nameservers) < 2 || count($nameservers) > self::MAX_NAMESERVERS) {
+            throw new \InvalidArgumentException('Supply between 2 and '.self::MAX_NAMESERVERS.' nameservers.');
         }
         $zone = $domain === null ? null : CanonicalName::normalize($domain);
         $parameters = []; $seen = [];

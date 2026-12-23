@@ -37,10 +37,10 @@ foreach($controls as $button){
     $check($dom->getElementById($button->getAttribute('aria-describedby'))!==null,'Paused controls name their reason');
 }
 // The registry lists another registrar. The owner can copy the old records but can't edit them here.
-$check(str_contains((string)$dom->querySelector('#dns [data-read-only]')?->textContent,'exact  TXT'),'The customer keeps the saved DNS value for copying');
-$check(str_contains((string)$dom->querySelector('#dns .domains-dns-inventory')?->textContent,'sip.example.com'),'The customer keeps the saved SRV target for copying');
-$edit=$dom->querySelector('#dns button[aria-disabled="true"][aria-describedby]');
-$check($edit && $dom->getElementById($edit->getAttribute('aria-describedby')) && !$dom->querySelector('#dns form, #dns [data-dialog-open]'),'The stopped DNS editor gives its reason without an active form');
+$check(str_contains((string)$dom->querySelector('[data-domains-key="dns"] [data-read-only]')?->textContent,'exact  TXT'),'The customer keeps the saved DNS value for copying');
+$check(str_contains((string)$dom->querySelector('[data-domains-key="dns"]')?->textContent,'sip.example.com'),'The customer keeps the saved SRV target for copying');
+$edit=$dom->querySelector('[data-domains-key="dns"] button[aria-disabled="true"][aria-describedby]');
+$check($edit && $dom->getElementById($edit->getAttribute('aria-describedby')) && !$dom->querySelector('[data-domains-key="dns"] form, [data-domains-key="dns"] [data-dialog-open]'),'The stopped DNS editor gives its reason without an active form');
 // Mail hosts need their priority in the read-only inventory, even when it is zero.
 $mx=$domain->management['dns'];
 $mx['inventory']=[['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>0],['name'=>'@','type'=>'MX','address'=>'backup.example.com.','mx_pref'=>25]];
@@ -152,7 +152,7 @@ $afterPage=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::ow
 same(null,$afterPage->management['dns']['caa_at']??null,'A saved list without CAA records has no historical CAA date');
 $afterHtml=view('domains::show',['domain'=>$afterPage,'recordFamilies'=>$afterFacts])->render();
 $afterDom=Dom\HTMLDocument::createFromString($afterHtml,LIBXML_NOERROR);
-$check(str_contains((string)$afterDom->querySelector('#dns [data-read-only]')?->textContent,'exact  TXT'),'The saved TXT record remains available to copy after a failed registrar recheck');
+$check(str_contains((string)$afterDom->querySelector('[data-domains-key="dns"] [data-read-only]')?->textContent,'exact  TXT'),'The saved TXT record remains available to copy after a failed registrar recheck');
 $after=$staffPage();
 $check($after->querySelector('[id$="-row-departure-next-step"]')!==null,'After the automatic attempt staff keep the next step');
 $check($readDates($after)===[[$absenceAt],[$automaticAt,$answerAt]],'An automatic failure dates the failed attempt and retained recheck separately');

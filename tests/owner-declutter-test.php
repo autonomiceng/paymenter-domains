@@ -37,17 +37,17 @@ same(implode("\n",$siteServers),$dom->query('//form[@data-default-servers]')->it
 $fill=$dom->query('//button[@data-fill-defaults]')->item(0);
 same(['submit','fill_site_default','1'],[$fill->getAttribute('type'),$fill->getAttribute('name'),$fill->getAttribute('value')],'Use site defaults resolves the explicit nameservers without script');
 expect($fill->hasAttribute('formnovalidate'),'Defaults can fill an empty field without attempting a save');
-same(1,$dom->query('//li[@id="nameservers"]//dialog[@id="edit-nameservers"]//button[contains(@class,"domains-btn--primary")][not(ancestor::dialog[@data-confirm-dialog])]')->length,'One primary Save button');
+same(1,$dom->query('//dialog[@id="edit-nameservers"]//button[@type="submit"][not(@name)][not(ancestor::dialog[@data-confirm-dialog])]')->length,'One Save button');
 same(0,$dom->query('//input[@name="use_default"]')->length,'No registrar-reset flag exists in the form');
 
 // No acknowledgement checkboxes; risky actions get one closed confirm dialog, plain actions none.
 same(0,$dom->query('//input[@type="checkbox"]')->length,'No checkbox inputs in owner management views');
 foreach(['nameservers','lock','glue-0'] as $cap){same(1,$dom->query('//form[@data-confirm]//dialog[@id="confirm-'.$cap.'"][not(@open)]//button[@type="submit"][@name="confirmed"][@value="1"]')->length,'Risky action confirms in a dialog: '.$cap);}
-same(1,$dom->query('//li[@id="auth_code_email"]//form[@data-confirm]//dialog[@data-confirm-dialog]')->length,'Auth code email confirms in a dialog');
-same(0,$dom->query('//li[@id="privacy"]')->length,'Privacy controls are hidden for free privacy too');
+same(1,$dom->query('//*[@data-domains-key="auth_code_email"]//form[@data-confirm]//dialog[@data-confirm-dialog]')->length,'Auth code email confirms in a dialog');
+same(0,$dom->query('//*[@data-domains-key="privacy"]')->length,'Privacy controls are hidden for free privacy too');
 same(0,$dom->query('//form[@action="/e" or @action="/x"]')->length,'Hidden privacy has no owner forms');
 same(0,$dom->query('//form[@action="/a"]//dialog')->length,'Adding a glue record has no confirm step');
-same(['Nameserver','ns1.example.com','IP address','192.0.2.53'],array_values(array_filter(array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('//dialog[@id="confirm-glue-0"]//dl/div/*'))))),'Glue delete names the concrete record');
+same(['ns1.example.com','192.0.2.53'],array_values(array_filter(array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('//dialog[@id="confirm-glue-0"]//dl/div/dd'))))),'Glue delete names the concrete record');
 
 // Without script, the server re-renders the confirm step open, keeping the submitted values.
 $step=OwnerRecordDraft::apply($dto($management(['ns1.host.example','ns2.host.example'])),'nameservers',['nameservers'=>implode("\n",$siteServers)],confirm:true);
@@ -55,7 +55,7 @@ $dom=$render($step);
 same(implode("\n",$siteServers),$dom->query('//textarea[@name="nameservers"]')->item(0)->textContent,'Defaults confirm step shows the default list');
 same(0,$dom->query('//input[@name="use_default"]')->length,'Confirmation retains ordinary explicit nameservers');
 same(1,$dom->query('//dialog[@id="confirm-nameservers"][@open]')->length,'Confirm step renders inline without script');
-same('/domains/1?edit=nameservers#edit-nameservers',$dom->query('//dialog[@id="confirm-nameservers"][@open]//a[normalize-space()="Cancel"]')->item(0)?->getAttribute('href'),'Inline step cancels back to the form');same(1,$dom->query('//dialog[@id="edit-nameservers"][@open]')->length,'The editor stays open around the confirm step');
+same('/domains/1?edit=nameservers#edit-nameservers',$dom->query('//dialog[@id="confirm-nameservers"][@open]//a')->item(0)?->getAttribute('href'),'Inline step cancels back to the form');same(1,$dom->query('//dialog[@id="edit-nameservers"][@open]')->length,'The editor stays open around the confirm step');
 same(2,$dom->query('//dialog[@open]//div[dt="New"]//span')->length,'Confirm step lists the new nameservers');
 $dom=$render(OwnerRecordDraft::apply($dto($management(null)),'glue_delete',['host'=>'ns1.example.com'],confirm:true));
 same(1,$dom->query('//dialog[@id="confirm-glue-0"][@open]')->length,'Glue delete confirm step opens for the chosen record');

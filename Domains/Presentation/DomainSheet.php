@@ -8,6 +8,8 @@ final readonly class DomainSheet
 {
     /** The page's sections and their rows, in order. */
     public const SECTIONS = ['DNS' => ['nameservers', 'dns', 'ds', 'glue'], 'Registration' => ['auto_renew', 'contacts', 'lock', 'privacy', 'auth_code_email']];
+    /** Every slot by its key, with its name. The pages print the keys (data-domains-key) on slots and rows alike. */
+    public const SLOTS = ['status' => 'Status', 'expires' => 'Expires', 'renewal_price' => 'Renewal price', 'restore_fee' => 'Restore fee', 'invoice' => 'Invoice', 'due' => 'Due', 'auto_pay' => 'Auto Pay'];
     /** @param array<string,?string> $slots @param array<string,array<string,?string>> $rows each section's rows @param array<string,?string> $actions every row's, also of one that does not show */
     private function __construct(private bool $redemption, public array $slots, public array $rows, private array $actions) {}
     /** @param array<string,array> $records by row, what this reader has: its family (RecordFamilies::read), records, progress, the actions granted, and held while none of them opens
@@ -24,8 +26,8 @@ final readonly class DomainSheet
             'privacy' => PrivacyVisibility::SHOWN,
             default => true,
         };
-        return new self($redemption, ['Status' => null, 'Expires' => null, $redemption ? 'Restore fee' : 'Renewal price' => null,
-            ...($invoice === null ? [] : ['Invoice' => $invoice['action']]), ...(($invoice['action'] ?? null) === 'pay' ? ['Due' => null] : []), ...(isset($invoice['covers']) ? ['Auto Pay' => null] : [])],
+        return new self($redemption, ['status' => null, 'expires' => null, $redemption ? 'restore_fee' : 'renewal_price' => null,
+            ...($invoice === null ? [] : ['invoice' => $invoice['action']]), ...(($invoice['action'] ?? null) === 'pay' ? ['due' => null] : []), ...(isset($invoice['covers']) ? ['auto_pay' => null] : [])],
             array_filter(array_map(fn (array $rows) => array_intersect_key($actions, array_flip(array_filter($rows, $shows))), self::SECTIONS)), $actions);
     }
     /** The editor a row opens, else the hosting panel that holds its records, else support for records on our own nameservers. */
@@ -55,5 +57,5 @@ final readonly class DomainSheet
     /** In redemption only a restore is possible, so the customer page offers its ticket and nothing else. */
     public function offersChanges(): bool { return !$this->redemption; }
     /** An invoice for this expiry is the way to pay, so a second request has no button beside it. */
-    public function offersRenewal(): bool { return !$this->redemption && !array_key_exists('Invoice', $this->slots); }
+    public function offersRenewal(): bool { return !$this->redemption && !array_key_exists('invoice', $this->slots); }
 }

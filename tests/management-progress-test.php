@@ -214,13 +214,11 @@ $confirmedAt=$clock->now()->getTimestamp();
 $clock->instant=$clock->now()->modify('+1 minute');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::failPrimary($dnsDomain->fresh(),$clock->now());
 $dnsPage=Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$dnsDomain->id]);
-$confirmed=(string)panelRowText($dnsPage->html(),'DNS records');
-expect(str_contains($confirmed,'2 records')&&str_contains($confirmed,StaffTime::at($confirmedAt)),'DNS keeps its confirmed records, SRV included, and their time after a failed read');
-expect(str_contains($confirmed,'Saved.'),'The saved request remains separate from the failed read');
+$row=domainPage($dnsPage->html())['dns'];
+expect((int)$row['value']===2&&in_array($confirmedAt,array_map('strtotime',$row['dates']),true),'DNS keeps its confirmed records, SRV included, and their time after a failed read');
 $notice=storefrontDom($dnsPage->html())->query('//*[@data-piece="notice"]//button[contains(@*[name()="wire:click"],"sync_now")]');
 same(1,$notice->length,'Staff can retry the failed read from its notice');
-same('Saved.',ManagementProgress::for($dnsDomain->fresh())['dns']['text'],'Failed sync does not rewrite the completed request');
-$dnsPage->assertSee('DNS records')->assertSee('Saved.');
+$request=ManagementProgress::for($dnsDomain->fresh())['dns']['text'];expect(str_contains($row['text'],$request),'The saved request remains separate from the failed read');
 // Advance the engine and UI clocks before recording the recovered observation.
 $readAt=$clock->now()->modify('+1 minute');$clock->instant=$readAt;Carbon\Carbon::setTestNow($readAt);Carbon\CarbonImmutable::setTestNow($readAt);
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($dnsDomain->fresh(),$inventory(),$readAt);

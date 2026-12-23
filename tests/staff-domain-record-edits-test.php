@@ -54,13 +54,13 @@ $op=$last('dns');same(['www','A','8.8.4.4'],[$op->payload['records'][0]['name'],
 $edit('DNS records','srv',['records'=>[['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'','priority'=>'1','weight'=>'2','port'=>'5060','value'=>'sip.example.com']]])->assertNotified(ManagementForms::REQUESTED);
 $op=$last('srv');same('sip',$op->payload['records'][0]['service'],'Staff SRV row reaches the request');$finish($op);
 // DNS and SRV share one zone write and one row, which shows the newest change to either.
-$row=static fn(string $html,string $label):string=>(string)panelRowText($html,$label);
+$row=static fn():array=>domainPage($view()->html())['dns'];
 same([(int)$op->id,false],[ManagementProgress::for($d->fresh())['dns']['id'],ManagementProgress::for($d->fresh())['dns']['pending']],'The finished SRV change is the latest on the shared DNS setting');
-expect(str_contains($row($view()->html(),'DNS records'),'Saved.'),'A finished SRV change shows on the DNS row');
+expect(str_contains($row()['text'],ManagementProgress::for($d->fresh())['dns']['text']),'A finished SRV change shows on the DNS row');
 DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'queued']);
 try {
     $waiting=ManagementProgress::for($d->fresh())['dns'];same([true,(int)$op->id],[$waiting['pending'],$waiting['id']],'The SRV change waits on the shared DNS setting');
-    expect(str_contains($row($view()->html(),'DNS records'),$waiting['text']),'A waiting SRV change shows on the DNS row');
+    expect(str_contains($row()['text'],$waiting['text']),'A waiting SRV change shows on the DNS row');
     expect(!isset(DomainEditActions::for($d->fresh())['rows']['DNS records']),'A waiting SRV change holds DNS and SRV edits');
 } finally { DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'succeeded']); }
 // A stopped SRV change reads as failed, never as done.
@@ -72,7 +72,7 @@ DB::transaction(static function () use ($op, $actor, $clock): void {
     DB::table('domains_operations')->where('id', $locked->id)->update(['state'=>'rejected']);
 });
 try {
-    $srvRow=$row($view()->html(),'DNS records');
+    $srvRow=$row()['text'];
     expect(str_contains($srvRow,State::Failed->label())&&!str_contains($srvRow,State::Completed->label()),'A stopped SRV change reads Failed, not Completed: '.$srvRow);
 } finally {
     DB::table(OperationSchema::EVIDENCE)->where('operation_id', $op->id)->where('kind', 'terminal')->delete();

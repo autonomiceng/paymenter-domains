@@ -9,9 +9,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, TransferState};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Registration, TransferState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, RegistrationCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, EnomLiveActivation, EnomTestManagement, NameSiloFeatureSettings, TestCatalogue,
 };
@@ -45,7 +46,7 @@ final readonly class Accounts
             default => false,
         };
     }
-    public static function nameserverLimit(string $registrar): int { return $registrar === 'enom' ? 12 : 13; }
+    public static function nameserverLimit(string $registrar): int { return $registrar === 'enom' ? Registration::MAX_NAMESERVERS : PurchaseMapping::MAX_NAMESERVERS; }
     public static function nameserverSuffix(string $registrar, string $host, bool $purchase = false): bool
     { return $registrar !== 'namesilo' || ($purchase ? !preg_match('/\.[0-9]+$/D',$host) : (bool) preg_match('/[a-z]/',substr($host,strrpos($host,'.')+1))); }
 

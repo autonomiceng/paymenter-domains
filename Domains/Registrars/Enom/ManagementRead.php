@@ -18,7 +18,7 @@ final class ManagementRead
     public static function nameservers(ProtocolResult $r): array
     {
         $raw=$r->value('dns'); $rows=is_string($raw)?[$raw]:$raw;
-        if(!is_array($rows)||!array_is_list($rows)||count($rows)>12){throw new \DomainException('Nameservers malformed.');}
+        if(!is_array($rows)||!array_is_list($rows)||count($rows)>Registration::MAX_NAMESERVERS){throw new \DomainException('Nameservers malformed.');}
         if (!$rows) { throw new \DomainException('Nameservers unknown.'); }
         return array_values(Registration::nameservers($rows));
     }

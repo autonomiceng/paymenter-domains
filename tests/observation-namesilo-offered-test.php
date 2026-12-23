@@ -49,9 +49,9 @@ $hosting->properties()->create(['name'=>'Domain','key'=>'domain','value'=>$d->do
 expect(str_contains($step(),'control panel'),'Running hosting for this domain has the control panel');
 $dnsRow=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'];
 expect(RecordFamilies::value($dnsRow,Reader::Customer)->state===null,'The control panel step is the row\'s value, not a note under Not supported');
-require_once __DIR__.'/Support/staff-panel.php';require_once __DIR__.'/Support/storefront.php';staffPanel();$staffPage=static fn(string ...$more)=>storefrontDom(Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,...$more]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html());
-same(1,$staffPage('admin.services.view','admin.services.update')->query('//a[normalize-space()="Open hosting"][contains(@href,"/'.$hosting->id.'/")]')->length,'Staff open the hosting service from the DNS records row');
-same(0,$staffPage()->query('//a[normalize-space()="Open hosting"]')->length,'Staff who cannot edit services get no link to one');
+require_once __DIR__.'/Support/staff-panel.php';require_once __DIR__.'/Support/storefront.php';staffPanel();$staffLinks=static fn(string ...$more)=>domainPage(Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,...$more]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html())['dns']['links'];
+expect(str_contains($staffLinks('admin.services.view','admin.services.update')[0]??'','/'.$hosting->id.'/'),'Staff open the hosting service from the DNS records row');
+same([],$staffLinks(),'Staff who cannot edit services get no link to one');
 $saved=$d->fresh()->observation;$newer=$saved;
 $newer['sections']['nameservers']=['name'=>$d->domain,'generation'=>$d->authority_generation,'account_fingerprint'=>$d->account_fingerprint,'operation_key'=>'moved-ns','at'=>$clock->now()->format(DATE_ATOM),'facts'=>['nameservers'=>['ns1.moved.example.net','ns2.moved.example.net']]];
 $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A confirmed move to other nameservers ends the control panel step before the next full read');

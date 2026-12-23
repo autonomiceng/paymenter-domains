@@ -8,11 +8,11 @@ final class RenewalPayment
 {
     /** The owner's line. link: the words in it that open Payment methods, null for none.
      * @return array{text:string,link:?string} */
-    public static function ownerLine(OwnedDomain $domain, bool $on, bool $complimentary = false): array
+    public static function ownerLine(OwnedDomain $domain, bool $on): array
     {
         $invoices = $on && $domain->invoicesScheduled;
-        $text = self::setting($invoices, $complimentary, $domain->autoPay ? (string) $domain->autoPayMethod : null, 'your');
-        if (!$invoices || $complimentary || !isset($domain->actions['autoPay'])) { return ['text' => $text, 'link' => null]; }
+        $text = self::setting($invoices, $domain->complimentary, $domain->autoPay ? (string) $domain->autoPayMethod : null, 'your');
+        if (!$invoices || $domain->complimentary || !isset($domain->actions['autoPay'])) { return ['text' => $text, 'link' => null]; }
         if ($domain->autoPay) { return ['text' => $text, 'link' => 'Auto Pay']; }
         // Manage while the account switch is On, so the link never offers to turn on what is already on.
         $link = $domain->autoPayAccount ? 'Manage Auto Pay' : 'Turn on Auto Pay';

@@ -19,15 +19,15 @@ foreach([true,false] as $renewOpen){
 }
 // A cancelled domain leads to Keep service where the host panel offers it, else to support.
 $ending=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($domain),'renewal'=>'Off','renewalOff'=>'cancellation','renewNow'=>[],'actions'=>['show'=>'/domains/1','keep'=>'/services/1']]);
-$link=static fn()=>array_map(fn($a)=>[trim($a->textContent),$a->getAttribute('href')],iterator_to_array(storefrontDom(view('domains::management.owner-auto-renew-row',['domain'=>$ending,'summary'=>null,'support'=>'/support','keys'=>[]])->render())->query('//li[@id="auto-renew"]/span[@class="domains-row__a"]//a')));
-same([['Contact support','/support']],$link(),'Without the panel action the row leads to support');
+$link=static fn()=>domainPage(view('domains::management.owner-auto-renew-row',['domain'=>$ending,'summary'=>null,'support'=>'/support','keys'=>[]])->render())['auto_renew']['links'];
+same(['/support'],$link(),'Without the panel action the row leads to support');
 mkdir($panel=storage_path('framework/testing/panel-views/services'),0775,true);file_put_contents($panel.'/cancellation-actions.blade.php','');
 app('view')->addLocation(dirname($panel));app('view')->getFinder()->flush();
-same([['Keep service','/services/1']],$link(),'With the panel action the row leads to Keep service');
+same(['/services/1'],$link(),'With the panel action the row leads to Keep service');
 // With Auto-renew off no later renewal is promised.
-foreach(['On'=>1,'Off'=>0] as $renewal=>$rows){
+foreach(['On'=>true,'Off'=>false] as $renewal=>$named){
     $next=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($domain),'renewal'=>$renewal]);
-    $html=view('domains::management.owner-renew',['domain'=>$next,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>['next_annual'=>'14.00']])->render();
-    same($rows,storefrontDom($html)->query('//dialog//dt[normalize-space(.)="Next annual renewal"]')->length,'The dialog names the next annual renewal only while Auto-renew is '.$renewal);
+    $html=view('domains::management.owner-renew',['domain'=>$next,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>['next_annual'=>'13.37']])->render();
+    same($named,str_contains(storefrontDom($html)->query('//dialog')->item(0)->textContent,'13.37'),'The dialog names the next annual renewal only while Auto-renew is '.$renewal);
 }
 $nativeSuccessful=true;echo "Renewal dialog cancellation passed.\n";

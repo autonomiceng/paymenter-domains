@@ -57,10 +57,9 @@ foreach ($cases as $case=>[$domain,$acquisition,$label,$reason]) {
         same(['inactive',1],[$old->getData()['filter'],$old->getData()['domains']->total()],'An old cancelled link selects the Inactive tab');
     }
     $row=$list->query('//tbody/tr')->item(0);
-    $show=storefrontDom($controller->show($request(),$d->id)->render());
-    $header=$show->query('//*[@data-piece="head-line"]//div[dt="Status"]')->item(0);
+    $show=domainPage($controller->show($request(),$d->id)->render());
     $native=app()->make(NativePresenter::class,['owned'=>$owners])->service($user,(int)$d->service_id);
-    $seen=['list'=>$text($list,'domains-panel-st',$list->query('td[@data-label="Status"]',$row)->item(0)),'detail'=>$text($show,'domains-panel-st',$header),'services page'=>[$native?->status]];
+    $seen=['list'=>$text($list,'domains-panel-st',$list->query('td[@data-label="Status"]',$row)->item(0)),'detail'=>[$show['status']['value']],'services page'=>[$native?->status]];
     foreach ($seen as $page=>$labels) { same([$label],$labels,'One status label on the '.$page.': '.$case); }
     // The detail page says its reason in the notice instead, so only the list carries it under the state.
     $reasons=['list'=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($list->query('td[@data-label="Status"]//*[contains(@class,"domains-panel-sub")]',$row)))];
@@ -92,15 +91,15 @@ foreach ([1=>'active',0=>'expires_today',-1=>'expired'] as $offset=>$want) {
 // A real expired domain gets its next step, and never a link to the ticket page that answers 404 when tickets are off.
 DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'expired','provider_expires_at'=>$day(-5)]);
 DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,'state'=>'succeeded']);
-$expired=static function()use($controller,$request,$d){$dom=storefrontDom($controller->show($request(),$d->id)->render());return [trim((string)$dom->query('//span[@class="domains-notice__tx"]')->item(0)?->textContent),array_map(fn($a)=>$a->value,iterator_to_array($dom->query('//div[@class="domains"]//a/@href[contains(.,"tickets")]')))];};
-$next='This domain has expired. Contact support to check whether it can still be renewed.';
-same([$next,[route('tickets.create')]],$expired(),'Tickets on: the expired notice links the ticket form');
+$expired=static function()use($controller,$request,$d){$html=$controller->show($request(),$d->id)->render();$notice=domainPage($html)['notice'];return [$notice['state'],$notice['links'],array_map(fn($a)=>$a->value,iterator_to_array(storefrontDom($html)->query('//div[@class="domains"]//a/@href[contains(.,"tickets")]')))];};
+same(['expired',[route('tickets.create')],[route('tickets.create')]],$expired(),'Tickets on: the expired notice links the ticket form');
 config(['settings.tickets_disabled'=>true]);
-same([$next,[]],$expired(),'Tickets off: the same words, with no link to a 404');
+same(['expired',[],[]],$expired(),'Tickets off: the same state, with no link to a 404');
 config(['settings.tickets_disabled'=>false]);
 // Redemption has no renewal route, so its next step is restoration through support, not a renewal check.
+same(['expired'],array_keys(array_filter(Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::PAST_EXPIRY,static fn(string $says)=>str_contains($says,Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE))),'Only a late domain is told it may still be renewed');
 DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'redemption','provider_expires_at'=>$day(-40)]);
-same(['This domain will be deleted unless we restore it.',[route('tickets.create')]],$expired(),'Redemption names restoration through support');
+same(['redemption',[route('tickets.create')],[route('tickets.create')]],$expired(),'Redemption is its own state and asks support for the restoration');
 // Saving a paid transfer code updates every customer status before a worker picks up the request.
 foreach ([0,1] as $registrar) {
     $saved=$newTransfer(placeholderComFixtureName('saved-status-'.$registrar.'-placeholder.com'),$registrar,true,false);
@@ -114,10 +113,8 @@ foreach ([0,1] as $registrar) {
     $dto=$owners->present($saved->domain->fresh());
     same(['paid',null,true],[$dto->order['state'],$dto->order['next'],$dto->transfer['received']],'Saved code leaves no customer step');
     same(['Pending transfer',null],[$dto->status,$dto->statusReason],'Saved code immediately clears the stale code request');
-    $detail=storefrontDom($controller->show($request(),$saved->domain_id)->render());
-    $header=$detail->query('//*[@data-piece="head-line"]')->item(0);
-    same(['Pending transfer'],$text($detail,'domains-panel-st',$header),'Detail header agrees with the paid no-action notice');
-    same([],$text($detail,'domains-panel-sub',$header),'Detail no longer asks for a saved code');
+    $detail=domainPage($controller->show($request(),$saved->domain_id)->render())['status'];
+    same(['Pending transfer',true],[$detail['value'],str_ends_with($detail['text'],$detail['value'])],'The detail status agrees with the paid no-action notice and no longer asks for a saved code');
     $list=storefrontDom($controller->index($request())->render());
     $row=$list->query('//tbody/tr[.//a[@href="'.route('domains.domains.show',$saved->domain_id).'"]]')->item(0);
     expect($row!==null,'Saved transfer exists in the customer list');

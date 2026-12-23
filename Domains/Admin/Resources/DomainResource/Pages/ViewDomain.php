@@ -103,23 +103,25 @@ class ViewDomain extends RecordDetailPage
         // A confirmed departure names its saved reason and who confirmed it (mock 07).
         if (($r=DepartedPage::record($d))!==null) { [$note,$confirmed]=DepartedPage::head($d,$r); $head->note($note); return $confirmed===null?$head:$head->detail($confirmed); }
         if (!$this->departureSuspected()) {
-            foreach ($this->slots() as $slot=>$fact) { if ($slot==='Invoice'&&$fact['url']) { $head->link($fact['value'],$fact['url']); } else { $head->fact($fact['label'],$fact['value']===Plain::On->label()?Plain::On:Fact::names([$fact['value']]),$slot==='Due'); if ($slot==='Expires'&&($restored=$this->getAction('restored',false))?->isVisible()) { $head->action($restored); } } }
+            foreach ($this->slots() as $slot=>$fact) { ($slot==='invoice'&&$fact['url']?$head->link($fact['value'],$fact['url']):$head->fact($fact['label'],$fact['value']===Plain::On->label()?Plain::On:Fact::names([$fact['value']]),$slot==='due'))->named($slot,$fact['state'],$fact['date']); if ($slot==='expires'&&($restored=$this->getAction('restored',false))?->isVisible()) { $head->action($restored->extraAttributes(['data-domains-key'=>'restored'])); } }
             return $head;
         }
         return $head->note('Not in our registrar account.');
     }
     /** Each slot's row in the facts. */
-    private const SLOTS=['Expires'=>'Expires','Renewal price'=>'Renewal price','Restore fee'=>'Restore fee','Invoice'=>'Open invoice','Due'=>'Next invoice','Auto Pay'=>'Auto Pay'];
-    /** The slots the head shows, by the customer's names. One that needs staff, with no value or something to add, stays a row. @return array<string,array> */
+    private const SLOTS=['expires'=>'Expires','renewal_price'=>'Renewal price','restore_fee'=>'Restore fee','invoice'=>'Open invoice','due'=>'Next invoice','auto_pay'=>'Auto Pay'];
+    /** The slots the head shows, by the customer's keys. One that needs staff, with no value or something to add, stays a row. @return array<string,array> */
     private function slots(): array
     {
         $facts=$this->facts();$slots=[];
         foreach ($this->departureSuspected()?[]:array_keys($this->sheet()->slots) as $slot) {
             $fact=$facts[self::SLOTS[$slot]??'']??null;
-            if (!is_string($fact['value']??null)||($fact['tone']??null)!==null||$slot!=='Invoice'&&($fact['sub']??null)!==null||$slot==='Due'&&!isset($fact['due'])) { continue; }
-            $slots[$slot]=['url'=>$fact['url']??null,'label'=>$slot==='Expires'?DomainPage::expiryLabel(BillingCalendar::daysLeft($this->getRecord()->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now())):$slot,'value'=>match ($slot) {
-                'Invoice'=>$fact['value'].' ('.$fact['sub'].')',
-                'Due'=>StaffTime::day($fact['due']).(StaffTime::pastDue($fact['due'],app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())?', Past due':''),
+            if (!is_string($fact['value']??null)||($fact['tone']??null)!==null||$slot!=='invoice'&&($fact['sub']??null)!==null||$slot==='due'&&!isset($fact['due'])) { continue; }
+            $expiry=$this->getRecord()->provider_expires_at?->format('Y-m-d');$past=isset($fact['due'])&&StaffTime::pastDue($fact['due'],app(Clock::class)->now());
+            $slots[$slot]=['url'=>$fact['url']??null,'label'=>$slot==='expires'?DomainPage::expiryLabel(BillingCalendar::daysLeft($expiry,app(Clock::class)->now())):DomainSheet::SLOTS[$slot],
+                'state'=>match ($slot) { 'invoice'=>$fact['state'],'due'=>$past?'past_due':null,'auto_pay'=>$facts['Open invoice']['covers']?'on':'off',default=>null },'date'=>$slot==='expires'?$expiry:$fact['due']??null,'value'=>match ($slot) {
+                'invoice'=>$fact['value'].' ('.$fact['sub'].')',
+                'due'=>StaffTime::day($fact['due']).($past?', Past due':''),
                 default=>$fact['value'],
             }];
         }
@@ -602,7 +604,8 @@ class ViewDomain extends RecordDetailPage
         if ($label==='Service'&&$fact['value']!==null) { $fact['value']=$this->getRecord()->domain.' registration'; }
         $key=['Transfer lock'=>'locked','WHOIS privacy'=>'privacy','Registrar auto-renew'=>'auto_renew'][$label]??null;
         if ($key) { $fact['confirmed']=$this->familyState()['switches'][$key]??null; $fact['shownReads']=$this->shownReads(); }
-        $row=DomainRows::row($label,$fact,$side,self::SHOWN[$label]??null);
+        $name=self::ROWS[$label]??(array_search($label,self::SLOTS,true)?:null);
+        $row=DomainRows::row($label,$fact,$side,self::SHOWN[$label]??null)->named($name,$name===null?null:$this->sheet()->action($name));
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
             // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit and Edit SRV are muted.
             if ($label==='DNS records'&&\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()&&($stopped=DepartureChecks::dnsStopped($this->getRecord()))!==null) { return $row->blocked($stopped." Confirm doesn't change DNS."); } if ($label==='Renewal'&&($this->cachedActions['resume']??null)?->isVisible()) { return $row->blocked('Auto-renew can turn on once this domain is back in our registrar account.'); } }
