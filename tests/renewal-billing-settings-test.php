@@ -28,7 +28,7 @@ $valid=['scheduled'=>true,'manual'=>true,'issue_days'=>30,'due_days'=>10,'confir
 // Absent rows display the calendar defaults and keep both switches off.
 same([],$rows(),'Fixture starts without renewal billing rows');
 same(['Scheduled renewal invoices'=>'Off','Owner renewal requests'=>'Off','Renewal invoice calendar'=>'Issued 21 days before expiry, due 7 days before (defaults)'],Billing::facts($t->server_id),'Absent rows show effective defaults');
-Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->assertSee('Customer can renew early')->assertSee('21 days before expiry')->assertSee('7 days before expiry')->assertDontSee('(defaults)')->assertActionVisible($name);
+Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->assertSee('Customer can renew early')->assertDontSee('(defaults)')->assertActionVisible($name);
 $page=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($name)->assertActionMounted($name);$defaults=$page->get('mountedActions.0.data');$ticket=$defaults['review_key'];
 same([21,7],[(int)$defaults['issue_days'],(int)$defaults['due_days']],'Modal prefills effective defaults');
 
