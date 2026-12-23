@@ -10,8 +10,8 @@ use Filament\Notifications\Notification;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, RoutingProfileResource};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarPage, RegistrarRows, Sheet};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\{LiveActivationAction, PriceFreshnessAction, RestoreCostAction, SettingsActions};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
@@ -237,7 +237,7 @@ class RegistrarAccount extends DetailPage
     private function accountRows(Account $a): array
     {
         $rows = [self::fact('Registrar', TldFacts::registrar($a->registrar_key)), self::fact('Mode', RegistrarFacts::mode($a), null, RegistrarFacts::MODE_HELP)];
-        if ($a->registrar_key === 'enom') {
+        if (Accounts::usesApiUser($a->registrar_key)) {
             $user = RegistrarFacts::apiUser($a);
             // A user we can't read keeps Edit beside it, unless this site is off.
             $rows[] = [...self::fact('API user', $user, $user === null && $this->pause === null ? 'Identity not verified yet.' : null), 'mono' => true, 'edit' => true,

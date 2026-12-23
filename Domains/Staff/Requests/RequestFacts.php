@@ -129,10 +129,10 @@ final class RequestFacts
             if (self::pastCutoff($op,$blockedCode)) { $out['cutoff']='Auth code deadline passed.'; }
             elseif ($op->state==='held' && $r && ($r->unsealed()||$r->sealedRefusal()) && RenewalRetries::refusedTooLate($op,app(Clock::class)->now())) { $out['cutoff']='Too late to send this renewal.'; }
             $admissionHold=$op->state==='held'&&RenewalCycles::registrarVirgin($op)&&ReleaseDecision::renewalAdmission((string)$op->action,$op->safe_code);
-            if ($op->registrar_key==='namesilo' && $op->action==='renew' && ($admissionHold || !$r->untouched())
+            if ($op->action==='renew' && ($admissionHold || !$r->untouched())
                 && (($p['renewal_execution']['reason']??null)==='provider_auto_renew_unconfirmed'
                     || $op->safe_code==='provider_auto_renew_unconfirmed')) {
-                $out['auto_renew']='Turn off auto-renew at NameSilo.';
+                $out['auto_renew']='Turn off auto-renew at '.PaidUncertainty::registrar($op).'.';
             }
             // The refund row appears once money is in question: a refund was recorded, one is possible, or a paid request ended.
             $closed=$op->state==='rejected'; $neverPaid=UnpaidAcquisitionProof::neverPaid($op); $waits=false;

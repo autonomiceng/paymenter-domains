@@ -42,7 +42,7 @@ final class SettingsActions
     public const SAVED_OUTCOME_UNKNOWN='NameSilo accepted the key, but we can’t tell if the account saved. '.self::OUTCOME_NEXT;
     public const GENERIC_OUTCOME_UNKNOWN='We can’t tell if a key check was sent or if the account saved. '.self::OUTCOME_NEXT;
     private const NO_KEY_CHECK='No key check was sent and nothing was saved.';
-    private const REGISTRARS=['enom'=>'Enom','namesilo'=>'NameSilo'];
+    private const REGISTRARS=Accounts::NAMES;
     private const NOT_SENT='Nothing was sent to the registrar.';
     /** Each switch clicks straight through; the audit keeps who, when, before and after. Popups: spends money or stops sales. */
     private const SWITCHES=['late_renewal','processing','test_renewal','test_management','dns_tools','test_transfer','live_renewal','live_management','live_transfer','renew_early'];
@@ -720,7 +720,7 @@ final class SettingsActions
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNCONFIRMED=>'Registrar key could not be confirmed. Nothing was saved. Check the API details and try again.',
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNANSWERED=>self::registrarName($data)." didn't answer. Nothing was saved. Try again in a few minutes.",
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::REFUSED=>self::registrarName($data).' refused this API key. Nothing was saved. Check the key, its account type and any IP limit set on it.',
-                StaffSettingsWrites::NOT_VERIFIED=>Account::where('server_id',$server)->value('registrar_key')==='namesilo'?'NameSilo did not confirm the balance. The last saved balance stays. Trying again may send one more balance read.':'Enom did not confirm the balance. The last saved balance stays.',
+                StaffSettingsWrites::NOT_VERIFIED=>(Accounts::displayName((string)Account::where('server_id',$server)->value('registrar_key'))??'The registrar').' did not confirm the balance. The last saved balance stays.',
                 IdentityRefused::ENVIRONMENT_REFUSED=>'Enom reads for this account type are off on this site. '.self::NOT_SENT,
                 IdentityRefused::ACCOUNT_CHANGED=>'These credentials belong to a different account. The saved account was kept.',
                 StaffSettingsWrites::SANDBOX_CONFIRM=>'Tick the box to continue. '.self::NO_KEY_CHECK,

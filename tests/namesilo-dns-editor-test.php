@@ -129,13 +129,13 @@ $dns=domainPage($dnsOpen()->getContent())['dns'];same(['ds',true],[$dns['state']
 // The customer form and the staff form refuse any other nameservers too.
 $move=fn(string $host,$who)=>(new ManagementForms($management,$ports))->submit($who,$d->fresh(),'nameservers',['confirmed'=>'1','nameservers'=>"ns1.$host\nns2.$host"],bin2hex(random_bytes(32)));
 foreach([$user,$staff]as$who){try{$move('other.example.net',$who);expect(false,'A signed domain moves nowhere');}
-    catch(OwnerFormValidation $e){same(DsState::REMOVE,$e->messages($d->domain)['nameservers'],'The form says why');
+    catch(OwnerFormValidation $e){same(DsState::REMOVE,$e->messages($d->domain,[],$d->registrar_key)['nameservers'],'The form says why');
         same(DsState::REMOVE_STAFF,(new ReflectionMethod(DomainEditActions::class,'failure'))->invoke(null,$d,'nameservers',[],$e),'Staff read their own step');}}
 // A DS record we have read stays known until a whole list shows it is gone, however little the next read gives.
 $bad=['digest'=>'XYZ']+$ds[0];
 foreach([[$bad],[$ds[0],$bad]] as $rows){
     $read($rows);same([false,true],[isset(ObservationProjection::sections($d->fresh())['ds']),DsState::nameserversWait($d->fresh())],'A partly read DS list: '.count($rows));}
-same(DsState::REMOVE,(function()use($move,$user,$d){try{$move('other.example.net',$user);}catch(OwnerFormValidation $e){return $e->messages($d->domain)['nameservers'];}})(),'So a partly read list blocks the switch');
+same(DsState::REMOVE,(function()use($move,$user,$d){try{$move('other.example.net',$user);}catch(OwnerFormValidation $e){return $e->messages($d->domain,[],$d->registrar_key)['nameservers'];}})(),'So a partly read list blocks the switch');
 same([302,1],$switch([]),'A domain without DS records can switch');
 $read([$bad]);same(false,DsState::nameserversWait($d->fresh()),'After a whole list without records, an unread one proves nothing');
 $read([$ds[0],$bad]);same(true,DsState::nameserversWait($d->fresh()),'One valid record in a partly read list proves the domain is signed');$read([]);

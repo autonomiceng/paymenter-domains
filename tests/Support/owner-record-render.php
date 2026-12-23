@@ -23,7 +23,7 @@ foreach(['ds','glue']as$kind){
     $errorSection=$section($kind,$records[$kind]);
     if($kind==='glue'){$errorSection['retry']=['action'=>'glue_update','values'=>['host'=>$records['glue'][0]['host'],'ip'=>'bad-address']];}
     if($kind==='ds'){$errorSection['retry']=['action'=>'ds_add','values'=>['ds'=>['key_tag'=>'65536','algorithm'=>'13','digest_type'=>'2','digest'=>'bad-digest']]];}
-    $pages[$group.'-errors']=$draw([$kind=>$errorSection],(new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormValidation($fields))->messages($enom->name));
+    $pages[$group.'-errors']=$draw([$kind=>$errorSection],(new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormValidation($fields))->messages($enom->name,[],'enom'));
 }
 $pages['ns-contact-errors']=$draw($ns->management,['nameservers'=>'Check the nameservers.','contact.first_name'=>'Check this contact detail.','contact.state_province'=>'Check this contact detail.','contact.phone'=>'Check this contact detail.']);
 $pages['unsupported']=$draw($ns->management);

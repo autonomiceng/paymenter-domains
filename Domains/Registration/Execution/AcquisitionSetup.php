@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,TermSupport};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation,Tld};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration as EnomRegistration;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
@@ -27,7 +28,7 @@ final class AcquisitionSetup
     public static function validate(Domain $domain, Operation $op, mixed $servers, bool $privacy, ?string $registrar = null): array
     {
         $registrar ??= $domain->registrar_key;
-        if (!in_array($registrar, ['enom', 'namesilo'], true)) { throw new SetupValidation(['nameservers']); }
+        if (!Accounts::known($registrar)) { throw new SetupValidation(['nameservers']); }
         if ($privacy && ($registrar === 'enom' || $domain->tld === 'us')) { throw new SetupValidation(['privacy']); }
         try {
             if ($registrar === 'enom') {

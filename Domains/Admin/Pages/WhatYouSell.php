@@ -31,7 +31,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,OfferRow};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Offers};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
@@ -577,7 +577,7 @@ class WhatYouSell extends Page implements HasTable
                 Filter::make('for_sale')->label('For sale')->default(fn()=>$this->tld===null)->query(fn($query)=>$this->reads()->forSale($query)),
                 Filter::make('country')->label('Country TLDs')->query(fn($query)=>$query->where(fn($q)=>$q->where('tld','like','__')->orWhere('tld','like','%.__'))),
                 Filter::make('no_cost')->label('No cost yet')->query(fn($query)=>$query->whereNull('register_cost')),
-                SelectFilter::make('registrar_key')->label('Registrar')->options(['enom'=>'Enom','namesilo'=>'NameSilo']),
+                SelectFilter::make('registrar_key')->label('Registrar')->options(Accounts::NAMES),
                 SelectFilter::make('server_id')->label('Registrar account')->options(fn()=>$this->accounts()),
                 Filter::make('needs_attention')->label('Terms need attention')->query(function($query){
                     $account=filter_var($this->getTableFilterState('server_id')['value']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])?:$this->account;

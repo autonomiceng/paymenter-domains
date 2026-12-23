@@ -28,7 +28,7 @@ final class RefundProof
         if ($op->action === 'renew' && RegistrarAnswers::unprocessed($op, $d)) {
             self::requireOwned($op, $d);
             self::requireAnsweredAttempt($op);
-            $sentReason = RegistrarAnswers::notProcessedReason($op);
+            $sentReason = RegistrarAnswers::NOT_PROCESSED;
             return null;
         }
         $sentReason = null;
@@ -64,7 +64,7 @@ final class RefundProof
         }
         $reason = match ($op->action) {
             'register' => $op->safe_code === 'refund_approved' && in_array($d->status, ['registration_pending', 'registration_rejected'], true)
-                ? RegistrarAnswers::notProcessedReason($op) : null,
+                ? RegistrarAnswers::NOT_PROCESSED : null,
             'transfer' => $op->safe_code === TransferRejections::CODE && $d->status === 'transfer_rejected'
                 && TransferRejections::matchesAccounting($op, $facts->purchaseEvidence, $answer->answer) ? TransferRejections::CODE : null,
             default => null,

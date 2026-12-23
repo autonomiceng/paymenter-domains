@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Accounts\EnomLiveActivation, Dispatch\Accounts};
 use Filament\Actions\Action;
 use Filament\Forms\Components\{Checkbox,Hidden};
 use Filament\Notifications\Notification;
@@ -19,7 +19,7 @@ final class LiveActivationAction
 {
     public static function offered(Account $a): bool
     {
-        if(!in_array($a->registrar_key,['enom','namesilo'],true)||$a->environment!=='live'||!Staff::can(Staff::POLICY)||!Staff::can(Staff::COSTS)||!Staff::can(Review::permission('activate'))){return false;}
+        if(!Accounts::known($a->registrar_key)||$a->environment!=='live'||!Staff::can(Staff::POLICY)||!Staff::can(Staff::COSTS)||!Staff::can(Review::permission('activate'))){return false;}
         try{AccountBindings::binding($a);return true;}catch(\Exception){return false;}
     }
     public static function summary(Account $a,?array $features=null): HtmlString

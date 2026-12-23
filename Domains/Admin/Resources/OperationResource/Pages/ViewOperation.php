@@ -322,7 +322,7 @@ class ViewOperation extends RecordDetailPage
     {
         $check=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::status($op)??[];
         $last=isset($check['read_at'])?\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$check['read_at']):null;
-        $history=$op->registrar_key==='enom'?'Enom’s order history':'the registrar';
+        $history=PaidUncertainty::registrar($op).'’s order history';
         return match (RequestFacts::answerState($op)) {
             'unclear'=>RequestRows::text('No clear answer',trim(($n=(int)($op->action==='renew'?($op->policy['renewal_polls']??0):($op->policy['reconciliation']['polls']??0)))>0
                 ?$n.' '.($n===1?'check':'checks').' of '.$history.'.':'').($last?' Last read '.$last.'.':'')),

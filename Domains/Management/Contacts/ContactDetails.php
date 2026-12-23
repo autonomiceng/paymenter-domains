@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Contacts;
 
 use App\Models\{CustomProperty, User};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 
 /** Local validation only. Provider acceptance and contact readback remain separate gates. */
 final class ContactDetails
@@ -45,7 +46,7 @@ final class ContactDetails
 
     public static function validate(string $registrar, #[\SensitiveParameter] mixed $contacts): array
     {
-        if (!in_array($registrar, ['enom', 'namesilo'], true)) { throw new \DomainException('Contact schema unavailable.'); }
+        if (!Accounts::known($registrar)) { throw new \DomainException('Contact schema unavailable.'); }
         $limits = self::limits($registrar); $errors = []; $clean = []; $refusals = [];
         if (!is_array($contacts) || array_diff(array_keys($contacts), self::ROLES)) { $errors[] = 'contacts'; }
         foreach (self::ROLES as $role) {

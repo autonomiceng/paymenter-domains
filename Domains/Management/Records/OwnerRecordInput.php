@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, 
 /** Browser adaptation only. The existing driver and engine revalidate and authorize the request. */
 final class OwnerRecordInput
 {
-    public static function payload(string $action, #[\SensitiveParameter] array $p, string $name, string $registrar='enom'): array
+    public static function payload(string $action, #[\SensitiveParameter] array $p, string $name, string $registrar): array
     {
         $errors=[];
         $check=static function(string $field, \Closure $validate)use(&$errors):void {

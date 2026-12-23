@@ -83,7 +83,10 @@ final class CartCheckoutRefresh
                     OrderContact::capture(Auth::user(), $tld, $action, $item);
                 }
             } catch (ContactValidation $e) {
-                self::contactErrors($component, $e, $tld->registrar_key ?? 'enom');
+                // A malformed form fails before any domain is read and names no field. The notice below covers it.
+                foreach (isset($tld) ? OwnerFormValidation::contact($e)->messages('', [], $tld->registrar_key) : [] as $field => $message) {
+                    $component->addError($field, $message);
+                }
                 // The contact form focuses the field and shows its correction. Themes without it need directions to Account.
                 if ($params === [] && !str_starts_with($e->fields[0] ?? '', 'us.')) {
                     $component->notify('Check your '.implode(', ', $e->labels()).' in Account. Save your details, then return to the cart and try checkout again.', 'error');
@@ -168,13 +171,6 @@ final class CartCheckoutRefresh
             $context->addMemo('domains_check_notice', $store->get('domains.check_notice'));
             OrderContact::clear();
         });
-    }
-
-    private static function contactErrors(Cart $component, ContactValidation $error, string $registrar): void
-    {
-        foreach (OwnerFormValidation::contact($error)->messages('', registrar:$registrar) as $field => $message) {
-            $component->addError($field, $message);
-        }
     }
 
     private static function removed(Cart $component, CartLinesRemoved $removed): void

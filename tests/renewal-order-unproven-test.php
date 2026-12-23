@@ -7,7 +7,11 @@ require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\LiveActivationAction;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Disposition, Environment, Query, SendState};
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Operations\{ExecutionRecord, PersistedExecution};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
@@ -92,13 +96,16 @@ foreach (['failed domain read', 'missing detail', 'unreadable detail', 'charge i
 [$op, $engine, $writer, $completion] = $sent('renew-unproven-placeholder.com', '2027-10-18', 'failed order read');
 $readUntilStopped($op, $completion, 'credit once');
 $op = $op->fresh();
+// A saved row can name a registrar this extension doesn't know: no answer is taken, kept or offered Live for it.
+$stranger = static function ($row) { $row = clone $row; $row->registrar_key = 'other'; return $row; };
+same([true, false], [RegistrarAnswers::eligible($op, $clock->now()), RegistrarAnswers::eligible($stranger($op), $clock->now())], 'An unknown registrar takes no staff answer');
 $before = $credit(); $writes = $state->writes;
 expect($record($op, $answerOnly, 'not_processed') !== null, 'Not processed needs refund permission');
 same([null, $before], [MoneyFacts::authorization($op->fresh()), $credit()], 'A refused answer moves no money');
 expect($record($op, $full, 'accepted', '9003') !== null, 'Processed must name the saved order number');
 same(null, $record($op, $full, 'not_processed')?->getMessage(), 'Not processed is recorded');
 $op = $op->fresh();
-same(['rejected', 'refund_approved', 'enom_not_processed'], [$op->state, $op->safe_code, MoneyFacts::authorization($op)], 'Staff authorize the refund');
+same(['rejected', 'refund_approved', 'registrar_not_processed'], [$op->state, $op->safe_code, MoneyFacts::authorization($op)], 'Staff authorize the refund');
 same(number_format((float) $before + (float) $op->amount, 2, '.', ''), number_format((float) $credit(), 2, '.', ''), 'The payment comes back once as account credit');
 same('9002', $op->policy['enom_answer']['unproven_order'] ?? null, 'The answer keeps the order number Enom returned');
 $after = $credit();
@@ -108,6 +115,21 @@ same([$after, $writes, 'rejected'], [$credit(), $state->writes, $op->fresh()->st
 // The audited answer is return proof, never local-refusal proof, and it stays tied to the sealed attempt row.
 $refusedBy = static function (Closure $check): bool { try { $check(); return false; } catch (DomainException) { return true; } };
 $answered = $op->fresh();
+expect(RegistrarAnswers::retained($answered) !== null && RegistrarAnswers::retained($stranger($answered)) === null, 'An unknown registrar keeps no staff answer');
+$proves = static function (string $registrar) use ($clock): bool {
+    $binding = new AccountBinding($registrar, 1, Environment::Test, 'synthetic'); $query = new Query('staff-answer-placeholder.com', Action::Register, 1);
+    $answer = new PersistedExecution($binding, $query, 'staff-answer', Disposition::Accepted, SendState::Sent, '9002');
+    try { $answer->requireAttempt(new AttemptEvidence($binding, $query, 'staff-answer', 1, ExecutionRecord::StaffAnswer, SendState::Sent, $clock->now(), $clock->now(), providerReference: '9002')); return true; }
+    catch (InvalidArgumentException) { return false; }
+};
+same([true, false], [$proves('enom'), $proves('other')], 'A staff answer for an unknown registrar proves no purchase');
+Illuminate\Support\Facades\Auth::setUser($staffWith(['admin.domains.view', 'admin.domains.manage-policy', 'admin.domains.costs', 'admin.domains.settings.activate'], 'Live activation'));
+$live = static function (string $registrar): bool {
+    $account = (new Account)->forceFill(['server_id' => 1, 'registrar_key' => $registrar, 'environment' => 'live', 'stable_identity' => 'synthetic',
+        'account_fingerprint' => (new AccountBinding($registrar, 1, Environment::Live, 'synthetic'))->fingerprint]);
+    return LiveActivationAction::offered($account);
+};
+same([true, false], [$live('enom'), $live('other')], 'Live is never offered for an unknown registrar');
 same($answered->policy['enom_answer'], renewalAttempt($answered)?->unprocessedAnswer(), 'The audited answer is retained on the sealed attempt');
 expect(!$refusedBy(fn () => \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireReturnable($answered, $answered->domain)), 'Not processed is return proof');
 expect($refusedBy(fn () => \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($answered, $answered->domain)), 'Not processed grants no same-debt retry');

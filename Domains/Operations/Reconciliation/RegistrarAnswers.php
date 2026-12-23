@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +27,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
 final class RegistrarAnswers
 {
+    /** Why a sent purchase may be returned: the registrar says it never processed it. */
+    public const NOT_PROCESSED='registrar_not_processed';
     private static ?array $writing=null;
     private const LATER_EXPIRY = 'The registrar now shows a later expiry for this domain, so this renewal can’t be recorded as not processed.';
     private const POSITIVE_PROOF = 'A check saw a charge or a new expiry for this renewal, so it can’t be recorded as not processed.';
@@ -51,8 +53,6 @@ final class RegistrarAnswers
     /** Both refund permissions are required for a negative answer, even before returning payment. */
     public static function canRecordNotProcessed(?\App\Models\User $staff): bool
     { return $staff !== null && $staff->hasPermission('admin.domains.manage') && $staff->hasPermission('admin.invoices.update'); }
-    public static function notProcessedReason(Operation $op): string
-    { return $op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed'; }
     /** Saved answers, status checks and transfer follow-ups depend on these exact serialized inputs.
      * Purchase reconciliation is excluded from the retained attempt format before hashing.
      * $renewal: the renewal's attempt facts when the caller already read them. */
@@ -123,7 +123,7 @@ final class RegistrarAnswers
     }
     public static function eligible(Operation $op, \DateTimeImmutable $now, ?array $money = null): bool
     {
-        if (!in_array($op->registrar_key, ['enom', 'namesilo'], true)) { return false; }
+        if (!Accounts::known($op->registrar_key)) { return false; }
         try {
             if ($op->action === 'transfer') { return TransferRejections::eligible($op, $money); }
             if ($op->action === 'register') {
@@ -381,7 +381,7 @@ final class RegistrarAnswers
             if($outcome==='accepted'){$policy['renewal_polls']=0;$policy['reconciliation']['polls']=0;}
             if (($op->action === 'renew' || $op->funding_basis === 'complimentary') && ($transfer || $outcome === 'not_processed')
                 && ($prior === null || $op->closeAuthority(true) === null)) {
-                $reason = $transfer ? TransferRejections::CODE : self::notProcessedReason($op);
+                $reason = $transfer ? TransferRejections::CODE : self::NOT_PROCESSED;
                 if (OperationWriter::at($now)->recordCloseAuthority((int) $op->id, ['actor_id' => $review->actorId, 'reason' => $reason,
                     'operation_key' => $op->operation_key, 'generation' => $op->authority_generation]) !== Transition::Applied) {
                     throw new \DomainException(StaffOperationReview::CHANGED);
@@ -445,7 +445,7 @@ final class RegistrarAnswers
     {
         $a = $op->action === 'renew' ? ($op->policy['enom_answer'] ?? null) : $op->acquisitionAttempt()?->answer();
         if ($op->action !== 'renew' && ($a['outcome'] ?? null) !== 'accepted') { return null; }
-        return is_array($a)&&self::readable($op)&&in_array($op->registrar_key,['enom','namesilo'],true)&&in_array($op->action,['register','renew','transfer'],true)
+        return is_array($a)&&self::readable($op)&&Accounts::known($op->registrar_key)&&in_array($op->action,['register','renew','transfer'],true)
             &&($a['identity']??null)===self::identity($op)&&($a['operation_key']??null)===$op->operation_key
             &&($op->registrar_key!=='namesilo'||($a['account']??null)===self::account($op))&&is_int($a['actor_id']??null)&&$a['actor_id']>0?$a:null;
     }

@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Intent;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 /** Saved facts only. No reader factory, credentials or provider calls. */
@@ -31,7 +32,7 @@ final class TldFacts
             ->whereColumn('a.server_id','domains_tlds.server_id')->whereColumn('a.registrar_key','domains_tlds.registrar_key')
             ->whereColumn('a.account_fingerprint','domains_tlds.account_fingerprint'));
     }
-    public static function registrar(string $key): string { return ['enom'=>'Enom','namesilo'=>'NameSilo'][$key]??\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL; }
+    public static function registrar(string $key): string { return Accounts::displayName($key)??\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL; }
     public static function holders(Tld $tld): int
     { return Domain::where(['server_id'=>$tld->server_id,'tld'=>$tld->tld,'account_fingerprint'=>$tld->account_fingerprint])->whereNotNull('reservation_name')->count(); }
     /** Server id of the account that takes new orders for this TLD, or null when none is selected. */

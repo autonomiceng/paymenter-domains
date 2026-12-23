@@ -12,13 +12,13 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication,OfferReader};
 /** Registrar-choice wording lives here so the TLD page and dialog use the same causes. */
 final class TldRegistrar
 {
-    private static function name(string $registrar): string {return ['enom'=>'Enom','namesilo'=>'NameSilo'][$registrar]??'registrar';}
+    private static function name(string $registrar): string {return Accounts::displayName($registrar)??'registrar';}
     private const NO_PRICES='No eligible prices saved.';
     private static function unreadablePrice(string $registrar,string $ending): string
     {return 'The saved '.self::name($registrar).' price for .'.$ending." can't be read.";}

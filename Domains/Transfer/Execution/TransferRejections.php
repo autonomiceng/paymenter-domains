@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
 };
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Accounts\WriteMoney, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{PurchaseEvidence, PurchaseFinalAnswer, OperationEvent, Operations};
@@ -27,7 +27,7 @@ final class TransferRejections
         if ($op->action !== 'transfer') { return false; }
         if (RegistrarAnswers::correction($op, money: $money)) { return true; }
         $attempt = $op->acquisitionAttempt();
-        return in_array($op->registrar_key,['enom','namesilo'],true)&&$op->term===1
+        return Accounts::known($op->registrar_key)&&$op->term===1
             &&$attempt?->sealed()&&PurchaseFinalAnswer::reviewable($attempt->facts)&&Operations::worker($op)===null
             &&($op->registrar_key==='namesilo'||is_string($attempt->reply()['evidence']['evidence']['transferReference']??null))
             &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,['pending','uncertain','held'],true)

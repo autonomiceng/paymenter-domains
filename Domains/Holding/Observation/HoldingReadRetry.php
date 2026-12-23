@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadFailed, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\ReadFailed, Contract\ReadFailure, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -125,7 +125,7 @@ final class HoldingReadRetry
     {
         if (!is_string($detail)||!preg_match(ReadFailed::CAUSE,$detail)) { return null; }
         [$cause,$number]=explode(':',$detail)+[1=>''];
-        $name=['enom'=>'Enom','namesilo'=>'NameSilo'][$registrar]??'the registrar';
+        $name=Accounts::displayName($registrar??'')??'the registrar';
         $end=$registrar===null?'.':' for this read.';
         // One sentence that replaces the generic reason; the cap is this store's own, so the registrar never saw the call.
         return match($cause){'call_cap_reached'=>"Not sent: this store's daily limit of ".number_format((int)$number)." $name calls was used up until 00:00 UTC.",

@@ -81,14 +81,9 @@ final class ObservationRecords
         $family=RecordInventory::family('dns',$family,$d->registrar_key,$d->domain);
         if ($family['state']!=='complete' || ($capabilities['families']['dns']??null)!=='supported') { return; }
         $p=$d->observation??[];
-        $meta=['format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']];
-        $record=self::current($d,$now);
-        if ($record===null || ($d->registrar_key==='namesilo'&&!isset($record['format']))) {
-            // Upgrade legacy NameSilo evidence before saving a family the legacy format cannot prove.
-            $record??=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>0,
-                'families'=>array_fill_keys(RecordInventory::FAMILIES,['state'=>'unknown','records'=>[]])];
-            $record=RecordInventory::read([...$record,...$meta],$d->registrar_key);
-        }
+        $record=self::current($d,$now)??RecordInventory::read(['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>0,
+            'families'=>array_fill_keys(RecordInventory::FAMILIES,['state'=>'unknown','records'=>[]]),
+            'format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']],$d->registrar_key);
         if ($record===null) { return; }
         // A versioned row read before DNS was supported would drop this DNS on the next read; other expectations stay.
         if (isset($record['format'])) { $record['expected_families']['dns']='supported'; }

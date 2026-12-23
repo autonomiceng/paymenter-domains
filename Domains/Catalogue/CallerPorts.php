@@ -6,9 +6,9 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
 
 /** Explicit composition. CallerRouting builds it; it is never resolved from the container by class name.
  * authorize owns staff permission/holding ownership/command scope. featureReady must use existing
@@ -65,10 +65,8 @@ final class CallerPorts
             if (!array_key_exists($b->serverId, $checked)) {
                 try {
                     $this->issuedInvoice ? $this->bindings->requireOfferReadiness($b, $server, $account) : $this->bindings->requireOfferAccount($b, $server, $account);
-                    // A legacy TEST identity can sell only after local enrollment. Check its upgrade once for all actions.
-                    if ($b->registrarKey === 'namesilo' && $b->environment === Environment::Test && !LocalAccountEnrollment::enrolled($account)) {
-                        $this->bindings->credentialRevision($b);
-                    }
+                    // Refuse it once here, or each action's feature check reads the account again to refuse it.
+                    if (Accounts::unenrolled($b, $account)) { $this->bindings->credentialRevision($b); }
                     $checked[$b->serverId] = true;
                 } catch (\DomainException) { $checked[$b->serverId] = false; }
             }

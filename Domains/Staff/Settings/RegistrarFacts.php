@@ -17,8 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLive, EnomTestSendLimit};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Facts shared by the Registrars list and the registrar account page. Values are null when Missing; 'cause' says why. */
@@ -73,8 +73,9 @@ final class RegistrarFacts
     public static function refusedLogin(string $registrar, ?string $refusal): array
     {
         $name=TldFacts::registrar($registrar);[$what,$ip]=[...explode(' ',(string)$refusal),null];
+        $user=Accounts::usesApiUser($registrar);
         return $what===LoginRefused::ADDRESS?[$name.' rejected this server’s IP address.','Allow '.($ip??'this server’s IP address').' in your '.$name.' account.','Server IP rejected']
-            :[$name.' rejected the '.($registrar==='enom'?'user ID or API token':'API key').'.',null,$registrar==='enom'?'ID or token rejected':'API key rejected'];
+            :[$name.' rejected the '.($user?'user ID or API token':'API key').'.',null,$user?'ID or token rejected':'API key rejected'];
     }
     /** Staff words for something they tried while the login is refused, linked to the account, which says what to fix. HTML. */
     public static function refusedLoginHelp(int $server): string

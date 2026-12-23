@@ -60,26 +60,21 @@ expect(count($state->calls)>0,'Scheduled NameSilo holding reaches its establishe
 same($finance,$snapshot(),'Legacy observation changes no native finance, service or operation');
 same([$expiry->format('Y-m-d'),$anchor,$revision],[$d->fresh()->provider_expires_at->format('Y-m-d'),$d->fresh()->renewal_policy,$d->fresh()->confirmed_revision],'Legacy refresh cannot invent a financial anchor or confirmed expiry');
 same(true,$d->fresh()->observation['facts']['owned'],'Verified legacy read stores ownership facts');
-// A confirmed readback from the explicitly supplied DNS adapter upgrades a legacy row; unproven families stay unknown.
-$glue=['ns1.legacy-observed-placeholder.com'=>['192.0.2.53']];$fresh=$d->fresh();$p=$fresh->observation??[];
-$p['records']=['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($fresh),'at'=>$clock->now()->format(DATE_ATOM),'sequence'=>0,
-    'families'=>['dns'=>['state'=>'complete','records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.9','mx_pref'=>10]]],
-        'srv'=>['state'=>'complete','records'=>[]],'ds'=>['state'=>'complete','records'=>[]],'glue'=>['state'=>'complete','records'=>$glue]]];
-$fresh->update(['observation'=>$p]);
-same('unknown',\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::current($d->fresh(),$clock->now())['families']['dns']['state'],'Legacy NameSilo rows prove glue only');
+// A confirmed DNS readback starts a row when none is saved; families it did not read stay unknown.
+$records=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::class;
 $noWire=static fn()=>throw new LogicException('No wire');
 // What a NameSilo row saved before DNS support expects: glue only.
 $installed=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::observationCapabilities('namesilo');
 $adapter=(new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management($binding,$noWire))->observationCapabilities();
 $readback=['state'=>'complete','records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10,'record_id'=>'made1','ttl'=>300]]];
-\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::saveDnsReadback($d->fresh(),['sequence_preimage'=>$readback],$clock->now(),$adapter);
-$saved=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::current($d->fresh(),$clock->now());
-same(['complete',$readback['records']],[$saved['families']['dns']['state']??null,$saved['families']['dns']['records']??null],'Confirmed DNS readback survives a fresh read of the upgraded row');
-same($adapter['families'],$saved['expected_families']??null,'The upgraded row records the adapter capabilities');
-same(['unknown','unknown'],[$saved['families']['srv']['state'],$saved['families']['ds']['state']],'Unproven SRV and DS stay unknown');
-same(['complete',$glue],[$saved['families']['glue']['state'],$saved['families']['glue']['records']],'Legacy glue evidence is kept');
+$records::saveDnsReadback($d->fresh(),['sequence_preimage'=>$readback],$clock->now(),$adapter);
+$saved=$records::current($d->fresh(),$clock->now());
+same(['complete',$readback['records']],[$saved['families']['dns']['state']??null,$saved['families']['dns']['records']??null],'Confirmed DNS readback survives a fresh read of the new row');
+same($adapter['families'],$saved['expected_families']??null,'The new row records the adapter capabilities');
+same(['unknown','unknown','unknown'],array_map(static fn($kind)=>$saved['families'][$kind]['state'],['srv','ds','glue']),'Families the readback did not cover stay unknown');
+$inventory=\Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory::class;
+expect($inventory::read($saved,'namesilo')!==null&&$inventory::read(['capability_revision'=>'other-records-1']+$saved,'other')===null,'Saved records of an unknown registrar are not read');
 // A versioned row saved before DNS was supported takes a confirmed DNS readback and keeps it on the next read.
-$records=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::class;
 $p=$d->fresh()->observation;unset($p['records']);$p['management_sequence']=2;$d->fresh()->update(['observation'=>$p]);
 $t0=$clock->now();$records::save($d->fresh(),['glue'=>['state'=>'complete','records'=>['ns1.legacy-observed-placeholder.com'=>'8.8.8.8']]],$t0,$installed);
 $versioned=$records::current($d->fresh(),$t0);

@@ -201,7 +201,6 @@ final class Labels
             'resumed'=>'Status checks resumed','transfer_rejection_contradiction'=>'Registrar says rejected, our records disagree.',
             'transfer_status_contradiction'=>'Registrar status differs from our records.','transfer_rejection_unreconciled'=>'Transfer rejection not confirmed',
             'late_retired_payment'=>'Paid after the order closed.','terminal_unsent'=>'Request closed without sending',
-            'enom_not_processed'=>'Enom confirmed this request was not processed',
             'processing_off'=>'Orders off for this account','billing_off'=>'Renewals off for this account','missing_anchor'=>'Expiry missing. Check the domain.',
             'offline_provenance'=>'Demo order, no real invoice.','no_invoice_authority'=>'No invoice linked to this request.',
             'outside_billing_calendar'=>'Outside the renewal invoice dates','lifecycle_not_ready'=>'Domain not ready for renewal. Check the domain.',
