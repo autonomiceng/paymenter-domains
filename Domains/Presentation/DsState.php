@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords, ObservationWork};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** What our pages say about a domain's DS records. */
 final class DsState
 {
@@ -68,8 +69,10 @@ final class DsState
         }
         try{$records=ObservationProjection::sections($d)['ds']['facts']['records']??null;}catch(\Illuminate\Contracts\Encryption\DecryptException){$records=null;}
         $fact=['value'=>$records===null?'Unknown':($records===[]?'Off':'On'),'tone'=>'gray','url'=>null,'demo'=>false,'help'=>null,
-            'sub'=>($records===null?(in_array($d->status,['registration_pending','transfer_pending'],true)?'Records can be checked after registration or transfer finishes.':(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::syncNow($d)?'Use Sync now to read them.':'')):($records===[]?'The registrar confirmed there are no DS records.':implode('; ',array_map(fn($ds)=>'Key tag '.$ds['key_tag'].', algorithm '.$ds['algorithm'].', digest type '.$ds['digest_type'].': '.$ds['digest'],$records))))?:null];
-        $progress=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['ds']??null;
+            'sub'=>($records===null?(in_array($d->status,['registration_pending','transfer_pending'],true)?'Records can be checked after registration or transfer finishes.':(DomainDecisions::syncNow($d)?'Use Sync now to read them.':'')):($records===[]?'The registrar confirmed there are no DS records.':implode('; ',array_map(fn($ds)=>'Key tag '.$ds['key_tag'].', algorithm '.$ds['algorithm'].', digest type '.$ds['digest_type'].': '.$ds['digest'],$records))))?:null];
+        $rows=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d);
+        $progress=$rows['ds']??null;
+        if(isset($progress['queued'])){return [...$fact,'progress'=>DomainDecisions::progress($rows,'ds')];}
         if($progress&&($op=$d->operations()->whereKey($progress['id'])->first())&&!($progress['settled']??false)){
             $event=self::event($op,$d,true);$fact['value']=$event['state'];$fact['tone']=$event['tone'];
             $fact['progress']=['text'=>$event['text'],'request'=>$op->id,'waiting'=>$progress['pending']??false,'tone'=>$event['tone']];

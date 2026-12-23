@@ -14,14 +14,14 @@ use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts,RequestRows};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, Staff};
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainPage, Presentation\DomainSheet, Presentation\DomainStatus, Presentation\Missing, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts,StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
@@ -482,8 +482,14 @@ final class DomainDecisions
         $row=$progress[\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::setting($section)]??null;
         if ($row===null||($row['settled']??false)||($row['replaced']??false)) { return null; }
         if (isset($row['queued'])) {
-            $count=$row['queued'];
-            return ['text'=>'Request #'.$row['id'].' · '.$count.($count===1?' change':' changes').' pending','request'=>null,'waiting'=>true,'tone'=>null,'state'=>State::Queued];
+            return AccountPageReads::get(__METHOD__,$row['id'],static function()use($row){
+                $op=Operation::findOrFail($row['id']);
+                $status=RequestFacts::status($op);
+                $state=RequestRows::state($status,$op);
+                $count=$row['queued'];
+                $text=$state===State::Queued?'Request #'.$row['id'].' · '.$count.($count===1?' change':' changes').' pending':($status['reason']??$state->label());
+                return ['text'=>$text,'request'=>null,'waiting'=>true,'tone'=>null,'state'=>$state];
+            });
         }
         $stopped=isset($row['outcome']); $request=$stopped&&$row['id']===$named?$row['id']:null;
         $text=$stopped?StaffDomainStatus::sentence($row['outcome']).($request===null?'':' Check request #'.$request.'.'):str_replace(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::ENTER_CODE,'',$row['text']);
