@@ -10,11 +10,11 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm;
 /** A confirmed departure's History rows, read from its saved record and the confirmation's history entry only (mock 07b,
  * 07c): Departure confirmed, each closed invoice, each Added to account credit with its saved amount, Name released and
- * Email sent. */
+ * Email queued: the mail queue took it, and its own log says whether it was sent. */
 final class DepartedHistory
 {
     public const CANCELLED = 'Domain transferred away.';
-    /** The departure email once its delivery was accepted, from the confirmation's history entry and its delivery row.
+    /** The departure email once the mail queue took it, from the confirmation's history entry and its delivery row.
      * @return array{subject:string,to:string,at:int}|null */
     public static function email(Domain $d, array $entry): ?array
     {
@@ -72,8 +72,8 @@ final class DepartedHistory
                 $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' '.ucfirst(self::unpaidRenewal($d, $outcome)), 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
             }
         }
-        $rows = [...$rows, ...$credits, ['event' => 'Name released', 'sub' => 'The name is available to order.', 'status' => $done, 'by' => 'System']];
-        if ($email = self::email($d, $entry)) { $rows[] = ['time' => (new \DateTimeImmutable())->setTimestamp($email['at']), 'event' => 'Email sent', 'sub' => '“'.$email['subject'].'” to '.$email['to'].'.', 'status' => $done, 'by' => 'System']; }
+        $rows = [...$rows, ...$credits, ['event' => 'Name released', 'sub' => 'This store released the name.', 'status' => $done, 'by' => 'System']];
+        if ($email = self::email($d, $entry)) { $rows[] = ['time' => (new \DateTimeImmutable())->setTimestamp($email['at']), 'event' => 'Email queued', 'sub' => '“'.$email['subject'].'” to '.$email['to'].'.', 'status' => $done, 'by' => 'System']; }
         // Above any registrar read saved in the same second, in this order.
         $count = count($rows);
         return array_map(fn(array $row, int $i) => ['__key' => 'departed-'.$i, '__order' => 1000 + $count - $i, 'time' => $at, ...$row], $rows, array_keys($rows));

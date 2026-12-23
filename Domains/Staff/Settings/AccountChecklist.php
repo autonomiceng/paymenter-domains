@@ -238,6 +238,11 @@ final class AccountChecklist
         if($binding===null){return [...self::row('TLD prices',null,null,'Restore the API connection first.',null,self::PRICES),'buttons'=>[]];}
         if ($offers=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed()) {
             $status=$offers->progress((int)$a->server_id);
+            if(!empty($status['tlds'])){
+                // Only these TLDs failed, and their next try is due by itself. A cause shows when staff must act on it.
+                return [...self::row('TLD prices','Sync failed','danger','Couldn’t save prices for '.self::sample($status['tlds']).'. We’ll try again automatically.'
+                    .(TldFacts::syncStep($status['failure'])===null?'':' '.TldFacts::syncCause($status['failure']).'.').' Last attempt '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$status['failed_at']).'.',null,self::PRICES),'buttons'=>self::priceButtons($a)];
+            }
             if(!empty($status['failure'])){return [...self::row('TLD prices','Sync failed','danger',TldFacts::syncCause($status['failure']).(isset($status['failed_at'])?', '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$status['failed_at']):'').'. Fix this cause first. Sync prices is an optional retry.',null,self::PRICES),'buttons'=>self::priceButtons($a)];}
             $updated=isset($status['succeeded_at']);
             // The read is done; the worker saves its prices over several turns.

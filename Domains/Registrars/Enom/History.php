@@ -239,6 +239,9 @@ final class History
     private static function page(ProtocolResult $reply, int $start, \DateTimeImmutable $begin, \DateTimeImmutable $end): ?array
     {
         $list = $reply->value('orderlist');
+        // With no orders in the range Enom sends only this message and a zero count, without the dates.
+        if ($start === 1 && $reply->status === 'success' && $reply->value('history_complete') === true && is_array($list) && count($list) === 2
+            && is_string($list['norecordsfoundmsg'] ?? null) && ($list['recordcount'] ?? null) === '0') { return ['rows'=>[], 'count'=>0, 'next'=>null]; }
         $fields = ['begindate', 'enddate', 'orderdetail', 'showpreviousandnext', 'showpreviouslink', 'previousstartposition',
             'showstart', 'showend', 'shownextlink', 'nextstartposition', 'recordcount'];
         if ($reply->status !== 'success' || $reply->value('history_complete') !== true || !is_array($list)

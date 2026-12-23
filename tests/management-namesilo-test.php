@@ -35,6 +35,10 @@ foreach ([['nameservers',['nameservers'=>['NS3.EXAMPLE.NET.','ns4.example.net']]
     $before=$ms->calls; $management->run($op->id,$driver); same($before,$ms->calls,'Completed operation never replays');
     same($nativeBeforeReplay, nativeFinancialSnapshot($op), 'Replay preserves native/financial state');
 }
+// The lock, privacy and auto-renew are already as asked: the registrar says so and changes nothing, and the read after it confirms them.
+foreach ([['lock',['locked'=>true]],['privacy_disable',[]],['auto_renew_off',[]]] as [$action,$payload]) {
+    Cache::flush(); same('succeeded',$management->run($submit($d,$driver,$action,$payload)->id,$driver)->state,'Already as asked confirms '.$action);
+}
 same(['email_accepted'=>true],$op->fresh()->managementAttempt()?->ack,'Email acceptance only');
 try { $submit($d,$driver,'auth_code_email'); throw new LogicException('Missing cooldown'); } catch (DomainException) {}
 $before=Invoice::count(); $calls=$ms->calls;

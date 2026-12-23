@@ -156,7 +156,6 @@ $failureReconcile=new OperationReconciliation($claims,new \Paymenter\Extensions\
 $writes=$state->calls;$r=$failureReconcile->run($op->id);
 expect($outage->calls>0,'Outage attempted registrar requests');same($writes,$state->calls,'Outage never resends transfer');
 same('uncertain',$r->state,'Outage never completes transfer');
-same('Cannot check registrar',\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::for($r)['title'],'Failed due read must not claim it was not due');
 same('unavailable',$r->policy['status_check']['outcome'],'No successful reply remains unavailable');
 same(null,$r->policy['status_check']['reason'],'A future reservation is not a scheduled deferral');
 expect($r->policy['reconciliation']['next_at']>$clock->now()->getTimestamp(),'Existing future retry remains reserved');

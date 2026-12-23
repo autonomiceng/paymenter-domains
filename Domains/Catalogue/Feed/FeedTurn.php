@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, RequestBudget, RequestContext, RequestOrigin};
@@ -20,6 +20,8 @@ final class FeedTurn
     private const LEASE = 300;
     /** Seconds a draining turn leaves in its lease and in the tick to save its checkpoint. */
     private const SAVE = 60;
+    /** Seconds before a TLD whose saved prices couldn't be published is tried again. The next price read replaces its row. */
+    private const RETRY = 600;
     public function __construct(private readonly Writer $writer, private readonly Clock $clock,
         private readonly AccountReadBudget $minute, private readonly \Closure $feed, private readonly \Closure $allowance,
         private readonly FeedQueue $queue, private readonly \Closure $soldFacts, private readonly ?\Closure $credentials = null,
@@ -39,7 +41,7 @@ final class FeedTurn
         $work['pending'] = array_map(static fn ($row) => is_string($row) ? $row : OfferState::json($row), $work['pending'] ?? []);
         try {
             $this->advance($writer, $b, $job, $credential, $work, $guard, $touched);
-            unset($work['local_failure'], $work['local_failed_at']);
+            if (empty($work['failed'])) { unset($work['local_failure'], $work['local_failed_at']); }
             $this->queue->save($b, $job, ['offer_work' => $work, 'offer_claim' => null, 'offer_lease' => 0]);
             return 'worked';
         } catch (\Throwable $error) {
@@ -73,16 +75,19 @@ final class FeedTurn
         if ($this->credentials && ($work['credential_revision'] ?? null) !== $credential
             || $this->generation !== null && ($work['catalogue_generation'] ?? null) !== $this->generation) {
             // A durable buffer belongs to the credentials that fetched it, even after restart.
-            $work['pending'] = []; $work['feed_due'] = $this->at(); $work['tries'] = 0;
+            $work['pending'] = $work['failed'] = []; $work['feed_due'] = $this->at(); $work['tries'] = 0;
             $work['credential_revision'] = $credential; $work['catalogue_generation'] = $this->generation;
         }
         $this->republish($writer, $b, $guard, $touched);
         // Republication may have queued facts for newly selected endings.
         $work['facts'] = $job->factsRead = OfferState::decode(DB::table('domains_accounts')->where('server_id', $b->serverId)->value('offer_work'))['facts'] ?? [];
         $t = $this->nextFacts($work);
+        if (empty($work['pending']) && !empty($work['failed']) && $work['local_failed_at'] + self::RETRY <= $this->at()) {
+            $work['pending'] = array_values($work['failed']); $work['failed'] = [];
+        }
         if (!empty($work['pending'])) {
             if ($t) { $this->facts($writer, $b, $t, $work, $guard, $touched); }
-            $this->drain($writer, $b, $job, $work, $touched);
+            $this->drain($writer, $b, $job, $work, $guard, $touched);
             return;
         }
         $due = ($work['feed_due'] ?? PHP_INT_MAX) <= $this->at();
@@ -93,7 +98,7 @@ final class FeedTurn
             $work['last'] = 'feed';
             // Durable buffer precedes per-offer writes; a crash can resume without rereading.
             if (!$this->prices($b, $job, $work, $guard)) { $this->queue->save($b, $job, ['offer_work' => $work]); }
-            $this->drain($writer, $b, $job, $work, $touched);
+            $this->drain($writer, $b, $job, $work, $guard, $touched);
         }
     }
 
@@ -133,12 +138,18 @@ final class FeedTurn
                 $this->queue->save($b, $job, ['offer_feed_tried_at' => $this->at()]);
                 return FeedRun::prices($feed, $context, $guard);
             }, $guard);
-            // Only a complete account read can withdraw omitted terms, including a whole missing ending.
-            $byEnding = [];
-            foreach ($rows as $row) { $byEnding[$row->tld()] = $row->costs; }
+            // Only a complete account read can withdraw omitted terms, including a whole missing ending, but never one it could not read.
+            $byEnding = $unread = [];
+            // An unread ending has no costs, so its row changes no saved price and still lists an ending never seen before.
+            foreach ($rows as $row) { $byEnding[$row->tld()] = $row->costs; if ($row->unread) { $unread[$row->tld()] = true; } }
+            if ($unread !== []) {
+                Log::warning('Registrar prices could not be read. The saved prices stay.', ['server_id' => $b->serverId, 'count' => count($unread), 'tlds' => array_slice(array_keys($unread), 0, 20)]);
+                if (array_filter($byEnding) === []) { throw new \DomainException(RequestContext::READ_FAILED); }
+            }
             $previous = DB::table('domains_prices')->where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)
                 ->where('currency', 'USD')->where('cost_enabled', true)->select('tld', 'action', 'term', 'source');
             foreach ($previous->cursor() as $p) {
+                if (isset($unread[$p->tld])) { continue; }
                 $byEnding[$p->tld][$p->action.':'.$p->term] ??= new Cost($p->action, (int) $p->term, false, null,
                     CostUnit::TermTotal, $p->source, $at, $at->modify('+1 day'));
             }
@@ -148,7 +159,7 @@ final class FeedTurn
             // The bound is the stored list: each row string re-encoded inside it, plus brackets and commas.
             $stored = 1 + count($pending) + array_sum(array_map(static fn (string $row): int => strlen(OfferState::json($row)), $pending));
             if ($stored > 8 * 1024 * 1024) { throw new \DomainException('Oversized offer feed.'); }
-            $work['pending'] = $pending; $work['feed_due'] = $this->at() + 86400; $work['tries'] = 0;
+            $work['pending'] = $pending; $work['failed'] = []; $work['feed_due'] = $this->at() + 86400; $work['tries'] = 0;
             $work['origin'] = RequestOrigin::Background->value;
             // Provider success ends feed coalescing; later Sync requests need another feed.
             unset($work['feed_claim']);
@@ -216,14 +227,23 @@ final class FeedTurn
     }
 
     /** Only a publication counts towards the batch: an ending whose prices repeat moves just its ages. */
-    private function drain(Writer $writer, AccountBinding $b, object $job, array &$work, array &$touched): void
+    private function drain(Writer $writer, AccountBinding $b, object $job, array &$work, \Closure $guard, array &$touched): void
     {
         $left = OfferWork::BATCH;
         while ($left > 0 && !empty($work['pending']) && $job->offer_lease - $this->at() > self::SAVE && FairDueScan::room(self::SAVE)) {
             $row = OfferState::pendingRow($work['pending'][0]);
             $tld = $row['tld'];
             $command = new FeedObserved($b, $tld, array_map(OfferState::cost(...), $row['costs']));
-            $before = $this->revision($b, $tld); $published = !$writer->apply($command, $before)->matches($before);
+            try { $before = $this->revision($b, $tld); $published = !$writer->apply($command, $before)->matches($before); }
+            catch (\Throwable $error) {
+                // As in republish(): an obsolete claim stops the turn, one TLD's failure doesn't. Its row waits with its own read time.
+                $guard(); $left--;
+                $work['failed'][$tld] = array_shift($work['pending']);
+                $work['local_failure'] = ReadFailure::code($error); $work['local_failed_at'] = $this->at();
+                (new RuntimeDiagnostics($this->clock))->attempt('publication', static fn () => throw $error,
+                    (int) Tld::where('server_id', $b->serverId)->where('tld', $tld)->value('id'));
+                continue;
+            }
             // A daily price list that also supplies facts satisfies any outstanding per-ending request.
             if (isset($work['facts'][$tld]) && ($facts = $command->priceFacts())) {
                 $work['facts'][$tld] = ['sold_only' => $work['facts'][$tld]['sold_only'] ?? false,

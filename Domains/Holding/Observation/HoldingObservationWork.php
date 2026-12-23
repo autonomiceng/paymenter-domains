@@ -3,7 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
@@ -100,7 +102,7 @@ final class HoldingObservationWork
         return $id===null?null:(int)$id;
     }
     private static function readPhase(Domain $d): ?string
-    {try{return self::phase($d);}catch(\Illuminate\Contracts\Encryption\DecryptException){return null;}}
+    {try{return self::phase($d);}catch(DecryptException){return null;}}
     public static function current(Domain $d,bool $advisory=false): \Illuminate\Database\Query\Builder
     {
         return DB::table('domains_observation_work')->where('domain_id',$d->id)->where('server_id',$d->server_id)
@@ -212,7 +214,7 @@ final class HoldingObservationWork
     {
         $rows=DB::table('domains_domains')->where('server_id',$queue->server_id)->select('id');
         foreach(FairDueScan::rows('holding',(int)$queue->server_id,$rows,25) as $d){
-            DB::transaction(function()use($queue,$guard,$d):void {
+            try{DB::transaction(function()use($queue,$guard,$d):void {
                 $guard((int)$queue->server_id);
                 $a=Account::where('server_id',$queue->server_id)->lockForUpdate()->firstOrFail();
                 if($a->account_fingerprint!==$queue->account_fingerprint){throw new \DomainException(self::QUEUE_BINDING_CHANGED);}
@@ -237,7 +239,7 @@ final class HoldingObservationWork
                     self::idle(self::current($d)->where('safe_code','refreshed'),$this->clock->now()->getTimestamp())
                         ->where('due_at','>',$this->clock->now()->getTimestamp())->update(['due_at'=>$this->clock->now()->getTimestamp()]);
                 }
-            });
+            });}catch(DecryptException $e){$this->unreadable((int)$d->id,$e);}
         }
     }
     /** Repaired configuration wakes stopped reads once per attempted credential revision. */
@@ -271,19 +273,28 @@ final class HoldingObservationWork
             $starved=$now-self::ROUTINE_WAIT;
             $due=$q->orderByRaw("CASE WHEN safe_code = ? OR due_at < ? THEN 0 WHEN safe_code IN (?, ?, ?) THEN 1 ELSE 2 END",[self::INITIAL_READ,$starved,...HoldingReadRetry::TRANSIENT])->orderBy('due_at')->orderBy('id')->limit(self::FIRST_READ_WINDOW)->lockForUpdate()->get(); if ($due->isEmpty()) { return null; }
             $domains=Domain::whereIn('id',$due->pluck('domain_id'))->get()->keyBy('id');
-            $oldest=$due->first();
-            $job=(int)$oldest->due_at<$starved?$oldest:($due->first(fn($row)=>self::firstRecordRead($domains->get($row->domain_id))) ?? $oldest);
-            $d=$domains->get($job->domain_id);
-            if($d&&TransferPolling::ownsObservation($d)){DB::table('domains_observation_work')->where('id',$job->id)->delete();return null;}
-            if ($d && (!in_array($d->status,self::READ_STATUSES,true)||!ObservationEligibility::allows($d)||$d->account_fingerprint!==$job->account_fingerprint||$d->adoptionPending() || (int)$job->generation!==$d->authority_generation || $job->phase!==self::phase($d))) {
-                DB::table('domains_observation_work')->where('id',$job->id)->update(['safe_code'=>'superseded']); return null;
+            while($oldest=$due->first()){
+                $job=(int)$oldest->due_at<$starved?$oldest:($due->first(fn($row)=>self::firstRecordRead($domains->get($row->domain_id))) ?? $oldest);
+                $d=$domains->get($job->domain_id);
+                try {
+                    if($d&&TransferPolling::ownsObservation($d)){DB::table('domains_observation_work')->where('id',$job->id)->delete();return null;}
+                    if ($d && (!in_array($d->status,self::READ_STATUSES,true)||!ObservationEligibility::allows($d)||$d->account_fingerprint!==$job->account_fingerprint||$d->adoptionPending() || (int)$job->generation!==$d->authority_generation || $job->phase!==self::phase($d))) {
+                        DB::table('domains_observation_work')->where('id',$job->id)->update(['safe_code'=>'superseded']); return null;
+                    }
+                } catch (DecryptException $e) {
+                    // Saved data nobody can read proves nothing about this domain. Its work waits as it is and the next one gets the turn.
+                    DB::table('domains_observation_work')->where('id',$job->id)->update(['claim'=>null,'lease_until'=>$now+3600]);
+                    $this->unreadable((int)$job->domain_id,$e); $due=$due->where('id','!=',$job->id); continue;
+                }
+                $job->claim=bin2hex(random_bytes(16));
+                DB::table('domains_observation_work')->where('id',$job->id)->update(['claim'=>$job->claim,'lease_until'=>$now+300,'tries'=>$job->tries+1]);
+                return $job;
             }
-
-            $job->claim=bin2hex(random_bytes(16));
-            DB::table('domains_observation_work')->where('id',$job->id)->update(['claim'=>$job->claim,'lease_until'=>$now+300,'tries'=>$job->tries+1]);
-            return $job;
+            return null;
         });
     }
+    private function unreadable(int $domain, DecryptException $e): void
+    { (new RuntimeDiagnostics($this->clock))->attempt('holding',static fn()=>throw $e,$domain); }
     /** Pending initial read, preserved on local deferral until the registrar returns a result. */
     private const INITIAL_READ='initial_read';
     /** Due rows the scheduler looks through for a first record read. */
@@ -303,7 +314,7 @@ final class HoldingObservationWork
             $current=ObservationRecords::current($d);
             return $current!==null&&($current['last_complete_at']??null)===null;
         }
-        catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; }
+        catch (DecryptException) { return false; }
     }
     private function finish(object $job, string $code, \Closure $guard, ?\Closure $credentials=null, ?string $credential=null): string
     {

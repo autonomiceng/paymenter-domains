@@ -40,6 +40,13 @@ final class StaffAlert
         }
         return $complete;
     }
+    /** Sends after the caller's commit. A failed notice is logged and never stops the work queued behind it. */
+    public static function afterCommit(\Closure $send,array $context): void
+    {
+        DB::afterCommit(static function()use($send,$context):void {
+            try{$send();}catch(\Throwable $e){Log::warning('Staff notice could not be sent.',[...$context,'exception_class'=>$e::class]);}
+        });
+    }
     /** Marks this link's unread notices with these titles as read for every recipient, once their reason has ended. */
     public static function clear(string|array $titles,string $route,array $parameters=[]): void
     {

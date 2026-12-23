@@ -21,6 +21,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, O
  * records change through planned sequences of one-record writes. DS stays off until reviewed registry facts allow it. */
 class Management extends ManagementProtocol
 {
+    /** NameSilo's "already set, no update made" reply per command (recorded 2026-12-22). */
+    private const ALREADY=['removeAutoRenewal'=>'reply_code:251','domainLock'=>'reply_code:252','removePrivacy'=>'reply_code:256'];
     private readonly \SensitiveParameterValue $wire;
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange,
         private readonly array $dsFacts = DsRegistryPolicy::DEPLOYMENT_FACTS, private readonly Clock $clock = new SystemClock)
@@ -187,7 +189,9 @@ class Management extends ManagementProtocol
         }
         $cmd = $this->requestCommand($r);
         $body = $this->write($r, $c, $cmd, $args);
-        try { $ack = self::reply($body, $cmd); } catch (\Throwable) {
+        try { $ack = self::reply($body, $cmd); } catch (\Throwable $e) {
+            // The setting was already as asked and nothing was changed, so the read after it settles this like any other reply.
+            if ($e instanceof ReadFailed && $e->cause === (self::ALREADY[$cmd] ?? false)) { return $this->observe($r, $c); }
             if (!Glue::settled($body)) { return new ManagementResult; }
             $read=$this->observe($r,$c);
             return $read->confirmed ? $read : new ManagementResult(false,false,$read->facts(),true,GlueRecords::conflict($r->action,$read->facts()['ip']));

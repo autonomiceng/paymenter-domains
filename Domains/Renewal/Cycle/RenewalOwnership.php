@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Data\DomainSnapshot;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\{ObligationAlerts, StaffAlert};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ReadNotices};
 /** Collection fence only. A missing holding is not proof to retire debt or release its name. */
 final class RenewalOwnership
@@ -53,12 +54,9 @@ final class RenewalOwnership
     {
         if (!Schema::hasTable('domains_obligation_alerts')) { return null; }
         if (HoldingReadRetry::absent($d) && $d->status !== 'departed') {
-            $open=DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',self::REVIEW)->whereNull('resolved_at')->exists();
-            $key=ObligationAlerts::record($d,self::REVIEW,$now);
-            // One bell notice when the review opens; the receipt keeps a repeated or replayed opening silent.
-            if (!$open) { $id=(int)$d->id; $body=$d->domain.' is not in our registrar account.';
-                DB::afterCommit(static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffAlert::send(ReadNotices::REVIEW,$body,'filament.admin.resources.domains.view',
-                    \Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'departure:'.$key.':'.$now,['record'=>$id])); }
+            [$key,$since]=ObligationAlerts::recordOpening($d,self::REVIEW,$now); $id=(int)$d->id; $body=$d->domain.' is not in our registrar account.';
+            // A review that opens again is a new one, so its opening names the notice. Each staff member's receipt keeps a delivered notice silent, so every look at an open review sends only what failed before.
+            StaffAlert::afterCommit(static fn()=>StaffAlert::send(ReadNotices::REVIEW,$body,'filament.admin.resources.domains.view',Staff::VIEW,'departure:'.$id.':'.$since,['record'=>$id]),['domain_id'=>$id]);
             return $key;
         }
         ObligationAlerts::resolveDomain((int)$d->id,[self::REVIEW],$now);

@@ -59,7 +59,7 @@ final class DepartedPage
                 default => null };
             if ($line !== null) { $rows[] = Row::make('Renewal', Value::state(State::Cancelled, Reader::Staff, $line))->actions(Sheet::link('departed_invoice_'.$o['invoice_id'], 'Open invoice', Facts::invoiceUrl($o['invoice_id']))); }
         }
-        $rows[] = Row::make('Name', Value::fact(Fact::entered('Released'), 'Available to order. A new order gets its own record.'));
+        $rows[] = Row::make('Name', Value::fact(Fact::entered('Released'), 'A new order gets its own record.'));
         $rows[] = Row::make('Service', Value::state(State::Cancelled, Reader::Staff, 'Service #'.$d->service_id.'.'));
         $registrar = ManagementNameservers::registrar($d);
         $product = match ($d->registrar_key) { 'enom' => 'Enom DNS', 'namesilo' => 'NameSilo DNSOwl', default => $registrar.' DNS' };
@@ -70,7 +70,7 @@ final class DepartedPage
         if ($dns !== null) { $rows[] = Row::make('DNS records', $dns); }
         if ($email = DepartedHistory::email($d, $entry)) {
             $owner = $d->user; $name = $owner ? (trim($owner->first_name.' '.$owner->last_name) ?: (string) $owner->email) : $email['to'];
-            $rows[] = Row::make('Email', Value::fact(Fact::entered('Sent to '.$name.', '.StaffTime::at($email['at'])), 'Subject “'.$email['subject'].'”.'));
+            $rows[] = Row::make('Email', Value::fact(Fact::entered('Queued for '.$name.', '.StaffTime::at($email['at'])), 'Subject “'.$email['subject'].'”.'));
         }
         $registration = $alerts ? [$alerts] : []; $us = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company() ?: 'us';
         $from = $d->created_at; $zone = StaffTime::zone();

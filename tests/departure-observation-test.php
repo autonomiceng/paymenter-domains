@@ -20,6 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 // evidence through different projections and at different read clocks; each pins its own clock first.
 // The staff panel routes are registered once, before the checkpoint, so no case adds routes the reset cannot remove.
 staffPanel();
+\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();$viewer=staffUser([Staff::VIEW]);
 $pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
 $pin=static function()use($clock,$pinned):void{[$clock->instant,$native,$immutable]=$pinned;Carbon\Carbon::setTestNow($native);Carbon\CarbonImmutable::setTestNow($immutable);};
 $fixed=compact('d','original','clock','observation','observer','owners','holding','nativeMoney','pin');
@@ -62,6 +63,35 @@ $cases['absence-status']=static function()use($fixed):void {extract($fixed);
     }}
     same($money,$nativeMoney(),'Absence retention changes no money');same($originalBefore,$original->fresh()->getAttributes(),'Absence retention preserves the purchase');
     expect($failures===[],implode("\n",$failures));
+};
+
+// A departure notice that was not saved stays due. Everyone gets it once, and a review that opens again sends a new one.
+$cases['notice-stays-due']=static function()use($fixed,$viewer):void {extract($fixed);
+    $pin();
+    $read=static function(string $fault)use($clock,$observation,$observer,$d):string {
+        $clock->instant=$clock->now()->modify('+61 seconds');$observation->fault=$fault;return $observer->run($d->id,readRecords:true);
+    };
+    $count=static fn()=>App\Models\Notification::where('user_id',$viewer->id)->where('url',route('filament.admin.resources.domains.view',['record'=>$d->id]))->count();
+    $fail=true;$later=false;
+    App\Models\Notification::creating(static function()use(&$fail):void {if($fail){throw new RuntimeException('Synthetic failed inbox write');}});
+    same('domain_not_in_account',$read('absent'),'The registrar says the domain left');
+    same(0,$count(),'Fixture: the first notice was not saved');
+    $fail=false;same('domain_not_in_account',$read('absent'),'The next read finds the same departure');
+    same(1,$count(),'The next look at the open review sends the notice that failed');
+    $read('absent');same(1,$count(),'A delivered notice is not sent again');
+    same('refreshed',$read(''),'The domain is back');$read('absent');
+    same(2,$count(),'A new departure sends a new notice');
+    // The staff list can't be read: the work queued behind the notice still runs.
+    $read('');$unread=true;
+    DB::connection()->beforeExecuting(static function(string $query)use(&$unread):void {
+        if($unread&&str_contains($query,'from "users"')&&str_contains($query,'"roles"')){throw new RuntimeException('Synthetic unreadable staff list');}
+    });
+    $clock->instant=$clock->now()->modify('+61 seconds');
+    try{DB::transaction(static function()use($d,$clock,&$later):void {
+        $fresh=$d->fresh();RenewalOwnership::retainAbsence($fresh,$clock->now(),true);
+        DB::afterCommit(static function()use(&$later):void {$later=true;});
+    });}catch(RuntimeException){}
+    $unread=false;expect($later,'Work queued after the departure notice still runs');
 };
 
 // Paused DNSSEC retains its observed state and records.

@@ -5,23 +5,35 @@ declare(strict_types=1);
 require __DIR__.'/Support/management-namesilo.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, Support};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementRequest, OwnerFormValidation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{OwnerRecordInput, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 [$d,$driver]=$holding('glue'); $host='ns1.'.$d->domain;
 same(Support::Supported,$driver->capabilities()->get('glue')->support,'NameSilo glue supported');
 $context=fn()=>new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+250 seconds'),new RequestBudget(25),$clock);
-$ms->glue=['ns1'=>['8.8.8.8','1.1.1.1']];
+// Recorded 2026-12-22: NameSilo leaves out the name of a host with several addresses, alone or beside another host. Staff read that cause.
+foreach ([[],['ns2'=>['9.9.9.9']]] as $others) {
+    $ms->glue=$others+['ns1'=>['8.8.8.8','1.1.1.1']];
+    $list=$driver->discover(new ManagementRequest($binding,'list-glue-'.count($others),$d->domain,'discovery',[]),$context());
+    same(['partial','glue_host_unnamed'],[$list['glue']['state'],$list['failure_detail']??null],'A list without a host name is not a complete read');
+    expect(HoldingReadRetry::reason($list['failure_detail'],'namesilo')!==HoldingReadRetry::reason('response_unavailable','namesilo'),'Staff read its own cause');
+}
+foreach (['namesilo','enom'] as $registrar) {
+    try { OwnerRecordInput::payload('glue_add',['host'=>$host,'ip'=>'8.8.8.8, 1.1.1.1'],$d->domain,$registrar);expect(false,'Two addresses must refuse'); }
+    catch (OwnerFormValidation $refused) { same(['glue.ip'],array_keys($refused->messages($d->domain,[],$registrar)),'A host takes one address at '.$registrar); }
+}
+$ms->glue=['ns1'=>['8.8.8.8']];
 $list=$driver->discover(new ManagementRequest($binding,'list-glue',$d->domain,'discovery',[]),$context());
-same('1.1.1.1, 8.8.8.8',$list['glue']['records'][$host],'List preserves multiple addresses');
+same(['complete',[$host=>'8.8.8.8']],[$list['glue']['state'],$list['glue']['records']],'A host with one address is read');
 // Published JSON has duplicate ip keys; the adapter preserves the whole set.
 $documented='{"hosts":[{"host":"ns1","ip":"8.8.8.8","ip":"1.1.1.1"}]}';
 $glueClass=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Glue::class;
-same($list['glue']['records'],$glueClass::records(json_decode($glueClass::preserveAddresses($documented),true),$d->domain),'Documented repeated keys keep every address');
+same([$host=>'1.1.1.1, 8.8.8.8'],$glueClass::records(json_decode($glueClass::preserveAddresses($documented),true),$d->domain),'Documented repeated keys keep every address');
 ObservationRecords::save($d,$list,$clock->now());
-same('1.1.1.1, 8.8.8.8',OwnerRecords::forDomain($d->fresh())['glue'][0]['ip'],'Customer receives complete address set');
-foreach ([['glue_update','9.9.9.9, 1.1.1.1','modifyRegisteredNameServer'],['glue_delete',null,'deleteRegisteredNameServer'],['glue_add','8.8.8.8, 1.1.1.1','addRegisteredNameServer']] as [$action,$ip,$command]) {
+same('8.8.8.8',OwnerRecords::forDomain($d->fresh())['glue'][0]['ip'],'Customer receives the read address');
+foreach ([['glue_update','9.9.9.9','modifyRegisteredNameServer'],['glue_delete',null,'deleteRegisteredNameServer'],['glue_add','8.8.8.8','addRegisteredNameServer']] as [$action,$ip,$command]) {
     $clock->instant=$clock->now()->modify('+1 second');Cache::flush();$ms->calls=[];$payload=['host'=>$host]+($ip===null?[]:['ip'=>$ip]);
     $input=OwnerRecordInput::payload($action,$payload,$d->domain,'namesilo');$op=$submit($d,$driver,$action,$input);
     same('succeeded',$management->run($op->id,$driver)->state,'Readback confirms '.$action);

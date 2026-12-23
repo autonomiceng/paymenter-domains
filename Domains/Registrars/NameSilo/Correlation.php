@@ -24,7 +24,8 @@ final class Correlation
         if ($attempt->windowEnd->getTimestamp() - $attempt->windowStart->getTimestamp() > 604800) { return new Evidence; }
         $policy = $attempt->historyAcceptance; $complete = $policy?->covers($attempt, $context->now()) ?? false;
         $candidates = [];
-        $markGap = static function () use ($context, &$complete): void { $context->exchangeFailed(); $complete = false; };
+        $reading = 'order_list';
+        $markGap = static function () use ($context, &$complete, &$reading): void { $context->exchangeFailed(); $context->readMissed($reading); $complete = false; };
         $readingListedOrders = false;
         $label = match ($attempt->query->action) { Action::Register => 'registration', Action::Renew => 'renewal', Action::Transfer => 'transfer' };
         try {
@@ -35,7 +36,7 @@ final class Correlation
                 $from = $attempt->windowStart->setTimezone($zone)->modify('-1 day')->format('Y-m-d');
                 $to = $attempt->windowEnd->setTimezone($zone)->modify('+1 day')->format('Y-m-d');
                 $reply = $this->client->read(Request::listOrders($from, $to), $context);
-                if ($reply->outcome !== Outcome::Success) { return new Evidence; }
+                if ($reply->outcome !== Outcome::Success) { $context->readMissed($reading, $reply->failure()); return new Evidence; }
                 $rows = self::rows($reply->value('order'));
                 // A row listed at an exact time outside the send window cannot be this attempt's order, so other
                 // orders in the listing never count toward the cap. Rows without an exact time are always read.
@@ -52,11 +53,13 @@ final class Correlation
                 // which leaves history incomplete. A match inside the window skips them.
                 if ($later && ($candidates !== [] || $ids === [])) { break; }
                 if ($later && count($ids) > 20) { $readingListedOrders = false; $markGap(); return new Evidence; }
+                $reading = 'order_detail';
                 foreach ($ids as $id) {
                     // Leave one request for the domain read that follows. History cut short here is an interrupted read.
                     if ($context->budget->remaining() < 2) { $markGap(); break 2; }
                     $reply = $this->client->read(Request::orderDetails($id), $context);
                     if ($reply->outcome !== Outcome::Success) {
+                        $context->readMissed($reading, $reply->failure());
                         if ($readingListedOrders) { $markGap(); }
                         $complete = false; continue;
                     }
@@ -103,7 +106,7 @@ final class Correlation
                 }
             }
             $readingListedOrders = false;
-        } catch (\PDOException $error) { throw $error; } catch (\RuntimeException|\InvalidArgumentException) { $complete = false; } // Exhaustion/refusal never resolves the original attempt.
+        } catch (\PDOException $error) { throw $error; } catch (\RuntimeException|\InvalidArgumentException $error) { $context->readMissed($reading, $error); $complete = false; } // Exhaustion/refusal never resolves the original attempt.
         finally { if ($readingListedOrders) { $markGap(); } }
         return new Evidence(candidates: $candidates, historyComplete: $complete);
     }

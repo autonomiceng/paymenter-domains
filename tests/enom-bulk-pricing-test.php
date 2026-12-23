@@ -48,9 +48,11 @@ same(strlen($text), $reply->responseBytes, 'Measured bytes without retaining a r
 $disabled = BulkPricing::rows($parser->parse(ReadCommand::RetailPricing, str_replace('registerenabled1: true', 'registerenabled1: false', $text)));
 same(false, $disabled['com']['registerenabled'], 'Disabled row retained with its price');
 same(null, $rows['com']['resellerpricergp'], 'Missing fields stay unknown');
-foreach ([$text."\ntld1: org", str_replace('tld2: net', 'tld2: com', $text), $text."\ncount: 3", str_replace('8.95', 'private-value', $text), str_replace('Done: true', 'Done: false', $text)] as $bad) {
+foreach ([$text."\ntld1: org", str_replace('tld2: net', 'tld2: com', $text), $text."\ncount: 3", str_replace('Done: true', 'Done: false', $text)] as $bad) {
     same(null, BulkPricing::rows($parser->parse(ReadCommand::RetailPricing, $bad)), 'Contradictory or malformed prices are not a partial catalogue');
 }
+$unusable = BulkPricing::rows($parser->parse(ReadCommand::RetailPricing, str_replace(['resellerpricereg1: 8.95', 'renewenabled1: true'], ['resellerpricereg1: private-value', 'renewenabled1: maybe'], $text)));
+same([null, null, '8.95', $rows['net']], [$unusable['com']['resellerpricereg'], $unusable['com']['renewenabled'], $unusable['com']['resellerpricerenew'], $unusable['net']], 'An unreadable value is unknown and changes no other value');
 // Product nesting from https://api.enom.com/docs/pe_getdomainpricing XML example; one row excerpt.
 $xml = '<interface-response><pricestructure><product><tld>com</tld><registerprice>8.95</registerprice><resellerpricereg>8.95</resellerpricereg><registerenabled>True</registerenabled><renewprice>8.95</renewprice><resellerpricerenew>8.95</resellerpricerenew><renewenabled>True</renewenabled><transferprice>8.95</transferprice><resellerpricetran>8.95</resellerpricetran><transferenabled>True</transferenabled></product><count>1</count></pricestructure><Command>PE_GETDOMAINPRICING</Command><ErrCount>0</ErrCount><Done>true</Done></interface-response>';
 same('8.95', BulkPricing::rows($parser->parse(ReadCommand::DomainPricing, $xml))['com']['resellerpricereg'], 'Documented XML singleton product');

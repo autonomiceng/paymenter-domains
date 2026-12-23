@@ -182,6 +182,7 @@ final class AcceptanceRegistrar implements Transport
                 'tld1: com', 'regprice1: 99.00', 'resellerpricereg1: 10.00', 'registerenabled1: true',
                 'renewprice1: 99.00', 'resellerpricerenew1: 10.00', 'renewenabled1: true',
                 'transferprice1: 99.00', 'resellerpricetran1: 10.00', 'transferenabled1: true',
+                'resellerpricergp1: 0.00', 'rgpenabled1: false',
                 'Command: PE_GETRETAILPRICING', 'ErrCount: 0', 'MaxPeriod: 1', 'Done: true',
             ]);
         }

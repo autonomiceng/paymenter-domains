@@ -153,7 +153,7 @@ final class DepartureConfirm
         }
         foreach($p['credit_minor'] as $invoice=>$minor){$items[]=$b(self::invoice((int)$invoice)).e(' is cancelled, with '.MoneyDisplay::charge($minor).' to account credit.');}
         $items[]=$b('Service #'.$d->service_id).e(' is cancelled.');
-        $items[]=e('The name becomes available to order.');
+        $items[]=e('This store will release the name.');
         $items[]=e(implode(' ',array_filter(["Confirm doesn't change DNS.",DepartureChecks::staffDnsCase($d)[1]??null,self::dnsOutcome($d,$reason)])));
         $owner=self::owner($d);
         if(($subject=self::subject($d,$reason))!==null){$items[]=e($owner.' gets one email, “'.$subject.'”.');}
@@ -214,7 +214,7 @@ final class DepartureConfirm
         // Email: only when the departure email will send (its saved template is on), as the dialog line says.
         $email=self::subject($d,null)===null?null:Row::make('Email',Value::fact($fact::entered('One email to '.self::owner($d).' on confirm'),
             'Its subject follows the reason you pick.'.(DepartureChecks::dnsCase($d)==='registrar'?' It includes the step to set up DNS at the new host.':'')));
-        return ['name'=>Row::make('Name',Value::fact($fact::entered('Released on confirm'),'The name becomes available to order. If the domain comes back, import it as a new domain.')),
+        return ['name'=>Row::make('Name',Value::fact($fact::entered('Released on confirm'),'If the domain comes back, import it as a new domain.')),
             'email'=>$email];
     }
 }

@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
-use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffAlert;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
@@ -16,9 +15,6 @@ final class StaffOperationNotices
         $row=StaffReviewHistory::row($op,$action); $title=$row['event']; $id=(int)$op->id;
         $body=$domain->domain.', by '.$row['by'].'.';
         $key='staff-action:'.$id.':'.$action['key'];
-        DB::afterCommit(static function()use($title,$body,$key,$id):void {
-            try { StaffAlert::send($title,$body,'filament.admin.resources.registrar-requests.view',Staff::VIEW,$key,['record'=>$id]); }
-            catch (\Throwable) { Log::warning('Staff action inbox delivery failed.',['operation_id'=>$id]); }
-        });
+        StaffAlert::afterCommit(static fn()=>StaffAlert::send($title,$body,'filament.admin.resources.registrar-requests.view',Staff::VIEW,$key,['record'=>$id]),['operation_id'=>$id]);
     }
 }

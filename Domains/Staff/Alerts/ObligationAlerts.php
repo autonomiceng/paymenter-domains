@@ -99,6 +99,14 @@ final class ObligationAlerts
             'operation_id'=>$operationId,'first_seen'=>$now,'last_seen'=>$now]);}
         return $key;
     }
+    /** record() for an alert that starts over each time it opens. @return array{string,int} its key and when it opened */
+    public static function recordOpening(Domain $d,string $code,int $now):array
+    {
+        $open=DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',$code)->whereNull('resolved_at');$since=$open->min('first_seen');
+        $key=self::record($d,$code,$now);
+        if($since===null){$since=$now;$open->update(['first_seen'=>$now]);}
+        return [$key,(int)$since];
+    }
     /** A dispute has one stable anchor. Only a retry reopens it or refreshes last_seen. */
     public static function recordDispute(Operation $op, string $key, int $now, bool $retry): void
     {

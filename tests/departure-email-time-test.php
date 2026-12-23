@@ -14,7 +14,7 @@ $accepted=$confirmed+300;
 DB::table(\Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->where('notice_key',$entry['email']['delivery_key'])->update(['occurred_at'=>gmdate('Y-m-d H:i:s',$accepted)]);
 $fact=DepartedHistory::email($held,$entry);
 same($accepted,$fact['at']??null,'The delivery fact uses the later acceptance');
-$rows=array_values(array_filter(DomainHistory::entries($held),fn($row)=>is_array($row)&&($row['event']??null)==='Email sent'));
+$rows=array_values(array_filter(DomainHistory::entries($held),fn($row)=>is_array($row)&&str_contains((string)($row['sub']??''),$entry['email']['to'])));
 same($accepted,$rows[0]['time']?->getTimestamp(),'Email history records acceptance rather than confirmation');
 same($confirmed,(new DateTimeImmutable($held->renewal_policy['departure']['confirmed_at']))->getTimestamp(),'The saved confirmation time stays frozen');
 echo "Email history records the actual acceptance time independently of confirmation.\n";

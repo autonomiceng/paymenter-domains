@@ -140,11 +140,12 @@ final readonly class OwnedDomains
     /** A failed change the customer can't redo asks them to contact us, not to try again. */
     public static function askUs(?array $row, bool $canEdit): ?array
     {
-        if ($row===null || $canEdit || !str_ends_with($row['text'],ManagementProgress::TRY_AGAIN)) { return $row; }
-        return ['text'=>substr($row['text'],0,-strlen(ManagementProgress::TRY_AGAIN)).self::ASK_US]+$row;
+        if ($row===null || $canEdit) { return $row; }
+        return ['text'=>preg_replace('/(?:'.preg_quote(ManagementProgress::TRY_AGAIN,'/').'|'.preg_quote(ManagementProgress::CHECK_FIRST,'/').')$/D',self::ASK_US,$row['text'])]+$row;
     }
     private static function failure(Operation $entry): string
     {
+        if ($entry->action==='auth_code_email' && ManagementEvidence::staffFailed($entry)) { return RequestStatus::EMAIL_NOT_CONFIRMED; }
         return ManagementEvidence::outcome($entry) ?? RequestStatus::NOT_MADE;
     }
     /** Where the auth code email goes: the saved address, with whose it is when $whose, or whose alone when none is saved. */

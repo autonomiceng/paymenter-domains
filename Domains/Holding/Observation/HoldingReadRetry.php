@@ -124,8 +124,10 @@ final class HoldingReadRetry
         if (!is_string($detail)||!preg_match(ReadFailed::CAUSE,$detail)) { return null; }
         [$cause,$number]=explode(':',$detail)+[1=>''];
         $name=['enom'=>'Enom','namesilo'=>'NameSilo'][$registrar]??'the registrar';
+        $end=$registrar===null?'.':' for this read.';
         // One sentence that replaces the generic reason; the cap is this store's own, so the registrar never saw the call.
         return match($cause){'call_cap_reached'=>"Not sent: this store's daily limit of ".number_format((int)$number)." $name calls was used up until 00:00 UTC.",
-            'reply_code'=>ucfirst("$name returned error code $number for this read."),'transport_unavailable'=>"Couldn't reach $name for this read.",default=>"Couldn't read $name's reply."};
+            'reply_code'=>ucfirst("$name returned error code $number").$end,'transport_unavailable'=>"Couldn’t reach $name".$end,
+            'glue_host_unnamed'=>ucfirst("$name returned several addresses without a host name. Check the glue records at $name."),default=>"Couldn’t read {$name}’s reply."};
     }
 }

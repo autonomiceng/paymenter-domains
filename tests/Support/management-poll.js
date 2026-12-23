@@ -64,6 +64,21 @@ const script = require('node:fs').readFileSync(0, 'utf8');
         world.tick = async () => { const callback = world.timer; world.timer = null; await callback(); };
         return world;
     };
+    // A stalled read is given up at its deadline, so the next one still runs.
+    {
+        let timer = null, giveUp = null;
+        vm.runInNewContext(script, {
+            Date,
+            document: {querySelectorAll: () => []},
+            window: {setTimeout(callback) { timer = callback; }, AbortSignal: {timeout: ms => { assert.ok(ms > 0 && ms <= 60000); return {onEnd(callback) { giveUp = callback; }}; }}},
+            fetch: (url, options) => new Promise((resolve, reject) => options.signal?.onEnd(() => reject(new Error('timed out')))),
+        });
+        const first = timer; timer = null;
+        const read = first();
+        assert.ok(giveUp, 'A status read has a deadline');
+        giveUp(); await read;
+        assert.ok(timer, 'The next read runs after a stalled one');
+    }
     // A sign-in or verification redirect, lost access and other refused reads stop polling without a reload.
     for (const answer of [{status: 401}, {status: 404}, {status: 400}, {status: 422}, {status: 200, redirected: true, unreadable: true}]) {
         const world = page([answer]);

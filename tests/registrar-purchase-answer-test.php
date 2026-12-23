@@ -413,10 +413,19 @@ foreach ([...$nativeInquiries, ...$recordedInquiries] as $fault) {
     };
     same($expectedCalls, $wireState->calls, 'The fault is exercised through its expected reads: '.$fault);
     $first = OperationAttempts::sealed((int) $op->id, $step);
+    $missed = match ($fault) { 'list-limit', 'term'=>null, 'incomplete', 'missing-term', 'non-exact-name'=>'order_detail', default=>'order_list' };
+    $check = $op->fresh()->policy['status_check'];
+    same($missed, $check['unread']['read'] ?? null, 'The check names the order read it could not finish: '.$fault);
+    if ($missed !== null) {
+        $title = static fn (array $check): string => RegistrarCheck::words($check)['title'];
+        expect($title($check) !== $title(array_diff_key($check, ['unread'=>1])), 'Staff read which reply was missed: '.$fault);
+        same($title([...$check, 'outcome'=>'checked']), $title([...$check, 'outcome'=>'unavailable']), 'Also when nothing else was read: '.$fault);
+    }
     $clock->instant = $clock->now()->modify('+251 seconds');
     $wireState->orders = []; $wireState->fault = 'no-domain'; $wireState->calls = [];
     $op = $reconcile->run($op->id);
     same(['listOrders', 'getDomainInfo'], $wireState->calls, 'The successor reads an explicit empty history and the same refusal');
+    same(false, isset($op->policy['status_check']['unread']), 'A full read names nothing: '.$fault);
     $after = OperationAttempts::sealed((int) $op->id, $step);
     same([null, null, null, null], [
         $clean->purchaseEvidence->order, $first->purchaseEvidence->order, $after->purchaseEvidence->order,

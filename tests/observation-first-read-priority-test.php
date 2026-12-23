@@ -95,4 +95,13 @@ $clock->at=$now->modify('+2 hours');
 DB::table('domains_observation_work')->where('id',$genuine)->update(['due_at'=>$clock->at->getTimestamp()-60]);
 same($overdue,(int)($claim()->id??0),'A routine read overdue by more than an hour goes ahead of a new first read');
 $clock->at=$now;
+// A domain whose saved read can't be decrypted waits; the next one gets the turn. Its saved data and its work stay as they are.
+DB::table('domains_observation_work')->delete();
+$broken=$domain('unreadable-read-placeholder',41,true);$stuck=$work($broken,'2026-11-10T01:00:00+00:00');$healthy=$work(Domain::find(1),'2026-11-10T02:00:00+00:00');
+DB::table('domains_domains')->where('id',$broken->id)->update(['observation'=>'unreadable-fixture']);
+try{$job=$claim();}catch(Illuminate\Contracts\Encryption\DecryptException){$job=null;}
+same($healthy,(int)($job->id??0),'An unreadable domain does not keep the next one from its read');
+$left=DB::table('domains_observation_work')->where('id',$stuck)->sole();
+same([null,0,(new DateTimeImmutable('2026-11-10T01:00:00+00:00'))->getTimestamp(),'unreadable-fixture'],[$left->safe_code,(int)$left->tries,(int)$left->due_at,DB::table('domains_domains')->where('id',$broken->id)->value('observation')],'The unreadable work is neither stopped nor counted as a try');
+expect((int)$left->lease_until>$now->getTimestamp()&&$left->claim===null,'The unreadable domain is looked at again later');
 $nativeSuccessful=true;echo "First record read priority passed.\n";

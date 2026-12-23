@@ -38,6 +38,32 @@ BASELINE = {
     'Transfer/Execution/TransferPayments.php': (0, 1), 'Transfer/Input/TransferInputs.php': (0, 2),
 }
 
+# Broad catches in Registrars/ around a read, a query or a callback: how many, and why a database error may end there.
+DATABASE = {
+    'Accounts/AccountBindings.php': (4, 'Settings writes and credential checks: a failure rolls back, verifies nothing and changes no account.'),
+    'Accounts/BalanceReads.php': (1, 'An unsaved balance is logged and read again.'),
+    'Accounts/LiveActivation.php': (1, 'Shows no saved choices; the grant itself rethrows.'),
+    'Accounts/ProviderSendGuard.php': (1, 'A guard that fails refuses the send.'),
+    'Accounts/RegistrarBalances.php': (4, 'The balance stays unread or its alert due, and both are retried.'),
+    'Dispatch/RegistrarRegistry.php': (2, 'A credential check that fails is unconfirmed, never verified.'),
+    'Enom/AccountVerifier.php': (1, 'As above.'),
+    'NameSilo/CredentialAuthenticator.php': (1, 'As above.'),
+    'Enom/Accounts/ApiCallLimits.php': (2, 'Unknown limits show as unknown; sends check their own.'),
+    'Enom/Accounts/EnomBillZones.php': (1, 'An unsaved sample is logged and taken again.'),
+    'Enom/Accounts/EnomLiveCalls.php': (1, 'Says that the limits could not be read; sends are refused.'),
+    'Enom/Accounts/EnomTestSendLimit.php': (2, 'An unreadable count refuses the send.'),
+    'Enom/Driver.php': (1, 'Keeps only a used-up budget; every subclass, so a database error, is thrown on.'),
+    'Enom/EnomAdoptionReader.php': (1, 'An import check that fails imports nothing.'),
+    'NameSilo/NameSiloAdoptionReader.php': (1, 'As above.'),
+    'Enom/Management.php': (3, 'The family stays unread with its cause, or the sent change unconfirmed.'),
+    'Enom/ObservationReader.php': (1, 'The family stays unread with its cause.'),
+    'NameSilo/ObservationReader.php': (2, 'As above.'),
+    'Enom/Registration.php': (2, 'The accepted purchase outlives every later step.'),
+    'NameSilo/Registration.php': (1, 'As above.'),
+    'NameSilo/DsRegistryPolicy.php': (1, 'Reviewed facts in memory: no query.'),
+    'NameSilo/Api/CurlTransport.php': (1, 'A callback that fails means not sent.'),
+}
+
 STRING = r"""(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")"""
 MESSAGE = r'\$\w+->getMessage\s*\(\s*\)'
 COMPARE = re.compile(rf'{MESSAGE}\s*(?:===|!==)\s*{STRING}|{STRING}\s*(?:===|!==)\s*{MESSAGE}')
@@ -50,6 +76,14 @@ ARRAY = re.compile(r'\bconst\s+(\w+)\s*=\s*\[')
 TOKEN = re.compile(rf'{STRING}|[{{}}\[\](),]')  # quoted brackets do not end an expression
 KEY = re.compile(rf'{STRING}(?:\s*=>)?')
 CATCH = re.compile(r'catch\s*\(\s*\\?Throwable(?:\s+\$\w+)?\s*\)\s*\{', re.S)
+TRY = re.compile(r'\btry\s*\{')
+HANDLER = re.compile(r'\s*catch\s*\(([^)]*)\)\s*\{')
+BROAD = re.compile(r'\\(?:Throwable|Exception|RuntimeException)\b')  # PDOException extends RuntimeException
+ONLY_RETHROWN = re.compile(r'\s*throw \$\w+;\s*\}')
+RETHROWN = re.compile(r'\bthrow \$\w+;|requireReadSuccess\(')
+BRANCH = re.compile(r'\b(?:if|elseif|foreach|while|match|switch)\s*\(')
+OUTSIDE = re.compile(r'(?:->|::)(?:read(?:Domain)?|get|request|exchange|send|observe|reconcile|discover|authenticate|verify|balance(?:Reader)?|count|usage|query|where(?:Key)?|find(?:OrFail)?|first|sole|exists|update|save)\('
+                     r'|\b(?:DB|RateLimiter)::|\$\w+\(|\(\$[\w>-]+\)\(')
 COMMENT = re.compile(rf'{STRING}|/\*.*?\*/|//[^\n]*', re.S)
 EMPTY = re.compile(r"""^\s*(?:/\*.*?\*/\s*|//[^\n]*\n\s*)*return\s+(false|null|\[\]|0|''|""|0\.0)\s*;\s*(?:/\*.*?\*/\s*|//[^\n]*\n\s*)*\}""", re.S)
 
@@ -104,7 +138,62 @@ def counts():
     return found
 
 
+def block(source, start):
+    """The end of the block whose opening brace is just before start."""
+    depth = 1
+    for token in TOKEN.finditer(source, start):
+        depth += (token[0] == '{') - (token[0] == '}')
+        if depth == 0:
+            return token.end()
+    raise ValueError('Unclosed block')
+
+
+def rethrows(body):
+    """Whether a handler passes a database error on: a throw outside every branch, or one in a branch that names it."""
+    at = 0
+    while throw := RETHROWN.search(body, at):
+        branch = BRANCH.search(body, at, throw.start())
+        if not branch:
+            return True
+        opened = body.find('{', branch.end(), throw.start())
+        if opened >= 0 and 'PDOException' in body[branch.end():opened]:
+            return True
+        at = block(body, opened+1) if opened >= 0 else throw.end()
+    return False
+
+
+def swallowed(source):
+    """Lines of broad catches around a read, a query or a callback that turn a database error into a registrar result."""
+    for attempt in TRY.finditer(source):
+        at = block(source, attempt.end())
+        outside = OUTSIDE.search(source, attempt.end(), at)
+        while handler := HANDLER.match(source, at):
+            at = block(source, handler.end())
+            body = source[handler.end():at]
+            database = 'PDOException' in handler[1]
+            if outside and (not ONLY_RETHROWN.fullmatch(body) if database else BROAD.search(handler[1]) and not rethrows(body)):
+                yield source.count('\n', 0, handler.start(1))+1
+            if database:
+                break
+
+
 class FailurePatterns(unittest.TestCase):
+    def test_a_database_error_is_not_a_registrar_result(self):
+        read = "try { $r = $this->read($q); } %s catch (\\Throwable $e) { %s }"
+        for expected, handlers in ((1, ('', 'return null;')), (0, (r'catch (\PDOException $e) { throw $e; }', 'return null;')), (0, ('', 'log($e); throw $e;')),
+                                   (1, ('', 'if ($e instanceof ReadRefusal) { throw $e; } return null;')), (0, ('', 'if ($e instanceof \\PDOException) { throw $e; } return null;')),
+                                   (1, (r'catch (\PDOException $e) { return null; }', 'throw $e;'))):
+            with self.subTest(handlers=handlers):
+                self.assertEqual(expected, len(list(swallowed(read % handlers))))
+        self.assertEqual([], list(swallowed('try { $d = json_decode($s); } catch (\\Throwable) { return null; }')))
+
+    def test_registrar_catches_let_database_errors_through(self):
+        root = ROOT/'Domains/Registrars'
+        found = {str(p.relative_to(root)): lines for p in root.rglob('*.php') if (lines := list(swallowed(code(p.read_text()))))}
+        over = [f'{p}: lines {lines}, limit {DATABASE.get(p, (0,))[0]}' for p, lines in sorted(found.items()) if len(lines) > DATABASE.get(p, (0,))[0]]
+        self.assertEqual([], over, 'Rethrow \\PDOException before the broad catch, or add the file to DATABASE with its reason.\n'+'\n'.join(over))
+        self.assertEqual({}, {p: n for p, (n, _) in DATABASE.items() if len(found.get(p, ())) < n}, 'Lower these DATABASE entries to the count found.')
+
     def test_commented_match_arm_counts(self):
         arm = "match ($error->getMessage()) { %s'New refusal.' => null, default => null };"
         for comment in ('', '/* refusal */ ', '// refusal\n'):

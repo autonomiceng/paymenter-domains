@@ -7,7 +7,8 @@
     const poll = async () => {
         let slow = Date.now() - started >= 30000;
         try {
-            const response = await fetch(url, {credentials: 'same-origin', headers: {'Accept': 'application/json'}, cache: 'no-store'});
+            const response = await fetch(url, {credentials: 'same-origin', headers: {'Accept': 'application/json'}, cache: 'no-store',
+                signal: window.AbortSignal?.timeout?.(30000)}); // A read without an answer in time is retried like any failed read.
             // Lost access, a sign-in or verification redirect and other refused reads stop polling. 408 and 429 are retried later.
             if (response.redirected || (response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status))) return;
             if (response.ok) {

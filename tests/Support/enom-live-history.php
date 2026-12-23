@@ -20,6 +20,8 @@ $liveWire = new class implements Transport {
     public function send(EnomEnvironment $e, ReadCommand $command, array $p, string $uid, string $token, int $ms): string {
         $this->requests[] = [$command, $p];
         if ($command === ReadCommand::Order) { return $this->details[$p['OrderID']]; }
+        // Recorded on TEST 2026-12-22 for a range without orders: no dates and no paging.
+        if ($this->paging === 'none') { return enomHistoryEnvelope('<OrderList><NoRecordsFoundMsg>No records found</NoRecordsFoundMsg><RecordCount>'.count($this->rows).'</RecordCount></OrderList>'); }
         $day = fn ($d) => DateTimeImmutable::createFromFormat('!m/d/Y', $d)->format('n/j/Y').' 12:00:00 AM';
         $body = enomHistoryPage($this->rows, 1, count($this->rows), $day($p['BeginDate']), $day($p['EndDate']));
         foreach ($this->rows as $row) {

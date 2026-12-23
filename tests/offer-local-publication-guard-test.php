@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/commerce.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Projection,CatalogueActivation,Writer};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost,OfferState,Projection,CatalogueActivation,Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
@@ -39,4 +39,25 @@ foreach(['{broken','null'] as $marker){
     $clock->instant=$clock->now()->modify('+61 seconds');$worker->accountTurn($server);
     expect(OfferState::currentPublication(DB::table('domains_tlds')->where('id',$first->id)->value('catalogue_published_revision')),'A later turn republishes the TLD with an unreadable marker: '.$marker);
 }
+// A native plan changed in the database refuses one saved feed row. The next TLD still gets its prices.
+$plan=DB::table('plans')->where('id',$native->product($first,'register')->plans()->orderBy('id')->value('id'));$plan->update(['type'=>'one-time']);
+$observed=$clock->now();
+$row=static fn(string $tld)=>OfferState::json(['tld'=>$tld,'costs'=>[OfferState::encodeCost(new Cost('register',1,true,'9.1200',
+    Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$observed,$observed->modify('+1 day')))]]);
+$binding=Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->sole());
+$account=static fn()=>DB::table('domains_accounts')->where('server_id',$server);
+$cost=static fn($t)=>OfferState::savedCost(OfferState::query('domains_prices')->where(['server_id'=>$server,'tld'=>$t->tld,'action'=>'register','term'=>1])->first())?->total;
+$account()->update(['offer_work'=>OfferState::json([...OfferState::decode($account()->value('offer_work')),'catalogue_generation'=>$generation,'pending'=>[$row('guardaa'),$row('guardab')]])]);
+$turn=static function()use($worker,$server):string {try{return $worker->accountTurn($server);}catch(Throwable $e){return $e::class;}};
+$turn();
+same('9.1200',(string)$cost($later),'A refused TLD does not keep the next one from its saved prices');
+expect((string)$cost($first)!=='9.1200','The refused TLD keeps its earlier cost');
+$status=$worker->status($binding);
+same([0,['guardaa']],[$status['remaining'],$status['tlds']],'The account names the TLD whose prices were not saved');
+expect(!empty($status['failure'])&&empty($worker->status($binding,'guardab')['failure']),'Only the refused TLD reports the failure');
+$plan->update(['type'=>'recurring']);$turn();
+expect((string)$cost($first)!=='9.1200','The refused TLD waits before its next try');
+$clock->instant=$clock->now()->modify('+11 minutes');$turn();
+same('9.1200',(string)$cost($first),'The refused TLD is saved from the same read once its plan is repaired');
+expect(empty($worker->status($binding)['failure']),'A saved retry clears the failure');
 $nativeSuccessful=true;echo "Local publication failures preserve account authority and durable recovery\n";

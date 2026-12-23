@@ -34,6 +34,7 @@ $wire = new class implements Transport {
     public array $calls = [];
     public int $extra = 0;
     public bool $omit = false;
+    public string $renewEnabled = 'true';
     public ?ReadCommand $fail = null;
     public ?Closure $during = null;
     public function send(EnomEnvironment $environment, ReadCommand $command, array $parameters, string $uid, string $token, int $timeoutMs): string
@@ -52,7 +53,7 @@ $wire = new class implements Transport {
         }
         if ($command === ReadCommand::Attributes) { return $header.'<ResponseCount>0</ResponseCount></interface-response>'; }
         $renew = $this->omit && $parameters['Years'] === 2 ? '' : 'ResellerPriceRenew1=8.0000';
-        return "Command={$command->value}\nErrCount=0\nDone=true\nCount=1\nTLD1=com\nResellerPriceReg1=7.0000\nRegisterEnabled1=true\n{$renew}\nRenewEnabled1=true\nResellerPriceTran1=9.0000\nTransferEnabled1=true\n";
+        return "Command={$command->value}\nErrCount=0\nDone=true\nCount=1\nTLD1=com\nResellerPriceReg1=7.0000\nRegisterEnabled1=true\n{$renew}\nRenewEnabled1={$this->renewEnabled}\nResellerPriceTran1=9.0000\nTransferEnabled1=true\nResellerPriceRGP1=0.00\nRGPEnabled1=false\n";
     }
 };
 $afterFeed = null;
@@ -106,8 +107,15 @@ $renewal = static fn () => $reader->loadBatch([new Query($b, ['com'], 'renew', 2
 same('16.0000', $renewal()->total, 'Initial two-year bracket is priced');
 $wire->omit = true;
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b); $worker->accountTurn($b->serverId);
-same(false, $renewal()->enabled, 'An omitted bracket withdraws the previous two-year cost on this successful sync');
-$wire->omit = false;
+same([true, '16.0000'], [$renewal()->enabled, $renewal()->total], 'An enabled term sent without its price keeps the saved cost');
+$wire->omit = false; $wire->renewEnabled = '';
+$clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b); $worker->accountTurn($b->serverId);
+same([true, '16.0000'], [$renewal()->enabled, $renewal()->total], 'So does a term with a blank flag');
+same('read_failed', $worker->status($b)['failure'] ?? null, 'A list without one readable price is a failed read that staff see');
+$wire->renewEnabled = 'false';
+$clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b); $worker->accountTurn($b->serverId);
+same(false, $renewal()->enabled, 'A flag that says off withdraws it');
+$wire->renewEnabled = 'true';
 // Sync after durable provider success must survive the rest of the active writer turn.
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b);
 $afterFeed = static function () use ($worker, $b, $clock): void {
