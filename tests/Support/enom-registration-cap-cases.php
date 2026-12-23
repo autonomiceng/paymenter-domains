@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, Environment, Query, RequestOrigin, SendState,
 };
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
@@ -44,7 +44,7 @@ same(1,count(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_cal
 same('Not sent: stopped by our test send check',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('enom_test_call_cap'),'Staff wording directs safe cap recovery and states the USD evidence requirement');
 expect(str_contains(EnomTestSendLimit::facts('test-uid'),'Limit reached. Try again later.'),'Staff sees the reached limit');
 $capViewer=Auth::user();Auth::setUser($staff);
-expect(OperationActions::relevant('release',$capOp->fresh()),'Retained registration cap proof offers release');
+expect(RequestOffers::relevant('release',$capOp->fresh()),'Retained registration cap proof offers release');
 same('release',RequestFacts::notice($capOp->fresh())['action']??null,'Retained registration cap notice offers release');
 Auth::setUser($capViewer);
 $capDomain=$capOp->domain->fresh();$releaseTicket=Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ticket((int)$staff->id,(int)$capDomain->id,(int)$capOp->id,'release',

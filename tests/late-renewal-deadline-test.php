@@ -68,7 +68,7 @@ foreach(['on','off','unknown','refused','claimed','free'] as $case){
         if($case==='claimed'){\Illuminate\Support\Facades\DB::transaction(static fn()=>(new \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter($clock))->claim((int)$dop->id,StepKey::renew(),$clock->now()->modify('+360 seconds')));}
         $clock->instant=$cutoffAt;
         $wake(['held','registrar_refused_account','paid',true,1,0,1],'The payment stays on hold until staff decide: '.$case);
-        same([false,true,'refund'],[...array_map(fn(string $action):bool=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::relevant($action,$dop->fresh()),['release','refund']),
+        same([false,true,'refund'],[...array_map(fn(string $action):bool=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::relevant($action,$dop->fresh()),['release','refund']),
             \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($dop->fresh())['action']??null],'Only Cancel and refund is left');
         same(['rejected',PricingRule::minor($dop->amount)],$cancelAndRefund($late,$dop,$clock),'Cancel and refund returns the payment once');
         continue;

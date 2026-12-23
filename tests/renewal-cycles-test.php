@@ -337,7 +337,7 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
         same($writes+($refused?0:1),$state->writes,'Complimentary bounded send');
         if ($case === 'revoked') {
             $attempt = RenewalAttempt::of($sent);
-            expect($attempt->locallyRefused(), 'Revocation after seal records a typed prewire refusal');
+            expect($attempt->sealedRefusal(), 'Revocation after seal records a typed prewire refusal');
             $issued = ['basis' => 'complimentary', 'authorization' => $comp->policy['complimentary']];
             same([], MoneyFacts::evidence($sent), 'The operation keeps no copy of the sealed funding');
             same($issued, $attempt->sealedFunding($sent), 'The sealed attempt keeps the funding it froze');

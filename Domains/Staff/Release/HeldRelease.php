@@ -138,8 +138,8 @@ final class HeldRelease
         }
         $send = $acquisition ? OperationAttempts::purchaseSend($op) : null;
         // A released order that a switch or limit stopped before its next claim still has its refused attempt as the latest one.
-        $refused = $send === null ? in_array($code, ResultReason::REFUSED_HOLDS, true) && RenewalAttempt::of($op)->locallyRefused()
-            : (in_array($code, ['acquisition_definitely_unsent', ...ResultReason::REFUSED_HOLDS], true) && in_array($send->state, [PurchaseSendState::LocalRefusal, PurchaseSendState::Released], true)
+        $refused = $send === null ? in_array($code, ResultReason::REFUSED_HOLDS, true) && RenewalAttempt::of($op)->sealedRefusal()
+            : (in_array($code, ['acquisition_definitely_unsent', ...ResultReason::REFUSED_HOLDS], true) && in_array($send->state, [PurchaseSendState::SealedRefusal, PurchaseSendState::Released], true)
                 || in_array($code, [...ReleaseDecision::ORDINARY, ...ReleaseDecision::DEPLOYMENT], true) && $send->state === PurchaseSendState::Released && $send->latest->sealed()
                 || AcquisitionRetryProof::moneyRelease($op,$now??app(Clock::class)->now()));
         return new ReleaseFacts(...$context,unsentHoldRetry:AcquisitionRetryProof::unsentHoldRetryable($op),

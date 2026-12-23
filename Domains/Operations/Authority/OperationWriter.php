@@ -95,7 +95,7 @@ final readonly class OperationWriter
         if (!$facts?->current || $facts->released || $facts->claimedAt === null || $now < $facts->claimedAt
             || !DB::table(OperationSchema::STEPS)->where('id', $token->stepId)
                 ->whereIn('step_type', ['register', 'transfer', 'renew', StepKey::profile()->type])->exists()
-            || !OperationAttempts::locallyRefused($facts, lock: true)) { return Transition::Stale; }
+            || !OperationAttempts::sealedRefusal($facts, lock: true)) { return Transition::Stale; }
 
         $this->release($facts, $now);
         return Transition::Applied;

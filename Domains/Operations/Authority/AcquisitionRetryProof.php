@@ -43,8 +43,8 @@ final class AcquisitionRetryProof
         if ($op->safe_code!=='invoice_unpaid'||$op->state!=='held'||$op->completed_at!==null||BalanceRetries::owns($op)) { return false; }
         $lock=DB::transactionLevel()>0;
         $send=OperationAttempts::purchaseSend($op,$lock);$prior=$send->latest;
-        if (!$prior||!in_array($send->state,[PurchaseSendState::Released,PurchaseSendState::LocalRefusal],true)) { return false; }
-        if ($send->state===PurchaseSendState::LocalRefusal) { return true; }
+        if (!$prior||!in_array($send->state,[PurchaseSendState::Released,PurchaseSendState::SealedRefusal],true)) { return false; }
+        if ($send->state===PurchaseSendState::SealedRefusal) { return true; }
         $window=AcquisitionResult::window($op,$lock);
         if (!$window||$window->fits($now)||!AcquisitionResult::ownsAttempt($op,$window,$prior,$lock)) { return false; }
         if ($prior->sealed()) { return true; }

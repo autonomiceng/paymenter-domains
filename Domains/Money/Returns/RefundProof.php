@@ -150,7 +150,7 @@ final class RefundProof
             : $op->funding_basis === 'complimentary' && is_array($authorization)
                 && $r->sealedFunding($op) === ['basis' => 'complimentary', 'authorization' => $authorization];
         $claimKey = $r->claimKey(); $reason = $r->reply()['reason'] ?? '';
-        if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved', ...ResultReason::REFUSED_HOLDS], true) || !$r->locallyRefused() || $r->reply() !== ['disposition' => 'rejected', 'send_state' => self::REFUSALS[$reason] ?? null, 'reason' => $reason, 'discrepancies' => []]
+        if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved', ...ResultReason::REFUSED_HOLDS], true) || !$r->sealedRefusal() || $r->reply() !== ['disposition' => 'rejected', 'send_state' => self::REFUSALS[$reason] ?? null, 'reason' => $reason, 'discrepancies' => []]
             || !is_string($claimKey) || !preg_match('/^[a-f0-9]{32}$/D', $claimKey) || $r->requestDigest() === null
             || $r->sentAt() === null || $r->authorizedCost() === null || !in_array($r->mode(), ['ordinary', 'grace'], true) || !$funded) {
             throw new \DomainException('Sealed attempt is not proven prewire refusal.');

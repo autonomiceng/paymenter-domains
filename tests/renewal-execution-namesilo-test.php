@@ -107,7 +107,7 @@ for ($cycle=0;$cycle<2;$cycle++) {
         $notice=RegistrarCheck::step($unreadable);
         same(['enom_answer',null],[$notice['primary']??null,$notice['last_check']??null],'A local check does not count as a registrar read');
         $clock->instant=$previous;
-        same(null,\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::statusAction($unreadable),'An acknowledgement without order history offers no Check status');
+        same(null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::statusAction($unreadable),'An acknowledgement without order history offers no Check status');
         // Before an answer opens, the request still shows that the registrar accepted the renewal.
         staffPanel();Livewire\Livewire::actingAs(staffUser(['admin.domains.view','admin.domains.manage']))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$unreadable->id])
             ->assertSee('Registrar reply')->assertSee('Acknowledged');
@@ -118,7 +118,7 @@ for ($cycle=0;$cycle<2;$cycle++) {
         HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',900,86400,'namesilo_renewal_v1'));
         $ready=RenewalAttempt::of($renewal->fresh())->windowEnd()->getTimestamp()+900;
         same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates::handler($renewal->fresh(),$clock->now(),true,true),'New history makes the attempt due');
-        same('recheck',\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::statusAction($renewal->fresh()),'Accepted history keeps Check status');$before=RegistrarCheck::status($renewal->fresh());
+        same('recheck',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::statusAction($renewal->fresh()),'Accepted history keeps Check status');$before=RegistrarCheck::status($renewal->fresh());
         $calls=$wire->calls;$early=$completion->run($renewal->id);
         $saved=$early->policy['status_check'];$after=RegistrarCheck::status($early);
         same([false,'deferred','scheduled',false],[

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SettingsInventory};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -249,7 +249,7 @@ final class DomainDecisions
         if (!$d->billing_managed||!$d->server_id) { return false; }
         try {
             $account??=Account::where('server_id',$d->server_id)->where('registrar_key',$d->registrar_key)->first();
-            return $account!==null&&!\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::on(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account));
+            return $account!==null&&!RegistrarRegistry::settings(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account))->renewalsOn();
         } catch (\Exception) { return false; }
     }
     /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have. */

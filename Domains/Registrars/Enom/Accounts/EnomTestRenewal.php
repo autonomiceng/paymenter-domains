@@ -6,7 +6,6 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 /** Independent renewal opt-in. Catalogue renewal-safe acceptance remains mandatory. */
 final class EnomTestRenewal
 {
@@ -15,11 +14,6 @@ final class EnomTestRenewal
     public static function accepted(AccountBinding $b): bool { return (new Accounts($b))->purchaseAccepted('renewal'); }
     public static function stored(AccountBinding $b): bool { return (new Accounts($b))->purchaseStored('renewal'); }
     public static function protocol(?AccountBinding $b = null): array { return Accounts::enomPurchaseProtocol($b, 'renewal'); }
-    /** One switch over the send permission and billing flags. Any half left on shows On, so the first click clears them all. */
-    public static function on(AccountBinding $b): bool
-    {
-        return self::stored($b)||RenewalBillingSettings::anyOn($b->serverId);
-    }
     public static function acceptance(AccountBinding $b): RenewalAcceptance
     { return new RenewalAcceptance($b,true,true,self::protocol($b)['interval'],EnomLateRenewal::accepted($b),static fn(AccountBinding $current):bool=>$b->matches($current)&&self::accepted($current)); }
 }

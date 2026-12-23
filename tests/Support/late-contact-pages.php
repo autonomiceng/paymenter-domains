@@ -56,8 +56,8 @@ foreach([0,1]as$i){
     same('transfer_setup_review_required',$late->fresh()->safe_code,'POST commits a staff-review hold');
     same(1,count(\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery::readmissions($late)),'POST has one audited readmission');
     Illuminate\Support\Facades\Auth::setUser($lateViewer);
-    expect(!\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::relevant('release',$late->fresh()),'Late corrected transfer offers no impossible staff release');
-    expect(\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::relevant('refund',$late->fresh()),'Late corrected transfer retains explicit credit review');
+    expect(!\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::relevant('release',$late->fresh()),'Late corrected transfer offers no impossible staff release');
+    expect(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::relevant('refund',$late->fresh()),'Late corrected transfer retains explicit credit review');
     same('refund',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($late->fresh())['action']??null,'Staff notice explains cutoff and offers Cancel and refund');
     foreach (['succeeded', 'pending', 'held'] as $otherState) {
         $otherOp = $late->fresh(); $otherOp->state = $otherState;

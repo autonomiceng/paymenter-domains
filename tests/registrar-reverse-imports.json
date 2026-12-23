@@ -168,17 +168,12 @@
  "Renewal/Execution/RenewalStanding.php": [
   "Registrars\\Enom\\Accounts\\EnomLateRenewal"
  ],
- "Staff/Holdings/DomainDecisions.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal"
- ],
  "Staff/Requests/RequestFacts.php": [
   "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
  "Staff/Settings/AccountChecklist.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Enom\\Accounts\\EnomLateRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer",
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Staff/Settings/RegistrarFacts.php": [

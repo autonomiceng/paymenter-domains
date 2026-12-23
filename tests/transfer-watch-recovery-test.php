@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, HistoryAcceptances};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
@@ -41,7 +41,7 @@ Illuminate\Support\Facades\Auth::setUser($staff);
 $clock->instant = new DateTimeImmutable('@'.TransferPolling::cutoff($op));
 $r = $reconcile->run($op->id);
 same([], $observe->calls, 'Restart at cutoff cannot backfill a missed final check');
-same([false, true], [OperationActions::relevant('recheck', $r), OperationActions::relevant('resume_reads', $r)],
+same([false, true], [RequestOffers::relevant('recheck', $r), RequestOffers::relevant('resume_reads', $r)],
     'Staff can request an audited read after the automatic window expires');
 $ticket = StaffOperationReview::ticket($staff->id, $r->domain_id, $r->id, 'resume_reads', StaffOperationReview::stamp($r, $r->domain), $clock);
 (new StaffOperations($clock))->run($staff, $r->domain_id, $r->id, 'resume_reads', $ticket, 'Review overdue transfer');

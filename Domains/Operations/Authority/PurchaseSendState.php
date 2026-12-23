@@ -8,6 +8,6 @@ enum PurchaseSendState
     case NeverClaimed;
     case PreSeal;
     case Released;
-    case LocalRefusal;
+    case SealedRefusal;
     case Unresolved;
 }

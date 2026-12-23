@@ -7,6 +7,7 @@ require __DIR__.'/Support/reminder-mail.php';
 use App\Models\{Credit,Gateway,Invoice,InvoiceTransaction,Role,Service};
 use Illuminate\Support\Facades\{Auth,DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
@@ -150,7 +151,7 @@ $releaseHold=static function(Operation $op)use($staff):void{
     if(InvoiceMoney::ownerHeld((int)$op->domain->user_id)){AccountMoneyHolds::release($staff,(int)$op->domain->user_id,hash('sha256','stripe:dispute:synthetic_'.$op->id));}
 };
 $viewer=commerceUser();$viewer->update(['role_id'=>Role::create(['name'=>'Release viewer','permissions'=>['admin.domains.view']])->id]);
-$offers=static function(Operation $op)use($viewer):bool{Auth::setUser($viewer);try{return OperationActions::relevant('credit',$op);}finally{Auth::forgetUser();}};
+$offers=static function(Operation $op)use($viewer):bool{Auth::setUser($viewer);try{return RequestOffers::relevant('credit',$op);}finally{Auth::forgetUser();}};
 $locked=static fn(Operation $op,Closure $read)=>DB::transaction(fn()=>$read(HoldingLocks::take($op->domain,released:$op->domain->reservation_name===null)));
 $notice=static fn(Operation $op)=>$locked($op,static function($l)use($clock){$alerts=[];return (new ReflectionMethod(Reminders::class,'refund'))->invokeArgs(null,[$l,$clock->now(),&$alerts]);});
 $present=static fn(Operation $op)=>(new ReflectionMethod(NativePresenter::class,'outcomeMoney'))->invoke((new ReflectionClass(NativePresenter::class))->newInstanceWithoutConstructor(),[$op],Invoice::findOrFail($op->invoice_id));

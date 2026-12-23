@@ -146,11 +146,12 @@ final class Driver implements RegistrarDriver, AvailabilityList
             $reply->value('auto_renew') === 'Yes', $reply->value('private') === 'Yes', $reply->value('locked') === 'Yes',
             active: $reply->value('status') === 'Active', nameservers: self::readNameservers($reply->value('nameservers'), $observedAt));
     }
-    private static function readNameservers(mixed $rows, \DateTimeImmutable $observedAt): ?NameserverEvidence
+    /** The getDomainInfo rows as evidence, or null when any row is unusable. A context's clock is read only for usable rows. */
+    public static function readNameservers(mixed $rows, \DateTimeImmutable|RequestContext $observed): ?NameserverEvidence
     {
         if (!is_array($rows) || !array_is_list($rows) || count($rows) < 2 || count($rows) > 13
             || count(array_filter($rows, static fn ($row) => is_array($row) && is_string($row['nameserver'] ?? null))) !== count($rows)) { return null; }
-        try { return NameserverEvidence::observed(array_column($rows, 'nameserver'), 'namesilo_domain_info', $observedAt); }
+        try { return NameserverEvidence::observed(array_column($rows, 'nameserver'), 'namesilo_domain_info', $observed instanceof RequestContext ? $observed->now() : $observed); }
         catch (\Throwable) { return null; }
     }
     /** The accepted batch command sends auto-renew off. Completion still requires fresh readback. */

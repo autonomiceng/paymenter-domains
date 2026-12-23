@@ -54,9 +54,13 @@ final readonly class Accounts
     {
         $class = self::SWITCHES[$feature];
         $b = $this->binding;
-        $on = $class::stored($b) || ($feature === 'renewal' && RenewalBillingSettings::anyOn($b->serverId));
+        $on = $feature === 'renewal' ? $this->renewalsOn() : $class::stored($b);
         return ['available' => $on || $class::enabled($b), 'on' => $on];
     }
+
+    /** One switch over the send permission and billing flags. Any half left on shows On, so the first click clears them all. */
+    public function renewalsOn(): bool
+    { return $this->purchaseStored('renewal') || RenewalBillingSettings::anyOn($this->binding->serverId); }
 
     public function purchaseEnabled(string $feature): bool
     {

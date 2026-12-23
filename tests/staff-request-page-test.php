@@ -105,7 +105,7 @@ $page->assertSee('Open account')->assertSeeHtml(e(Paymenter\Extensions\Servers\D
     ->assertSee('Registrar account')->assertSee('NameSilo, Test')->assertSee('Request created')
     ->assertDontSee('Domain not found')->assertDontSee('No time recorded')->assertDontSee('Review actions')->assertDontSee('Saved evidence')->assertDontSee('Request type')->assertDontSee('Customer credit');
 $page->assertActionHidden('release')->assertActionHidden('refund')->assertActionHidden('hold');
-same(['recheck'],array_values(array_filter(['recheck','resume_reads'],fn($a)=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::relevant($a,$heldOp->fresh()))),'One Check status at a time');
+same(['recheck'],array_values(array_filter(['recheck','resume_reads'],fn($a)=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::relevant($a,$heldOp->fresh()))),'One Check status at a time');
 // Each account cause names its own fix; provider evidence keeps release hidden.
 $links=[];
 same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$active->server_id]),Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($active)['Registrar']['url'],'Registrar row opens that account');

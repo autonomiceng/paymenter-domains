@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth,Cache};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
@@ -70,7 +70,7 @@ foreach(ContactStepRetries::WAITS as $i=>$wait){
 }
 $grants->fail=null;$clock->instant=$clock->now()->modify('+1 hour');
 expect(!ContactStepRetries::readmit($op->id,$clock),'Read limit retries stop after the last try');
-expect(HeldRelease::offered($op->fresh(),$clock->now())&&OperationActions::relevant('refund',$op->fresh()),'Staff get Release hold and Cancel and refund');
+expect(HeldRelease::offered($op->fresh(),$clock->now())&&RequestOffers::relevant('refund',$op->fresh()),'Staff get Release hold and Cancel and refund');
 same($before,[$sent->contactAdd,$sent->registerDomain],'Read limit tries sent nothing');
 // A contact read that keeps failing retries on the read schedule, then daily, and sends once a read succeeds, with no staff action.
 activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$fixturePorts);activeCommerceCostObservations($clock->now(),$clock->now()->modify('+30 days'),$fixturePorts);

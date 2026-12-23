@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     Transition, WireOutcome,
 };
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
@@ -34,7 +35,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPrefl
 // Release sends the order once.
 $op=$heldOrder('held-contact-release-placeholder.com');
 expect(HeldRelease::offered($op,$clock->now()),'Release is offered for an unsent contact step hold');
-expect(OperationActions::relevant('refund',$op),'Cancel and refund is offered for an unsent contact step hold');
+expect(RequestOffers::relevant('refund',$op),'Cancel and refund is offered for an unsent contact step hold');
 Auth::login($costStaff);
 $costFacts=RequestFacts::for($op);
 same('Not charged yet',$costFacts['cost'],'A proved unsent contact hold has no missing registrar charge');
@@ -159,7 +160,7 @@ expect(in_array($done->state,['pending','uncertain'],true),'The released order i
 same([1,1],[$sent->contactAdd,$sent->registerDomain],'Release sends the contact and the purchase once');
 $clock->instant=$clock->now()->modify('+60 seconds');$execute($op->fresh());
 same([1,1],[$sent->contactAdd,$sent->registerDomain],'Running the worker again sends nothing more');
-expect(!HeldRelease::offered($op->fresh(),$clock->now())&&!OperationActions::relevant('refund',$op->fresh()),'Both actions are gone once the order was sent');
+expect(!HeldRelease::offered($op->fresh(),$clock->now())&&!RequestOffers::relevant('refund',$op->fresh()),'Both actions are gone once the order was sent');
 $refused(fn()=>$run($op->fresh(),'refund'),'Cancel and refund is refused after a send','Only held unpaid-to-provider requests may be closed.');
 same(null,MoneyFacts::authorization($op->fresh()),'No refund after a send');
 echo "Release sends a held contact step order once.\n";
@@ -286,7 +287,7 @@ $payload=$op->payload;$payload['contacts']['registrant']['first_name']='Changed'
 \Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$op->update(['payload'=>$payload]));$op=$op->fresh();
 $before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt()];
 expect(!HeldRelease::offered($op,$clock->now()),'Changed order details cannot release the saved contact step');
-expect(OperationActions::relevant('refund',$op),'A changed unsent order can still be cancelled and refunded');
+expect(RequestOffers::relevant('refund',$op),'A changed unsent order can still be cancelled and refunded');
 same('refund',RequestFacts::notice($op)['action']??null,'Cancellation is the primary recovery when the contact step cannot be retried');
 same([false,true,ContactProfileHold::RETRY_BLOCKED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),ContactProfileHold::releaseBlocked($op->fresh())],'The page offers only Cancel and refund and says why');
 $refused(fn()=>$run($op,'release'),'The writer also refuses changed details','The contact step cannot be retried with these order details. Cancel and refund this order.');
@@ -346,7 +347,7 @@ $op=$order('held-contact-orders-off-placeholder.com');$before=[$sent->contactAdd
 $grants->fail=static function()use($account):void {DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);throw new DomainException('TEST NameSilo feature off.');};
 $paused=$execute($op);$grants->fail=null;$clock->instant=$clock->now()->modify('+60 seconds');Auth::login($staff);
 same(['held','processing'],[$paused->state,$paused->safe_code],'Orders off at the contact step holds for Orders, not for the contact');
-expect(OperationActions::relevant('refund',$paused->fresh()),'Cancel and refund stays available while Orders are off');
+expect(RequestOffers::relevant('refund',$paused->fresh()),'Cancel and refund stays available while Orders are off');
 expect(!ContactStepRetries::readmit($paused->id,$clock),'The order waits while Orders are off');
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);$releasedAt=$clock->now();
 expect(ContactStepRetries::readmit($paused->id,$clock),'The order goes back by itself once Orders are on');
@@ -407,7 +408,7 @@ expect(!ContactStepRetries::readmit($op->id,$clock),'After the last try the hold
 same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()->safe_code],'The hold is kept');
 same($money,[$nativeMoney(),$serviceStatus($op),MoneyReceiptGateway::$sends],'No automatic cancel or refund');
 same(null,MoneyFacts::authorization($op->fresh()),'No refund was authorized');
-expect(OperationActions::relevant('refund',$op->fresh())&&HeldRelease::offered($op->fresh(),$clock->now()),'Staff keep Release hold and Cancel and refund');
+expect(RequestOffers::relevant('refund',$op->fresh())&&HeldRelease::offered($op->fresh(),$clock->now()),'Staff keep Release hold and Cancel and refund');
 same([['release',false],['refund',false]],$heldControls($op->domain->fresh()),'The domain page keeps both actions on the held order row');
 echo "Automatic contact retries stop at the limit and never refund.\n";
 $nativeSuccessful=true;

@@ -11,7 +11,7 @@ app('view')->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views')
 require_once __DIR__.'/Support/FakeRegistrar.php';
 use App\Models\{Category,Currency,Invoice,Setting};
 use Illuminate\Support\Facades\{Auth, DB, Queue};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
@@ -176,7 +176,7 @@ $reviewOrder = static function (string $action) use ($op, $clock, $creditActor):
 $clock->instant = $clock->now()->modify('+31 seconds');
 Auth::setUser($creditActor);
 $op->refresh();
-$releaseOffer = [OperationActions::relevant('release', $op), RequestHoldReasons::releaseBlocked($op)];
+$releaseOffer = [RequestOffers::relevant('release', $op), RequestHoldReasons::releaseBlocked($op)];
 same([true, null], $releaseOffer, 'The offered Release hold is enabled '.json_encode($releaseOffer, JSON_THROW_ON_ERROR));
 $reviewOrder('release');
 same('queued', $op->fresh()->state, 'Staff Release authorizes the retired purchase');
@@ -189,7 +189,7 @@ $beforeGate = $GLOBALS['nsCatalogueCalls'];
 $runOrder();
 $op->refresh();
 $held = [$op->state, $op->safe_code, $op->acquisitionAttemptFacts()->token == $refused,
-    OperationActions::relevant('refund', $op), $GLOBALS['nsCatalogueCalls'] === $beforeGate];
+    RequestOffers::relevant('refund', $op), $GLOBALS['nsCatalogueCalls'] === $beforeGate];
 same(['held', 'write_acceptance_required', true, true, true], $held,
     'The pre-claim gate retains the refusal and offers a refund without provider calls '.json_encode($held, JSON_THROW_ON_ERROR));
 $credit = static fn (): int => PricingRule::minor((string) (\App\Models\Credit::where('user_id', $user->id)

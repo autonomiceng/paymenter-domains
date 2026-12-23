@@ -9,7 +9,10 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
@@ -52,13 +55,24 @@ $switcher=staffUser([...$permissions,Review::permission('test_renewal')]);$renew
 Livewire::actingAs($switcher)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($renewals)->callMountedAction();
 same([true,true,true],[EnomTestRenewal::accepted($binding),Billing::read($t->server_id)['scheduled'],Billing::read($t->server_id)['manual']],'Enom On sets both halves');
 $writer->run($review('Leave the send permission and early renewal on'),['scheduled'=>false,'manual'=>true,'issue_days'=>30,'due_days'=>10,'confirmed'=>true]);
-expect(EnomTestRenewal::on($binding),'Permission and early renewal without scheduled invoices read On');
+expect(RegistrarRegistry::settings($binding)->switch('renewal')['on'],'Permission and early renewal without scheduled invoices read On');
 $off=Livewire::actingAs($switcher)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($renewals);
 same('New renewal invoices stop. Issued invoices stay payable. Paid renewals wait until you turn this back on.',$off->instance()->getMountedAction()->getModalDescription(),'The switch offers Off');$off->callMountedAction();
 same([false,false,false],[EnomTestRenewal::accepted($binding),Billing::read($t->server_id)['scheduled'],Billing::read($t->server_id)['manual']],'Off clears every half');
-expect(!EnomTestRenewal::on($binding),'Nothing left on');
-$writer->run($review('Leave only early renewal on'),['scheduled'=>false,'manual'=>true,'issue_days'=>30,'due_days'=>10,'confirmed'=>true]);expect(EnomTestRenewal::on($binding),'Early renewal alone reads On');
-Livewire::actingAs($switcher)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($renewals)->callMountedAction();same(false,Billing::read($t->server_id)['manual'],'Off clears early renewal alone');Auth::setUser($u);
+expect(!RegistrarRegistry::settings($binding)->switch('renewal')['on'],'Nothing left on');
+$writer->run($review('Leave only early renewal on'),['scheduled'=>false,'manual'=>true,'issue_days'=>30,'due_days'=>10,'confirmed'=>true]);
+// The site withdraws renewals while that flag is still on: every staff page reads On and the switch still turns it off.
+config(['domains.enom_writes.renewal'=>false]);
+$shown=function()use($t,$binding,$switcher):array {
+    Auth::setUser($switcher);$account=Account::where('server_id',$t->server_id)->sole();
+    $switches=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),'value','action');
+    $domain=(new Domain)->forceFill(['server_id'=>$t->server_id,'registrar_key'=>'enom','billing_managed'=>true]);
+    return [RegistrarRegistry::settings($binding)->switch('renewal')['on'],DomainDecisions::accountRenewalsOff($domain),$switches['test_renewal']??null];
+};
+same([true,false,'On'],$shown(),'Early renewal alone reads On on the account, domain and settings rows');
+Livewire::actingAs($switcher)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($renewals)->assertActionMounted($renewals)->callMountedAction();
+same(false,Billing::read($t->server_id)['manual'],'Off clears early renewal alone');
+same([false,true,null],$shown(),'Once off, the withdrawn switch cannot come back on');Auth::setUser($u);
 config(['domains.enom_identity.environment'=>null,'domains.enom_catalogue.enabled'=>false,'domains.enom_writes.renewal'=>false]);
 
 // Replay of a used review refuses; unchanged values refuse without a second audit row.
