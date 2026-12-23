@@ -76,3 +76,6 @@ $progress=function(string $want,bool $warning=false)use(&$d,$owners,$request,$pa
     expect(str_contains(html_entity_decode($staff->html(),ENT_QUOTES|ENT_HTML5),$want),'Staff page shows the same words');
 };
 $latest=function()use(&$d){return $d->operations()->where('action','dns')->orderByDesc('id')->first();};
+$drive=function()use($latest,$management,&$driver){$op=$latest();for($i=0;$i<4&&$op->fresh()->state==='queued';$i++){Cache::flush();$management->run($op->id,$driver);}return $op->fresh();};
+$refusing=fn(string $refused,array|string $reply)=>fn(string $cmd)=>$cmd===$refused?$reply:null;
+$beside=['code'=>280,'detail'=>'Cannot add or modify a record if an A, AAAA, MX, TXT, SRV, CAA with the same host already exists.'];
