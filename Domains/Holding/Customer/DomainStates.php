@@ -77,7 +77,7 @@ final class DomainStates
         $cycle ??= self::readCycle($d, $in, $now); $read = $cycle['current'] ?? $cycle['retained'] ?? null;
         $status = $read ? $read['status'] ?? ($in->paymentProcessing($invoice) ? 'processing' : 'pending') : null;
         $action = self::hold($d, $now) !== null ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
-        return ['id' => (int) $invoice->id, 'name' => $invoice->number ?: 'Proforma #'.$invoice->id, 'url' => route('invoices.show', $invoice), 'paid' => $invoice->status === 'paid', 'status' => $status,
+        return ['id' => (int) $invoice->id, 'name' => ($link = OwnerEvents::link($invoice))[0], 'url' => $link[1], 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
             'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null, 'until' => $op->expected_expires_at?->format('Y-m-d')];
     }

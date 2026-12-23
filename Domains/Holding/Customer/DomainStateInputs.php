@@ -64,7 +64,11 @@ final class DomainStateInputs
         $missing = array_keys(array_diff_key($domains, $keys));
         if ($missing) { $in->cycles = $in->cycles->union(Operation::whereIn('id', Operation::selectRaw('max(domains_operations.id)')->tap($current)->whereIn('d.id', $missing)->where('action', 'renew')->groupBy('domain_id'))->limit(250)->get()->keyBy('domain_id')); }
         $cycleInvoices = $in->cycles->pluck('invoice_id')->filter()->all();
-        $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])->get()->keyBy('id');
+        // History can name older invoices. Bound those per domain, without dropping the order or current cycle.
+        $renewals = Operation::select('invoice_id')->tap($current)->whereColumn('d.account_fingerprint', 'domains_operations.account_fingerprint')
+            ->where('action', 'renew')->whereNotNull('invoice_id')->orderByDesc('domains_operations.updated_at')->orderByDesc('domains_operations.id')->groupLimit(100, 'domain_id');
+        $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])
+            ->orWhereIn('id', DB::query()->fromSub($renewals, 'renewals')->select('invoice_id'))->get()->keyBy('id');
         $in->items = InvoiceItem::whereIn('invoice_id', $cycleInvoices)->get();
         $in->paid = $in->acquisitions->filter(OwnedDomains::readsOrderMoney(...))->concat($in->cycles->filter->moneyRecorded())->pluck('invoice_id');
         // An unpaid order's payments too: a cancelled order says nothing was charged only when no payment came in or is on its way.
@@ -121,6 +125,9 @@ final class DomainStateInputs
     /** A payment for this invoice is on its way, so there is nothing to pay again. */
     public function paymentProcessing(Invoice $invoice): bool
     { return self::processing($this->transactions,$invoice); }
+    /** When the payment on its way was made, null without one. */
+    public function paymentSubmitted(Invoice $invoice): ?\Carbon\CarbonInterface
+    { return $this->transactions->where('invoice_id',$invoice->id)->firstWhere('status',\App\Enums\InvoiceTransactionStatus::Processing)?->created_at; }
     /** The same rule on rows the caller read or locked. */
     public static function processing(Collection $transactions, Invoice $invoice): bool
     { return $transactions->where('invoice_id',$invoice->id)->contains('status',\App\Enums\InvoiceTransactionStatus::Processing); }

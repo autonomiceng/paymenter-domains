@@ -21,8 +21,8 @@ $domain=new OwnedDomain('example.com','Active','ok','2027-03-01','On','$14.00',[
 $pages['history']='<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div class="domains">'.view('domains::partials.styles')->render().view('domains::partials.activity',['domain'=>$domain])->render().'</div></body></html>';
 // History is a trace, as in the approved customer domain mock: one step per row, newest first.
 $steps=domainPage($pages['history'])['history'];
-same([['completed',['2026-10-20T00:00:00+00:00'],[]],['paid',['2026-10-21'],['/invoices/1042']]],array_map(fn($step)=>[$step['state'],$step['dates'],$step['links']],$steps),'Progress and renewal history both render, each with how it ended and its date');
-expect(str_contains($steps[0]['text'],'Nameservers')&&str_contains($steps[1]['text'],'INV-1042'),'Each history step names its change');
+same([['paid',['2026-10-21'],['/invoices/1042']],['completed',['2026-10-20T00:00:00+00:00'],[]]],array_map(fn($step)=>[$step['state'],$step['dates'],$step['links']],$steps),'Progress and renewal history both render, each with how it ended and its date');
+expect(str_contains($steps[1]['text'],$domain->progress[0]['label'])&&str_contains($steps[0]['text'],$domain->history[0]['number']),'Each history step names its change');
 if(isset($argv[1])){
     expect(is_dir($argv[1]),'Existing output directory required');
     $css='*{box-sizing:border-box}body{margin:0;padding:24px;background:#14141b;color:#eee;font:15px/1.5 system-ui}h1,h2,p{margin:0}.domains{--color-base:0 0% 95%;--color-muted:0 0% 60%;--color-neutral:0 0% 22%;--color-background:240 18% 9%;--color-background-secondary:240 13% 11%;--color-primary:229 100% 64%}';

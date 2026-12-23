@@ -259,16 +259,16 @@ final readonly class OwnedDomains
         $progress=$d->provenance === 'adopted' ? [['label' => 'Imported', 'state' => 'Completed']] : [];
         // A confirmed departure's own rows say what happened to the requests it closed.
         $departed=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DepartedHistory::closed($d);
-        $moneyFor=$in->money();
+        $moneyFor=$in->money();$events=OwnerEvents::order($op,$in->invoice($op?->invoice_id,$d));
         foreach ($entries->take(100) as $entry) {
             try {
-                if (($late=RenewalCycles::lateNote($entry,moneyFor:$moneyFor))!==null) { $progress[]=['label'=>'Renewal','state'=>'Cancelled','date'=>$entry->updated_at?->toIso8601String(),'note'=>$late]; continue; }
+                $invoice=$entry->action==='renew'?$in->invoice($entry->invoice_id,$d):null;
+                if (($late=RenewalCycles::lateNote($entry,moneyFor:$moneyFor))!==null) { $progress[]=['label'=>'Renewal','state'=>'Cancelled','date'=>$entry->updated_at?->toIso8601String(),'note'=>$late,'invoice'=>OwnerEvents::link($invoice)]; continue; }
                 // Only the generic row goes; a late payment's return status above stays.
                 if (in_array((int)$entry->id,$departed,true)) { continue; }
                 if ($entry->action==='renew') {
-                    // A paid renewal is a change to the domain; an unpaid invoice is not one yet.
-                    $key=RequestStatus::key(RequestStatus::readsAs($entry->state,$entry->safe_code));
-                    if ($key!=='awaiting_payment') { $progress[]=['label'=>'Renewal','state'=>RequestStatus::SET[$key][0],'date'=>$entry->updated_at?->toIso8601String(),'note'=>null]; }
+                    if (($told=OwnerEvents::renewal($entry,$invoice,$in))!==null) { array_push($events,...$told); continue; }
+                    $progress[]=['label'=>'Renewal','state'=>RequestStatus::SET[RequestStatus::key(RequestStatus::readsAs($entry->state,$entry->safe_code))][0],'date'=>$entry->updated_at?->toIso8601String(),'note'=>null,'invoice'=>OwnerEvents::link($invoice)];
                     continue;
                 }
                 // One row per request: a planned change's steps are told by the one that decides it.
@@ -420,7 +420,7 @@ final readonly class OwnedDomains
         $last=$renewal!==''&&BillingCalendar::expiryWarning($state->daysLeft)?BillingCalendar::lastDay($d,$this->clock->now()->getTimezone()):null;
         $invoiceLink=$state->invoiceLink; if ($forms&&($invoiceLink['action']??null)==='pay') { $invoiceLink['left']=$in->left($in->invoice($invoiceLink['id'],$d)); }
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
-            $actions,$progress,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$history, renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
+            $actions,$progress,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$history, events:$forms?[...$events,...OwnerEvents::autoRenew($d)]:$events, renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
             invoicesScheduled:DomainStates::invoicesScheduled($d), autoPayCovers:$forms?DomainStates::autoPay($d,$state,$this->clock):null, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState),'invoice'=>($state->invoiceLink['open']??false)?rescue(fn()=>RenewalCycles::offEffect($in->cycle($d),$in->ledger($d,collect([$in->cycle($d)]))),null,false):null]:[],

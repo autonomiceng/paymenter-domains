@@ -190,7 +190,7 @@ DB::table(Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSch
 DB::table('invoice_items')->whereIn('id',$copyItems)->delete();DB::table('invoices')->whereIn('id',$copyInvoices)->delete();
 $response=$controller->renew($req($d,['years'=>'1']),$d->id);$replacement=Operation::where('domain_id',$d->id)->where('action','renew')->orderByDesc('id')->first();
 $replacementUrl=route('invoices.show',Invoice::findOrFail($replacement->invoice_id));
-same([$op->operation_key.':replacement:1',1,$replacementUrl],[$replacement->operation_key,(int)$replacement->term,$response->getTargetUrl()],'Replacement request lands on its own invoice');
+same([$op->operation_key.':replacement:1',1,$replacementUrl.'?pay=1'],[$replacement->operation_key,(int)$replacement->term,$response->getTargetUrl()],'Replacement request lands on its own invoice');
 same(['invoice'=>$replacementUrl],$cycle(),'Replacement cycle links its invoice');
 $savedTime=$clock->instant;$rawReplacement=$replacement->getRawOriginal();
 $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');
