@@ -31,11 +31,11 @@ $refused=static function($response,string $why):DOMXPath{
 $io=count($state->calls);$html=$dnsOpen()->getContent();same(4,count($rows()),'SRV is in the list with the others');same($io,count($state->calls),'Opening the page asks the registrar nothing');
 expect(str_contains(implode("\n",$rows()),'_sip._tcp.'.$name)&&!str_contains(implode("\n",$rows()),'@'),'Names are whole');expect(str_contains($html,'&lt;spaces&gt;'),'A text is escaped');
 // One changed record leaves the others as the registrar has them.
-$was=$sent(tap($d,fn()=>$dnsSend(['key'=>$dnsKey('A'),'record'=>['type'=>'A','name'=>'','value'=>' 1.1.1.1 ']]))->operations()->orderByDesc('id')->first());
-same(['1.1.1.1'],array_column(array_filter($was,fn($r)=>$r['type']==='A'),'address'),'The changed record has its new value');
+$was=$sent(tap($d,fn()=>$dnsSend(['key'=>$dnsKey('A'),'record'=>['type'=>'A','name'=>'','value'=>' 198.51.100.8 ']]))->operations()->orderByDesc('id')->first());
+same(['198.51.100.8'],array_column(array_filter($was,fn($r)=>$r['type']==='A'),'address'),'The changed record has its new value');
 same(['  <spaces> & more  '],array_values(array_column(array_filter($was,fn($r)=>$r['type']==='TXT'),'address')),'An untouched text keeps its spaces');same(3,count($was),'No record is lost');same('dns',$last()->action,'SRV is not part of this save');
 // While it is being sent nothing else can be changed.
-expect(str_contains(implode("\n",$rows()),'1.1.1.1'),'The new value shows while it is being sent');same(0,storefrontDom($dnsOpen(['edit'=>$dnsKey('TXT')])->getContent())->query('//form')->length,'No second form while sending');
+expect(str_contains(implode("\n",$rows()),'198.51.100.8'),'The new value shows while it is being sent');same(0,storefrontDom($dnsOpen(['edit'=>$dnsKey('TXT')])->getContent())->query('//form')->length,'No second form while sending');
 $finish();same(4,count($rows()),'The list is whole after the save');
 // Saving a record as it was sends nothing.
 $before=Operation::count();same(302,$dnsSend(['key'=>$dnsKey('MX'),'record'=>['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'10']])->getStatusCode(),'An unchanged record goes back to the list');same($before,Operation::count(),'An unchanged record sends nothing');
@@ -62,8 +62,8 @@ $before=Operation::count();same(302,$dnsSend(['key'=>$key,'do'=>'delete'])->getS
 // A list that changed since the page opened is not written over; the form comes back on the list as it is now.
 $digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$key=$dnsKey('A');
 $dnsSend(['record'=>['type'=>'TXT','name'=>'new','value'=>'later']]);$finish();$before=Operation::count();
-$answer=$dnsSend(['key'=>$key,'digest'=>$digest,'record'=>['type'=>'A','name'=>'','value'=>'9.9.9.9']]);$dom=$refused($answer,'A list that changed meanwhile refuses the save');same([true,false],[isset($answer->getOriginalContent()->getData()['form']['said']),isset($answer->getOriginalContent()->getData()['form']['failed'])],'The refusal is ours, not the registrar\'s');same($before,Operation::count(),'Nothing is sent over a newer list');
-same(['9.9.9.9',1],[$dom->query('//input[@name="record[value]"]')->item(0)?->getAttribute('value'),$dom->query('//form//*[@role="alert"]')->length],'The form keeps what was typed and says so');
+$answer=$dnsSend(['key'=>$key,'digest'=>$digest,'record'=>['type'=>'A','name'=>'','value'=>'198.51.100.9']]);$dom=$refused($answer,'A list that changed meanwhile refuses the save');same([true,false],[isset($answer->getOriginalContent()->getData()['form']['said']),isset($answer->getOriginalContent()->getData()['form']['failed'])],'The refusal is ours, not the registrar\'s');same($before,Operation::count(),'Nothing is sent over a newer list');
+same(['198.51.100.9',1],[$dom->query('//input[@name="record[value]"]')->item(0)?->getAttribute('value'),$dom->query('//form//*[@role="alert"]')->length],'The form keeps what was typed and says so');
 // Also when the record to delete has another value by now: the page says that nothing was deleted, without a form for a record that is gone.
 $answer=$dnsSend(['key'=>str_repeat('0',16),'digest'=>$digest,'do'=>'delete']);$dom=$refused($answer,'A delete from an older list is refused');
 same([1,0,$before],[$dom->query('//*[@role="alert"]')->length,$dom->query('//form')->length,Operation::count()],'It says so on the list');
@@ -82,26 +82,26 @@ $staffSave=static function(string $value)use(&$d,$owners,$management,$ports,$man
     return (new ManagementForms($management,$ports))->submit($manager,$d->fresh(),'dns',['records'=>$records,'preimage_digest'=>$section['digest'],'confirmed'=>'1'],bin2hex(random_bytes(32)));
 };
 foreach([false,true] as $sentAlready){
-    $digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$key=$dnsKey('A');$had=$lists();$value=$sentAlready?'1.0.0.1':'1.0.0.2';$waiting=$staffSave($value);
+    $digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$key=$dnsKey('A');$had=$lists();$value=$sentAlready?'198.51.100.1':'198.51.100.2';$waiting=$staffSave($value);
     if($sentAlready){$state->afterWrite=static function()use($state){$state->fault='GetHosts';};same('uncertain',$management->run($waiting->id,$driver)->state,'The staff edit is sent and not confirmed');Cache::flush();}
     $now=[Operation::count(),$waiting->fresh()->state,$waiting->fresh()->safe_code];$calls=count($state->calls);
-    foreach([['record'=>['type'=>'TXT','name'=>'open','value'=>'typed']],['key'=>$key,'record'=>['type'=>'A','name'=>'','value'=>'9.9.9.9']],['key'=>$key,'do'=>'delete']] as $in){
+    foreach([['record'=>['type'=>'TXT','name'=>'open','value'=>'typed']],['key'=>$key,'record'=>['type'=>'A','name'=>'','value'=>'198.51.100.9']],['key'=>$key,'do'=>'delete']] as $in){
         $answer=$dnsSend($in+['digest'=>$digest]);$dom=$refused($answer,'An open form waits for the staff edit');$form=$answer->getOriginalContent()->getData()['form'];
-        same([$in['key']??null,$in['record']['value']??'1.1.1.1',OwnerRecords::WAITS],[$form['key'],$form['row']['value'],$form['said']],'It keeps its record and says why');
+        same([$in['key']??null,$in['record']['value']??'198.51.100.8',OwnerRecords::WAITS],[$form['key'],$form['row']['value'],$form['said']],'It keeps its record and says why');
         same(1,$dom->query('//form//*[@name="record[value]"]')->length,'The form is on the page');
     }
-    try{$staffSave('9.9.9.9');expect(false,'A second staff save waits too');}catch(DomainException $error){same(DomainManagement::PRIOR_UNRESOLVED,$error->getMessage(),'A second staff save waits too');}
+    try{$staffSave('198.51.100.9');expect(false,'A second staff save waits too');}catch(DomainException $error){same(DomainManagement::PRIOR_UNRESOLVED,$error->getMessage(),'A second staff save waits too');}
     same($now,[Operation::count(),$waiting->fresh()->state,$waiting->fresh()->safe_code],'No request is made or closed');same($calls,count($state->calls),'Nothing goes to the registrar');
     $state->fault='';Cache::flush();same('succeeded',($sentAlready?$management->reconcile($waiting->id,$driver):$management->run($waiting->id,$driver))->state,'The staff edit finishes');Cache::flush();
     same([$had,$value],[$lists(),collect($state->dns)->firstWhere('type','A')['address']],'Every record is still there');
-    if(!$sentAlready){$staffSave('1.1.1.1');$finish();}
+    if(!$sentAlready){$staffSave('198.51.100.8');$finish();}
 }
 $key=$dnsKey('A');
 // A save the registrar refuses brings its record back in the form.
-$dnsSend(['key'=>$key,'record'=>['type'=>'A','name'=>'','value'=>'9.9.9.9']]);$op=$last();
+$dnsSend(['key'=>$key,'record'=>['type'=>'A','name'=>'','value'=>'198.51.100.9']]);$op=$last();
 $state->fault='refused';Cache::flush();$management->run($op->id,$driver);$op->refresh();$state->fault='';
 same('rejected',$op->state,'The registrar refuses the save');
-$dom=storefrontDom($dnsOpen(['sent'=>$op->id])->getContent());same('9.9.9.9',$dom->query('//input[@name="record[value]"]')->item(0)?->getAttribute('value'),'The record comes back in the form');
+$dom=storefrontDom($dnsOpen(['sent'=>$op->id])->getContent());same('198.51.100.9',$dom->query('//input[@name="record[value]"]')->item(0)?->getAttribute('value'),'The record comes back in the form');
 same(0,storefrontDom($dnsOpen()->getContent())->query('//form')->length,'Cancel leaves the list');
 $form=static fn(array $query)=>$dnsOpen($query)->getOriginalContent()->getData()['form'];
 $dnsSend(['key'=>$dnsKey('TXT'),'do'=>'delete']);$op=$last();$state->fault='refused';Cache::flush();$management->run($op->id,$driver);$state->fault='';
@@ -117,7 +117,7 @@ $closer=staffUser(['admin.domains.view','admin.domains.manage',StaffOperationRev
 same('unconfirmed',$form(['sent'=>$op->id])['failed']??null,'A save staff closed is not called refused');
 // Another customer's domain does not exist for this one.
 $other=commerceUser();$before=Operation::count();
-foreach([fn()=>$dnsSend(['record'=>['type'=>'A','name'=>'x','value'=>'9.9.9.9']],$other),function()use($dns,$other,$session,$d){$r=Illuminate\Http\Request::create('/');$r->setUserResolver(fn()=>$other);$r->setLaravelSession($session);$dns->show($r,$d->id);}] as $try){
+foreach([fn()=>$dnsSend(['record'=>['type'=>'A','name'=>'x','value'=>'198.51.100.9']],$other),function()use($dns,$other,$session,$d){$r=Illuminate\Http\Request::create('/');$r->setUserResolver(fn()=>$other);$r->setLaravelSession($session);$dns->show($r,$d->id);}] as $try){
     try{$try();expect(false,'Another customer is refused');}catch(Illuminate\Database\Eloquent\ModelNotFoundException){}
 }
 same($before,Operation::count(),'Nothing is sent for another customer');
@@ -126,7 +126,7 @@ $theirs=['ns1.customer.example','ns2.customer.example'];$evidence=NameserverEvid
 [$d,$driver]=$holding(placeholderComFixtureName('record-switch-placeholder.com'),$evidence);
 $state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10]];$state->srv=[];$state->ds=[['algorithm'=>13,'digest_type'=>2,'key_tag'=>27578,'digest'=>str_repeat('A',64)]];
 same('refreshed',$observer->run($d->id),'Records are read on other nameservers too');Cache::flush();$saved=static fn()=>$dnsOpen()->getOriginalContent()->getData()['page']->saved;
-$dnsSend(['record'=>['type'=>'A','name'=>'www','value'=>'8.8.4.4']]);$finish();same(2,count($rows()),'A record is saved for later');same($theirs,$state->ns,'Saving a record leaves the nameservers');
+$dnsSend(['record'=>['type'=>'A','name'=>'www','value'=>'198.51.100.4']]);$finish();same(2,count($rows()),'A record is saved for later');same($theirs,$state->ns,'Saving a record leaves the nameservers');
 // The domain page leads here, and both panels count what is saved apart from what answers.
 $way=static fn()=>storefrontDom($page())->query('//li[@id="dns"][.//a[contains(@href,"/domains/'.$d->id.'/dns")]]');
 $viewer=staffUser(['admin.domains.view']);$staff=static function()use(&$d,$viewer,$user):array{Auth::setUser($viewer);try{return DomainDecisions::for($d->fresh())['DNS records'];}finally{Auth::setUser($user);}};
@@ -167,6 +167,6 @@ $state->apply=true;$state->ns=$theirs;Cache::flush();same('succeeded',$managemen
 // The registrar takes 50 records over all types. A full list can still be changed.
 $state->dns=array_map(fn($i)=>['name'=>'h'.$i,'type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],range(1,49));$state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.','host_id'=>1]];
 Cache::flush();same('refreshed',$observer->run($d->id),'A full list is read');$before=Operation::count();
-$refused($dnsSend(['record'=>['type'=>'A','name'=>'more','value'=>'8.8.4.4']]),'Record 51 is refused');same($before,Operation::count(),'Nothing is sent for it');
-$dnsSend(['key'=>$dnsKey('A'),'record'=>['type'=>'A','name'=>'h1','value'=>'8.8.4.4']]);same($before+1,Operation::count(),'A record in a full list can change');
+$refused($dnsSend(['record'=>['type'=>'A','name'=>'more','value'=>'198.51.100.4']]),'Record 51 is refused');same($before,Operation::count(),'Nothing is sent for it');
+$dnsSend(['key'=>$dnsKey('A'),'record'=>['type'=>'A','name'=>'h1','value'=>'198.51.100.4']]);same($before+1,Operation::count(),'A record in a full list can change');
 $nativeSuccessful=true;echo "DNS records page: edit, add, delete, a changed list, a refused save, another customer and the switch passed.\n";
