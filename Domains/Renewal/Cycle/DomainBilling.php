@@ -25,7 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{LateRenewal, Profiles};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -83,7 +83,7 @@ final class DomainBilling
                 $agreed('0.00');
                 return AccountComplimentaryRenewals::issue($l,$years,$calendar,$this->clock,$late);
             }
-            if ($late !== null && ($l['stamp'] !== $late['stamp'] || $late['valid_until'] <= $this->clock->now()->modify('+25 seconds') || !EnomLateRenewal::accepted(AccountBindings::binding($l['account'])))) { throw new \DomainException('Renewal quote changed. Try again.'); }
+            if ($late !== null && ($l['stamp'] !== $late['stamp'] || $late['valid_until'] <= $this->clock->now()->modify('+25 seconds') || !LateRenewal::accepted(AccountBindings::binding($l['account'])))) { throw new \DomainException('Renewal quote changed. Try again.'); }
             // The service keeps its normal annual price even when this invoice uses another bracket.
             $price = $this->native->project($l);
             if ($years > 1) { $price = self::termPrice($l, $years, Pricing::rule($l['tld'])); }
@@ -153,7 +153,7 @@ final class DomainBilling
             // Existing payable debt keeps its frozen terms, even when the feature is switched off.
             if($l['operations']->contains(fn($op)=>$op->action==='renew'&&$op->base_expires_at==$d->provider_expires_at&&!RenewalCycles::replacementCandidate($op, $d))){return null;}
             $b=AccountBindings::binding($l['account']);
-            if(!EnomLateRenewal::accepted($b)||($years!==null&&$years!==1)){throw new RuntimeIneligible(RuntimeReason::OutsideCalendar);}
+            if(!self::late($l,$this->clock)||($years!==null&&$years!==1)){throw new RuntimeIneligible(RuntimeReason::OutsideCalendar);}
             $this->requireRequest($l,$manual,1,true);
             return [$b,$l['stamp'],new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($d->id,$d->authority_generation,$d->confirmed_revision,$d->provider_expires_at->format('Y-m-d'),$d->provider_domain_id,manual:$manual)];
         };
@@ -175,7 +175,7 @@ final class DomainBilling
             if((int)Cache::get($retry,0)>$now){throw new RuntimeIneligible(RuntimeReason::OutsideCalendar);}
             Cache::put($retry,$now+900,900);
         }
-        $a=EnomTestRenewal::acceptance($b);
+        $a=LateRenewal::admission($b);
         $decision=(new RenewalAdmission(new RenewalAuthority($this->bindings,$this->clock,$this->catalogue),$this->bindings,$a,$this->clock))->check($request);
         $stamp=RenewalRedemption::save($d,$request,$decision->status,$this->clock->now(),$stamp);
         if(!$decision->allowed()||$decision->status!==\Paymenter\Extensions\Servers\Domains\Data\RenewalStatus::Grace||!$decision->cost||!$decision->renewalUntil||!$decision->providerExpiry){
@@ -306,7 +306,11 @@ final class DomainBilling
 
     /** The domain expired and its account still takes late renewals. */
     private static function late(array $l, Clock $clock): bool
-    { return self::expired($l['domain'], $clock->now()) && EnomLateRenewal::accepted(AccountBindings::binding($l['account'])); }
+    {
+        $d = $l['domain'];
+        return self::expired($d, $clock->now()) && Profiles::of($d->registrar_key)?->allowsLate($d->tld, $d->provider_expires_at->format('Y-m-d'), $clock->now())
+            && LateRenewal::accepted(AccountBindings::binding($l['account']));
+    }
 
     public static function expired(Domain $domain, \DateTimeImmutable $now): bool { return BillingCalendar::reached($domain->provider_expires_at?->format('Y-m-d'), $now); }
 }

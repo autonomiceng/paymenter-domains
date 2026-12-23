@@ -12,7 +12,7 @@ final readonly class RenewalAcceptance
 {
     private WriteAcceptance $account;
     public function __construct(private AccountBinding $binding, private bool $usdBalance = false,
-        private bool $batchRoute = false, private int $intervalSeconds = 0, public bool $grace = false, private ?\Closure $localCheck = null)
+        private bool $batchRoute = false, private int $intervalSeconds = 0, bool $grace = false, private ?\Closure $localCheck = null)
     { $this->account = new WriteAcceptance($binding, $usdBalance, $batchRoute, $intervalSeconds); }
     public function requireCurrent(AccountBinding $binding): void
     {

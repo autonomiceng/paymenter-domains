@@ -11,6 +11,7 @@ enum RefusalKind: string
     /** Our key or account. Only a documented or recorded reply that proves nothing was bought; the same for Funds. */
     case Account = 'account';
     case Funds = 'funds';
+    case Restoration = 'restoration';
     /** Nothing usable came back. */
     case NoAnswer = 'no_answer';
     case Unknown = 'unknown';

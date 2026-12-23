@@ -49,6 +49,10 @@ final class ResponseParser
             if (in_array($request->command, ['registerDomain', 'transferDomain', 'renewDomain'], true) && array_diff(array_keys($reply), ['code', 'detail'])) {
                 return new RegistrarResult(Outcome::Unknown, $code);
             }
+            if ($request->command === 'renewDomain' && $code === 210
+                && $reply['detail'] === 'Domain is in restoration period and account has been configured not to process restorations via the API.') {
+                return new RegistrarResult(Outcome::Rejected, $code, scope: RejectionScope::Domain, replyState: ReplyState::Decoded);
+            }
             $rejected = self::refusal($request->command, $code) && !$evidence;
             // An unclassified list reply provides no usable history, even without order fields.
             $interrupted = ($financialRead && $evidence) || ($request->command === 'listOrders' && !$rejected);

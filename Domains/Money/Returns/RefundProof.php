@@ -96,8 +96,8 @@ final class RefundProof
         return $op->safe_code !== 'transfer_not_registered' || ExecutionWindow::pastTransferCutoff($op, $at ?? app(Clock::class)->now());
     }
 
-    /** A renewal seal commits possibly_sent; ONLY its exact typed local prewire result, or the registrar's refusal of our account, can override it. */
-    private const REFUSALS = ['unsent' => 'definitely_unsent', 'registrar_refused_account' => 'sent', 'registrar_refused_funds' => 'sent'];
+    /** A renewal seal commits possibly_sent; ONLY its exact typed local prewire result, or the registrar's refusal proving no charge, can override it. */
+    private const REFUSALS = ['unsent' => 'definitely_unsent', 'registrar_refused_account' => 'sent', 'registrar_refused_funds' => 'sent', ResultReason::RestorationRefused->value => 'sent'];
     /** Identity and money shape every payment return needs: the request still belongs to this holding and its funding is known. */
     private static function requireOwned(Operation $op, Domain $d, bool $purchase = false): void
     {
@@ -137,7 +137,7 @@ final class RefundProof
             : $op->funding_basis === 'complimentary' && is_array($authorization)
                 && $r->sealedFunding($op) === ['basis' => 'complimentary', 'authorization' => $authorization];
         $claimKey = $r->claimKey(); $reason = $r->reply()['reason'] ?? '';
-        if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved', ...ResultReason::REFUSED_HOLDS], true) || !$r->sealedRefusal() || $r->reply() !== ['disposition' => 'rejected', 'send_state' => self::REFUSALS[$reason] ?? null, 'reason' => $reason, 'discrepancies' => []]
+        if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved', ResultReason::RestorationRefused->value, ...ResultReason::REFUSED_HOLDS], true) || !$r->sealedRefusal() || $r->reply() !== ['disposition' => 'rejected', 'send_state' => self::REFUSALS[$reason] ?? null, 'reason' => $reason, 'discrepancies' => []]
             || !is_string($claimKey) || !preg_match('/^[a-f0-9]{32}$/D', $claimKey) || $r->requestDigest() === null
             || $r->sentAt() === null || $r->authorizedCost() === null || !in_array($r->mode(), ['ordinary', 'grace'], true) || !$funded) {
             throw new \DomainException('Sealed attempt is not proven prewire refusal.');

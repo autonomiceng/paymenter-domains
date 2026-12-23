@@ -22,8 +22,22 @@ final readonly class RegistrarProfile
         public bool $externalPurchaseHosts, public bool $letterEnding,
         public string $nameserverSource, public PrivacyMode $privacy, public bool $privacyIncluded, public array $privacyClosed,
         public array $dnsTypes, public array $dsTypes, public bool $separateSrv,
+        public bool $renewalByName, public ?array $lateEndings, public ?int $lateLastDay,
         public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly,
     ) {}
+
+    /** Null endings and day defer to the registrar's fresh per-TLD lifecycle and exact expiry instant. */
+    public function lateUntil(string $expiry): ?\DateTimeImmutable
+    {
+        return $this->lateLastDay === null ? null
+            : (new \DateTimeImmutable($expiry.'T00:00:00Z'))->modify('+'.($this->lateLastDay + 1).' days');
+    }
+
+    public function allowsLate(string $tld, string $expiry, \DateTimeImmutable $now): bool
+    {
+        return ($this->lateEndings === null || in_array($tld, $this->lateEndings, true))
+            && (($until = $this->lateUntil($expiry)) === null || $now < $until);
+    }
 
     /** Some DNS services use a whole suffix, others just the listed hosts. */
     public function hostsDns(array $hosts): bool

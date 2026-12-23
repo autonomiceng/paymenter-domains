@@ -15,5 +15,5 @@ final class EnomTestRenewal
     public static function stored(AccountBinding $b): bool { return (new Accounts($b))->purchaseStored('renewal'); }
     public static function protocol(?AccountBinding $b = null): array { return Accounts::enomPurchaseProtocol($b, 'renewal'); }
     public static function acceptance(AccountBinding $b): RenewalAcceptance
-    { return new RenewalAcceptance($b,true,true,self::protocol($b)['interval'],EnomLateRenewal::accepted($b),static fn(AccountBinding $current):bool=>$b->matches($current)&&self::accepted($current)); }
+    { return new RenewalAcceptance($b,true,true,self::protocol($b)['interval'],localCheck:static fn(AccountBinding $current):bool=>$b->matches($current)&&self::accepted($current)); }
 }

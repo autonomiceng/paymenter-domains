@@ -27,7 +27,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RenewalUnsent, RenewalWriter};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestWriteReservation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{LateRenewalQuote, RenewalCycles, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -100,7 +101,7 @@ final class RenewalExecution
         if (FundsWaits::elapsed($op,$this->clock->now())) { return null; }
         if ($op->funding_basis === 'paid_invoice' && $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'pending') { return null; }
         try { $this->standing->current($op, $l); }
-        catch (RenewalHold $held) { $this->hold($op, $l, $held->reason, $held->reason === EnomLateRenewal::PAUSED); return null; }
+        catch (RenewalHold $held) { $this->hold($op, $l, $held->reason, $held->reason === LateRenewal::PAUSED); return null; }
         catch (RenewalRefused $refused) { $this->hold($op, $l, $refused->reason->value, $refused->reason === RenewalCode::Acceptance); return null; }
         catch (\PDOException|RenewalBusy $e) { throw $e; }
         catch (\Throwable) { $this->hold($op, $l, 'renewal_funding_or_authority'); return null; }
@@ -135,8 +136,8 @@ final class RenewalExecution
             $cap['amount']=ComplimentaryCosts::cap($op,$cap['amount']);
         }
         $late = $op->policy['renewal']['late'] ?? null;
-        if ($ready->status === RenewalStatus::Grace && EnomTestRenewal::enabled($binding)) {
-            if (!$late || !EnomLateRenewal::accepted($binding) || $ready->providerExpiry !== $late['expiry'] || !$ready->renewalUntil) { throw new RenewalRefused(RenewalCode::Grace); }
+        if ($ready->status === RenewalStatus::Grace) {
+            if (!$late || $ready->providerExpiry !== $late['expiry'] || !$ready->renewalUntil) { throw new RenewalRefused(RenewalCode::Grace); }
             $until = min($until, new \DateTimeImmutable($late['deadline']));
         } elseif ($late !== null) { throw new RenewalRefused(RenewalCode::Grace); }
         if (!$cap || $cap['currency'] !== 'USD' || WriteMoney::compare($ready->cost->amount, (new Money($cap['amount'], 'USD'))->amount) > 0) {
@@ -178,8 +179,8 @@ final class RenewalExecution
             $wait=$reason===RenewalCode::Reads&&!$cap?RenewalRetries::readWait($op,$l['domain'],$this->clock->now()):[];
             // Too late to send, so the unread renewal waits for staff, who can return the payment.
             if($wait===null){$reason=RenewalCode::State;$retry=false;}
-            $pause=$error instanceof RenewalHold&&$error->reason===EnomLateRenewal::PAUSED;
-            $this->hold($op, $l,$pause?EnomLateRenewal::PAUSED:($guard?'namesilo_account_guard':($cap?'enom_test_renewal_call_cap':$reason->value)),($pause||$retry)&&!$cap&&!$guard,
+            $pause=$error instanceof RenewalHold&&$error->reason===LateRenewal::PAUSED;
+            $this->hold($op, $l,$pause?LateRenewal::PAUSED:($guard?'namesilo_account_guard':($cap?'enom_test_renewal_call_cap':$reason->value)),($pause||$retry)&&!$cap&&!$guard,
                 $cap?['send_refusal'=>$error instanceof EnomTestCallLimit?$error->reason:'send_check']:($wait??[]));
         }
     }
@@ -210,6 +211,10 @@ final class RenewalExecution
             $worker = Operations::worker($op)?->token->attemptId === $token->attemptId;
             $transition = RenewalDecision::reply($worker, $op->state, $op->safe_code, $result?->sendState, $result?->disposition,
                 $context->deadline > $this->clock->now(), $result?->refusedHold());
+            if (isset($op->policy['renewal']['late']) && $facts?->amount
+                && WriteMoney::compare($facts->amount->amount, $descriptor->authorizedCost->amount) !== 0) {
+                $transition['safe_code'] = 'actual_charge_changed';
+            }
             // The recorded reply advances the renewal's revision once, whether or not its state changes.
             // A reply that reaches a renewal its worker no longer holds keeps its state and its evidence.
             Operations::apply($op, $worker ? OperationEvent::Reply : OperationEvent::Note, ['provider_order_id' => $facts?->orderReference, 'safe_code' => $transition['safe_code'],

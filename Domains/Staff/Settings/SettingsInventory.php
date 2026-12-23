@@ -71,7 +71,7 @@ final class SettingsInventory
         self::UNPAID_MINUTES => ['owner'=>'UnpaidHoldSetting', 'type'=>'json', 'default'=>60],
         self::INVOICE_DAYS => ['owner'=>'BillingCalendar', 'type'=>'json', 'default'=>['issue'=>21, 'due'=>7]],
         self::EARLY_RENEWAL => ['owner'=>'RenewalBillingSettings', 'type'=>'json', 'default'=>false],
-        self::LATE_RENEWAL => ['owner'=>'EnomLateRenewal', 'type'=>'json', 'default'=>false],
+        self::LATE_RENEWAL => ['owner'=>'LateRenewal', 'type'=>'json', 'default'=>false],
         // Three days before is the last one every registrar still renews in time for.
         self::REMINDERS => ['owner'=>'ReminderSchedules', 'type'=>'json', 'default'=>['enabled'=>true, 'before'=>[1, 3, 7, 30, 60], 'after'=>[3]]],
         self::TRANSFER_LOCKS => ['owner'=>'TransferPrecheck', 'type'=>'json', 'default'=>['creation'=>60, 'previous'=>60]],

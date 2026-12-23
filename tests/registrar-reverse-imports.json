@@ -136,33 +136,21 @@
  "Registration/Execution/RegistrationProfiles.php": [
   "Registrars\\NameSilo\\Api\\ContactReadback"
  ],
- "Renewal/Cycle/DomainBilling.php": [
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal"
- ],
- "Renewal/Execution/RenewalAdmission.php": [
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal"
- ],
  "Renewal/Execution/RenewalCompletion.php": [
   "Registrars\\Enom\\Accounts\\EnomBillZones",
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
  "Renewal/Execution/RenewalExecution.php": [
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
   "Registrars\\Enom\\Accounts\\EnomTestCalls",
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestWriteReservation"
- ],
- "Renewal/Execution/RenewalStanding.php": [
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal"
  ],
  "Staff/Requests/RequestFacts.php": [
   "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
  "Staff/Settings/AccountChecklist.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
  "Staff/Settings/RegistrarFacts.php": [
@@ -187,8 +175,5 @@
  ],
  "Transfer/Execution/TransferRejections.php": [
   "Registrars\\NameSilo\\TransferState"
- ],
- "resources/views/management/owner-renew.blade.php": [
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal"
  ]
 }

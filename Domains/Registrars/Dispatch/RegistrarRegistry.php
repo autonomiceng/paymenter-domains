@@ -45,7 +45,7 @@ final class RegistrarRegistry
         $keys = Account::distinct()->orderBy('registrar_key')->pluck('registrar_key')->all() ?: array_keys(self::CREDENTIAL_KEYS);
         return implode(' and ', array_map(Accounts::displayName(...), array_filter($keys, self::lateRenewal(...)))) ?: null;
     }
-    public static function lateRenewal(string $registrar): bool { return $registrar === 'enom'; }
+    public static function lateRenewal(string $registrar): bool { return ($profile = Profiles::of($registrar)) && $profile->lateEndings !== []; }
     public static function glueAddress(string $registrar,#[\SensitiveParameter] mixed $input): string
     {
         if (Profiles::of($registrar)?->ipv4GlueOnly) { return implode(', ',Glue::addresses($input)); }

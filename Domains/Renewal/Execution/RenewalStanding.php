@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{LateRenewalQuote, RenewalAcceptance};
 /** Current settings, spend pause and funding of one renewal under its holding locks. Returns the funding facts or throws. */
 final class RenewalStanding
@@ -24,7 +24,7 @@ final class RenewalStanding
         } catch (\PDOException $e) { throw $e; } catch (\Throwable) { throw new RenewalRefused(RenewalCode::Acceptance); }
         if (($deadline=LateRenewalQuote::deadline($op)) !== null) {
             if ($deadline <= $this->clock->now()->modify('+25 seconds')) { throw new RenewalRefused(RenewalCode::Grace); }
-            if (!EnomLateRenewal::accepted($binding)) { throw new RenewalHold(EnomLateRenewal::PAUSED, 'Late renewal Off for this account.'); }
+            if (!LateRenewal::accepted($binding)) { throw new RenewalHold(LateRenewal::PAUSED, 'Late renewal Off for this account.'); }
         }
         if ($l['domain']->renewal_policy['automatic_spend_paused'] ?? false) { throw new RenewalHold('renewal_spend_paused', 'Renewal spending paused.'); }
         if (TermSupport::beyondHorizon($op->expected_expires_at, $this->clock->now())) { throw new \DomainException('Renewal term too long.'); }

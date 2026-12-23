@@ -134,7 +134,7 @@ final class Driver implements RegistrarDriver, AvailabilityList
         // An ownership-only reply carries no domain projection for the existing settlement path.
         if ($reply->value('expires') === null) { return $this->neutral(new RegistrarResult(Outcome::Unknown, 300)); }
         $context->retainObservationReplies($name, ['getDomainInfo' => $reply]);
-        return $this->neutral($reply, new Evidence(domain: $domain));
+        return $this->neutral($reply, new Evidence(domain: $domain, renewal: self::renewalStatus($reply)));
     }
     /** Only registration reads can lack the flag. An omitted value never confirms public registration. */
     public static function privacy(RegistrarResult $reply): ?bool
@@ -163,8 +163,14 @@ final class Driver implements RegistrarDriver, AvailabilityList
     {
         $mapping = PurchaseMapping::renew($query->name, $query->years, false);
         $params = array_intersect_key($mapping->parameters(), ['domain' => true, 'years' => true, 'auto_renew' => true]);
-        return [$mapping->command, $params, static fn (#[\SensitiveParameter] string $body): RenewalEvidence|RefusalKind =>
-            ($reply = (new ResponseParser)->parse($body, $mapping, ''))->outcome === Outcome::Success ? new RenewalEvidence($query, null) : Registration::refusal($reply)];
+        return [$mapping->command, $params, static function (#[\SensitiveParameter] string $body) use ($query, $mapping): RenewalEvidence|RefusalKind {
+            $reply = (new ResponseParser)->parse($body, $mapping, '');
+            if ($reply->outcome === Outcome::Rejected && $reply->code === 210) {
+                RecordReply::decode($body);
+                return RefusalKind::Restoration;
+            }
+            return $reply->succeeded() ? new RenewalEvidence($query, null, new Money($reply->value('order_amount'), 'USD')) : Registration::refusal($reply);
+        }];
     }
 
     public function readRenewalDomain(string $name, #[\SensitiveParameter] RequestContext $context): DriverResult
@@ -172,7 +178,16 @@ final class Driver implements RegistrarDriver, AvailabilityList
     public function confirmRenewalExpiry(string $name, RequestContext $context): bool
     { return true; } // The ownership read already includes expiry.
 
-    /** Only exact Active plus a safely future UTC calendar date excludes grace/restoration, so sends stop a full day before it. */
+    private static function renewalStatus(RegistrarResult $reply): RenewalStatus
+    {
+        return match ($reply->value('status')) {
+            'Active' => RenewalStatus::Ordinary,
+            'Expired (grace period)' => RenewalStatus::Grace,
+            default => RenewalStatus::Unknown,
+        };
+    }
+
+    /** Ordinary renewals stop a full day before the UTC expiry date. */
     public static function renewalUntil(string $expiry): \DateTimeImmutable
     { return new \DateTimeImmutable($expiry.'T00:00:00Z -1 day'); }
 
@@ -184,8 +199,16 @@ final class Driver implements RegistrarDriver, AvailabilityList
         if ($reply->outcome !== Outcome::Success) { return $this->neutral($reply); }
         $domain = $this->snapshot($query->name, $reply, $context->now());
         $facts = new Evidence(domain: $domain);
-        $until = $domain?->expiry ? self::renewalUntil($domain->expiry->value) : null;
-        if ($until && $reply->value('status') === 'Active' && $context->now() < $until) {
+        if (!$domain->expiry) { return $this->unverified($facts); }
+        $expiry = $domain->expiry->value;
+        $status = self::renewalStatus($reply);
+        $until = match ($status) {
+            RenewalStatus::Ordinary => self::renewalUntil($expiry),
+            RenewalStatus::Grace => $query->years === 1 && $context->now() >= new \DateTimeImmutable($expiry.'T00:00:00Z')
+                && Profile::facts()->allowsLate(explode('.', $query->name, 2)[1], $expiry, $context->now()) ? Profile::facts()->lateUntil($expiry) : null,
+            default => null,
+        };
+        if ($until && $context->now() < $until) {
             $quote = $this->quote($query, $context);
             if ($quote->unread()) { return $quote; }
             if ($quote->disposition === Disposition::Accepted && $quote->evidence()->quote) {
@@ -195,7 +218,7 @@ final class Driver implements RegistrarDriver, AvailabilityList
                     return $this->unverified($facts);
                 }
                 $facts = new Evidence(domain: $domain, quote: new QuoteEvidence($q->query, $q->cost, $q->unit,
-                    $q->source, $q->observedAt, min($q->validUntil, $until)), renewal: RenewalStatus::Ordinary, renewalUntil: $until);
+                    $q->source, $q->observedAt, min($q->validUntil, $until)), renewal: $status, renewalUntil: $until);
                 return new DriverResult($this->binding(), Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, $facts);
             }
         }
