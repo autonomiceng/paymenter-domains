@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyReques
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureProof, HoldingDeparture};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainHistory, StaffHoldingReview};
 use Paymenter\Extensions\Servers\Domains\Money\{Returns\ReceiptReturns, Returns\RefundPayment, StripeGateway};
 // Every case starts from the same issued renewal followed by the registrar's definite absence. Each case adds its own
 // payment history, then runs the real staff departure decision or refund sweep against it.
@@ -67,10 +67,13 @@ $cases['card-return']=static function()use($fixed,$fixture):void {extract($fixed
     same(['$'.PricingRule::decimal($amount),'$'.PricingRule::decimal($card),'$2.00'],[$email['amount'],$email['card'],$email['credit']],'The email names what was paid and both shares');
     $refunds=new Refunds($clock);$refunds->creditRejected((int)$op->id);
     same([$before+$bank,1],[$cash($owner),MoneyReceiptGateway::$sends],'A pending card return adds no credit and no second return');
+    $history=static fn()=>implode(' ',array_column(array_filter(DomainHistory::entries($d->fresh()),static fn($r)=>is_array($r)&&str_starts_with((string)($r['__key']??''),'departed-')),'sub'));
+    expect(str_contains($history(),'$2.00'),'History names the credit already added while the refund is pending');
     // The card refund fails before it was sent: the same share becomes account credit once.
     $key=array_key_first(MoneyReceiptGateway::$returns);MoneyReceiptGateway::$returns[$key]=[...MoneyReceiptGateway::$returns[$key],'state'=>'void','refund_id'=>null];
     $refunds->creditRejected((int)$op->id);$refunds->creditRejected((int)$op->id);
     same($before+$amount,$cash($owner),'A cancelled card return falls back to account credit once');
+    same([true,false],[str_contains($history(),'$'.PricingRule::decimal($amount)),str_contains($history(),'$'.PricingRule::decimal($card))],'History names what was credited, not the refund first planned');
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
 };
 

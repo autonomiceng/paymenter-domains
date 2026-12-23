@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm;
 /** A confirmed departure's History rows, read from its saved record and the confirmation's history entry only (mock 07b,
- * 07c): Departure confirmed, each closed invoice, each return with its saved amount (a card return with its state now), Name released and
+ * 07c): Departure confirmed, each closed invoice, each return (a card return as it stands now), Name released and
  * Email queued: the mail queue took it, and its own log says whether it was sent. */
 final class DepartedHistory
 {
@@ -67,12 +67,10 @@ final class DepartedHistory
             $name = DepartureConfirm::invoice($outcome['invoice_id']);
             if ($outcome['outcome'] === 'credited') {
                 $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' Paid renewal, never sent to the registrar.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
-                $card = (int) ($outcome['card_minor'] ?? 0); $credit = (int) ($outcome['credit_minor'] ?? 0);
-                if ($card > 0) {
-                    $renewal = $d->operations()->find($outcome['operation_id']);
-                    $credits[] = ['event' => ($renewal ? ReceiptReturns::summary($renewal) : null)[0] ?? ReceiptReturns::REVIEW[0], 'sub' => MoneyDisplay::charge($card).' to the original payment from '.$name.'.', 'status' => null, 'by' => 'System'];
-                }
-                if ($credit > 0 || $card === 0) { $credits[] = ['event' => 'Added to account credit', 'sub' => MoneyDisplay::charge($credit).' from '.$name.'.', 'status' => $done, 'by' => 'System']; }
+                // A card return as it stands now, with its own amounts, and the credit beside it while the refund is under way.
+                $renewal = $d->operations()->find($outcome['operation_id'] ?? 0); $status = $renewal ? ReceiptReturns::status($renewal) : null;
+                if ([$event, $words] = ReceiptReturns::words($status)) { $credits[] = ['event' => $event, 'sub' => $name.($status[0] === 'review' ? '.' : ': '.$words), 'status' => null, 'by' => 'System']; }
+                if ($status === null || $status[2] > 0 && in_array($status[0], ['pending', 'sent'], true)) { $credits[] = ['event' => 'Added to account credit', 'sub' => MoneyDisplay::charge($status[2] ?? (int) ($outcome['credit_minor'] ?? 0)).' from '.$name.'.', 'status' => $done, 'by' => 'System']; }
             } else {
                 $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' '.ucfirst(self::unpaidRenewal($d, $outcome)), 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
             }
