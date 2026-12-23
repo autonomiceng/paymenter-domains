@@ -3,10 +3,13 @@
 declare(strict_types=1);
 $fixtureTransferRegistrars=['enom'];
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
+require_once __DIR__.'/Support/stored-waits.php';
+require_once __DIR__.'/Support/attempt-phase.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationReconciliation, RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 // Enom's clock has no zone. It runs seven hours behind ours here.
@@ -18,21 +21,28 @@ $show=static function(array $rows,?int $count=null)use($observe,$enomTime,$clock
 };
 $observe->charge='7.00';
 $number=static fn($op)=>$op->fresh()->acquisitionAttempt()->reply()['evidence']['evidence']['transferReference']??null;
-$lose=static function(string $name)use($enomTime,$newTransfer,$makeTransfer,&$engine,&$binding,$clock,$now,$state,$observe,$number){
+// An order whose reply will be lost, ready to send. $atSeal runs once it is sealed and before it leaves.
+$ready=static function(string $name)use($enomTime,$newTransfer,$makeTransfer,&$binding,$clock,$now,$state,$observe){
     DB::table('domains_read_budgets')->delete();$clock->instant=$now;$state->mode='lost';
-    $op=$newTransfer(placeholderComFixtureName($name));$makeTransfer();$r=$engine->execute($op->id);$state->mode='';
-    same(['uncertain',null],[$r->state,$number($r)],'The reply and its number are lost');
+    $op=$newTransfer(placeholderComFixtureName($name));$makeTransfer();
     HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_transfer_v1'));
-    $observe->name=$r->domain->domain;$observe->fault='pending';$observe->unowned=true;$observe->calls=[];$observe->orderHead='<OrderTypeID>1</OrderTypeID><OrderDate>'.$enomTime(1).'</OrderDate>';$clock->instant=$now->modify('+6 minutes');return $r;
+    $observe->name=$op->domain->domain;$observe->fault='pending';$observe->unowned=true;$observe->calls=[];$observe->orderHead='<OrderTypeID>1</OrderTypeID><OrderDate>'.$enomTime(1).'</OrderDate>';return $op;
+};
+$send=static function($op,\Closure $atSeal)use(&$engine,$state){
+    $phase=AttemptPhase::arm((int)$op->id,AcquisitionAttempt::key('transfer'),'seal',$atSeal);$r=$engine->execute($op->id);$state->mode='';$phase->fired('Sealed and not yet sent');return $r;
+};
+$lose=static function(string $name,?\Closure $atSeal=null)use($ready,$send,$clock,$now,$number){
+    $r=$send($ready($name),$atSeal??static fn()=>null);same(['uncertain',null],[$r->state,$number($r)],'The reply and its number are lost');
+    $clock->instant=$now->modify('+6 minutes');return $r;
 };
 $next=static function($op)use($clock):void { $clock->instant=new DateTimeImmutable('@'.$op->fresh()->policy['reconciliation']['next_at']); };
-$op=$lose('lost-reply-placeholder.com');$sends=$state->calls;$original=DB::table('domains_operation_evidence')->where(['operation_id'=>$op->id,'kind'=>'reply'])->sole('evidence')->evidence;
+$op=$lose('lost-reply-placeholder.com');$sends=$state->calls;$saved=static fn(string $kind)=>array_values(array_filter(retainedLedger((int)$op->id)['evidence'],static fn(array $row)=>$row['kind']===$kind));$original=$saved('reply');
 $show([]);$r=$reconcile->run($op->id);
 same([['TP_GetOrdersByDomain'],'uncertain','transfer_status_unavailable',true,null],[$observe->calls,$r->state,$r->policy['reconciliation']['reason'],$r->policy['reconciliation']['staff_alert'],$number($r)],'No order yet changes nothing and asks nothing else');
 $next($op);$observe->calls=[];$show([$row(-86400,'6001'),$row(1)]);$r=$reconcile->run($op->id);
 same(['7001','transfer_pending',false],[$number($r),$r->policy['reconciliation']['reason'],$r->policy['reconciliation']['staff_alert']],'The one order made at our send is ours; an older one for the name is not');
 same(['TP_GetOrdersByDomain','TP_GetOrder'],array_values(array_filter($observe->calls,static fn($call)=>str_starts_with($call,'TP_'))),'The found order is confirmed by one read of its own');
-same([$original,1],[DB::table('domains_operation_evidence')->where(['operation_id'=>$op->id,'kind'=>'reply'])->sole('evidence')->evidence,DB::table('domains_operation_evidence')->where(['operation_id'=>$op->id,'kind'=>'found_reply'])->count()],'The unknown reply stays as recorded beside the found one');
+same([1,$original,1],[count($original),$saved('reply'),count($saved('found_reply'))],'The unknown reply stays as recorded beside the found one');
 $next($op);$observe->calls=[];$observe->fault='';$observe->unowned=false;$r=$reconcile->run($op->id);
 expect(!in_array('TP_GetOrdersByDomain',$observe->calls,true),'A known number is never looked up again');
 same(['succeeded','active','2028-01-01'],[$r->state,$r->domain->status,$r->domain->provider_expires_at?->format('Y-m-d')],'The found transfer completes like any other');
@@ -66,12 +76,13 @@ $op=$lose('lost-slow-placeholder.com');$show([$row(-12)]);$list=$observe->list;
 $observe->list=static function()use($list,$clock):string{$body=$list();$clock->instant=$clock->instant->modify('+8 seconds');return $body;};$observe->orderHead='<OrderTypeID>1</OrderTypeID><OrderDate>'.$enomTime(-12).'</OrderDate>';
 same(null,$number($reconcile->run($op->id)),'A slow lookup cannot move an earlier order into the send window');
 // The window follows the send. Here it left 20 seconds after the seal.
-$op=$lose('lost-late-send-placeholder.com');DB::table('domains_operation_attempts')->where('id',$op->acquisitionAttemptFacts()->token->attemptId)->update(['grant_consumed_at'=>$now->modify('+20 seconds')->format('Y-m-d H:i:s')]);
+$op=$lose('lost-late-send-placeholder.com',static function()use($clock,$now):void{$clock->instant=$now->modify('+20 seconds');});
 $show([$row(10)]);$observe->orderHead='<OrderTypeID>1</OrderTypeID><OrderDate>'.$enomTime(10).'</OrderDate>';
 same(null,$number($reconcile->run($op->id)),'An order between the seal and the send is not ours');
-$op=$lose('lost-never-left-placeholder.com');DB::table('domains_operation_attempts')->where('id',$op->acquisitionAttemptFacts()->token->attemptId)->update(['grant_consumed_at'=>null]);
-$show([$row(1)]);$r=$reconcile->run($op->id);
-same([null,false],[$number($r),in_array('TP_GetOrdersByDomain',$observe->calls,true)],'A sealed transfer that never left is not looked up');
+// The worker stalls after the seal, and the check comes before the send.
+$op=$ready('lost-never-left-placeholder.com');$show([$row(1)]);$r=null;
+$send($op,static function()use(&$r,$op,$reconcile,$clock,$now):void{$clock->instant=$now->modify('+6 minutes');$r=$reconcile->run($op->id);});
+same(['transfer_status_unavailable',null,false],[$r->policy['reconciliation']['reason']??null,$number($r),in_array('TP_GetOrdersByDomain',$observe->calls,true)],'A sealed transfer that never left is not looked up');
 // What the finding check saw counts like any other check's status.
 $fields=static fn($r)=>array_keys(array_diff_key(RegistrarAnswers::results($r,$r->acquisitionAttemptFacts(),false)['transfer_rejected']??[],['match'=>true]));$asked=[];
 foreach(['known','lost'] as $kind){
