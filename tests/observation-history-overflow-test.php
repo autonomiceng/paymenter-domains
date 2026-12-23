@@ -24,7 +24,7 @@ $observation->years=1;
 // Retain the original independent DNS-editor gate when arranging this history-only fixture.
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 // The domain is signed, so it answers at a host that can sign and keeps those nameservers.
-$observation->nameservers=['ns3.example.net','ns4.example.net'];
+$state->ns=$observation->nameservers=['ns3.example.net','ns4.example.net'];
 $state->dns=[['name'=>'@','type'=>'TXT','address'=>'old','mx_pref'=>10]];
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>5,'port'=>443,'target'=>'sip.example.com.']];
 $state->ds=[['algorithm'=>13,'digest_type'=>2,'key_tag'=>12,'digest'=>str_repeat('A',64)]];
