@@ -105,7 +105,7 @@ final class Fact
     public static function days(array $before, array $after): ?self
     {
         $list = static fn (array $days): string => count($days) > 1 ? implode(', ', array_slice($days, 0, -1)).' and '.end($days) : (string) $days[0];
-        $part = static fn (array $days, string $when): ?string => $days === [] ? null : $list($days)."\u{a0}".(end($days) === 1 ? 'day' : 'days')."\u{a0}".$when;
+        $part = static fn (array $days, string $when): ?string => $days === [] ? null : $list($days).' '.(end($days) === 1 ? 'day' : 'days').' '.$when;
         $text = implode(', ', array_filter([$part(array_map('intval', $before), 'before'), $part(array_map('intval', $after), 'after')]));
         return $text === '' ? null : new self('text', $text);
     }

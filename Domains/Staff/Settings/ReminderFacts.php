@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Settings;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing};
+use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderDelivery,ReminderSchedules};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\ReminderAction;
@@ -28,7 +28,7 @@ final class ReminderFacts
     public static function scheduleRow(int $server):?array
     {
         $days=self::days(ReminderSchedules::read($server));if($days===null){return null;}
-        return ['label'=>'Reminder schedule','value'=>ReminderSchedules::describe(...$days)??'No days set','tone'=>null,'cause'=>null,'action'=>null,'help'=>null,'edit'=>true,'buttons'=>[ReminderAction::make($server)],'fact'=>Fact::days(...$days)];
+        return ['label'=>'Reminder schedule','value'=>ReminderSchedules::describe(...$days)??'No days set','tone'=>null,'cause'=>null,'action'=>null,'help'=>null,'edit'=>true,'buttons'=>[ReminderAction::make($server)]];
     }
     /** @return ?array{0:list<int>,1:list<int>} Days before and after expiry, newest first. */
     private static function days(?object $r):?array

@@ -128,7 +128,7 @@ class RegistrarAccount extends DetailPage
     {
         $failing = count($this->checks()['failing']);
         return $failing === 0 ? $this->accountHead()
-            : $this->accountHead()->link($failing.' '.($failing === 1 ? 'check needs' : 'checks need').' attention', '#system_checks', phone: true);
+            : $this->accountHead()->link($failing.' '.($failing === 1 ? 'check needs' : 'checks need').' attention', '#content.system_checks', phone: true);
     }
     /** System checks for this account, failing first, without what the page's connection notice already says. @return array{failing:list<array>,passing:list<array>} */
     public function checks(): array

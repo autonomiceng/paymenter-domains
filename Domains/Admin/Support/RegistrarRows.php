@@ -34,7 +34,7 @@ final class RegistrarRows
         if (in_array($r['tone'] ?? null, ['danger', 'warning'], true)) {
             return Value::state($r['tone'] === 'danger' ? State::Failed : State::NeedsReview, Reader::Staff, self::sentence(implode(' ', array_filter([$value.'.', $sub]))));
         }
-        $fact = ($r['mono'] ?? false) ? (Fact::code($value) ?? Fact::names([$value])) : Fact::names([$value]);
+        $fact = ($r['mono'] ?? false) ? (Fact::code($value) ?? Fact::names([$value])) : Fact::names([self::together($value)]);
         return $fact === null ? Value::state(State::CouldntRead, Reader::Staff, $sub) : Value::fact($fact, $sub);
     }
     /** A word from the closed list, when the value already is one ("OK", "Connection failed", "Queued"). */
@@ -90,7 +90,8 @@ final class RegistrarRows
         }
         return $trace;
     }
-    /** No-break spaces keep a time with its AM or PM and its zone when a phone wraps the line. */
-    public static function sentence(mixed $text): ?string
-    { return ($line = RequestRows::sentence($text)) === null ? null : preg_replace('/(\d) ([AP]M) (?=[A-Z]{3})/', "$1\u{a0}$2\u{a0}", $line); }
+    public static function sentence(mixed $text): ?string { return ($line = RequestRows::sentence($text)) === null ? null : self::together($line); }
+    /** No-break spaces keep a time with its AM or PM and its zone, and "3 days after" whole, when a phone wraps the line. */
+    private static function together(string $line): string
+    { return (string) preg_replace(['/(\d) ([AP]M) (?=[A-Z]{3})/', '/(\d) (days?) (?=before|after)/'], "$1\u{a0}$2\u{a0}", $line); }
 }

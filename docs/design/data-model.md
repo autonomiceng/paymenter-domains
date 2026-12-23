@@ -90,7 +90,7 @@ Steps, attempts and evidence reference their parent with restricting foreign key
 
 | Table | Holds | Owner and writers |
 | --- | --- | --- |
-| `domains_read_budgets` (`Holding/Observation/ObservationSchema.php`) | Per-account read window, leases and next daily and manual read times | `AccountReadBudget` |
+| `domains_read_budgets` (`Holding/Observation/ObservationSchema.php`) | Per-account read window, leases, next daily and manual read times, and `refused_key`: the revision of the saved key the registrar refused, null while the login works | `AccountReadBudget` |
 | `domains_observation_work` (same file) | Due holding reads per domain, generation and phase, with claim and lease | `HoldingObservationWork` |
 | `domains_runtime_turns` (`Operations/Work/RuntimeSchema.php`) | Resumable scan position per producer and server | `Operations/FairDueScan` |
 | `domains_enom_live_calls` (`Registrars/Enom/Accounts/EnomLiveCallSchema.php`) | Enom live calls and spend per account (hashed identity) and UTC day | `LiveReservations` |

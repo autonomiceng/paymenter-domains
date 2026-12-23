@@ -6,9 +6,9 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
 /** Pure protocol classification; accepts purchase mappings as offline evidence, never dispatches. */
 final class ResponseParser
 {
-    /** Codes that refuse the key or the account, whatever was asked. */
     /** No key, wrong key, wrong user, sub-account, IP limit and wrong sandbox account. */
     public const LOGIN_REFUSALS = [109, 110, 111, 112, 113, 116];
+    /** Codes that refuse the key or the account, whatever was asked. */
     public const ACCOUNT_REFUSALS = [109,110,111,112,113,116,117,118,120];
     /** Codes that refuse any command before it is done. */
     public const REFUSALS = [101,102,103,104,105,106,107,108,109,110,111,112,113,114,116,117,118,119,120];
