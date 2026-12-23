@@ -41,11 +41,11 @@ $registrarDns()->assertNotified(ManagementForms::REQUESTED);$finish($last('names
 same('0 records',DomainDecisions::for($d->fresh())['DNS records']['value'],'Registration card counts DNS records');
 same('Turn on',DomainEditActions::for($d->fresh())['rows']['Transfer lock'][0]->getLabel(),'A known lock state offers its one next step');
 $view()->callAction(TestAction::make('edit_lock')->schemaComponent('relationManagerTabs.sheet','content'))->assertNotified(ManagementForms::REQUESTED);$op=$last('lock');same(true,$op->payload['locked'],'Turn on asks for the lock');$finish($op);
-$add=['name'=>'www','type'=>'A','address'=>'8.8.4.4','mx_pref'=>''];
-$edit('DNS records','dns',['records'=>[['name'=>'www','type'=>'A','address'=>'not-an-ip','mx_pref'=>'']]])->assertNotified("Couldn't save this change");
+$add=['name'=>'www','type'=>'A','value'=>'8.8.4.4'];
+$edit('DNS records','dns',['records'=>[['name'=>'www','type'=>'A','value'=>'not-an-ip']]])->assertNotified("Couldn't save this change");
 $edit('DNS records','dns',['records'=>[$add]])->assertNotified(ManagementForms::REQUESTED);
 $op=$last('dns');same(['www','A','8.8.4.4'],[$op->payload['records'][0]['name'],$op->payload['records'][0]['type'],$op->payload['records'][0]['address']],'Staff DNS row reaches the request');same((int)$actor->id,(int)$op->authorized_by,'DNS credited to staff');$finish($op);
-$edit('DNS records','srv',['records'=>[['service'=>'sip','protocol'=>'tcp','priority'=>'1','weight'=>'2','port'=>'5060','target'=>'sip.example.com.','_source'=>'']]])->assertNotified(ManagementForms::REQUESTED);
+$edit('DNS records','srv',['records'=>[['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'','priority'=>'1','weight'=>'2','port'=>'5060','value'=>'sip.example.com']]])->assertNotified(ManagementForms::REQUESTED);
 $op=$last('srv');same('sip',$op->payload['records'][0]['service'],'Staff SRV row reaches the request');$finish($op);
 // DNS and SRV share one zone write and one row, which shows the newest change to either.
 $row=static fn(string $html,string $label):string=>(string)panelRowText($html,$label);

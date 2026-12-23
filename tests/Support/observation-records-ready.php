@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
 $clearRecords=static function()use(&$d):void{$fresh=$d->fresh();$p=$fresh->observation??[];unset($p['record_hold']);$fresh->update(['observation'=>$p]);};
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $before=$original->fresh()->getAttributes();$financial=[$d->provider_expires_at->format(DATE_ATOM),$d->confirmed_revision,$d->renewal_policy];
-$beforeCount=Operation::count();$controller->manage($post('dns',['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8']],'preimage_digest'=>str_repeat('a',64)]),$d->id,'dns');
+$beforeCount=Operation::count();$dnsSend(['digest'=>str_repeat('a',64),'record'=>['type'=>'A','name'=>'','value'=>'8.8.8.8']]);
 same($beforeCount,Operation::count(),'Forged DNS POST cannot bypass initial completeness gate');
 $state->dns=[['name'=>'@','type'=>'TXT','address'=>' exact  TXT ','mx_pref'=>10]];
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>5,'port'=>443,'target'=>'sip.example.com.']];
@@ -30,8 +30,8 @@ foreach(['dns','srv','ds']as$k){same('complete',$r['families'][$k]['state'],'Exp
 same('partial',$r['families']['glue']['state'],'No complete glue enumeration claim');
 expect(!str_contains(DB::table('domains_domains')->where('id',$d->id)->value('observation'),'exact  TXT'),'Inventory encrypted at rest');
 same(' exact  TXT ',OwnerRecords::forDomain($d->fresh())['dns'][0]['address'],'Exact TXT bytes reach safe DTO');
-$io=count($state->calls)+count($observation->calls);$html=$page();
-expect(str_contains($html,'/manage/dns')&&str_contains($html,'/manage/srv'),'Complete initial inventory unlocks forms');
+$io=count($state->calls)+count($observation->calls);
+expect(str_contains($page(),route('domains.domains.dns',$d->id))&&$dnsOpen()->isOk(),'Complete initial inventory opens the records page');
 same($io,count($state->calls)+count($observation->calls),'GET has no provider transport');
 same($before,$original->fresh()->getAttributes(),'Acquisition/financial proof remains byte-identical');
 same($financial,[$d->fresh()->provider_expires_at->format(DATE_ATOM),$d->fresh()->confirmed_revision,$d->fresh()->renewal_policy],'Confirmed expiry/revision/anchor retained');

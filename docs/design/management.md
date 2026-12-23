@@ -179,6 +179,24 @@ The registrar's own nameservers do not sign a zone, so a DS record left at the r
 `OwnerNameservers::change` refuses them from the customer and staff forms while a DS record exists, for one day after
 our last DS removal, and when DS was never read. `DsState::nameserversWait` decides, and its words say what to do.
 
+## DNS records page
+
+`/domains/<id>/dns` shows every record the registrar keeps in one list, SRV included. A customer adds, edits or
+deletes one record; `OwnerRecords::replacement` puts it into the full list that `ManagementForms` already takes, so
+the staff dialog and the page share one save. The page carries a digest of the list it showed, and a save against
+another list is refused. The types, their fields and their checks are one table, `Management/Records/DnsRecord`.
+Enom keeps SRV in a list of its own, so a saved record cannot change between SRV and another type there.
+
+While the domain uses other nameservers, the same page edits the records the registrar keeps for later. Its switch
+sends the registrar's nameservers through the nameservers form, so the DNSSEC rule above holds, and the page says what
+to wait for. Domains hosted with us and domains whose nameservers are mixed or unread have no page.
+
+A change that is not finished shows `plain` from `ManagementProgress`: the words of the domain page without a request
+number or steps, and null when nobody knows the result and only a ticket helps. While that is a nameserver change, the
+page does not say whether the records are in use, and once it may have been sent (`sent`), the nameservers before it
+are only the previous ones. `OwnerRecords::left` names the records a
+request has still to take away and write, so a save that ended halfway comes back in the form with only what is missing.
+
 ## Immediate controls
 
 Nameservers, transfer lock, contacts, DNS/SRV and auth-code email save one durable operation,

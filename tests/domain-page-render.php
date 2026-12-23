@@ -4,7 +4,9 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainSummary, OwnedDomain};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage, DomainSummary, DsState, OwnedDomain};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 storefrontViews();$out=$argv[1]??'';expect(is_dir($out),'Output directory required');
@@ -47,7 +49,7 @@ $cases['saved-auth-code']=[new OwnedDomain(...[...get_object_vars($cases['pendin
 $family=static fn(string $kind,array $more=[])=>['kind'=>$kind,'label'=>$kind,'state'=>'complete','value'=>'Complete','count'=>0,'counted'=>'0 records','at'=>'2026-10-22T12:00:00Z','last_good_at'=>null,'confirmed'=>null,'customer'=>'','staff'=>'',...$more];
 $dns=static fn(array $row)=>[...array_diff_key($m,['dns'=>1,'ds'=>1,'privacy'=>1]),'dns'=>['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>$family('dns',['state'=>'unsupported',...$row])],'ds'=>$m['ds']];
 $sheet=static fn(array $management,array $more=[])=>$domain('example.com',['management'=>$management,'progress'=>[],'history'=>[],'expiry'=>'2027-12-21','autoPay'=>true,'autoPayMethod'=>'Visa **** 4242',...$more]);
-$ours=$dns(['host'=>'ours','customer'=>'To change DNS records, open a ticket.']);$at=['daysLeft'=>424,'renewalIssueAt'=>'2027-11-21'];
+$ours=$dns(['host'=>'ours']);$at=['daysLeft'=>424,'renewalIssueAt'=>'2027-11-21'];
 $registrar=$m;$registrar['dns']['family']=$family('dns',['host'=>'registrar','count'=>5]);$registrar['srv']=['label'=>'SRV records','url'=>null,'actions'=>[],'records'=>[['service'=>'sip','protocol'=>'tcp','priority'=>1,'weight'=>1,'port'=>5060,'target'=>'sip.example.com']]];
 $glue=$ours;$glue['glue']['records']=[['host'=>'ns1.example.com','ip'=>'203.0.113.10']];$glue['glue']['actions']=array_map(static fn($a)=>'/domains/1/manage/'.$a,['glue_add'=>'glue_add','glue_update'=>'glue_update','glue_delete'=>'glue_delete']);
 $two=$glue;$two['glue']['records'][]=['host'=>'ns2.example.com','ip'=>'203.0.113.11'];
@@ -74,9 +76,38 @@ $cases+=[
 // Paymenter default theme colours (themes/default/views/layouts/colors.blade.php), so both modes read as they do in the client area.
 $colors=':root{--color-primary:229 100% 64%;--color-neutral:220 25% 85%;--color-base:0 0% 0%;--color-muted:0 0% 40%;--color-success:142 71% 45%;--color-error:0 75% 60%;--color-warning:25 95% 53%;--color-info:210 100% 60%;--color-background:100 100% 100%;--color-background-secondary:0 0% 97%}'
     .'.dark{--color-neutral:0 0% 17%;--color-base:100 100% 100%;--color-muted:220 0% 53%;--color-background:240 18% 9%;--color-background-secondary:240 13% 11%}';
-foreach($cases as $case=>$shown){
+// The DNS records page and the row that leads to it, in every state.
+$rows=['a'=>['type'=>'A','name'=>'','value'=>'203.0.113.20'],'www'=>['type'=>'CNAME','name'=>'www','value'=>'example.com'],'mx'=>['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'10'],
+    'txt'=>['type'=>'TXT','name'=>'','value'=>'v=spf1 include:_spf.example.com ~all'],'srv'=>['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'','value'=>'sip.example.com','port'=>'5060','priority'=>'10','weight'=>'5'],'park'=>['type'=>'A','name'=>'*','value'=>'203.0.113.80']];
+$five=['a','www','mx','txt','srv'];$three=['a','www','mx'];$theirs=['ns1.example.net','ns2.example.net'];$ours=['ns1.hosting.example','ns2.hosting.example'];
+$saved=static fn(string $state='saved',array $now=['ns1.hosting.example','ns2.hosting.example'])=>['state'=>$state,'wait'=>['ds'=>true,'unread'=>false,'wait'=>new DateTimeImmutable('2026-12-24T01:36:00Z')][$state]??null,'ready'=>in_array($state,['saved','failed'],true),'now'=>$now,'new'=>RegistrarRegistry::nameservers('enom')];
+$dns=static function(array $keys,?array $form=null,?array $saved=null,?string $switch=null,?string $sending=null,?array $moving=null,?string $plain='Sending to the registrar…',bool $sent=false)use($rows,$domain):array {
+    $list=array_map(fn($key,$i)=>['key'=>$key,'row'=>$rows[$key],'action'=>'dns','index'=>$i,'sending'=>$key===$sending],$keys,array_keys($keys));$change=['id'=>7,'plain'=>$plain,'sent'=>$sent];
+    $of=$domain('example.com',['management'=>['dns'=>['label'=>'DNS records','url'=>'/domains/1/dns','actions'=>[]]]]);
+    return ['page'=>new DnsPage($of,$list,str_repeat('b',64),array_keys(DnsRecord::TYPES),true,!$sending&&$moving===null,$sending?$change:null,count($keys)>=50,null,$saved,$moving===null?null:$change+$moving),'form'=>$form,'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false,'switch'=>$switch];
+};
+$new=static fn(string $type,array $in=[],array $errors=[])=>['key'=>null,'row'=>DnsRecord::blank($type,['type'=>$type]+$in),'errors'=>$errors];
+$edit=static fn(string $key,array $more=[])=>['key'=>$key,'row'=>$rows[$key]]+$more;
+$wrong=static fn(string $type,array $in,array $keys=[])=>$new($type,$in,DnsRecord::errors(DnsRecord::typed(['type'=>$type]+DnsRecord::blank($type,['type'=>$type]+$in),'example.com'),'example.com',array_map(fn($key)=>$rows[$key],$keys)));
+$dnsCases=['live-list'=>$dns($five),'live-add'=>$dns($five,$new('A')),'live-edit'=>$dns($five,$edit('mx')),'live-delete'=>$dns($five,$edit('mx',['delete'=>true])),
+    'type-cname'=>$dns([],$new('CNAME',['name'=>'www','value'=>'example.com'])),'type-mx'=>$dns([],$new('MX',['value'=>'mail.example.com'])),'type-txt'=>$dns([],$new('TXT',['value'=>$rows['txt']['value']])),'type-srv'=>$dns([],$new('SRV',$rows['srv'])),
+    'saved-one'=>$dns(['park'],null,$saved()),'saved-elsewhere'=>$dns(['park'],null,$saved('saved',$theirs)),'saved-delete'=>$dns($three,$edit('mx',['delete'=>true]),$saved()),'saved-add'=>$dns(['a','www'],$new('MX',['value'=>'mail.example.com']),$saved()),'saved-none'=>$dns([],null,$saved()),
+    'switch-ask'=>$dns($three,null,$saved(),'ask'),'switch-one'=>$dns(['park'],null,$saved(),'ask'),'switch-none'=>$dns([],null,$saved(),'ask'),'switch-sending'=>$dns($three,null,$saved(),moving:[]),'switch-checking'=>$dns($three,null,$saved(),moving:['now'=>$ours,'new'=>RegistrarRegistry::nameservers('enom'),'free'=>true],plain:'Checking',sent:true),'switch-there'=>$dns($three,moving:['now'=>[],'new'=>RegistrarRegistry::nameservers('enom'),'free'=>true],plain:'Checking',sent:true),'switch-away'=>$dns($three,moving:['now'=>RegistrarRegistry::nameservers('enom'),'new'=>$theirs,'free'=>false],plain:'Checking',sent:true),'switch-done'=>$dns($three),'switch-failed'=>$dns($three,null,$saved('failed')),
+    'ds-first'=>$dns($three,null,$saved('ds',$theirs)),'ds-wait'=>$dns($three,null,$saved('wait',$theirs)),'ds-unread'=>$dns($three,null,$saved('unread',$theirs)),
+    'wrong-address'=>$dns($five,$wrong('A',['name'=>'shop','value'=>'shops.example.com'])),'wrong-server'=>$dns($five,$wrong('MX',['value'=>'203.0.113.25'])),'wrong-beside-cname'=>$dns($five,$wrong('TXT',['name'=>'www','value'=>'site-check=4f2a'],$five)),'wrong-cname'=>$dns($five,$wrong('CNAME',['value'=>'shops.example.com'],$five)),
+    'sending'=>$dns($five,sending:'mx'),'sending-checking'=>$dns($five,sending:'mx',plain:'Checking',sent:true),'sending-slow'=>$dns($five,sending:'mx',plain:'Taking longer than usual.',sent:true),'sending-unknown'=>$dns($five,sending:'mx',plain:null,sent:true),
+    'failed'=>$dns($five,$edit('mx',['failed'=>'save'])),'failed-delete'=>$dns($five,$edit('mx',['failed'=>'delete'])),'full'=>$dns(array_fill(0,50,'a'))];
+$row=static fn(array $prepared,array $servers=['ns1.hosting.example','ns2.hosting.example'])=>[$domain('example.com',['management'=>[...$m,'nameservers'=>['current'=>$servers]+$m['nameservers'],'dns'=>[...$m['dns'],'url'=>'/domains/1/dns','prepared'=>$prepared]]]),['daysLeft'=>129]];
+$waiting=$row(['3 saved at the registrar',null,'Edit saved records']);$waiting[0]=new OwnedDomain(...['management'=>['nameservers'=>['progress'=>['pending'=>true,'id'=>7,'text'=>'Sending to the registrar…']]+$waiting[0]->management['nameservers']]+$waiting[0]->management]+get_object_vars($waiting[0]));
+$cases+=['row-sending'=>$waiting,'row-saved'=>$row(['1 saved at the registrar',null,'Edit saved records']),'row-none'=>$row(['None',null,'Prepare records']),
+    'row-elsewhere'=>$row(['Live records at your DNS host','1 saved at the registrar','Edit saved records'],$theirs),'row-elsewhere-none'=>$row(['Live records at your DNS host',null,'Prepare records'],$theirs)];
+// The nameserver form when DNSSEC keeps the domain from the registrar's own nameservers.
+$refusals=['ns-ds'=>true,'ns-wait'=>new DateTimeImmutable('2026-12-24T01:36:00Z'),'ns-unread'=>false];$cases+=array_map(fn()=>$row(['None',null,'Prepare records']),$refusals);
+foreach([...$cases,...array_map(fn($data)=>[$data['page']->domain,$data],$dnsCases)] as $case=>$shown){
     [$d,$more]=$shown;request()->query->set('edit',$shown[2]??null);
-    $html=view('domains::show',['domain'=>$d,'summary'=>$summary($d,$more)])->render();
+    $refused=isset($refusals[$case]);app('view')->share('errors',(new Illuminate\Support\ViewErrorBag)->put('default',new Illuminate\Support\MessageBag($refused?['nameservers'=>DsState::waitText($refusals[$case])]:[])));
+    session(['domains_failed_form'=>$refused?$d->management['nameservers']['url']:null]);
+    $html=(isset($dnsCases[$case])?view('domains::dns',$more):view('domains::show',['domain'=>$d,'summary'=>$summary($d,$more)]))->render();
     if ($case === 'invoice-due') {
         $headings = storefrontDom($html)->query('//h1');
         same(1, $headings->length, 'The invoice-due domain has one main heading');
@@ -89,7 +120,7 @@ foreach($cases as $case=>$shown){
     expect(!str_contains($html,'—'),'No em dashes: '.$case);
     foreach(['dark','light']as$mode){
         $doc=str_replace(['<html>','<head>','</head>'],['<html lang="en" class="'.$mode.'">','<head><meta charset="utf-8">','<style>'.$colors.'*{box-sizing:border-box}h1,h2,h3,p,dl,dd,ul,ol{margin:0;padding:0}ul,ol{list-style:none}body{margin:0;padding:32px;background:hsl(var(--color-background));font:15px/1.5 system-ui}</style></head>'],$html);
-        writeRenderArtifact($out.'/domain-page-'.$case.'-'.$mode.'.html',$doc);
+        writeRenderArtifact($out.'/'.(isset($dnsCases[$case])?'dns':'domain').'-page-'.$case.'-'.$mode.'.html',$doc);
     }
 }
 $nativeSuccessful=true;echo "Client domain page rendered dark and light.\n";

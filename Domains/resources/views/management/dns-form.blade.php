@@ -1,0 +1,43 @@
+{{-- MIT, Copyright (c) 2026 Autonomic Engineering. The form for one DNS record, with the question before a delete. --}}
+@use('Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord')
+@php
+    $row = $form['row']; $type = $row['type']; $failed = $form['failed'] ?? null; $errors = (new \Illuminate\Support\ViewErrorBag)->put('default', new \Illuminate\Support\MessageBag($form['errors'] ?? []));
+    // Columns of 12 on a wide screen; on a phone the short SRV fields go two to a line.
+    $wide = ['MX' => ['name' => 4, 'value' => 3, 'priority' => 2], 'TXT' => ['name' => 9, 'value' => 12], 'SRV' => ['service' => 3, 'protocol' => 2, 'name' => 4, 'value' => 6, 'port' => 2, 'priority' => 2, 'weight' => 2]][$type] ?? ['name' => 5, 'value' => 4];
+    $first = array_key_first($form['errors'] ?? []) ?? ($form['key'] === null ? array_key_first(DnsRecord::fields($type)) : 'value');
+    $old = $page->entry($form['key']); $hidden = ['key' => $form['key'], 'digest' => $page->digest];
+@endphp
+<div id="record" data-dns-record>
+<form method="POST" action="{{ $here }}" class="domains-dns-form" novalidate>
+@include('domains::partials.form-key', ['action' => 'dns'])
+@foreach ($hidden + ['shown' => $type] as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
+<h2>{{ $old ? 'Edit record' : 'Add record' }}</h2>
+@if ($failed)<p class="domains-error" role="alert">The registrar didn’t {{ $failed }} this record. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>@endif
+<div class="domains-dns-grid">
+@include('domains::management.record-field', ['key' => 'type', 'id' => 'record-type', 'name' => 'record[type]', 'label' => 'Type', 'current' => $type, 'options' => $page->types($form['key']), 'width' => 3])
+@foreach (DnsRecord::fields($type) as $field => [$label, $help])
+@include('domains::management.record-field', ['key' => $field, 'id' => 'record-'.$field, 'name' => 'record['.$field.']', 'label' => $label, 'current' => $row[$field], 'options' => $field === 'protocol' ? ['tcp' => 'TCP', 'udp' => 'UDP'] : null,
+    'type' => 'text', 'limit' => $field === 'value' ? 2048 : 253, 'autofocus' => $field === $first, 'hint' => isset($form['errors'][$field]) ? null : $help, 'hintId' => $help && !isset($form['errors'][$field]) ? 'record-'.$field.'-hint' : null, 'suffix' => $field === 'name' ? '.'.$domain->name : null, 'width' => $wide[$field], 'half' => $type === 'SRV' && !in_array($field, ['name', 'value'], true)])
+@endforeach
+</div>
+<div class="domains-buttons">
+@if ($old)<a class="domains-btn domains-btn--secondary domains-btn--sm domains-dns-delete" href="{{ $here }}?edit={{ $old['key'] }}&amp;delete=1#delete-record" data-dialog-open>Delete</a>@endif
+<a class="domains-btn domains-btn--secondary domains-btn--sm" href="{{ $here }}">Cancel</a>
+<button type="submit" class="domains-btn domains-btn--primary domains-btn--sm">{{ $page->saved ? 'Save for later' : 'Save' }}</button>
+</div>
+</form>
+@if ($old)
+<dialog class="domains-confirm" id="delete-record" aria-labelledby="delete-record-title" @if ($form['delete'] ?? false) open @endif>
+<form method="POST" action="{{ $here }}">
+@include('domains::partials.form-key', ['action' => 'dns'])
+@foreach ($hidden + ['do' => 'delete'] as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
+<h3 id="delete-record-title" class="domains-h3">{{ $page->question($old['row']) }}</h3>
+@unless ($page->saved)<p>Your website or email may stop working.</p>@endunless
+<div class="domains-buttons">
+@if ($form['delete'] ?? false)<a class="domains-btn domains-btn--secondary" href="{{ $here }}?edit={{ $old['key'] }}">Cancel</a>@else<button type="button" class="domains-btn domains-btn--secondary" data-dialog-close autofocus>Cancel</button>@endif
+<button type="submit" class="domains-btn domains-btn--danger">Delete</button>
+</div>
+</form>
+</dialog>
+@endif
+</div>

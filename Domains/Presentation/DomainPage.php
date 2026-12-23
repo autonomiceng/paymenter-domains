@@ -178,7 +178,7 @@ final class DomainPage
     {
         $records = $d->syncPaused ? ['nameservers' => []] : [];
         foreach ($d->management as $row => $have) { $records[$row] = ['held' => self::held($d, $row, $have)] + $have; }
-        // Records we host change by ticket, which a suspected departure pauses, and Contact support is already beside the slots.
+        // On our nameservers only a switch or support changes the live records. A suspected departure pauses both, and Contact support is already beside the slots.
         if ($d->departureSuspected && ($records['dns']['family']['host'] ?? null) === 'ours') { unset($records['dns']); }
         if ($d->renewal !== '' && !$d->setupPending) {
             $records['auto_renew'] = ['held' => $d->departureSuspected, 'actions' => array_filter(['auto_renew' => $d->autoRenew !== [],

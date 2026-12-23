@@ -2,36 +2,33 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementPayload};
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 /** Pure provider deltas and unique independent readback. No grants, queue or sender. */
 final class DnsSequence
 {
     public const DEFAULT_TTL=7207;
 
-    /** Show only the editable fields and the TTLs. IDs remain on the server. */
+    /** What the form shows. IDs and TTLs remain on the server. */
     public static function editor(array $inventory): array
     {
-        $digest=self::digest($inventory);$records=[];$ttls=[];$fixed=[];
-        foreach ($inventory['records'] as $row) {
-            if (in_array($row['type'],Dns::STANDARD,true)) {
-                $records[]=['name'=>$row['name'],'type'=>$row['type'],'address'=>$row['address'],'mx_pref'=>$row['mx_pref']];$ttls[]=$row['ttl']??null;
-            } else { $fixed[]=['name'=>$row['name'],'type'=>$row['type'],'address'=>$row['address'],'ttl'=>$row['ttl']??null]; }
-        }
-        return compact('records','ttls','fixed','digest');
+        $digest=self::digest($inventory);$plain=static fn(array $row)=>array_diff_key($row,['record_id'=>true,'ttl'=>true]);
+        $fixed=array_map($plain,array_values(array_filter($inventory['records'],static fn($row)=>!in_array($row['type'],DnsRecord::SHARED,true))));
+        return ['records'=>array_map($plain,self::editable($inventory)),'fixed'=>$fixed,'digest'=>$digest];
     }
-    public static function replacement(array $inventory,#[\SensitiveParameter] array $payload): array
+    private static function editable(array $inventory): array
+    { return array_values(array_filter($inventory['records'],static fn($row)=>in_array($row['type'],DnsRecord::SHARED,true))); }
+    /** The whole list of one save. $rows: what each row becomes, null when it stays, and its place in the shown list, null for a new one.
+     * A changed row keeps its ID and TTL while its type stays. */
+    public static function replacement(array $inventory,#[\SensitiveParameter] array $rows): array
     {
-        if (self::digest($inventory)!==($payload['preimage_digest']??null)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
-        $saved=array_values(array_filter($inventory['records'],fn($row)=>in_array($row['type'],Dns::STANDARD,true)));
-        $originals=ManagementPayload::recordSources($payload,$saved,'dns');$desired=[];
-        foreach ($payload['records'] as $i=>$row) {
-            $old=$originals[$i]??null;$type=strtoupper($row['type']);$keep=$old!==null&&$old['type']===$type;
-            $desired[]=['name'=>$row['name'],'type'=>$type,'address'=>$row['address'],'mx_pref'=>$type==='MX'?$row['mx_pref']:10,
-                ...($keep?['record_id'=>$old['record_id']]:[]),'ttl'=>$keep?$old['ttl']:self::DEFAULT_TTL];
+        $saved=self::editable($inventory);$desired=[];
+        foreach ($rows as [$row,$source]) {
+            $old=$source===null?null:$saved[$source];
+            if ($row===null) { $desired[]=$old;continue; }
+            if (isset($row['service'])) { $row=['name'=>rtrim('_'.$row['service'].'._'.$row['protocol'].'.'.($row['name']??''),'.'),'type'=>'SRV']+array_diff_key($row,['service'=>true,'protocol'=>true]); }
+            $desired[]=[...$row,...$old!==null&&$old['type']===$row['type']?['record_id'=>$old['record_id'],'ttl'=>$old['ttl']]:['ttl'=>self::DEFAULT_TTL]];
         }
-        // The form shows SRV without editing it, so a save keeps those records.
-        return ['records'=>[...$desired,...array_values(array_filter($inventory['records'],fn($row)=>$row['type']==='SRV'))],'preimage'=>$inventory['records']];
+        return ['records'=>$desired,'preimage'=>$inventory['records']];
     }
     private static function digest(array $inventory): string
     { return hash('sha256',json_encode(array_values(self::records($inventory,false)),JSON_THROW_ON_ERROR)); }

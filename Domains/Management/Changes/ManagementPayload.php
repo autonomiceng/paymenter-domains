@@ -49,22 +49,6 @@ class ManagementPayload
         $n = ltrim((string) $v, '0') ?: '0'; $m = (string) $max;
         if (strlen($n) > strlen($m) || strlen($n) === strlen($m) && strcmp($n, $m) > 0) { throw new \DomainException('Record number out of range.'); } return (int) $n;
     }
-    /** Resolve unique indexes against the form's already verified preimage. */
-    public static function recordSources(#[\SensitiveParameter] array $payload,array $known,string $kind): array
-    {
-        $originals=[];$seen=[];
-        foreach (array_keys($payload['records']) as $i) {
-            $source=$payload['record_sources'][$i]??'';
-            if ($source==='') { continue; }
-            try {
-                if ($kind==='dns' && (!is_string($source)||!preg_match('/^(?:0|[1-9][0-9]?)$/D',$source))) { throw new \DomainException; }
-                $index=self::integer($source,49);
-                if (!isset($known[$index])||isset($seen[$index])) { throw new \DomainException; }
-            } catch (\DomainException) { throw new OwnerFormValidation([$kind.'.records']); }
-            $seen[$index]=true;$originals[$i]=$known[$index];
-        }
-        return $originals;
-    }
     public static function ds(#[\SensitiveParameter] array $r): array
     {
         $a = self::integer($r['algorithm'] ?? null); $t = self::integer($r['digest_type'] ?? null); $d = strtoupper(self::text($r['digest'] ?? '', 64));

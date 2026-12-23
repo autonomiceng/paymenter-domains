@@ -8,14 +8,115 @@ final class DnsRecord
 {
     /** Every registrar stores these. */
     public const SHARED = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV'];
-    /** The types with a name and one value. URL, FRAME and MXE are Enom's own. */
-    private const VALUES = ['A', 'AAAA', 'CNAME', 'URL', 'FRAME', 'MX', 'MXE', 'TXT'];
+    /** Each type as people edit it: its label, what its value is called and the kind of value. URL, FRAME and MXE are Enom's own. */
+    public const TYPES = ['A' => ['A (IPv4)', 'IPv4 address', 'ipv4'], 'AAAA' => ['AAAA (IPv6)', 'IPv6 address', 'ipv6'], 'CNAME' => ['CNAME (alias)', 'Points to', 'host'],
+        'MX' => ['MX (mail)', 'Mail server', 'host'], 'TXT' => ['TXT (text)', 'Text', 'text'], 'SRV' => ['SRV (service)', 'Target', 'host'],
+        'URL' => ['URL (redirect)', 'Web address', 'url'], 'FRAME' => ['FRAME (masked redirect)', 'Web address', 'url'], 'MXE' => ['MXE (mail IP)', 'IPv4 address', 'ipv4']];
+    private const SERVICE = '/^[a-z0-9](?:[a-z0-9-]{0,12}[a-z0-9])?$/D';
+    private const LABEL = '[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?';
+
+    /** @return array<string,array{0:string,1:?string}> the form's fields for a type, in order: label and help. */
+    public static function fields(string $type): array
+    {
+        $name = ['name' => ['Name', $type === 'CNAME' ? null : 'Leave empty for the domain itself.']];
+        $value = ['value' => [self::TYPES[$type][1], $type === 'CNAME' ? 'A name, such as shop.example.com.' : null]];
+        return match ($type) {
+            'MX' => $name + $value + ['priority' => ['Priority', 'Lowest is tried first.']],
+            'SRV' => ['service' => ['Service', 'Such as sip.'], 'protocol' => ['Protocol', null]] + $name + $value
+                + ['port' => ['Port', null], 'priority' => ['Priority', null], 'weight' => ['Weight', null]],
+            default => $name + $value,
+        };
+    }
+    /** The form for a type. What was typed for another type stays where it still fits. */
+    public static function blank(string $type, #[\SensitiveParameter] array $in = []): array
+    {
+        if (self::TYPES[$in['type'] ?? $type][2] !== self::TYPES[$type][2]) { unset($in['value']); }
+        $row = ['type' => $type]; foreach (self::fields($type) as $field => $_) { $row[$field] = $in[$field] ?? ['protocol' => 'tcp', 'priority' => '10', 'weight' => '5'][$field] ?? ''; }
+        return $row;
+    }
+    /** A stored record as people read and edit it: the domain itself has no name, and a target has no root dot. */
+    public static function row(#[\SensitiveParameter] array $r): array
+    {
+        $type = $r['type'] ?? 'SRV'; $name = strtolower(rtrim($r['name'] ?? '', '.')); $name = $name === '@' ? '' : $name;
+        if ($type === 'SRV') {
+            $r = isset($r['service']) ? ['name' => $name] + $r : self::srvParts($name) + $r;
+            return ['type' => $type, 'service' => $r['service'], 'protocol' => $r['protocol'], 'name' => $r['name'], 'value' => rtrim($r['target'], '.'),
+                'port' => (string) $r['port'], 'priority' => (string) $r['priority'], 'weight' => (string) $r['weight']];
+        }
+        return ['type' => $type, 'name' => $name, 'value' => (self::TYPES[$type][2] ?? '') === 'host' ? rtrim($r['address'], '.') : $r['address'],
+            ...$type === 'MX' ? ['priority' => (string) $r['mx_pref']] : []];
+    }
+    /** A row's name in front of the domain, empty for the domain itself. */
+    public static function owner(array $row): string
+    { return $row['type'] === 'SRV' ? rtrim('_'.$row['service'].'._'.$row['protocol'].'.'.$row['name'], '.') : $row['name']; }
+    /** What someone typed, as a row. Fixed without a word: spaces and capitals, the domain inside a name, a root dot, a target without its domain, a service's whole name and quotes around a text. */
+    public static function typed(#[\SensitiveParameter] array $in, string $domain): array
+    {
+        $type = is_string($in['type'] ?? null) && isset(self::TYPES[$in['type']]) ? $in['type'] : 'A'; $r = ['type' => $type];
+        foreach (self::fields($type) as $field => $_) { $v = $in[$field] ?? ''; $r[$field] = is_string($v) && preg_match('//u', $v) ? trim($v) : ''; }
+        $short = static function (string $name) use ($domain): string {
+            // A root dot ends a whole name. One outside the domain keeps it, and is no name here.
+            $whole = strtolower($name); $name = rtrim($whole, '.');
+            return in_array($name, ['@', $domain], true) ? '' : (str_ends_with($name, '.'.$domain) ? substr($name, 0, -strlen('.'.$domain)) : $whole);
+        };
+        $r['name'] = $short($r['name']);
+        if ($type === 'SRV') {
+            $service = $short($r['service']); $r['protocol'] = strtolower($r['protocol']);
+            if (preg_match('/^_?([^.]+)\._(tcp|udp)(?:\.(.+))?$/D', $service, $m)) { [$service, $r['protocol'], $r['name']] = [$m[1], $m[2], $m[3] ?? $r['name']]; }
+            $r['service'] = ltrim($service, '_');
+        }
+        $value = $r['value'];
+        $r['value'] = match (self::TYPES[$type][2]) {
+            'host' => match (true) { $value === '@' => $domain, $value === '' || strpbrk($value, '.:') !== false => strtolower(rtrim($value, '.')), default => strtolower($value).'.'.$domain },
+            'text' => preg_replace('/^"([^"]*)"$/D', '$1', $value), default => $value,
+        };
+        return $r;
+    }
+    /** @return array<string,string> what is wrong with a typed row, by field. $others are the list's other rows. */
+    public static function errors(#[\SensitiveParameter] array $r, string $domain, #[\SensitiveParameter] array $others): array
+    {
+        $kind = self::TYPES[$r['type']][2]; $wrong = [];
+        foreach (self::fields($r['type']) as $field => $_) {
+            $v = $r[$field];
+            $ok = match ($field) {
+                'name' => $v === '' || strlen(self::owner($r).'.'.$domain) <= 253 && preg_match('/^(?:'.($r['type'] === 'SRV' ? '' : '\*|').self::LABEL.')(?:\.'.self::LABEL.')*$/D', $v),
+                'service' => preg_match(self::SERVICE, $v), 'protocol' => in_array($v, ['tcp', 'udp'], true),
+                'value' => $v !== '' && !($kind === 'host' && filter_var($v, FILTER_VALIDATE_IP)) && rescue(fn () => self::value($r['type'] === 'SRV' ? 'CNAME' : $r['type'], $v), report: false) !== null,
+                default => preg_match('/^[0-9]{1,5}$/D', $v) && (int) $v <= 65535,
+            };
+            if ($ok) { continue; }
+            $wrong[$field] = match ($field) {
+                'name' => 'Enter a name, such as www.', 'protocol' => 'Choose TCP or UDP.',
+                'service' => 'Enter a service name of up to 14 letters, numbers or hyphens, such as sip.',
+                'value' => match ($kind) {
+                    'ipv4' => 'Enter an IPv4 address, such as 203.0.113.10. To point to a name, choose '.($r['type'] === 'MXE' ? 'MX.' : 'CNAME.'),
+                    'ipv6' => 'Enter an IPv6 address, such as 2001:db8::10. To point to a name, choose CNAME.',
+                    'host' => 'Enter a name, such as mail.example.com, not an address.',
+                    'url' => 'Enter a web address, such as https://example.com.', 'text' => 'Enter the text for this record.',
+                },
+                default => 'Enter a number from 0 to 65535.',
+            };
+        }
+        // A name with a CNAME record can have no other record.
+        $taken = array_column(array_filter($others, fn ($row) => self::owner($row) === self::owner($r)), 'type');
+        if ($taken && ($r['type'] === 'CNAME' || in_array('CNAME', $taken, true))) {
+            $wrong += ['name' => $r['type'] === 'CNAME' ? 'This name already has records. Choose a different name for the CNAME.' : 'This name already has a CNAME record. Check the name with your provider.'];
+        }
+        return $wrong;
+    }
+    /** A checked row as the engine takes it. */
+    public static function record(#[\SensitiveParameter] array $row): array
+    {
+        $value = $row['value'].(self::TYPES[$row['type']][2] === 'host' ? '.' : '');
+        return $row['type'] === 'SRV' ? self::srv(['target' => $value] + $row)
+            : self::host(['name' => $row['name'] === '' ? '@' : $row['name'], 'type' => $row['type'], 'address' => $value, 'mx_pref' => $row['priority'] ?? 10]);
+    }
 
     /** A record with a name and one value, checked and kept as typed. */
     public static function host(#[\SensitiveParameter] array $r): array
     {
         $name = ManagementPayload::text($r['name'] ?? '', 253); $type = strtoupper(ManagementPayload::text($r['type'] ?? '', 10)); $address = ManagementPayload::text($r['address'] ?? '', 2048);
-        if (!preg_match('/^(?:@|\*|(?:\*\.)?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)$/iD', $name) || !in_array($type, self::VALUES, true)
+        if (!preg_match('/^(?:@|\*|(?:\*\.)?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)$/iD', $name) || !isset(self::TYPES[$type]) || $type === 'SRV'
             || (in_array($type, ['CNAME', 'MX'], true) && !str_ends_with($address, '.'))) { throw new \DomainException('Invalid DNS record.'); }
         self::value($type, $address);
         return ['name' => $name, 'type' => $type, 'address' => $address, 'mx_pref' => $type === 'MX' ? ManagementPayload::integer($r['mx_pref'] ?? 10) : 10];
@@ -25,7 +126,7 @@ final class DnsRecord
     {
         $s = ManagementPayload::text($r['service'] ?? '', 14); $p = strtolower(ManagementPayload::text($r['protocol'] ?? '', 3)); $t = ManagementPayload::text($r['target'] ?? '', 254);
         $name = $r['name'] ?? ''; $name = $name === '' || $name === '@' ? null : ManagementPayload::text($name, 230);
-        if (!preg_match('/^[a-z0-9](?:[a-z0-9-]{0,12}[a-z0-9])?$/D', $s) || !in_array($p, ['tcp', 'udp'], true) || !str_ends_with($t, '.')
+        if (!preg_match(self::SERVICE, $s) || !in_array($p, ['tcp', 'udp'], true) || !str_ends_with($t, '.')
             || ($name !== null && !preg_match('/^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/iD', $name))) { throw new \DomainException('Invalid SRV record.'); }
         self::value('CNAME', $t);
         $row = ['service' => $s, 'protocol' => $p, ...($name === null ? [] : ['name' => $name]), 'target' => $t]; foreach (['priority', 'weight', 'port'] as $f) { $row[$f] = ManagementPayload::integer($r[$f] ?? null); }

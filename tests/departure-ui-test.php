@@ -165,14 +165,11 @@ $count=$d->operations()->count();
 $input=['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8']],'preimage_digest'=>$domain->management['dns']['digest']];
 try{$management->request($user,$d->id,'dns',$input,hash('sha256','transferred-dns'),$driver);expect(false,'A transferred DNS change was admitted');}
 catch(DomainException $error){same(DepartureChecks::dnsStopped($d->fresh()),$error->getMessage(),'A stale save is refused for the registry change');}
-// Both a normal save and a removal awaiting confirmation return the owner to the same next step.
-$remove=$input;
-$remove['confirmed']='0';
-array_unshift($remove['records'],['_delete'=>'1','_source'=>'0']);
+// A save and a removal both return the owner to the same next step.
 Illuminate\Support\Facades\Auth::setUser($user);
-foreach([$input,$remove] as $i=>$draft){
+foreach([['record'=>['type'=>'A','name'=>'','value'=>'8.8.8.8']],['do'=>'delete','key'=>'gone']] as $i=>$draft){
     $session->forget('errors');
-    $response=$controller->manage($post('dns',$draft),$d->id,'dns');
+    $response=$dnsSend($draft+['digest'=>$input['preimage_digest']]);
     $check($response->isRedirect(route('domains.domains.show',$d->id)) && $session->get('errors')?->first('owner_action')===\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::DNS_SAVE_STOPPED,'Stale DNS form '.$i.' returns the transfer guidance');
 }
 Illuminate\Support\Facades\Auth::setUser($actor);

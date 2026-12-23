@@ -2,10 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{OwnerRecordInput, OwnerRecords};
@@ -31,23 +30,21 @@ final readonly class ManagementForms
     /** Whether this exact form save is already a request. */
     public static function accepted(User $actor, Domain $d, string $action, string $nonce): bool
     { return $d->operations()->where('operation_key','manage:'.$d->id.':'.$nonce)->where('action',$action)->where('authorized_by',$actor->id)->exists(); }
-    public function submit(User $actor, Domain $d, string $action, #[\SensitiveParameter] array $p, string $nonce, ?string $contactsDigest = null): void
+    public function submit(User $actor, Domain $d, string $action, #[\SensitiveParameter] array $p, string $nonce, ?string $contactsDigest = null): Operation
     {
         // Paid-service toggles and renewals require an existing subscription at the driver; new offerings stay closed.
         if (!PrivacyVisibility::SHOWN && ($action==='privacy_purchase' || $action==='privacy_enable' && $this->ports->forDomain($d)->capabilities()->privacy!==PrivacyMode::Paid)) {
             throw new OwnerFormValidation(['privacy']);
         }
         $records=in_array($action,['dns','srv'],true);
-        $current=$records?(OwnerRecords::forDomain($d)[$action]??throw new \DomainException(self::RECORDS_REQUIRED)):null;
         $payload=match($action) {
             'nameservers'=>OwnerNameservers::change($d,$p),
             'lock'=>['locked'=>match($p['locked']??null){'1'=>true,'0'=>false,default=>throw new \DomainException}],
             'contacts','contact_profile'=>['role'=>$p['role']??'all','contact'=>$p['contact']??[]],
-            'dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'=>OwnerRecordInput::payload($action,$p,$d->domain,$d->registrar_key),
+            'dns','srv'=>OwnerRecords::replacement($d,$action,$p),
+            'ds_add','ds_delete','glue_add','glue_update','glue_delete'=>OwnerRecordInput::payload($action,$p,$d->domain,$d->registrar_key),
             default=>[],
         };
-        if ($records&&!$current&&!$payload['records']) { throw new OwnerFormValidation([$action.'.records.count']); } // Nothing saved and nothing asked.
-        if ($action==='srv') { $payload=OwnerRecords::restoreSrv($d,$payload); }
         if ($action==='nameservers') {
             try { $this->ports->forDomain($d)->validate($action,$payload,$d->domain); }
             catch (\Throwable) { throw new OwnerFormValidation(['nameservers']); }
@@ -56,16 +53,13 @@ final readonly class ManagementForms
         $risky=match($action) {
             'nameservers','auth_code_email','auto_renew_off','ds_delete','glue_delete'=>true,
             'lock'=>$payload['locked']===false,
-            'dns','srv'=>count($payload['records'])<count($current) || (bool) array_filter($p['records'],
-                static fn($row,$index)=>isset($current[$index]) && OwnerRecordInput::removed($row),ARRAY_FILTER_USE_BOTH),
+            'dns','srv'=>count($payload['records'])<count(OwnerRecords::forDomain($d)[$action]),
             default=>false,
         };
         if ($risky&&($p['confirmed']??null)!=='1') { throw new OwnerConfirmRequired; }
-        if ($action==='dns'&&RegistrarRegistry::dnsDelta($d->registrar_key)) {
-            $payload=RegistrarRegistry::dnsReplacement(OwnerRecords::nameSilo($d)??throw new \DomainException(self::RECORDS_REQUIRED),$payload);
-        }
         $engine=Runtime::management($d,$this->management); $driver=$this->ports->forDomain($d);
         $op=$engine->request($actor,(int)$d->id,$action,$payload,$nonce,$driver,recordIdentity:$records?ObservationRecords::identity($d):null,contactsDigest:$contactsDigest);
         if (in_array($action,['lock','nameservers','contacts','contact_profile','dns','srv','auth_code_email'],true)) { ManagementStart::afterResponse($op,$engine,$driver); }
+        return $op;
     }
 }

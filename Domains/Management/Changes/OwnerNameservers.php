@@ -38,12 +38,12 @@ final class OwnerNameservers
         }
         return $out;
     }
-    /** The nameservers a form asks for. The registrar's own don't sign, so a DS record that could still break the domain refuses them from every form. */
+    /** The nameservers a form asks for: the typed ones, or the registrar's own. Those don't sign, so a DS record that could still break the domain refuses them from every form. */
     public static function change(Domain $d,#[\SensitiveParameter] array $p): array
     {
-        $servers=self::parse($p['nameservers']??null,false,$d->registrar_key);
+        $own=($p['registrar']??null)==='1';$servers=$own?RegistrarRegistry::nameservers($d->registrar_key):self::parse($p['nameservers']??null,false,$d->registrar_key);
         if (RegistrarRegistry::registrarDns($d->registrar_key,$servers)&&($wait=DsState::nameserversWait($d))!==null) { throw new OwnerFormValidation(['nameservers'],['kind'=>'ds','wait'=>$wait]); }
-        return ['nameservers'=>$servers];
+        return $own&&$d->registrar_key==='enom'?['nameservers'=>[],'use_default'=>true]:['nameservers'=>$servers];
     }
     public static function message(array $reason,#[\SensitiveParameter] mixed $text,string $domain): string
     {

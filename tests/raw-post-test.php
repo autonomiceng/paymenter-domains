@@ -29,7 +29,7 @@ same([],RawPost::body($r),'Query fields never substitute for the raw POST body')
 foreach([['application/json','{'],['application/json','[]'],['application/json','null'],['multipart/form-data','transfer_code=x'],
     ['application/x-www-form-urlencoded',str_repeat('x',1048577)],
     ['application/x-www-form-urlencoded',implode('&',array_fill(0,1001,'key=value'))]]as[$type,$raw]){
-    try{RawPost::body(Request::create('/domains/1/manage/srv','POST',[],[],[],['CONTENT_TYPE'=>$type],$raw));expect(false,'Invalid/truncated body escaped');}
+    try{RawPost::body(Request::create('/domains/1/dns','POST',[],[],[],['CONTENT_TYPE'=>$type],$raw));expect(false,'Invalid/truncated body escaped');}
     catch(DomainException $e){same('Invalid form body.',$e->getMessage(),'Invalid input has a fixed secret-free refusal');}
 }
 // Declared oversize bodies are refused even when the actual body fits the limit.

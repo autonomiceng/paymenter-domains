@@ -20,6 +20,11 @@ final class RecordFamilies
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;
+            // While the registrar's nameservers don't answer, the row says what is saved there for later.
+            if ($key==='dns'&&($section['saved']??false)&&isset($section['records'])) {
+                $n=count($section['records'])+count($section['fixed'])+count($management['srv']['records']??[]);$saved=$n?$n.' saved at the registrar':null;
+                $management[$key]=[...$section,'prepared'=>[...$family['host']==='ours'?[$saved??'None',null]:['Live records at your DNS host',$saved],$n?'Edit saved records':'Prepare records']];continue;
+            }
             // A failed recheck can leave only the last confirmed DNS list for the owner to copy.
             if ($key === 'dns' && !empty($section['unavailable']) && !$facts['current_read'] && isset($family['confirmed'])) {
                 $section['inventory'] = $family['confirmed']['value'];
@@ -58,7 +63,9 @@ final class RecordFamilies
     {
         $state=$row['state']; $kind=$row['kind']??null; $day=static fn(string $at)=>Fact::date(strtotime($at),$reader); $own=static fn(?string $at)=>$at&&!in_array($day($at),array_map($day,array_filter($shown)));
         $note=($row[$reader===Reader::Staff?'staff':'customer']??'')?:null;
-        if ($state==='unsupported') { return ($row['host']??null)==='hosting'||$reader===Reader::Customer&&($row['host']??null)==='ours'?Value::fact(Fact::lines([$note])):Value::state(State::NotSupported,$reader,$note); }
+        // Our own nameservers without hosting: only support changes what they answer, and the row links there (DomainSheet).
+        if ($state==='unsupported'&&$reader===Reader::Customer&&($row['host']??null)==='ours') { return Value::state(match(true) { $row['read_failed']??false=>State::CouldntRead,$row['initial_read_pending']??false=>State::Checking,default=>State::NotReadYet },$reader); }
+        if ($state==='unsupported') { return ($row['host']??null)==='hosting'?Value::fact(Fact::lines([$note])):Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
             $refusal=$kind==='ds'?$note:null;
@@ -167,10 +174,10 @@ final class RecordFamilies
                 if($kind==='dns'){$count+=count($status['families']['srv']['records']??[]);}
                 $unit=match($kind){'nameservers'=>'nameservers','contacts'=>'contacts','flags'=>'settings',default=>'records'};if($count===1){$unit=rtrim($unit,'s');}
                 $counted=$count.' '.$unit;
-                $limit=match(true){$kind!=='dns'||!$outside=>'',$host==='hosting'=>'In your hosting control panel',default=>'Ask your DNS host for these records.'};
+                $limit=match(true){$kind!=='dns'||!$outside||$host==='ours'=>'',$host==='hosting'=>'In your hosting control panel',default=>'Ask your DNS host for these records.'};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,...($kind==='dns'?['host'=>$host,'hosting'=>$hosting,'srv'=>count($confirmed['srv']['value']??[])]:[]),
-                    'customer'=>$kind==='dns'&&$host==='ours'?'To change DNS records, open a ticket.':$limit,
+                    'customer'=>$limit,
                     'staff'=>$kind==='dns'&&$host==='ours'?'Change these on our nameservers.':$limit];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}

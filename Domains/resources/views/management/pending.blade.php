@@ -1,0 +1,3 @@
+{{-- MIT, Copyright (c) 2026 Autonomic Engineering. A change that is not finished, on the DNS records page: the words of its stored state (ManagementProgress) without its steps. The poll keeps them current. --}}
+@php $unknown = ($progress['plain'] ?? null) === null; @endphp
+<span class="{{ $unknown ? 'domains-tone-text-warn' : 'domains-checking' }}" role="status" data-management-pending="{{ $setting }}" data-operation="{{ $progress['id'] }}" data-management-shown="{{ (int) ($progress['sent'] ?? false) }}{{ (int) $unknown }}">@if ($unknown)We couldn’t confirm this change. @include('domains::partials.contact-support', ['supportLabel' => 'Open a ticket', 'after' => '.'])@else{{ $progress['plain'] }}@endif</span>

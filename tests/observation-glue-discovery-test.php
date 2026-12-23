@@ -160,7 +160,7 @@ $conn=DB::connection();$grammar=$conn->getQueryGrammar();$strict=new class($conn
 };
 $conn->setQueryGrammar($strict);
 try {
- $html=$page();same(1,storefrontDom($html)->query('//form[contains(@action,"/manage/dns")]')->length,'Advisory form remains available without locking reads');same(0,$strict->locks,'GET never attempts a row lock: '.json_encode($strict->traces));
+ $page();same(1,storefrontDom($dnsOpen(['add'=>'1'])->getContent())->query('//form')->length,'Advisory form remains available without locking reads');same(0,$strict->locks,'GET never attempts a row lock: '.json_encode($strict->traces));
  try{DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d));expect(false,'Write prefix must lock');}catch(RuntimeException $e){same('Unexpected row lock',$e->getMessage(),'Default mutation prefix retains locks');}
  same(1,$strict->locks,'Mutation locking remains the default');
 }finally{$conn->setQueryGrammar($grammar);}

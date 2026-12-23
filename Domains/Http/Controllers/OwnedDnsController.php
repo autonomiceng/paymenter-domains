@@ -1,0 +1,78 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
+use Illuminate\Http\Request;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
+use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement,ManagementForms,OwnerFormValidation,OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Presentation\DnsPage;
+use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+/** The DNS records page: one record at a time, saved as the whole list the engine takes. */
+final readonly class OwnedDnsController
+{
+    public function __construct(private OwnedDomains $owners, private DomainManagement $management, private OwnerPorts $ports) {}
+    public function show(Request $request,int $domain)
+    {
+        $d=$this->owners->owned($request->user(),$domain);$page=DnsPage::of($d,$this->owners->present($d),$request->integer('sent'));
+        $entry=$page?->entry($request->query('edit'));
+        $form=match(true) {
+            !$page?->editable=>null,
+            $page->failed!==null=>$page->failed,
+            $entry!==null=>['key'=>$entry['key'],'row'=>$entry['row'],'delete'=>$request->boolean('delete')],
+            $request->boolean('add')&&!$page->full=>['key'=>null,'row'=>DnsRecord::blank('A')],
+            default=>null,
+        };
+        return $this->page($request,$d,$page,$form,switch:!$form&&$request->boolean('switch')&&($page->saved['ready']??false)?'ask':null);
+    }
+    public function save(#[\SensitiveParameter] Request $request,int $domain)
+    {
+        $d=$this->owners->owned($request->user(),$domain);$context='owner:'.$domain.':dns';$nonce=FormKeys::verify($request,$context);
+        if (DepartureChecks::dnsStopped($d)!==null) { return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>DepartureChecks::DNS_SAVE_STOPPED]); }
+        $page=DnsPage::of($d,$this->owners->present($d));$row=$old=null;$type='A';
+        try {
+            // Text records keep their spaces, so the body is read as it was sent.
+            $in=RawPost::body($request);$row=is_array($in['record']??null)?array_filter($in['record'],is_string(...)):[];$old=$page?->entry($in['key']??null);
+            if (($in['do']??null)==='switch') { return $this->use($request,$d,$page,$in,$nonce); }
+            $delete=($in['do']??null)==='delete';$type=$row['type']??'';$type=isset(DnsRecord::TYPES[$type])?$type:'A';
+            // A new type shows its own fields first. The script asks for them too.
+            if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$in['shown']??$type]+$row)]); }
+            if ($delete?!$old:$old&&!array_diff_assoc($old['row'],$row)) { return redirect()->route('domains.domains.dns',$domain); }
+            FormKeys::consume($request,$context);
+            if (!$page||$page->digest!==($in['digest']??null)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
+            [$action,$records]=$page->change($old,$delete?null:['type'=>$type]+$row);
+            $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,$action,$records+['confirmed'=>'1'],$nonce);
+            return redirect()->route('domains.domains.dns',[$domain,'sent'=>$op->id]);
+        } catch (OwnerFormValidation $error) {
+            $wrong=[];foreach ($error->messages($d->domain) as $field=>$text) { $wrong[substr(strrchr($field,'.'),1)]=$text; }
+            return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$type]+$row),'errors'=>$wrong],422);
+        } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
+            UnexpectedError::log($error,'customer dns',$domain);
+            return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>$row?DnsRecord::blank($type,['type'=>$type]+$row):$old['row']??DnsRecord::blank('A'),'failed'=>($in['do']??null)==='delete'?'delete':'save'],422);
+        }
+    }
+    /** The switch to the registrar's nameservers, for the records the question was asked about. */
+    private function use(Request $request,Domain $d,?DnsPage $page,array $in,string $nonce)
+    {
+        FormKeys::consume($request,'owner:'.$d->id.':dns');
+        try {
+            if (!$page?->saved||$page->digest!==($in['digest']??null)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
+            $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,'nameservers',['registrar'=>'1','confirmed'=>'1'],$nonce);
+            return redirect()->route('domains.domains.dns',[$d->id,'sent'=>$op->id]);
+        } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
+            UnexpectedError::log($error,'customer dns switch',$d->id);return $this->page($request,$d,$page,null,422,'failed');
+        }
+    }
+    private function page(Request $request,Domain $d,?DnsPage $page,?array $form,int $status=200,?string $switch=null)
+    {
+        // No list to show, or it is not the one in use: the domain page says why.
+        if (!$page) { return redirect()->route('domains.domains.show',$d->id); }
+        $keys=['dns'=>FormKeys::issue($request,'owner:'.$d->id.':dns')];$storeMode=$page->domain->testEnvironment?app(Storefront::class)->testMode():false;
+        return response(view('domains::dns',compact('page','form','keys','storeMode','switch')),$status)->header('Cache-Control','no-store, private');
+    }
+}

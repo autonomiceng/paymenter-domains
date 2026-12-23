@@ -53,8 +53,8 @@ foreach (['enom','namesilo'] as $registrar) {
     $record['families']['dns']=$dns;$record['settings']=['contacts'=>['state'=>'partial','facts'=>['registrant'=>[]]]];
     same('contacts',RecordInventory::firstIncomplete($record),'Partial contacts cannot certify refresh');
     if ($registrar==='namesilo') {
-        $view=DnsSequence::editor($dns);same(['CAA','SRV'],array_column($view['fixed'],'type'),'Opaque siblings stay read-only');
-        $wanted=$view['records'];$wanted[0]['address']='1.1.1.1';$payload=DnsSequence::replacement($dns,['records'=>$wanted,'record_sources'=>['0'],'preimage_digest'=>$view['digest']]);
+        $view=DnsSequence::editor($dns);same(['CAA'],array_column($view['fixed'],'type'),'Only CAA stays read-only');
+        $payload=DnsSequence::replacement($dns,[[['address'=>'1.1.1.1']+$view['records'][0],0],[null,1]]);
         $plan=DnsSequence::plan('example.com',$dns,$payload['records']);same(1,count($plan),'A edit never deletes opaque siblings');same(300,$plan[0]['after']['ttl'],'Observed TTL retained');
     }
 }

@@ -57,9 +57,8 @@ same(null,\Paymenter\Extensions\Servers\Domains\Management\Records\RecordInvento
 $inventory=\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::nameSilo($d->fresh());
 same($discovered['dns']['records'],$inventory['records'],'Encrypted CAA, TTL, provider IDs and opaque SRV survive projection');
 $view=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsSequence::editor($inventory);
-same(['CAA','SRV'],array_column($view['fixed'],'type'),'Unsupported edit types stay read-only');
-$desired=$view['records'];$desired[0]['address']='1.1.1.1';
-$payload=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsSequence::replacement($inventory,['records'=>$desired,'record_sources'=>['0'],'preimage_digest'=>$view['digest']]);
+same([['CAA'],['A','SRV']],[array_column($view['fixed'],'type'),array_column($view['records'],'type')],'Only CAA stays read-only');
+$payload=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsSequence::replacement($inventory,[[['address'=>'1.1.1.1']+$view['records'][0],0],[null,1]]);
 $steps=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsSequence::plan($d->domain,$inventory,$payload['records']);
 same(1,count($steps),'Editing A leaves CAA/SRV siblings untouched');same(300,$steps[0]['after']['ttl'],'Existing TTL retained');
 $clock->instant=$clock->now()->modify('+1 minute');$dnsRows[]=['record_id'=>'bad','type'=>'A','host'=>$d->domain,'value'=>'invalid','ttl'=>'300','distance'=>'0'];

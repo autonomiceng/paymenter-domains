@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/management-namesilo.php';
 require __DIR__.'/owner-pages.php';
 require __DIR__.'/staff-panel.php';
-require_once __DIR__.'/raw-input.php';
+require_once __DIR__.'/dns-page-forms.php';
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,Cache};
@@ -14,6 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
@@ -22,12 +24,14 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 staffPanel();storefrontViews();
-$wire=(object)['records'=>[],'writes'=>[],'fault'=>'','next'=>0];
+$wire=(object)['records'=>[],'writes'=>[],'fault'=>'','next'=>0,'ds'=>[]];
 $dnsExchange=static function($origin,$cmd,$p,$timeout)use($wire,$managementExchange):string {
     if(!str_starts_with($cmd,'dns')){return $managementExchange($origin,$cmd,$p,$timeout);}
     $reply=['code'=>300,'detail'=>'synthetic'];
     if($cmd==='dnsListRecords'){
         if($wire->fault!=='missing'){$reply['resource_record']=array_map(fn($r)=>['record_id'=>$r['record_id'],'type'=>$r['type'],'host'=>($r['name']==='@'?'':$r['name'].'.').$p['domain'],'value'=>$r['address'],'ttl'=>$r['ttl'],'distance'=>$r['mx_pref']],$wire->records);}
+    }elseif($cmd==='dnsSecListRecords'){ // Recorded 2026-12-22: no list without records, and other field names than the documentation's.
+        $reply=$wire->ds?$reply+['ds_record'=>$wire->ds]:['code'=>300,'detail'=>'You have not created any DS records for this domain yet.'];
     }else{
         $wire->writes[]=$cmd;$old=null;
         foreach($wire->records as $i=>$r){if($r['record_id']===($p['rrid']??null)){$old=$r;unset($wire->records[$i]);}}
@@ -50,16 +54,12 @@ $staff=staffUser([Staff::VIEW,'admin.domains.manage']);Auth::setUser($staff);
 $session=app('request')->session();$session->put('_token','owner-csrf');
 $controller=new OwnerActionController($owners,new OwnerSetup($clock,$ports),new TransferInputs($clock,new Refunds($clock)),$management,$ports);
 $request=function()use(&$d,$user,$session):Request {$r=Request::create('/domains/'.$d->id);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);return $r;};
+[,$dnsOpen,$dnsSend,$dnsKey]=dnsPageForms($owners,$management,$ports,$session,$user,static function()use(&$d){return $d;});
 $page=function()use(&$d,$owners,$request){storefrontViews();return storefrontDom((new OwnedDomainController($owners))->show($request(),$d->id)->render());};
 $text=fn($node)=>trim(preg_replace('/\s+/u',' ',$node?->textContent??''));
 $section=function()use(&$d,$owners){return $owners->present($d->fresh())->management['dns']??null;};
-$form=fn()=>array_map(fn($row,$i)=>[...array_map('strval',$row),'_source'=>(string)$i],$section()['records'],array_keys($section()['records']));
-$post=function(array $rows)use(&$d,$user,$session,$controller,$section) {
-    $data=['confirmed'=>'1','records'=>$rows,'preimage_digest'=>$section()['digest']];
-    $r=Request::create('/domains/'.$d->id.'/manage/dns','POST',$data,[],[],['CONTENT_TYPE'=>'application/x-www-form-urlencoded'],http_build_query($data));
-    nativeNormalizeInput($r);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);$r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':dns'));
-    return $controller->manage($r,$d->id,'dns');
-};
+$form=fn()=>array_map(fn($row,$i)=>DnsRecord::row($row)+['_source'=>(string)$i],$section()['records'],array_keys($section()['records']));
+$post=function(array $rows)use(&$d,$management,$ports,$user,$section){return (new ManagementForms($management,$ports))->submit($user,$d->fresh(),'dns',['confirmed'=>'1','records'=>$rows,'preimage_digest'=>$section()['digest']],bin2hex(random_bytes(32)));};
 $setup=function(string $label,array $rows,array $nameservers=['NS1.DNSOWL.COM.','ns2.dnsowl.com','ns3.dnsowl.com'])use($holding,&$binding,$wire,$dnsExchange,&$driver,&$d,$ms,$clock) {
     [$d]=$holding($label);\App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
     $ms->ns=$nameservers;$d->observation=ObservationProjection::recordNameservers($d,NameserverEvidence::observed($nameservers,'namesilo_domain_info',$clock->now()));$d->save();

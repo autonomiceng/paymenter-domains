@@ -7,7 +7,6 @@ use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility,StaffTime,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordDraft;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
@@ -24,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 final readonly class OwnerActionController
 {
     public const CODE_SAVED=TransferNotice::CODE_SAVED;
-    public const ACTIONS=['nameservers','contacts','contact_profile','lock','privacy_enable','privacy_disable','privacy_purchase','privacy_renew','auto_renew_off','auth_code_email','dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
+    public const ACTIONS=['nameservers','contacts','contact_profile','lock','privacy_enable','privacy_disable','privacy_purchase','privacy_renew','auto_renew_off','auth_code_email','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     public function __construct(private OwnedDomains $owners, private OwnerSetup $setup, private TransferInputs $inputs,
         private DomainManagement $management, private OwnerPorts $ports) {}
     public function code(#[\SensitiveParameter] Request $request,int $domain)
@@ -84,11 +83,6 @@ final readonly class OwnerActionController
             if ($action==='contacts' && !hash_equals(OwnedDomains::contactsFormDigest($d),$contactsDigest??'')) {
                 throw new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
             }
-            if (in_array($action,['dns','srv'],true)) {
-                $p=RawPost::body($request);
-                // The fixed-field draft uses these same raw records after validation errors.
-                $request->request->set('records',$p['records']??[]);
-            }
             if ($action==='nameservers' && ($p['fill_site_default']??null)==='1') {
                 $servers=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::choice($d,$this->ports)['servers'];
                 if (!$servers) { throw new OwnerFormValidation(['nameservers']); }
@@ -103,17 +97,13 @@ final readonly class OwnerActionController
     {
         $owned=$this->owners->owned($request->user(),$domain); $context='owner:'.$domain.':'.$action;
         $nonce=FormKeys::verify($request,$context); FormKeys::consume($request,$context);
-        // A saved editor can predate the transfer. Refuse before even asking for a removal confirmation.
-        if (in_array($action,['dns','srv'],true) && DepartureChecks::dnsStopped($owned)!==null) {
-            return $this->failed($request,$domain,$action,['owner_action'=>DepartureChecks::DNS_SAVE_STOPPED]);
-        }
         // Only a restore is possible in redemption. The page says so with its one step, so an old form lands there.
         if (RenewalRedemption::current($owned)) { return redirect()->route('domains.domains.show',$domain); }
         // A change says it is sending on its own row, so the page opens there.
         try { $work($nonce); $page=route('domains.domains.show',$domain); return $message===null?redirect($page.'#'.ManagementProgress::setting($action)):redirect($page)->with('domains_status',$message); }
         catch (OwnerConfirmRequired|OwnerFormValidation $error) {
             $input=$request->request->all();$confirm=$error instanceof OwnerConfirmRequired;
-            if (!$confirm && !in_array($action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true)) {
+            if (!$confirm && !in_array($action,['ds_add','ds_delete','glue_add','glue_update','glue_delete'],true)) {
                 return $this->failed($request,$domain,$action,$error->messages($owned->domain,$input,$owned->registrar_key));
             }
             $view=(new OwnedDomainController($this->owners))->show($request,$domain);

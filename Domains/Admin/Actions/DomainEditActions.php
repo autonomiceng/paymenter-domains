@@ -9,10 +9,11 @@ use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\{Auth,Log};
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementForms, ManagementProgress, OwnerFormStale, OwnerFormValidation,
 };
@@ -25,7 +26,6 @@ final class DomainEditActions
 {
     private const CONTACT=['first_name'=>'First name','last_name'=>'Last name','organization_name'=>'Organization','address1'=>'Address','address2'=>'Address line 2','city'=>'City',
         'state_province'=>'State or province','postal_code'=>'Postal code','country'=>'Country code','email_address'=>'Email','phone'=>'Phone'];
-    private const DNS_TYPES=['A'=>'A (IPv4)','AAAA'=>'AAAA (IPv6)','CNAME'=>'CNAME (alias)','MX'=>'MX (mail)','MXE'=>'MXE (mail IP)','TXT'=>'TXT (text)','URL'=>'URL (redirect)','FRAME'=>'FRAME (masked redirect)'];
     /** The hold with no known cause. */
     public const HELD="Changes are on hold right now. Reload this page. If it keeps happening, check the alerts on this page.";
     /** Engine refusals => why, and what to do. Unknown refusals get the generic line. */
@@ -34,6 +34,7 @@ final class DomainEditActions
         DomainManagement::LIFECYCLE_HELD=>'This domain or its service is not active, or Orders are off. Fix that, then try again.',
         DomainManagement::PERMISSION_REQUIRED=>"You don't have permission to change domains.",
         ManagementForms::RECORDS_REQUIRED=>'This changed after you opened it. Reload the page and try again.',
+        OwnerRecords::FULL=>OwnerRecords::FULL,
         DsState::UNREAD=>DsState::UNREAD_STAFF,
         OwnerFormStale::REFUSAL=>'This changed after you opened it. Reload the page and try again.',
         \Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::DNS_CHANGED=>'The records changed at the registrar, so nothing was sent. Reload the page and try again.',
@@ -126,14 +127,17 @@ final class DomainEditActions
     }
     private static function records(Domain $d, string $kind, string $label, array $m): Action
     {
-        $fields=$kind==='dns'?[TextInput::make('name')->label('Host'),Select::make('type')->label('Type')->options(isset($m['types'])?array_intersect_key(self::DNS_TYPES,array_flip($m['types'])):self::DNS_TYPES),TextInput::make('address')->label('Value'),TextInput::make('mx_pref')->label('MX priority')]
-            :[TextInput::make('service')->label('Service'),TextInput::make('protocol')->label('Protocol'),TextInput::make('priority')->label('Priority'),TextInput::make('weight')->label('Weight'),TextInput::make('port')->label('Port'),TextInput::make('target')->label('Target')];
+        // The same fields, words and checks as the customer's page (DnsRecord); each type shows its own.
+        $types=$kind==='srv'?['SRV']:array_values(array_diff($m['types'],RegistrarRegistry::dnsDelta($d->registrar_key)?[]:['SRV']));
+        $uses=[];foreach ($types as $type) { foreach (DnsRecord::fields($type) as $field=>[$name]) { $uses[$field]??=[$field==='value'?'Value':$name,[]];$uses[$field][1][]=$type; } }
+        $fields=[Select::make('type')->label('Type')->options(array_combine($types,array_map(fn($type)=>DnsRecord::TYPES[$type][0],$types)))->default($types[0])->selectablePlaceholder(false)->live()];
+        foreach ($uses as $field=>[$name,$shown]) { $fields[]=TextInput::make($field)->label($name)->default(DnsRecord::blank('SRV')[$field])->visible(fn(Get $get)=>in_array($get('type'),$shown,true)); }
         // A row's source is its place in the saved list, so the registrar's record ids stay server-side.
-        $rows=array_map(fn(array $row,int $i)=>[...$row,'_source'=>(string)$i],$m['records'],array_keys($m['records']));
-        return self::edit($d,$kind,$label,$m['label'],[Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(count($fields))->defaultItems(0)->maxItems(50)->addActionLabel('Add record'),Hidden::make('preimage_digest')],
+        $rows=array_map(fn(array $row,int $i)=>[...DnsRecord::row($row),'_source'=>(string)$i],$m['records'],array_keys($m['records']));
+        return self::edit($d,$kind,$label,$m['label'],[Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(4)->defaultItems(0)->maxItems(50)->addActionLabel('Add record'),Hidden::make('preimage_digest')],
             fn(array $data)=>['records'=>array_map(fn(array $row)=>array_map(fn($value)=>(string)($value??''),$row),array_values($data['records']??[])),'preimage_digest'=>$data['preimage_digest']],
             // Queued, a stale list would only fail later at the registrar's read. Staff can reload now.
-            implode(' ',[ManagementForms::RECORDS_RISK.' Saving replaces the list.',...OwnerRecords::fixedNotes($m['fixed']??[])]),['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']]);
+            ($m['saved']??false?'Not in use.':ManagementForms::RECORDS_RISK).' Saving replaces the list.'.($m['fixed']??[]?' '.OwnerRecords::FIXED:''),['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']]);
     }
     /** The form holds everything fixed at open, because this action rebuilds from current state at save. Bound fields must still match at save. A replayed save finds its request first, so a finished form returns it instead of a stale refusal. */
     private static function edit(Domain $d, string $name, string $label, string $heading, array $form, \Closure $input, ?string $risk, array $fill=[], string $submit='Save', string $modal='lg', array $bound=[]): Action
@@ -161,7 +165,11 @@ final class DomainEditActions
     {
         if ($error instanceof ReadDeferred) { return ManagementForms::REGISTRAR_BUSY; }
         if ($error instanceof ContactValidation) { $error=OwnerFormValidation::contact($error); }
-        if ($error instanceof OwnerFormValidation) { return implode(' ',array_unique(array_map(fn($text)=>self::FAILURES[$text]??$text,$error->messages($d->domain,$p,$d->registrar_key)))); }
+        if ($error instanceof OwnerFormValidation) {
+            $messages=$error->messages($d->domain,$p,$d->registrar_key);
+            foreach ($messages as $field=>&$text) { $text=self::FAILURES[$text]??$text; if (preg_match('/\.records\.(\d+)\./',$field,$m)) { $text='Record '.($m[1]+1).': '.$text; } } unset($text);
+            return implode(' ',array_unique($messages));
+        }
         if ($error instanceof \DomainException&&isset(self::FAILURES[$error->getMessage()])) { return self::FAILURES[$error->getMessage()]; }
         Log::warning('Domains staff edit failed.',['domain_id'=>$d->id,'action'=>$name,'exception_class'=>$error::class]);
         return 'Reload the page and try again. If it keeps happening, check History for this request.';

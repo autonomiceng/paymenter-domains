@@ -8,7 +8,7 @@ final class OwnerRecordDraft
 {
     public static function apply(OwnedDomain $d,string $action,#[\SensitiveParameter] array $p,bool $confirm=false): OwnedDomain
     {
-        $cap=$action==='srv'?'srv':DomainManagement::capability($action); $sections=$d->management;
+        $cap=DomainManagement::capability($action); $sections=$d->management;
         if (!isset($sections[$cap])) { return $d; }
         $clean=static function(mixed $row,array $limits):array {
             $out=[]; $row=is_array($row)?$row:[];
@@ -18,13 +18,7 @@ final class OwnerRecordDraft
             }
             return $out;
         };
-        if (in_array($action,['dns','srv'],true)) {
-            $limits=$action==='dns'?['name'=>253,'type'=>10,'address'=>2048,'mx_pref'=>5]:['service'=>14,'protocol'=>3,'priority'=>5,'weight'=>5,'port'=>5,'target'=>254];
-            $rows=is_array($p['records']??null)?array_values(array_slice($p['records'],0,50)):[];
-            $values=['records'=>array_map(static fn($row)=>$clean($row,$limits+['_delete'=>1,'_source'=>2]),$rows)];
-            $digest=$p['preimage_digest']??null;
-            if (is_string($digest)&&preg_match('/^[a-f0-9]{64}$/D',$digest)) { $values['digest']=$digest; }
-        } elseif ($cap==='ds') { $values=['ds'=>$clean($p['ds']??[],['key_tag'=>5,'algorithm'=>5,'digest_type'=>5,'digest'=>64])]; }
+        if ($cap==='ds') { $values=['ds'=>$clean($p['ds']??[],['key_tag'=>5,'algorithm'=>5,'digest_type'=>5,'digest'=>64])]; }
         elseif ($cap==='glue') { $values=$clean($p,['host'=>253,'ip'=>220]); }
         elseif ($cap==='nameservers') { $values=['nameservers'=>is_string($p['nameservers']??null)?mb_strcut($p['nameservers'],0,4096,'UTF-8'):'']; }
         else { $values=[]; }

@@ -28,10 +28,7 @@ foreach (['malformed','transport'] as $failure) {
     same(['ns1.discovery-placeholder.com'=>'8.8.8.8'],$prior['records']['families']['glue']['records'],'Known saved child host');
     same($state->ns,$prior['sections']['nameservers']['facts']['nameservers'],'Saved nameservers');
     $synced=$saved->last_synced_at->format(DATE_ATOM);$operations=$saved->operations->map->getAttributes()->all();
-    $stale=[];foreach (['dns','srv'] as $kind) {
-        $rows=$prior['records']['families'][$kind]['records'];
-        $stale[$kind]=$post($kind,['records'=>$rows,'preimage_digest'=>ManagementPayload::digest($rows,$kind)]);
-    }
+    $stale=['digest'=>$dnsOpen()->getOriginalContent()->getData()['page']->digest,'record'=>['type'=>'A','name'=>'','value'=>'8.8.8.8']];
     $clock->instant=$clock->now()->modify('+61 seconds');$state->calls=[];$observation->calls=[];
     if ($failure==='malformed') { $observation->fault='info_missing'; }
     else { $observation->during=static function():void { throw new RuntimeException('Synthetic primary transport failure'); }; }
@@ -64,12 +61,8 @@ foreach (['malformed','transport'] as $failure) {
     $failedJob=DB::table('domains_observation_work')->where('domain_id',$d->id)->sole();
     same($failureCode,$failedJob->safe_code,'Scheduled work stops on failed primary read');
     expect(ObservationRecords::stopped($fresh),'Current failed checks require explicit resume');
-    $dom=storefrontDom($page());
-    foreach ($stale as $kind=>$request) {
-        same(0,$dom->query('//form[contains(@action,"/manage/'.$kind.'")]')->length,'Retained '.$kind.' cannot enable stale whole-list form');
-        $count=Operation::count();$controller->manage($request,$d->id,$kind);
-        same($count,Operation::count(),'Previously rendered '.$kind.' POST is blocked after failed refresh');
-    }
+    expect($dnsOpen()->isRedirect(route('domains.domains.show',$d->id)),'Retained records open no editor');
+    $count=Operation::count();$dnsSend($stale);same($count,Operation::count(),'A form opened before the failed refresh is blocked');
     same([],$state->calls,'Stale form attempts never write provider records');
     $clock->instant=$clock->now()->modify('+1 day');
     if($failure==='transport'){
@@ -84,17 +77,15 @@ foreach (['malformed','transport'] as $failure) {
     same($current['record_failure'],$d->fresh()->observation['record_failure'],'Resume retains failure until successful record check');
     foreach (['dns','srv'] as $kind) {
         expect(!isset(OwnerRecords::forDomain($d->fresh())[$kind]),'Resume alone cannot authorize stale '.$kind.' edits');
-        $rows=$prior['records']['families'][$kind]['records'];$count=Operation::count();
-        $controller->manage($post($kind,['records'=>$rows,'preimage_digest'=>ManagementPayload::digest($rows,$kind)]),$d->id,$kind);
-        same($count,Operation::count(),'Stale '.$kind.' POST remains blocked before resumed check');
     }
+    $dnsSend($stale);same($count,Operation::count(),'A stale save remains blocked before the resumed check');
     same('refreshed',$failedWork->tick(2)[$d->server_id]['holding'],'Resumed daily primary read succeeds');
     expect(!isset($d->fresh()->observation['record_failure']),'A resumed scheduled read confirms records and clears the failure');
     foreach(['dns','srv','ds']as$kind){same('complete',$d->fresh()->observation['records']['families'][$kind]['state'],'Resumed scheduled read confirms '.$kind);}
     same($clock->now()->format(DATE_ATOM),$d->fresh()->observation['records']['at'],'Resumed record evidence has the actual read time');
     same('refreshed',$observer->run($d->id,readRecords:true),'Sync now confirms current inventory again');
     expect(!isset($d->fresh()->observation['record_failure']),'Successful inventory replaces failure marker');
-    same(1,storefrontDom($page())->query('//form[contains(@action,"/manage/dns")]')->length,'Successful resumed observation restores edit form');
+    expect($dnsOpen()->isOk(),'Successful resumed observation restores the records page');
     // Make the next failure due without reusing a hold or an exhausted job.
     $clock->instant=$clock->now()->modify('+1 day');
 }

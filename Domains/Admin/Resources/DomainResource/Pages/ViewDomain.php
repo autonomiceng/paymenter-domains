@@ -559,7 +559,7 @@ class ViewDomain extends RecordDetailPage
      * state alone for families with no saved value (Domain settings). */
     private function familyRow(array $family, ?array $fact, array $side): Row
     {
-        if ($fact===null||$family['read_failed']||($family['state']==='unsupported'&&!isset($fact['progress']))) {
+        if ($fact===null||$family['read_failed']||($family['state']==='unsupported'&&!isset($fact['progress'])&&!($fact['saved']??false))) {
             // Not supported already says the TLD takes no DS changes; a failed read does not.
             $refusal=$family['kind']==='ds'&&$family['state']!=='unsupported'?\Paymenter\Extensions\Servers\Domains\Presentation\DsState::refusal($this->getRecord()):null;
             $value=DomainRows::family($refusal===null?$family:[...$family,'staff'=>$refusal],$this->shownReads());
@@ -570,7 +570,7 @@ class ViewDomain extends RecordDetailPage
         if (($fact['asOf']??null)===$this->familyState()['at']) { unset($fact['asOf']); }
         if ($family['limited']??false) { return $this->row($family['label'],[...$fact,'value'=>DomainRows::family($family,$this->shownReads())],$side); }
         $row=$this->row($family['label'],$family['state']==='complete'?[...$fact,'read'=>'complete']:$fact,$side);
-        if (!in_array($family['state'],['complete','unknown'],true)&&!isset($fact['progress'])&&!in_array($fact['tone']??null,['danger','warning'],true)) { $row->result(DomainRows::family($family,$this->shownReads())); }
+        if (!in_array($family['state'],['complete','unknown'],true)&&!isset($fact['progress'])&&!($fact['saved']??false)&&!in_array($fact['tone']??null,['danger','warning'],true)) { $row->result(DomainRows::family($family,$this->shownReads())); }
         return $row;
     }
     /** A row's actions: its edits or its link. Renewal draws the page's own actions. @return list<Action> */

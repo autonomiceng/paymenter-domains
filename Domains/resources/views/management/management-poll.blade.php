@@ -14,14 +14,18 @@
             if (response.ok) {
                 const rows = await response.json();
                 for (const control of document.querySelectorAll('[data-management-pending]')) {
-                    const setting = control.dataset.managementPending === 'srv' ? 'dns' : control.dataset.managementPending;
+                    const setting = control.dataset.managementPending;
                     const row = rows[setting];
-                    if (!row || !row.pending || row.id !== Number(control.dataset.operation)) { window.location.reload(); return; }
-                    control.textContent = row.text;
-                    const dsState = control.closest('.domains-row').querySelector('[data-ds-state]');
+                    // The DNS records page: was the change sent, and is its result unknown. Either one changes more than these words.
+                    const shown = control.dataset.managementShown;
+                    const unknown = shown ? row?.plain == null : false;
+                    if (!row || !row.pending || row.id !== Number(control.dataset.operation) || (shown && shown !== `${Number(Boolean(row.sent))}${Number(unknown)}`)) { window.location.reload(); return; }
+                    if (!unknown) control.textContent = shown ? row.plain : row.text;
+                    const warning = shown ? unknown : row.tone === 'warning';
+                    const dsState = control.closest('.domains-row')?.querySelector('[data-ds-state]');
                     if (dsState) dsState.textContent = row.state || '';
-                    control.classList.toggle('domains-tone-text-warn', row.tone === 'warning');
-                    control.classList.toggle('domains-checking', row.tone !== 'warning');
+                    control.classList.toggle('domains-tone-text-warn', warning);
+                    control.classList.toggle('domains-checking', !warning);
                     slow ||= row.slow;
                 }
             }
