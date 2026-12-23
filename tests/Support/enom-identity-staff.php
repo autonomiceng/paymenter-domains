@@ -4,7 +4,7 @@ declare(strict_types=1);
 use App\Models\Server;
 use Illuminate\Support\Facades\{Auth,DB,Log};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
+use Paymenter\Extensions\Servers\Domains\Admin\{Actions\SettingsActions, Pages\RegistrarAccount};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimePorts};
@@ -50,7 +50,8 @@ $GLOBALS['identityMode']='html';$calls=count($GLOBALS['identityCalls']);
 $configure([],false,'Enom did not confirm this account. Nothing was saved. Try again later.');
 same($calls+1,count($GLOBALS['identityCalls']),'Unavailable identity makes one attempt');
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->mountAction($action('probe'))->setActionData(['reason'=>'Check unavailable balance response'])->callMountedAction()
-    ->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't save")->body('Enom did not confirm the balance. The last saved balance stays.'));
+    ->assertNotified($told=SettingsActions::refused(new DomainException(StaffSettingsWrites::NOT_VERIFIED),'probe',[],(int)$server->id,null));
+expect(str_contains($told->getBody(),'Enom')&&$told->getTitle()!==SettingsActions::refused(new DomainException(StaffSettingsWrites::CHECKS_OFF),'probe',[],(int)$server->id,null)->getTitle(),'An unconfirmed balance names its registrar and is not a failed test');
 same($calls+2,count($GLOBALS['identityCalls']),'Unavailable probe makes one attempt');
 same('9876.54',fixtureBalance((int) $server->id)->amount,'Failed probe retains last amount');
 $GLOBALS['identityMode']='credentials';

@@ -31,13 +31,13 @@ final class PaidUncertainty
         if ($stand==='checking') {
             $check=$op->policy['status_check'];
             return ['check_label'=>'Next check with '.self::registrar($op),'next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,
-                'title'=>isset($facts['auto_renew'])?ucfirst($facts['auto_renew']).'.':self::holdSummary($op),'tone'=>'info','action'=>RequestOffers::statusAction($op)];
+                'title'=>isset($facts['auto_renew'])?'We couldn’t confirm that '.$facts['auto_renew'].'.':self::holdSummary($op),'tone'=>'info','action'=>RequestOffers::statusAction($op)];
         }
         if (isset($facts['auto_renew']) && (!isset($facts['outcome']) || RegistrarCheck::stopped($op))) {
-            $sent=isset($facts['outcome']); $check=$facts['auto_renew'];
-            return ['title'=>$sent?'Checks stopped, so '.$check.'.':ucfirst($check).'.','tone'=>'warning','link'=>'domain',
+            $sent=isset($facts['outcome']); $off=$facts['auto_renew'];
+            return ['title'=>$sent?'Automatic checks stopped. Confirm '.$off.' before checking the renewal status.':'Confirm '.$off.' before releasing the hold. Release queues the renewal for another check.','tone'=>'warning','link'=>'domain',
                 'action'=>$sent?RequestOffers::statusAction($op):(RequestOffers::relevant('release',$op)?'release':null),
-                'fallback'=>$sent?'Checks stopped, so ask staff to '.$check.', then check status.':'Ask staff to '.$check.', then release the hold.'];
+                'fallback'=>$sent?'Automatic checks stopped. Ask domain staff to confirm '.$off.' and check the renewal status.':'Ask domain staff to release the hold only after confirming '.$off.'.'];
         }
         if ($stand==='unclear') {
             $who=self::registrar($op); $kind=$op->action==='renew'?'renewal':'registration';

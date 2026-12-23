@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{
 };
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferTerms, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Management\Changes\OwnerFormStale, Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Filament\Actions\{Action,ActionGroup};
 use Filament\Forms\Components\{Checkbox,Hidden,Radio,Select,Textarea,TextInput};
@@ -32,7 +32,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLi
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry,RegistrarFactories};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, SandboxEnrollment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, SandboxEnrollment};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
@@ -421,7 +421,7 @@ final class SettingsActions
                         $words=UnexpectedError::explain($error,$name.' setting',$tld??$server);
                         if($name==='call_limits'){Notification::make()->danger()->title("Couldn't save call limits")->body($words)->send();return;}
                         $notice=self::refused($error,$name,$data,$server,$tld);
-                        if($setup){$notice->title(in_array($notice->getBody(),[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)?"Couldn't confirm the connection":"Couldn't save");}
+                        if($setup&&$name!=='probe'){$notice->title(in_array($notice->getBody(),[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)?"Couldn't confirm the connection":"Couldn't save");}
                         $notice->send();}
                     finally{$livewire->mountedActions=[];}
                 });
@@ -693,7 +693,7 @@ final class SettingsActions
     private static function registrarName(array $data): string { return self::REGISTRARS[$data['registrar']??'']??'The registrar'; }
     /** Only our own rules refuse a change. Any other error means it couldn't be saved. */
     public static function refused(\Throwable $error,string $name,array $data,int $server,?int $tld): Notification
-    { return Notification::make()->danger()->title($error instanceof \DomainException?'Change refused':"Couldn't save")->body(self::refusal($error,$name,$data,$server,$tld)); }
+    { return Notification::make()->danger()->title(match(true){$name==='probe'=>$error->getMessage()===StaffSettingsWrites::NOT_VERIFIED?'Couldn’t verify balance':'Connection test failed',$error instanceof \DomainException=>'Change refused',default=>"Couldn't save"})->body(self::refusal($error,$name,$data,$server,$tld)); }
     /** Staff text for a refused settings change; never echoes unrecognized exception text. */
     public static function refusal(\Throwable $error,string $name,array $data=[],int $server=0,?int $tld=null): string
     {
@@ -707,7 +707,7 @@ final class SettingsActions
                 OfferTerms::HIDDEN=>"That TLD isn't offered here. Nothing was saved.",
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::NO_SELLER=>'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.',
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::OTHER_SELLER=>'Another registrar account takes its new orders, so Sell here would do nothing. Use Change registrar on its TLD page to move it. Nothing was saved.',
-                Review::CHANGED=>$name==='enroll_sandbox'?'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.':'Nothing was saved. Reload the page and try again.',
+                Review::CHANGED=>$name==='enroll_sandbox'?'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.':($name==='probe'?OwnerFormStale::AGAIN:'Nothing was saved. Reload the page and try again.'),
                 Review::STAFF_REQUIRED=>$name==='enroll_sandbox'?'Your permissions changed. '.self::NO_KEY_CHECK:'Your permissions changed. Nothing was saved.',
                 StaffSettingsWrites::WORKERS_REQUIRED=>($account=Account::where('server_id',$server)->first())?StaffSettingsWrites::processingBlocker($account)??'Orders setup changed. Reopen Orders and try again.':'This registrar account was removed. Choose another registrar.',
                 RegistrarFactories::TEST_CATALOGUE_OFF=>'Sync prices is off for this account on this site. '.self::NOT_SENT,
@@ -720,7 +720,7 @@ final class SettingsActions
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNCONFIRMED=>'Registrar key could not be confirmed. Nothing was saved. Check the API details and try again.',
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNANSWERED=>self::registrarName($data)." didn't answer. Nothing was saved. Try again in a few minutes.",
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::REFUSED=>self::registrarName($data).' refused this API key. Nothing was saved. Check the key, its account type and any IP limit set on it.',
-                StaffSettingsWrites::NOT_VERIFIED=>(Accounts::displayName((string)Account::where('server_id',$server)->value('registrar_key'))??'The registrar').' did not confirm the balance. The last saved balance stays.',
+                StaffSettingsWrites::NOT_VERIFIED=>($known=Accounts::displayName((string)Account::where('server_id',$server)->value('registrar_key')))===null?'The registrar didn’t confirm the balance. Reload the account list.':$known.' didn’t confirm the balance. Try again later.',
                 IdentityRefused::ENVIRONMENT_REFUSED=>'Enom reads for this account type are off on this site. '.self::NOT_SENT,
                 IdentityRefused::ACCOUNT_CHANGED=>'These credentials belong to a different account. The saved account was kept.',
                 StaffSettingsWrites::SANDBOX_CONFIRM=>'Tick the box to continue. '.self::NO_KEY_CHECK,
@@ -749,6 +749,6 @@ final class SettingsActions
                 Accounts::RENEWAL_UNAVAILABLE['TEST']=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
                 Accounts::TRANSFER_UNAVAILABLE['Live']=>'Live transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
                 Accounts::TRANSFER_UNAVAILABLE['TEST']=>'Test transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
-                default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>!$error instanceof \DomainException?UnexpectedError::STAFF:'Check this page, then try again. If it fails again, open System checks on the registrar account.'}};
+                default=>match(true){$name==='probe'&&$error instanceof ReadDeferred=>'Our call limits held this check back. Try again later.',default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>!$error instanceof \DomainException?UnexpectedError::STAFF:'Check this page, then try again. If it fails again, open System checks on the registrar account.'}}};
     }
 }
