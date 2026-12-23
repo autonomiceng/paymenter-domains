@@ -39,6 +39,7 @@ foreach(['enom'=>$enom,'namesilo'=>$silo] as $key=>$a){
     foreach(['address-refused'=>\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused::ADDRESS.' 192.0.2.10','login-refused'=>\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused::KEY] as $state=>$refusal){
         \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget::saveLoginRefused($b,$refusal);
         $save('account-'.$key.'-'.$state,Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$a->server_id]));
+        if($state==='address-refused'&&$key==='namesilo'){$save('list-address-refused',Livewire::actingAs($full)->test(RegistrarSetup::class));}
     }
 }
 $save('list-login-refused',Livewire::actingAs($full)->test(RegistrarSetup::class));
