@@ -1,7 +1,10 @@
 <?php
 // Native late-renewal admission and collection; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/late-renewal.php';
+require __DIR__.'/Support/registration-refusal-reply.php';
+require_once __DIR__.'/Support/attempt-phase.php';
 use App\Models\{BillingAgreement,Gateway,Invoice};
 use Illuminate\Support\Facades\{Cache,Mail};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
@@ -72,4 +75,28 @@ same('uncertain',$le->run($lo->id,$lw)->state,'Lost grace response retains uncer
 // A same-day timestamp change cannot reuse the invoice's precise expiry.
 [$drift,$db]=$holder('expiry');Cache::flush();$di=$lateBilling->invoice($drift->id,$user,1);$do=Operation::where('invoice_id',$di->id)->sole();
 \App\Helpers\ExtensionHelper::addPayment($di,null,$do->amount);$state->expiry='10/18/2027 6:00:00 AM';Cache::flush();[$de,$dw]=$compose($db);$before=$state->writes;same('held',$de->run($do->id,$dw)->state,'Precise expiry drift holds the paid invoice');same($before,$state->writes,'Same calendar day does not authorize a changed expiry');
+// A paid late renewal that never reached Enom is sent by the worker's own retry until its frozen cutoff, also when staff released it after a refusal.
+$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.invoices.update']);$state->price='12.00';$state->expiry='10/18/2027 5:00:00 AM';
+$orders=static fn(bool $on)=>\Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$server->id)->update(['processing_enabled'=>$on]);
+$deliver=static fn(Operation $op)=>(new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch($clock))->route($op->fresh(),true);
+foreach([['connection',false],['orders',false],['connection',true],['orders',true]] as [$cause,$refusedFirst]){
+    $label=$cause.($refusedFirst?' after a released refusal':'');[$ud,$ub]=$holder('unsent-'.$cause.($refusedFirst?'-again':''));Cache::flush();
+    $ui=$lateBilling->invoice($ud->id,$user,1);$uo=Operation::where('invoice_id',$ui->id)->sole();\App\Helpers\ExtensionHelper::addPayment($ui,null,$uo->amount);[$ue,$uw]=$compose($ub);
+    if($refusedFirst){
+        $state->writeReply=$accountRefusal('UpdateExpiredDomains');Cache::flush();
+        checkedAttempt(['held','registrar_refused_account'],fn()=>$ue->run($uo->id,$uw),fn():array=>[$uo->fresh()->state,$uo->fresh()->safe_code],'Enom refused our account');
+        $state->writeReply=null;same([true,false],$releaseTwice($staff,$uo,$clock),'Staff release it');
+    }
+    $sent=$state->writes;$stop=null;Cache::flush();
+    // The exchange fails before it hands the request over, or staff switch Orders off once the renewal is sealed.
+    if($cause==='connection'){$state->afterWrite=static function()use($state):void{$state->writes--;throw new RuntimeException('Synthetic connection failure');};}
+    else{$stop=AttemptPhase::arm((int)$uo->id,\Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(),'seal',static fn()=>$orders(false));}
+    checkedAttempt(['held','renewal_definitely_unsent',0],fn()=>$ue->run($uo->id,$uw),fn():array=>[$uo->fresh()->state,$uo->fresh()->safe_code,$state->writes-$sent],'Stopped before it was sent: '.$label);$stop?->fired('Orders go off after the seal');
+    $state->afterWrite=$stop=null;$stoppedAt=$clock->instant;$clock->instant=$stoppedAt->modify('+16 minutes');
+    if($cause==='orders'){same([null,'held'],[$deliver($uo),$uo->fresh()->state],'Nothing is retried while Orders are off');$orders(true);}
+    $clock->instant=new DateTimeImmutable($uo->policy['renewal']['late']['deadline']);$deliver($uo);
+    same(['held','renewal_definitely_unsent'],[$uo->fresh()->state,$uo->fresh()->safe_code],'No retry from the cutoff on: '.$label);
+    $clock->instant=$stoppedAt->modify('+16 minutes');Cache::flush();
+    checkedAttempt(['pending',1],fn()=>[$deliver($uo),$ue->run($uo->id,$uw),$ue->run($uo->id,$uw)],fn():array=>[$uo->fresh()->state,$state->writes-$sent],'The worker sends it once by itself: '.$label);
+}
 echo "Late renewal admission and frozen quote passed\n";$nativeSuccessful=true;

@@ -41,10 +41,9 @@ final class RenewalRetries
     }
     /** The registrar refused this renewal and a worker could no longer seal it. The Release offer, its press, the notice and the sweep share this time. */
     public static function refusedTooLate(Operation $op,\DateTimeImmutable $now): bool
-    {
-        $send=$now->modify('+25 seconds');
-        return $op->action==='renew'&&OperationAttempts::registrarRefusal((int)$op->id)!==null&&(self::sendUntil($op,$op->domain)<=$send||FundsWaits::elapsed($op,$send));
-    }
+    { return $op->action==='renew'&&OperationAttempts::registrarRefusal((int)$op->id)!==null&&self::tooLate($op,$op->domain,$now); }
+    private static function tooLate(Operation $op,Domain $d,\DateTimeImmutable $now): bool
+    { $send=$now->modify('+25 seconds');return self::sendUntil($op,$d)<=$send||FundsWaits::elapsed($op,$send); }
     public static function readDue(Operation $op,\DateTimeImmutable $now): bool
     {
         return $op->safe_code!==RenewalCode::Reads->value||new \DateTimeImmutable($op->policy['renewal_execution']['eligible_at']??'@0')<=$now;
@@ -57,7 +56,7 @@ final class RenewalRetries
         OperationClaims::outside();$seed=Operation::findOrFail($id)->domain()->firstOrFail();
         return FreshTransaction::run(function()use($seed,$id,$clock):Operation{
             $l=HoldingLocks::take($seed);$op=$l['operations']->firstWhere('id',$id);
-            if(!self::candidate($op)||$op->funding_basis!=='paid_invoice'||$op->base_expires_at<=$clock->now()||FundsWaits::elapsed($op,$clock->now())
+            if(!self::candidate($op)||$op->funding_basis!=='paid_invoice'||self::tooLate($op,$l['domain'],$clock->now())
                 ||$op->returnDecided()||isset($op->policy['enom_answer'])||OperationAttempts::sealedCount($id,StepKey::renew(),true)>self::LIMIT){return $op;}
             try{
                 $attempt=RenewalAttempt::of($op);$sealed=$attempt->attempt();
