@@ -29,6 +29,7 @@ $cases['renewal']=static function()use($fixed):void {extract($fixed);
     $domain->update(['observation' => ['ordinary' => true], 'last_synced_at' => $clock->now()]);
     same(1, $domain->fresh()->confirmed_revision, 'Observation metadata does not advance confirmed authority');
     same('adoption', DB::transaction(fn () => HoldingAnchor::resolve(HoldingLocks::take($domain)))->kind, 'Initial union branch');
+    adoptedRenewalSwitch(compact('clock', 'staff', 'domain'));
     [$engine, $writer, $completion] = $compose($binding);
     foreach ([2027, 2028] as $year) {
         $clock->time = new DateTimeImmutable($year.'-09-29T12:00:00Z');

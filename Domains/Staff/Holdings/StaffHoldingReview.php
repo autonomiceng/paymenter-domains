@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingAnchor, HoldingLocks};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 /** Review a single holding. No catalogue publication or issued-debt mutation. */
 final class StaffHoldingReview
@@ -64,8 +64,8 @@ final class StaffHoldingReview
             $before=self::state($l);
             if($action!=='stop'){
                 $binding=AccountBindings::binding($l['account']);$acquisitions=$l['operations']->whereIn('action',['register','transfer']);
-                $anchor=$l['operations']->firstWhere('operation_key',$d->renewal_policy['billing_anchor']['operation_key']??null);
-                if($s->status!=='active'||!$anchor||!RenewalAuthority::completed($anchor,$d,$binding)||$acquisitions->contains(fn($op)=>$op->state!=='succeeded'||!RenewalAuthority::resolved($op,$d,$binding))
+                try{HoldingAnchor::resolve($l);}catch(\DomainException){throw new \DomainException(self::RESUME_UNPROVEN);}
+                if($s->status!=='active'||$acquisitions->contains(fn($op)=>!HoldingAnchor::adopted($op,$l)&&($op->state!=='succeeded'||!RenewalAuthority::resolved($op,$d,$binding)))
                     ||$l['cancel']->where('service_id',$s->id)->contains(fn($r)=>!($r instanceof \App\Models\ServiceCancellation)||$r->type!=='end_of_period')){
                     throw new \DomainException(self::RESUME_UNPROVEN);}
             }
