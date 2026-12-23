@@ -54,12 +54,13 @@ final class StorefrontController extends Controller
         $replace = $this->replacement($request->query('replace'));
         $term = TermSupport::parse($request->query('term'));
         $notice = null;
-        if ($parsed['ending'] !== null) {
+        // With nothing to offer, or after a failed read, the page says only that and nothing about this TLD.
+        if ($names && $parsed['ending'] !== null) {
             if (in_array($parsed['ending'], $names, true)) { $preferred = $parsed['ending']; }
             elseif (self::endsWithAny($parsed['ending'], $names)) {
                 $parsed['error'] = 'Enter the name without a subdomain, for example '.$parsed['ending'].'.';
             } else { $notice = '.'.$parsed['ending'].' isn’t available here. We offer '.self::listEndings($names).'.'; }
-        } elseif ($chosen !== '' && !in_array($chosen, $names, true) && preg_match('/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})?$/D', $chosen)) {
+        } elseif ($names && $chosen !== '' && !in_array($chosen, $names, true) && preg_match('/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})?$/D', $chosen)) {
             // A link that names an ending we do not sell says so above the other endings.
             $notice = '.'.$chosen.' isn’t available here. We offer '.self::listEndings($names).'.';
             if ($parsed['error'] === null && $parsed['sld'] !== null) { $raw = $parsed['sld'].'.'.$chosen; }

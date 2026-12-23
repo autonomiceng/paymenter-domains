@@ -26,13 +26,20 @@ class DomainRenewalGateway extends MoneyReceiptGateway
     public static array $calls = [];
     public static $during = null, $beforeConfirm = null;
     public static int $generation = 0;
-    public function autoPayGeneration(\App\Models\User $user, bool $lock = false): int { return self::$generation; }
+    public static bool $generationFails = false;
+    public static array $started = [];
+    public function autoPayGeneration(\App\Models\User $user, bool $lock = false): int {
+        if (self::$generationFails) { throw new RuntimeException('Synthetic consent read failure'); }
+        return self::$generation;
+    }
     // Resolve the published contract, as the payment gateway does.
     public static function authority(): \Paymenter\Extensions\Servers\Domains\Contracts\RenewalAuthority {
         return app(\Paymenter\Extensions\Servers\Domains\Contracts\RenewalAuthority::class);
     }
     public function chargeDomainsRenewal(Invoice $invoice): bool {
         if (self::$mode === 'missed') { throw new RuntimeException('Synthetic missed reservation'); }
+        // The payment gateway keeps one attempt per renewal invoice, so a repeated start sends nothing.
+        if (isset(self::$started[$invoice->id])) { return false; }
         $context = self::authority()->renewalAutoPayContext($invoice->id);
         if (!$context) { return false; }
         return $this->charge($invoice, $invoice->remaining, BillingAgreement::findOrFail($context['agreement_id']));
@@ -49,7 +56,7 @@ class DomainRenewalGateway extends MoneyReceiptGateway
         if (!$context) { return false; }
         if (self::$beforeConfirm) { $hook = self::$beforeConfirm; self::$beforeConfirm = null; $hook($op); }
         if (!DB::transaction(fn () => $authority->renewalAutoPayStillAllowed($invoice->id, $context))) { return false; }
-        self::$calls[] = [$invoice->id, \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$amount)), $agreement->id];
+        self::$started[$invoice->id] = true; self::$calls[] = [$invoice->id, \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$amount)), $agreement->id];
         if (self::$during) { $hook = self::$during; self::$during = null; $hook($op); }
         if (self::$mode === 'throws') { self::$openPayments[$invoice->id]='kept'; throw new RuntimeException('Synthetic lost response; private gateway details'); }
         if (self::$mode === 'false') {
@@ -117,8 +124,9 @@ foreach (['reserve','confirm'] as $stage) {
     $count = count(DomainRenewalGateway::$calls); $invoice = $billing->invoice($revoked->id);
     $epochResults[$stage] = [$invoice->fresh()->status, count(DomainRenewalGateway::$calls)-$count];
 }
-// A missed dispatch before AE reserves leaves the invoice payable, still sends the finalized notice,
-// and never turns a later billing pass into a delayed first debit.
+$unreserved = $invoice;
+// A start lost before AE reserves leaves the invoice payable and still sends the finalized notice. A later billing pass
+// does not charge it: minute work starts it again, below.
 $missed = $holder('missed'); DomainRenewalGateway::$mode='missed'; $count=count(DomainRenewalGateway::$calls);
 $finalized=[]; Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Finalized::class,function($e)use(&$finalized){$finalized[]=(int)$e->invoice->id;});
 $missedInvoice=$billing->invoice($missed->id); DomainRenewalGateway::$mode='paid'; $billing->invoice($missed->id);
@@ -257,8 +265,8 @@ $ctxDomain->service->update(['billing_agreement_id'=>null]);same(null,$autopay->
 $contextTime=$clock->instant;$clock->instant=(new DateTimeImmutable('@'.$context['cutoff']));same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Cutoff equality refuses collection');$clock->instant=$contextTime;
 ExtensionHelper::addPayment($ctxInvoice,null,$ctxOp->amount);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Settled invoice withdraws collection authority');
 
-$cycles->retireUnpaid($operation($missedInvoice)->id);
-same('cancelled',$missedInvoice->fresh()->status,'No AE reservation permits unpaid retirement');
+$cycles->retireUnpaid($operation($unreserved)->id);
+same('cancelled',$unreserved->fresh()->status,'No AE reservation permits unpaid retirement');
 
 $count=count(DomainRenewalGateway::$calls);
 $current = \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($declined->fresh(), \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($declined->fresh()), $clock->now())['current'];
@@ -347,11 +355,32 @@ $deferredIssue = $holder('issue-busy'); $issueDomain = $deferredIssue->id; $issu
 $issueCounts = [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls)];
 same(null, $billing->invoice($deferredIssue->id), 'Exhausted issue contention creates no invoice');
 same([2,$issueCounts],[$issueAttempts,[Invoice::count(),Operation::count(),count(DomainRenewalGateway::$calls)]],'A deferred issue creates no debt or gateway call');
-$scan = static function($domain)use($billing,$clock):void{
+$scan = static function($domain,?int $after=null)use($billing,$clock):void{
     app()->instance(DomainBilling::class,$billing);
-    fixtureScan('operation',(int)$domain->server_id,(int)Operation::max('id'));fixtureScan('domain',(int)$domain->server_id,$domain->id-1);
+    fixtureScan('operation',(int)$domain->server_id,$after??(int)Operation::max('id'));fixtureScan('domain',(int)$domain->server_id,$domain->id-1);
     (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class)))->tick();
 };
+// The next minute starts a lost first charge again, once, and only while the customer still allows it.
+$missedOp = $operation($missedInvoice); $missed->service->update(['billing_agreement_id'=>null]); $count = count(DomainRenewalGateway::$calls);
+$scan($missed, $missedOp->id - 1); same([$count,'pending'],[count(DomainRenewalGateway::$calls),$missedInvoice->fresh()->status],'A withdrawn method is never charged late');
+$missed->service->update(['billing_agreement_id'=>$agreement->id]); DomainRenewalGateway::$mode = 'pending';
+// Staff raised the invoice since it was issued: the start and the last check under the gateway's lock both refuse. A part payment still charges the rest.
+$agreed = $autopay->renewalAutoPayContext($missedInvoice->id); expect($agreed !== null, 'The open renewal can start');
+$note = DB::transaction(fn () => $missedInvoice->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']));
+same(false, DB::transaction(fn () => $autopay->renewalAutoPayStillAllowed($missedInvoice->id, $agreed)), 'A changed total refuses the last check'); $scan($missed, $missedOp->id - 1);
+same($count, count(DomainRenewalGateway::$calls), 'A changed total is never charged'); DB::transaction(fn () => $note->update(['status'=>'voided']));
+checkedAttempt([8.4], fn () => ExtensionHelper::addPayment($missedInvoice->id, null, '2.00', isCreditTransaction:true), fn () => [round((float) $missedInvoice->fresh()->remaining, 2)], 'A part payment leaves the rest due');
+foreach (range(1,2) as $minute) { $scan($missed, $missedOp->id - 1); same([(int)$missedInvoice->id],array_column(array_slice(DomainRenewalGateway::$calls,$count),0),'Minute '.$minute.': the lost first charge has started once'); }
+same('8.40', DomainRenewalGateway::$calls[$count][1], 'The late charge asks only for the rest');
+unset(DomainRenewalGateway::$openPayments[$missedInvoice->id]); DomainRenewalGateway::$mode = 'paid';
+// An error while reading permission is not a "no": the invoice is not issued without Auto Pay, and an open one keeps its authority.
+$readable = $holder('consent-read'); $issueCounts = [Invoice::count(), Operation::count()]; DomainRenewalGateway::$generationFails = true;
+$failure = static function (Closure $read): ?string { try { $read(); } catch (RuntimeException $error) { return $error->getMessage(); } return null; };
+checkedAttempt(array_fill(0, 2, 'Synthetic consent read failure'), fn () => [$failure(fn () => $billing->invoice($readable->id)), $failure(fn () => $autopay->renewalAutoPayContext($missedInvoice->id))],
+    fn (array $thrown) => $thrown, 'A failed permission read is an error, not a refusal'); DomainRenewalGateway::$generationFails = false;
+same($issueCounts, [Invoice::count(), Operation::count()], 'No invoice is saved without its permission'); $count = count(DomainRenewalGateway::$calls);
+checkedAttempt(['paid', $count + 1], fn () => $billing->invoice($readable->id), fn ($issued) => [$issued->fresh()->status, count(DomainRenewalGateway::$calls)], 'The next pass issues the invoice and charges it');
+$issueCounts = [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls)];
 $issueFailures = 2; $scan($deferredIssue);
 same($issueCounts,[Invoice::count(),Operation::count(),count(DomainRenewalGateway::$calls)],'A second deferral creates no effects');
 $scan($deferredIssue);

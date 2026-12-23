@@ -5,6 +5,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/management.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{ManagementInput as I,ManagementRead};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand,ResponseParser};
 // Sanitized Enom TEST reply shapes; preserve the observed wire fields and their order.
 foreach (['created'=>'192.0.2.1','updated'=>'198.51.100.1','absent'=>null] as $capture=>$ip) {
@@ -25,9 +26,21 @@ $product->server->settings()->create(['key'=>'domains_dns_tools','value'=>true,'
 $records=[['name'=>'@','type'=>'TXT','address'=>'  exact TXT spaces  ','mx_pref'=>10],['name'=>'mail','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>5]];
 $op=$submit($d,$driver,'dns',['records'=>$records,'preimage_digest'=>I::digest([])]);same('succeeded',$management->run($op->id,$driver)->state,'TXT/MX full replacement readback');same('  exact TXT spaces  ',$op->fresh()->managementAttempt()->reads[0]['facts']['records'][0]['address'],'TXT spaces preserved by parser');
 $write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='SetHosts'))[0][1];same(false,isset($write['MXPref1']),'Non-MX preference omitted');same(5,$write['MXPref2'],'MX exact preference');
-Cache::flush();$rows=[['service'=>'sip','protocol'=>'tcp','target'=>'sip.example.com.','priority'=>0,'weight'=>5,'port'=>5060,'host_id'=>42]];
+Cache::flush();$rows=[['service'=>'sip','protocol'=>'tcp','target'=>'sip.example.com.','priority'=>0,'weight'=>5,'port'=>5060]];
 $op=$submit($d,$driver,'srv',['records'=>$rows,'preimage_digest'=>I::digest([])]);same('succeeded',$management->run($op->id,$driver)->state,'SRV readback ignores provider host ID');
-$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='SetDomainSRVHosts'))[0][1];same('TCP',$write['Protocol1'],'SRV protocol uppercase');same(42,$write['HostID1'],'Existing SRV host ID sent');
+$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='SetDomainSRVHosts'))[0][1];same('TCP',$write['Protocol1'],'SRV protocol uppercase');expect(!isset($write['HostID1']),'A new SRV record has no ID to send');
+// One save changes, adds and deletes, on the ID rules recorded at the TEST registrar. The name below the domain travels in the protocol.
+$srvSave=function(array $want)use(&$d,&$driver,$submit,$management,$state):array{
+    Cache::flush();$op=$submit($d,$driver,'srv',['records'=>$want,'preimage_digest'=>I::digest($state->srv,'srv')]);same('succeeded',$management->run($op->id,$driver)->state,'The whole SRV list reads back as asked');
+    $calls=array_filter($state->calls,fn($v)=>$v[0]==='SetDomainSRVHosts');return end($calls)[1];
+};
+$srvSave([array_replace($rows[0],['priority'=>30])]);same([[30]],[array_column($state->srv,'priority')],'A changed SRV record replaces the old one');
+$office=['service'=>'sip','protocol'=>'tcp','name'=>'office','target'=>'sip.example.com.','priority'=>10,'weight'=>5,'port'=>5060];$xmpp=array_replace($rows[0],['service'=>'xmpp','port'=>5222]);
+same('TCP.office',$srvSave([$state->srv[0],$office])['Protocol2'],'_sip._tcp.office is saved on its own name');
+$srvSave([$office,$xmpp]);same(['office',null],array_map(fn($r)=>$r['name']??null,$state->srv),'One save adds a record and deletes another');
+$srvSave([$xmpp]);same(['xmpp'],array_column($state->srv,'service'),'A record left out is deleted');
+same([],array_filter(array_keys($srvSave([])),fn($k)=>!in_array($k,['SLD','TLD'],true)),'Deleting the last SRV record sends no rows');same([],$state->srv,'No SRV record is left');
+Cache::flush();$op=$submit($d,$driver,'dns',['records'=>[],'preimage_digest'=>I::digest($records)]);same(['succeeded',[]],[$management->run($op->id,$driver)->state,$state->dns],'The last DNS record can be deleted');
 Cache::flush();$op=$submit($d,$driver,'ds_add',['ds'=>$ds]);same('succeeded',$management->run($op->id,$driver)->state,'DS exact tuple added');Cache::flush();$op=$submit($d,$driver,'ds_delete',['ds'=>$ds]);same('succeeded',$management->run($op->id,$driver)->state,'DS verified zero readback delete');
 $parse=static fn($b)=> (new ResponseParser)->parse(ReadCommand::Ds,$xml('GetDnsSec',$b));
 $tuple='<algorithm>13</algorithm><digest>'.str_repeat('a',64).'</digest><digesttype>2</digesttype><keytag>123</keytag>';
@@ -36,7 +49,7 @@ foreach(['<success>true</success><DnsSecDataCount>0</DnsSecDataCount><DnsSecData
     '<success>true</success><DnsSecDataCount>2</DnsSecDataCount><DnsSecData><result><ResponseCode>200</ResponseCode></result><KeyData>'.$tuple.'</KeyData><KeyData>'.$tuple.'</KeyData></DnsSecData>',
     '<success>false</success>'.$tuple,'<success>true</success><DnsSecDataCount>1</DnsSecDataCount><DnsSecData><result><ResponseCode>500</ResponseCode></result><KeyData>'.$tuple.'</KeyData></DnsSecData>'] as $bad){commerceReject(fn()=>ManagementRead::records($parse($bad),'ds'));}
 [$d,$driver]=$holding(placeholderComFixtureName('manage-preimage-placeholder.com'));$op=$submit($d,$driver,'dns',['records'=>$records,'preimage_digest'=>I::digest([])]);$state->dns=$records;same('held',$management->run($op->id,$driver)->state,'Stale full-list preimage refuses write');same(['GetDomainInfo','GetHosts'],array_column($state->calls,0),'Preimage failure never writes');
-foreach([['dns',['records'=>[],'preimage_digest'=>I::digest([])]],['dns',['records'=>[['name'=>'@','type'=>'CNAME','address'=>'missing-dot']],'preimage_digest'=>I::digest([])]],['srv',['records'=>[array_replace($rows[0],['port'=>65536])],'preimage_digest'=>I::digest([])]],['ds_add',['ds'=>array_replace($ds,['digest'=>str_repeat('a',63)])]],['ds_add',['ds'=>array_replace($ds,['algorithm'=>255])]]] as [$a,$p]){commerceReject(fn()=>I::validate($a,$p,$d->domain));}
+foreach([['dns',['records'=>[['name'=>'@','type'=>'CNAME','address'=>'missing-dot']],'preimage_digest'=>I::digest([])]],['srv',['records'=>[array_replace($rows[0],['port'=>65536])],'preimage_digest'=>I::digest([])]],['ds_add',['ds'=>array_replace($ds,['digest'=>str_repeat('a',63)])]],['ds_add',['ds'=>array_replace($ds,['algorithm'=>255])]]] as [$a,$p]){commerceReject(fn()=>I::validate($a,$p,$d->domain));}
 [$d,$driver]=$holding(placeholderComFixtureName('manage-glue-placeholder.com'));$host='ns1.'.$d->domain;
 foreach(['10.0.0.1','100.64.0.1','127.0.0.1','192.0.2.1','198.18.0.1','224.0.0.1','::1','::ffff:8.8.8.8','64:ff9b::808:808','64:ff9b:1::','64:ff9b:1:ffff:ffff:ffff:ffff:ffff','0064:FF9B:0001:ABCD:0000:0000:0A00:0001','2001:db8::1','2001::1','fc00::1','fe80::1','ff02::1','not-ip'] as $ip){commerceReject(fn()=>I::validate('glue_add',['host'=>$host,'ip'=>$ip],$d->domain));}
 foreach(['64:ff9b:0:ffff::1','64:ff9b:2::1'] as $ip){same($ip,I::validate('glue_add',['host'=>$host,'ip'=>$ip],$d->domain)['ip'],'Adjacent NAT64 prefix is not overblocked');}
@@ -44,13 +57,24 @@ commerceReject(fn()=>I::validate('glue_add',['host'=>'ns1.other-placeholder.com'
 $op=$submit($d,$driver,'glue_add',['host'=>strtoupper($host).'.','ip'=>'2606:4700:4700::1111']);same('succeeded',$management->run($op->id,$driver)->state,'Public IPv6 glue add and fresh status');
 Cache::flush();$op=$submit($d,$driver,'glue_update',['host'=>$host,'ip'=>'8.8.8.8']);$state->during=static fn()=>Cache::put('domains-write-slot:'.$op->account_fingerprint,true,25);same('queued',$management->run($op->id,$driver)->state,'Glue slot race remains unsent');Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'Glue update retries fresh preparation');$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='UpdateNameServer'))[0][1];same('2606:4700:4700::1111',$write['OldIP'],'Fresh provider old IP sent');
 Cache::flush();$op=$submit($d,$driver,'glue_delete',['host'=>$host]);same('succeeded',$management->run($op->id,$driver)->state,'Only exact 545 absence confirms deletion');
+// The registrar's own address decides when the host exists or is gone, seen before the send or only in the refusal. Nothing is overwritten or tried again.
+foreach([['Added already','glue_add','8.8.8.8','8.8.8.8',null,'succeeded','readback_confirmed',1],['Another address','glue_add','8.8.8.8','9.9.9.9',null,'rejected','glue_host_exists',0],
+    ['Another address, found on sending','glue_add','8.8.8.8',null,'9.9.9.9','rejected','glue_host_exists',1],
+    ['Deleted already','glue_delete',null,null,null,'succeeded','readback_confirmed',1],['Edited but gone','glue_update','8.8.8.8',null,null,'rejected','glue_host_gone',0]] as [$case,$action,$ip,$has,$appears,$end,$code,$sent]){
+    Cache::flush();$state->glue=$has===null?[]:[$host=>$has];$op=$submit($d,$driver,$action,['host'=>$host]+($ip===null?[]:['ip'=>$ip]));$state->calls=[];
+    $state->during=$appears===null?null:$hook=static function($command)use($state,$host,$appears,&$hook){if($command==='RegisterNameServer'){$state->glue[$host]=$appears;}else{$state->during=$hook;}};
+    $done=$management->run($op->id,$driver);same([$end,$code,true],[$done->state,$done->safe_code,$done->completed_at!==null],$case);
+    same($sent,count(array_filter($state->calls,fn($v)=>str_ends_with($v[0],'NameServer'))),$case.': writes');
+    $now=$appears??$has;same([$now,$now],[$state->glue[$host]??null,$d->fresh()->observation['record_reads'][$host]['facts']['ip']],$case.': the domain has the registrar\'s address');
+    $calls=$state->calls;$management->run($op->id,$driver);same($calls,$state->calls,$case.': ended');
+}
 [$d,$driver]=$holding(placeholderComFixtureName('manage-glue-unknown-placeholder.com'));$state->fault='CheckNSStatus';$op=$submit($d,$driver,'glue_add',['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8']);same('held',$management->run($op->id,$driver)->state,'Unknown host status never means absent');
-foreach([['A','192.0.2.53'],['AAAA','2001:db8::53'],['CNAME','alias.example.com.'],['URL','https://example.com/path'],['FRAME','http://example.com/'],['MXE','198.51.100.53']] as [$type,$address]){same($address,I::host(['name'=>'www','type'=>$type,'address'=>$address])['address'],'Source DNS type validated');}
+foreach([['A','192.0.2.53'],['AAAA','2001:db8::53'],['CNAME','alias.example.com.'],['URL','https://example.com/path'],['FRAME','http://example.com/'],['MXE','198.51.100.53']] as [$type,$address]){same($address,DnsRecord::host(['name'=>'www','type'=>$type,'address'=>$address])['address'],'Source DNS type validated');}
 same(I::digest($records),I::digest(array_reverse($records)),'DNS digest ignores provider row order');same(I::digest($rows,'srv'),I::digest([array_replace($rows[0],['host_id'=>99])],'srv'),'SRV digest ignores provider IDs');
 $absent='<interface-response><Command>CheckNSStatus</Command><ErrCount>1</ErrCount><Done>true</Done><RRPCode>545</RRPCode><errors><Err1>Error 545 - Name server does not exist</Err1></errors><NsCheckSuccess>1</NsCheckSuccess><CheckNsStatus><IpAddress>8.8.8.8</IpAddress></CheckNsStatus></interface-response>';
 commerceReject(fn()=>ManagementRead::glue((new ResponseParser)->parse(ReadCommand::HostStatus,$absent),'ns1.example.com'));
 foreach(['dns'=>'GetHosts','srv'=>'GetDomainSRVHosts'] as $kind=>$command){foreach(['','<unrelated/>'] as $missing){commerceReject(fn()=>ManagementRead::records((new ResponseParser)->parse(ReadCommand::from($command),$xml($command,$missing)),$kind));}}
-same([],ManagementRead::records((new ResponseParser)->parse(ReadCommand::Hosts,$xml('GetHosts','<DomainServices><HostRecords>true</HostRecords></DomainServices>')),'dns'),'Explicit empty DNS supported');same([],ManagementRead::records((new ResponseParser)->parse(ReadCommand::Srv,$xml('GetDomainSRVHosts','<srv-records/>')),'srv'),'Explicit empty SRV supported');
+same([],ManagementRead::records((new ResponseParser)->parse(ReadCommand::Hosts,$xml('GetHosts','<DomainServices><HostRecords>true</HostRecords></DomainServices>')),'dns'),'Explicit empty DNS supported');same([],ManagementRead::records((new ResponseParser)->parse(ReadCommand::Hosts,$xml('GetHosts','<DomainServices><EmailForwarding/><HostRecords/></DomainServices><HostRecordCount/><MxRecordCount/>')),'dns'),'A blank HostRecords with no host is the recorded empty list too');same([],ManagementRead::records((new ResponseParser)->parse(ReadCommand::Srv,$xml('GetDomainSRVHosts','<srv-records/>')),'srv'),'Explicit empty SRV supported');
 // Provider spellings share one semantic DNS comparison and editor digest; text values remain exact.
 $compressed=[['name'=>'WWW','type'=>'AAAA','address'=>'2001:db8:abcd::1','mx_pref'=>10]];
 $expanded=[['name'=>'www','type'=>'AAAA','address'=>'2001:0DB8:ABCD:0000:0000:0000:0000:0001','mx_pref'=>10]];
@@ -64,8 +88,8 @@ foreach(['CNAME','MX'] as $type){
     $undotted=[array_replace($dotted[0],['address'=>'Mail.Example.COM'])];
     same($dotted,$parseHosts($undotted),'Provider '.$type.' root dot supplied before strict validation');
     commerceReject(fn()=>I::validate('dns',['records'=>$undotted,'preimage_digest'=>I::digest([])],'example.com'));
-    foreach([' Mail.Example.COM','Mail.Example.COM ',"\tMail.Example.COM.\n"] as $target){same($dotted,$parseHosts([array_replace($dotted[0],['address'=>$target])]),'Provider '.$type.' surrounding whitespace trimmed');commerceReject(fn()=>I::host(array_replace($dotted[0],['address'=>$target])));}
-    foreach(['bad..example.com','mail.example.com..','-bad.example.com','bad-.example.com','bad_label.example.com','single',"mail.\texample.com", "mail.\nexample.com","mail.\x01example.com"] as $target){commerceReject(fn()=>$parseHosts([array_replace($dotted[0],['address'=>$target])]));commerceReject(fn()=>I::host(array_replace($dotted[0],['address'=>$target])));}
+    foreach([' Mail.Example.COM','Mail.Example.COM ',"\tMail.Example.COM.\n"] as $target){same($dotted,$parseHosts([array_replace($dotted[0],['address'=>$target])]),'Provider '.$type.' surrounding whitespace trimmed');commerceReject(fn()=>DnsRecord::host(array_replace($dotted[0],['address'=>$target])));}
+    foreach(['bad..example.com','mail.example.com..','-bad.example.com','bad-.example.com','bad_label.example.com','single',"mail.\texample.com", "mail.\nexample.com","mail.\x01example.com"] as $target){commerceReject(fn()=>$parseHosts([array_replace($dotted[0],['address'=>$target])]));commerceReject(fn()=>DnsRecord::host(array_replace($dotted[0],['address'=>$target])));}
     [$d,$driver]=$holding(placeholderComFixtureName('manage-provider-'.strtolower($type).'-placeholder.com'));
     $state->dns=$undotted;
     $op=$submit($d,$driver,'dns',['records'=>$dotted,'preimage_digest'=>I::digest($dotted)]);
@@ -90,6 +114,6 @@ foreach(['2001:0DB8:ABCD:0000:0000:0000:0000:0001','  2001:db8::1  ','mail.examp
     same($text,I::canonical('dns',[$row])[0]['address'],'Canonical TXT bytes exact');
     expect(I::digest([$row])!==I::digest([array_replace($row,['address'=>$text.' '])]),'TXT whitespace changes digest');
 }
-foreach(['URL'=>'https://EXAMPLE.com/a%20b','FRAME'=>'http://example.com/Case?ip=2001:db8::1'] as $type=>$text){$row=['name'=>'web','type'=>$type,'address'=>$text,'mx_pref'=>10];same([$row],$parseHosts([$row]),'Provider redirect bytes exact');same($text,I::canonical('dns',[$row])[0]['address'],'Canonical redirect bytes exact');foreach([' '.$text,$text.' '] as $bad){same([$row],$parseHosts([array_replace($row,['address'=>$bad])]),'Provider redirect surrounding whitespace trimmed');commerceReject(fn()=>I::host(array_replace($row,['address'=>$bad])));}}
+foreach(['URL'=>'https://EXAMPLE.com/a%20b','FRAME'=>'http://example.com/Case?ip=2001:db8::1'] as $type=>$text){$row=['name'=>'web','type'=>$type,'address'=>$text,'mx_pref'=>10];same([$row],$parseHosts([$row]),'Provider redirect bytes exact');same($text,I::canonical('dns',[$row])[0]['address'],'Canonical redirect bytes exact');foreach([' '.$text,$text.' '] as $bad){same([$row],$parseHosts([array_replace($row,['address'=>$bad])]),'Provider redirect surrounding whitespace trimmed');commerceReject(fn()=>DnsRecord::host(array_replace($row,['address'=>$bad])));}}
 
 $nativeSuccessful=true;echo "management records passed\n";

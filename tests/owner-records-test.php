@@ -85,8 +85,8 @@ same($before,Operation::count(),'Stale source creates no operation');same($paylo
 same($io,count($state->calls),'Stale source validation performs no provider I/O');
 // Reloaded indexes/digest still select the original HostID, even though raw readback order differs.
 $record['_source']='1';Cache::flush();$r=$post('srv',['records'=>[$record],'preimage_digest'=>$current['digest']]);$controller->manage($r,$d->id,'srv');
-$op=$d->operations()->orderByDesc('id')->firstOrFail();same(31,$op->payload['records'][0]['host_id'],'Proven server-side ID replaces spoofed browser ID');same('succeeded',$management->run($op->id,$driver)->state,'SRV edit confirmed');
-$writes=array_values(array_filter($state->calls,fn($c)=>$c[0]==='SetDomainSRVHosts'));same(31,end($writes)[1]['HostID1'],'Retained HostID dispatched');
+$op=$d->operations()->orderByDesc('id')->firstOrFail();expect(!isset($op->payload['records'][0]['host_id']),'A browser ID is dropped');$saved=array_column($state->srv,'host_id','service');same('succeeded',$management->run($op->id,$driver)->state,'SRV edit confirmed');
+$writes=array_values(array_filter($state->calls,fn($c)=>$c[0]==='SetDomainSRVHosts'));same(true,in_array(end($writes)[1]['HostID1'],$saved,true),'The send reuses an ID read from the registrar');same(1,count($state->srv),'The edited list replaces the old one');
 // Fifty rows, long label, safe escaping, unique labels and native security inputs in actual Blade.
 $rows=array_map(fn($i)=>['name'=>'record'.$i,'type'=>'TXT','address'=>'<synthetic> & text','mx_pref'=>10],range(1,50));
 Cache::flush();$r=$post('dns',['records'=>$rows,'preimage_digest'=>ManagementPayload::digest($state->dns)]);$controller->manage($r,$d->id,'dns');

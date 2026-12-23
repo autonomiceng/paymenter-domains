@@ -132,7 +132,7 @@ final class DomainManagement
                 ManagementEvidence::finishExhausted($op, $this->clock->now());
             } elseif (!$expire && ManagementEvidence::recoverable($op)) {
                 $history = $op->managementAttempt()->deferrals;
-                $last = $history ? new \DateTimeImmutable(end($history)) : $op->managementAttemptFacts()?->claimedAt;
+                $last = max($history ? new \DateTimeImmutable(end($history)) : null, $op->managementAttemptFacts()?->claimedAt);
                 if ($last && $last <= $this->clock->now()->modify('-15 minutes')) {
                     $this->attempts->restoreDeferred($op);
                     Operations::apply($op, OperationEvent::Release, ['safe_code'=>'management_deferred']);
@@ -163,6 +163,11 @@ final class DomainManagement
             // Our own call limit or busy slot is no failed try: the change stays queued.
             $busy = !$sealed && ($error instanceof ReadDeferred || $error instanceof WriteHeld && $error->reason === 'write_rate_limited');
             $this->attempts->stop($op, $token);
+            if (!$sealed && $error instanceof ManagementStopped) {
+                GlueRecords::prepared($l['domain'], $driver->preparedRecords(), $this->clock->now());
+                Operations::apply($op, OperationEvent::Close, ['safe_code'=>$error->reason, 'completed_at'=>$this->clock->now()]);
+                return $op;
+            }
             Operations::apply($op, $sealed ? OperationEvent::Reply : OperationEvent::Defer, ['safe_code'=>$busy ? 'management_deferred' : 'management_unconfirmed'],
                 $sealed ? 'uncertain' : ($busy ? 'queued' : 'held'));
             ManagementEvidence::finishExhausted($op, $this->clock->now());
@@ -178,7 +183,7 @@ final class DomainManagement
             if (!$this->accepted || $l['stamp'] !== $g->stamp || $ctx->deadline < $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+25 seconds')
                 || !self::holds($op, $g->attempt, false)) { throw new \DomainException('Management authority changed.'); }
             $driver->requireAtSeal($r, $ctx);
-            if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException('Transfer code cooldown active.');}}}
+            if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException(ManagementProgress::EMAIL_COOLING);}}}
             $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l,spending:true):[];
             if(!Cache::add('domains-write-slot:'.$op->account_fingerprint,true,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
             $read = $this->attempts->seal($op, $g->attempt, $ctx, $funding);

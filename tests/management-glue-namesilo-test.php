@@ -32,7 +32,17 @@ foreach ([['glue_update','9.9.9.9, 1.1.1.1','modifyRegisteredNameServer'],['glue
     $rows=OwnerRecords::forDomain($d->fresh())['glue'];
     same($ip===null?[]:[$driver->validate($action,$payload,$d->domain)],$rows,'Confirmed glue projects to owner');
 }
-$calls=$ms->calls;
+// The registrar's own address decides when the host exists or is gone, seen before the send or only in the refusal.
+foreach ([['Added already','glue_add','8.8.8.8','8.8.8.8',null,'succeeded','readback_confirmed',1],['Another address','glue_add','8.8.8.8','9.9.9.9',null,'rejected','glue_host_exists',0],
+    ['Another address, found on sending','glue_add','8.8.8.8',null,'9.9.9.9','rejected','glue_host_exists',1],
+    ['Deleted already','glue_delete',null,null,null,'succeeded','readback_confirmed',1],['Edited but gone','glue_update','8.8.8.8',null,null,'rejected','glue_host_gone',0]] as [$case,$action,$ip,$has,$appears,$end,$code,$sent]) {
+    Cache::flush();$ms->glue=$has===null?[]:['ns1'=>[$has]];$op=$submit($d,$driver,$action,['host'=>$host]+($ip===null?[]:['ip'=>$ip]));$ms->calls=[];
+    $ms->during=$appears===null?null:$hook=static function($command)use($ms,$appears,&$hook){if($command==='addRegisteredNameServer'){$ms->glue=['ns1'=>[$appears]];}else{$ms->during=$hook;}};
+    $done=$management->run($op->id,$driver);same([$end,$code,true],[$done->state,$done->safe_code,$done->completed_at!==null],$case);
+    same($sent,count($writes()),$case.': writes');
+    $now=$appears??$has;same([$now===null?[]:['ns1'=>[$now]],$now],[$ms->glue,$d->fresh()->observation['record_reads'][$host]['facts']['ip']],$case.': the domain has the registrar\'s address');
+}
+$ms->glue=['ns1'=>['8.8.8.8']];$calls=$ms->calls;
 try { $submit($d,$driver,'glue_update',['host'=>$host,'ip'=>'2001:db8::1']);expect(false,'IPv6 must refuse'); }
 catch (DomainException $error) { expect(str_contains($error->getMessage(),'IPv4'),'IPv6 refusal explains IPv4'); }
 same($calls,$ms->calls,'IPv6 refused before transport');

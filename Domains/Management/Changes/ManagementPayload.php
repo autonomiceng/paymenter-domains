@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 class ManagementPayload
 {
     public static function normalize(string $action, #[\SensitiveParameter] array $p, string $name, string $registrar): array
@@ -27,8 +28,8 @@ class ManagementPayload
         if (in_array($action, ['ds_add', 'ds_delete'], true)) { return ['ds' => self::ds($p['ds'] ?? [])]; }
         if (in_array($action, ['dns', 'srv'], true)) {
             $rows = $p['records'] ?? null; $digest = $p['preimage_digest'] ?? null;
-            if (!is_array($rows) || !array_is_list($rows) || !$rows || count($rows) > 50 || !is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) { throw new \DomainException('Complete DNS list and preimage required.'); }
-            return ['records' => array_map(fn (#[\SensitiveParameter] $row) => $action === 'dns' ? self::host($row) : self::srv($row), $rows), 'preimage_digest' => $digest];
+            if (!is_array($rows) || !array_is_list($rows) || count($rows) > 50 || !is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) { throw new \DomainException('Complete DNS list and preimage required.'); }
+            return ['records' => array_map(fn (#[\SensitiveParameter] $row) => $action === 'dns' ? DnsRecord::host($row) : DnsRecord::srv($row), $rows), 'preimage_digest' => $digest];
         }
         throw new \DomainException('Unsupported management action.');
     }
@@ -70,26 +71,6 @@ class ManagementPayload
         if (!in_array($a, [3, 5, 7, 8, 10, 12, 13, 14], true) || !in_array($t, [1, 2], true) || !ctype_xdigit($d) || strlen($d) !== ($t === 1 ? 40 : 64)) { throw new \DomainException('Unsupported DS tuple.'); }
         return ['algorithm' => $a, 'digest_type' => $t, 'digest' => $d, 'key_tag' => self::integer($r['key_tag'] ?? null)];
     }
-    private static function fqdn(#[\SensitiveParameter] string $v): bool
-    { return strlen($v) <= 254 && str_ends_with($v, '.') && !str_ends_with(substr($v, 0, -1), '.') && filter_var(substr($v, 0, -1), FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) && str_contains(substr($v, 0, -1), '.'); }
-    public static function host(#[\SensitiveParameter] array $r): array
-    {
-        $name = self::text($r['name'] ?? '', 253); $type = strtoupper(self::text($r['type'] ?? '', 10)); $address = self::text($r['address'] ?? '', 2048);
-        if (!preg_match('/^(?:@|\*|(?:\*\.)?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)$/iD', $name)
-            || !in_array($type, ['A', 'AAAA', 'CNAME', 'URL', 'FRAME', 'MX', 'MXE', 'TXT'], true)
-            || (in_array($type, ['A', 'MXE'], true) && !filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4))
-            || ($type === 'AAAA' && !filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6))
-            || (in_array($type, ['CNAME', 'MX'], true) && !self::fqdn($address))
-            || (in_array($type, ['URL', 'FRAME'], true) && (!filter_var($address, FILTER_VALIDATE_URL) || !in_array(strtolower(parse_url($address, PHP_URL_SCHEME) ?? ''), ['http', 'https'], true)))) { throw new \DomainException('Invalid DNS record.'); }
-        return ['name' => $name, 'type' => $type, 'address' => $address, 'mx_pref' => $type === 'MX' ? self::integer($r['mx_pref'] ?? 10) : 10];
-    }
-    public static function srv(#[\SensitiveParameter] array $r): array
-    {
-        $s = self::text($r['service'] ?? '', 14); $p = strtolower(self::text($r['protocol'] ?? '', 3)); $t = self::text($r['target'] ?? '', 254);
-        if (!preg_match('/^[a-z0-9](?:[a-z0-9-]{0,12}[a-z0-9])?$/D', $s) || !in_array($p, ['tcp', 'udp'], true) || !self::fqdn($t)) { throw new \DomainException('Invalid SRV record.'); }
-        $row = ['service' => $s, 'protocol' => $p, 'target' => $t]; foreach (['priority', 'weight', 'port'] as $f) { $row[$f] = self::integer($r[$f] ?? null); }
-        if (isset($r['host_id'])) { $row['host_id'] = self::integer($r['host_id'], PHP_INT_MAX); } return $row;
-    }
     public static function publicIp(#[\SensitiveParameter] string $ip): void
     {
         $b = filter_var($ip, FILTER_VALIDATE_IP) ? @inet_pton($ip) : false;
@@ -103,13 +84,7 @@ class ManagementPayload
     public static function canonical(string $kind, #[\SensitiveParameter] array $rows): array
     {
         $rows = array_map(function (#[\SensitiveParameter] $r) use ($kind) {
-            if ($kind === 'dns') {
-                $r = self::host($r); $r['name'] = strtolower(rtrim($r['name'], '.'));
-                if (in_array($r['type'], ['CNAME', 'MX'], true)) { $r['address'] = strtolower($r['address']); }
-                if (in_array($r['type'], ['A', 'AAAA', 'MXE'], true)) { $r['address'] = inet_ntop(inet_pton($r['address'])); }
-            }
-            elseif ($kind === 'srv') { $r = self::srv($r); unset($r['host_id']); $r['target'] = strtolower($r['target']); }
-            else { $r = self::ds($r); }
+            $r = $kind === 'ds' ? self::ds($r) : DnsRecord::normal($kind, $r);
             ksort($r); return $r;
         }, $rows); usort($rows, fn ($a, $b) => strcmp(json_encode($a), json_encode($b))); return $rows;
     }

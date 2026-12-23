@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
-use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility,TransferNotice};
+use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility,StaffTime,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
@@ -44,7 +44,7 @@ final readonly class OwnerActionController
             $body=Request::create('/','POST',['transfer_code'=>$code]); $body->setUserResolver(fn()=>$request->user());
             $this->inputs->submitCode($body,$op?->id??0);
             return redirect()->route('domains.domains.show',$domain)->with('domains_status',self::CODE_SAVED);
-        } catch (\Throwable $error) { return redirect()->route('domains.domains.code',$domain)->withErrors(['transfer_code'=>UnexpectedError::explain($error,'auth code save',$domain,'We couldn’t save the auth code. Try again.',UnexpectedError::CUSTOMER)]); }
+        } catch (\Throwable $error) { return redirect()->route('domains.domains.code',$domain)->withErrors(['transfer_code'=>UnexpectedError::explain($error,'auth code save',$domain,'We couldn’t save the auth code. Try again.','We couldn’t save your auth code. Try again or contact support.')]); }
     }
     public function setup(Request $request,int $domain)
     {
@@ -136,7 +136,13 @@ final readonly class OwnerActionController
             return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE]);
         } catch (ReadDeferred) {
             return $this->failed($request,$domain,$action,['owner_action'=>ManagementForms::REGISTRAR_BUSY]);
-        } catch (\Throwable $error) { return $this->failed($request,$domain,$action,['owner_action'=>UnexpectedError::explain($error,'customer '.$action,$domain,'We couldn’t save this change. Check the details and try again. If it keeps happening, contact support.',UnexpectedError::CUSTOMER)]); }
+        } catch (\Throwable $error) {
+            $failed=$action==='auth_code_email'?'We couldn’t process your request. Try again or contact support.':UnexpectedError::CUSTOMER;
+            $again=$error->getMessage()===ManagementProgress::EMAIL_COOLING?ManagementProgress::for($owned)[$action]['again']??null:null;
+            $refused=match(true){$again!==null=>ManagementProgress::EMAIL_AGAIN.StaffTime::at($again).'.',$action==='auth_code_email'=>$failed,
+                default=>'We couldn’t save this change. Check the details and try again. If it keeps happening, contact support.'};
+            return $this->failed($request,$domain,$action,['owner_action'=>UnexpectedError::explain($error,'customer '.$action,$domain,$refused,$failed)]);
+        }
     }
     private function failed(Request $request,int $domain,string $action,array $errors)
     {

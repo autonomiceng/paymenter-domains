@@ -133,8 +133,14 @@ expect(!isset($notice['link_label']),'Automatic readmission has no Orders switch
 // A release check that fails is not a refusal: staff are not told to cancel and refund the paid order, which stays on hold.
 $checkFails=false;$failures=[];DB::connection()->beforeExecuting(static function(string $sql)use(&$checkFails):void{if($checkFails&&str_contains($sql,'from "orders"')){throw new RuntimeException('Synthetic private failure');}});
 Illuminate\Support\Facades\Log::listen(static function($entry)use(&$failures):void{if($entry->message==='Domains saved data read failed.'){$failures[]=$entry->context;}});
-$checkFails=true;$title=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($ready->fresh())['title'];$said=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($ready->fresh());$checkFails=false;expect(!str_contains($said,'Cancel and refund'),'A failed release check never tells staff to refund: '.$said);same(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::READ_FAILED,$title,'The request page says the check failed and names no other step');
-same([$ready->id,RuntimeException::class],[$failures[0]['record']??null,$failures[0]['exception_class']??null],'The failed check leaves its cause');same(['held','processing'],[$ready->fresh()->state,$ready->fresh()->safe_code],'A failed check keeps the paid order');
+// The first failure is the payment gateway's own code missing, as during an upgrade.
+$noGateway=null;foreach([DomainException::class=>static function(bool $on)use(&$noGateway):void{
+    if($on){$noGateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card','type'=>'gateway','enabled'=>true]);}else{$noGateway->forceDelete();}},
+    RuntimeException::class=>static function(bool $on)use(&$checkFails):void{$checkFails=$on;}] as $cause=>$fail){
+    $failures=[];$fail(true);$title=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($ready->fresh())['title'];$said=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($ready->fresh());$fail(false);
+    expect(!str_contains($said,'Cancel and refund'),'A failed release check never tells staff to refund: '.$said);same(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::CHECK_FAILED,$title,'The request page says the check failed and names no other step');
+    same([$ready->id,$cause],[$failures[0]['record']??null,$failures[0]['exception_class']??null],'The failed check leaves its cause');same(['held','processing'],[$ready->fresh()->state,$ready->fresh()->safe_code],'A failed check keeps the paid order');
+}
 $dispatch->enqueue($ready->id);same(['queued',null],[$ready->fresh()->state,$ready->fresh()->safe_code],'Orders on readmits a paid request stopped by Orders off');
 $suspended=$held('staff-orders-suspended-placeholder.com');\Illuminate\Support\Facades\Auth::setUser($staff);\App\Models\Service::findOrFail($suspended->service_id)->update(['status'=>'suspended']);
 same('Not sent. This hold can’t be released. Cancel and refund it.',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::reason($suspended),'A suspended service cannot return, so staff are not told to wait');

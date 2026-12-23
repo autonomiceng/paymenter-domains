@@ -279,7 +279,7 @@ final class TldFacts
                 $reason=(string)($r['reason']??''); // Catalogue observation audits have no staff-entered reason.
                 return ['time'=>$at,'change'=>$change,'reason'=>implode('. ',[...$detail,...($reason===''?[]:[$reason])]),'by'=>$r['actor_id']===null?'System':($names[$r['actor_id']]??'Staff #'.$r['actor_id']),...(isset($r['tld'])?['tld'=>(string)$r['tld']]:[])];
             },array_reverse(array_values($rows)));
-        }catch(\Throwable){return null;}
+        }catch(\PDOException $e){throw $e;}catch(\Throwable){return null;}
     }
     /** Account history: settings and price changes plus reminder email changes, newest first. Back-to-back system
      * runs of one kind read as one row with a count, so they don't push staff changes off the first page. */

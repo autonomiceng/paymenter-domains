@@ -8,12 +8,13 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
+use Paymenter\Extensions\Servers\Domains\Support\{FreshTransaction, UnexpectedError};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use App\Models\{BillingAgreement, Gateway, Invoice, InvoiceItem, InvoiceTransaction, Service, ServiceCancellation};
-use Illuminate\Support\Facades\{DB, Log};
+use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
-use Paymenter\Extensions\Servers\Domains\Money\{MoneyDecisions, StripeGateway};
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeCancellation};
@@ -31,16 +32,24 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         $permission = $scheduled ? $this->permission($op,$invoice,$l,true) : null;
         Operations::apply($op, OperationEvent::Note, ['policy'=>[...$op->policy,'renewal_auto_pay'=>$permission]]);
         if ($permission !== null) {
-            DB::afterCommit(static function () use ($invoice, $permission): void {
-                try {
-                    $gateway = Gateway::findOrFail($permission['gateway_id']);
-                    StripeGateway::checked($gateway)->dispatch($invoice->fresh());
-                } catch (\Throwable) {
-                    Log::warning('Domains renewal Auto Pay dispatch failed.');
-                }
+            DB::afterCommit(function () use ($op): void {
+                try { $this->start($op->fresh()); }
+                catch (\Throwable $error) { UnexpectedError::log($error, 'renewal Auto Pay start', (int) $op->id); }
             });
         }
     }
+
+    /** Starts the first charge. Minute work repeats this until the due day, in case a start was lost: the gateway asks for
+     * permission each time and ignores an invoice it already started. */
+    public function start(Operation $op): void
+    {
+        if ($op->action !== 'renew' || $op->state !== 'waiting' || !($permission = $op->policy['renewal_auto_pay'] ?? null)
+            || $this->cutoff($op) <= $this->clock->now()) { return; }
+        $gateway = Gateway::find($permission['gateway_id']);
+        if ($gateway?->enabled) { StripeGateway::checked($gateway)->dispatch(Invoice::findOrFail($op->invoice_id)); }
+    }
+    private function cutoff(Operation $op): \DateTimeImmutable
+    { return new \DateTimeImmutable($op->policy['calendar']['due'].'T00:00:00', $this->clock->now()->getTimezone()); }
 
     /** Current retained authority, outside payment locks. Recheck with renewalAutoPayStillAllowed before confirmation.
      * @return array{service_id:int,agreement_id:int,operation_id:int,operation_key:string,generation:int,cutoff:int}|null
@@ -56,10 +65,10 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
                 $l=HoldingLocks::take($seed);$op=$l['operations']->firstWhere('invoice_id',$invoiceId);
                 return $op ? $this->context($op,$l,true) : null;
             });
-        }catch(\Exception){return null;}
+        }catch(\DomainException){return null;}
     }
 
-    /** Plain-read final check for gateways already holding payment locks; errors never grant a debit. */
+    /** Plain-read final check for gateways already holding payment locks. False is an answer; an error is thrown, and grants no debit. */
     public function renewalAutoPayStillAllowed(int $invoiceId, array $expected): bool
     {
         try {
@@ -81,7 +90,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
             $identity_source=HoldingIdentitySource::resolve($domain,HoldingNativeIdentity::capture($domain,$native,$tld),$account,$cancel);
             $current=$this->context($op,compact('domain','service','server','account','cancel','operations','invoices','items','transactions','identity_source'),false);
             return $current!==null && $current===$expected;
-        } catch(\Throwable) { Log::warning('Domains renewal Auto Pay payment-time check failed; debit refused.'); return false; }
+        } catch(\DomainException|ModelNotFoundException) { return false; }
     }
 
     private function context(Operation $op,array $l,bool $lock): ?array
@@ -93,14 +102,16 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account'],!$lock);
         RenewalFunding::requireAuthority($op,$l);
         $invoice=DomainBilling::existingInvoice($op,$l);
+        RenewalFunding::requireIssuedDebt($invoice,$l['items']->firstWhere('id',$op->invoice_item_id),$l);
         $permission=$this->permission($op,$invoice,$l,$lock);
-        $cutoff=new \DateTimeImmutable($op->policy['calendar']['due'].'T00:00:00',$this->clock->now()->getTimezone());
+        $cutoff=$this->cutoff($op);
         if($permission===null||$cutoff<=$this->clock->now()||$permission!==($op->policy['renewal_auto_pay']??null)){return null;}
         return ['service_id'=>(int)$op->service_id,'agreement_id'=>$permission['agreement_id'],'operation_id'=>(int)$op->id,
             'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'cutoff'=>$cutoff->getTimestamp()];
     }
 
-    /** The writer or context has already proved the obligation's identity and authority. */
+    /** The writer or context has already proved the obligation's identity and authority. An error is not a "no": it is thrown,
+     * so a new invoice rolls back and the next minute issues it with the right answer. */
     private function permission(Operation $op, Invoice $invoice, array $l, bool $lock): ?array
     {
         $s = $l['service']; $d = $l['domain'];
@@ -115,10 +126,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         try {
             return ['agreement_id'=>(int)$agreement->id,'gateway_id'=>(int)$gateway->id,
                 'generation'=>StripeGateway::checked($gateway)->generation($s->user,$lock)];
-        } catch (\Throwable $e) {
-            if (MoneyDecisions::contention($e)) { throw $e; }
-            return null;
-        }
+        } catch (\DomainException) { return null; }
     }
 
     /** Read the owner's saved calendar, without loading retail or granting authority. */

@@ -82,16 +82,19 @@ final class DomainDecisions
     ];
     private const OWNER_OFF='Turned off by customer';
     public const NO_ACCOUNT='Registrar account not found. Check Registrars.';
-    public const UNREADABLE="Can't read saved data. Ask your site admin to check the encryption key.";
-    public const UNREADABLE_RENEWAL="Can't read renewal settings. Ask your site admin to check the encryption key.";
-    public const READ_FAILED="Couldn't read saved data. Reload the page.";
+    public const CHECK_KEY='Ask your site admin to check the encryption key.', LATER='Try again later.';
+    public const UNREADABLE="Can't read saved data. ".self::CHECK_KEY;
+    public const READ_FAILED='Couldn’t load the details. '.self::LATER;
     /** Why saved data shows nothing. Only data that won't decrypt blames the key. Any other failure is logged with its cause. */
-    public static function unreadable(\Throwable $error,int|string $record): string
+    public static function unreadable(\Throwable $error,int|string $record,string $failed=self::READ_FAILED): string
     {
         if($error instanceof DecryptException||$error->getPrevious() instanceof DecryptException){return self::UNREADABLE;}
         Log::warning('Domains saved data read failed.',['record'=>$record,...UnexpectedError::cause($error)]);
-        return self::READ_FAILED;
+        return $failed;
     }
+    /** The next step alone, for a row whose state already says "Couldn't read". Null for any other sentence. */
+    public static function nextStep(?string $said): ?string
+    { return match($said){self::UNREADABLE=>self::CHECK_KEY,self::READ_FAILED=>self::LATER,default=>null}; }
     /** Statuses where the registration exists, so its dates and registrar settings apply. */
     private const REGISTERED=['active','expired','grace','redemption'];
     public static function registered(Domain $d): bool { return $d->adoptionPending()||in_array($d->status,self::REGISTERED,true); }
@@ -130,7 +133,7 @@ final class DomainDecisions
             try { $first=!$pending&&!$d->last_synced_at&&(($families??\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
             catch (\Throwable) { $first=false; }
             try { $contact=OwnedDomains::owner(OwnedDomains::contacts($d)); $none=$pending?$unread:($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
-            catch (\Throwable $error) { $contact=null; $none=self::unreadable($error,(int)$d->id); }
+            catch (\Throwable $error) { $contact=null; $none=self::nextStep(self::unreadable($error,(int)$d->id)); }
             $f['Contacts']=Facts::row($contact['name']??null,sub:$contact['email']??$none);
             $nameservers=OwnedDomains::storedNameservers($d);
             $f['Nameservers']=Facts::row($nameservers,sub:$nameservers?null:$unread,demo:$nameservers&&$account&&DemoData::is($account));
@@ -191,7 +194,7 @@ final class DomainDecisions
                 fn(Operation $op)=>$op->safe_code==='renewal_cancelled_unpaid'||\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::reviewed($op,$d))->pluck('invoice_id'))->exists();
         $invoice=$renewalInvoice??$invoices->where('o.action','!=','renew')->first(['i.id','i.due_at']);
         if ($policy!==null&&!self::ended($d)) {
-            $unread=self::UNREADABLE; try { $renewal=RenewalStop::read($d); } catch (\Throwable $error) { $renewal=null; $unread=self::unreadable($error,(int)$d->id); }
+            $unread=self::CHECK_KEY; try { $renewal=RenewalStop::read($d); } catch (\Throwable $error) { $renewal=null; $unread=self::nextStep(self::unreadable($error,(int)$d->id)); }
             $cancel=$renewal&&$renewal['cancel']->contains('service_id',$d->service_id);
             $off=match(true) {$renewal===null=>null,RenewalStop::adopted($renewal)=>'Set at import',$pending=>'Until import',
                 RenewalStop::blocksExisting($renewal)=>'Service cancellation pending',$cancel=>'Cancels at period end',

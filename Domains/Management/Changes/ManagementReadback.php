@@ -114,15 +114,16 @@ trait ManagementReadback
             $proof = $recovery ? [...$entry, 'recovery_number'=>$recovery['number']] : $entry;
             $this->attempts->finish($op, $read, $proof, $refused, $ok ? 'succeeded' : ($terminal ? 'rejected' : null));
             Operations::apply($op, OperationEvent::Reply, [
-                'safe_code' => $email ? 'auth_email_accepted' : ($ok ? 'readback_confirmed' : ($refused?'management_provider_refused':'management_unconfirmed')),
+                'safe_code' => $email ? 'auth_email_accepted' : ($ok ? 'readback_confirmed' : ($refused?$result->reason??'management_provider_refused':'management_unconfirmed')),
                 'completed_at' => ($ok||$terminal) ? $this->clock->now() : null], $ok ? 'succeeded' : ($terminal ? 'rejected' : 'uncertain'));
-            if ($ok && $confirmed && ManagementEvidence::resolved($op,$l['domain'])) {
+            $known = $ok && $confirmed && ManagementEvidence::resolved($op,$l['domain']);
+            if ($known) {
                 $section = ManagementProgress::setting($op->action);
                 if (in_array($section, ['nameservers','lock','privacy'], true)) { $projection['sections'][$section]=ObservationProjection::section($l['domain'],$entry); }
-                // Keep the latest per-host result (including deletion) after its operation leaves the history window.
-                if (in_array($op->action,['glue_add','glue_update','glue_delete'],true) && is_string($facts['host']??null) && $facts['host']!=='') {
-                    $projection['record_reads'][$facts['host']]=['identity'=>ObservationRecords::identity($l['domain']),...$entry];
-                }
+            }
+            // Keep the latest per-host result (including deletion) after its operation leaves the history window, and the address that ended a change.
+            if (($known || $refused && $result->reason!==null) && in_array($op->action,['glue_add','glue_update','glue_delete'],true) && is_string($facts['host']??null) && $facts['host']!=='') {
+                $projection['record_reads'][$facts['host']]=['identity'=>ObservationRecords::identity($l['domain']),...$entry];
             }
             $discovery = $op->registrar_key === 'namesilo' && !$refused ? match ($op->action) {
                 'glue_add', 'glue_update', 'glue_delete' => 'glue',

@@ -21,9 +21,9 @@ final class AccountMoneyHolds
     public static function disputes(User $owner): array
     {
         try { $rows=StripeGateway::disputes($owner); }
-        catch (\PDOException $error) { throw $error; } catch (\Throwable) {
+        catch (\PDOException $error) { throw $error; } catch (\Throwable $error) {
             HookDiagnostics::unavailable('Account dispute holds',self::UNAVAILABLE,['Account dispute read']);
-            throw new \DomainException(self::UNAVAILABLE);
+            throw new \DomainException(self::UNAVAILABLE,0,$error);
         }
         if($rows===null){
             HookDiagnostics::unavailable('Account dispute holds',self::UNAVAILABLE,['Account dispute read']);

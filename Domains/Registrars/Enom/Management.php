@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementRequest, ManagementResult};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementRequest, ManagementResult, ManagementStopped};
+use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{BalanceReads, EnomTestManagement};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestWriteReservation};
@@ -104,6 +105,7 @@ final class Management extends ManagementProtocol
     protected function preparationKeys(string $action, #[\SensitiveParameter] array $frozen, #[\SensitiveParameter] array $prepared): array
     {
         if ($action === 'glue_update') { return ['old_ip']; }
+        if ($action === 'srv') { return ['host_ids']; }
         if (!in_array($action, ['privacy_purchase', 'privacy_renew'], true)) { return []; }
         // Purchase target follows dispatch day; renewal target follows its frozen base.
         foreach ($action === 'privacy_purchase' ? ['base'] : ['base', 'expected'] as $field) {
@@ -118,13 +120,14 @@ final class Management extends ManagementProtocol
     {
         $this->owned($r,$c); $p=$r->payload(); $a=$r->action;
         if(in_array($a,['dns','srv'],true)) {
-            $v=$this->get($r,$c,$a==='dns'?R::Hosts:R::Srv); $this->preparedRecords=[$a=>['records'=>ManagementRead::records($v,$a)]]; if($v->status!=='success'||ManagementInput::digest(ManagementRead::records($v,$a),$a)!==$p['preimage_digest']){throw new \DomainException('DNS preimage changed.');}
+            $rows=ManagementRead::records($this->get($r,$c,$a==='dns'?R::Hosts:R::Srv),$a); $this->preparedRecords=[$a=>['records'=>$rows]]; if(ManagementInput::digest($rows,$a)!==$p['preimage_digest']){throw new \DomainException('DNS preimage changed.');}
+            if($a==='srv'){$p['host_ids']=SrvRecords::ids($rows,$p['records']);}
         }
         if(str_starts_with($a,'glue_')) {
             $old=ManagementRead::glue($this->get($r,$c,R::HostStatus,['CheckNSName'=>$p['host']]),$p['host']);
-            if(($a==='glue_add'&&$old!==null)||($a!=='glue_add'&&$old===null)||($a==='glue_update'&&inet_pton($old)===inet_pton($p['ip']))){throw new \DomainException('Glue precondition changed.');}
-            if($a==='glue_update'){$p['old_ip']=$old;}
             $this->preparedRecords=['glue'=>['host'=>$p['host'],'ip'=>$old]];
+            if(!self::glueAsAsked($a,$p,$old)&&($conflict=GlueRecords::conflict($a,$old))!==null){throw new ManagementStopped($conflict);}
+            if($a==='glue_update'){$p['old_ip']=$old;}
         }
         if(str_starts_with($a,'privacy_')) {
             $v=$this->get($r,$c,R::Privacy); if($v->status!=='success'){throw new \DomainException('Privacy unknown.');} $s=ManagementRead::privacy($v);
@@ -152,9 +155,9 @@ final class Management extends ManagementProtocol
             $map=['first_name'=>'FirstName','last_name'=>'LastName','organization_name'=>'OrganizationName','job_title'=>'JobTitle','address1'=>'Address1','address2'=>'Address2','city'=>'City','state_province'=>'StateProvince','postal_code'=>'PostalCode','country'=>'Country','email_address'=>'EmailAddress','phone'=>'Phone','phone_ext'=>'PhoneExt','fax'=>'Fax'];
             foreach($p['role']==='all'?['registrant','admin','tech','auxbilling']:[$p['role']] as $role){foreach($p['contact'] as $k=>$v){$extra[($role==='auxbilling'?'AuxBilling':ucfirst($role)).$map[$k]]=$v;} $extra[($role==='auxbilling'?'AuxBilling':ucfirst($role)).'Fax']??='';}
             if($p['role']!=='all'){$extra['ContactType']=strtoupper($p['role']);}
-        } elseif(in_array($a,['dns','srv'],true)){
-            foreach($p['records'] as $i=>$row){$n=$i+1; $map=$a==='dns'?['name'=>'HostName','type'=>'RecordType','address'=>'Address','mx_pref'=>'MXPref']:['service'=>'Service','protocol'=>'Protocol','target'=>'Target','priority'=>'Priority','weight'=>'Weight','port'=>'Port','host_id'=>'HostID'];
-                foreach($map as $k=>$wire){if(isset($row[$k])&&($k!=='mx_pref'||$row['type']==='MX')){$extra[$wire.$n]=$k==='protocol'?strtoupper($row[$k]):$row[$k];}}}
+        } elseif($a==='srv'){$extra=SrvRecords::wire($p['records'],$p['host_ids']);}
+        elseif($a==='dns'){
+            foreach($p['records'] as $i=>$row){$n=$i+1; $extra+=['HostName'.$n=>$row['name'],'RecordType'.$n=>$row['type'],'Address'.$n=>$row['address']]+($row['type']==='MX'?['MXPref'.$n=>$row['mx_pref']]:[]);}
         } elseif(str_starts_with($a,'ds_')){$extra=['Alg'=>$p['ds']['algorithm'],'Digest'=>$p['ds']['digest'],'DigestType'=>$p['ds']['digest_type'],'KeyTag'=>$p['ds']['key_tag']];}
         elseif(str_starts_with($a,'glue_')){$args=[];$extra=match($a){'glue_add'=>['Add'=>'true','NSName'=>$p['host'],'IP'=>$p['ip']],'glue_update'=>['NS'=>$p['host'],'OldIP'=>$p['old_ip'],'NewIP'=>$p['ip']],default=>['NS'=>$p['host']]};}
         $ack=(new ResponseParser)->parse($cmd,$this->write($r,$c,$cmd->value,$args+$extra)); $id=$ack->value('orderid');
@@ -164,9 +167,12 @@ final class Management extends ManagementProtocol
         $refused=$ack->status==='rejected';
         try{$read=$this->observe($observed,$c);$ok=$read->confirmed;$refused=$refused||$read->refused;$facts+=$read->facts();}catch(\Throwable){$ok=false;}
         if(in_array($a,['privacy_purchase','privacy_renew'],true)){$ok=$ok&&isset($facts['order_id']);}
-        if(str_starts_with($a,'glue_')){$top=$ack->value('nssuccess');$nested=$ack->value(strtolower($cmd->value).'.nssuccess');$ok=$ok&&$ack->status==='success'&&($top??$nested)==='1'&&($top===null||$nested===null||$top===$nested);}
-        return new ManagementResult($ok,false,$facts,$refused);
+        // Enom answers every glue write in RegisterNameserver. A refused one is still done when the host is already as asked.
+        if(str_starts_with($a,'glue_')){$ok=$ok&&($ack->status==='rejected'||$ack->status==='success'&&($ack->value('nssuccess')??$ack->value('registernameserver.nssuccess'))==='1');}
+        return new ManagementResult($ok,false,$facts,$refused,$refused&&!$ok&&isset($facts['host'])?GlueRecords::conflict($a,$facts['ip']):null);
     }
+    private static function glueAsAsked(string $action, array $p, ?string $ip): bool
+    { return $action==='glue_delete'?$ip===null:($ip!==null&&inet_pton($ip)===inet_pton($p['ip'])); }
     public function observe(ManagementRequest $r, RequestContext $c): ManagementResult
     {
         $this->owned($r,$c);$p=$r->payload();$a=$r->action;$facts=[];$ok=false;$refused=false;
@@ -188,7 +194,7 @@ final class Management extends ManagementProtocol
             else{$expected=$p['privacy_terms']['expected']??null;$days=$expected&&$facts['expiry']?abs((int)(new \DateTimeImmutable($expected))->diff(new \DateTimeImmutable($facts['expiry']))->format('%r%a')):999;
                 $ok=$ok&&($a==='privacy_purchase'?$days<=1:$days===0);
                 $ok=$ok&&$r->orderId!==null&&ManagementRead::privacyOrder($this->get($r,$c,R::Order,['OrderID'=>$r->orderId]),$r->orderId,$r->name);}
-        }elseif(str_starts_with($a,'glue_')){$ip=ManagementRead::glue($v,$p['host']);$ok=$a==='glue_delete'?$ip===null:($ip!==null&&inet_pton($ip)===inet_pton($p['ip']));$facts=['host'=>$p['host'],'ip'=>$ip];}
+        }elseif(str_starts_with($a,'glue_')){$ip=ManagementRead::glue($v,$p['host']);$ok=self::glueAsAsked($a,$p,$ip);$facts=['host'=>$p['host'],'ip'=>$ip];}
         else{$kind=str_starts_with($a,'ds_')?'ds':$a;$rows=ManagementRead::records($v,$kind);$facts=['records'=>$rows];$actual=ManagementInput::canonical($kind,$rows);
             if($kind==='ds'){$contains=in_array(ManagementInput::canonical('ds',[$p['ds']])[0],$actual,true);$ok=$contains===($a==='ds_add');}
             else{$ok=$actual===ManagementInput::canonical($kind,$p['records']);}}

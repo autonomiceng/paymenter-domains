@@ -33,13 +33,17 @@ same('target.example.com.', $records['records'][1]['address'], 'Shared target sp
 same(20, $records['records'][2]['mx_pref'], 'MX distance has proven preference meaning');
 same($fixtures[3]['value'], $records['records'][3]['address'], 'TXT whitespace, quoting and URLs survive readback');
 same('0:issue:ca.example.com', $records['records'][4]['address'], 'CAA value survives without an edit mapping');
-same(25, $records['records'][5]['distance'], 'SRV distance is retained without interpreting priority');
+same(25, $records['records'][5]['priority'], 'SRV priority is the measured distance');
 same(5, $records['records'][5]['weight'], 'Documented SRV weight is parsed');
 same(443, $records['records'][5]['port'], 'Documented SRV port is parsed');
 same('sip.example.com.', $records['records'][5]['target'], 'Documented SRV target is normalized');
-same(false, $records['records'][5]['priority_proven'], 'SRV priority is explicitly unproven');
-expect(!isset($records['records'][5]['priority']), 'No invented SRV priority');
 same(['state' => 'complete', 'records' => []], Dns::inventory($body(['resource_record' => []]), 'example.com'), 'Explicit empty list is complete');
+// Recorded at the TEST registrar on 2026-12-22: a list with no records has no list, only this text.
+$none = ['detail' => 'No DNS records associated with this domain'];
+same(['state' => 'complete', 'records' => []], Dns::inventory($body($none), 'example.com'), 'The recorded reply for no records is an empty list');
+foreach ([['detail' => 'success'], $none + ['more' => true], ['code' => 280] + $none] as $other) {
+    same('unknown', Dns::inventory($body($other), 'example.com')['state'], 'Any other reply without a list stays unread');
+}
 // Literal JSON keeps malformed objects distinct from genuine arrays in the fixture itself.
 foreach (['{}', '{"0":'.json_encode($row).'}', '{"1":'.json_encode($row).'}',
     '{"0":'.json_encode($row).',"1":'.json_encode(array_replace($row, ['record_id' => 'second'])).'}'] as $rawRows) {

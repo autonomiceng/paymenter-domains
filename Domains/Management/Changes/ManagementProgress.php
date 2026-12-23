@@ -22,6 +22,8 @@ final class ManagementProgress
     public const TRY_AGAIN=' Try again. If it keeps happening, contact support.';
     /** A finished change is news for this long. After that the row's value says it. */
     public const SETTLED_SECONDS = 600;
+    /** The refusal while it is too soon for another auth code email, and the words before its time. */
+    public const EMAIL_COOLING='Transfer code cooldown active.', EMAIL_AGAIN='Another email can be requested at ';
     /** When another auth code email can be asked for: 10 minutes after the last one was sent, or asked for while none was. */
     public static function emailAgain(Operation $op): \DateTimeImmutable
     { return ($op->managementAttempt()?->sealedAt()??$op->created_at->toDateTimeImmutable())->modify('+10 minutes'); }

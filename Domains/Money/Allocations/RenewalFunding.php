@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use App\Enums\InvoiceTransactionStatus;
+use App\{Enums\InvoiceTransactionStatus, Models\Invoice, Models\InvoiceItem};
 use Paymenter\Extensions\Servers\Domains\{Models\Operation, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalDecision;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalEligibility, RenewalPhase};
@@ -73,12 +73,7 @@ final class RenewalFunding
         foreach (self::payments($op, $l) as $id => $amount) {
             $allocations[] = new RenewalAllocation(PostingSource::Payment, $id, $amount);
         }
-        if (!$sent) {
-            $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
-            if (PricingRule::minor($invoice->total)!==PricingRule::minor($item->price)) {
-                throw new OperationRefused(OperationFailure::PaymentReview,'Renewal debt changed. Review the invoice and credit notes before retrying.');
-            }
-        }
+        if (!$sent) { self::requireIssuedDebt($invoice, $item, $l); }
         $reservation = RenewalReservation::forOperation($op, $allocations);
         if (!$sent) {
             RenewalDecision::requireFunding($reservation->invoiceTotalMinor(), array_sum($reservation->postings(PostingSource::Payment)));
@@ -88,6 +83,15 @@ final class RenewalFunding
             RenewalDecision::requireFunding($reservation->invoiceTotalMinor(), InvoiceMoney::held($money));
         }
         return $reservation;
+    }
+
+    /** The invoice still asks for exactly what was issued. Payments don't change its total. */
+    public static function requireIssuedDebt(Invoice $invoice, InvoiceItem $item, array $l): void
+    {
+        $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
+        if (PricingRule::minor($invoice->total)!==PricingRule::minor($item->price)) {
+            throw new OperationRefused(OperationFailure::PaymentReview,'Renewal debt changed. Review the invoice and credit notes before retrying.');
+        }
     }
 
     /** Signed minor amounts by native posting id, from the same locked invoice facts. */

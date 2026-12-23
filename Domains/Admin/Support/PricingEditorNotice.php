@@ -79,7 +79,7 @@ final class PricingEditorNotice
             // Never use the 30-second customer display cache after a native price save.
             try {
                 $display=CallerRouting::resolve(AcquisitionOffers::class)?->display([$tld->tld])[$tld->tld]??[];
-            } catch (\Throwable $error) { $display=null; $recovery=DomainDecisions::unreadable($error,(int)$tld->id); }
+            } catch (\Throwable $error) { $display=null; $recovery=DomainDecisions::nextStep(DomainDecisions::unreadable($error,(int)$tld->id)); }
             foreach(['register'=>'Registration','transfer'=>'Transfer'] as $action=>$label){
                 $available=false;
                 foreach(TermSupport::publicYears($action) as $term){

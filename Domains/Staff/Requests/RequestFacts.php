@@ -40,6 +40,7 @@ final class RequestFacts
 {
     private const RETRY='The unsent request is waiting for a retry.';
     private const ORDERS_OFF='Orders are off for this account.';
+    public const CHECK_FAILED='Couldn’t check whether the hold can be released. Try again later.';
     private static function orders(bool $allowed): string
     { return $allowed?'Turn Orders back on for this registrar account.':'Ask staff who manage this registrar account to turn Orders back on.'; }
     /** Staff words for a credit record that cannot be read or is still blocked; customers see ReceiptReturns::REVIEW. */
@@ -447,7 +448,7 @@ final class RequestFacts
                 || !\Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionSetup::ready($op)) { return $stopped; }
         } catch (\Throwable $error) {
             // Only a refusal says the hold can't be released. A check that failed says so, and the paid order stays.
-            return !$ordersBack||$error instanceof \DomainException&&$error->getPrevious()===null ? $stopped : 'Not sent. '.DomainDecisions::unreadable($error,(int)$op->id);
+            return !$ordersBack||$error instanceof \DomainException&&$error->getPrevious()===null ? $stopped : 'Not sent. '.DomainDecisions::unreadable($error,(int)$op->id,self::CHECK_FAILED);
         }
         if (!$on) { return 'Ready to send. '.self::ORDERS_OFF; }
         return $op->state==='held' ? 'Ready to send.' : null;
@@ -641,7 +642,7 @@ final class RequestFacts
             if ($balancePending) { return $notice+self::readRetry($op)+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE
                 :(self::readLine($op)??ListNote::clause(Labels::reason($op->safe_code))).'.']; }
             // A release check that failed is the whole answer: there is nothing in the order to review.
-            if (in_array($failed=substr((string)$reason,strlen('Not sent. ')),[DomainDecisions::UNREADABLE,DomainDecisions::READ_FAILED],true)) { return $notice+['title'=>$failed]; }
+            if (in_array($failed=substr((string)$reason,strlen('Not sent. ')),[DomainDecisions::UNREADABLE,self::CHECK_FAILED],true)) { return $notice+['title'=>$failed]; }
             if ($reason===self::RETRY && $op->safe_code==='processing') { return $notice+['title'=>'Orders are back on for this account.',
                 'fallback'=>'Orders are back on, so ask domain staff to release the hold.']; }
             return $notice+RequestHoldReasons::notice($recovery,$reason,!($facts['release']??false)&&$recovery['blocked']===null);

@@ -195,9 +195,11 @@ final class ResponseParser
         foreach(['orderid','transferorderid','registryexpdate'] as $k){if(isset($d[$k])&&$d[$k]!==''){return false;}}
         if(isset($d['transferorder'])&&$d['transferorder']!==''&&(!is_array($d['transferorder'])||array_is_list($d['transferorder'])||isset($d['transferorder']['transferorderid'])&&$d['transferorder']['transferorderid']!=='')){return false;}
         foreach(['domaininfo','reactivatedomainname'] as $k){if(isset($d[$k])&&$d[$k]!==''&&(!is_array($d[$k])||array_is_list($d[$k])||isset($d[$k]['registryexpdate'])||isset($d[$k]['orderid']))){return false;}}
-        $top=$d['nssuccess']??null;$nested=$d[strtolower($command->value)]['nssuccess']??null;
+        $top=$d['nssuccess']??null;$nested=$d['registernameserver']['nssuccess']??null; // Every glue write answers in this element.
         if($top!==null&&$nested!==null&&$top!==$nested){return false;}
         if(in_array($command,[ManagementCommand::GlueAdd,ManagementCommand::GlueUpdate,ManagementCommand::GlueDelete],true)&&is_string($top??$nested)&&in_array($top??$nested,['0','false'],true)){return true;}
+        // The host exists. Its RRPCode still says 200.
+        if($command===ManagementCommand::GlueAdd&&($d['responses']['response']['responsenumber']??null)==='302158'){return true;}
         $codes=[];foreach(['rrpcode','responsecode'] as $k){if(isset($d[$k])&&$d[$k]!==''){$codes[]=$d[$k];}}
         if(!$codes){$errors=[];foreach((is_array($d['errors']??null)?$d['errors']:[])+$d as $k=>$v){if(preg_match('/^err[0-9]+$/D',(string)$k)&&is_string($v)&&trim($v)!==''){$errors[]=trim($v);}}
             if(!$errors||count($errors)!==(int)$d['errcount']){return false;}

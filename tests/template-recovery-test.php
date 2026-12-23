@@ -41,9 +41,12 @@ $check('Stale mounted Turn on and Turn off give the shared unreadable guidance',
  }
 });
 $check('A database error is not told as a changed template',function()use($make,$manager):void{
+ $logs=[];Illuminate\Support\Facades\Log::listen(static function($entry)use(&$logs):void{if($entry->message==='Domains DNS template enable failed.'){$logs[]=$entry->context;}});
  $row=$make();$saveFails=true;DB::connection()->beforeExecuting(static function(string $sql)use(&$saveFails):void{if($saveFails&&str_starts_with($sql,'update "domains_dns_templates"')){throw new Illuminate\Database\QueryException('fixture',$sql,[],new RuntimeException('Synthetic failure'));}});
  $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id])->callAction('enable');$saveFails=false;
- $page->assertNotified("Couldn't save");
+ app(Filament\Notifications\NotificationMailbox::class)->flush();$shown=new Filament\Notifications\Livewire\Notifications;$shown->mount();$shown->pullNotifications();
+ same(['danger'],$shown->notifications->map(static fn($notice)=>$notice->getStatus())->values()->all(),'A failed save is an error, not a warning about the template');
+ same([Illuminate\Database\QueryException::class],array_column($logs,'exception_class'),'Its cause is logged');expect(!str_contains(json_encode($logs),'Synthetic failure'),'Without the message');
  same(false,(bool)DnsTemplate::find($row->id)->enabled,'A failed save changes nothing');
 });
 foreach($errors as$e){echo "FAIL $e\n";}expect($errors===[],implode('; ',$errors));$nativeSuccessful=true;echo "Native template recovery and lifecycle wording passed.\n";

@@ -77,7 +77,7 @@ try{
     $unreadable=TldFacts::history($server->id,$t->id);
     same(null,$unreadable,'Corrupt current history returns strict null');
     tldPanel();
-    Livewire\Livewire::actingAs($u)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$t->id])->assertSee(DomainDecisions::UNREADABLE);
+    Livewire\Livewire::actingAs($u)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$t->id])->assertSee(DomainDecisions::CHECK_KEY);
 }finally{$current->update(['details'=>$ciphertext]);}
 same($ciphertext,(clone $current)->value('details'),'Current history restores the exact raw ciphertext');
 validatedHistory($server->id,$t->id,$u->id);

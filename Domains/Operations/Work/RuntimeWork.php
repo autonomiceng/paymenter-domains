@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Work;
-use Illuminate\Support\Facades\Schema;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
@@ -18,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, Refun
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies;
@@ -109,6 +108,7 @@ final readonly class RuntimeWork
         $priority=static function(Operation $op):array{try{return TransferPolling::priority($op);}catch(\Throwable){return [1,0,$op->id];}};
         foreach(FairDueScan::rows('operation',(int)$a->server_id,$q,25,$priority) as $op){
             if($op->action==='transfer'){$this->transferPayment($op);}
+            if($op->action==='renew'){$this->attempt('renewal_auto_pay',fn()=>(new AutoPayAuthorization($this->clock))->start($op),(int)$op->id);}
             $this->attempt('operation',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);
         }
         if(FairDueScan::room()){FairDueScan::save('operation',0,['finished_at'=>$this->clock->now()->getTimestamp()]);}
@@ -131,7 +131,7 @@ final readonly class RuntimeWork
     }
     private function turn(bool $operationsOnly): void
     {
-        OperationClaims::outside();if(!Schema::hasTable('domains_runtime_turns')){return;}
+        OperationClaims::outside();
         $local=[
             'operation'=>fn($a)=>$this->operations($a),
             'retirement_review'=>fn($a)=>app(AcquisitionRetirement::class)->reviewUnpaid($a),

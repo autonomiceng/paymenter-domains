@@ -142,7 +142,8 @@ final class AcquisitionOffers
     }
 
     /** Evaluate every catalogue-supported acquisition term under the current public gates. Endings are read in
-     * batches that are released before the next one, so a whole-catalogue read stays within a fixed memory size. */
+     * batches that are released before the next one, so a whole-catalogue read stays within a fixed memory size.
+     * A database error always leaves: a caller must never take it for an ending nobody sells. */
     private function eligibleRows(array $endings, ?int $serverId = null, ?array &$transferOpen = null, int $batch = self::BATCH): \Generator
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Display requires unlocked reads.'); }
@@ -156,7 +157,7 @@ final class AcquisitionOffers
             try {
                 $b = AccountBindings::binding($accounts[$id]);
                 $credential = $this->bindings->offerCredentialRevision($b);
-            } catch (\Throwable) { continue; /* Missing/disabled/invalid account withdraws only its own endings. */ }
+            } catch (\PDOException $error) { throw $error; } catch (\Throwable) { continue; /* Missing/disabled/invalid account withdraws only its own endings. */ }
             try { $savedEndings = $settings?->get($id)?->value; }
             catch (\Throwable) { $savedEndings = ''; }
             foreach (array_chunk($group->pluck('tld')->all(), $batch) as $names) {
@@ -179,7 +180,7 @@ final class AcquisitionOffers
                             } catch (\Throwable) { /* This ending/term is unavailable; keep healthy siblings. */ }
                         }
                     }
-                } catch (\Throwable) { continue 2; /* An unreadable account withdraws only its own remaining endings. */ }
+                } catch (\PDOException $error) { throw $error; } catch (\Throwable) { continue 2; /* An unreadable account withdraws only its own remaining endings. */ }
             }
         }
     }

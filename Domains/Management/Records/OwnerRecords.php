@@ -13,11 +13,12 @@ final class OwnerRecords
 {
     public static function restoreSrv(Domain $d,array $p): array
     {
-        $known=array_map(ManagementPayload::srv(...),ObservationProjection::sections($d)['srv']['facts']['records']??[]);
+        $known=array_map(DnsRecord::srv(...),ObservationProjection::sections($d)['srv']['facts']['records']??[]);
         if (array_filter($p['record_sources']??[],static fn($source)=>$source!=='')
             && ManagementPayload::digest($known,'srv')!==($p['preimage_digest']??null)) { throw new OwnerFormValidation(['srv.records']); }
         foreach (ManagementPayload::recordSources($p,self::ordered('srv',$known),'srv') as $i=>$row) {
-            if (isset($row['host_id'])) { $p['records'][$i]['host_id']=$row['host_id']; }
+            // The form has no field for it, so a saved record keeps its name.
+            if (isset($row['name'])) { $p['records'][$i]+=['name'=>$row['name']]; }
         }
         unset($p['record_sources']);return $p;
     }
