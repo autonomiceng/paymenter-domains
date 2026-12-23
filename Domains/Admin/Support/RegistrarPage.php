@@ -76,7 +76,9 @@ trait RegistrarPage
     {
         $id = $this->account;$setup = fn (string $name) => SettingsActions::setup($id, $this->reviewStamp, $name);
         if (!$this->record()) { return [$setup('configure'), $setup('enroll_sandbox')]; }
-        return [...($this->record()->environment === 'test' && !$this->record()->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []), Sheet::more([$setup('configure')])];
+        return [...($this->record()->environment === 'test' && !$this->record()->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []),
+            // Enom's API user row has its own Edit.
+            ...($this->record()->registrar_key === 'enom' ? [] : [Sheet::more([$setup('configure')])])];
     }
     protected function afterActionCalled(Action $action): void
     {

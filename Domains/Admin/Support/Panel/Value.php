@@ -62,6 +62,8 @@ final class Value implements Htmlable
     }
     /** The staff line's closing sentence, empty for customers. */
     public function shownNote(): ?string { return $this->reader === Reader::Staff ? $this->note : null; }
+    /** The state's word without its mark, for a row whose cause the page's one notice already gives. */
+    public function quiet(): self { return new self('plain', $this->word, null, null, $this->sub, null, null); }
     /** True for Checking: we wait on the registrar, so a row holding it gets the waiting edge. */
     public function waits(): bool { return $this->state === State::Checking; }
     /** The staff line, empty for customers. @return list<Fact> */

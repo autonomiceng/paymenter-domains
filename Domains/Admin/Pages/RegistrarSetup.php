@@ -123,7 +123,7 @@ class RegistrarSetup extends QueryListPage
     {
         if (isset($this->rows[$s->id])) { return $this->rows[$s->id]; }
         $a=Account::where('server_id',$s->id)->first();$status=RegistrarFacts::status($s,$a);$connected=RegistrarFacts::connected($a,$status);
-        $balance=$connected?RegistrarFacts::balance($a):null;
+        $balance=$connected?RegistrarFacts::balance($a,$status):null;
         return $this->rows[$s->id]=['account'=>$a,'status'=>$status,'connected'=>$connected,'domains'=>Domain::where('server_id',$s->id)->count(),
             'demo'=>$a!==null&&DemoData::is($a),'balance'=>$balance,'note'=>self::note($status['reason'],$balance,$a,\Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty::accountStep((int)$s->id),$status['act']??false)];
     }

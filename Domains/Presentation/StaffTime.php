@@ -9,7 +9,8 @@ use DateTimeZone;
 
 final class StaffTime
 {
-    private const TIME = 'M j, Y, g:i A';
+    /** No-break spaces keep a time with its AM or PM and its zone when a line wraps. */
+    private const TIME = "M j, Y, g:i\u{a0}A\u{a0}";
 
     public static function day(string|DateTimeInterface|null $date): ?string
     { return ($date instanceof DateTimeInterface ? $date : self::calendarDay($date))?->format('M j, Y'); }
@@ -33,10 +34,10 @@ final class StaffTime
     }
 
     public static function utc(int|DateTimeInterface $at): string
-    { return gmdate(self::TIME, $at instanceof DateTimeInterface ? $at->getTimestamp() : $at).' UTC'; }
+    { return gmdate(self::TIME, $at instanceof DateTimeInterface ? $at->getTimestamp() : $at).'UTC'; }
 
     public static function at(int|DateTimeInterface $at): string
-    { return self::local($at instanceof DateTimeInterface ? $at->getTimestamp() : $at)->format(self::TIME.' T'); }
+    { return self::local($at instanceof DateTimeInterface ? $at->getTimestamp() : $at)->format(self::TIME.'T'); }
 
     public static function local(int $at): DateTimeImmutable
     { return (new DateTimeImmutable('@'.$at))->setTimezone(self::zone()); }

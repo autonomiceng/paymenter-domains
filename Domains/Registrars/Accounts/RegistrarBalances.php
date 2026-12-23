@@ -58,18 +58,19 @@ final readonly class RegistrarBalances
         $namesilo=$environment==='live'?\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Live:\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox;
         return match($registrar){'enom'=>'https://cp.enom.com/','namesilo'=>$namesilo->origin().'/cart/add-funds',default=>throw new \DomainException('Unknown registrar.')};
     }
-    public static function facts(Account $a,\DateTimeImmutable $now): array
+    /** $paused: one connection problem stops every call, and the page says so once, so the last amount stays and no cause shows. */
+    public static function facts(Account $a,\DateTimeImmutable $now,bool $paused=false): array
     {
         $saved=Account::whereKey($a->id)->value('balance_observation');$row=$saved===null?null:(object)$saved;
         // A native credential edit is not account verification. Retain the cache, but never
         // display its amount while the current server configuration cannot prove this binding.
         $available=app(AccountBindings::class)->configurationAvailable((int)$a->server_id);
         $forecast=BalanceForecast::for($a,$now);
-        $unknown=!$available||!$row?->read_at||$row->last_error_code!==null||$row->amount===null||$row->currency!==$forecast['currency'];
+        $code=$paused?null:$row?->last_error_code;
+        $unknown=!$available||!$row?->read_at||$code!==null||$row->amount===null||$row->currency!==$forecast['currency'];
         $low=!$unknown&&WriteMoney::compare($row->amount,$forecast['total'])<0;
-        $code=$row?->last_error_code;
         // Missing always carries its cause; a failed check hides the retained amount.
-        $cause=match(true){!$available=>"Couldn't load the account's settings. Use Edit API credentials.",
+        $cause=match(true){$paused=>null,!$available=>"Couldn't load the account's settings. Use Edit API credentials.",
             $code==='configuration_unavailable'=>"The last check couldn’t load the account settings. Use Check balance.",
             $code==='rate_limited'=>'Check delayed. Try again in a minute.',
             $code!==null=>'Last check failed. Use Check balance.',!$row?->read_at||$row->amount===null=>'Not checked yet. Use Check balance.',$unknown=>'Balance is not in USD. Ask the registrar to switch this account to USD.',default=>null};

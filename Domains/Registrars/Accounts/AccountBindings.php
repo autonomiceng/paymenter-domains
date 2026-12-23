@@ -71,9 +71,8 @@ final class AccountBindings
                             'environment' => $binding->environment->value, 'stable_identity' => $identity,
                             'account_fingerprint' => $binding->fingerprint]));
                     }
+                    // A new key for the same account leaves Orders as staff left it. A new account starts with Orders off.
                     $this->saveVerifiedCredentials($binding, $credentials);
-                    // Rotation pauses processing until deliberately resumed, preserving binding and live site.
-                    $account->processing_enabled = false; Account::withVerifiedBindingWrite(static fn () => $account->save());
                     $review?->record('verified_and_saved');
                     return $binding;
                 });
@@ -130,8 +129,6 @@ final class AccountBindings
                     }
                     $this->saveSecret($serverId, LocalAccountEnrollment::KEY, json_encode($facts, JSON_THROW_ON_ERROR));
                     $this->saveVerifiedCredentials($binding, $credentials);
-                    $account->processing_enabled = false;
-                    Account::withVerifiedBindingWrite(static fn () => $account->save());
                     $review->record('authenticated_and_saved');
                 });
             } catch (\Throwable) { throw new \DomainException('Local account configuration could not be saved.'); }

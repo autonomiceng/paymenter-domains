@@ -29,6 +29,13 @@ final class AccountStatus
         [$label, $tone] = self::SET[$key];
         return ['label' => $label, 'tone' => $tone, 'reason' => $reason ?? $default];
     }
+    /** One connection problem stops every registrar request. The account page says $reason and $step once, in its notice; $act when staff can fix it.
+     * @return array{label:string,tone:string,reason:string,step:?string,act:bool,paused:true} */
+    public static function paused(string $reason, ?string $step = null): array
+    {
+        [$label, $tone] = self::SET['connection_failed'];
+        return ['label' => $label, 'tone' => $tone, 'reason' => $reason, 'step' => $step, 'act' => $step === null, 'paused' => true];
+    }
     /** A connected account with Orders on that sells no TLD. $reason names the cause and its fix, so staff must act.
      * @return array{label:string,tone:string,reason:string,act:true} */
     public static function notSelling(string $reason): array

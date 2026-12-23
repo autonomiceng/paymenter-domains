@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\AccountStatus;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -56,11 +56,20 @@ final class RegistrarFacts
         if ($configuration==='configuration_unavailable'&&$account&&NameSiloSandbox::enrolled($account)&&!NameSiloSandbox::enabled()) {
             return AccountStatus::for($configuration,true,AccountStatus::TEST_MODE_OFF);
         }
+        if ($configuration==='configuration_unavailable'&&$account&&!app(AccountBindings::class)->hasRegistrar($account->registrar_key)) {
+            return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is off in this site’s configuration.','Your site admin can turn it on.');
+        }
         if ($configuration!=='matched'||!$account) { return AccountStatus::for($configuration); }
+        if (AccountReadBudget::loginRefused((int)$server->id)) { return AccountStatus::paused(self::refusedLogin($account->registrar_key)); }
         if (DemoData::paused($account)) { return AccountStatus::for($configuration,false,AccountStatus::DEMO_PAUSED); }
         if ($account->processing_enabled&&($why=self::notSelling($account, $sales))!==null) { return AccountStatus::notSelling($why); }
         return AccountStatus::for($configuration,(bool)$account->processing_enabled);
     }
+    public static function refusedLogin(string $registrar): string
+    { return TldFacts::registrar($registrar).' rejected the '.($registrar==='enom'?'user ID or API token':'API key').'.'; }
+    /** When this account's login last worked: a price or balance read, or the check that connected it. */
+    public static function lastWorked(Account $account): int
+    { return max((int)self::lastSync((int)$account->server_id),(int)($account->balance_observation['read_at']??0),(int)$account->created_at?->getTimestamp()); }
     /** Why an account sells no TLD to new customers, with the fix, or null while it sells one (or its sales can't be read).
      * Only TLDs whose new orders go to this account can sell, so only those are read, and the first one for sale ends the read.
      * The most common reason names the cause; its fix is the one the TLD page gives. */
@@ -127,9 +136,9 @@ final class RegistrarFacts
     { return $account?($account->environment==='live'?'Live':'Test'):null; }
     /** The balance facts every page reads; 'missing' is the State for a balance it can't show (RegistrarBalances::facts).
      * @return array{value:?string,checked:?int,attempted:?int,low:bool,missing:?\Paymenter\Extensions\Servers\Domains\Presentation\State,cause:?string,due:string,without_cost:int,funds:?string} */
-    public static function balance(Account $account): array
+    public static function balance(Account $account,array $status=[]): array
     {
-        $f=RegistrarBalances::facts($account,app(Clock::class)->now());
+        $f=RegistrarBalances::facts($account,app(Clock::class)->now(),$status['paused']??false);
         return ['value'=>$f['balance'],'checked'=>$f['checked'],'attempted'=>$f['attempted'],'low'=>$f['low'],'missing'=>$f['missing'],'cause'=>$f['cause'],'due'=>$f['total'],'without_cost'=>$f['unknown'],'unreadable'=>$f['unreadable'],'unpriced'=>$f['unpriced'],'unobserved'=>$f['unobserved'],
             'funds'=>RegistrarBalances::fundsUrl($account->registrar_key,$account->environment)];
     }

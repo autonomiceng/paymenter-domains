@@ -15,7 +15,7 @@ final class RegistrarRows
     private const SETTINGS = ['Registrar', 'API user', 'What you sell', 'New domains use', 'Customer pays', 'Card fee'];
     private const NOT_YET = 'Not available yet';
 
-    /** A checklist row's value. @param array{label:string,value:?string,tone:?string,cause:mixed,help?:?string,mono?:bool,money?:bool} $r */
+    /** A checklist row's value. 'quiet' drops a state's mark. @param array{label:string,value:?string,tone:?string,cause:mixed,help?:?string,mono?:bool,money?:bool,quiet?:bool} $r */
     public static function value(array $r): Value
     {
         [$sub] = self::line($r['cause'] ?? null);
@@ -63,7 +63,7 @@ final class RegistrarRows
             $extra = array_values(array_filter($actions))[0] ?? null;
             if ($extra !== null) { $row->also($extra); }
         } else {
-            $row = Row::make($r['label'], self::value($r));
+            $row = Row::make($r['label'], empty($r['quiet']) ? self::value($r) : self::value($r)->quiet());
             $actions = array_slice(array_values(array_filter($actions)), 0, Row::MAX_ACTIONS);
             if ($actions !== []) { $row->actions(...$actions); }
         }
