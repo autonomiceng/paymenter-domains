@@ -6,8 +6,10 @@ function storefrontViews(): void
 {
     app('router')->getRoutes()->refreshNameLookups();
     $dir = getenv('PAYMENTER_TEST_FIXTURE').'/resources/views/domains-harness';
-    if (!is_dir($dir.'/layouts')) { mkdir($dir.'/layouts', 0700, true); }
-    file_put_contents($dir.'/layouts/app.blade.php', '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>{{ $slot }}</body></html>');
+    if (!is_dir($dir.'/layouts')) {
+        mkdir($dir.'/layouts', 0700, true);
+        file_put_contents($dir.'/layouts/app.blade.php', '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>{{ $slot }}</body></html>');
+    }
     app('view')->getFinder()->prependLocation($dir);
     app('view')->addNamespace('domains', dirname(__DIR__, 2).'/Domains/resources/views');
     app('view')->share('errors', new Illuminate\Support\ViewErrorBag);

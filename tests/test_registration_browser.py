@@ -1,5 +1,6 @@
 """Drive native domain order controls with rendered Blade and offline responses."""
 # MIT, Copyright (c) 2026 Autonomic Engineering.
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import subprocess
@@ -12,10 +13,17 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     fixture = Path(os.environ['PAYMENTER_TEST_FIXTURE'])
     with tempfile.TemporaryDirectory(prefix='domains-registration-', dir=fixture.parent) as temporary:
-        for fixture_script in ('client-script-render.php', 'storefront-unsold-ending-test.php', 'order-contact-form-test.php',
-                               'registration-namesilo-nexus-test.php', 'transfer-entry-test.php'):
-            subprocess.run([str(ROOT/'scripts/php-test'), f'tests/{fixture_script}', temporary],
-                           cwd=ROOT, check=True, timeout=30)
+        def render(fixture_script):
+            # Scripts running at once must not read each other's half-written compiled views.
+            with tempfile.TemporaryDirectory(prefix='domains-views-', dir=fixture.parent) as views:
+                subprocess.run([str(ROOT/'scripts/php-test'), f'tests/{fixture_script}', temporary],
+                               cwd=ROOT, env=dict(os.environ, VIEW_COMPILED_PATH=views), check=True, timeout=30)
+
+        # The first script also writes the layout the others share. The slowest of the rest starts first.
+        render('client-script-render.php')
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(render, ('registration-namesilo-nexus-test.php', 'order-contact-form-test.php',
+                                   'transfer-entry-test.php', 'storefront-unsold-ending-test.php')))
         subprocess.run(['node', '-e', r'''
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
@@ -439,7 +447,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         await context.close();
     };
     try {
-        for (const width of [390, 1440]) await checkViewport(width);
+        await Promise.all([390, 1440].map(checkViewport));
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });
 ''', temporary, str(fixture)], cwd=ROOT, check=True, timeout=60)
