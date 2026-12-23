@@ -17,16 +17,13 @@ foreach(['custom','unconfirmed'] as $delegation){
 $server=App\Models\Server::findOrFail($d->server_id);$server->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $dto=$owners->present($d->fresh());same(null,$dto->management['dns']['records'],'Unknown DNS is held, never an empty authoritative list');
 expect(!$dto->changesUnavailable,'Available DS/child-host additions suppress the settings-unavailable notice');
-$html=$page();$dom=storefrontDom($html);
+$html=$page();$dom=storefrontDom($html);$rows=domainPage($html);
 same(0,$dom->query('//form[contains(@action,"/manage/nameservers")]')->length,'A no-read active domain has no nameserver form until its first read finishes');
-same(1,$dom->query('//li[@id="nameservers"]/span[@class="domains-row__a"]/button[@disabled][normalize-space()="Edit"]')->length,'Its nameserver Edit shows, turned off');
+same([null,true],[$rows['nameservers']['opens'],$rows['nameservers']['blocked']],'Its nameserver Edit shows, turned off');
 same(false,$dto->management['dns']['recordCheckHeld'],'An initial unread inventory is not a stopped read');
 $read=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now());
 same('unknown',$read['families']['dns']['state'],'Unread DNS has no confirmed inventory');
-$checkState=$read['read_checking']?'Checking':'Missing';
-same([$checkState,''],[trim($dom->query('//li[@id="dns"]//span[@data-record-family="dns"]')->item(0)?->textContent??''),
-    trim($dom->query('//li[@id="dns"]/span[@class="domains-row__v"]')->item(0)->textContent)],'Unknown DNS says its exact check state once, beside the label');
-same(0,$dom->query('//li[@id="ds" or @id="glue" or @id="srv"]')->length,'Unread DS, glue and SRV have no row of their own');
+same([$read['read_checking']?'checking':'not_read_yet',[]],[$rows['dns']['state'],array_intersect(['ds','glue','srv'],array_keys($rows))],'Unknown DNS says its exact check state, and unread DS, glue and SRV have no row of their own');
 same(0,$dom->query('//form[contains(@action,"/manage/dns")]')->length,'Unread DNS has no replacement form');
 same(0,$dom->query('//form[contains(@action,"/manage/srv")]')->length,'Unread SRV has no replacement form');
 same(0,$dom->query('//form[contains(@action,"/manage/ds_add")]')->length,'Unknown DS has no addition form before the first read');
@@ -63,9 +60,9 @@ foreach($cases as$action=>$payload){
     $op=$d->operations()->orderByDesc('id')->firstOrFail();same('queued',$op->state,'Queued is not sent');
     try{$controller->manage($stale,$d->id,$action);expect(false,'Replay refused');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(419,$e->getStatusCode(),'Single-use action key');}
     if(str_starts_with($action,'glue_')){
-        $pending=storefrontDom($page());$status=$pending->query('//li[@id="glue"]//*[@data-management-pending="glue"]')->item(0);
-        same(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED,trim((string)$status?->textContent),'Queued glue shows its status on the owner row');
-        same(0,$pending->query('//li[@id="glue"]//form')->length,'Pending glue has no second change control');
+        $pending=domainPage($page())['glue'];
+        expect(str_contains($pending['text'],Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED),'Queued glue shows its status on the owner row');
+        same([null,[]],[$pending['opens'],$pending['forms']],'Pending glue has no second change control');
     }
     same('succeeded',$management->run($op->id,$driver)->state,$action.' uses existing grant and typed readback');
     if($action==='ds_add'){same(1,count($owners->present($d->fresh())->management['ds']['records']),'Single DS tuple renders');}
@@ -90,10 +87,11 @@ $html=$page();expect(!str_contains($html,'host_id')&&!str_contains($html,'HostID
 $rows=array_map(fn($i)=>['name'=>'record'.$i,'type'=>'TXT','address'=>'<synthetic> & text','mx_pref'=>10],range(1,50));
 same('succeeded',$list('dns',$rows)->state,'Maximum DNS records');
 $full=storefrontDom($dnsOpen(['add'=>'1'])->getContent());same([51,0],[$full->query('//*[@role="row"][position()>1]')->length,$full->query('//form')->length],'A full list shows every record, with the service, and takes no new one');
+$saved=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh())['dns']['text'];
 $dto=$owners->present($d->fresh());$long=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($dto),'name'=>placeholderComFixtureName((str_repeat('a',51).'-placeholder').'.com')]);
 $html=view('domains::show',['domain'=>$long,'keys'=>array_fill_keys(['setup','recovery','code','renew','auto-renew',...\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS],str_repeat('a',64))])->render();$dom=storefrontDom($html);
 // DNS and SRV share one row, which shows the newest result.
-expect(str_contains($dom->query('//li[@id="dns"]')->item(0)->textContent,'Saved.'),'The saved DNS section says Saved.');
+expect(str_contains(domainPage($html)['dns']['text'],$saved),'The saved DNS section says how the save ended');
 expect(str_contains($html,(str_repeat('a',51).'-placeholder')),'Long label preserved');expect(!str_contains($html,'value="<synthetic>'),'Record values escaped');
 $ids=[];foreach($dom->query('//*[@id]')as$node){expect(!isset($ids[$node->getAttribute('id')]),'Unique field IDs: '.$node->getAttribute('id'));$ids[$node->getAttribute('id')]=true;}
 foreach($dom->query('//*[@aria-describedby]')as$node){foreach(explode(' ',$node->getAttribute('aria-describedby'))as$id){expect(isset($ids[$id]),'Every description exists');}}
@@ -105,17 +103,17 @@ same(0,$dom->query('//input[@name="confirmed"]')->length,'No form carries a hidd
 foreach(['account_fingerprint','provider_domain_id','old_ip','profile_id','cost']as$private){expect(!str_contains($html,'name="'.$private.'"'),'No private authority serialized');}
 expect(!preg_match('/As of \d{4}-\d{2}-\d{2}T/',strip_tags($html))&&str_contains($html,'data-domains-time'),'Read times follow the date rule');
 // DNS and SRV records share one row, which shows the newest change to either, on the owner page and for staff.
-$rowText=fn()=>preg_replace('/\s+/u',' ',storefrontDom($page())->query('//li[@id="dns"]')->item(0)->textContent);$failed='change failed.';
+$rowText=fn()=>domainPage($page())['dns']['text'];$newest=fn()=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh())['dns']['text'];
 $staffRow=fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::progress(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh()),'dns');
 $save=function(string $action,array $rows,bool $refused)use($list,$state):string{$state->fault=$refused?'refused':'';$done=$list($action,$rows)->state;$state->fault='';return $done;};
 $srv=static fn(int $port)=>[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>5,'port'=>$port,'target'=>'sip.example.com.']];
 same('rejected',$save('dns',[['name'=>'@','type'=>'TXT','address'=>'refused','mx_pref'=>10]],true),'The registrar refuses the DNS change');
-expect(str_contains($rowText(),'The DNS records change failed.')&&($staffRow()['text']??'Saved.')!=='Saved.','Both pages show the DNS failure');
+$dnsFailed=$newest();expect($dnsFailed!==$saved&&str_contains($rowText(),$dnsFailed)&&($staffRow()['text']??$saved)!==$saved,'Both pages show the DNS failure');
 same('succeeded',$save('srv',$srv(8444),false),'The SRV change completes at once');
-expect(str_contains($rowText(),'Saved.')&&!str_contains($rowText(),$failed),'The newer SRV save takes its place');
-same('Saved.',$staffRow()['text']??null,'Staff read Saved. too');
+expect(str_contains($rowText(),$saved)&&!str_contains($rowText(),$dnsFailed),'The newer SRV save takes its place');
+same($saved,$staffRow()['text']??null,'Staff read the same');
 same('rejected',$save('srv',$srv(8445),true),'The registrar refuses the SRV change');
-expect(str_contains($rowText(),'The SRV records change failed.'),'The SRV failure names SRV records, not DNS records');
+expect(!in_array($newest(),[$saved,$dnsFailed],true)&&str_contains($rowText(),$newest()),'The SRV failure names SRV records, not DNS records');
 $server->settings()->where('key','domains_dns_tools')->update(['value'=>'0']);$dto=$owners->present($d->fresh());
 foreach(['dns','srv','ds']as$kind){same([],$dto->management[$kind]['actions']??[],'Tools off removes each action');}
 same('The registrar confirmed the last DS record was deleted. DNSSEC is Off.',$dto->management['ds']['progress']['text']??null,'DNSSEC keeps its confirmed final-deletion status when tools are off');expect(isset($dto->management['glue']),'Glue follows its own engine authority');

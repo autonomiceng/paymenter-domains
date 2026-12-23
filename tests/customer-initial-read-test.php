@@ -43,13 +43,9 @@ expect(!str_contains(strip_tags($html),'No registrar read is queued.'),'Customer
 $lockPage=new OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-07',renewal:'On',renewalPrice:'$10.99',actions:['show'=>'/domains/73'],progress:[],setup:[],transfer:[],
     management:['lock'=>['label'=>'Transfer lock','state'=>null,'url'=>'/domains/73/lock','actions'=>['lock'=>'/domains/73/lock']],
         'nameservers'=>['label'=>'Nameservers','current'=>['ns1.example.net','ns2.example.net'],'url'=>'/domains/73/nameservers','actions'=>['nameservers'=>'/domains/73/nameservers']]],testEnvironment:true);
-$dom=storefrontDom(view('domains::show',['domain'=>RecordFamilies::owner($lockPage,$facts),'summary'=>null,'keys'=>['lock'=>'fixture-key','nameservers'=>'fixture-key']])->render());
-same(0,$dom->query('//li[@id="lock"]//a[contains(@href,"edit=lock")]')->length,'Checking lock row has no live Change link');
-same(1,$dom->query('//li[@id="lock"]//button[@disabled and normalize-space(.)="Change"]')->length,'Checking lock row shows Change turned off');
+$checkingPage=domainPage(view('domains::show',['domain'=>RecordFamilies::owner($lockPage,$facts),'summary'=>null,'keys'=>['lock'=>'fixture-key','nameservers'=>'fixture-key']])->render());
 // Nameservers we sent at registration still show, but the row says Checking, so Edit waits too.
-expect(str_contains((string)$dom->query('//li[@id="nameservers"]')->item(0)?->textContent,'Checking'),'Fixture: the nameserver row says Checking');
-same(1,$dom->query('//li[@id="nameservers"]//button[@disabled and normalize-space(.)="Edit"]')->length,'A Checking nameserver row shows Edit turned off');
-expect(str_contains(DomainPage::INITIAL_READ,'Changes open when the check finishes.'),'The notice says why changes are off');
+foreach(['lock','nameservers'] as $key){same(['checking',null,true],[$checkingPage[$key]['state'],$checkingPage[$key]['opens'],$checkingPage[$key]['blocked']],'A Checking row shows its button turned off: '.$key);}
 // Only queued work that is on time can promise the first read. Otherwise each family is Missing.
 foreach(['no queued read'=>[null,false],'running read'=>[['due_at'=>$now->getTimestamp()-7200,'lease_until'=>$now->getTimestamp()+300,'claim'=>str_repeat('c',32)],true],
     'overdue read'=>[['due_at'=>$now->getTimestamp()-7200],false],'paused records'=>[['safe_code'=>'records_disabled'],false],

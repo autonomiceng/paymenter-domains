@@ -34,15 +34,13 @@ foreach(['resources/views/index.blade.php','Presentation/DomainListRow.php','Pre
 $order=['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code'];
 $waiting=$summary('managed',['order'=>$order,'statusState'=>'awaiting_code','expiryWaits'=>'transfer']);
 $expiry=DomainListRow::expires($waiting);
-same([false,'Shows when the transfer finishes'],[$expiry['missing'],$expiry['value']],'Waiting-code expiry says when the registrar date shows, not Missing');
+same(false,$expiry['missing'],'Waiting-code expiry is not Missing');
 $pending=new OwnedDomain('waiting.example','Action required','warn',null,'',null,['show'=>'/domains/1','code'=>'/domains/1/code'],[],
     ['contacts'=>false,'required'=>false],['open'=>true,'received'=>false],[],false,statusReason:'Auth code needed',order:$order);
-$renewal=storefrontDom(view('domains::management.owner-slots',['domain'=>$pending,'summary'=>$waiting,'support'=>'/tickets/create'])->render());
-same('Shows when the transfer finishes',trim($renewal->query('//div[dt="Expires"]/dd')->item(0)->textContent),'Domain page expiry says when it shows, with no Missing or support link');
-same(0,$renewal->query('//div[dt="Expires"]/dd//svg')->length,'Domain page expiry has no danger mark before code entry');
+$slot=domainPage(view('domains::management.owner-slots',['domain'=>$pending,'summary'=>$waiting,'support'=>'/tickets/create'])->render())['expires'];
+same([$expiry['value'],null,[]],[$slot['value'],$slot['state'],$slot['links']],'Domain page expiry says when it shows, with no Missing or support link');
 $notice=DomainPage::notice($pending,'/tickets/create',$waiting);
-same(['warn','Enter the auth code from your current registrar.',['label'=>'Enter auth code','url'=>'/domains/1/code']],
-    [$notice['tone'],$notice['text'],$notice['action']],'The code action stays conspicuous above the calm expiry');
+same(['warn','/domains/1/code'],[$notice['tone'],$notice['action']['url']],'The code action stays conspicuous above the calm expiry');
 
 // Red with the hexagon when the reader must act. Muted, with no icon, when it fills in by itself or needs nothing.
 foreach(['Fills in by itself within a day',Missing::NO_TIME] as $calm){

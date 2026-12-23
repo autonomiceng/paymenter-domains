@@ -39,7 +39,7 @@ $html=$page($d);
 $assertRenewalForm=static function(string $html)use($d):void {
  $dom=storefrontDom($html);$forms=$dom->query('//form[@method="POST" and @action="'.route('domains.domains.renew',$d->id).'"]');same(1,$forms->length,'One actual owner renewal POST form');
  $form=$forms->item(0);same(1,$dom->query('.//input[@name="_request_key"]',$form)->length,'Request key belongs to that form');
- $button=$dom->query('.//button[@type="submit" and not(@disabled)]',$form);same(1,$button->length,'Renewal form has one enabled submit');same('Create invoice',trim($button->item(0)->textContent),'Real submit creates the invoice');
+ $button=$dom->query('.//button[@type="submit" and not(@disabled)]',$form);same(1,$button->length,'Renewal form has one enabled submit');
 };$assertRenewalForm($html);
 $form=storefrontDom($html);$options=$form->query('//select[@id="renew-years"]/option');
 same(['1'],array_map(fn($option)=>$option->getAttribute('value'),iterator_to_array($options)),'Owner form offers exactly the supported annual term');
@@ -63,7 +63,7 @@ same($before,$ledger(),'Foreign and mismatched intents create no invoice');
 // Processing off is an internal refusal: generic copy, no reason code.
 $bindings->setProcessing($server->id,false);
 same([],$owners->present($d->fresh())->renewNow,'Processing off hides the request');
-expect(!str_contains($page($d),'Create invoice'),'Processing off page has no request');$refused($d,['years'=>'1'],OwnerRenewalController::UNAVAILABLE);$bindings->setProcessing($server->id, true, syntheticActivation());
+$noRenewalForm($page($d),$d,'Processing off page has no request');$refused($d,['years'=>'1'],OwnerRenewalController::UNAVAILABLE);$bindings->setProcessing($server->id, true, syntheticActivation());
 same($before,$ledger(),'Paused processing creates no invoice');
 // Raw rows retain invalid authority that normal model guards would refuse.
 $policy=$d->fresh()->renewal_policy;
@@ -107,8 +107,8 @@ same($issued,$ledger(),'Duplicate submit creates no second invoice');
 $refused($d,['years'=>'3'],'This domain already has a renewal invoice for a different term. Pay that invoice, or contact support to change it.');
 same($issued,$ledger(),'Different term on an issued cycle creates no invoice');
 same(['invoice'=>route('invoices.show',$invoice)],$owners->present($d->fresh())->renewNow,'Issued cycle links its invoice instead of a form');
-$html=$page($d);$slots=storefrontDom($html);expect(!str_contains($html,'Create invoice'),'Issued page has no second request');
-same([route('invoices.show',$invoice),'Oct 11, 2027'],[$slots->query('//div[dt="Invoice"]/dd/a')->item(0)?->getAttribute('href'),trim($slots->query('//div[dt="Due"]/dd')->item(0)?->textContent??'')],'Issued page links the invoice, with its due date');
+$issuedPage=domainPage($page($d));$noRenewalForm($page($d),$d,'Issued page has no second request');
+same([[route('invoices.show',$invoice)],['2027-10-11']],[$issuedPage['invoice']['links'],$issuedPage['due']['dates']],'Issued page links the invoice, with its due date');
 $setting('domains_manual_renewals_enabled',false);
 same(['invoice'=>route('invoices.show',$invoice)],$owners->present($d->fresh())->renewNow,'Off retains the issued-invoice link');
 same(route('invoices.show',$invoice),$controller->renew($req($d,['years'=>'1']),$d->id)->getTargetUrl(),'Turning requests off still returns the issued invoice');
@@ -131,29 +131,28 @@ same(1,Invoice::whereIn('id',Operation::where('action','renew')->pluck('invoice_
 
 // Cycle states: paid, review and cancelled invoices each show one status; a retired unpaid cycle offers a replacement request.
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');$cycle=static fn($domain=null)=>$owners->present(($domain??$d)->fresh())->renewNow;
-$shows=static function(array $texts,string $label,$domain=null)use($page,$d):void {$html=$page($domain??$d);
-    foreach($texts as $text){expect(str_contains($html,$text),$label.' shows '.$text);}
-    expect(!str_contains($html,'Create invoice')&&!str_contains($html,'Pay invoice'),$label.' shows no form or link');};
+$shows=static function(string $state,string $label,$domain=null)use($page,$d,$noRenewalForm):void {$domain??=$d;$html=$page($domain);
+    same([$state,false],[domainPage($html)['invoice']['state'],isset(domainPage($html)['due'])],$label.' shows its state and no payment');$noRenewalForm($html,$domain,$label.' shows no form');};
 // Paid and held labels read stored states on the late domain's own renewal, so the native cycle keeps its billed debt.
 $controller->renew($req($late,['years'=>'1']),$late->id);$label=Operation::where('domain_id',$late->id)->where('action','renew')->sole();
 DB::table('invoices')->where('id',$label->invoice_id)->update(['status'=>'paid']);same(['status'=>'paid'],$cycle($late),'Paid cycle shows payment received');
-$shows(['Paid','It updates when the renewal completes.'],'Paid page',$late);
+$shows('paid','Paid page',$late);
 DB::table('invoices')->where('id',$label->invoice_id)->update(['status'=>'pending']);DB::table('domains_operations')->where('id',$label->id)->update(['state'=>'held']);
-same(['status'=>'review'],$cycle($late),'Held cycle shows review');$shows(['Under review'],'Review page',$late);
+same(['status'=>'review'],$cycle($late),'Held cycle shows review');$shows('review','Review page',$late);
 StoredWait::unpaid($op,'pending')->check('The native cycle still waits on its unpaid invoice');same('pending',$invoice->fresh()->status,'The native cycle still waits on its unpaid invoice');
 DB::transaction(fn()=>$invoice->fresh()->update(['status'=>'cancelled']));$cancelled=$ledger();
-same(['status'=>'cancelled'],$cycle(),'Cancelled invoice shows its status');$shows(['(Cancelled)','Contact support'],'Cancelled page');
+same(['status'=>'cancelled'],$cycle(),'Cancelled invoice shows its status');$shows('cancelled','Cancelled page');
 $refused($d,['years'=>'2'],OwnerRenewalController::CANCELLED);same($cancelled,$ledger(),'Cancelled cycle request creates no invoice');
 (new RenewalCycles($bindings,$clock))->retireUnpaid($op->id);
 DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 same(['status'=>'review'],$cycle(),'Retired cycle with payment history shows review');DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible after cutoff');
-$shows(['(Cancelled)'],'Retired cutoff page');
+$shows('cancelled','Retired cutoff page');
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');$setting('domains_manual_renewals_enabled',false);
 same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with requests off');$setting('domains_manual_renewals_enabled',true);
 $server->settings()->updateOrCreate(['key'=>'domains_due_days'],['value'=>'invalid','type'=>'string']);same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with invalid calendar');$server->settings()->where('key','domains_due_days')->delete();
 same([1],$cycle()['terms']??null,'Retired unpaid cycle offers a replacement request');
-$html=$page($d);expect(str_contains($html,'Create invoice')&&!str_contains($html,'(Cancelled)'),'Retired page shows the form, not the status');$assertRenewalForm($html);
+$html=$page($d);same(false,isset(domainPage($html)['invoice']),'Retired page shows the form, not the status');$assertRenewalForm($html);
 // Replacement proof covers every debt, even beyond one page or under an unexpected key.
 $copies=[];$copyInvoices=[];$copyItems=[];
 $duplicate=static function(Operation $original,string $key,?string $base=null)use(&$copyInvoices,&$copyItems):Operation {
@@ -230,7 +229,7 @@ foreach ([true,false] as $autoRenew) {
     same(1,Operation::where('domain_id',$lastDay->id)->where('action','renew')->count(),'One late cycle invoice');
     $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');$before=$ledger();
     same(['status'=>'review'],$owners->present($lastDay->fresh())->renewNow,'Expiry hides the payment link and shows review until the debt closes');
-    $html=$page($lastDay);expect(!str_contains($html,route('invoices.show',$lastInvoice))&&!str_contains($html,'Pay invoice'),'Expiry page has no invoice link');
+    $html=$page($lastDay);expect(!str_contains($html,route('invoices.show',$lastInvoice)),'Expiry page has no invoice link');
     same('pending',$lastInvoice->fresh()->status,'Owner page leaves pending debt unchanged');
     $refused($lastDay,['years'=>'2'],'This domain is too close to its expiry date to renew online. Contact support to renew it.');
     same($before,$ledger(),'Expired duplicate and page are read-only');

@@ -85,8 +85,8 @@ same($held,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions:
 \Illuminate\Support\Facades\Auth::login($user);
 $r=$d->fresh()->observation['records'];same('complete',$r['families']['dns']['state'],'Independent completed family remains proven');
 same('unknown',$r['families']['srv']['state'],'Failed family unknown');same('complete',$r['families']['ds']['state'],'Another family is still read');
-$html=$page();$srvDom=storefrontDom($html);
-same(1,$srvDom->query('//*[@data-piece="notice"]//a')->length,'The customer has one recovery for the failed family');
+$html=$page();
+same(1,count(domainPage($html)['notice']['links']),'The customer has one recovery for the failed family');
 same(0,storefrontDom($html)->query('//form[contains(@action,"/manage/srv")]')->length,'Failed refresh cannot retain old edit form');
 expect(isset(OwnerRecords::forDomain($d->fresh())['dns']),'Healthy primary retains independently complete DNS under partial-record hold');
 DB::table('domains_observation_work')->where('id',$partialJob->id)->update(['safe_code'=>$partialJob->safe_code]);

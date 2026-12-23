@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, Plain, State}
  * @return array<string,array{text:string,value:?string,state:?string,dates:list<string>,invoice:?string,links:list<string>,forms:list<string>,opens:?string,blocked:bool}> */
 function domainPage(string $html): array
 {
-    $dom = new DOMDocument; @$dom->loadHTML('<?xml encoding="utf-8" ?>'.$html); $x = new DOMXPath($dom); $page = [];
+    $dom = new DOMDocument; @$dom->loadHTML('<?xml encoding="utf-8" ?>'.str_replace('<wbr>', '', $html)); $x = new DOMXPath($dom); $page = [];
     foreach ($x->query('//*[@data-domains-key]') as $node) {
         $key = $node->getAttribute('data-domains-key'); expect(!isset($page[$key]), 'The page prints '.$key.' once');
         $page[$key] = domainPageEntry($x, $node);
@@ -21,7 +21,7 @@ function domainPage(string $html): array
 function domainPageEntry(DOMXPath $x, DOMElement $node): array
 {
     $seen = '[not(ancestor::dialog) and not(ancestor-or-self::*[@data-help]) and not(ancestor::style) and not(ancestor::script)]';
-    $said = static fn (?DOMNode $n): string => $n === null ? '' : trim(preg_replace('/\s+/u', ' ', implode(' ', array_map(static fn ($t) => $t->nodeValue, iterator_to_array($x->query('.//text()'.$seen, $n))))));
+    $said = static fn (?DOMNode $n): string => $n === null ? '' : trim(preg_replace('/\s+/u', ' ', implode(' ', array_map(static fn ($t) => $t->nodeValue, iterator_to_array($x->query('descendant-or-self::text()'.$seen, $n))))));
     $read = static fn (string $path): array => array_map(static fn ($a) => $a->value, iterator_to_array($x->query($path, $node)));
     $text = $said($node); $state = $node->getAttribute('data-domains-state') ?: null;
     // A slot's value follows its name; a row's is its value piece.

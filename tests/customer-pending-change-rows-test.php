@@ -20,12 +20,11 @@ expect($waiting!==[],'Other rows wait for the change');
 foreach ($waiting as $key=>$reason) { expect(str_contains($reason,'nameservers change'),'Row says when it opens: '.$key); }
 $request=Illuminate\Http\Request::create('/domains/'.$d->id); $request->setUserResolver(fn()=>$user); $request->setLaravelSession(app('request')->session());
 $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($request,$d->id)->render();
-$dom=storefrontDom($html);
+$page=domainPage($html);
 foreach (array_keys($waiting) as $key) {
     // Auto-renew has a row of its own. SRV, DS, glue and privacy show only in some states (DomainSheet).
     if (in_array($key,['auto_renew_off','srv','ds','glue','privacy'],true)) { continue; }
-    $row=$dom->query('//*[@id="'.$key.'"]')->item(0);
-    expect($row!==null&&str_contains($row->textContent,$waiting[$key]),'Rendered row stays with its reason: '.$key);
+    expect(str_contains($page[$key]['text']??'',$waiting[$key]),'Rendered row stays with its reason: '.$key);
 }
 $lower=new ReflectionMethod(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class,'lowerKeepingAcronyms');
 foreach (['DNS records'=>'DNS records','WHOIS privacy'=>'WHOIS privacy','DNSSEC'=>'DNSSEC','Transfer lock'=>'transfer lock','Nameservers'=>'nameservers'] as $label=>$want) { same($want,$lower->invoke(null,$label),'Waiting label keeps acronyms: '.$label); }

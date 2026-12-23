@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. The client domain page: header, one notice, DNS / Security and contacts / History, Renewal card.
 declare(strict_types=1);
-require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';require __DIR__.'/Support/domain-page.php';
+require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
 use Carbon\CarbonImmutable;
@@ -215,7 +215,7 @@ $d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'a
 // r16: no registration means no date; the page leaves out Renewal rather than say Expires None.
 $page=domainPage($html);same([false,[]],[isset($page['expires']),$page['notice']['links']],'Credited order: no expiry, and the notice asks for nothing');
 $d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'order'=>['state'=>'cancelled','kind'=>'registration']]);
-$support=[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()];
+$support=['/tickets/create'];
 same(['couldnt_read',$support],[($expires=$read($d)['expires'])['state'],$expires['links']],'A closed order with no credit still needs us');
 $d=$domain(['expiry'=>null,'renewNow'=>[],'order'=>['state'=>'failed','kind'=>'transfer']]);
 same(['couldnt_read',$support],[($expires=$read($d)['expires'])['state'],$expires['links']],'A failed order: the state, then the fix');
@@ -233,7 +233,7 @@ $setup=static fn(array $s,array $t=[])=>$domain(['status'=>'Action required','to
 foreach([[['defaults'=>true,'contacts'=>false],[]],[['defaults'=>false,'contacts'=>true],[]],[['defaults'=>false,'contacts'=>true],['phase'=>'cutoff','open'=>false,'received'=>false]]]as[$s,$t]){
     same(['/domains/1/setup'],domainPage($render($setup($s,$t)))['notice']['links'],'The setup notice opens setup: '.json_encode([$s,$t]));}
 $import=$domain(['status'=>'Under review','tone'=>'prog','renewal'=>'','management'=>[],'renewNow'=>[],'autoRenew'=>[],'setupPending'=>true]);
-same($support,domainPage($render($import))['notice']['links'],'The import notice leads to support');
+same([\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()],domainPage($render($import))['notice']['links'],'The import notice leads to support');
 $page=$read($domain(['management'=>[],'demo'=>true,'syncPaused'=>true]),['demo'=>true]);
 same([['/tickets/create'],['not_read_yet',null]],[$page['notice']['links'],$shown($page,'nameservers')],'The sync notice opens a support ticket, and paused nameservers are not read yet');
 $paused=$domain(['demo'=>true,'syncPaused'=>true,'management'=>$management(['dns'=>['records'=>null],'ds'=>['records'=>null],'lock'=>['state'=>null],'privacy'=>['state'=>null]])]);$html=$render($paused,$summary($paused,['demo'=>true]));$dom=storefrontDom($html);$page=domainPage($html);

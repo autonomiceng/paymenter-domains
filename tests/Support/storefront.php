@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic customer DTOs only.
 declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
+require_once __DIR__.'/domain-page.php';
 function storefrontViews(): void
 {
     app('router')->getRoutes()->refreshNameLookups();

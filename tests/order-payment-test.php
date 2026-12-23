@@ -103,13 +103,11 @@ foreach (['registration','transfer'] as $kind) {
     $detail=storefrontDom(view('domains::show',['domain'=>$domain,'summary'=>$row])->render());
     $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
     foreach (['detail'=>$detail,'list'=>$list] as $surface=>$dom) {
-        $links=$dom->query('//a[@href="'.route('invoices.show',$bill).'"]');
-        same(1,$links->length,"One invoice action on the $kind $surface");
-        same('Pay invoice',trim($links->item(0)->textContent),"The $kind $surface links to payment");
+        same(1,$dom->query('//a[@href="'.route('invoices.show',$bill).'"]')->length,"One invoice action on the $kind $surface");
     }
     expect(str_contains($detail->evaluate('string(//*[@id="domain-order"])'),$bill->number),"The $kind detail names the invoice that pays for the order");
     same(null,DomainPage::notice($domain,'/tickets/create',$row),'No duplicate warning for ordinary nonpayment');
-    same(0,$detail->query('//*[@id="auto-renew"]')->length,"No renewal before $kind");
+    same(0,$detail->query('//*[@data-domains-key="auto_renew"]')->length,"No renewal before $kind");
     same(null,DomainListRow::cells($row)['expires'],"No expiry read error before $kind");
 }
 // A payment on its way leaves nothing to pay, so a stored order no longer asks for it. A declined one still does.

@@ -101,9 +101,9 @@ foreach(['register','transfer']as$action){
     same(null,MoneyFacts::returnOf($op),'No refund is invented for an account-funded order');
     // The real zero-receipt closure and its rendered page must not imply a refund is owed.
     $dto=$owners->present($op->domain->fresh());$expiry=DomainPage::expires($dto,null,'https://support.example.com');
-    $value=$action==='register'?'Not registered':'Not transferred';
-    same([false,$value],[$expiry['missing'],$expiry['value']??null],'A closed complimentary '.$action.' keeps its completed expiry wording');
-    expect(str_contains(view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>null])->render(),$value),'The customer page renders the closed complimentary '.$action.' result');
+    same([false,true],[$expiry['missing'],isset($expiry['value'])],'A closed complimentary '.$action.' says how it ended instead of a date');
+    $slot=domainPage(view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>null])->render())['expires'];
+    same([$expiry['value'],[]],[$slot['value'],$slot['dates']],'The customer page renders the closed complimentary '.$action.' result');
     $closed=[$op->fresh()->getRawOriginal(),$op->domain->fresh()->getRawOriginal(),Service::findOrFail($op->service_id)->getRawOriginal()];
     app(Refunds::class)->retryPending();
     same($closed,[$op->fresh()->getRawOriginal(),$op->domain->fresh()->getRawOriginal(),Service::findOrFail($op->service_id)->getRawOriginal()],'The paid refund sweep leaves a closed complimentary operation, domain and service untouched');
