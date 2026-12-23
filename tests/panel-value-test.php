@@ -7,11 +7,17 @@ storefrontViews();
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Blade;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Value};
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Plain, Reader, State, TldNames};
+use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Plain, Reader, StaffTime, State, TldNames};
 use Paymenter\Extensions\Servers\Domains\Presentation\Codes\InvoiceStatus;
 
 config(['domains.time_zone' => 'America/Los_Angeles']);
 $at = 1794503520; // Nov 12, 2026, 17:12 UTC
+// An invoice due Dec 23 is not past due at 7 PM that day in the store's zone, though it is Dec 24 in UTC.
+$evening = new DateTimeImmutable('2026-12-24T03:00:00Z');
+same([false, true], [StaffTime::pastDue('2026-12-23', $evening), StaffTime::pastDue('2026-12-23', $evening->modify('+1 day'))], 'Past due starts the day after, in the store\'s zone');
+config(['domains.time_zone' => null]);
+same(true, StaffTime::pastDue('2026-12-23', $evening), 'With no store zone set, the application\'s zone decides');
+config(['domains.time_zone' => 'America/Los_Angeles']);
 $read = static function (Value|string $html): DOMXPath { return storefrontDom($html instanceof Value ? $html->toHtml() : $html); };
 $text = static fn (DOMXPath $dom, string $path): string => $dom->evaluate('normalize-space('.$path.')');
 $fails = static function (Closure $make, string $class): bool { try { $make(); } catch (Throwable $e) { return $e instanceof $class; } return false; };
