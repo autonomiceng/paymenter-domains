@@ -4,24 +4,10 @@ declare(strict_types=1);
 
 namespace Paymenter\Extensions\Servers\Domains\Operations\Work;
 
-use Illuminate\Database\Schema\Blueprint;
-use Paymenter\Extensions\Servers\Domains\Installation\TableSchema;
+use Paymenter\Extensions\Servers\Domains\Installation\{Baseline, TableSchema};
 
 final class RuntimeSchema extends TableSchema
 {
     protected static function definitions(): array
-    {
-        return [
-            'domains_runtime_turns' => static function (Blueprint $t): void {
-                $t->id();
-                $t->string('producer', 32);
-                $t->unsignedBigInteger('server_id');
-                $t->unique(['producer', 'server_id']);
-                $t->unsignedBigInteger('after_id')->default(0);
-                $t->text('pending')->nullable();
-                $t->unsignedBigInteger('due_at')->default(0);
-                $t->unsignedBigInteger('finished_at')->default(0);
-            },
-        ];
-    }
+    { return Baseline\RuntimeSchema::definitions(); }
 }

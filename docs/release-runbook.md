@@ -203,8 +203,13 @@ Never point the new package at the old database.
 
 The November baseline uses the frozen definitions in `Domains/Installation/Baseline/`
 and seeds no rows. Keep those definitions, `Registry::BASELINE_SCHEMAS` and the
-baseline migration unchanged. Keep `Registry::SCHEMAS` current and ship each
-later change with a new migration after the baseline.
+baseline migration unchanged. `tests/test_metrics.py` fails when a definition changes.
+Keep `Registry::SCHEMAS` current and ship each later change with a new migration after
+the baseline.
+
+A feature's schema class returns its baseline class's definitions until the feature
+changes a table. To change one, replace that call with the feature's own full
+definitions and ship the migration in the same change.
 
 - Its name has a later date and contains `domains`. It extends `Installation\SchemaChange`.
 - `apply()` makes the change. `schemas()` lists classes defining each table the step

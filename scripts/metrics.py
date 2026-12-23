@@ -138,6 +138,10 @@ def schema_metrics(sources, namespaces, scopes, constants):
     for name in re.findall(r'([\w\\]+)\s*::class', registered[1]):
         qualified = relative_class(name, scopes[registry])
         path = namespaces[qualified]
+        # An unchanged feature returns its frozen baseline class's definitions; count them there.
+        if frozen := re.search(r'\breturn\s+([\w\\]+)::definitions\(\)\s*;', sources[path]):
+            qualified = relative_class(frozen[1], scopes[path])
+            path = namespaces[qualified]
         source = sources[path]
         keys = constants.get(qualified, {})
         declarations = re.finditer(

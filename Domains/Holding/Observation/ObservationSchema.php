@@ -4,41 +4,10 @@ declare(strict_types=1);
 
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 
-use Illuminate\Database\Schema\Blueprint;
-use Paymenter\Extensions\Servers\Domains\Installation\TableSchema;
+use Paymenter\Extensions\Servers\Domains\Installation\{Baseline, TableSchema};
 
 final class ObservationSchema extends TableSchema
 {
     protected static function definitions(): array
-    {
-        return [
-            'domains_read_budgets' => static function (Blueprint $t): void {
-                $t->id();
-                $t->unsignedBigInteger('server_id')->unique();
-                $t->string('account_fingerprint', 64);
-                $t->unsignedBigInteger('window_at');
-                $t->unsignedInteger('used')->default(0);
-                $t->unsignedBigInteger('next_api_at')->default(0);
-                $t->text('leases');
-                $t->unsignedBigInteger('daily_due_at')->default(0);
-                $t->unsignedBigInteger('manual_due_at')->default(0);
-            },
-            'domains_observation_work' => static function (Blueprint $t): void {
-                $t->id();
-                $t->unsignedBigInteger('server_id');
-                $t->string('account_fingerprint', 64);
-                $t->unsignedBigInteger('domain_id');
-                $t->unsignedBigInteger('generation');
-                $t->unsignedBigInteger('due_at')->index();
-                $t->unsignedInteger('tries')->default(0);
-                $t->unsignedInteger('resumes')->default(0);
-                $t->string('claim', 32)->nullable();
-                $t->unsignedBigInteger('lease_until')->default(0);
-                $t->string('safe_code', 32)->nullable();
-                $t->string('phase', 64)->default('holding');
-                $t->index(['server_id', 'account_fingerprint', 'due_at'], $t->getTable().'_account_due_index');
-                $t->unique(['domain_id', 'generation', 'phase']);
-            },
-        ];
-    }
+    { return Baseline\ObservationSchema::definitions(); }
 }

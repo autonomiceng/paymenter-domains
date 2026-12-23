@@ -36,9 +36,8 @@ intent and uses the separate locked unfunded proof described in `acquisition-ret
 ## Customer deletion
 
 `domains_user_deletions` retains user_id (unsigned bigint primary key) and created_at.
-It has no native foreign key, cascade or customer data. Migration 000036 creates and
-verifies this table without backfill. Rollback retains it. Install the migration before
-reopening checkout; missing storage refuses customer deletion and domain acquisition.
+It has no native foreign key, cascade or customer data. The baseline creates it and rollback
+retains it. Missing storage refuses customer deletion and domain acquisition.
 Ordinary hosting checkout is unchanged.
 
 The User deleting guard locks sorted original/proposed users, invoices, orders, services,

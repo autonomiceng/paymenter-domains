@@ -14,4 +14,4 @@ Customer deletion removes the owner's active and cold event history and retained
 
 Paymenter cascades native invoices when deleting a user. This extension therefore refuses native deletion when invoices, holdings, routed services or registrar/profile-operation evidence exist. It cannot complete the requested invoice-bearing customer deletion with only retained name/email without a separate native financial-retention boundary. No invoice, payment, snapshot or uncertain operation is cascaded by this change. This is a remaining policy gap, not completed customer anonymization.
 
-The additive migration verifies all retained tables and refuses partial or unrecorded history. Rollback refuses to drop history or replay protection.
+The installer verifies all retained tables and refuses partial or unrecorded history. Rollback refuses to drop history or replay protection.

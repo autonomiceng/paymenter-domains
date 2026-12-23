@@ -4,24 +4,10 @@ declare(strict_types=1);
 
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Installation\TableSchema;
+use Paymenter\Extensions\Servers\Domains\Installation\{Baseline, TableSchema};
 
 final class NativeIntentSchema extends TableSchema
 {
     protected static function definitions(): array
-    {
-        return [
-            'domains_native_intents' => static function (Blueprint $t): void {
-                if (DB::connection()->getDriverName() === 'sqlite') {
-                    $t->bigIncrements('service_id');
-                } else {
-                    $t->unsignedBigInteger('service_id')->primary();
-                }
-                $t->string('kind', 32);
-                $t->dateTime('created_at');
-            },
-        ];
-    }
+    { return Baseline\NativeIntentSchema::definitions(); }
 }

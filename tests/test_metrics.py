@@ -1,4 +1,5 @@
 # MIT, Copyright (c) 2026 Autonomic Engineering.
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -13,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from metrics import (code_only, json_key_sites, money_write_sites, operation_write_sites, operation_writer, wait_checkpoints,
                      wait_sites, without_strings)
+
+# The tables every store starts from. Current schemas follow this code, so no other check sees it change.
+BASELINE_SHA256 = '16bfb95bac51a407fa9a9f75ab4c02ec010f21607f774316ddfe00043a2add14'
 
 # Operation state, reason and revision writes, issue and lease decisions. Operations::apply
 # owns them all; a new site anywhere else must call the owner instead. Counts may only decrease.
@@ -290,6 +294,12 @@ def money_refusals(root, frozen_writes, frozen_keys):
 
 
 class MetricsTest(unittest.TestCase):
+    def test_baseline_stays_frozen(self):
+        files = sorted((ROOT / 'Domains/Installation/Baseline').glob('*.php'))
+        actual = hashlib.sha256(b''.join(file.name.encode() + file.read_bytes() for file in files)).hexdigest()
+        self.assertEqual(BASELINE_SHA256, actual, 'The launch tables changed. Restore Domains/Installation/Baseline and '
+                         'ship a migration (docs/release-runbook.md). Update the hash only while no store has installed Domains.')
+
     def test_money_boundary(self):
         self.assertEqual([], money_refusals(ROOT / 'Domains', FROZEN_MONEY_WRITES, FROZEN_FUNDING_KEYS))
 
@@ -555,6 +565,18 @@ final class WidgetSchema {
             self.assertEqual(2, json.loads(baseline)['Schema/columns'])
             base = root / 'base.json'
             base.write_text(baseline)
+            # A feature that returns its frozen class's definitions counts the same tables, columns and indexes.
+            (installation / 'Baseline').mkdir()
+            frozen = installation / 'Baseline/WidgetSchema.php'
+            frozen.write_text(definition.replace('namespace Fixture;', r'namespace Fixture\Installation\Baseline;'))
+            schema.write_text(r'''<?php namespace Fixture;
+use Fixture\Installation\{Baseline, TableSchema};
+final class WidgetSchema { function definitions() { return Baseline\WidgetSchema::definitions(); } }
+''')
+            shared = json.loads(subprocess.check_output([*command, '--json'], text=True))
+            counts = lambda metrics: {key: value for key, value in metrics.items() if key.startswith('Schema/')}
+            self.assertEqual(counts(json.loads(baseline)), counts(shared))
+            frozen.unlink()
             schema.write_text(definition.replace(
                 "                $t->unique('name', 'widgets_name_secondary_unique');\n", ""
             ).replace("            }\n        }];", "            }\n            $t->boolean('hidden');\n        }];"))

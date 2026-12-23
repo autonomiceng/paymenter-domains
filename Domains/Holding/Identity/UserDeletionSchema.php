@@ -4,25 +4,12 @@ declare(strict_types=1);
 
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Installation\TableSchema;
+use Paymenter\Extensions\Servers\Domains\Installation\{Baseline, TableSchema};
 
 final class UserDeletionSchema extends TableSchema
 {
     public const TABLE='domains_user_deletions';
 
     protected static function definitions(): array
-    {
-        return [
-            'domains_user_deletions' => static function (Blueprint $t): void {
-                if (DB::connection()->getDriverName() === 'sqlite') {
-                    $t->bigIncrements('user_id');
-                } else {
-                    $t->unsignedBigInteger('user_id')->primary();
-                }
-                $t->dateTime('created_at');
-            },
-        ];
-    }
+    { return Baseline\UserDeletionSchema::definitions(); }
 }
