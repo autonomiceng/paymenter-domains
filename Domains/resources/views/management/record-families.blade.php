@@ -1,8 +1,8 @@
-@php $staff ??= false; $part ??= null; $summarised ??= false; $notYet = $staff ? ($recordFamilies['not_at_registrar'] ?? null) : null; @endphp
+@php $staff ??= false; $headOnly ??= false; $summarised ??= false; $notYet = $staff ? ($recordFamilies['not_at_registrar'] ?? null) : null; @endphp
 <div class="domains">
-@if ($part !== 'tail' && $notYet)
+@if ($notYet)
 <p class="domains-hint">No registrar records yet. They are read once the {{ $notYet === 'transfer' ? 'transfer finishes' : 'registration is confirmed' }}.</p>
-@elseif ($part !== 'tail')
+@else
 @if ($recordFamilies['stale'] && ($readScheduling ?? true) && !$staff)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if (!$summarised && $recordFamilies['at'])<p class="domains-hint" data-read-time>Last read: @include('domains::partials.moment', ['at'=>$recordFamilies['at']])</p>@endif
 @if ($staff && !$summarised && $recordFamilies['failed_family'])<p class="domains-hint">Last read failed for {{ collect($recordFamilies['rows'])->firstWhere('kind', $recordFamilies['failed_family'])['label'] ?? $recordFamilies['failed_family'] }}. {{ $recordFamilies['staff_hold'] }}</p>@endif
@@ -22,21 +22,12 @@
 @if ($staff && !($recordFamilies['cancelled_without_records'] ?? false) && $recordFamilies['last_complete_at'] && ($summarised || $recordFamilies['last_complete_at'] !== $recordFamilies['at']))<p class="domains-hint" data-read-time>Last complete read: @include('domains::partials.moment',['at'=>$recordFamilies['last_complete_at']])</p>@endif
 @if ($recordFamilies['cancelled_without_records'] ?? false)
 <p class="domains-hint">{{ ($recordFamilies['cancelled_without_records'] ?? null) === 'transfer' ? 'Transfer' : 'Registration' }} cancelled; no registrar records to check</p>
-@elseif ($part === null)
+@elseif (!$headOnly)
 <dl class="domains-card">
 @foreach ($recordFamilies['rows'] as $family)
 <div><dt>{{ $family['label'] }}</dt><dd>@include('domains::management.record-family-status',['family'=>$family,'staff'=>$staff,'readAt'=>$recordFamilies['at'],'shownReads'=>[$summarised ? null : $recordFamilies['at'], $staff ? $recordFamilies['last_complete_at'] : null]])</dd></div>
 @endforeach
 </dl>
-@endif
-@endif
-@if ($part !== 'head')
-@if ($recordFamilies['caa'])
-<h3 class="domains-h3">CAA records</h3>
-@if ($recordFamilies['caa_at'])<p class="domains-hint">@unless ($recordFamilies['caa_shared'] ?? false)Last confirmed CAA: @include('domains::partials.moment', ['at'=>$recordFamilies['caa_at']]). @endunless These are historical records.</p>@endif
-<div class="domains-tablewrap" tabindex="0" role="region" aria-label="Read-only CAA records"><table class="domains-tbl"><thead><tr><th scope="col">Host</th><th scope="col">Type</th><th scope="col">Value</th><th scope="col">TTL</th></tr></thead><tbody>
-@foreach ($recordFamilies['caa'] as $record)<tr><td class="domains-mono">{{ $record['name'] }}</td><td>CAA</td><td>{{ $record['value'] }}</td><td>{{ $record['ttl'] ?? 'Unknown' }}</td></tr>@endforeach
-</tbody></table></div>
 @endif
 @endif
 </div>

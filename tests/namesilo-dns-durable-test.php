@@ -41,7 +41,7 @@ $dnsExchange=static function($origin,$cmd,$p,$timeout)use($wire,$managementExcha
     return json_encode(['request'=>['operation'=>$cmd],'reply'=>$reply],JSON_THROW_ON_ERROR);
 };
 $a=['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10,'record_id'=>'original','ttl'=>300];
-$caa=['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example.com','mx_pref'=>10,'record_id'=>'opaque','ttl'=>600];
+$caa=['name'=>'@','type'=>'CAA','address'=>'1:issue:ca.example.com','mx_pref'=>10,'record_id'=>'opaque','ttl'=>600];
 $setup=static function($label,array $rows)use($holding,&$binding,$wire,$dnsExchange){[$d]=$holding($label);$wire->records=$rows;$wire->writes=[];$wire->fault='';return [$d,new Management($binding,$dnsExchange)];};
 [$d,$driver]=$setup('dns-durable',[$a,$caa]);$want=array_replace($a,['address'=>'192.0.2.2']);$add=['name'=>'verify','type'=>'TXT','address'=>'  "synthetic"  ','mx_pref'=>10,'ttl'=>7207];
 // The ownership read returns in 200 ms. The same save must wait for the inventory slot.

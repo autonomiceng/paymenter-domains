@@ -69,7 +69,7 @@
         $section = $domain->management[$cap] ?? [];
         return ($section['family']['state'] ?? null) === 'unknown'
             && empty($section['family']['read_failed']) && empty($section['actions']) && empty($section['current'])
-            && empty($section['inventory']) && empty($section['caa']) && ($section['records'] ?? null) === null
+            && empty($section['inventory']) && ($section['records'] ?? null) === null
             && empty($section['progress']);
     });
 @endphp

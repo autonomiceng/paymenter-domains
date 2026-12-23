@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, Regis
 /** Pure DNS parsing for reads and record changes. No transport or grant of its own. */
 final class Dns
 {
+    public const TYPES = [...DnsRecord::SHARED, 'CAA'];
     private const NO_RECORDS = 'No DNS records associated with this domain';
     public const DEFAULT_NAMESERVERS = ['ns1.dnsowl.com', 'ns2.dnsowl.com', 'ns3.dnsowl.com'];
 
@@ -93,14 +94,17 @@ final class Dns
     /** One row as the list shows it. NameSilo keeps the priority of MX and SRV in distance, and the rest of SRV in one value. */
     private static function record(string $name,mixed $type,#[\SensitiveParameter] mixed $value,mixed $id,mixed $ttl,mixed $distance): array
     {
-        if (!in_array($type,[...DnsRecord::SHARED,'CAA'],true)) { throw new \DomainException; }
+        if (!in_array($type,self::TYPES,true)) { throw new \DomainException; }
         $id=self::id($id);$ttl=self::integer($ttl,2147483647);$distance=self::integer($distance,65535);$srv=[];
         if ($type==='SRV') {
             $address=DnsRecord::value('TXT',$value);$parts=explode(':',$address);
             if (count($parts)!==3) { throw new \DomainException; }
             $srv=['priority'=>$distance,'weight'=>self::integer($parts[0],65535),'port'=>self::integer($parts[1],65535),
                 'target'=>$parts[2]==='.' ? '.' : DnsRecord::value('CNAME',$parts[2])];
-        } else { $address=$type==='CAA' ? self::caa($value) : DnsRecord::value($type,$value); }
+        } else {
+            $address=DnsRecord::value($type,$value);
+            if ($type==='CAA') { self::caa($address); }
+        }
         return ['name'=>$name===''?'@':$name,'type'=>$type,'address'=>$address,
             'mx_pref'=>$type==='MX'?$distance:10,'record_id'=>$id,'ttl'=>$ttl,...$srv];
     }
@@ -157,13 +161,21 @@ final class Dns
         return (int) $value;
     }
 
-    /** CAA is kept as its wire text: we have no edit for it. */
-    private static function caa(#[\SensitiveParameter] mixed $value): string
+    /** The value can itself contain colons, as in a mailto URI. */
+    public static function caa(#[\SensitiveParameter] string $value): array
     {
-        $parts = explode(':', DnsRecord::value('TXT', $value), 3);
+        $parts = explode(':', $value, 3);
         if (count($parts) !== 3 || !preg_match('/^[a-zA-Z0-9]+$/D', $parts[1]) || $parts[2] === '') { throw new \DomainException('Invalid CAA triplet.'); }
         self::integer($parts[0], 255);
-        return $value;
+        return array_combine(['flags', 'tag', 'value'], $parts);
+    }
+
+    public static function writable(array $row): bool
+    {
+        if (($row['type'] ?? null) !== 'CAA') { return in_array($row['type'] ?? null, self::TYPES, true); }
+        if (!is_string($row['address'] ?? null)) { return false; }
+        $fields = self::caa($row['address']);
+        return isset(DnsRecord::CHOICES['flags'][$fields['flags']], DnsRecord::CHOICES['tag'][$fields['tag']]);
     }
 
     private static function withoutRootDot(string $name): string

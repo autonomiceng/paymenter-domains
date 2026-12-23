@@ -41,7 +41,6 @@ $check(str_contains($html,'aria-label="DNS records"')&&str_contains($html,'TTL')
 $caaDom=storefrontDom($html);
 $same(1,$caaDom->query('//tr[td[normalize-space(.)="CAA"]]')->length,'The real DNS table contains the CAA row');
 $same(0,$caaDom->query('//tr[td[normalize-space(.)="CAA"]]//input | //tr[td[normalize-space(.)="CAA"]]//button')->length,'CAA row has no edit or delete controls');
-$section=['label'=>'DNS records','records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.10','mx_pref'=>10]],'fixed'=>[['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example','ttl'=>3600]],'actions'=>['dns'=>'/domains/1/dns'],'digest'=>str_repeat('a',64)];
 $check(!str_contains($html,'call limit')&&!str_contains($html,'Resume refresh')&&!str_contains($html,'Resume sync'),'Customer has no staff recovery chore');
 $s=$d->observation;$s['records']['settings']['contacts']=['state'=>'partial','facts'=>['registrant'=>['first_name'=>'Test']]];$s['records']['last_complete_at']='2026-11-03T09:00:00+00:00';$s['record_hold']=['identity'=>ObservationRecords::identity($d),'reason'=>'budget_exhausted','family'=>'dns'];$d->observation=$s;
 $state=RecordFamilies::read($d,$now);$html=view('domains::management.record-families',['recordFamilies'=>$state,'staff'=>true])->render();
@@ -49,18 +48,18 @@ $same('partial',$state['settings']['contacts']['state'],'One returned role canno
 $check(str_contains($html,'Last complete read:'),'Staff sees the last complete timestamp');
 $check(str_contains($html,'Last read failed for DNS records')&&str_contains($html,'No read queued.'),'Staff sees failed family and the absence of queued read work');
 $s=$d->observation;$s['records']['families']['dns']=['state'=>'unknown','records'=>[],'last_good'=>['at'=>'2026-11-03T09:00:00+00:00','records'=>$record['families']['dns']['records']]];$d->observation=$s;
-$state=RecordFamilies::read($d,$now);$html=view('domains::management.record-families',['recordFamilies'=>$state])->render();
+$state=RecordFamilies::read($d,$now);$historical=RecordFamilies::owner($owned,$state)->management['dns'];
 $same('unknown',array_column($state['rows'],'state','kind')['dns'],'Historical CAA does not restore completeness');
-$check(str_contains($html,'ca.example')&&str_contains($html,'historical records'),'A failed read retains explicitly historical CAA');
+$same(['2026-11-03T09:00:00+00:00','0 issue "ca.example"'],[$historical['historical_at'],RecordFamilies::dnsInventory($historical)[0]['address']],'A failed read retains historical CAA');
 $s['records']['families']['dns']['state']='complete';$d->observation=$s;
-$same([],RecordFamilies::read($d,$now)['caa'],'A confirmed empty read does not resurrect historical CAA');
+$same([],RecordFamilies::owner($owned,RecordFamilies::read($d,$now))->management['dns']['inventory'],'A confirmed empty read does not resurrect historical CAA');
 // An incomplete family must not hide an already pending operation's reviewed status.
 $pendingPage=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Active',tone:'ok',expiry:null,renewal:'On',renewalPrice:null,actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:['ds'=>['label'=>'DNSSEC','family_only'=>true,'family'=>['value'=>'Unknown','state'=>'unknown','customer'=>'Checking records','at'=>null,'last_good_at'=>null],'actions'=>[],'progress'=>['pending'=>true,'id'=>42,'state'=>'Unknown','text'=>'Nothing was sent.','tone'=>'info']]],testEnvironment:false);
 $pendingHtml=view('domains::management.owner-management',['domain'=>$pendingPage,'caps'=>array_keys($pendingPage->management)])->render();$check(str_contains(domainPage($pendingHtml)['ds']['text'],$pendingPage->management['ds']['progress']['text']),'Partial family metadata preserves pending DS status');
 // The family presentation can restrict a current read, but cannot revoke existing controls without one.
 $existing=[];foreach(['nameservers','contacts','dns','srv','glue','ds'] as $kind){$existing[$kind]=['label'=>$kind,'actions'=>[$kind=>'/domains/1/manage/'.$kind],'url'=>'/domains/1/manage/'.$kind,'records'=>[],'fixed'=>[]];}
 $existing['nameservers']+=['current'=>['ns1.example.net','ns2.example.net'],'max'=>13,'defaults'=>false,'registrar'=>'NameSilo'];
-$existing['dns']=[...$section,'url'=>'/domains/1/dns'];$existing['srv']['digest']??=str_repeat('d',64);
+$existing['dns']=['label'=>'DNS records','records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.10','mx_pref'=>10]],'fixed'=>[],'actions'=>['dns'=>'/domains/1/dns'],'digest'=>str_repeat('a',64),'url'=>'/domains/1/dns'];$existing['srv']['digest']??=str_repeat('d',64);
 $editable=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$existing]);
 foreach(['never_read','wrong_identity','failed_read'] as $case){
     $probe=clone $d;$observation=$probe->observation;
@@ -114,7 +113,7 @@ $check(!($glueProjected->management['glue']['family_only']??false),'Authorized g
 // A primary read failure retains nonempty CAA with its historical read time.
 $failed=clone $d;$saved=$failed->observation;$saved['records']=$record;$saved['record_failure']=['identity'=>ObservationRecords::identity($failed),'at'=>$now->format(DATE_ATOM),'code'=>'read_failed'];$failed->observation=$saved;
 $failedFacts=RecordFamilies::read($failed,$now);
-$same($record['at'],$failedFacts['caa_at'],'Retained nonempty CAA is marked historical after a failed primary read');
+$same($record['at'],collect($failedFacts['rows'])->firstWhere('kind','dns')['confirmed']['at'],'Retained nonempty CAA is marked historical after a failed primary read');
 // The same confirmed readback drives both the editor and its visible inventory.
 $newer=clone $d;$saved=$newer->observation;$saved['records']=$record;
 $saved['record_reads']=[['identity'=>ObservationRecords::identity($newer),'action'=>'dns','operation_key'=>'newer-dns','sequence'=>1,'at'=>'2026-11-05T10:00:00+00:00','facts'=>['records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.99','mx_pref'=>10,'ttl'=>300],['name'=>'www','type'=>'A','address'=>'192.0.2.100','mx_pref'=>10,'ttl'=>300]]]]];$newer->observation=$saved;

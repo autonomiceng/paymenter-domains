@@ -558,13 +558,13 @@ class ViewDomain extends RecordDetailPage
     private const READ_FACTS=['Contacts','Nameservers','Glue records','DNS records','In registrar account','Transfer lock','WHOIS privacy','Email auth code','Registrar auto-renew'];
     private function recordsLate(Domain $d): bool
     { return !DomainDecisions::ended($d)&&$this->familyState()['notice']!==null; }
-    /** DNS: when the registrar was read, any departure check, then its rows and the read-only CAA records. @param array<string,Row> $records */
+    /** DNS: when the registrar was read, any departure check, then its rows. @param array<string,Row> $records */
     private function recordFamilies(array $records, ?Row $notice): Section
     {
         $state=$this->familyState();
-        $view=fn(string $part)=>Partial::make('domains::management.record-families',['recordFamilies'=>$state,'staff'=>true,'part'=>$part,'readScheduling'=>!DomainDecisions::ended($this->getRecord()),'summarised'=>$this->recordsLate($this->getRecord()),'departure'=>$this->departureSuspected()],'record-families-'.$part);
+        $head=Partial::make('domains::management.record-families',['recordFamilies'=>$state,'staff'=>true,'headOnly'=>true,'readScheduling'=>!DomainDecisions::ended($this->getRecord()),'summarised'=>$this->recordsLate($this->getRecord()),'departure'=>$this->departureSuspected()],'record-families-head');
         $rows=array_filter($records,fn(string $label)=>in_array($label,DomainDecisions::SECTIONS[self::HELD_SECTION],true)&&$this->sheet()->shows(self::ROWS[$label]),ARRAY_FILTER_USE_KEY);
-        return Section::make(self::HELD_SECTION,[...($notice?[$notice]:[]),$view('head'),...($this->departureSuspected()?$this->departureCheck():[]),...array_values($rows),$view('tail')]);
+        return Section::make(self::HELD_SECTION,[...($notice?[$notice]:[]),$head,...($this->departureSuspected()?$this->departureCheck():[]),...array_values($rows)]);
     }
     /** One row per registrar record family, by label: its saved values, its DNSSEC state, its read state and its edit buttons. @return array<string,Row> */
     private function familyRows(Domain $d, array $facts, array $edits): array

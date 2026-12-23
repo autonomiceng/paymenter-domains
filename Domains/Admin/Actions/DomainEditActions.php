@@ -4,7 +4,9 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\{Hidden,Repeater,Select,TextInput,Textarea};
+use Filament\Schemas\Components\{Grid,Text};
 use Filament\Notifications\Notification;
+use Filament\Support\Enums\Alignment;
 use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\{Auth,Log};
 use Illuminate\Support\HtmlString;
@@ -18,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementForms, ManagementProgress, OwnerFormStale, OwnerFormValidation,
 };
-use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DsState};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsReview};
@@ -133,14 +135,33 @@ final class DomainEditActions
         // The same fields, words and checks as the customer's page (DnsRecord); each type shows its own.
         $types=$kind==='srv'?['SRV']:array_values(array_diff($m['types'],(Profiles::of($d->registrar_key)?->separateSrv??true)?['SRV']:[]));
         $uses=[];foreach ($types as $type) { foreach (DnsRecord::fields($type) as $field=>[$name]) { $uses[$field]??=[$field==='value'?'Value':$name,[]];$uses[$field][1][]=$type; } }
-        $fields=[Select::make('type')->label('Type')->options(array_combine($types,array_map(fn($type)=>DnsRecord::TYPES[$type][0],$types)))->default($types[0])->selectablePlaceholder(false)->live()];
-        foreach ($uses as $field=>[$name,$shown]) { $fields[]=TextInput::make($field)->label($name)->default(DnsRecord::blank('SRV')[$field])->visible(fn(Get $get)=>in_array($get('type'),$shown,true)); }
+        $span=fn(Get $get)=>$get('type')==='CAA'?['lg'=>2]:1;
+        $fields=[Select::make('type')->columnSpan($span)->label('Type')->options(array_combine($types,array_map(fn($type)=>DnsRecord::TYPES[$type][0],$types)))->default($types[0])->selectablePlaceholder(false)->live()];
+        foreach ($uses as $field=>[$name,$shown]) {
+            if (isset(DnsRecord::CHOICES[$field])) { continue; }
+            if ($field==='value' && isset($uses['flags'])) {
+                $choices=[];
+                foreach (DnsRecord::CHOICES as $key=>$options) { $choices[]=Select::make($key)->label($uses[$key][0])->options($options)->default(DnsRecord::blank('CAA')[$key])->selectablePlaceholder(false); }
+                $fields[]=Grid::make(['default'=>2])->columnSpan(['lg'=>2])->schema($choices)->visible(fn(Get $get)=>$get('type')==='CAA');
+            }
+            $input=TextInput::make($field)->label($name)->default(DnsRecord::blank('SRV')[$field])->visible(fn(Get $get)=>in_array($get('type'),$shown,true));
+            if ($field==='name') { $input->helperText(fn(Get $get)=>$get('type')==='CAA'?DnsRecord::fields('CAA')['name'][1]:null); }
+            $fields[]=$input->columnSpan($span);
+        }
         // A row's source is its place in the saved list, so the registrar's record ids stay server-side.
         $rows=array_map(fn(array $row,int $i)=>[...DnsRecord::row($row),'_source'=>(string)$i],$m['records'],array_keys($m['records']));
-        return self::edit($d,$kind,$label,$m['label'],[Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(4)->defaultItems(0)->maxItems(50)->addActionLabel('Add record'),Hidden::make('preimage_digest')],
+        $records=Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(4)->defaultItems(0)->maxItems(50)->addActionLabel('Add record');
+        $saved=static fn(array $arguments,Repeater $component)=>$rows[$component->getRawState()[$arguments['item']]['_source']??'']??null;
+        $isCaa=fn(array $arguments,Repeater $component)=>($saved($arguments,$component)['type']??null)==='CAA';
+        $records->deleteAction(fn(Action $action)=>$action->modal($isCaa)->modalWidth('md')->modalFooterActionsAlignment(Alignment::End)
+            ->label(fn(array $arguments,Repeater $component)=>$isCaa($arguments,$component)?'Delete':__('filament-forms::components.repeater.actions.delete.label'))
+            ->modalHeading(fn(array $arguments,Repeater $component)=>DnsPage::question($saved($arguments,$component),$d->domain))
+            ->modalDescription(fn(array $arguments,Repeater $component)=>DnsPage::value($saved($arguments,$component))[0])->modalSubmitActionLabel('Delete'));
+        $fixed=array_map(fn($r)=>Text::make($r['name'].' CAA '.DnsPage::value(DnsRecord::row($r))[0]),$m['fixed']??[]);
+        return self::edit($d,$kind,$label,$m['label'],[$records,...$fixed,Hidden::make('preimage_digest')],
             fn(array $data)=>['records'=>array_map(fn(array $row)=>array_map(fn($value)=>(string)($value??''),$row),array_values($data['records']??[])),'preimage_digest'=>$data['preimage_digest']],
             // Queued, a stale list would only fail later at the registrar's read. Staff can reload now.
-            ($m['saved']??false?'Not in use.':ManagementForms::RECORDS_RISK).' Saving replaces the list.'.($m['fixed']??[]?' '.OwnerRecords::FIXED:''),['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']]);
+            ($m['saved']??false?'Not in use.':ManagementForms::RECORDS_RISK).' Saving replaces the list.',['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']])->modalFooterActionsAlignment(Alignment::End);
     }
     /** The form holds everything fixed at open, because this action rebuilds from current state at save. Bound fields must still match at save. A replayed save finds its request first, so a finished form returns it instead of a stale refusal. */
     private static function edit(Domain $d, string $name, string $label, string $heading, array $form, \Closure $input, ?string $risk, array $fill=[], string $submit='Save', string $modal='lg', array $bound=[]): Action

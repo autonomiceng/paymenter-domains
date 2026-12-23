@@ -2,21 +2,22 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 /** Pure provider deltas and unique independent readback. No grants, queue or sender. */
 final class DnsSequence
 {
     public const DEFAULT_TTL=7207;
 
+    public static function fields(array $row): array
+    { return $row['type']==='CAA' ? Dns::caa($row['address']) + $row : $row; }
     /** What the form shows. IDs and TTLs remain on the server. */
     public static function editor(array $inventory): array
     {
-        $digest=self::digest($inventory);$plain=static fn(array $row)=>array_diff_key($row,['record_id'=>true,'ttl'=>true]);
-        $fixed=array_map($plain,array_values(array_filter($inventory['records'],static fn($row)=>!in_array($row['type'],DnsRecord::SHARED,true))));
+        $digest=self::digest($inventory);$plain=static fn(array $row)=>array_diff_key(self::fields($row),['record_id'=>true,'ttl'=>true]);
+        $fixed=array_map($plain,array_values(array_filter($inventory['records'],static fn($row)=>!Dns::writable($row))));
         return ['records'=>array_map($plain,self::editable($inventory)),'fixed'=>$fixed,'digest'=>$digest];
     }
     private static function editable(array $inventory): array
-    { return array_values(array_filter($inventory['records'],static fn($row)=>in_array($row['type'],DnsRecord::SHARED,true))); }
+    { return array_values(array_filter($inventory['records'],Dns::writable(...))); }
     /** The whole list of one save. $rows: what each row becomes, null when it stays, and its place in the shown list, null for a new one.
      * A changed row keeps its ID and TTL while its type stays. */
     public static function replacement(array $inventory,#[\SensitiveParameter] array $rows): array
@@ -25,6 +26,7 @@ final class DnsSequence
         foreach ($rows as [$row,$source]) {
             $old=$source===null?null:$saved[$source];
             if ($row===null) { $desired[]=$old;continue; }
+            if (($row['type']??null)==='CAA') { $row=['name'=>$row['name'],'type'=>'CAA','address'=>$row['flags'].':'.$row['tag'].':'.$row['value']]; }
             if (isset($row['service'])) { $row=['name'=>rtrim('_'.$row['service'].'._'.$row['protocol'].'.'.($row['name']??''),'.'),'type'=>'SRV']+array_diff_key($row,['service'=>true,'protocol'=>true]); }
             $desired[]=[...$row,...$old!==null&&$old['type']===$row['type']?['record_id'=>$old['record_id'],'ttl'=>$old['ttl']]:['ttl'=>self::DEFAULT_TTL]];
         }
@@ -44,7 +46,7 @@ final class DnsSequence
             if ($id!==null && (!$old || isset($seen[$id]))) { throw new \DomainException('Current unique DNS record required.'); }
             if ($id!==null) { $seen[$id]=true; }
             if ($old===$record) { continue; }
-            if ($old && !in_array($old['type'],DnsRecord::SHARED,true)) { throw new \DomainException('This DNS record cannot be changed.'); }
+            if ($old && !Dns::writable($old)) { throw new \DomainException('This DNS record cannot be changed.'); }
             $after=self::after($name,$record,$id);
             if ($old) {
                 DnsMapping::update($name,$old,$after);
@@ -53,7 +55,7 @@ final class DnsSequence
         }
         $deletes=[];
         foreach ($before as $id=>$old) {
-            if (!isset($seen[$id]) && in_array($old['type'],DnsRecord::SHARED,true)) { $deletes[]=['kind'=>'delete','before'=>$old]; }
+            if (!isset($seen[$id]) && Dns::writable($old)) { $deletes[]=['kind'=>'delete','before'=>$old]; }
         }
         $size=count($before);$steps=[];
         if (!$updates&&!$deletes&&!$adds || count($updates)+count($deletes)+count($adds)>50 || $size-count($deletes)+count($adds)>50) { throw new \DomainException('No bounded DNS changes to save.'); }
@@ -100,7 +102,7 @@ final class DnsSequence
             if (is_string($id) && ($now[$id]??null)===$row && !isset($named[$id])) { $named[$id]=true;$made[]=[$id,$wanted,$row]; }
         }
         foreach ($desired as $i=>$record) {
-            if (!$made || !is_array($record) || array_key_exists('record_id',$record) || !in_array($record['type']??null,DnsRecord::SHARED,true)) { continue; }
+            if (!$made || !is_array($record) || array_key_exists('record_id',$record) || !in_array($record['type']??null,Dns::TYPES,true)) { continue; }
             try { $after=self::after($name,$record,null); } catch (\DomainException) { continue; }
             foreach ($made as $k=>[$id,$wanted,$row]) {
                 if ($wanted===$after) { $desired[$i]['record_id']=$id;$kept[]=['row'=>$row];unset($made[$k]);break; }

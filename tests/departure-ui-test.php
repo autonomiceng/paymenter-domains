@@ -149,7 +149,7 @@ same($answerAt,strtotime($afterAutomatic['renewal_ownership']['at']),'The automa
 $refreshed=$d->fresh();
 $afterFacts=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($refreshed,$clock->now());
 $afterPage=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($owners->present($refreshed),$afterFacts);
-same(null,$afterPage->management['dns']['caa_at']??null,'A saved list without CAA records has no historical CAA date');
+same(null,$afterPage->management['dns']['historical_at']??null,'A saved list has no historical date');
 $afterHtml=view('domains::show',['domain'=>$afterPage,'recordFamilies'=>$afterFacts])->render();
 $afterDom=Dom\HTMLDocument::createFromString($afterHtml,LIBXML_NOERROR);
 $check(str_contains((string)$afterDom->querySelector('[data-domains-key="dns"] [data-read-only]')?->textContent,'exact  TXT'),'The saved TXT record remains available to copy after a failed registrar recheck');

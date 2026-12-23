@@ -94,7 +94,7 @@ foreach([
     ['nameservers',['current'=>['ns1.saved.example','ns2.saved.example']],['ns1.saved.example','ns2.saved.example']],
     ['ds',['records'=>[['key_tag'=>54321]]],['54321']],
     ['dns',['inventory'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.42','ttl'=>300]]],['192.0.2.42']],
-    ['dns',['family_only'=>true,'inventory'=>[],'caa'=>[['name'=>'@','type'=>'CAA','value'=>'0 issue ca.saved.example','ttl'=>3600]]],['0 issue ca.saved.example']],
+    ['dns',['family_only'=>true,'inventory'=>[['name'=>'@','type'=>'CAA','address'=>'0 issue ca.saved.example','ttl'=>3600]]],['0 issue ca.saved.example']],
 ]as[$cap,$values,$saved]){
     $retained=$unreadRow($cap,$values);
     foreach($saved as$value){expect(str_contains($retained['text']??'',$value),'Unread '.$cap.' displays saved value '.$value);}

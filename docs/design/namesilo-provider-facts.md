@@ -27,7 +27,7 @@ registrars differ, and the live checks with no recorded result. Commands and fie
 | Nameservers | 2 to 12, or a reset to Enom's own DNS. | 2 to 13 and no reset. A registration or transfer sends explicit hosts outside the new domain; a renewal sends none. |
 | Nameservers on transfer in | Kept from the current registrar. | Supplied at checkout. Without them, [NameSilo sets its own](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain), so we never leave them out. |
 | DNS records | One save replaces the whole list. Edits URL, FRAME, MXE and SRV too. | One write per record, in a [sequence](management-sequence.md). Writes A, AAAA, CNAME, MX, TXT and SRV. |
-| CAA records | Not in the API's record types. One CAA record leaves the whole DNS list unread ([CaaRecords](../../Domains/Registrars/Enom/CaaRecords.php)). | The API writes them; we show them read-only. |
+| CAA records | Not in the API's record types. One CAA record leaves the whole DNS list unread ([CaaRecords](../../Domains/Registrars/Enom/CaaRecords.php)). | Edit flags 0 and 128 with tags issue, issuewild and iodef. Other CAA records stay read-only. |
 | Web forwarding | URL and FRAME are DNS record types. | No such record type: `domainForward` forwards the whole domain. We don't send it. |
 | Email forwarding | In the API, not built. | In the API, not built. |
 | DNSSEC DS | Add and delete. Algorithms 3, 5, 7, 8, 10, 12, 13 and 14, digest types 1 and 2. | Add and delete ([DS records](namesilo-ds-primitives.md)). Also algorithms 15 and 16 and digest type 4 (OTE `.com`). Rows carry `keyTag` and `digestType`, not the documented `key_tag` and `digest_type`; without records the reply has no list (OTE, 2026-12-22). |

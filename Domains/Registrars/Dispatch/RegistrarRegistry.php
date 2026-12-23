@@ -71,6 +71,7 @@ final class RegistrarRegistry
     public static function dnsEditor(array $inventory): array { return DnsSequence::editor($inventory); }
     public static function dnsReplacement(array $inventory,#[\SensitiveParameter] array $rows): array
     { return DnsSequence::replacement($inventory,$rows); }
+    public static function dnsFields(array $row): array { return DnsSequence::fields($row); }
     public static function validateDnsRecord(array $row,string $domain): void { Dns::validateStored($row,$domain); }
 
     private array $entries = [];

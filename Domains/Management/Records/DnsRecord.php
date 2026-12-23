@@ -8,10 +8,11 @@ final class DnsRecord
 {
     /** Every registrar stores these. */
     public const SHARED = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV'];
+    public const CHOICES = ['flags' => ['0' => '0', '128' => '128'], 'tag' => ['issue' => 'issue', 'issuewild' => 'issuewild', 'iodef' => 'iodef']];
     /** Each type as people edit it: its label, what its value is called and the kind of value. URL, FRAME and MXE are Enom's own. */
     public const TYPES = ['A' => ['A (IPv4)', 'IPv4 address', 'ipv4'], 'AAAA' => ['AAAA (IPv6)', 'IPv6 address', 'ipv6'], 'CNAME' => ['CNAME (alias)', 'Points to', 'host'],
         'MX' => ['MX (mail)', 'Mail server', 'host'], 'TXT' => ['TXT (text)', 'Text', 'text'], 'SRV' => ['SRV (service)', 'Target', 'host'],
-        'URL' => ['URL (redirect)', 'Web address', 'url'], 'FRAME' => ['FRAME (masked redirect)', 'Web address', 'url'], 'MXE' => ['MXE (mail IP)', 'IPv4 address', 'ipv4']];
+        'CAA' => ['CAA (certificate authority)', 'Value', 'caa'], 'URL' => ['URL (redirect)', 'Web address', 'url'], 'FRAME' => ['FRAME (masked redirect)', 'Web address', 'url'], 'MXE' => ['MXE (mail IP)', 'IPv4 address', 'ipv4']];
     private const SERVICE = '/^[a-z0-9](?:[a-z0-9-]{0,12}[a-z0-9])?$/D';
     private const LABEL = '[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?';
 
@@ -21,6 +22,7 @@ final class DnsRecord
         $name = ['name' => ['Name', $type === 'CNAME' ? null : 'Leave empty for the domain itself.']];
         $value = ['value' => [self::TYPES[$type][1], $type === 'CNAME' ? 'A name, such as shop.example.com.' : null]];
         return match ($type) {
+            'CAA' => $name + ['flags' => ['Flags', null], 'tag' => ['Tag', null]] + $value,
             'MX' => $name + $value + ['priority' => ['Priority', 'Lowest is tried first.']],
             'SRV' => ['service' => ['Service', 'Such as sip.'], 'protocol' => ['Protocol', null]] + $name + $value
                 + ['port' => ['Port', null], 'priority' => ['Priority', null], 'weight' => ['Weight', null]],
@@ -31,13 +33,14 @@ final class DnsRecord
     public static function blank(string $type, #[\SensitiveParameter] array $in = []): array
     {
         if (self::TYPES[$in['type'] ?? $type][2] !== self::TYPES[$type][2]) { unset($in['value']); }
-        $row = ['type' => $type]; foreach (self::fields($type) as $field => $_) { $row[$field] = $in[$field] ?? ['protocol' => 'tcp', 'priority' => '10', 'weight' => '5'][$field] ?? ''; }
+        $row = ['type' => $type]; foreach (self::fields($type) as $field => $_) { $row[$field] = $in[$field] ?? ['flags' => '0', 'tag' => 'issue', 'protocol' => 'tcp', 'priority' => '10', 'weight' => '5'][$field] ?? ''; }
         return $row;
     }
     /** A stored record as people read and edit it: the domain itself has no name, and a target has no root dot. */
     public static function row(#[\SensitiveParameter] array $r): array
     {
         $type = $r['type'] ?? 'SRV'; $name = strtolower(rtrim($r['name'] ?? '', '.')); $name = $name === '@' ? '' : $name;
+        if ($type === 'CAA') { return ['type' => $type, 'name' => $name, 'flags' => $r['flags'], 'tag' => $r['tag'], 'value' => $r['value']]; }
         if ($type === 'SRV') {
             $r = isset($r['service']) ? ['name' => $name] + $r : self::srvParts($name) + $r;
             return ['type' => $type, 'service' => $r['service'], 'protocol' => $r['protocol'], 'name' => $r['name'], 'value' => rtrim($r['target'], '.'),
@@ -68,7 +71,7 @@ final class DnsRecord
         $value = $r['value'];
         $r['value'] = match (self::TYPES[$type][2]) {
             'host' => match (true) { $value === '@' => $domain, $value === '' || strpbrk($value, '.:') !== false => strtolower(rtrim($value, '.')), default => strtolower($value).'.'.$domain },
-            'text' => preg_replace('/^"([^"]*)"$/D', '$1', $value), default => $value,
+            'text', 'caa' => preg_replace('/^"([^"]*)"$/D', '$1', $value), default => $value,
         };
         return $r;
     }
@@ -80,6 +83,7 @@ final class DnsRecord
             $v = $r[$field];
             $ok = match ($field) {
                 'name' => $v === '' || strlen(self::owner($r).'.'.$domain) <= 253 && preg_match('/^(?:'.($r['type'] === 'SRV' ? '' : '\*|').self::LABEL.')(?:\.'.self::LABEL.')*$/D', $v),
+                'flags', 'tag' => isset(self::CHOICES[$field][$v]),
                 'service' => preg_match(self::SERVICE, $v), 'protocol' => in_array($v, ['tcp', 'udp'], true),
                 'value' => $v !== '' && !($kind === 'host' && filter_var($v, FILTER_VALIDATE_IP)) && rescue(fn () => self::value($r['type'] === 'SRV' ? 'CNAME' : $r['type'], $v), report: false) !== null,
                 default => preg_match('/^[0-9]{1,5}$/D', $v) && (int) $v <= 65535,
@@ -87,12 +91,13 @@ final class DnsRecord
             if ($ok) { continue; }
             $wrong[$field] = match ($field) {
                 'name' => 'Enter a name, such as www.', 'protocol' => 'Choose TCP or UDP.',
+                'flags' => 'Choose 0 or 128.', 'tag' => 'Choose issue, issuewild or iodef.',
                 'service' => 'Enter a service name of up to 14 letters, numbers or hyphens, such as sip.',
                 'value' => match ($kind) {
                     'ipv4' => 'Enter an IPv4 address, such as 203.0.113.10. To point to a name, choose '.($r['type'] === 'MXE' ? 'MX.' : 'CNAME.'),
                     'ipv6' => 'Enter an IPv6 address, such as 2001:db8::10. To point to a name, choose CNAME.',
                     'host' => 'Enter a name, such as mail.example.com, not an address.',
-                    'url' => 'Enter a web address, such as https://example.com.', 'text' => 'Enter the text for this record.',
+                    'url' => 'Enter a web address, such as https://example.com.', 'text' => 'Enter the text for this record.', 'caa' => 'Enter a value for this record.',
                 },
                 default => 'Enter a number from 0 to 65535.',
             };
@@ -107,6 +112,7 @@ final class DnsRecord
     /** A checked row as the engine takes it. */
     public static function record(#[\SensitiveParameter] array $row): array
     {
+        if ($row['type'] === 'CAA') { return $row; }
         $value = $row['value'].(self::TYPES[$row['type']][2] === 'host' ? '.' : '');
         return $row['type'] === 'SRV' ? self::srv(['target' => $value] + $row)
             : self::host(['name' => $row['name'] === '' ? '@' : $row['name'], 'type' => $row['type'], 'address' => $value, 'mx_pref' => $row['priority'] ?? 10]);
@@ -116,7 +122,7 @@ final class DnsRecord
     public static function host(#[\SensitiveParameter] array $r): array
     {
         $name = ManagementPayload::text($r['name'] ?? '', 253); $type = strtoupper(ManagementPayload::text($r['type'] ?? '', 10)); $address = ManagementPayload::text($r['address'] ?? '', 2048);
-        if (!preg_match('/^(?:@|\*|(?:\*\.)?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)$/iD', $name) || !isset(self::TYPES[$type]) || $type === 'SRV'
+        if (!preg_match('/^(?:@|\*|(?:\*\.)?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)$/iD', $name) || !isset(self::TYPES[$type]) || in_array($type, ['SRV', 'CAA'], true)
             || (in_array($type, ['CNAME', 'MX'], true) && !str_ends_with($address, '.'))) { throw new \DomainException('Invalid DNS record.'); }
         self::value($type, $address);
         return ['name' => $name, 'type' => $type, 'address' => $address, 'mx_pref' => $type === 'MX' ? ManagementPayload::integer($r['mx_pref'] ?? 10) : 10];
@@ -142,7 +148,7 @@ final class DnsRecord
     public static function value(string $type, #[\SensitiveParameter] mixed $value): string
     {
         if (!is_string($value) || strlen($value) > 2048 || preg_match('/[\x00-\x1f\x7f]/', $value)) { throw new \DomainException('Invalid DNS value.'); }
-        if ($type === 'TXT') { return $value; }
+        if ($type === 'TXT' || $type === 'CAA') { return $value; }
         if (in_array($type, ['A', 'MXE', 'AAAA'], true)) {
             if (!filter_var($value, FILTER_VALIDATE_IP, $type === 'AAAA' ? FILTER_FLAG_IPV6 : FILTER_FLAG_IPV4)) { throw new \DomainException('Invalid DNS address.'); }
             return inet_ntop(inet_pton($value));

@@ -49,7 +49,7 @@ final class OwnerRecords
         $management=$op->policy['management'];
         if (ManagementSequence::plan($management)!==null) {
             [$done,$open]=ManagementSequence::members($op,ManagementSequence::retained($op,$op->domain))->partition(fn($step)=>$step->state==='succeeded');$open=$open->map(fn($step)=>$step->policy['management']['input']['delta']);
-            return [...array_map(fn($side)=>$open->pluck($side)->filter()->map(fn($row)=>DnsRecord::row($row))->values()->all(),['before','after']),$done->isNotEmpty()];
+            return [...array_map(fn($side)=>$open->pluck($side)->filter()->map(fn($row)=>DnsRecord::row(RegistrarRegistry::dnsFields($row)))->values()->all(),['before','after']),$done->isNotEmpty()];
         }
         $asked=array_map(DnsRecord::row(...),$management['input']['records']);$without=fn($rows,$others)=>array_values(array_filter($rows,fn($row)=>!in_array($row,$others,true)));
         return [$without($saved,$asked),$without($asked,$saved),false];
@@ -73,8 +73,6 @@ final class OwnerRecords
     }
     private static function primaryFailed(Domain $d): bool
     { return !DepartureChecks::suspected($d)&&($d->observation['record_failure']['identity']??null)===ObservationRecords::identity($d); }
-    /** What we read but can't write. */
-    public const FIXED='CAA records can’t be changed here yet. Saving keeps them as they are. To change one, contact support.';
     public static function forDomain(Domain $d, ?array $sections=null): array
     {
         $facts=$sections??ObservationProjection::sections($d); $out=[]; $inventory=ObservationRecords::current($d);
