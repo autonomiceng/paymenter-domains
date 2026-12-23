@@ -74,11 +74,11 @@ same([$never, $open, $refused, $settled, $lost, $review, $unpaid, $released, $re
 
 $f = $facts[$never];
 same([false, null, null, null, null, false, null, null, null, null, null, null, false], [$f->sealed(), $f->sentAt(), $f->sendState(), $f->authorizedCost(), $f->mode(),
-    $f->locallyRefused(), $f->replyOutcome(), $f->settlement(), $f->terminal(), $f->claimKey(), $f->orderReference(), $f->windowStart(), $f->observed()], 'A never-sealed renewal has no send facts');
+    $f->sealedRefusal(), $f->replyOutcome(), $f->settlement(), $f->terminal(), $f->claimKey(), $f->orderReference(), $f->windowStart(), $f->observed()], 'A never-sealed renewal has no send facts');
 
 $f = $facts[$open]; $cost = $f->authorizedCost();
 same([true, SendState::PossiblySent, 'ordinary', 'USD', false, null, null, null, false], [$f->sealed(), $f->sendState(), $f->mode(), $cost->currency,
-    $f->locallyRefused(), $f->replyOutcome(), $f->settlement(), $f->orderReference(), $f->observed()], 'A sealed renewal without a reply is possibly sent');
+    $f->sealedRefusal(), $f->replyOutcome(), $f->settlement(), $f->orderReference(), $f->observed()], 'A sealed renewal without a reply is possibly sent');
 expect(is_string($f->claimKey()) && preg_match('/^[a-f0-9]{32}$/D', $f->claimKey()) === 1, 'The claim key is the sealed attempt row identity');
 expect(WriteMoney::compare($cost->amount, '8.12') === 0, 'Authorized cost');
 same(['2026-11-25T12:00:00+00:00', 'UTC'], [$f->sentAt()->format(DATE_ATOM), $f->sentAt()->getTimezone()->getName()], 'Seal time in UTC');
@@ -88,24 +88,24 @@ same([ExecutionRecord::Absent, null, null, null, null], [$f->replyRecord(), $f->
 same([str_repeat('d', 64), null], [$f->requestDigest(), $facts[$never]->requestDigest()], 'The sealed attempt request digest');
 
 $f = $facts[$refused];
-same([true, SendState::DefinitelyUnsent, 'unsent', null], [$f->locallyRefused(), $f->sendState(), $f->replyOutcome(), $f->settlement()], 'A prewire refusal is the local refusal');
+same([true, SendState::DefinitelyUnsent, 'unsent', null], [$f->sealedRefusal(), $f->sendState(), $f->replyOutcome(), $f->settlement()], 'A prewire refusal is the local refusal');
 same([ExecutionRecord::Recorded, $refusal], [$f->replyRecord(), $f->reply()], 'The refusal reply as saved');
 
 $f = $facts[$settled];
-same([false, SendState::Sent, 'accepted', '1234', true], [$f->locallyRefused(), $f->sendState(), $f->replyOutcome(), $f->orderReference(), $f->observed()], 'An accepted reply with its order and observation');
+same([false, SendState::Sent, 'accepted', '1234', true], [$f->sealedRefusal(), $f->sendState(), $f->replyOutcome(), $f->orderReference(), $f->observed()], 'An accepted reply with its order and observation');
 // Evidence times are UTC instants; compare the instant and offset, not the spelling.
 $instant = static fn (array $row): array => [...$row, 'recorded_at' => [($t = new DateTimeImmutable($row['recorded_at'], new DateTimeZone('America/Los_Angeles')))->getTimestamp(), $t->getOffset()]];
 same(['outcome' => 'succeeded', 'evidence' => $proof, 'recorded_at' => [strtotime('2026-11-25 12:01:00 UTC'), 0]], $instant($f->settlement()), 'A confirmed renewal settled on its proof');
 same([$accepted, $acceptance, $proof, false], [$f->reply(), $f->acceptance(), $f->readProof(), $f->heldForReview()], 'The accepted reply, its acceptance and the read proof');
 
 $f = $facts[$lost];
-same([false, SendState::PossiblySent, 'unknown', null], [$f->locallyRefused(), $f->sendState(), $f->replyOutcome(), $f->settlement()], 'A lost reply stays possibly sent');
+same([false, SendState::PossiblySent, 'unknown', null], [$f->sealedRefusal(), $f->sendState(), $f->replyOutcome(), $f->settlement()], 'A lost reply stays possibly sent');
 same([ExecutionRecord::RecordedNull, null, ['phase' => 'reply']], [$f->replyRecord(), $f->reply(), $f->sendFailure()], 'A lost reply is recorded without a result, with its send failure');
 same([null, $proof, true, null], [$facts[$review]->settlement(), $facts[$review]->readProof(), $facts[$review]->heldForReview(), $facts[$review]->acceptance()],
     'Captured proof under charge review is read proof, not a settlement; a reply for another query has no acceptance');
 
 $f = $facts[$unpaid];
-same([false, null, false], [$f->sealed(), $f->sendState(), $f->locallyRefused()], 'An unpaid closure was never sealed');
+same([false, null, false], [$f->sealed(), $f->sendState(), $f->sealedRefusal()], 'An unpaid closure was never sealed');
 same(['outcome' => 'renewal_cancelled_unpaid', 'evidence' => $terminal, 'recorded_at' => [strtotime('2026-11-25 12:05:00 UTC'), 0]], $instant($f->terminal()), 'Operation-level terminal proof');
 same([true, true, false], [$f->closedUnsent(), $f->closedOnlyWith($terminal), $f->closedOnlyWith([...$terminal, 'transactions' => [1]])], 'A local closure before any seal, with its exact terminal evidence');
 same([true, true, false, false, false], [$facts[$never]->untouched(), $facts[$released]->untouched(), $f->untouched(), $facts[$open]->untouched(), $facts[$open]->closedUnsent()],

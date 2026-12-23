@@ -199,7 +199,7 @@ final class Operations
     /** Nothing was sent: no claim, a released claim, a local refusal or an unsealed claim whose lease ended. */
     public static function closable(PurchaseSendDecision $send, \DateTimeImmutable $now): bool
     {
-        return $send->releasedOrUnclaimed() || $send->state === PurchaseSendState::LocalRefusal
+        return $send->releasedOrUnclaimed() || $send->state === PurchaseSendState::SealedRefusal
             || ($send->state === PurchaseSendState::PreSeal && $send->latest?->claimUntil !== null && self::ended($send->latest->claimUntil, $now));
     }
 

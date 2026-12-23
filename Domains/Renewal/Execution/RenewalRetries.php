@@ -61,7 +61,7 @@ final class RenewalRetries
                 ||$op->returnDecided()||isset($op->policy['enom_answer'])||OperationAttempts::sealedCount($id,StepKey::renew(),true)>self::LIMIT){return $op;}
             try{
                 $attempt=RenewalAttempt::of($op);$sealed=$attempt->attempt();
-                if(!$sealed||!$attempt->locallyRefused()||$attempt->sentAt()>$clock->now()->modify('-15 minutes')){return $op;}
+                if(!$sealed||!$attempt->sealedRefusal()||$attempt->sentAt()>$clock->now()->modify('-15 minutes')){return $op;}
                 app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account']);
                 RefundProof::requireUnsent($op,$l['domain']);RenewalFunding::requireCurrent($op,$l);
             }catch(\PDOException $e){throw $e;}catch(\Throwable){return $op;}

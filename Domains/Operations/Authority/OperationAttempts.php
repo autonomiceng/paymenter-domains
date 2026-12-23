@@ -36,7 +36,7 @@ final class OperationAttempts
     public static function releasedUnsent(AttemptFacts $attempt, bool $lock = false, ?SendLedger $ledger = null): bool
     {
         return self::orderedRelease($attempt)
-            && ($attempt->sealed() ? self::locallyRefused($attempt, $lock, $ledger) : self::unsealedUnsent($attempt, $lock, $ledger));
+            && ($attempt->sealed() ? self::sealedRefusal($attempt, $lock, $ledger) : self::unsealedUnsent($attempt, $lock, $ledger));
     }
 
     private static function orderedRelease(AttemptFacts $attempt): bool
@@ -52,7 +52,7 @@ final class OperationAttempts
     }
 
     /** Only the transport's durable local refusal, or the registrar's own answer, proves the send bought nothing. */
-    public static function locallyRefused(AttemptFacts $attempt, bool $lock = false, ?SendLedger $ledger = null): bool
+    public static function sealedRefusal(AttemptFacts $attempt, bool $lock = false, ?SendLedger $ledger = null): bool
     {
         if (!$attempt->sealed() || $attempt->claimedAt === null || $attempt->sealedAt < $attempt->claimedAt
             || !self::definitelyUnsent($attempt)) { return false; }
@@ -125,8 +125,8 @@ final class OperationAttempts
                 }
 
                 if ($facts->current) {
-                    $state = $facts->sealed() ? PurchaseSendState::LocalRefusal : PurchaseSendState::PreSeal;
-                    if ($facts->released || !($facts->sealed() ? self::locallyRefused($facts, $lock, $ledger) : self::unsealedUnsent($facts, $lock, $ledger))) {
+                    $state = $facts->sealed() ? PurchaseSendState::SealedRefusal : PurchaseSendState::PreSeal;
+                    if ($facts->released || !($facts->sealed() ? self::sealedRefusal($facts, $lock, $ledger) : self::unsealedUnsent($facts, $lock, $ledger))) {
                         return $unresolved;
                     }
                 } else {

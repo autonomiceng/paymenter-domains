@@ -200,7 +200,7 @@ final class AcquisitionResult
                 throw new \DomainException('The acquisition hold no longer permits contact correction.');
             }
         } else {
-            $refused = $admission === AcquisitionAdmission::StaffRelease && $send->state === PurchaseSendState::LocalRefusal;
+            $refused = $admission === AcquisitionAdmission::StaffRelease && $send->state === PurchaseSendState::SealedRefusal;
             if ($operation->state !== 'held'
                 || (!$refused && !$send->releasedOrUnclaimed())
                 || !ContactProfileHold::allowsPurchaseDisposition($operation, true)) {

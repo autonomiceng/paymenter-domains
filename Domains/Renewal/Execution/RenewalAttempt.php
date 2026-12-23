@@ -97,7 +97,7 @@ final readonly class RenewalAttempt
      * Proof the renewal never went out: closed before any seal, or the sealed send locally refused.
      * For display only; a refund or credit needs the gate's own proof.
      */
-    public function provedUnsent(): bool { return $this->sealed() ? $this->locallyRefused() : $this->closedUnsent(); }
+    public function provedUnsent(): bool { return $this->sealed() ? $this->sealedRefusal() : $this->closedUnsent(); }
 
     /** True once the renewal was sealed for dispatch. From then on it is possibly sent until proved otherwise. */
     public function sealed(): bool { return $this->sealed !== null; }
@@ -167,7 +167,7 @@ final readonly class RenewalAttempt
     public function mode(): ?string { return $this->sealed?->mode; }
 
     /** Negative proof: the final transport stopped before the wire, or the registrar refused our account. No other reply, settlement or answer gives this. */
-    public function locallyRefused(): bool
+    public function sealedRefusal(): bool
     {
         $reply = $this->evidence['reply'] ?? null;
         return $this->sealed?->sendState === SendState::DefinitelyUnsent && in_array($reply['source'] ?? null, WireOutcome::UNSENT_SOURCES, true) && ($reply['outcome'] ?? null) === 'unsent';
