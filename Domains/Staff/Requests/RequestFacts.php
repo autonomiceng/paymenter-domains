@@ -573,7 +573,7 @@ final class RequestFacts
             return ['title'=>(($facts['manage']??false)?'Correct':'Ask domain staff to correct').' the remaining '.Labels::corrections($op).' on the domain page.','tone'=>'warning','link'=>'domain'];
         }
         // TransferInputs::expireMissingCode closes a complimentary one by itself: it has nothing to return.
-        if (isset($facts['cutoff'])) { return $op->funding_basis==='complimentary'?['title'=>$facts['cutoff'].' The order closes automatically.','tone'=>'warning']
+        if (isset($facts['cutoff'])) { return $op->funding_basis==='complimentary'?['title'=>$op->action==='renew'?'It’s too late to send this renewal, so it closes automatically.':'The auth code deadline passed, so the order closes automatically.','tone'=>'warning']
             :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>$op->action==='renew'?'It’s too late to send this renewal, so ask billing staff to cancel and refund.':'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
         if ($op->action==='transfer' && TransferPolling::applies($op)) {
             $r=$op->policy['reconciliation']??[]; $delayed=self::delayedTransfer($op);

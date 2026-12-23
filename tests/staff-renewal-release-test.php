@@ -103,7 +103,7 @@ same([...$admissionReads,...$admissionReads],$state->calls,'Both complete admiss
 same($money,[DB::table('invoices')->count(),DB::table('invoice_transactions')->count(),$op->fresh()->invoice_id],'No new invoice or payment required');
 // Enom refused our sign-in: the renewal waits for staff, never for the automatic retry, and Release sends it once more. Any other error stays unconfirmed.
 require __DIR__.'/Support/registration-refusal-reply.php';
-foreach(['refused'=>$accountRefusal('Extend'),'refunded'=>$accountRefusal('Extend'),'other'=>str_replace('Bad User name or Password','Domain is locked',$accountRefusal('Extend'))] as $kind=>$reply){
+foreach(['refused'=>$accountRefusal('Extend'),'refunded'=>$accountRefusal('Extend'),'late'=>$accountRefusal('Extend'),'other'=>str_replace('Bad User name or Password','Domain is locked',$accountRefusal('Extend'))] as $kind=>$reply){
     [$op,$d,$b]=$makeRenewal(placeholderComFixtureName('release-'.$kind.'-placeholder.com'));$state->hold='False';$state->writeReply=$reply;$writes=$state->writes;$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
     $runRenewal($op,$b);$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();
     $held=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries::recover($op->id,$clock);$runRenewal($op,$b);
@@ -112,6 +112,13 @@ foreach(['refused'=>$accountRefusal('Extend'),'refunded'=>$accountRefusal('Exten
     \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($held,$held->domain);
     if($kind==='refunded'){same(['rejected',Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($held->amount)],$cancelAndRefund($staff,$held,$clock),'Cancel and refund returns the payment once');continue;}
     same([true,false],$releaseTwice($staff,$held,$clock),'The second press changes nothing');same(1,$state->writes-$writes,'Release itself sends nothing');
+    if($kind==='late'){
+        // Orders stayed off, so no worker picked it up while it could still be sent.
+        $clock->instant=new DateTimeImmutable('2027-10-19T00:00:00Z');
+        \Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::sweep(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole(),$clock->now());
+        same(['held','registrar_refused_account',1],[$op->fresh()->state,$op->fresh()->safe_code,$state->writes-$writes],'Too late to send: the payment waits for staff');
+        same(['rejected',Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($held->amount)],$cancelAndRefund($staff,$held,$clock),'Staff return it once');continue;
+    }
     $state->writeReply=null;Cache::flush();$runRenewal($op,$b);$runRenewal($op,$b);
     same(['pending',2],[$op->fresh()->state,$state->writes-$writes],'The released renewal is sent once');
 }

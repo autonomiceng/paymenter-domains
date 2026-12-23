@@ -133,7 +133,7 @@ final class OperationActions
             ?MoneyDisplay::exact((string)$op->cost['estimated'], (string)($op->cost['currency']??'USD')):null;
         $cost=$cost===null?'':' '.$registrar.' charges about '.$cost.' from the registrar balance.';
         if ($account?->processing_enabled) { return ['Send to '.$registrar.' now?','Release and send',"Queues the {$kind} to send to {$registrar}, usually within a few minutes.{$cost} Once sent, it can't be taken back."]; }
-        return ['Release hold?','Release hold','The '.$kind.' waits in the queue and goes to '.$registrar.' once Orders is on for this registrar account.'];
+        return ['Release hold?','Release hold','Queues the '.$kind.'. Nothing goes to '.$registrar.' while Orders is off for this registrar account.'];
     }
     /** What release queues: the request type, marked test on a test account. */
     private static function queueWords(Operation $op, Account $account): string

@@ -65,7 +65,7 @@ final class FundsWaits
     {
         $waiting = $op->action === 'renew' ? in_array($op->state, ['held', 'queued', 'waiting'], true)
             : in_array($op->state, ['held', 'queued'], true) && $op->completed_at === null && Operations::worker($op) === null;
-        return $waiting && (self::elapsed($op, $now, $lock) || $op->funding_basis === 'complimentary' && RenewalRetries::refusedTooLate($op, $now));
+        return $waiting && (self::elapsed($op, $now, $lock) || RenewalRetries::refusedTooLate($op, $now));
     }
 
     /** Only staff return the payment of a renewal the registrar refused. One released too late to send goes back on hold with that answer. */
