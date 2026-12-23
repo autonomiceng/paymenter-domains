@@ -62,6 +62,7 @@
     "tests/storefront-unsold-ending-test.php": ["tests/test_registration_browser.py"],
     "tests/transfer-entry-test.php": ["tests/test_registration_browser.py"],
     "Domains/Data/RequestContext.php": ["tests/enom-history-scan-test.php", "tests/renewal-history-deadline-proof-test.php"],
+    "Domains/Admin/Actions/OperationActions.php": ["tests/staff-operation-transfers-test.php"],
     "Domains/Staff/Requests/RequestOffers.php": ["tests/staff-hold-release-audit-test.php", "tests/staff-operation-actions-test.php", "tests/staff-operation-privacy-test.php", "tests/staff-operation-transfers-test.php", "tests/staff-reason-test.php", "tests/staff-renewal-contention-test.php", "tests/staff-stale-click-test.php", "tests/test_installed_staff_domain_hold_status-test.php"],
     "Domains/Staff/Settings/StaffSettingsReview.php": ["tests/renewal-answer-retained-proof-test.php"],
     "Domains/Operations/Work/RuntimeWork.php": ["tests/test_installed_package_enom_exchange.py", "tests/test_installed_package_enom_management.py"],
