@@ -13,6 +13,18 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as R
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
 $staff=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('renewal_billing'),Review::permission('late_renewal')]);Auth::setUser($staff);
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings));
+if (isset($argv[1]) && is_dir($argv[1])) {
+    require_once __DIR__.'/Support/panel-render.php';
+    require_once __DIR__.'/Support/render-artifacts.php';
+    \Paymenter\Extensions\Servers\Domains\Admin\Support\DialogFooter::boot();
+    panelTheme($fixture);
+    $viewer=staffUser([Staff::VIEW,Staff::POLICY,Staff::COSTS,...array_map([Review::class,'permission'],array_keys(Review::ACTIONS))]);
+    $settings=Livewire::actingAs($viewer)->test(DomainSettings::class);
+    writePanelPage($argv[1].'/settings.html',$settings);
+    $settings->mountAction(siteAction('late_renewal_switch'))->call('$refresh');
+    $dialog=$settings->effects['partials']['action-modals.0']??'';
+    writePanelPage($argv[1].'/turn-on.html',$settings,str_replace('fi-modal fi-absolute-positioning-context','fi-modal fi-absolute-positioning-context fi-modal-open',$dialog));
+}
 foreach(['reminders','early_renewal','late_renewal'] as $rule){
     foreach([1,2] as $turn){
         $was=SiteRules::on($rule);$switch=siteAction($rule.'_switch');
