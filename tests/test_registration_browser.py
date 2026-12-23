@@ -111,7 +111,8 @@ const localUrl = path => new URL(path, localOrigin).href;
             if (method === 'POST' && url.href === localUrl('/domains/1/dns')) {
                 const posted = new URLSearchParams(request.postData());
                 dnsPosts.push([posted.get('shown'), posted.get('record[type]')]);
-                if (failDns) { failDns = false; return route.abort(); }
+                // The page can finish loading while the request is on its way.
+                if (failDns) { failDns = false; await page.evaluate(() => dispatchEvent(new Event('pageshow'))); return route.abort(); }
                 await dnsAnswer;
                 return route.fulfill({contentType: 'text/html; charset=utf-8', body: dnsTypes[posted.get('record[type]')]});
             }
@@ -414,6 +415,7 @@ const localUrl = path => new URL(path, localOrigin).href;
             failDns = true;
             await type.focus();
             await Promise.all([page.waitForURL(localUrl('/domains/1/dns')), page.keyboard.press('ArrowDown')]);
+            assert.deepEqual(dnsPosts.slice(-2), [['A', 'SRV'], ['A', 'SRV']], 'The submitted form asks for the chosen type');
             await page.goBack();
             const sent = dnsPosts.length;
             const restored = await type.inputValue();

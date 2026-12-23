@@ -10,7 +10,7 @@
         const box = event.target.closest('[data-dns-record]');
         if (!box || event.target.name !== 'record[type]') return;
         if (event.target.value === event.target.form.elements.shown.value) return;
-        const form = event.target.form, body = new URLSearchParams(new FormData(form));
+        const form = event.target.form, body = new URLSearchParams(new FormData(form)), type = event.target.value;
         // Until the new fields are here, typing would be lost and a second choice could save.
         box.inert = true;
         try {
@@ -18,7 +18,7 @@
             const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-dns-record]');
             next.querySelector('[autofocus]')?.removeAttribute('autofocus');
             box.replaceWith(next); next.querySelector('select').focus();
-        } catch { box.inert = false; form.submit(); }
+        } catch { event.target.value = type; box.inert = false; form.submit(); }
     });
     // Back can restore a chosen type over the fields of another.
     addEventListener('pageshow', () => document.querySelectorAll('[data-dns-record] select[name="record[type]"]').forEach(select => { select.value = select.form.elements.shown.value; }));
