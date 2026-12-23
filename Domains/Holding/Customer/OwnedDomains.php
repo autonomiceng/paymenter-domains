@@ -11,14 +11,14 @@ use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\Offers, Dispatch\RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
-    DomainManagement, ManagementEvidence, ManagementNameservers, ManagementPayload, ManagementProgress, OwnerPorts,
+    DomainManagement, ManagementEvidence, ManagementNameservers, ManagementProgress, OwnerPorts,
 };
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, PricingRule, RetailLine};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
@@ -323,7 +323,10 @@ final readonly class OwnedDomains
                 // Lock and privacy as last read from the registrar (a confirmed change first, then the sync); null until read.
                 foreach (['lock'=>'locked','privacy'=>'privacy'] as $cap=>$fact) { if (isset($management[$cap])) { $management[$cap]['state']=self::storedFlag($d,$cap,$fact); } }
             }
-            if(!RegistrationDns::registrarDns($d)){unset($management['dns'],$management['srv']);}
+            // The registrar keeps a list whatever the nameservers. While others answer it is only saved, and our hosting has its own place to edit.
+            $inUse=RegistrationDns::registrarDns($d);
+            if ($inUse===null||!$inUse&&RecordFamilies::dnsHost($d,ObservationProjection::nameservers($d)->nameservers)[0]==='hosting') { unset($management['dns'],$management['srv']); }
+            elseif (isset($management['dns'])) { $management['dns']['saved']=!$inUse; }
             try {
                 $sections=$forms&&array_intersect(array_keys($management),['dns','srv','ds','glue'])?ObservationProjection::sections($d):[];
                 $records=$sections?OwnerRecords::forDomain($d,$sections):[];
@@ -332,22 +335,22 @@ final readonly class OwnedDomains
             foreach ($management as &$section) { $section['recordCheckHeld']=$recordCheckHeld; } unset($section);
             foreach (['dns','srv','ds','glue'] as $kind) {
                 if (isset($management[$kind])) { $management[$kind]['records']=$records[$kind]??null; $management[$kind]['asOf']=$kind==='glue'?GlueRecords::asOf($d,$sections):($sections[$kind]['at']??null); if ($kind==='glue') { $management[$kind]['ipv4Only']=RegistrarRegistry::ipv4Glue($d->registrar_key); } }
-                if (isset($management[$kind])&&in_array($kind,['dns','srv'],true)&&isset($records[$kind])&&!RegistrarRegistry::dnsDelta($d->registrar_key)) { $management[$kind]['digest']=ManagementPayload::digest($records[$kind],$kind); }
+                if (isset($management[$kind],$records[$kind.'_digest'])) { $management[$kind]['digest']=$records[$kind.'_digest']; }
             }
-            // NameSilo: standard rows are editable, others are shown as read; the digest covers the whole saved list.
-            if (isset($management['dns'])&&RegistrarRegistry::dnsDelta($d->registrar_key)) {
-                $management['dns']=['fixed'=>$records['dns_fixed']??[],'ttls'=>$records['dns_ttls']??[],'digest'=>$records['dns_digest']??null,'types'=>RegistrarRegistry::dnsEditTypes($d->registrar_key),'sources'=>true]+$management['dns'];
-            }
+            // The types the page offers, and the rows we can only show.
+            if (isset($management['dns'])) { $management['dns']+=['fixed'=>$records['dns_fixed']??[],'types'=>RegistrarRegistry::dnsTypes($d->registrar_key)]; }
         }
         $renewal=$state->renewal; $price=null;
         try { if($service?->currency_code==='USD'){$price=MoneyDisplay::charge(HolderPricing::shown($d,$service,$this->clock->now()));} } catch(\Throwable){}
         foreach ($management as $key=>&$section) {
-            $section['url']=route('domains.domains.manage',[$d->id,$key]); $section['actions']=[];
+            // DNS records have a page of their own for every type.
+            $url=static fn(string $form)=>in_array($form,['dns','srv'],true)?route('domains.domains.dns',$d->id):route('domains.domains.manage',[$d->id,$form]);
+            $section['url']=$url($key); $section['actions']=[];
             if (!empty($section['unavailable'])) { continue; }
             $intents=match($key) { 'contacts'=>['contacts'],
                 'ds'=>['ds_add','ds_delete'],'glue'=>['glue_add','glue_update','glue_delete'],
                 'privacy'=>['privacy_enable','privacy_disable',...(!$section['free']&&$section['price']?['privacy_purchase','privacy_renew']:[])],default=>[$key] };
-            foreach ($intents as $form) { $section['actions'][$form]=route('domains.domains.manage',[$d->id,$form]); }
+            foreach ($intents as $form) { $section['actions'][$form]=$url($form); }
         } unset($section);
         $progressBySetting=$forms?ManagementProgress::for($d):[];
         $unavailable=$forms && $d->status==='active' && $service?->status==='active'; $refused=null;

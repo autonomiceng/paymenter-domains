@@ -54,15 +54,18 @@ final class ManagementSequence
             } return false;
         }
         $key=self::prerequisite($op->policy['management'] ?? null)['key']??null;
-        return is_string($key) && $operations->firstWhere('operation_key',$key)?->managementAttempt()?->recorded() && !self::unsent($op,$operations);
+        return is_string($key) && $operations->firstWhere('operation_key',$key)?->managementAttempt()?->recorded() && !self::unsent($op,$operations,null);
     }
-    /** Only the retained unconsumed-grant proof permits replacement after sealing. An exhausted unsealed step was never sent. */
-    public static function unsent(Operation $parent, $operations): bool
+    /** The rest was never sent and never will be, so a fresh save may replace it. After sealing only the retained unconsumed-grant proof
+     * says so; an exhausted unsealed step was never sent, and a queued one can't run once the settings it was planned under changed. */
+    public static function unsent(Operation $parent, $operations, ?string $configuration): bool
     {
-        if (self::plan($parent->policy['management'] ?? null)!==null) {
-            return self::members($parent,$operations)->contains(fn($child)=>ManagementEvidence::idle($child)
-                && ($child->safe_code==='management_definitely_unsent' && $child->managementAttempt()?->unsent===true
-                    || $child->state==='held' && !$child->managementAttempt()?->sealed() || ManagementEvidence::exhausted($child)));
+        if (($plan=self::plan($parent->policy['management'] ?? null))!==null) {
+            $next=self::members($parent,$operations)->first(fn($child)=>$child->state!=='succeeded');
+            return $next && ManagementEvidence::idle($next)
+                && ($next->safe_code==='management_definitely_unsent' && $next->managementAttempt()?->unsent===true
+                    || $next->state==='held' && !$next->managementAttempt()?->sealed() || ManagementEvidence::exhausted($next)
+                    || $next->state==='queued' && $plan['configuration']!==$configuration);
         }
         $step=$operations->firstWhere('operation_key',self::prerequisite($parent->policy['management'] ?? null)['key']??null);
         return $step && ManagementEvidence::idle($step) && ($step->safe_code==='management_definitely_unsent' && $step->managementAttempt()?->unsent===true || ManagementEvidence::exhausted($step));
@@ -228,14 +231,14 @@ final class ManagementSequence
      * the rows it kept from the ones it replaced, so older history survives any number of replacements. An unreadable
      * one is skipped.
      */
-    public static function confirmed(array $l,string $action,array $intent): array
+    public static function confirmed(array $l,string $action,array $intent,string $configuration): array
     {
         $parents=$l['operations']->filter(fn($peer)=>$peer->action===$action && self::plan($peer->policy['management'] ?? null)!==null
             && self::parentKey($peer->policy['management'] ?? null)===null && self::intent($peer->policy['management'] ?? null)===$intent
             && $peer->authority_generation===$l['domain']->authority_generation && $peer->account_fingerprint===$l['domain']->account_fingerprint
             && ($peer->state==='rejected' && $peer->safe_code==='management_retired'
                 || in_array($peer->state,['queued','held'],true) && $peer->managementAttempt()?->terminal===null
-                    && self::unsent($peer,$l['operations']) && !self::started($peer,$l['operations'])))->sortByDesc('id')->take(5);
+                    && self::unsent($peer,$l['operations'],$configuration) && !self::started($peer,$l['operations'])))->sortByDesc('id')->take(5);
         $steps=[];
         foreach ($parents as $parent) {
             $plan = self::plan($parent->policy['management'] ?? null);

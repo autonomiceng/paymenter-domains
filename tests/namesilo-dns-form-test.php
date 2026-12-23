@@ -30,8 +30,7 @@ expect($rejected->getStatusCode() === 422 && str_contains($glueError,'IPv4') && 
 // The opt-in editor needs observed default delegation, even with a complete saved inventory.
 $setup('dns-form-external',[],['ns1.provider.example.net','ns2.provider.example.net']);
 $seed=$submit($d,$driver,'dns',['records'=>[array_diff_key($a,['record_id'=>true])]]);Cache::flush();same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic external-delegation inventory is saved');
-same(null,$section(),'External nameservers hide the NameSilo DNS editor');
-same(0,$page()->query('//li[@id="dns"]//form')->length,'External nameservers offer no DNS form');
+same([true,1],[$section()['saved'],count($section()['records'])],'On external nameservers the list is saved, not in use');
 foreach(['mixed'=>NameserverEvidence::observed(['ns1.dnsowl.com','ns2.provider.example.net'],'namesilo_domain_info',$clock->now()),
     'unconfirmed'=>NameserverEvidence::requested(['ns1.dnsowl.com','ns2.dnsowl.com','ns3.dnsowl.com'],'registration_request',$clock->now())] as $delegation=>$proof){
     $d->observation=ObservationProjection::recordNameservers($d,$proof);$d->save();

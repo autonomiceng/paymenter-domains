@@ -1,124 +1,172 @@
 <?php
-// MIT, Copyright (c) 2026 Autonomic Engineering. Full native DNS and SRV removal confirmation matrix.
+// MIT, Copyright (c) 2026 Autonomic Engineering. The DNS records page: one record at a time into the lists the registrar takes.
 declare(strict_types=1);
 $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/owner-records.php';
-require_once __DIR__.'/Support/fixture-cases.php';
-use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
-[$d,$driver]=$holding(placeholderComFixtureName('record-confirmation-placeholder.com'));storefrontViews();
+require_once __DIR__.'/Support/staff-panel.php';
+use Illuminate\Support\Facades\{Auth, Cache};
+use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, NameserverEvidence, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationProjection, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRecords};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations};
+[$d,$driver]=$holding(placeholderComFixtureName('record-confirmation-placeholder.com'));storefrontViews();$name=$d->domain;
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
+$state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],['name'=>'@','type'=>'TXT','address'=>'  <spaces> & more  ','mx_pref'=>10],['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>10]];
+$state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.']];
 ObservationSchema::install();$observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports);
 same('refreshed',$observer->run($d->id),'Complete initial record inventory');
-// Rendered-script contract only. The offline runner does not execute browser events.
-$script=$page();
-expect(str_contains($script, "row.querySelectorAll('input:not([type=hidden]):not(:disabled), select:not(:disabled)')"),'Removal checks exclude disabled inputs and selects omitted from submission');
-expect(str_contains($script, 'deleting(row) || !filled(row)'), 'Removed rows use the shared submitted-field predicate');
-expect(str_contains($script, '!deleting(row) && filled(row)'), 'Retained rows use the same submitted-field predicate');
-$cases=[
-    'dns'=>[
-        'records'=>[['name'=>'@','type'=>'TXT','address'=>'<original> & text'],['name'=>'www','type'=>'A','address'=>'8.8.8.8']],
-        'cleared'=>['name'=>'','type'=>'','address'=>'','mx_pref'=>null,'_source'=>'0','host_id'=>99],
-        'kept'=>['name'=>'0','type'=>'TXT','address'=>'   ','mx_pref'=>0],
-        'description'=>'@ TXT <original> & text',
-    ],
-    'srv'=>[
-        'records'=>[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>0,'port'=>443,'target'=>'sip.example.com.'],['service'=>'xmpp','protocol'=>'tcp','priority'=>5,'weight'=>5,'port'=>5222,'target'=>'chat.example.com.']],
-        'cleared'=>['service'=>'','protocol'=>'','priority'=>null,'weight'=>'','port'=>'','target'=>'','_source'=>'0','host_id'=>31],
-        'kept'=>['service'=>'xmpp','protocol'=>'tcp','priority'=>0,'weight'=>'0','port'=>5222,'target'=>'chat.example.com.','_source'=>'1','host_id'=>999],
-        'description'=>'_sip._tcp sip.example.com. port 443',
-    ],
-];
-// DNS and SRV confirmations each run on the one ready record holding and controller; the reset restores the
-// original inventory, operations, session, views and fake registrar state before the next case.
-$confirm=static function(string $action,array $case)use($controller,$post,$d,$management,$driver,$owners,$state):void{
-    Cache::flush();$controller->manage($post($action,['records'=>$case['records'],'preimage_digest'=>ManagementPayload::digest([],$action)]),$d->id,$action);
-    $op=$d->operations()->orderByDesc('id')->firstOrFail();same('succeeded',$management->run($op->id,$driver)->state,'Two existing '.$action.' records');
-    $section=$owners->present($d->fresh())->management[$action];
-    // An untouched blank addition is not removal of an existing record.
-    $before=Operation::count();$io=count($state->calls);
-    $response=$controller->manage($post($action,['confirmed'=>'0','records'=>[...$case['records'],[]],'preimage_digest'=>$section['digest']]),$d->id,$action);
-    same(302,$response->getStatusCode(),'A blank new '.$action.' row needs no removal confirmation');same($before+1,Operation::count(),'An ordinary replacement still queues');same($io,count($state->calls),'Blank-row POST does not dispatch');
-    $op=$d->operations()->orderByDesc('id')->firstOrFail();Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'Unchanged inventory with a blank addition completes');
-    $section=$owners->present($d->fresh())->management[$action];
-    // Zero and whitespace are submitted values. Incomplete rows need field errors, not deletion confirmation.
-    foreach([0,'0','   '] as $value){
-        $field=$value==='   '?($action==='dns'?'address':'target'):($action==='dns'?'mx_pref':'priority');
-        $before=Operation::count();$io=count($state->calls);
-        $response=$controller->manage($post($action,['confirmed'=>'0','records'=>[[$field=>$value],$case['kept'],[]],'preimage_digest'=>$section['digest']]),$d->id,$action);
-        same(422,$response->getStatusCode(),'Incomplete nonempty '.$action.' row is refused locally');
-        $dom=storefrontDom($response->getContent());
-        expect($dom->query('//input[starts-with(@name,"records[0]")][@aria-invalid="true"]')->length>0,'Nonempty '.$action.' row reaches field validation');
-        same(0,$dom->query('//form[contains(@action,"/manage/'.$action.'")]//dialog[@open]')->length,'Nonempty row is not a removal confirmation');
-        same($before,Operation::count(),'Invalid nonempty row queues nothing');same($io,count($state->calls),'Invalid nonempty row makes no provider calls');
-    }
-    // Removing an existing row still needs confirmation when new rows keep or increase the total.
-    foreach ([false,true] as $explicit) {
-        foreach ([1,2] as $additions) {
-            Cache::flush();
-            $cleared=$case['cleared'];if($explicit){$cleared['_delete']='1';}
-            $draft=[$cleared,$case['kept']];
-            for($i=1;$i<=$additions;$i++){$draft[]=$action==='dns'?['name'=>'new'.$i,'type'=>'TXT','address'=>'new value '.$i]:['service'=>'new'.$i,'protocol'=>'tcp','priority'=>0,'weight'=>0,'port'=>443,'target'=>'new'.$i.'.example.com.'];}
-            $before=Operation::count();$io=count($state->calls);
-            $response=$controller->manage($post($action,['confirmed'=>'0','records'=>$draft,'preimage_digest'=>$section['digest']]),$d->id,$action);
-            same(422,$response->getStatusCode(),'Existing '.$action.' removal confirms despite equal or increased count');
-            expect(str_contains($response->headers->get('Cache-Control'),'no-store')&&str_contains($response->headers->get('Cache-Control'),'private'),'Balanced removal confirmation is private');
-            $confirmation=storefrontDom($response->getContent());
-            same([$case['description']],array_map(fn($n)=>trim($n->textContent),iterator_to_array($confirmation->query('//dialog[@open]//*[@data-confirm-slot="removed"]/span'))),'Only the original removed record appears');
-            same($before,Operation::count(),'Balanced unconfirmed removal queues nothing');same($io,count($state->calls),'Balanced unconfirmed removal sends nothing');
-            $response=$controller->manage($post($action,['records'=>$draft,'preimage_digest'=>$section['digest']]),$d->id,$action);
-            same(302,$response->getStatusCode(),'Fresh confirmed balanced replacement queues');same($before+1,Operation::count(),'Fresh confirmation queues exactly once');same($io,count($state->calls),'Confirmed balanced POST does not dispatch');
-            $op=$d->operations()->orderByDesc('id')->firstOrFail();same($additions+1,count($op->payload['records']),'Replacement retains the filled additions');
-            for($i=1;$i<=$additions;$i++){
-                $expected=$action==='dns'?['name'=>'new'.$i,'type'=>'TXT','address'=>'new value '.$i,'mx_pref'=>10]
-                    :['service'=>'new'.$i,'protocol'=>'tcp','target'=>'new'.$i.'.example.com.','priority'=>0,'weight'=>0,'port'=>443];
-                same($expected,$op->payload['records'][$i],'Filled '.$action.' addition '.$i.' retains every field and value');
-            }
-            $completed=$management->run($op->id,$driver);same('succeeded',$completed->state,'Balanced '.$action.' replacement completes: '.$completed->safe_code);
-            Cache::flush();$changed=$owners->present($d->fresh())->management[$action];
-            $beforeRestore=Operation::count();
-            $response=$controller->manage($post($action,['confirmed'=>'1','records'=>$case['records'],'preimage_digest'=>$changed['digest']]),$d->id,$action);
-            same(302,$response->getStatusCode(),'Confirmed inventory restore queues');same($beforeRestore+1,Operation::count(),'Restore creates a fresh operation');
-            $restore=$d->operations()->orderByDesc('id')->firstOrFail();same('succeeded',$management->run($restore->id,$driver)->state,'Restore original inventory for the next independent case');
-            $section=$owners->present($d->fresh())->management[$action];
-        }
-    }
-    foreach([false,true] as $explicit){
-        $cleared=$case['cleared'];if($explicit){$cleared['_delete']='1';}
-        $draft=[$cleared,$case['kept'],['_source'=>'','host_id'=>123,'_delete'=>'']];
-        $before=Operation::count();$io=count($state->calls);
-        $response=$controller->manage($post($action,['confirmed'=>'0','records'=>$draft,'preimage_digest'=>$section['digest']]),$d->id,$action);
-        same(422,$response->getStatusCode(),'Clearing an existing '.$action.' row requires confirmation');
-        expect(str_contains($response->headers->get('Cache-Control'),'no-store')&&str_contains($response->headers->get('Cache-Control'),'private'),'Confirmation response stays private');
-        if($action==='dns'){expect(str_contains($response->getContent(),'&lt;original&gt; &amp; text'),'Original TXT description is escaped');}
-        same($before,Operation::count(),'Unconfirmed '.$action.' removal queues nothing');same($io,count($state->calls),'Confirmation performs no provider I/O');
-        $dom=storefrontDom($response->getContent());$form='//form[contains(@action,"/manage/'.$action.'")]';$path=$form.'//dialog[@open]';
-        same(1,$dom->query($path)->length,'One inline '.$action.' confirmation');
-        same(['removed'],array_map(fn($n)=>$n->getAttribute('data-confirm-row'),iterator_to_array($dom->query($path.'//*[@data-confirm-row][not(@hidden)]'))),'Removed facts are visible');
-        same([$case['description']],array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query($path.'//*[@data-confirm-slot="removed"]/span'))),'Cleared original is listed once; retained and blank new rows are absent');
-        same(3,$dom->query($form.'//tbody/tr')->length,'Blank new row is retained in the draft');
-        $valueField=$action==='dns'?'address':'weight';$expected=$action==='dns'?'   ':'0';
-        same($expected,$dom->query($form.'//input[@name="records[1]['.$valueField.']"]')->item(0)?->getAttribute('value'),'Retained whitespace or zero survives the confirmation');
-        if($explicit){same(1,$dom->query($form.'//input[@name="records[0][_delete]"][@value="1"]')->length,'Explicit delete survives exactly once');}
-    }
-    Cache::flush();$before=Operation::count();$io=count($state->calls);
-    $response=$controller->manage($post($action,['records'=>$draft,'preimage_digest'=>$section['digest']]),$d->id,$action);
-    same(302,$response->getStatusCode(),'Confirmed '.$action.' replacement is queued');same($before+1,Operation::count(),'Confirmed replacement queues once');same($io,count($state->calls),'Confirmed POST does not dispatch');
-    $op=$d->operations()->orderByDesc('id')->firstOrFail();same(1,count($op->payload['records']),'Payload excludes the cleared row and blank addition');
-    if($action==='dns'){same('   ',$op->payload['records'][0]['address'],'TXT whitespace is preserved in the actual payload');same('0',$op->payload['records'][0]['name'],'Zero host name is retained');}
-    else{same(0,$op->payload['records'][0]['priority'],'Numeric zero priority is retained');same(0,$op->payload['records'][0]['weight'],'String zero weight is retained');expect(!isset($op->payload['records'][0]['host_id']),'Browser metadata grants no provider ID');}
-    same('succeeded',$management->run($op->id,$driver)->state,'Confirmed '.$action.' deletion completes through synthetic readback');
+$last=static function()use(&$d){return $d->operations()->orderByDesc('id')->firstOrFail();};
+$finish=static function()use($last,$management,&$driver):void{Cache::flush();$op=$management->run($last()->id,$driver);same('succeeded',$op->state,'The save completes: '.$op->safe_code);Cache::flush();};
+$sent=static fn($op)=>$op->payload['records'];
+$rows=static fn(array $query=[])=>array_map(fn($node)=>trim(preg_replace('/\s+/u',' ',$node->textContent)),iterator_to_array(storefrontDom($dnsOpen($query)->getContent())->query('//*[@role="row"][position()>1]')));
+$refused=static function($response,string $why):DOMXPath{
+    same(422,$response->getStatusCode(),$why);$cache=$response->headers->get('Cache-Control');expect(str_contains($cache,'no-store')&&str_contains($cache,'private'),'A refused form is private');
+    return storefrontDom($response->getContent());
 };
-// Pin each case to the prepared read and Carbon clocks explicitly, and start it with no query log, whatever a reset restores.
-$pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
-$pin=static function()use($clock,$pinned):void{
-    [$clock->instant,$native,$immutable]=$pinned;Carbon\Carbon::setTestNow($native);Carbon\CarbonImmutable::setTestNow($immutable);
-    expect(!DB::connection()->logging()&&DB::getQueryLog()===[],'Each confirmation case starts with the query log off and empty');
+// Every type is in one list, by whole name. A page load sends nothing.
+$io=count($state->calls);$html=$dnsOpen()->getContent();same(4,count($rows()),'SRV is in the list with the others');same($io,count($state->calls),'Opening the page asks the registrar nothing');
+expect(str_contains(implode("\n",$rows()),'_sip._tcp.'.$name)&&!str_contains(implode("\n",$rows()),'@'),'Names are whole');expect(str_contains($html,'&lt;spaces&gt;'),'A text is escaped');
+// One changed record leaves the others as the registrar has them.
+$was=$sent(tap($d,fn()=>$dnsSend(['key'=>$dnsKey('A'),'record'=>['type'=>'A','name'=>'','value'=>' 198.51.100.8 ']]))->operations()->orderByDesc('id')->first());
+same(['198.51.100.8'],array_column(array_filter($was,fn($r)=>$r['type']==='A'),'address'),'The changed record has its new value');
+same(['  <spaces> & more  '],array_values(array_column(array_filter($was,fn($r)=>$r['type']==='TXT'),'address')),'An untouched text keeps its spaces');same(3,count($was),'No record is lost');same('dns',$last()->action,'SRV is not part of this save');
+// While it is being sent nothing else can be changed.
+expect(str_contains(implode("\n",$rows()),'198.51.100.8'),'The new value shows while it is being sent');same(0,storefrontDom($dnsOpen(['edit'=>$dnsKey('TXT')])->getContent())->query('//form')->length,'No second form while sending');
+$finish();same(4,count($rows()),'The list is whole after the save');
+// Saving a record as it was sends nothing.
+$before=Operation::count();same(302,$dnsSend(['key'=>$dnsKey('MX'),'record'=>['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'10']])->getStatusCode(),'An unchanged record goes back to the list');same($before,Operation::count(),'An unchanged record sends nothing');
+// What people type is fixed quietly; what cannot be fixed stays in the form with its reason beside the field.
+$dom=$refused($dnsSend(['record'=>['type'=>'A','name'=>'shop','value'=>'shops.example.com']]),'A name is no address');
+same('shops.example.com',$dom->query('//input[@name="record[value]"][@aria-invalid="true"]')->item(0)?->getAttribute('value'),'What was typed stays');
+$described=$dom->query('//input[@name="record[value]"]')->item(0)->getAttribute('aria-describedby');expect($dom->query('//*[@id="'.$described.'"]')->length===1,'The reason is tied to its field');
+$refused($dnsSend(['record'=>['type'=>'CNAME','name'=>'','value'=>'shop.example.com']]),'A CNAME beside other records is refused');same($before,Operation::count(),'A refused record sends nothing');
+// SRV saves in its own list at this registrar, and the page hides that.
+$dnsSend(['record'=>['type'=>'SRV','service'=>'_xmpp._udp.chat','protocol'=>'tcp','name'=>'','value'=>'Chat','port'=>'5222','priority'=>'10','weight'=>'5']]);
+// The domain page's poll reloads for a change its status read doesn't name, so an SRV change waits under the DNS row's name.
+$marks=array_map(static fn($n)=>[$n->getAttribute('data-management-pending'),(int)$n->getAttribute('data-operation')],iterator_to_array(storefrontDom($page())->query('//*[@data-management-pending]')));
+$known=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->status($post('dns'),$d->id)->getData(true);
+same([[['dns',(int)$last()->id]],'srv'],[$marks,$last()->action],'The domain page waits on one row');same([true,$marks[0][1]],[$known['dns']['pending'],$known['dns']['id']],'The status read names the same change');
+same(['srv',2],[$last()->action,count($sent($last()))],'The new service joins the saved one');$new=collect($sent($last()))->firstWhere('service','xmpp');
+same(['udp','chat','chat.'.$name.'.'],[$new['protocol'],$new['name'],$new['target']],'A whole service name and a short target are filled in');$finish();same(5,count($rows()),'Both services show');
+// Without script a new type first shows its own fields. Name stays, a value of another kind goes.
+$dom=storefrontDom($dnsSend(['shown'=>'A','record'=>['type'=>'MX','name'=>'shop','value'=>'8.8.8.8']])->getContent());
+same(['shop','','10'],array_map(fn($f)=>$dom->query('//input[@name="record['.$f.']"]')->item(0)?->getAttribute('value'),['name','value','priority']),'The form for the new type');
+// Delete asks first, also without script, and takes only its record.
+$key=$dnsKey('MX');$dom=storefrontDom($dnsOpen(['edit'=>$key,'delete'=>'1'])->getContent());same(1,$dom->query('//dialog[@open]//input[@name="do"][@value="delete"]')->length,'The question is open');
+$dnsSend(['key'=>$key,'do'=>'delete']);same(['A','TXT'],collect($sent($last()))->pluck('type')->sort()->values()->all(),'Only the record asked for goes');$finish();
+$before=Operation::count();same(302,$dnsSend(['key'=>$key,'do'=>'delete'])->getStatusCode(),'A record already gone needs no save');same($before,Operation::count(),'Nothing is sent for it');
+// A list that changed since the page opened is not written over; the form comes back on the list as it is now.
+$digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$key=$dnsKey('A');
+$dnsSend(['record'=>['type'=>'TXT','name'=>'new','value'=>'later']]);$finish();$before=Operation::count();
+$answer=$dnsSend(['key'=>$key,'digest'=>$digest,'record'=>['type'=>'A','name'=>'','value'=>'198.51.100.9']]);$dom=$refused($answer,'A list that changed meanwhile refuses the save');same([true,false],[isset($answer->getOriginalContent()->getData()['form']['said']),isset($answer->getOriginalContent()->getData()['form']['failed'])],'The refusal is ours, not the registrar\'s');same($before,Operation::count(),'Nothing is sent over a newer list');
+same(['198.51.100.9',1],[$dom->query('//input[@name="record[value]"]')->item(0)?->getAttribute('value'),$dom->query('//form//*[@role="alert"]')->length],'The form keeps what was typed and says so');
+// Also when the record to delete has another value by now: the page says that nothing was deleted, without a form for a record that is gone.
+$answer=$dnsSend(['key'=>str_repeat('0',16),'digest'=>$digest,'do'=>'delete']);$dom=$refused($answer,'A delete from an older list is refused');
+same([1,0,$before],[$dom->query('//*[@role="alert"]')->length,$dom->query('//form')->length,Operation::count()],'It says so on the list');
+// The list can become unreadable while a form is open. The domain page then says that nothing was saved.
+$known=$d->fresh()->observation;$without=static function(string $kind)use(&$d,$known):void{$unread=$known;unset($unread['records']['families'][$kind]);$d->fresh()->update(['observation'=>$unread]);};
+$digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$without('dns');$answer=$dnsSend(['digest'=>$digest,'record'=>['type'=>'TXT','name'=>'gone','value'=>'typed']]);
+same([302,route('domains.domains.show',$d->id),true,$before],[$answer->getStatusCode(),$answer->headers->get('Location'),$session->get('errors')?->has('owner_action'),Operation::count()],'A save without a list is refused on the domain page');$session->forget('errors');
+// A list of services this registrar did not give is not an empty one.
+$without('srv');$list=$dnsOpen()->getOriginalContent()->getData()['page'];same([true,false],[$list->partial,isset($list->types(null)['SRV'])],'The page knows the list is not whole');
+$d->fresh()->update(['observation'=>$known]);same(false,$dnsOpen()->getOriginalContent()->getData()['page']->partial,'A list that was read is whole, also without services');
+// A form opened before a staff edit waits until that edit is finished. Nothing is written, no request goes away and no record is lost.
+$manager=staffUser(['admin.domains.view','admin.domains.manage']);$lists=static fn()=>[collect($state->dns)->pluck('type')->sort()->values()->all(),count($state->srv)];
+$staffSave=static function(string $value)use(&$d,$owners,$management,$ports,$manager):Operation {
+    $section=$owners->present($d->fresh())->management['dns'];$records=array_map(static fn($row,$i)=>DnsRecord::row($row)+['_source'=>(string)$i],$section['records'],array_keys($section['records']));
+    foreach($records as &$record){if($record['type']==='A'){$record['value']=$value;}}unset($record);
+    return (new ManagementForms($management,$ports))->submit($manager,$d->fresh(),'dns',['records'=>$records,'preimage_digest'=>$section['digest'],'confirmed'=>'1'],bin2hex(random_bytes(32)));
 };
-$run=[];
-foreach($cases as $action=>$case){$run[$action]=static function()use($pin,$confirm,$action,$case):void{$pin();$confirm($action,$case);};}
-nativeFixtureCases($run,compact('clock','state','observation','management','guard','observer','user','product','bindings'));
-$nativeSuccessful=true;echo "Owner DNS and SRV implicit and explicit removal, zero validation, whitespace and confirmed payloads passed.\n";
+foreach([false,true] as $sentAlready){
+    $digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$key=$dnsKey('A');$had=$lists();$value=$sentAlready?'198.51.100.1':'198.51.100.2';$waiting=$staffSave($value);
+    if($sentAlready){$state->afterWrite=static function()use($state){$state->fault='GetHosts';};same('uncertain',$management->run($waiting->id,$driver)->state,'The staff edit is sent and not confirmed');Cache::flush();}
+    $now=[Operation::count(),$waiting->fresh()->state,$waiting->fresh()->safe_code];$calls=count($state->calls);
+    foreach([['record'=>['type'=>'TXT','name'=>'open','value'=>'typed']],['key'=>$key,'record'=>['type'=>'A','name'=>'','value'=>'198.51.100.9']],['key'=>$key,'do'=>'delete']] as $in){
+        $answer=$dnsSend($in+['digest'=>$digest]);$dom=$refused($answer,'An open form waits for the staff edit');$form=$answer->getOriginalContent()->getData()['form'];
+        same([$in['key']??null,$in['record']['value']??'198.51.100.8',OwnerRecords::WAITS],[$form['key'],$form['row']['value'],$form['said']],'It keeps its record and says why');
+        same(1,$dom->query('//form//*[@name="record[value]"]')->length,'The form is on the page');
+    }
+    try{$staffSave('198.51.100.9');expect(false,'A second staff save waits too');}catch(DomainException $error){same(DomainManagement::PRIOR_UNRESOLVED,$error->getMessage(),'A second staff save waits too');}
+    same($now,[Operation::count(),$waiting->fresh()->state,$waiting->fresh()->safe_code],'No request is made or closed');same($calls,count($state->calls),'Nothing goes to the registrar');
+    $state->fault='';Cache::flush();same('succeeded',($sentAlready?$management->reconcile($waiting->id,$driver):$management->run($waiting->id,$driver))->state,'The staff edit finishes');Cache::flush();
+    same([$had,$value],[$lists(),collect($state->dns)->firstWhere('type','A')['address']],'Every record is still there');
+    if(!$sentAlready){$staffSave('198.51.100.8');$finish();}
+}
+$key=$dnsKey('A');
+// A save the registrar refuses brings its record back in the form.
+$dnsSend(['key'=>$key,'record'=>['type'=>'A','name'=>'','value'=>'198.51.100.9']]);$op=$last();
+$state->fault='refused';Cache::flush();$management->run($op->id,$driver);$op->refresh();$state->fault='';
+same('rejected',$op->state,'The registrar refuses the save');
+$dom=storefrontDom($dnsOpen(['sent'=>$op->id])->getContent());same('198.51.100.9',$dom->query('//input[@name="record[value]"]')->item(0)?->getAttribute('value'),'The record comes back in the form');
+same(0,storefrontDom($dnsOpen()->getContent())->query('//form')->length,'Cancel leaves the list');
+$form=static fn(array $query)=>$dnsOpen($query)->getOriginalContent()->getData()['form'];
+$dnsSend(['key'=>$dnsKey('TXT'),'do'=>'delete']);$op=$last();$state->fault='refused';Cache::flush();$management->run($op->id,$driver);$state->fault='';
+same(['delete',$form(['sent'=>$op->id])['key']],[$form(['sent'=>$op->id])['failed'],$dnsKey('TXT')],'A record the registrar kept is not called unsaved');
+// Only a refusal is the registrar's. A save that was never sent, and one staff closed without an answer, say so.
+$at=$clock->now();$dnsSend(['record'=>['type'=>'TXT','name'=>'never','value'=>'sent']]);$op=$last();$state->fault='GetHosts';
+for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}$state->fault='';
+same(['management_preparation_failed','unsent','sent'],[$op->fresh()->safe_code,$form(['sent'=>$op->id])['failed'],$form(['sent'=>$op->id])['row']['value']],'A save that was never sent is not called refused');
+$clock->instant=$at;Cache::flush();$dnsSend(['record'=>['type'=>'TXT','name'=>'no','value'=>'answer']]);$op=$last();$state->afterWrite=static function()use($state){$state->fault='GetHosts';};
+same('uncertain',$management->run($op->id,$driver)->state,'The save was sent and has no answer');$state->fault='';$state->dns=array_values(array_filter($state->dns,static fn($r)=>$r['name']!=='no'));
+$closer=staffUser(['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('mark_failed')]);Auth::setUser($closer);
+(new StaffOperations($clock))->run($closer,$d->id,$op->id,'mark_failed',StaffOperationReview::ticket($closer->id,$d->id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock),'Registrar support found no change');Auth::setUser($user);
+same('unconfirmed',$form(['sent'=>$op->id])['failed']??null,'A save staff closed is not called refused');
+// Another customer's domain does not exist for this one.
+$other=commerceUser();$before=Operation::count();
+foreach([fn()=>$dnsSend(['record'=>['type'=>'A','name'=>'x','value'=>'198.51.100.9']],$other),function()use($dns,$other,$session,$d){$r=Illuminate\Http\Request::create('/');$r->setUserResolver(fn()=>$other);$r->setLaravelSession($session);$dns->show($r,$d->id);}] as $try){
+    try{$try();expect(false,'Another customer is refused');}catch(Illuminate\Database\Eloquent\ModelNotFoundException){}
+}
+same($before,Operation::count(),'Nothing is sent for another customer');
+// On other nameservers the registrar still keeps a list. It is edited the same way, and used only after the switch.
+$theirs=['ns1.customer.example','ns2.customer.example'];$evidence=NameserverEvidence::observed($theirs,'enom_getdns',$clock->now());
+[$d,$driver]=$holding(placeholderComFixtureName('record-switch-placeholder.com'),$evidence);
+$state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10]];$state->srv=[];$state->ds=[['algorithm'=>13,'digest_type'=>2,'key_tag'=>27578,'digest'=>str_repeat('A',64)]];
+same('refreshed',$observer->run($d->id),'Records are read on other nameservers too');Cache::flush();$saved=static fn()=>$dnsOpen()->getOriginalContent()->getData()['page']->saved;
+$dnsSend(['record'=>['type'=>'A','name'=>'www','value'=>'198.51.100.4']]);$finish();same(2,count($rows()),'A record is saved for later');same($theirs,$state->ns,'Saving a record leaves the nameservers');
+// The domain page leads here, and both panels count what is saved apart from what answers.
+$way=static fn()=>storefrontDom($page())->query('//li[@id="dns"][.//a[contains(@href,"/domains/'.$d->id.'/dns")]]');
+$viewer=staffUser(['admin.domains.view']);$staff=static function()use(&$d,$viewer,$user):array{Auth::setUser($viewer);try{return DomainDecisions::for($d->fresh())['DNS records'];}finally{Auth::setUser($user);}};
+$found=$way();same(1,$found->length,'The domain page leads to the saved records');same('2',trim(preg_replace('/\D+/',' ',$found->item(0)->textContent)),'It counts them');same([2,2],[$staff()['saved'],\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($owners->present($d->fresh()),\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()))->management['dns']['prepared']??null],'Both panels count the same records');
+// owner-record-errors-test.php has the same rule in the ordinary nameserver form, staff-domain-record-edits-test.php in the staff form.
+$switch=static function(string $why)use($dnsSend,$refused,$rows,$saved):void{
+    $before=Operation::count();$count=count($rows());$refused($dnsSend(['do'=>'switch']),$why);
+    same([$before,$count,false],[Operation::count(),count($rows()),$saved()['ready']],'Nothing is offered or sent: '.$why);
+};
+$known=$d->fresh()->observation;$unread=$known;unset($unread['records']['families']['ds']);$d->fresh()->update(['observation'=>$unread]);same('unread',$saved()['state'],'Nobody read DNSSEC yet');$switch('DNSSEC was never read');$d->fresh()->update(['observation'=>$known]);
+
+same('ds',$saved()['state'],'The page says what to remove first');same(0,storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog')->length,'No question while a DS record is there');$switch('A DS record blocks the switch');
+Cache::flush();same('succeeded',$management->run($submit($d,$driver,'ds_delete',['ds'=>$ds])->id,$driver)->state,'The DS record is removed');Cache::flush();
+$opens=$clock->now()->modify('+1 day')->getTimestamp();$clock->instant=$clock->now()->modify('+23 hours');same(['wait',$opens],[$saved()['state'],$saved()['wait']->getTimestamp()],'The page says from when');$switch('Less than a day after the DS record went');
+$clock->instant=$clock->now()->modify('+61 minutes');same(1,storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog[@open]//input[@name="do"][@value="switch"]')->length,'After a day the question opens');
+$refused($dnsSend(['do'=>'switch','digest'=>str_repeat('a',64)]),'Another list than the one asked about');
+$response=$dnsSend(['do'=>'switch']);$op=$last();same(['nameservers',302],[$op->action,$response->getStatusCode()],'The switch is sent');
+// Once it may have been sent, nobody knows which nameservers answer: the page has only the words of the domain page.
+$moved=static fn()=>($to=$dnsOpen()->getOriginalContent()->getData()['page']->moving)&&isset($to['new'])?[$to['now'],$to['new'],$to['free']]:null;
+$waits=static function()use($dnsOpen,$dns,$owners,$post,$d):bool{
+    $words=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->status($post('nameservers'),$d->id)->getData(true)['nameservers']['text'];
+    $said=storefrontDom($dnsOpen()->getContent())->query('//*[@data-management-pending="nameservers"]/..')->item(0);return trim((string)$said?->textContent)===$words;
+};
+same([true,null],[$waits(),$moved()],'The page waits, and the nameservers in use are still known');
+$state->fault='refused';Cache::flush();$management->run($op->id,$driver);$state->fault='';Cache::flush();same('failed',$dnsOpen(['sent'=>$op->id])->getOriginalContent()->getData()['page']->saved['state'],'A refused switch says so');
+$dnsSend(['do'=>'switch']);$state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'The switch was sent and has no answer yet');$ours=array_map(static fn($i)=>'dns'.$i.'.name-services.com',range(1,5));
+same([[$theirs,$ours,true],0],[$moved(),storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog[@open]')->length],'The old nameservers are only the previous ones, and no second switch is offered');
+// A sync that already reads the new ones leaves no previous nameservers to name, in both directions.
+$synced=static function(array $to,string $why)use($clock,&$d,$moved):void{
+    ObservationProjection::save($d->fresh(),new DomainSnapshot(AccountBindings::binding(Account::where('server_id',$d->server_id)->sole()),$d->domain,true,nameservers:NameserverEvidence::observed($to,'enom_getdns',$clock->now())),TransferStatus::Unknown,$clock->now());
+    same([],$moved()[0],$why);
+};
+$synced(['dns1.name-services.com','dns2.name-services.com'],'The registrar’s own nameservers are already there');
+$state->apply=true;$state->ns=['dns1.name-services.com','dns2.name-services.com'];Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The switch is confirmed');same(null,$saved(),'The records are in use');expect($state->ns!==$theirs,'The registrar answers now');same(2,count($rows()),'With the same records');same(null,$staff()['saved'],'Staff see them in use');
+$submit($d,$driver,'nameservers',['nameservers'=>$theirs]);$state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'A change away has no answer yet');same([true,[$state->ns,$theirs,false]],[$waits(),$moved()],'Nor does the page say the records are in use');
+$synced(array_reverse($theirs),'The new nameservers are already there');
+$state->apply=true;$state->ns=$theirs;Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The change away is confirmed');
+// The registrar takes 50 records over all types. A full list can still be changed.
+$state->dns=array_map(fn($i)=>['name'=>'h'.$i,'type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],range(1,49));$state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.','host_id'=>1]];
+Cache::flush();same('refreshed',$observer->run($d->id),'A full list is read');$before=Operation::count();
+$refused($dnsSend(['record'=>['type'=>'A','name'=>'more','value'=>'198.51.100.4']]),'Record 51 is refused');same($before,Operation::count(),'Nothing is sent for it');
+$dnsSend(['key'=>$dnsKey('A'),'record'=>['type'=>'A','name'=>'h1','value'=>'198.51.100.4']]);same($before+1,Operation::count(),'A record in a full list can change');
+$nativeSuccessful=true;echo "DNS records page: edit, add, delete, a changed list, a refused save, another customer and the switch passed.\n";

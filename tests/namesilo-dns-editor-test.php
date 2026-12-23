@@ -14,7 +14,10 @@ use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsSequence;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationProjection, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RecordFamilies};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
@@ -24,7 +27,7 @@ $setup('dns-form',[$a,$txt,$caa,$srv]);
 $seed=$submit($d,$driver,'dns',['records'=>[$a,$txt,$cname,$savedSrv]]);Cache::flush();
 same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic seed save completes');
 $restoreSeed=nativeRegistrarCheckpoint($clock,$wire,$ms);
-$rows=$form();$rows[0]['address']='192.0.2.5';$rows[1]['address']='v=spf1 a -all';$rows[]=['name'=>'mail','type'=>'A','address'=>'192.0.2.6','mx_pref'=>'','_source'=>''];$post($rows);$op=$latest();
+$rows=$form();$rows[0]['value']='192.0.2.5';$rows[1]['value']='v=spf1 a -all';$rows[]=['type'=>'A','name'=>'mail','value'=>'192.0.2.6'];$post($rows);$op=$latest();
 $steps=$d->operations()->where('action','dns')->where('id','<=',$op->id)->orderByDesc('id')->limit(3)->get()->reverse()->values();
 Cache::flush();$management->run($op->id,$driver);same('succeeded',$steps[0]->fresh()->state,'The first change is confirmed');$wire->fault='missing';
 for($round=0;$round<8&&$steps[1]->fresh()->state!=='rejected';$round++){
@@ -36,54 +39,41 @@ $wire->fault='';\App\Models\Server::findOrFail($d->server_id)->settings()->creat
 $want='Request #'.$op->id.': 1 of 3 changes verified. The remaining changes were not sent. Save again to retry.';
 $row=(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']??null;same([$want,false],[$row['text']??null,$row['pending']??null],'Owner polling says the rest was not sent and frees the row');
 $dom=$page();same($want,$text($dom->query('//li[@id="dns"]//*[@role="status"]')->item(0)),'The owner page says the same and how to retry');same(0,$dom->query('//li[@id="dns"]//*[@data-management-pending]')->length,'The unsent request does not hold the row');
-same(1,$dom->query('//li[@id="dns"]//a[@data-dialog-open]')->length,'The owner can open the DNS editor');same(1,$dom->query('//li[@id="dns"]//form')->length,'The editor form is on the page');
+same(1,$dom->query('//li[@id="dns"]//a[@href="'.route('domains.domains.dns',$d->id).'"]')->length,'The owner can open the DNS records');
 $wire->writes=[];$rows=$form();$at=fn($type)=>array_search($type,array_column($rows,'type'),true);
-same('192.0.2.5',$rows[$at('A')]['address'],'The editor shows the confirmed change');$rows[$at('TXT')]['address']='v=spf1 a -all';$rows[]=['name'=>'mail','type'=>'A','address'=>'192.0.2.6','mx_pref'=>'','_source'=>''];$post($rows);$fresh=$latest();
+same('192.0.2.5',$rows[$at('A')]['value'],'The editor shows the confirmed change');$rows[$at('TXT')]['value']='v=spf1 a -all';$rows[]=['type'=>'A','name'=>'mail','value'=>'192.0.2.6'];$post($rows);$fresh=$latest();
 expect($fresh->id!==$op->id,'A fresh save replaces the unsent request');same('management_retired',$op->fresh()->safe_code,'The old request is closed');
 for($i=0;$i<3&&$fresh->fresh()->state!=='succeeded';$i++){Cache::flush();$management->run($fresh->id,$driver);}
 same('succeeded',$fresh->fresh()->state,'The fresh request completes');same(['dnsUpdateRecord','dnsAddRecord'],$wire->writes,'Only the remaining changes are sent');
-// The opt-in adapter edits standard rows in the shared editor; CAA and SRV stay read-only.
+// One list with every type we write; CAA is only shown.
 $restoreSeed();$d=$d->fresh();$wire->writes=[];
-same([['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10],['name'=>'@','type'=>'TXT','address'=>'v=spf1 -all','mx_pref'=>10],['name'=>'www','type'=>'CNAME','address'=>'example.net.','mx_pref'=>10]],
-    $section()['records'],'Standard rows are editable without provider IDs or TTLs');
-$dom=$page();$html=$dom->document->saveHTML();
-expect(str_contains($text($dom->query('//li[@id="dns"]/span[contains(@class,"domains-row__v")]')->item(0)),'5 records'),'The row counts every record, read-only ones too');
-same(['','A','AAAA','CNAME','MX','TXT'],array_map(fn($o)=>$o->getAttribute('value'),iterator_to_array($dom->query('//select[@name="records[0][type]"]/option'))),'Only standard types are offered');
-same(['0','1','2'],array_map(fn($i)=>$i->getAttribute('value'),iterator_to_array($dom->query('//li[@id="dns"]//input[contains(@name,"[_source]")]'))),'Saved rows carry their place, not a provider ID');
-expect(!str_contains($html,'original')&&!str_contains($html,'opaque'),'Provider record IDs stay server-side');
-$fixed=array_map(fn($row)=>array_map($text,iterator_to_array($row->getElementsByTagName('td'))),iterator_to_array($dom->query('//li[@id="dns"]//*[@data-fixed-records]')));
-// A complete read lists CAA last with the other DNS records, and every read-only row shows the TTL that read returned.
-same([['_sip._tcp','SRV','5:5060:sip.example.com.','','900','Read-only'],['@','CAA','0:issue:ca.example.com','','600','Read-only']],$fixed,'Every read-only row has its type, value and read TTL');
-// Saved editable rows show the TTL they keep; blank rows get the registrar default.
-$ttls=fn($dom,$rows)=>array_map(fn($row)=>$text($row->getElementsByTagName('td')->item(4)),iterator_to_array($dom->query('//li[@id="dns"]//table[contains(@class,"domains-records")]/tbody/tr'.$rows)));
-same(['300','3600','7207'],$ttls($dom,'[@data-record]'),'Saved editable rows show the TTL the registrar read returned');
-same(['Registrar default','Registrar default'],$ttls($dom,'[not(@data-record)][not(@data-fixed-records)]'),'New rows say they get the registrar default');
-same([['A','300'],['TXT','3600'],['CNAME','7207']],array_map(fn($row)=>[$row->getElementsByTagName('td')->item(4)->getAttribute('data-saved-type'),$row->getElementsByTagName('td')->item(4)->getAttribute('data-saved-ttl')],iterator_to_array($dom->query('//li[@id="dns"]//table[contains(@class,"domains-records")]/tbody/tr[@data-record]'))),'Each saved row names the type its TTL is kept for, so a type change can show the default');
-$notes=array_map($text,iterator_to_array($dom->query('//li[@id="dns"]//p[@class="domains-hint"]')));
-foreach(['SRV records can’t be changed here yet, because we can’t read their priority. Saving keeps them as they are. To change one, contact support.',
-    'CAA records can’t be changed here yet. Saving keeps them as they are. To change one, contact support.'] as $note){expect(in_array($note,$notes,true),'Each read-only type has its complete reason and next step');}
+same([['A','','192.0.2.1'],['TXT','','v=spf1 -all'],['SRV','','sip.example.com'],['CNAME','www','example.net']],array_map(fn($row)=>[$row['type'],$row['name'],$row['value']],$form()),'Every record we write is on the form');
+same([['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example.com','mx_pref'=>10]],$section()['fixed'],'A CAA record is only shown');
+expect(!str_contains(json_encode($section()),'original')&&!str_contains(json_encode($section()),'opaque'),'Provider record IDs stay server-side');
+same(5,array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],'count','kind')['dns'],'The row counts every record, read-only ones too');
+$shown=$dnsOpen()->getOriginalContent()->getData()['page']->list;same([5,[]],[count($shown),array_filter($shown,static fn($item)=>array_key_exists('ttl',$item['row']))],'The page has every record, and no TTL');
+// The form with one record's value changed, by its type.
+$edited=function(string $type,string $value)use($form):array{$rows=$form();$rows[array_search($type,array_column($rows,'type'),true)]['value']=$value;return $rows;};
 // One edited row changes; every other row, ID and TTL stays.
-$rows=$form();$rows[0]['address']='192.0.2.2';$post($rows);$op=$latest();
+$rows=$edited('A','192.0.2.2');$post($rows);$op=$latest();
 same([],$wire->writes,'The form save only reads');Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'The edit completes');
 same(['dnsUpdateRecord'],$wire->writes,'Only the edited row is written');
 $by=fn($type)=>array_values(array_filter($wire->records,fn($r)=>$r['type']===$type))[0]??null;
-same([$caa,$srv,$txt],[$by('CAA'),$by('SRV'),$by('TXT')],'Read-only rows and untouched TTLs stay exactly as they were');
+same([$caa,$srv,$txt],[$by('CAA'),$by('SRV'),$by('TXT')],'Every other record and its TTL stay exactly as they were');
 same(['192.0.2.2',300],[$by('A')['address'],$by('A')['ttl']],'The edited row keeps its own TTL');same(7207,$by('CNAME')['ttl'],'An untouched row keeps its TTL');
-$count=$d->operations()->count();$rows=$form();$rows[]=['name'=>'go','type'=>'URL','address'=>'https://example.com','mx_pref'=>'','_source'=>''];
-$kept=array_map(fn($r)=>(string)$by($r['type'])['ttl'],array_slice($rows,1,2));$rows[0]=[...$rows[0],'type'=>$rows[0]['type']==='A'?'TXT':'A','address'=>$rows[0]['type']==='A'?'v=spf1 a -all':'192.0.2.9'];
-$refused=$post($rows);same(422,$refused->getStatusCode(),'A type this registrar has no record for is refused in the form');
-same(['Registrar default',...$kept,'Registrar default'],array_slice($ttls(storefrontDom($refused->getContent()),'[not(@data-fixed-records)]'),0,4),'The returned form keeps each saved TTL, and a changed type or new row gets the default');same($count,$d->operations()->count(),'A refused type queues nothing');
-$wire->records=array_map(fn($r)=>$r['type']==='TXT'?[...$r,'ttl'=>301]:$r,$wire->records);$rows=$form();$rows[0]['address']='192.0.2.3';$post($rows);
+$count=$d->operations()->count();$refused=static function(array $rows)use($post):void{try{$post($rows);}catch(DomainException){return;}throw new LogicException('Save accepted');};
+$refused([...$form(),['type'=>'URL','name'=>'go','value'=>'https://example.com']]);same($count,$d->operations()->count(),'A type this registrar has no record for queues nothing');
+$wire->records=array_map(fn($r)=>$r['type']==='TXT'?[...$r,'ttl'=>301]:$r,$wire->records);$rows=$edited('A','192.0.2.3');$refused($rows);
 same($count,$d->operations()->count(),'Records changed at the registrar since the last read are not overwritten');same(['dnsUpdateRecord'],$wire->writes,'A stale form sends nothing');
 $wire->records=array_map(fn($r)=>$r['type']==='TXT'?$txt:$r,$wire->records);
 // Partial progress: the same request number and counts on both pages.
-$rows=$form();$rows[0]['address']='192.0.2.4';$rows[2]['_delete']='1';$post($rows);$op=$latest();Cache::flush();$management->run($op->id,$driver);
+$rows=$edited('A','192.0.2.4');$post(array_filter($rows,fn($row)=>$row['type']!=='CNAME'));$op=$latest();Cache::flush();$management->run($op->id,$driver);
 $progress('Request #'.$op->id.': 1 of 2 changes verified. Saving the remaining changes.');
 Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'The second change completes');
 $progress('Request #'.$op->id.': all 2 changes verified.');same(['dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],$wire->writes,'One write per change');
 // Staff save through the same editor and sequence.
-$rows=$form();$rows[1]['address']='v=spf1 mx -all';
-$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']])->assertHasNoActionErrors();
+$rows=$edited('TXT','v=spf1 mx -all');
+$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']])->assertNotified(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED);
 $op=$latest();same((int)$staff->id,(int)$op->authorized_by,'The staff save is one request');Cache::flush();$management->run($op->id,$driver);
 // Owner and staff progress parity is proven above; the staff request reports through the same polling row.
 same('Request #'.$op->id.': 1 change verified.',(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']['text']??null,'The staff save reports its request progress');
@@ -91,7 +81,7 @@ same($caa,$by('CAA'),'Staff edits keep read-only rows');
 // A valid save that changes a saved row's type sends that row as new, with the registrar default TTL; other rows stay.
 $rows=$form();$i=array_search('TXT',array_column($rows,'type'),true);expect($i!==false,'A saved TXT row is on the form');
 $others=array_values(array_filter($wire->records,fn($r)=>$r['type']!=='TXT'));$sent=count($wire->writes);$count=$d->operations()->count();
-$rows[$i]=[...$rows[$i],'type'=>'A','address'=>'192.0.2.9'];same(302,$post($rows)->getStatusCode(),'A changed type to an editable type is accepted');
+$rows[$i]=[...$rows[$i],'type'=>'A','value'=>'192.0.2.9'];$post($rows);
 expect($d->operations()->count()>$count,'The type change is queued');$op=$latest();
 for($n=0;$n<5&&$op->fresh()->state!=='succeeded';$n++){Cache::flush();$management->run($op->id,$driver);}
 same('succeeded',$op->fresh()->state,'The type change completes');
@@ -101,4 +91,35 @@ same(1,count($made),'One record has the new value');same(['A',DnsSequence::DEFAU
 same(null,$by('TXT'),'The old TXT record is gone');
 $sortById=function(array $rs){usort($rs,fn($x,$y)=>strcmp($x['record_id'],$y['record_id']));return $rs;};
 same($sortById($others),$sortById(array_values(array_filter($wire->records,fn($r)=>$r['address']!=='192.0.2.9'))),'Every other row keeps its ID and TTL');
+// The DNS records page while a save runs, and when only half of it went through: an alias in place of an address is a delete and then an add.
+$restoreSeed();$d=$d->fresh();
+$seen=function(array $query=[])use($dnsOpen,$text):array{
+    $response=$dnsOpen($query);['page'=>$list,'form'=>$back]=$response->getOriginalContent()->getData();$shop=collect($list->list)->filter(fn($item)=>$item['row']['name']==='shop')->values();
+    return [$shop->map(fn($item)=>$item['row']['type'])->all(),$text(storefrontDom($response->getContent())->query('//*[@data-management-pending="dns"]')->item(0)),$back?[$back['key'],$back['row'],$back['failed']]:null];
+};
+$rows=$form();$rows[]=['type'=>'A','name'=>'shop','value'=>'192.0.2.8'];$post($rows);Cache::flush();same('succeeded',$management->run($latest()->id,$driver)->state,'An address for shop');$wire->writes=[];
+$response=$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>['type'=>'CNAME','name'=>'shop','value'=>'example.net']]);$op=$latest();
+same([302,route('domains.domains.dns',[$d->id,'sent'=>$op->id])],[$response->getStatusCode(),$response->headers->get('Location')],'The save goes back to the list');
+$words=fn()=>(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']['plain'];
+same([['CNAME'],$words(),null],$seen(['sent'=>$op->id]),'The new record waits in place of the old one, without the steps of the save');
+Cache::flush();$management->run($op->id,$driver);same([['CNAME'],$words(),null],$seen(),'The old record went and the new one still waits');
+$stop=function()use(&$op,$wire,$clock,$management,&$driver):void{$wire->fault='missing';for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}$wire->fault='';};$stop();
+same(['management_preparation_failed',['dnsDeleteRecord']],[$op->fresh()->safe_code,$wire->writes],'The second change was never sent');
+same([[],'',[null,['type'=>'CNAME','name'=>'shop','value'=>'example.net'],'save left']],$seen(['sent'=>$op->id]),'The list is the registrar’s, and the form adds what is missing');
+// Another type that can stand beside the old one goes in first. When only the delete is left, the old record is the one that comes back.
+$dnsSend(['record'=>['type'=>'A','name'=>'shop','value'=>'192.0.2.8']]);Cache::flush();$management->run($latest()->id,$driver);
+$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>['type'=>'TXT','name'=>'shop','value'=>'moved']]);$op=$latest();Cache::flush();$management->run($op->id,$driver);$stop();
+same([['A','TXT'],'',[$dnsKey('A','192.0.2.8'),['type'=>'A','name'=>'shop','value'=>'192.0.2.8'],'delete left']],$seen(['sent'=>$op->id]),'The new record is in, and the old one waits to be deleted');
+// A save of which nothing went through says so, with the same evidence.
+$dnsSend(['record'=>['type'=>'A','name'=>'never','value'=>'192.0.2.9']]);$op=$latest();$stop();same('unsent',$dnsOpen(['sent'=>$op->id])->getOriginalContent()->getData()['form']['failed'],'Nothing of it was sent');
+// On other nameservers the switch waits for the DS list, whose recorded replies are not the documented ones.
+ObservationSchema::install();$observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:static fn($b)=>new ObservationReader($b,$dnsExchange,records:true));
+$setup('dns-switch',[$a],['ns1.provider.example.net','ns2.provider.example.net']);
+$switch=function(array $ds)use($wire,$ms,$clock,$observer,&$d,$dnsSend):array{
+    $wire->ds=$ds;$clock->instant=$clock->now()->modify('+61 seconds');$ms->route='apibatch';Cache::flush();same('refreshed',$observer->run($d->id),'The DS list is read');$ms->route='api';
+    return [$dnsSend(['do'=>'switch'])->getStatusCode(),$d->operations()->where('action','nameservers')->count()];
+};
+same([422,0],$switch([['keyTag'=>'27578','algorithm'=>'13','digestType'=>'2','digest'=>str_repeat('a',64)]]),'A DS record blocks the switch');
+same(true,DsState::nameserversWait($d->fresh()),'The record itself was read');
+same([302,1],$switch([]),'A domain without DS records can switch');
 $nativeSuccessful=true;echo "namesilo-dns-editor-test.php passed\n";

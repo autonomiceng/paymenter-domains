@@ -179,6 +179,28 @@ The registrar's own nameservers do not sign a zone, so a DS record left at the r
 `OwnerNameservers::change` refuses them from the customer and staff forms while a DS record exists, for one day after
 our last DS removal, and when DS was never read. `DsState::nameserversWait` decides, and its words say what to do.
 
+## DNS records page
+
+`/domains/<id>/dns` shows every record the registrar keeps in one list, SRV included. A customer adds, edits or
+deletes one record; `OwnerRecords::replacement` puts it into the full list that `ManagementForms` already takes, so
+the staff dialog and the page share one save. The page carries a digest of the list it showed, and a save against
+another list is refused. A save is built from the records last read, never from a list that shows a change under way.
+The types, their fields and their checks are one table, `Management/Records/DnsRecord`.
+Enom keeps SRV in a list of its own, so a saved record cannot change between SRV and another type there.
+
+While the domain uses other nameservers, the same page edits the records the registrar keeps for later. Its switch
+sends the registrar's nameservers through the nameservers form, so the DNSSEC rule above holds, and the page says what
+to wait for. Domains hosted with us and domains whose nameservers are mixed or unread have no page.
+
+A change that is not finished shows `plain` from `ManagementProgress`: the words of the domain page without a request
+number or steps, and null when nobody knows the result and only a ticket helps. While that is a nameserver change, the
+page does not say whether the records are in use, and once it may have been sent (`sent`), the nameservers before it
+are only the previous ones. `OwnerRecords::left` names the records a
+request has still to take away and write, so a save that ended halfway comes back in the form with only what is missing.
+The form says how it ended (`DnsPage::ending`), and names the registrar only for a recorded refusal.
+
+Enom's SRV list can be unread while the DNS list is there. The page then says so and never calls the list empty or whole.
+
 ## Immediate controls
 
 Nameservers, transfer lock, contacts, DNS/SRV and auth-code email save one durable operation,
@@ -189,7 +211,8 @@ a sealed unclear reply can only be read back. Privacy keeps its existing payment
 
 Under the domain lock, new nonces for the same unfinished setting return its operation. A new
 choice retires an older definitely-unsent, unsealed request; claimed or sealed work finishes
-first. DNS/SRV share a setting, as do contact profile creation and contact association. Once a
+first. DNS/SRV share a setting and are the exception: each save holds a whole list, so a new one is refused until the
+earlier change finishes, or a new save can replace it because its rest can never be sent. Contact profile creation and contact association share one too. Once a
 request has definitely failed, an explicit retry may create a new operation.
 
 Both pages show stored progress on the control. Staff Livewire and the owner-only read endpoint

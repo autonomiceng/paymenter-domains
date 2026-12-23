@@ -42,10 +42,6 @@ $caaDom=storefrontDom($html);
 $same(1,$caaDom->query('//tr[td[normalize-space(.)="CAA"]]')->length,'The real DNS table contains the CAA row');
 $same(0,$caaDom->query('//tr[td[normalize-space(.)="CAA"]]//input | //tr[td[normalize-space(.)="CAA"]]//button')->length,'CAA row has no edit or delete controls');
 $section=['label'=>'DNS records','records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.10','mx_pref'=>10]],'fixed'=>[['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example','ttl'=>3600]],'actions'=>['dns'=>'/domains/1/dns'],'digest'=>str_repeat('a',64)];
-$editHtml=view('domains::management.owner-dns',['domain'=>$page,'section'=>$section,'cap'=>'dns','keys'=>['dns'=>str_repeat('a',64)]])->render();$editDom=storefrontDom($editHtml);
-$same(1,$editDom->query('//table[contains(@class,"domains-records")]')->length,'Editable and fixed DNS rows share one table');
-$same(1,$editDom->query('//tr[td[normalize-space(.)="CAA"] and td[normalize-space(.)="3600"]]')->length,'The shared DNS table keeps the CAA TTL');
-$same(0,$editDom->query('//tr[td[normalize-space(.)="CAA"]]//input | //tr[td[normalize-space(.)="CAA"]]//button')->length,'The CAA sibling has no mutation controls');
 $check(!str_contains($html,'call limit')&&!str_contains($html,'Resume refresh')&&!str_contains($html,'Resume sync'),'Customer has no staff recovery chore');
 $s=$d->observation;$s['records']['settings']['contacts']=['state'=>'partial','facts'=>['registrant'=>['first_name'=>'Test']]];$s['records']['last_complete_at']='2026-11-03T09:00:00+00:00';$s['record_hold']=['identity'=>ObservationRecords::identity($d),'reason'=>'budget_exhausted','family'=>'dns'];$d->observation=$s;
 $state=RecordFamilies::read($d,$now);$html=view('domains::management.record-families',['recordFamilies'=>$state,'staff'=>true])->render();
@@ -76,7 +72,7 @@ foreach(['never_read','wrong_identity','failed_read'] as $case){
     $same('Unknown',$projected->management['dns']['family']['value'],$case.' still shows the unknown family state');
     $ownerHtml=view('domains::management.owner-management',['domain'=>$projected,'caps'=>['nameservers','dns'],'keys'=>['nameservers'=>str_repeat('a',64),'dns'=>str_repeat('b',64),'srv'=>str_repeat('c',64)]])->render();$ownerDom=storefrontDom($ownerHtml);
     $same(1,$ownerDom->query('//form[contains(@action,"/manage/nameservers")]')->length,$case.' keeps the supplied nameserver editor on the owner page');
-    $same(1,$ownerDom->query('//form[@action="/domains/1/dns"]')->length,$case.' keeps the supplied DNS editor on the owner page');
+    $same(1,$ownerDom->query('//li[@id="dns"]//a[@href="/domains/1/dns"]')->length,$case.' keeps the way to the DNS records');
 }
 $partial=RecordFamilies::owner($editable,RecordFamilies::read($d,$now));$same([],$partial->management['contacts']['actions'],'A current partial contact read still holds whole-list editing');
 // A complete family shows its count once and retains the independent check time.

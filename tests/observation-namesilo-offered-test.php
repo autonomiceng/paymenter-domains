@@ -40,8 +40,8 @@ $saveTemplate=static function(string $name,array $servers)use($user):void {
     fixtureBusinessChoice(Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY,(string)$template->id);
 };
 $saveTemplate('Our nameservers',array_reverse($record['settings']['nameservers']['facts']['nameservers']));
-$ticket=$step();
-expect(str_contains($ticket,'ticket')&&$ticket!==$external,'Our nameservers with no hosting send the customer to a ticket');
+$opens=static fn():?string=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::of(false,['dns'=>['family'=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns']]])->action('dns');
+same(['','support'],[$step(),$opens()],'Our nameservers with no hosting and no saved list lead the customer to support');
 expect($step('staff')!==$staffExternal,'Staff are not sent to an outside DNS host for records on our own nameservers');
 $plan=commerceHosting();$plan->update(['server_id'=>App\Models\Server::create(['name'=>'Synthetic panel','extension'=>'Plesk','type'=>'server'])->id]);
 $hosting=App\Models\Service::create(['user_id'=>$d->user_id,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
@@ -58,7 +58,7 @@ $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A confirmed
 $newer['record_failure']=['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$clock->now()->format(DATE_ATOM),'code'=>'read_failed'];
 $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A failed read keeps the step for the nameservers in use');
 $d->fresh()->update(['observation'=>$saved]);
-$hosting->update(['status'=>'suspended']);same($ticket,$step(),'Hosting that is not running offers no control panel');
+$hosting->update(['status'=>'suspended']);same('support',$opens(),'Hosting that is not running offers no control panel');
 $saveTemplate('Other nameservers',['ns1.other.example.net','ns2.other.example.net']);
 same($external,$step(),'Nameservers that are not ours keep their own DNS host');
 // DNSSEC the registrar would not read leaves the record list it gave.

@@ -151,6 +151,12 @@ same(0,$dom->query('//li[@id="auto_renew_off"]')->length,'Registrar auto-renew r
 foreach(['lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anchor){
     same(1,$dom->query('//li[@id="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help: '.$id);
 }
+// Only support changes records on our own nameservers. No read sees them, so the row has a ticket link and no value, also after a failed read.
+foreach([false,true]as$unread){
+    $m=$management();$m['dns']=['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>['kind'=>'dns','state'=>'unsupported','host'=>'ours','read_failed'=>$unread]];
+    $dom=storefrontDom($render($d=$domain(['management'=>$m]),$summary($d)));
+    same(['support',0,1],[DomainPage::sheet($d)->action('dns'),$dom->query('//li[@id="dns"]//*[@data-record-family]')->length,$dom->query('//li[@id="dns"]//a[@href="'.\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl().'"]')->length],'Records on our own nameservers');
+}
 // Editors open in a dialog; without script the link opens it on the server.
 same(1,$dom->query('//li[@id="nameservers"]//a[@data-dialog-open][@href="/domains/1?edit=nameservers#edit-nameservers"]')->length,'Change opens the editor');
 same(1,$dom->query('//li[@id="nameservers"]//dialog[@id="edit-nameservers"][not(@open)]//textarea[@name="nameservers"]')->length,'Editor dialog closed by default');
@@ -169,58 +175,7 @@ same(0,$dom->query('//li[@id="contacts"]//a[contains(@href,"new=1")]')->length,'
 // One term for the owner: no visible text on the page says registrant.
 $visible=implode(' ',array_map(static fn($n)=>$n->nodeValue,iterator_to_array($dom->query('//body//text()[not(ancestor::style) and not(ancestor::script)]'))));
 expect(stripos($visible,'registrant')===false,'Page text says owner, never registrant');
-expect(str_contains($html,'Up to 50 records. Saving replaces the list.'),'DNS limit hint');
 same(0,$dom->query('//input[@type="checkbox"]')->length,'No checkboxes on the page');
-same(['Delete','Delete'],array_map(fn($b)=>$norm($b->firstChild),iterator_to_array($dom->query('//dialog[@id="edit-dns"]//tbody//button[@data-delete-record][@type="submit"][@value="1"]'))),'Each DNS record has a Delete action');
-same('records[1][_delete]',$dom->query('//dialog[@id="edit-dns"]//tbody//button[@data-delete-record]')->item(1)?->getAttribute('name'),'Delete names its record');
-$retry=$domain(['management'=>$management(['dns'=>['retry'=>['action'=>'dns','confirm'=>true,'values'=>['digest'=>str_repeat('b',64),'records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.1','_delete'=>'1'],['name'=>'www','type'=>'CNAME','address'=>'@']]]]]])]);$x=storefrontDom($render($retry));
-same(['records[0][_delete]'],array_map(fn($i)=>$i->getAttribute('name'),iterator_to_array($x->query('//dialog[@id="edit-dns"]//tbody//input[@type="hidden"][@value="1"][contains(@name,"[_delete]")]'))),'A deletion waiting for confirmation is kept');
-same(['records[1][_delete]'],array_map(fn($b)=>$b->getAttribute('name'),iterator_to_array($x->query('//dialog[@id="edit-dns"]//tbody//button[@data-delete-record]'))),'Only kept records offer Delete');
-same('@ A 192.0.2.1',$norm($x->query('//dialog[@id="edit-dns"]//dialog[@open]//*[@data-confirm-slot="removed"]')->item(0)),'Confirm lists the record to delete');
-request()->query->set('edit','dns');$open=storefrontDom($render($d));request()->query->remove('edit');
-same(1,$open->query('//dialog[@id="edit-dns"][@open]')->length,'?edit opens the editor without script');
-
-// Enter uses the first enabled submit control; only an explicit Delete removes a row.
-foreach (['dns' => [
-    ['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],
-    ['name'=>'www','type'=>'CNAME','address'=>'example.com.','mx_pref'=>10],
-], 'srv' => [
-    ['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>0,'port'=>443,'target'=>'sip.example.com.'],
-    ['service'=>'xmpp','protocol'=>'tcp','priority'=>0,'weight'=>0,'port'=>5222,'target'=>'chat.example.com.'],
-]] as $cap => $records) {
-    $section=['label'=>strtoupper($cap).' records','records'=>$records,'digest'=>str_repeat('b',64),'actions'=>[$cap=>'/domains/1/manage/'.$cap]];
-    $recordDom=storefrontDom(view('domains::management.owner-dns',['section'=>$section,'cap'=>$cap,'domain'=>$domain()])->render());
-    $buttons=$recordDom->query('//form//button[@type="submit"][not(@disabled)]');
-    $default=$buttons->item(0);
-    same('Save',trim($default?->textContent ?? ''),'Enter defaults to Save before any Delete: '.$cap);
-    same('true',$default->getAttribute('aria-hidden'),'Default Save is hidden from assistive technology: '.$cap);
-    same('-1',$default->getAttribute('tabindex'),'Default Save is outside the tab order: '.$cap);
-    expect(in_array('domains-sr',explode(' ',$default->getAttribute('class')),true),'Default Save uses visually hidden style: '.$cap);
-    $visible=$recordDom->query('//button[@type="submit"][normalize-space(.)="Save"][not(@aria-hidden)]');
-    same(1,$visible->length,'Visible Save remains: '.$cap);
-    foreach (['name','value'] as $attribute) { same($visible->item(0)->getAttribute($attribute),$default->getAttribute($attribute),'Save submitters have the same '.$attribute.': '.$cap); }
-    // Serialize successful controls, including only the selected submitter, as an ordinary form POST does.
-    $post=static function(DOMElement $submitter)use($recordDom):array {
-        $pairs=[];
-        foreach($recordDom->query('//form//input[not(@disabled)]|//form//select[not(@disabled)]|//form//button[@type="submit"]')as$control){
-            if($control->tagName==='button'&&$control!==$submitter||!$control->hasAttribute('name')){continue;}
-            $value=$control->tagName==='select'?$recordDom->query('option[@selected]',$control)->item(0)?->getAttribute('value'):$control->getAttribute('value');
-            $pairs[]=rawurlencode($control->getAttribute('name')).'='.rawurlencode($value??'');
-        }
-        parse_str(implode('&',$pairs),$payload);return $payload;
-    };
-    $saved=$post($default);
-    foreach($saved['records']as$record){expect(!isset($record['_delete']),'Implicit Save posts no deletion marker: '.$cap);}
-    same(2,count(\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordInput::payload($cap,$saved,'example.com')['records']),'Implicit Save retains both records without script: '.$cap);
-    $deletes=$recordDom->query('//button[@data-delete-record]');same(2,$deletes->length,'Both explicit Delete controls remain: '.$cap);
-    foreach($deletes as$i=>$delete){
-        $deleted=$post($delete);
-        same([strval($i)],array_map('strval',array_keys(array_filter($deleted['records'],fn($r)=>isset($r['_delete'])))),'Explicit Delete selects only its own row: '.$cap);
-        $kept=\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordInput::payload($cap,$deleted,'example.com')['records'];
-        same([array_map('strval',$records[1-$i])],$kept,'Explicit Delete retains the other row: '.$cap);
-    }
-}
-
 // Slots, and the Auto-renew row with its switch.
 same(['Mar 1, 2027','$14.99 / year',null,null],[$slot($dom,'Expires'),$slot($dom,'Renewal price'),$slot($dom,'Invoice'),$slot($dom,'Due')],'The slots of a domain without a renewal invoice');
 same(1,$dom->query('//a[@data-dialog-open][.="Renew now"]')->length,'Renew now once');

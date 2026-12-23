@@ -113,7 +113,7 @@ final class DomainPage
         return ['tone'=>'prog','text'=>'The registered nameservers do not match the registration settings. '.($change?'Set up DNS with your provider, then change nameservers.':($contact?'Set up DNS with your provider, then contact support to change nameservers.':'Set up DNS with your provider. Nameserver changes are currently unavailable.')),'action'=>$change ?? $contact,'asks'=>true];
     }
     /** Why changes wait, in the customer's words, by the refusal reason DomainManagement gives. */
-    private const HELD = [
+    public const HELD = [
         DomainManagement::PRIOR_UNRESOLVED => 'Changes open once an earlier change finishes.',
         ManagementForms::RECORDS_REQUIRED => 'Changes open once we’ve read this domain’s records from the registrar.',
         DomainManagement::LIFECYCLE_HELD => 'Changes are on hold for this domain right now.',
@@ -178,7 +178,7 @@ final class DomainPage
     {
         $records = $d->syncPaused ? ['nameservers' => []] : [];
         foreach ($d->management as $row => $have) { $records[$row] = ['held' => self::held($d, $row, $have)] + $have; }
-        // Records we host change by ticket, which a suspected departure pauses, and Contact support is already beside the slots.
+        // On our nameservers only a switch or support changes the live records. A suspected departure pauses both, and Contact support is already beside the slots.
         if ($d->departureSuspected && ($records['dns']['family']['host'] ?? null) === 'ours') { unset($records['dns']); }
         if ($d->renewal !== '' && !$d->setupPending) {
             $records['auto_renew'] = ['held' => $d->departureSuspected, 'actions' => array_filter(['auto_renew' => $d->autoRenew !== [],

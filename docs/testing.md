@@ -356,7 +356,8 @@ The extension entry and a server row activate native admin discovery, even for a
 
 ### Owner record controls
 
-`owner-records-test.php` and `owner-record-errors-test.php` exercise native controllers and real Blade for Enom DNS/SRV, DS and child nameservers. They cover queued grants/readback, preimages, exact TXT bytes through native trimming, retained server-side SRV IDs, bounded public-record retry responses, field scoping, replay, current ownership, unsupported tools and 50-record limits. Private request fields are neither rendered nor flashed. Contact and nameserver inputs share the engine limits and common input partials.
+`owner-record-confirmation-test.php` covers the DNS records page: one changed record leaves the others as they were, a list that changed meanwhile, another customer's domain, a refused save, and the switch with its DS rule, also when the registrar can't give the DNS list. `domain-page-render.php` renders each state of the page and of the row that leads to it.
+`owner-records-test.php` and `owner-record-errors-test.php` exercise native controllers and real Blade for DS and child nameservers. They cover queued grants/readback, preimages, exact TXT bytes through native trimming, retained server-side SRV IDs, bounded public-record retry responses, field scoping, replay, current ownership, unsupported tools and 50-record limits. Private request fields are neither rendered nor flashed. Contact and nameserver inputs share the engine limits and common input partials.
 
 `render-owned.py SHELL_DIR OUTPUT_DIR records` adds synthetic record/error/held/max-record and shared regression fixtures to the existing owner renderer. Paths are CLI arguments; the supplied site shell and assets remain external. Reference: MIT Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`, DNS/glue partials, DomainController record paths, shared styles/script and glue/single-DS regressions.
 

@@ -147,7 +147,8 @@ $ms->route='api';same('succeeded',$management->run($op->id,new Management($bindi
 same(['dnsAddRecord','dnsAddRecord'],$wire->writes,'The first confirmed row is never deleted and added again');
 [$d,$driver]=$setup('unsent-preparation',[$a]);$op=$submit($d,$driver,'dns',['records'=>[$want]]);$wire->records[0]['ttl']=301;
 $management->run($op->id,$driver);same('held',$op->fresh()->state,'Changed provider preimage refuses before send');
-$fresh=$submit($d,$driver,'dns',['records'=>[$want]]);expect($fresh->id!==$op->id,'Fresh ordinary save replaces a failed unsent preparation');
+commerceReject(fn()=>$submit($d,$driver,'dns',['records'=>[$want]]));same('held',$op->fresh()->state,'A fresh save waits while the unsent one is retried');
+$management->retire($user,$op->id);$fresh=$submit($d,$driver,'dns',['records'=>[$want]]);
 Cache::flush();same('succeeded',$management->run($fresh->id,$driver)->state,'New snapshot permits the intended edit');same(['dnsUpdateRecord'],$wire->writes,'Unsent preparation cannot duplicate a mutation');
 // Genuine admitted physical handoff, with namespace cURL fakes and no sockets.
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\AdmittedTransport;

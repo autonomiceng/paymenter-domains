@@ -28,7 +28,7 @@ final readonly class DomainSheet
             ...($invoice === null ? [] : ['Invoice' => $invoice['action']]), ...(($invoice['action'] ?? null) === 'pay' ? ['Due' => null] : []), ...(isset($invoice['covers']) ? ['Auto Pay' => null] : [])],
             array_filter(array_map(fn (array $rows) => array_intersect_key($actions, array_flip(array_filter($rows, $shows))), self::SECTIONS)), $actions);
     }
-    /** The editor a row opens, else the hosting panel that holds its records. */
+    /** The editor a row opens, else the hosting panel that holds its records, else support for records on our own nameservers. */
     private static function opens(string $row, array $have): ?string
     {
         if ($have['held'] ?? false) { return null; }
@@ -38,9 +38,11 @@ final readonly class DomainSheet
             $row === 'glue' => isset($granted['glue_add']) ? 'glue_add' : null,
             $row === 'auto_renew' => array_key_first($granted),
             $granted !== [] && ($row !== 'dns' || isset($have['records'])) => $row,
-            default => isset($have['family']['hosting']) ? 'hosting' : null,
+            default => isset($have['family']['hosting']) ? 'hosting' : (($have['family']['host'] ?? null) === 'ours' ? 'support' : null),
         };
     }
+    /** How many DNS records wait at the registrar while other nameservers answer, the same for customers and staff. */
+    public static function saved(int $count): string { return ($count ?: 'None').' saved at the registrar'; }
     /** A record is on file, or a change to one is under way, failed or was just refused. */
     private static function known(array $have): bool
     {

@@ -28,8 +28,9 @@ same($clock->now()->format(DATE_ATOM),$saved['families']['dns']['at'],'DNS check
 foreach(['srv','ds','glue'] as $kind){same($baseline['families'][$kind],$saved['families'][$kind],'DNS save does not refresh unrelated '.$kind);}
 same($baseline['at'],$saved['at'],'A DNS readback does not retime the full registrar observation');
 $io=count($state->calls);$html=$page();$dom=storefrontDom($html);
-$listed=static fn($dom)=>array_map(static fn($row)=>$row->getAttribute('data-record'),iterator_to_array($dom->query('//*[@id="dns"]//*[@data-record]')));
-same(['@ A 8.8.8.8','saved-alias CNAME '.$long],$listed($dom),'The DNS editor lists both records, including the long saved CNAME');
+// The row gives the count and the DNS records page lists the saved records.
+$listed=static fn()=>array_map(static fn($item)=>$item['row']['name'].' '.$item['row']['type'].' '.$item['row']['value'],$dnsOpen()->getOriginalContent()->getData()['page']->list);
+same([' A 8.8.8.8','saved-alias CNAME '.rtrim($long,'.')],$listed(),'The DNS records page lists both records, including the long saved CNAME');
 expect(str_contains($html,$clock->now()->format(DATE_ATOM)),'Owner page includes the readback timestamp');
 same($io,count($state->calls),'Reloading the summary performs no provider reads');
 // An uncertain write retains the confirmed inventory; read-only reconciliation then publishes deletion.
@@ -41,7 +42,7 @@ same('uncertain',$management->run($op->id,$driver)->state,'Missing readback cann
 same($saved,ObservationRecords::current($d->fresh(),$clock->now()),'Unconfirmed save cannot change inventory or checked time');
 $state->fault='';same('succeeded',$management->reconcile($op->id,$driver)->state,'Read-only reconciliation confirms deletion');
 same([$wanted[0]],ObservationRecords::current($d->fresh(),$clock->now())['families']['dns']['records'],'Reconciliation updates the same registrar inventory');
-same(['@ A 8.8.8.8'],$listed(storefrontDom($page())),'Deleted CNAME disappears from the DNS editor');
+same([' A 8.8.8.8'],$listed(),'Deleted CNAME disappears from the DNS records page');
 same(2,count(array_filter($state->calls,fn($call)=>$call[0]==='SetHosts')),'Reconciliation never repeats a DNS write');
 // After the write lease expires, a scheduled read can save newer records before the write's readback finishes.
 Cache::flush();$clock->instant=$clock->now()->modify('+2 minutes');

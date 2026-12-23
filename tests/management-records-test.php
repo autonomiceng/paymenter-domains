@@ -119,4 +119,18 @@ foreach(['2001:0DB8:ABCD:0000:0000:0000:0000:0001','  2001:db8::1  ','mail.examp
 }
 foreach(['URL'=>'https://EXAMPLE.com/a%20b','FRAME'=>'http://example.com/Case?ip=2001:db8::1'] as $type=>$text){$row=['name'=>'web','type'=>$type,'address'=>$text,'mx_pref'=>10];same([$row],$parseHosts([$row]),'Provider redirect bytes exact');same($text,I::canonical('dns',[$row])[0]['address'],'Canonical redirect bytes exact');foreach([' '.$text,$text.' '] as $bad){same([$row],$parseHosts([array_replace($row,['address'=>$bad])]),'Provider redirect surrounding whitespace trimmed');commerceReject(fn()=>DnsRecord::host(array_replace($row,['address'=>$bad])));}}
 
+// What people type is fixed without a word, and what cannot be saved is wrong on its own field.
+foreach([[['type'=>'MX','name'=>' @ ','value'=>'Mail.Example.COM.','priority'=>'5'],['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'5']],
+    [['type'=>'CNAME','name'=>'WWW.example.org','value'=>'shop'],['type'=>'CNAME','name'=>'www','value'=>'shop.example.org']],
+    [['type'=>'TXT','name'=>'example.org.','value'=>' "v=spf1 -all" '],['type'=>'TXT','name'=>'','value'=>'v=spf1 -all']],
+    [['type'=>'SRV','service'=>'_sip._tcp.office','protocol'=>'udp','name'=>'','value'=>'sip','port'=>'5060','priority'=>'10','weight'=>'5'],
+        ['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'office','value'=>'sip.example.org','port'=>'5060','priority'=>'10','weight'=>'5']]] as [$typed,$want]){
+    same($want,DnsRecord::typed($typed,'example.org'),'Typed '.$typed['type'].' record is fixed');same([],DnsRecord::errors($want,'example.org',[]),'A fixed '.$typed['type'].' record has no mistakes');
+    same($want,DnsRecord::row(DnsRecord::record($want)),'A saved '.$typed['type'].' record reads back as it was entered');
+}
+$www=['type'=>'CNAME','name'=>'www','value'=>'shop.example.org'];$a=['type'=>'A','name'=>'www','value'=>'192.0.2.1'];
+foreach([[['value'=>'mail.example.com']+$a,[],['value']],[$www+[],[$a],['name']],[$a,[$www],['name']],[$a,[['name'=>'shop']+$www],[]],[['value'=>'192.0.2.1']+$www,[],['value']],[['name'=>'a b']+$a,[],['name']],[DnsRecord::typed(['name'=>'www.example.net.']+$a,'example.org'),[],['name']],
+    [['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'70000'],[],['priority']],[['type'=>'SRV','service'=>'','protocol'=>'x','name'=>'','value'=>'','port'=>'','priority'=>'','weight'=>'-1'],[],['service','protocol','value','port','priority','weight']]] as [$row,$others,$want]){
+    same($want,array_keys(DnsRecord::errors($row,'example.org',$others)),'Mistakes in '.json_encode($row));
+}
 $nativeSuccessful=true;echo "management records passed\n";

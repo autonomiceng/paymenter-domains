@@ -10,7 +10,7 @@ $holding=static function(string $name,?\Paymenter\Extensions\Servers\Domains\Dat
     return $recordHolding($name,$nameservers);
 };
 require __DIR__.'/owner-pages.php';
-require_once __DIR__.'/raw-input.php';
+require_once __DIR__.'/dns-page-forms.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController,OwnedDomainController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
@@ -30,7 +30,8 @@ $post=static function(string $action,array $data=[],bool $json=false)use(&$d,$us
     $raw=$json?json_encode($data,JSON_THROW_ON_ERROR):http_build_query($data,'','&',PHP_QUERY_RFC1738);
     $r=Request::create($url,'POST',$json?[]:$data,[],[],['CONTENT_TYPE'=>$json?'application/json':'application/x-www-form-urlencoded'],$raw);
     $r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);
-    if(in_array($action,['dns','srv'],true)){nativeNormalizeInput($r);}return $r;
+    return $r;
 };
-$page=static function()use(&$d,$owners,$post):string { return (new OwnedDomainController($owners))->show($post('dns'),$d->id)->render(); };
+[$dns,$dnsOpen,$dnsSend,$dnsKey]=dnsPageForms($owners,$management,$ports,$session,$user,static function()use(&$d){return $d;});
+$page=static function()use(&$d,$owners,$post):string { return (new OwnedDomainController($owners))->show($post('glue_add'),$d->id)->render(); };
 $ds=['key_tag'=>'27578','algorithm'=>'13','digest_type'=>'2','digest'=>str_repeat('A',64)];

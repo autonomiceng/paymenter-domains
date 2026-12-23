@@ -33,9 +33,11 @@ final class RegistrationDns
             ->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->orderByDesc('id')->limit(100)->get()
             ->contains(fn($peer)=>!isset($peer->policy['management']['correction'])&&ManagementEvidence::resolved($peer,$d));
     }
-    public static function registrarDns(Domain $d): bool
+    /** Whether the registrar's own nameservers answer for this domain: null while nobody read them, or when only some of them are the registrar's. */
+    public static function registrarDns(Domain $d): ?bool
     {
-        $actual=ObservationProjection::nameservers($d);
-        return $actual?->state==='observed' && RegistrarRegistry::registrarDns($d->registrar_key,$actual->nameservers);
+        $actual=ObservationProjection::nameservers($d);if ($actual?->state!=='observed') { return null; }
+        $uses=array_unique(array_map(fn($host)=>RegistrarRegistry::registrarDns($d->registrar_key,[$host]),$actual->nameservers));
+        return count($uses)===1?reset($uses):null;
     }
 }

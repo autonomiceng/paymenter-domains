@@ -53,8 +53,8 @@ $known=OwnerRecords::forDomain($d->fresh());
 same('new',$known['dns'][0]['address'],'At100 newer DNS replaces inventory');
 same(8443,$known['srv'][0]['port'],'At100 newer SRV replaces inventory');
 same(2,count($known['ds']),'At100 newer DS overlays inventory');
-$srvPayload=['records'=>$known['srv'],'record_sources'=>['0'],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest($known['srv'],'srv')];
-same($known['srv'],OwnerRecords::restoreSrv($d->fresh(),$srvPayload)['records'],'At100 SRV source indexes remain usable');
+$srvPayload=['records'=>[\Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord::row($known['srv'][0])+['_source'=>'0']],'preimage_digest'=>$known['srv_digest']];
+same($known['srv'],OwnerRecords::replacement($d->fresh(),'srv',$srvPayload)['records'],'At100 SRV source indexes remain usable');
 $raw['operation_key']=hash('sha256','history-bound-101');DB::table('domains_operations')->insert($raw);
 same(101,$d->operations()->count(),'History overflow is independent of the glue cap');
 $inventory=$d->fresh()->observation['records'];$domainIo=count($observation->calls);$recordIo=count($state->calls);
@@ -64,8 +64,8 @@ foreach ([1,2] as $cycle) {
         expect(!isset($sections[$kind]),'History overflow omits stale '.$kind.' projection');
         expect(!isset(OwnerRecords::forDomain($d->fresh())[$kind]),'History overflow hides owner '.$kind.' list');
     }
-    try { OwnerRecords::restoreSrv($d->fresh(),$srvPayload);expect(false,'Overflow must refuse stale SRV sources'); }
-    catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormValidation) {}
+    try { OwnerRecords::replacement($d->fresh(),'srv',$srvPayload);expect(false,'Overflow must refuse stale SRV sources'); }
+    catch (DomainException $error) { same(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::RECORDS_REQUIRED,$error->getMessage(),'No list to save on'); }
     foreach (['nameservers','lock','privacy'] as $kind) { same($preserved[$kind],$sections[$kind],'Overflow keeps matched '.$kind); }
     same(['ns1.history-placeholder.com'=>'8.8.8.8'],$sections['known_glue'],'Overflow retains explicitly partial glue');
     foreach (['name'=>'other.example.com','generation'=>2,'account_fingerprint'=>str_repeat('f',64),'legacy'=>null] as $field=>$value) {

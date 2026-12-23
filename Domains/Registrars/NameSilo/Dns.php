@@ -10,8 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, Regis
 /** Pure DNS parsing for reads and record changes. No transport or grant of its own. */
 final class Dns
 {
-    /** The types today's form edits. SRV can be written too, see DnsRecord::SHARED; CAA is only read. */
-    public const STANDARD = ['A', 'AAAA', 'CNAME', 'MX', 'TXT'];
     private const NO_RECORDS = 'No DNS records associated with this domain';
     public const DEFAULT_NAMESERVERS = ['ns1.dnsowl.com', 'ns2.dnsowl.com', 'ns3.dnsowl.com'];
 

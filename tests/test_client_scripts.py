@@ -36,39 +36,6 @@ class InlineScripts(HTMLParser):
             self.current = None
 
 
-class RecordForms(HTMLParser):
-    """Extract the rendered form's submit order and actual existing record rows."""
-    def __init__(self):
-        super().__init__()
-        self.forms = []
-        self.form = None
-        self.row = None
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if tag == 'form' and 'domains-record-form' in attrs.get('class', '').split():
-            self.form = {'attrs': attrs, 'buttons': [], 'rows': []}
-            self.forms.append(self.form)
-        if self.form is None:
-            return
-        if tag == 'tr':
-            self.row = {'attrs': attrs, 'fields': []}
-            if 'data-record' in attrs:
-                self.form['rows'].append(self.row)
-        if tag in ('input', 'select') and self.row is not None:
-            self.row['fields'].append(attrs)
-        if tag == 'td' and 'data-saved-ttl' in attrs and self.row is not None:
-            self.row['ttl'] = attrs
-        if tag == 'button' and attrs.get('type') == 'submit':
-            self.form['buttons'].append(attrs)
-
-    def handle_endtag(self, tag):
-        if tag == 'tr':
-            self.row = None
-        if tag == 'form':
-            self.form = None
-
-
 def main():
     node = shutil.which('node')
     assert node, 'Node.js is required to syntax-check rendered client scripts'
@@ -114,21 +81,8 @@ def main():
                                  input=order[0], capture_output=True, text=True, timeout=10)
         assert checked.returncode == 0, checked.stdout + checked.stderr
         print(checked.stdout.strip())
-        records = RecordForms()
-        records.feed((Path(temporary)/'show-records.html').read_text())
-        assert len(records.forms) == 2, 'Both DNS and SRV forms must render'
         scripts = InlineScripts()
         scripts.feed((Path(temporary)/'show-records.html').read_text())
-        checked = subprocess.run([node, str(ROOT/'tests/Support/record-submit.js')],
-                                 input=json.dumps({'forms': records.forms, 'script': scripts.scripts[0]}),
-                                 capture_output=True, text=True, timeout=10)
-        assert checked.returncode == 0, checked.stdout + checked.stderr
-        print(checked.stdout.strip())
-        checked = subprocess.run([node, str(ROOT/'tests/Support/record-ttl.js')],
-                                 input=json.dumps({'forms': records.forms, 'script': scripts.scripts[0]}),
-                                 capture_output=True, text=True, timeout=10)
-        assert checked.returncode == 0, checked.stdout + checked.stderr
-        print(checked.stdout.strip())
         checked = subprocess.run([node, str(ROOT/'tests/Support/nameserver-submit.js')],
                                  input=json.dumps({'form': json.loads((Path(temporary)/'nameserver-form.json').read_text()),
                                                    'script': scripts.scripts[0]}),

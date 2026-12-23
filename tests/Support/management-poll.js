@@ -44,9 +44,9 @@ const script = require('node:fs').readFileSync(0, 'utf8');
         assert.equal(timer, null, 'Completion schedules no more polling');
     }
     // One owner page whose status reads answer in turn; a valid pending row follows the given answers.
-    const page = answers => {
+    const page = (answers, shown = {}) => {
         const world = {timer: null, delays: [], reloaded: 0, reads: 0};
-        const control = {closest: () => ({querySelector: () => null}), dataset: {managementPending: 'lock', operation: '42'}, textContent: '',
+        const control = {closest: () => ({querySelector: () => null}), dataset: {managementPending: 'lock', operation: '42', ...shown}, textContent: '',
             classList: {toggle() {}}};
         world.control = control;
         vm.runInNewContext(script, {
@@ -94,6 +94,14 @@ const script = require('node:fs').readFileSync(0, 'utf8');
         await world.tick();
         assert.equal(world.control.textContent, 'Turning off…', 'The next valid read updates the row: ' + JSON.stringify(answer));
         assert.ok(world.timer !== null && world.reloaded === 0, 'Polling continues after recovery: ' + JSON.stringify(answer));
+    }
+    // The DNS records page leaves the steps out, and reloads once the change was sent or nobody knows its result.
+    const step = (sent, plain) => ({status: 200, body: {lock: {id: 42, pending: true, slow: false, tone: 'info', text: 'With steps', sent, plain}}});
+    for (const [shown, answer, words, reloaded] of [['00', step(false, 'Without steps'), 'Without steps', 0], ['00', step(true, 'Without steps'), '', 1],
+        ['10', step(true, null), '', 1], ['11', step(true, null), '', 0]]) {
+        const world = page([answer], {managementShown: shown});
+        await world.tick();
+        assert.deepEqual([world.control.textContent, world.reloaded], [words, reloaded], 'Shown ' + shown + ': ' + JSON.stringify(answer));
     }
     console.log('Owner status polling updates, slows and stops on completion, lost access or a refused read.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

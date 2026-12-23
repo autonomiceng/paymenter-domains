@@ -5,17 +5,17 @@
 <script>
 (() => {
     const live = document.getElementById('domains-live');
-    document.querySelectorAll('.domains-record-form select[name$="[type]"]').forEach(type => {
-        const row = type.closest('tr');
-        const priority = row.querySelector('input[name$="[mx_pref]"]');
-        // A saved row keeps its TTL only while its type is unchanged; otherwise the registrar default is sent.
-        const ttl = row.querySelector('[data-saved-ttl]');
-        if (!priority && !ttl) return;
-        const update = () => {
-            if (priority) priority.disabled = type.value !== 'MX';
-            if (ttl) ttl.textContent = type.value === ttl.dataset.savedType ? ttl.dataset.savedTtl : 'Registrar default';
-        };
-        type.addEventListener('change', update); update();
+    // The DNS record form: a new type asks the server for its own fields. Without script, Save does the same.
+    document.addEventListener('change', async event => {
+        const box = event.target.closest('[data-dns-record]');
+        if (!box || event.target.name !== 'record[type]') return;
+        const form = event.target.form;
+        try {
+            const response = await fetch(form.action, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams(new FormData(form))});
+            const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-dns-record]');
+            next.querySelector('[autofocus]')?.removeAttribute('autofocus');
+            box.replaceWith(next); next.querySelector('select').focus();
+        } catch { form.submit(); }
     });
     document.querySelectorAll('[data-contact-fields]').forEach(group => {
         const requiredCountries = JSON.parse(group.dataset.stateCountries);
@@ -76,17 +76,8 @@
             dd.replaceChildren(...lines.map(line => { const span = document.createElement('span'); span.className = 'domains-record-value'; span.textContent = line; return span; }));
             dd.closest('[data-confirm-row]').hidden = !lines.length;
         };
-        // A record row's Delete adds a hidden delete field; Cancel takes it back out.
-        const deleting = row => !!row.querySelector('input[name$="[_delete]"]');
-        const filled = row => [...row.querySelectorAll('input:not([type=hidden]):not(:disabled), select:not(:disabled)')].some(field => field.value !== '');
-        const removed = () => [...form.querySelectorAll('tr[data-record]')].filter(row => deleting(row) || !filled(row)).map(row => row.dataset.record);
-        let added = [];
         const needed = () => {
             if (form.dataset.confirmWhen === 'lock-off') return form.elements.locked?.value === '0';
-            if (form.dataset.confirmWhen === 'records-removed') {
-                const kept = [...form.querySelectorAll('tbody tr')].filter(row => !deleting(row) && filled(row)).length;
-                return removed().length > 0 || kept < Number(form.dataset.current || 0);
-            }
             return true;
         };
         const servers = form.elements.nameservers;
@@ -136,21 +127,14 @@
                 const problem = nameserverProblem();
                 if (problem) { event.preventDefault(); showProblem(problem); return; }
             }
-            if (event.submitter?.matches('[data-delete-record]')) {
-                const mark = Object.assign(document.createElement('input'), {type: 'hidden', name: event.submitter.name, value: '1'});
-                event.submitter.after(mark); event.submitter.hidden = true; added.push(mark);
-            }
             if (!needed()) return;
             event.preventDefault();
             if (servers) fill('nameservers', servers.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean));
-            if (form.dataset.confirmWhen === 'records-removed') fill('removed', removed());
             if (dialog.open) dialog.close();
             editor?.classList.add('domains-edit--behind');
             dialog.showModal();
         });
-        const undo = () => { added.forEach(mark => { mark.previousElementSibling.hidden = false; mark.remove(); }); added = []; };
-        dialog.addEventListener('cancel', undo);
-        dialog.querySelector('[data-confirm-cancel]')?.addEventListener('click', () => { undo(); dialog.close(); });
+        dialog.querySelector('[data-confirm-cancel]')?.addEventListener('click', () => dialog.close());
     });
     // Page editors: the row link opens its dialog as a modal; without script the link reloads with the editor open.
     document.querySelectorAll('a[data-dialog-open]').forEach(link => {

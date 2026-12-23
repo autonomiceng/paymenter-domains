@@ -7,7 +7,8 @@ require dirname(__DIR__).'/Domains/routes/web.php';
 require dirname(__DIR__).'/Domains/routes/owned.php';
 
 use Illuminate\Pagination\LengthAwarePaginator;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainSummary, OwnedDomain};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage, DomainSummary, OwnedDomain};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 
 storefrontViews();
 $out = $argv[1];
@@ -53,31 +54,21 @@ $cases = [
     'index' => ['domains' => new LengthAwarePaginator([], 0, 25)],
     'show' => ['domain' => $domain, 'keys' => []],
     'setup' => ['domain' => $domain],
+    'dns' => ['page'=>new DnsPage(new OwnedDomain(...[...get_object_vars($domain),'management'=>['dns'=>['url'=>'/domains/1/dns']]]),[],[],'',['A','SRV'],true,true,null,false,null),'form'=>['key'=>null,'row'=>DnsRecord::blank('A')],'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false],
     'search' => $registration,
     'transfer' => [...$transfer, 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
     'pricing' => ['rows' => storefrontData()['endings'], 'guest' => true, 'testEnvironment' => false],
 ];
-$recordManagement=[];
-foreach (['dns'=>[
-    ['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10],
-    ['name'=>'www','type'=>'A','address'=>'192.0.2.2','mx_pref'=>10],
-], 'srv'=>[
-    ['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>0,'port'=>443,'target'=>'sip.example.com.'],
-    ['service'=>'xmpp','protocol'=>'tcp','priority'=>0,'weight'=>0,'port'=>5222,'target'=>'chat.example.com.'],
-]] as $cap=>$records) {
-    $recordManagement[$cap]=['label'=>strtoupper($cap).' records','records'=>$records,'digest'=>str_repeat('b',64),
-        'recordCheckHeld'=>false,'actions'=>[$cap=>'/domains/1/manage/'.$cap],...($cap==='dns'?['ttls'=>[300,3600]]:[])];
-}
-$recordManagement['nameservers']=['label'=>'Nameservers','max'=>12,'letterEnding'=>false,'current'=>['ns1.example.com','ns2.example.com'],
-    'registrar'=>'Enom','url'=>'/domains/1/manage/nameservers','actions'=>['nameservers'=>'/domains/1/manage/nameservers']];
+$recordManagement=['nameservers'=>['label'=>'Nameservers','max'=>12,'letterEnding'=>false,'current'=>['ns1.example.com','ns2.example.com'],
+    'registrar'=>'Enom','url'=>'/domains/1/manage/nameservers','actions'=>['nameservers'=>'/domains/1/manage/nameservers']]];
 $pendingDomain=new OwnedDomain(...[...get_object_vars($domain),'management'=>['lock'=>['label'=>'Transfer lock','progress'=>['id'=>42,'pending'=>true,'slow'=>false,'text'=>'Turning off…']]]]);
 writeRenderArtifact($out.'/show-management-pending.html',view('domains::show',['domain'=>$pendingDomain,'keys'=>[]])->render());
 $orderDomain=new OwnedDomain(...[...get_object_vars($domain),'status'=>'Pending registration']);
 writeRenderArtifact($out.'/show-order-pending.html',view('domains::show',['domain'=>$orderDomain,'keys'=>[]])->render());
 $recordDomain=new OwnedDomain(...[...get_object_vars($domain),'management'=>$recordManagement]);
 writeRenderArtifact($out.'/show-records.html',view('domains::show',['domain'=>$recordDomain,
-    'keys'=>['dns'=>str_repeat('a',64),'srv'=>str_repeat('b',64),'nameservers'=>str_repeat('c',64)]])->render());
-$ns=storefrontDom(view('domains::show',['domain'=>$recordDomain,'keys'=>['dns'=>str_repeat('a',64),'srv'=>str_repeat('b',64),'nameservers'=>str_repeat('c',64)]])->render());
+    'keys'=>['nameservers'=>str_repeat('c',64)]])->render());
+$ns=storefrontDom(view('domains::show',['domain'=>$recordDomain,'keys'=>['nameservers'=>str_repeat('c',64)]])->render());
 $form=$ns->query('//form[@data-nameservers-max]')->item(0);$field=$ns->query('//textarea[@name="nameservers"]')->item(0);
 expect($form!==null&&$field!==null,'The client fixture has the real nameserver editor');
 writeRenderArtifact($out.'/nameserver-form.json',json_encode(['max'=>$form->getAttribute('data-nameservers-max'),
@@ -112,4 +103,4 @@ foreach (['US', 'CA', 'GB', 'AU', ''] as $country) {
 writeRenderArtifact($out.'/contact-suggestions.json', json_encode($contacts, JSON_THROW_ON_ERROR));
 
 $nativeSuccessful = true;
-echo "Rendered shared client script, all seven including views, company-name cases and contact suggestions.\n";
+echo "Rendered shared client script, all including views, company-name cases and contact suggestions.\n";

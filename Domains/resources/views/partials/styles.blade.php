@@ -478,15 +478,49 @@
 @media (max-width: 639px) { .domains .domains-filter > .domains-input { width: 100%; } }
 
 /* Record editors share the table overflow and input focus rules. */
-.domains .domains-record-form { max-width: 100%; min-width: 0; }
-.domains .domains-record-form .domains-tablewrap { position: relative; }
-.domains .domains-record-form .domains-tablewrap:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
-.domains .domains-records { min-width: 46rem; }
-.domains .domains-records td { padding: .375rem .5rem; vertical-align: top; }
-/* TTL and Delete are plain text beside inputs: keep each on one line and centred on the input row. */
-.domains .domains-records td[data-label="TTL"], .domains .domains-records td:last-child { white-space: nowrap; vertical-align: middle; }
-.domains .domains-records .domains-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.domains .domains-records .domains-input { min-width: 5.5rem; }
+.domains .domains-dns-row { display: grid; grid-template-columns: minmax(0, 5fr) 4.5rem minmax(0, 6fr) 4rem; gap: .25rem 1rem; align-items: center; min-height: 3.25rem; padding: .625rem 1.5rem; border-top: 1px solid var(--e-line); font-size: .875rem; }
+.domains .domains-dns-row > :last-child { text-align: end; }
+.domains .domains-dns-head { min-height: 2.25rem; padding-block: .375rem; color: var(--e-muted); font-size: .78125rem; }
+.domains .domains-dns-row--pending { box-shadow: inset 2px 0 var(--e-accent); }
+.domains .domains-dns-row .domains-btn[aria-disabled="true"] { opacity: .45; }
+.domains .domains-dns-state { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1.5rem; align-items: center; padding: 1.125rem 1.5rem; font-size: .9375rem; line-height: 1.5rem; }
+.domains .domains-dns-state .domains-panel-st { font-weight: 600; vertical-align: bottom; }
+.domains .domains-dns-state .domains-btn[aria-disabled="true"] { opacity: .45; } .domains .domains-dns-state p a { white-space: nowrap; }
+.domains .domains-dns-servers { grid-column: 1 / -1; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1.75rem; margin-top: .625rem; font-size: .875rem; }
+.domains .domains-dns-servers dt { color: var(--e-muted); }
+.domains .domains-dns-servers dd { display: flex; flex-wrap: wrap; gap: .125rem 1.25rem; }
+.domains .domains-dns-fold { display: none; }
+.domains .domains-dns-none { padding: .875rem 1.5rem 1.375rem; border-top: 1px solid var(--e-line); font-size: .875rem; color: var(--e-muted); }
+.domains .domains-dns-form { padding: 1.125rem 1.5rem 1.25rem; border-top: 1px solid var(--e-line); background: color-mix(in srgb, var(--e-accent) 4%, transparent); }
+.domains .domains-dns-form h2 { margin-bottom: .875rem; font-size: .9375rem; font-weight: 600; }
+.domains .domains-dns-form > .domains-error { margin: 0 0 .875rem; }
+.domains .domains-dns-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .875rem 1rem; align-items: start; }
+.domains .domains-dns-grid > div { grid-column: span var(--w); }
+.domains .domains-dns-grid .domains-label { font-weight: 400; color: var(--e-muted); }
+.domains .domains-dns-form .domains-error { font-size: .8125rem; line-height: 1.1875rem; font-weight: 400; }
+.domains .domains-suffixed { display: flex; align-items: center; gap: .5rem; }
+.domains .domains-suffixed > .domains-input { flex: 1; min-width: 0; }
+.domains .domains-suffixed > span { color: var(--e-muted); font-size: .875rem; overflow-wrap: normal; max-width: 60%; }
+.domains .domains-dns-form .domains-buttons { justify-content: flex-end; margin-top: 1.125rem; }
+.domains .domains-dns-delete { margin-inline-end: auto; }
+.domains .domains-dns-form .domains-dns-delete { color: var(--e-err); border-color: color-mix(in srgb, var(--e-err) 55%, transparent); }
+@media (max-width: 639px) {
+    .domains .domains-dns-head { display: none; }
+    .domains .domains-dns-row { grid-template-columns: minmax(0, 1fr) auto; padding: .75rem 1rem; }
+    .domains .domains-dns-row > :nth-child(2) { text-align: end; color: var(--e-muted); }
+    .domains .domains-dns-state { grid-template-columns: minmax(0, 1fr); padding-inline: 1rem; }
+    .domains .domains-dns-state .domains-btn { order: 1; justify-self: start; margin-top: .625rem; }
+    .domains .domains-dns-state > .domains-dns-servers { display: none; }
+    .domains .domains-dns-fold { display: block; margin-top: .5rem; }
+    .domains .domains-dns-fold > summary { min-height: 2.75rem; }
+    .domains .domains-dns-servers { grid-template-columns: minmax(0, 1fr); }
+    .domains .domains-dns-servers dd { display: grid; }
+    .domains .domains-dns-servers dd + dt { margin-top: .5rem; }
+    .domains :is(.domains-dns-form, .domains-dns-none) { padding-inline: 1rem; }
+    .domains .domains-dns-grid > div { grid-column: 1 / -1; }
+    .domains .domains-dns-grid > .domains-dns-half { grid-column: span 6; }
+    .domains .domains-dns-form .domains-input { min-height: 2.75rem; }
+}
 .domains .domains-record-card { border: 1px solid var(--e-line); border-radius: .5rem; padding: .75rem 1rem; margin-block: .75rem; }
 .domains #history td[data-label="Change"] { overflow-wrap: normal; }
 .domains #history td[data-label="Date"] { white-space: nowrap; }
@@ -513,7 +547,6 @@
 .domains .domains-edit--behind [data-confirm-dialog] { visibility: visible; }
 .domains .domains-badge { white-space:normal; }
 /* A record's Delete stays one word in the narrow last column. */
-.domains button[data-delete-record] { white-space: nowrap; overflow-wrap: normal; }
 .domains .domains-missing { display:inline-flex; align-items:center; gap:.375rem; color: var(--e-err); font-weight:600; }
 .domains .domains-missing--calm { color:var(--e-muted); font-weight:500; }
 .domains .domains-missing__cause { margin-inline-start:.5rem; color:var(--e-muted); }
@@ -532,7 +565,7 @@
     background: var(--e-panel); color: var(--e-fg); box-shadow: 0 24px 60px rgb(0 0 0 / .35); overflow: auto; }
 .domains .domains-confirm::backdrop { background: rgb(0 0 0 / .55); }
 .domains .domains-confirm:not(:modal) { position: static; width: auto; max-width: 38rem; margin: .25rem 0 0; box-shadow: none; border-color: var(--e-warn); }
-.domains .domains-confirm > p { margin-top: .75rem; font-size: .875rem; }
+.domains :is(.domains-confirm, .domains-confirm > form) > p { margin-top: .75rem; font-size: .875rem; }
 .domains .domains-confirm__facts { display: grid; gap: .625rem; margin-top: .75rem; font-size: .875rem; }
 .domains .domains-confirm__facts dt { font-size: .8125rem; color: var(--e-muted); }
 .domains .domains-confirm__facts dd { margin: .125rem 0 0; }
@@ -671,6 +704,8 @@
     .domains .domains-dns-inventory td::before { content: attr(data-label); color: var(--e-muted); font: 400 .8125rem var(--font-sans, sans-serif); }
 }
 .domains .domains-row__a { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .75rem; font-size: .8125rem; font-weight: 500; }
+/* A row without a value: the action stays at the end, on the label's line. */
+.domains .domains-rows > .domains-row > .domains-row__l + .domains-row__a { grid-column: 2 / -1; }
 /* An edit in place (a ?edit= dialog link, or its disabled stand-in) is a small outlined button; every other row link stays a link. */
 .domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn) { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 .75rem; border: 1px solid var(--e-line); border-radius: .375rem; color: var(--e-fg); white-space: nowrap; }
 .domains .domains-sub { display: block; margin-top: .1875rem; font-size: .75rem; font-weight: 400; color: var(--e-muted); }
@@ -718,14 +753,6 @@
 .domains .domains-dialog-sheet form > .domains-hint:last-of-type { margin-bottom: .75rem; }
 .domains .domains-dialog-sheet .domains-sub:empty { display: none; }
 /* A record grid gets the room its columns need on a wide screen; below 720px it stacks, one record per block. */
-.domains .domains-edit:has(.domains-record-form) { width: min(64rem, calc(100vw - 2rem)); }
-@media (max-width: 719px) {
-    .domains .domains-records { min-width: 0; }
-    .domains .domains-records.domains-stackable tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .domains .domains-records.domains-stackable td { padding: 0; }
-    .domains .domains-records.domains-stackable td[data-label]::before { display: block; margin-bottom: .125rem; }
-    .domains .domains-records .domains-input { min-width: 0; width: 100%; }
-}
 .domains .domains-cols:not(:has(> .domains-rail)) { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1100px) { .domains .domains-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 639px) {
@@ -735,6 +762,7 @@
     /* As in the mock, a row's action sits beside its label and status. Top-aligned, so a tall value (contacts, a nameserver list) doesn't pull it down. */
     .domains .domains-rows > .domains-row:has(> .domains-row__a) > .domains-row__l { grid-column: 1; }
     .domains .domains-rows > .domains-row > .domains-row__a { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+    .domains .domains-rows > .domains-row > .domains-row__l + .domains-row__a { grid-row: 1; align-self: center; }
     .domains .domains-sheet .domains-card > div { grid-template-columns: minmax(0, 1fr); padding: .5rem 1rem; }
     /* Two controls beside a value leave it a sliver on a phone: the value and its line take the full width, the controls follow. */
     .domains .domains-sheet .domains-card dd:has(> .domains-card__a > :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }

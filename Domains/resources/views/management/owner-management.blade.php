@@ -11,13 +11,12 @@
     $confirmStep = $retry && ($retry['confirm'] ?? false) ? $retry['action'] : null;
     $failed = session('domains_failed_form');
     $editUrl = $show.'?edit='.$cap.'#edit-'.$cap;
-    $opens = static fn (string $id, ?array $of) => $of !== null && (request()->query('edit') === $id || ($of['retry'] ?? null) !== null
-        || ($failed !== null && in_array($failed, array_filter([$of['url'] ?? null, ...array_values($of['actions'] ?? [])]), true)));
-    $editOpen = $opens($cap, $section);
+    $editOpen = $section !== null && (request()->query('edit') === $cap || $retry !== null
+        || ($failed !== null && in_array($failed, array_filter([$section['url'] ?? null, ...array_values($section['actions'] ?? [])]), true)));
     $records = $section['records'] ?? null;
-    // SRV records are part of the domain's DNS records, wherever the registrar saves them. One saved apart has its own form behind this row's.
-    $srv = $cap === 'dns' ? $domain->management['srv'] ?? null : null;
-    $inventory = $cap === 'dns' ? \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::dnsInventory($section ?? [], $srv['records'] ?? []) : [];
+    // SRV records are part of the domain's DNS records, wherever the registrar saves them.
+    $prepared = $section['prepared'] ?? null; $elsewhere = ($section['family']['host'] ?? null) !== 'ours';
+    $inventory = $cap === 'dns' && $prepared === null ? \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::dnsInventory($section ?? [], $domain->management['srv']['records'] ?? []) : [];
     $label = $section['label'] ?? 'Nameservers';
     // Glue with its addresses: the saved list, else what the last registrar read confirmed.
     $glue = $cap === 'glue' ? array_column($records ?? [], 'ip', 'host') ?: ($section['family']['known_glue'] ?? []) : [];
@@ -25,7 +24,7 @@
     // Stopped reads need our team, so they promise no time. When the page notice says so, with the one Contact support, the rows stay quiet.
     $waits = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::checkHeld($domain) ? (\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::readHeldSaid($notice ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::TEAM_CHECK) : $fills('within a day');
     $dsRefusal = $section['off'] ?? false;
-    $familyLabel = !$dsRefusal && isset($section['family']) && empty($section['family']['limited']) && !($section['family_only'] ?? false) && !($cap === 'nameservers' && !($section['current'] ?? []) && ($section['family']['state'] ?? null) === 'unknown');
+    $familyLabel = !$dsRefusal && $prepared === null && isset($section['family']) && empty($section['family']['limited']) && !($section['family_only'] ?? false) && !($cap === 'nameservers' && !($section['current'] ?? []) && ($section['family']['state'] ?? null) === 'unknown');
     // The family status beside the label says Missing, Checking or Partial. A full read shows no status, so the value says what was found.
     $familyState = $familyLabel ? ($section['family']['state'] ?? null) : null;
     // While the demo registrar is paused, synced values are unknown: nothing to do until it resumes.
@@ -43,7 +42,7 @@
             default => $section['actions'],
         };
     }
-    $display = !$paused && !$departurePaused && !empty($section['family']['read_failed']) ? $section['family'] : null;
+    $display = !$paused && !$departurePaused && $prepared === null && !empty($section['family']['read_failed']) ? $section['family'] : null;
     if (!$paused && !$departurePaused && ($recordFamilies['read_failed'] ?? false) && in_array($cap,['lock','privacy'],true)) {
         $display = ['kind'=>$cap,'state'=>'unknown','read_failed'=>true,'confirmed'=>$recordFamilies['switches'][$cap==='lock'?'locked':$cap]??null];
     }
@@ -62,6 +61,8 @@
 @elseif ($departurePaused)
 <span class="domains-row__v">@if ($cap === 'nameservers')@include('domains::management.nameserver-list', ['servers' => $section['current'] ?? []])@elseif ($cap === 'contacts'){{ $domain->owner['name'] ?? 'Not read yet' }}@if ($domain->owner)<span class="domains-sub">{{ $domain->owner['email'] }}</span>@endif @elseif ($cap === 'glue')@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue])@elseif ($cap === 'auth_code_email'){{ $section['recipient'] ?? $section['route'] }}@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif</span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Email code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
+@elseif ($action === 'support' && $prepared === null)
+{{-- No read of ours sees these records, so the row has no value, only the ticket below. --}}
 @elseif (!$display && !$glue && ($section['family_only'] ?? false) && !($section['off'] ?? false) && !($section['progress']['pending'] ?? false))
 <span class="domains-row__v">@include('domains::management.record-family-status',['family'=>$section['family'],'asValue'=>true])</span>
 @elseif ($section['progress']['pending'] ?? false)
@@ -84,6 +85,8 @@
 <span class="domains-row__v">@if (!($section['current'] ?? []) && \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::initialRead($domain)){{ $value::state($st::Checking, $customer) }}@elseif (!($section['current'] ?? []))<x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@else @include('domains::management.nameserver-list', ['servers' => $section['current']])@endif</span>
 @elseif ($dsRefusal)
 <span class="domains-row__v">@if ($records !== null && ($section['family']['state'] ?? null) !== 'unsupported'){{ $value::plain($records ? $plain::On : $plain::Off) }}@elseif (isset($section['family']))@include('domains::management.record-family-status',['family'=>$section['family']])@else{{ $value::state($st::NotReadYet, $customer) }}@endif</span>
+@elseif ($prepared !== null)
+<span class="domains-row__v">{{ $elsewhere ? 'Live records at your DNS host' : $sheet::saved($prepared) }}@if ($elsewhere && $prepared)<span class="domains-sub">{{ $sheet::saved($prepared) }}</span>@endif</span>
 @elseif ($cap === 'dns')
 @php $total = isset($section['inventory']) ? count($inventory) : ($records === null ? 0 : count($records) + count($section['fixed'] ?? []) + count($inventory)); @endphp
 <span class="domains-row__v">@if ($records === null && $familyState === 'unknown')@elseif ($records === null && ($section['family']['state'] ?? null) === 'unknown'){{ $value::state($st::Checking, $customer) }}@elseif ($records === null)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@endif@else{{ $total }} {{ $total === 1 ? 'record' : 'records' }}@endif @if ($records !== null && !$section['actions'] && !$inventory)<span class="domains-sub">You can’t change DNS records here yet.@include('domains::partials.contact-support', ['before' => ' ', 'after' => ' for a change.'])</span>@endif</span>{{-- Read but not changeable here: why, once, with the next step. --}}
@@ -125,11 +128,7 @@
 <span class="domains-row__a domains-help" data-help><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="ds-refusal" aria-expanded="false" aria-controls="ds-refusal">Add DS record</button>
 <span class="domains-help-pop" id="ds-refusal">{{ $section['reason'] }}</span></span>
 @elseif ($action === 'dns')
-<span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="Edit {{ $label }}">Edit</a></span>
-@component('domains::management.owner-edit', ['id' => $cap, 'title' => $label, 'open' => $editOpen, 'cancel' => $show, 'buttons' => true])@include('domains::management.owner-dns')@endcomponent
-@if (($srv['records'] ?? null) !== null && isset($srv['actions']['srv']))
-@component('domains::management.owner-edit', ['id' => 'srv', 'title' => $srv['label'], 'open' => $opens('srv', $srv), 'cancel' => $show, 'buttons' => true])@include('domains::management.owner-dns', ['cap' => 'srv', 'section' => $srv, 'editOpen' => $opens('srv', $srv)])@endcomponent
-@endif
+<span class="domains-row__a"><a class="domains-a" href="{{ $section['url'] }}" @if ($prepared === null) aria-label="Edit {{ $label }}" @endif>{{ match ($prepared) { null => 'Edit', 0 => 'Prepare records', default => 'Edit saved records' } }}</a></span>
 @elseif ($action === 'glue' || $action === 'glue_add')
 @if ($action === 'glue')<span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="Edit glue records">Edit</a></span>@else<span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $show }}?edit=glue-add#edit-glue-add" aria-label="Add glue record">Add</a></span>@endif
 @elseif ($action === 'ds')
@@ -184,6 +183,7 @@
 @endif
 @endif
 @endif
+@if ($action === 'support')<span class="domains-row__a">@include('domains::partials.contact-support', ['supportLabel' => 'Open a ticket'])</span>@endif
 @if ($action === 'hosting')<span class="domains-row__a"><a class="domains-a" href="{{ route('services.show', $section['family']['hosting']) }}">Open hosting</a></span>@endif
 @if ($cap==='ds' && ($departurePaused || ($section['off']??false)))<span class="domains-row__v">@if ($section['records'] ?? [])<span class="domains-sub">Observed DS records</span>@foreach ($section['records'] as $ds)<span class="domains-sub domains-mono">Key tag {{ $ds['key_tag'] }}, algorithm {{ $ds['algorithm'] }}, digest type {{ $ds['digest_type'] }}: {{ $ds['digest'] }}</span>@endforeach @endif</span>@endif
 @if ($cap==='dns' && $domain->dnsNotice && empty($section['unavailable']))<span class="domains-row__v domains-row__full domains-sub">{{ $domain->dnsNotice }}</span>@endif

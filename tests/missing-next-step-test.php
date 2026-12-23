@@ -100,14 +100,6 @@ same(['missing'=>true,'fix'=>['label'=>'Update details','url'=>'/setup']],$authC
 same(['missing'=>true,'fix'=>$support],$authCode(['phase'=>'cutoff']),'No form, so ask us');
 same(['missing'=>true,'fix'=>$support],$authCode(['phase'=>'late'],['contacts'=>true]),'Other phases ask us');
 
-// A record address says what the chosen type needs.
-$address=new ReflectionMethod(OwnerFormValidation::class,'recordAddressMessage');
-foreach(['a'=>'Enter an IPv4 address, such as 192.0.2.1.','AAAA'=>'Enter an IPv6 address, such as 2001:db8::1.',' mx '=>'Enter a hostname ending in a dot, such as mail.example.com.','URL'=>'Enter a web address, such as https://example.com.','TXT'=>'Enter the text for this record.'] as $type=>$words){
-    same($words,$address->invoke(null,'dns.records.0.address',['records'=>[['type'=>$type]]]),'Address words for '.$type);
-}
-same(null,$address->invoke(null,'dns.records.0.address',['records'=>[['type'=>'NOPE']]]),'Unknown type keeps the default words');
-same(null,$address->invoke(null,'dns.records.0.name',['records'=>[['type'=>'A']]]),'Other fields keep their words');
-
 // Auto-renew off: only a reader who can turn it on back is told to.
 foreach(['in_app_body','body'] as $part){
     preg_match('/@if\(\$can_turn_on\).*?@endif/s',ReminderTemplates::definitions()['domains_domain_expiring'][$part],$keep);
