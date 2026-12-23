@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainSummary, Plain, State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainSummary, Plain, StaffTime, State};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 
 $op=$newTransfer(placeholderComFixtureName('domains-list-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
@@ -50,6 +50,7 @@ foreach ($cases as $case=>[$domain,$acquisition,$fallback,$renewal,$second]) {
     $list=storefrontDom($controller->index($request)->render()); $row=$list->query('//tbody/tr')->item(0);
     $check($list,$row,$case,$domain['provider_expires_at']??$fallback,$renewal,$second,$case==='expiring'?State::NotIssuedYet:null);
     if ($case==='expiring') expect((bool)preg_match('/\b10\b/',$list->evaluate('string(td[@data-label="Expires"]//*[@data-piece="sub"])',$row)),'Ten days left');
+    if ($case==='renewal-off') expect(str_contains($norm($list->query('td[@data-label="Auto-renew"]',$row)->item(0)),StaffTime::day($day(200))),'Auto-renew off names the day the domain ends');
     if ($case==='adoption') expect($list->query('td[@data-label="Expires"]//*[@data-piece="sub"]',$row)->length===1,'Import explains the unread expiry');
     $page=preg_replace('/\s+/',' ',implode(' ',array_map(fn($n)=>$n->textContent,iterator_to_array($list->query('//div[@class="domains"]//text()[not(ancestor::script)][not(ancestor::style)]')))));
     foreach (['Expiry unknown','See details','Pending verification','Planned due','Renewal off','Manage','Apply','in your account','Related to your hosting'] as $old) { expect(!str_contains($page,$old),'Old list copy removed: '.$old.' ('.$case.')'); }
