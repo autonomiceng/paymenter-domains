@@ -7,7 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 final readonly class DomainSheet
 {
     /** The page's sections and their rows, in order. */
-    public const SECTIONS = ['DNS' => ['nameservers', 'dns', 'hosting', 'ds', 'glue'], 'Registration' => ['registrar', 'auto_renew', 'contacts', 'lock', 'privacy', 'auth_code_email']];
+    public const SECTIONS = ['DNS' => ['nameservers', 'dns', 'forwarding', 'hosting', 'ds', 'glue'], 'Registration' => ['registrar', 'auto_renew', 'contacts', 'lock', 'privacy', 'auth_code_email']];
     /** Every slot by its key, with its name. The pages print the keys (data-domains-key) on slots and rows alike. */
     public const SLOTS = ['status' => 'Status', 'expires' => 'Expires', 'returned' => 'Refunded', 'renew_by' => 'Renew online by', 'renewal_price' => 'Renewal price', 'restore_fee' => 'Restore fee', 'invoice' => 'Renewal invoice', 'due' => 'Due', 'auto_pay' => 'Auto Pay'];
     /** @param array<string,?string> $slots @param array<string,array<string,?string>> $rows each section's rows @param array<string,?string> $actions every row's, also of one that does not show

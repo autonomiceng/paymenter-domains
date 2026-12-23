@@ -48,7 +48,7 @@ final class DomainManagement
         private readonly int $intervalSeconds = 25, private readonly ?\Closure $localCheck = null) { $this->attempts = new ManagementAuthority($clock); }
     public static function capability(string $action): string
     {
-        if (!in_array($action, ['nameservers', 'contacts', 'contact_profile', 'lock', 'dns', 'srv', 'auto_renew_off', 'auth_code_email', 'ds_add', 'ds_delete',
+        if (!in_array($action, ['nameservers', 'contacts', 'contact_profile', 'lock', 'dns', 'srv', 'auto_renew_off', 'forwarding','auth_code_email', 'ds_add', 'ds_delete',
             'glue_add', 'glue_update', 'glue_delete', 'privacy_enable', 'privacy_disable'], true)) { throw new \DomainException('Unsupported management action.'); }
         return ManagementProgress::setting($action);
     }
@@ -211,6 +211,7 @@ final class DomainManagement
             if($op->action==='dns' && ManagementSequence::index($op->policy['management'] ?? null)!==null) { $valid=count($facts)===1 && is_string($facts['record_id']??null) && preg_match('/^[a-zA-Z0-9]{1,128}$/D',$facts['record_id']); }
             if(in_array($op->action,['dns','ds_add','ds_delete'],true) && ManagementSequence::index($op->policy['management'] ?? null)!==null && $facts===['refused'=>true]) { $valid=true; }
             if (in_array($op->action,['privacy_enable','privacy_disable'],true) && Profiles::of($op->registrar_key)?->privacy===PrivacyMode::Free && $facts===['refused'=>true]) { $valid=true; }
+            if ($op->action==='forwarding' && $facts===['refused'=>true]) { $valid=true; }
             if(!$valid){throw new \DomainException('Invalid management acknowledgement.');}
             $this->attempts->acknowledge($op, $g->read, $facts);
         }, authorize: false);
@@ -241,7 +242,7 @@ final class DomainManagement
         }
         if($this->localCheck&&($this->localCheck)($b)!==true){throw new ManagementDeferred('Management acceptance required.');}
         $driver->requireChange($b, $action, $correction !== null);
-        if ($actor !== (int) $l['service']->user_id && (!$l['staff'] || !$l['staff']->hasPermission('admin.domains.manage'))) { throw new \DomainException(self::PERMISSION_REQUIRED); }
+        if ($actor !== (int) $l['service']->user_id && ($action==='forwarding' || !$l['staff'] || !$l['staff']->hasPermission('admin.domains.manage'))) { throw new \DomainException(self::PERMISSION_REQUIRED); }
         if (!$driver->bindsTo($b) || !$driver->capabilities()->binding->matches($b)
             || $driver->capabilities()->get(self::capability($action))->support !== Support::Supported) { throw new \DomainException(self::UNSUPPORTED); }
         if (self::capability($action)==='privacy' && (!\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::allowsPrivacy($b->registrarKey,$d->tld??'')
@@ -260,7 +261,7 @@ final class DomainManagement
     { if ($this->unresolved($l, $except, $correction, $action) !== null) { throw new ManagementDeferred(self::PRIOR_UNRESOLVED); } }
     /** Changes an unconfirmed auth code email can't affect: the email goes to the registrant, and these leave the registrant,
      * the transfer lock and the code alone. Contacts, the lock, privacy and another email still wait for it. */
-    private const BESIDE_EMAIL=['nameservers','dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
+    private const BESIDE_EMAIL=['nameservers','forwarding','dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     /** A sent auth code email whose acceptance is unknown. It is never resent or marked sent; it only stops holding unrelated changes. */
     private static function unconfirmedEmail(Operation $op): bool
     { return $op->action==='auth_code_email'&&$op->state==='uncertain'&&($op->managementAttempt()?->sealed()??false); }

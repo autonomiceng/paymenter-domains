@@ -22,7 +22,7 @@ final class Profile
             dnsSuffix: self::DNS_SUFFIX, implicitNameservers: true, resetToDefault: true, transferCustomNameservers: false,
             externalPurchaseHosts: false, letterEnding: false,
             nameserverSource: 'enom_getdns', privacy: self::PRIVACY, privacyIncluded: false, privacyClosed: ['us'],
-            dnsTypes: [...DnsRecord::SHARED, 'URL', 'FRAME', 'MXE'], dsTypes: RegistrarProfile::COMMON_DS, separateSrv: true,
+            dnsTypes: [...DnsRecord::SHARED, 'URL', 'FRAME', 'MXE'], dsTypes: RegistrarProfile::COMMON_DS, separateSrv: true, forwarding: true, nativeForwarding: false,
             renewalByName: false, readsPremiumAtRenewal: true, lateEndings: null, lateLastDay: null,
             pauseLateOnDifference: false, staffReturnAtCutoff: false,
             basicFamilies: ['dns','srv','ds','glue'], glueByHost: true, ipv4GlueOnly: false,

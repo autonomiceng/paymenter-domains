@@ -253,7 +253,7 @@ final class ResponseParser
     {
         $fields = match ($command) {
             'checkRegisterAvailability', 'checkTransferAvailability' => ['available', 'unavailable', 'invalid'],
-            'getDomainInfo' => ['created', 'expires', 'status', 'locked', 'private', 'auto_renew', 'traffic_type',
+            'getDomainInfo' => ['created', 'expires', 'status', 'locked', 'private', 'auto_renew', 'traffic_type', 'forward_url', 'forward_type',
                 'email_verification_required', 'portfolio', 'nameservers', 'contact_ids'],
             'checkTransferStatus' => ['date', 'status', 'expiration'],
             'getAccountBalance' => ['balance'],
@@ -361,6 +361,11 @@ final class ResponseParser
             }
             return $result;
         };
-        return $walk($reply);
+        // Only the domain forwarding destination is data. Keep credentials and every other URL out.
+        $target=$reply['forward_url']??null;
+        $cleaned=$walk($reply);
+        if (is_string($target) && strlen($target)<=2048 && preg_match('~^https?://~i',$target) && filter_var($target,FILTER_VALIDATE_URL)
+            && str_replace($tokens,'',$target)===$target) { $cleaned['forward_url']=$target; }
+        return $cleaned;
     }
 }

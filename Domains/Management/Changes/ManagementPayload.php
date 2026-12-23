@@ -12,6 +12,13 @@ class ManagementPayload
     public const DIGEST_LENGTHS = [1 => 40, 2 => 64, 4 => 96];
     public static function normalize(string $action, #[\SensitiveParameter] array $p, string $name, string $registrar): array
     {
+        if ($action === 'forwarding') {
+            $before=$p['before']??null; $target=$p['target']??null;
+            if (!is_bool($before)) { DnsRecord::value('URL',$before); }
+            if ($target!==false) { DnsRecord::value('URL',$target); }
+            if ($target===$before) { throw new \DomainException; }
+            return compact('before','target');
+        }
         if ($action === 'nameservers') { return ['nameservers'=>self::nameservers($p['nameservers']??[],$registrar)]; }
         if ($action === 'lock') { if (!is_bool($p['locked'] ?? null)) { throw new \DomainException('Lock state required.'); } return ['locked' => $p['locked']]; }
         if ($action === 'contacts') {

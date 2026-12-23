@@ -12,7 +12,7 @@ final readonly class Capabilities
     {
         $copy = [];
         foreach ($actions as $name => $capability) {
-            if (!in_array($name, ['register', 'transfer', 'renew', 'nameservers', 'contacts', 'lock', 'privacy',
+            if (!in_array($name, ['forwarding', 'register', 'transfer', 'renew', 'nameservers', 'contacts', 'lock', 'privacy',
                 'auto_renew_off', 'auth_code_email', 'auth_code_display', 'dns', 'ds', 'glue'], true) || !$capability instanceof Capability) {
                 throw new \InvalidArgumentException('Invalid driver capability.');
             }

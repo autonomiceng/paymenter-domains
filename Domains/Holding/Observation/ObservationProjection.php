@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 final class ObservationProjection
 {
     /** Changes to a list the inventory reads whole, and all changes that read their whole setting back. */
-    private const LISTS=['dns','srv','ds_add','ds_delete'];
+    private const LISTS=['forwarding','dns','srv','ds_add','ds_delete'];
     private const WHOLE=[...self::LISTS,'nameservers','contacts','lock','auto_renew_off','privacy_enable','privacy_disable'];
     /** Several, because a staff correction of the contacts is one change for each role. */
     private const NEWEST=10;
@@ -148,7 +148,7 @@ final class ObservationProjection
         }
         foreach ($reads as $item) {
                 $op=$item['op']; $read=$item['read'];
-                $kind=match($op->action) {'privacy_enable','privacy_disable'=>'privacy',
+                $kind=match($op->action) {'forwarding'=>isset($read['facts']['records'])?'dns':'forwarding','privacy_enable','privacy_disable'=>'privacy',
                     'ds_add','ds_delete'=>'ds','glue_add','glue_update','glue_delete'=>'glue',default=>$op->action};
                 if ($kind==='nameservers' && $snapshot && ($read['sequence']??0)<=($snapshot['sequence']??$d->observation['management_sequence']??0)) { continue; }
                 if ($kind==='glue') {

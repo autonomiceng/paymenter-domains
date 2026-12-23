@@ -42,7 +42,7 @@ final readonly class OwnedDomains
 {
     /** History change label for each management request action. */
     private const CHANGES = ['nameservers'=>'Nameservers','contacts'=>'Contacts','contact_profile'=>'Contacts','lock'=>'Transfer lock',
-        'privacy_enable'=>'WHOIS privacy','privacy_disable'=>'WHOIS privacy',
+        'forwarding'=>'Forwarding','privacy_enable'=>'WHOIS privacy','privacy_disable'=>'WHOIS privacy',
         'auto_renew_off'=>'Auto-renew','auth_code_email'=>'Auth code','dns'=>'DNS records','srv'=>'DNS records',
         'ds_add'=>'DNSSEC','ds_delete'=>'DNSSEC','glue_add'=>'Glue records','glue_update'=>'Glue records','glue_delete'=>'Glue records'];
     /** Holds only the owner can clear. */
@@ -354,6 +354,12 @@ final readonly class OwnedDomains
             }
             // The types the page offers, and the rows we can only show.
             if (isset($management['dns'])) { $management['dns']+=['fixed'=>$records['dns_fixed']??[],'types'=>$profile?->dnsTypes??array_keys(DnsRecord::TYPES)]; }
+            $forward=OwnerRecords::forwarding($d,$records);
+            if ($forward && isset($management['dns'])) {
+                $management['dns']['blocked']=$forward['blocked'];
+                if (isset($management['nameservers'])) { $management['nameservers']['risk']=$forward['risk']; }
+                if ($forward['show']) { $management['forwarding']=['label'=>'Forwarding']+$forward; }
+            }
             if (isset($management['ds'])) { $management['ds']['types']=$profile?->dsTypes??RegistrarProfile::COMMON_DS; }
         }
         $renewal=$state->renewal; $price=null;
@@ -362,7 +368,7 @@ final readonly class OwnedDomains
             // DNS records have a page of their own for every type.
             $url=static fn(string $form)=>in_array($form,['dns','srv'],true)?route('domains.domains.dns',$d->id):route('domains.domains.manage',[$d->id,$form]);
             $section['url']=$url($key); $section['actions']=[];
-            if (!empty($section['unavailable'])) { continue; }
+            if (!empty($section['unavailable']) || ($key==='forwarding' && $section['state']===null)) { continue; }
             $intents=match($key) { 'contacts'=>['contacts'],
                 'ds'=>['ds_add','ds_delete'],'glue'=>['glue_add','glue_update','glue_delete'],
                 'privacy'=>['privacy_enable','privacy_disable'],default=>[$key] };
@@ -381,7 +387,7 @@ final readonly class OwnedDomains
                 $wanted=array_keys($section['actions']);
                 $section['actions']=array_intersect_key($section['actions'],array_flip($allowed));
                 if (DepartureChecks::suspected($d)&&in_array($key,['ds','glue',...DepartureChecks::REGISTRAR],true)) { $section['departurePaused']=true;continue; }
-                if (!empty($section['unavailable']) || $section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
+                if ($key==='forwarding' || !empty($section['unavailable']) || $section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
                 $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);
                 if ($busyLabel!==null && $supported) { $section['waiting']='Available when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' is complete.'; } else { unset($management[$key]); }
             } unset($section);

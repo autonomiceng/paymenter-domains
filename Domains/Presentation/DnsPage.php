@@ -35,7 +35,7 @@ final readonly class DnsPage
         }
         usort($list,fn($a,$b)=>strnatcmp(DnsRecord::owner($a['row']),DnsRecord::owner($b['row']))?:strcmp($a['row']['type'],$b['row']['type']));
         $types=array_filter($dns['types'],fn($type)=>$type!=='SRV'||!$partial);
-        return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&isset($dns['actions']['dns']),$sending,$full,$failed,$facts['saved'],$facts['moving'],$partial);
+        return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&empty($dns['blocked'])&&isset($dns['actions']['dns']),$sending,$full,$failed,$facts['saved'],$facts['moving'],$partial);
     }
     private static function item(array $row,?string $action,int $index): array
     { return ['key'=>substr(hash('sha256',serialize($row)),0,16),'row'=>$row,'action'=>$action,'index'=>$index]; }

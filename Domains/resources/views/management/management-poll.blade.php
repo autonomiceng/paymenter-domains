@@ -20,7 +20,7 @@
                     const shown = control.dataset.managementShown;
                     const unknown = shown ? row?.plain == null : false;
                     const privacyUnknown = setting === 'privacy' && Boolean(row?.unknown);
-                    if (!row || row.id !== Number(control.dataset.operation) || (!row.pending && !privacyUnknown)
+                    if (!row || (setting === 'forwarding' && row.unknown) || row.id !== Number(control.dataset.operation) || (!row.pending && !privacyUnknown)
                         || privacyUnknown !== ('privacyUnknown' in control.dataset) || (shown && shown !== `${Number(Boolean(row.sent))}${Number(unknown)}`)) { window.location.reload(); return; }
                     if (privacyUnknown) { slow ||= row.slow; continue; }
                     if (!unknown) control.textContent = shown ? row.plain : row.text;

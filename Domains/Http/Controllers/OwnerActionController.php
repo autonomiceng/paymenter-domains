@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 final readonly class OwnerActionController
 {
     public const CODE_SAVED=TransferNotice::CODE_SAVED;
-    public const ACTIONS=['nameservers','contacts','contact_profile','lock','privacy_enable','privacy_disable','auto_renew_off','auth_code_email','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
+    public const ACTIONS=['nameservers','contacts','contact_profile','lock','privacy_enable','privacy_disable','auto_renew_off','forwarding','auth_code_email','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     public function __construct(private OwnedDomains $owners, private OwnerSetup $setup, private TransferInputs $inputs,
         private DomainManagement $management, private OwnerPorts $ports) {}
     public function code(#[\SensitiveParameter] Request $request,int $domain)

@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementRequest, ManagementResult, ManagementStopped};
-use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueRecords, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{BalanceReads, EnomTestManagement};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestWriteReservation};
@@ -35,7 +35,7 @@ final class Management extends ManagementProtocol
     public function observationCapabilities(): array
     { return RegistrarRegistry::observationCapabilities($this->binding->registrarKey); }
     public function capabilities(): Capabilities
-    { return new Capabilities($this->binding, array_fill_keys(['nameservers','contacts','lock','privacy','dns','ds','glue','auto_renew_off','auth_code_email'],new Capability(Support::Supported))+['auth_code_display'=>new Capability(Support::Unsupported)],Profile::PRIVACY); }
+    { return new Capabilities($this->binding, array_fill_keys(['nameservers','contacts','lock','privacy','dns','ds','glue','auto_renew_off','auth_code_email'],new Capability(Support::Supported))+['forwarding'=>new Capability(Profile::facts()->forwarding?Support::Supported:Support::Unsupported), 'auth_code_display'=>new Capability(Support::Unsupported)],Profile::PRIVACY); }
     public function validate(string $action, #[\SensitiveParameter] array $payload, string $name): array { return ManagementInput::validate($action,$payload,$name); }
     protected function origin(RequestContext $context, string $command): string { return WireEnvironment::from($this->binding->environment->value)->origin(); }
     protected function readCommands(): array { return array_map(fn($c)=>$c->value,[R::Info,R::Nameservers,R::Contacts,R::Lock,R::Privacy,R::Renewal,R::Hosts,R::Srv,R::Ds,R::HostStatus,R::Balance,R::Order]); }
@@ -43,7 +43,7 @@ final class Management extends ManagementProtocol
     protected function writeCommand(string $action): string
     {
         return (match($action){'nameservers'=>M::Nameservers,'contacts'=>M::Contacts,'lock'=>M::Lock,'auth_code_email'=>M::Email,'auto_renew_off'=>M::AutoRenew,
-            'privacy_enable'=>M::Enable,'privacy_disable'=>M::Disable,'privacy_purchase'=>M::Purchase,'privacy_renew'=>M::Renew,'dns'=>M::Dns,'srv'=>M::Srv,
+            'privacy_enable'=>M::Enable,'privacy_disable'=>M::Disable,'privacy_purchase'=>M::Purchase,'privacy_renew'=>M::Renew,'forwarding','dns'=>M::Dns,'srv'=>M::Srv,
             'ds_add'=>M::DsAdd,'ds_delete'=>M::DsDelete,'glue_add'=>M::GlueAdd,'glue_update'=>M::GlueUpdate,'glue_delete'=>M::GlueDelete,default=>throw new \DomainException('Unsupported action.')})->value;
     }
     private function parts(ManagementRequest $r): array
@@ -106,6 +106,7 @@ final class Management extends ManagementProtocol
     protected function preparationKeys(string $action, #[\SensitiveParameter] array $frozen, #[\SensitiveParameter] array $prepared): array
     {
         if ($action === 'glue_update') { return ['old_ip']; }
+        if ($action === 'forwarding') { return ['records','preimage_digest']; }
         if ($action === 'srv') { return ['host_ids']; }
         if (!in_array($action, ['privacy_purchase', 'privacy_renew'], true)) { return []; }
         // Purchase target follows dispatch day; renewal target follows its frozen base.
@@ -120,6 +121,14 @@ final class Management extends ManagementProtocol
     private function preflight(ManagementRequest $r, RequestContext $c, bool $billing): array
     {
         $this->owned($r,$c); $p=$r->payload(); $a=$r->action;
+        if ($a==='forwarding') {
+            $rows=ManagementInput::canonical('dns',ManagementRead::records($this->get($r,$c,R::Hosts),'dns'));
+            if (!Profile::facts()->hostsDns(ManagementRead::nameservers($this->get($r,$c,R::Nameservers))) || OwnerRecords::pair($rows)!==$p['before']
+                || !$p['before'] && (!Profile::facts()->spare($rows) || ManagementRead::records($this->get($r,$c,R::Srv),'srv'))) { throw new \DomainException(self::DNS_CHANGED); }
+            $p['preimage_digest']=ManagementInput::digest($rows);
+            $p['records']=array_values(array_diff_key($rows,OwnerRecords::redirects($rows)));
+            if ($p['target']) { foreach (['@','www'] as $name) { $p['records'][]=['name'=>$name,'type'=>'URL','address'=>$p['target']]; } }
+        }
         if(in_array($a,['dns','srv'],true)) {
             $rows=ManagementRead::records($this->get($r,$c,$a==='dns'?R::Hosts:R::Srv),$a); $this->preparedRecords=[$a=>['records'=>$rows]]; if(ManagementInput::digest($rows,$a)!==$p['preimage_digest']){throw new \DomainException('DNS preimage changed.');}
             if($a==='srv'){$p['host_ids']=SrvRecords::ids($rows,$p['records']);}
@@ -157,7 +166,7 @@ final class Management extends ManagementProtocol
             foreach($p['role']==='all'?['registrant','admin','tech','auxbilling']:[$p['role']] as $role){foreach($p['contact'] as $k=>$v){$extra[($role==='auxbilling'?'AuxBilling':ucfirst($role)).$map[$k]]=$v;} $extra[($role==='auxbilling'?'AuxBilling':ucfirst($role)).'Fax']??='';}
             if($p['role']!=='all'){$extra['ContactType']=strtoupper($p['role']);}
         } elseif($a==='srv'){$extra=SrvRecords::wire($p['records'],$p['host_ids']);}
-        elseif($a==='dns'){
+        elseif($a==='dns'||$a==='forwarding'){
             foreach($p['records'] as $i=>$row){$n=$i+1; $extra+=['HostName'.$n=>$row['name'],'RecordType'.$n=>$row['type'],'Address'.$n=>$row['address']]+($row['type']==='MX'?['MXPref'.$n=>$row['mx_pref']]:[]);}
         } elseif(str_starts_with($a,'ds_')){$extra=['Alg'=>$p['ds']['algorithm'],'Digest'=>$p['ds']['digest'],'DigestType'=>$p['ds']['digest_type'],'KeyTag'=>$p['ds']['key_tag']];}
         elseif(str_starts_with($a,'glue_')){$args=[];$extra=match($a){'glue_add'=>['Add'=>'true','NSName'=>$p['host'],'IP'=>$p['ip']],'glue_update'=>['NS'=>$p['host'],'OldIP'=>$p['old_ip'],'NewIP'=>$p['ip']],default=>['NS'=>$p['host']]};}
@@ -166,6 +175,10 @@ final class Management extends ManagementProtocol
         $facts=[]; if(in_array($a,['privacy_purchase','privacy_renew'],true)&&$ack->status==='success'&&is_string($id)&&preg_match('/^[1-9][0-9]{0,19}$/D',$id)){$facts['order_id']=$id;$this->acknowledge($r,$c,$facts);}
         $observed=isset($facts['order_id'])?new ManagementRequest($r->binding,$r->key,$r->name,$r->action,$p,$r->providerId,$facts['order_id']):$r;
         $refused=$ack->status==='rejected';
+        if ($a==='forwarding') {
+            if ($refused) { $this->acknowledge($r,$c,['refused'=>true]); }
+            return $this->observe($r,$c);
+        }
         try{$read=$this->observe($observed,$c);$ok=$read->confirmed;$refused=$refused||$read->refused;$facts+=$read->facts();}catch(\Throwable){$ok=false;}
         if(in_array($a,['privacy_purchase','privacy_renew'],true)){$ok=$ok&&isset($facts['order_id']);}
         // Enom answers every glue write in RegisterNameserver. A refused one is still done when the host is already as asked.
@@ -176,7 +189,7 @@ final class Management extends ManagementProtocol
     { return $action==='glue_delete'?$ip===null:($ip!==null&&inet_pton($ip)===inet_pton($p['ip'])); }
     public function observe(ManagementRequest $r, RequestContext $c): ManagementResult
     {
-        $this->owned($r,$c);$p=$r->payload();$a=$r->action;$facts=[];$ok=false;$refused=false;
+        $this->owned($r,$c);$p=$r->payload();$a=$r->action==='forwarding'?'dns':$r->action;$facts=[];$ok=false;$refused=false;
         $cmd=match($a){'nameservers'=>R::Nameservers,'contacts'=>R::Contacts,'lock'=>R::Lock,'auto_renew_off'=>R::Renewal,'dns'=>R::Hosts,'srv'=>R::Srv,'ds_add','ds_delete'=>R::Ds,default=>str_starts_with($a,'privacy_')?R::Privacy:(str_starts_with($a,'glue_')?R::HostStatus:null)};
         if(!$cmd){return new ManagementResult($a==='auth_code_email');} $v=$this->get($r,$c,$cmd,$cmd===R::HostStatus?['CheckNSName'=>$p['host']]:null);
         if($cmd!==R::HostStatus&&$v->status!=='success'){return new ManagementResult(false);}
@@ -203,6 +216,7 @@ final class Management extends ManagementProtocol
                 $ok=$ok&&$r->orderId!==null&&ManagementRead::privacyOrder($this->get($r,$c,R::Order,['OrderID'=>$r->orderId]),$r->orderId,$r->name);}
         }elseif(str_starts_with($a,'glue_')){$ip=ManagementRead::glue($v,$p['host']);$ok=self::glueAsAsked($a,$p,$ip);$facts=['host'=>$p['host'],'ip'=>$ip];}
         else{$kind=str_starts_with($a,'ds_')?'ds':$a;$rows=ManagementRead::records($v,$kind);$facts=['records'=>$rows];$actual=ManagementInput::canonical($kind,$rows);
+            if ($r->action==='forwarding') { $facts['unchanged']=ManagementInput::digest($rows)===$p['preimage_digest']; }
             if($kind==='ds'){$contains=in_array(ManagementInput::canonical('ds',[$p['ds']])[0],$actual,true);$ok=$contains===($a==='ds_add');}
             else{$ok=$actual===ManagementInput::canonical($kind,$p['records']);}}
         return new ManagementResult($ok,false,$facts,$refused);
