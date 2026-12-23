@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/staff-operation-fixture.php';
 require __DIR__.'/Support/staff-card.php';
+require_once __DIR__.'/Support/attempt-phase.php';
 
 use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth, DB};
@@ -11,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates, Refunds, StaffRefund};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, StepKey};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
@@ -41,6 +42,7 @@ $cardFor=static function(Invoice $bill)use($card,$staff):InvoiceTransaction {
 $review=fn($row)=>StaffRefund::quote($staff,$row->invoice_id,$row->id,'staff:'.Illuminate\Support\Str::uuid());
 $decide=fn($row,$q,$lines)=>StaffRefund::decide($staff,$row->invoice_id,$row->id,$q['ticket'],$lines,'Customer requested a partial refund');
 $refunds=app(Refunds::class);
+$processing=static fn(bool $on)=>DB::table('domains_accounts')->where('server_id',$product->server_id)->update(['processing_enabled'=>$on]);
 $noRetry=static function(Operation $op)use($refunds,$run,$refused):void {
     $op->refresh();
     same([false,false,false],[RefundCandidates::matches($op),RefundCandidates::automatic($op),ReceiptReturns::retryableLine($op)],'No automatic or staff retry candidate');
@@ -137,6 +139,19 @@ $policy=RenewalStop::read($domain->fresh());
 same([true,false,'2028-10-18'],[RenewalStop::ownerOff($policy),RenewalStop::blocked($policy),$domain->fresh()->provider_expires_at->format('Y-m-d')],'Keep current term and permit manual renewal');
 DB::transaction(fn()=>$invoice->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','description'=>'Separate adjustment','status'=>App\Enums\AdjustmentNoteStatus::Active]));
 same($keep['lines'][$line]['share_minor']-200,$review($payment)['lines'][$line]['remaining_minor'],'The later note does not deduct the same refund again');
+
+// A renewal the registrar refused, or one stopped before it was sent, was not bought: staff cancel it through the request. One with a lost reply still waits.
+require __DIR__.'/Support/registration-refusal-reply.php';
+foreach(['refused'=>[['held','registrar_refused_account'],true],'unsent'=>[['held','renewal_definitely_unsent'],true],'lost'=>[['uncertain','renewal_confirmation_required'],false]] as $case=>[$outcome,$cancel]){
+    [$op,,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('staff-renew-'.$case.'-placeholder.com'));$payment=$cardFor($invoice);
+    $state->writeReply=$case==='refused'?$accountRefusal('Extend'):null;$state->lost=$case==='lost';
+    $stop=$case==='unsent'?AttemptPhase::arm((int)$op->id,StepKey::renew(),'seal',static fn()=>$processing(false)):null;
+    [$renew,$wire]=$compose($binding);$renew->run($op->id,$wire);$stop?->fired('Orders go off after the seal');$processing(true);$state->writeReply=null;$state->lost=false;
+    same($outcome,[$op->fresh()->state,$op->fresh()->safe_code],'Registrar outcome: '.$case);
+    $shown=$review($payment)['lines'][$op->invoice_item_id];
+    same(['wait',0,$cancel,$cancel],[$shown['effect'],$shown['suggested_minor'],str_contains($shown['refusal']??'','Cancel and refund'),
+        Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::relevant('refund',$op->fresh())],'Invoice Refund sends staff to a step the request offers: '.$case);
+}
 
 // A separate, unpaid renewal cannot spend the completed registration's payment.
 [$pending,$domain,,$unpaid]=$makeRenewal(placeholderComFixtureName('staff-unpaid-placeholder.com'),false);

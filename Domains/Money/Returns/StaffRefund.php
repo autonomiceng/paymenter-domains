@@ -251,7 +251,7 @@ final class StaffRefund
         if (RefundCandidates::staffClosed($op)) { return ['closed',null]; }
         if (!self::unsent($op,$l)) { return ['wait',self::WAIT]; }
         if (in_array($op->action,['renew','privacy_renew'],true)) {
-            return ['wait','This renewal has not been sent to the registrar. Open the request and choose Put on hold if needed, then Cancel and refund. This closes the request and returns the remaining payment.'];
+            return ['wait','Open the request and choose Put on hold if needed, then Cancel and refund. This closes the request and returns the remaining payment.'];
         }
         return ['close_unsent',null];
     }
@@ -264,7 +264,8 @@ final class StaffRefund
             'register','transfer'=>$op->acquisitionAttemptFacts(),
             default=>$op->managementAttemptFacts(),
         };
-        if ($attempt?->current && !$attempt->released) { return false; }
+        // The proof below reads a sealed renewal's answer, so only a claim that has not been sealed waits here.
+        if ($attempt?->current && !$attempt->released && ($op->action!=='renew' || !$attempt->sealed())) { return false; }
         try {
             if (in_array($op->action,['register','transfer'],true)) {
                 OperationTerminalProof::requireClosable($op,$l['domain'],$l['operations'],app(Clock::class)->now());
