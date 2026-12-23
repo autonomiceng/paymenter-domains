@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Support;
 
 use Illuminate\Support\Facades\Log;
 
-/** An error nobody planned for: its cause is logged and the reader is told what to do. A DomainException is an answer, not an error. */
+/** An error nobody planned for: its cause is logged and the reader is told what to do. A DomainException is an answer, not an error, but an error it wraps is logged. */
 final class UnexpectedError
 {
     public const STAFF = 'Try again or ask your site admin.';
@@ -13,7 +13,8 @@ final class UnexpectedError
 
     public static function log(\Throwable $error, string $task, int|string|null $record = null): void
     {
-        if (!$error instanceof \DomainException) { Log::warning('Domains '.$task.' failed.', ['record' => $record, ...self::cause($error)]); }
+        while ($error instanceof \DomainException) { $error = $error->getPrevious(); }
+        if ($error !== null) { Log::warning('Domains '.$task.' failed.', ['record' => $record, ...self::cause($error)]); }
     }
     /** The sentence under a failed save. $refused replaces a refusal's own words where they are not written for this reader. */
     public static function explain(\Throwable $error, string $task, int|string|null $record = null, ?string $refused = null, string $failed = self::STAFF): string

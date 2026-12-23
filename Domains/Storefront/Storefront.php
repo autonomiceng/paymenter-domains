@@ -114,7 +114,7 @@ class Storefront
     {
         $cause = CartHandoffFailure::key($error);
         try {
-            if (Cache::add('domains.unavailable:'.$what.':'.implode(':', $context).':'.$cause, true, 60)) {
+            if (Cache::add('domains.unavailable:'.str_replace(' ', '-', $what).':'.implode(':', $context).':'.$cause, true, 60)) {
                 Log::warning('Domains '.$what.' unavailable.', [...$context, 'cause' => $cause, ...UnexpectedError::cause($error)]);
             }
         } catch (\Throwable) { /* A failed log cannot turn a failed read into offers. */ }

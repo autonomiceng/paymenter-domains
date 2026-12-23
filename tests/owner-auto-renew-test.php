@@ -81,6 +81,11 @@ same([[$d->id,RuntimeException::class,'Audit/Audit.php']],array_map(static fn(ar
 expect(!str_contains(json_encode($logs),'Synthetic private'),'The error message stays out of the log');
 $d->service->update(['status'=>'suspended']);$session->forget('errors');$controller->save($req($d,['enabled'=>'1']),$d->id);$d->service->update(['status'=>'active']);
 expect($session->get('errors')?->has('auto-renew')===true&&count($logs)===1,'A refusal is shown and logs no error');$session->forget('errors');
+// A refusal that hides an error, here a saved record nobody can decrypt, still leaves that error's cause.
+$saved=$d->fresh()->getRawOriginal('snapshot');DB::table('domains_domains')->where('id',$d->id)->update(['snapshot'=>'not-ciphertext']);
+$controller->save($req($d,['enabled'=>'1']),$d->id);DB::table('domains_domains')->where('id',$d->id)->update(['snapshot'=>$saved]);
+expect($session->get('errors')?->has('auto-renew')===true,'The customer sees the refusal');$session->forget('errors');
+same([$d->id,Illuminate\Contracts\Encryption\DecryptException::class],[$logs[1]['record']??null,$logs[1]['exception_class']??null],'An unreadable saved record is logged with its cause');
 $route=app('router')->getRoutes()->getByName('domains.domains.auto-renew');
 foreach(['web','auth','throttle:60,1,domains.owner',App\Http\Middleware\MustVerfiyEmail::class] as $middleware){expect(in_array($middleware,$route->gatherMiddleware(),true),'Preference route retains '.$middleware);}
 same(10,$route->locksFor(),'Preference POST serializes session');

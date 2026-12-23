@@ -60,7 +60,7 @@ final class PaymentClearance
     public static function manual(int $user, \Closure $work): mixed
     {
         try { return self::run($user, $work); }
-        catch (PaymentClearanceFailure $e) { throw new \DomainException($e->getMessage(), 0, $e); }
+        catch (PaymentClearanceFailure $e) { throw new \DomainException($e->getMessage(), 0, $e->openInvoices === null ? $e : null); }
     }
 
     public static function run(int $user, \Closure $work): mixed

@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\{
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
@@ -177,7 +178,8 @@ class ViewDomain extends RecordDetailPage
         }
         return Action::make('approveComplimentaryCost')->label('Approve registrar cost')->color('danger')
             ->visible($op!==null)->modalHeading('Approve registrar cost')->modalDescription($message)
-            ->schema([\Filament\Forms\Components\TextInput::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)])
+            ->schema([\Filament\Forms\Components\TextInput::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)
+                ->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])])
             ->mountUsing(function(?Schema $schema)use($op,$d):void {
                 $this->complimentaryCostStamp=\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($op,$d);
                 $schema?->fill();

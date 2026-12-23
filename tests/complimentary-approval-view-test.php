@@ -28,6 +28,8 @@ $check=static function(string $name,Closure $test)use(&$failures):void {
 };
 [$op,$d]=$hold('approval-success-placeholder.com');
 $check('Approval feedback',static function()use($staff,$d,$op):void {
+    Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->callAction('approveComplimentaryCost',['reason'=>"Approved exact\u{2028}registrar quote"])->assertHasActionErrors(['reason']);
+    same('held',$op->fresh()->state,'A reason of two lines is refused on its field');
     Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->callAction('approveComplimentaryCost',['reason'=>'Approved exact registrar quote'])->assertHasNoActionErrors()->assertNotified('Registrar cost approved');
     same('queued',$op->fresh()->state,'Successful approval releases its held request');
 });
