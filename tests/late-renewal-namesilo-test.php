@@ -59,9 +59,12 @@ same('refund',RequestFacts::notice($late->fresh())['action']??null,'After cutoff
 $cancel=static fn()=>same(['rejected',Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($late->amount)],$cancelAndRefund($staff,$late,$clock),'Staff return the whole payment');
 $cancel();
 $paid();$clock->instant=$today;
+fixtureRules($server,['late_renewal'=>false]);
+same(['late_renewal_paused',0],[$engine->run($late->id,$writer)->safe_code,$writes],'Turning the switch off also stops a paid renewal');
+$paid();fixtureRules($server,['late_renewal'=>true]);
 $wire->commands=[];
-$wire->during=$change=static function()use(&$change,$wire):void{
-    if(count($wire->commands)===8){$wire->status='Expired (restore period)';}else{$wire->during=$change;}
+$wire->during=$change=static function($command)use(&$change,$wire):void{
+    if($command==='getDomainInfo' && count(array_keys($wire->commands,'getAccountBalance'))===2){$wire->status='Expired (restore period)';}else{$wire->during=$change;}
 };
 $held=$engine->run($late->id,$writer);
 same(['getDomainInfo','held',0,null],[end($wire->commands),$held->state,$writes,renewalAttempt($held)],'The final status read stops a restoration before seal');
@@ -80,7 +83,8 @@ $paid();
 $refusal=json_encode(['request'=>['operation'=>'renewDomain'],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>$holding->domain,'order_amount'=>'75.00']]);
 $over=$engine->run($late->id,$writer);
 same(['pending','actual_charge_changed',false],[$over->state,$over->safe_code,LateRenewal::accepted($binding)],'A changed reply amount stops new late orders while proof is pending');
-foreach([$reply($blocked,['order_amount'=>'9.25']),$reply($blocked.' ')] as $refusal){
+same(ObligationAlerts::ACTIVE,ObligationAlerts::review($over,$holding->operations()->get(),$holding->fresh(),$clock->now()->getTimestamp()),'A different charge alerts staff immediately');
+foreach([$reply($blocked,['order_amount'=>'9.25']),str_replace('"code":210','"code":300,"code":210',$reply($blocked)),$reply($blocked.' ')] as $refusal){
     $paid();$count=$writes;$unknown=$engine->run($late->id,$writer);$engine->run($late->id,$writer);
     same(['uncertain','grace',1],[$unknown->state,renewalAttempt($unknown)?->mode(),$writes-$count],'Other replies leave one uncertain sealed send');
     commerceReject(fn()=>Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($unknown,$holding->fresh()));

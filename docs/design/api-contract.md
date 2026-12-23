@@ -70,7 +70,7 @@ No reply authorizes an automatic retry of the registrar command.
 | 119, 120 | Insufficient funds / key must use GET | rejected |
 | 200 | Domain inactive or outside account | rejected |
 | 201 | Internal error | unknown |
-| 210 | General error | unknown; for a DNS or DS record see [refused records](#refused-records) |
+| 210 | General error | Unknown except for the blocked restoration below and [refused records](#refused-records) |
 | 250–253, 255–256 | Requested auto-renew, lock or privacy state already set; no change | rejected acknowledgement; read back desired state |
 | 254 | Nameserver change refused | rejected |
 | 261 | Domain processing error | unknown |
@@ -194,8 +194,16 @@ Its default-off renewal feature and binding-scoped USD, batch/rate and per-TLD r
 acceptance must pass before the sealed engine grant can be consumed. Support recommended
 explicit `auto_renew=0` on 2026-10-18; parameter output alone does not prove it is honored.
 Completion requires fresh auto-renew-off readback plus unique charge and full-term expiry proof.
-Restores must be disabled in API Manager. NameSilo admission accepts only independently proven
-ordinary [renewal terms](demo-c-terms.md). Grace and redemption remain closed. Mapping output is not fulfillment.
+Turn on **Block Restorations** in API Manager. The API cannot read that setting.
+Ordinary [renewal terms](demo-c-terms.md) require an active domain. The site can also allow
+[one year in grace](staff-settings.md#after-expiry). Redemption stays closed.
+
+NameSilo confirmed on 2026-12-23 that a blocked restoration costs nothing. Only a matching
+`renewDomain` reply with code `210` and the exact detail below proves this refusal. The reply
+must contain only those two fields. Staff can cancel and refund the paid renewal. Other
+210 replies to this command stay uncertain.
+
+> Domain is in restoration period and account has been configured not to process restorations via the API.
 
 The provider confirms there is no idempotency key or maximum-price parameter. Execution admits one
 operation, correlates account/domain/action/term/time/charge evidence and holds ambiguous matches. Domain existence or an expiry change alone

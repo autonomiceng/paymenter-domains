@@ -33,7 +33,7 @@ final class Profile
             nameserverSource: self::SOURCE, privacy: self::PRIVACY, privacyIncluded: true, privacyClosed: ['us','in','tickets','ca','nl','eu','uk','at'],
             dnsTypes: Dns::TYPES, separateSrv: false,
             dsTypes: ['algorithm'=>[...RegistrarProfile::COMMON_DS['algorithm'],15,16], 'digest_type'=>[...RegistrarProfile::COMMON_DS['digest_type'],4]],
-            renewalByName: true, lateEndings: ['com'], lateLastDay: 25,
+            renewalByName: true, readsPremiumAtRenewal: false, lateEndings: ['com'], lateLastDay: 25,
             pauseLateOnDifference: true, staffReturnAtCutoff: true,
             basicFamilies: ['glue'], glueByHost: false, ipv4GlueOnly: true,
         );
