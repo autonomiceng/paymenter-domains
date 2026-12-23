@@ -39,7 +39,7 @@ $exchange=static function(string $origin,string $command,array $p,int $timeout)u
         if($command==='EnableServices'){$state->enabled=true;}if($command==='DisableServices'){$state->enabled=false;}
         if($command==='SetHosts'){$state->dns=[];for($i=1;isset($p['HostName'.$i]);$i++){$state->dns[]=['name'=>$p['HostName'.$i],'type'=>$p['RecordType'.$i],'address'=>$p['Address'.$i],'mx_pref'=>$p['MXPref'.$i]??10];}}
         if($command==='SetDomainSRVHosts'){
-            // Recorded 2026-12-22: a changed row without its HostID is new, an identical one is not, and rows left out stay when any row is new.
+            // Recorded 2026-12-22: a row without a HostID is new unless identical. When any row is new, a record whose ID was left out stays, without an error.
             $old=array_column($state->srv,null,'host_id');$next=[];$added=false;
             for($i=1;isset($p['Service'.$i]);$i++){
                 [$protocol,$name]=explode('.',$p['Protocol'.$i],2)+[1=>''];

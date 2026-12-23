@@ -14,8 +14,9 @@ final class SrvRecords
             ...isset($v['hostid']) ? ['host_id' => $v['hostid']] : []]);
     }
     /**
-     * The saved record each asked record takes over, by its place in the list. Enom keeps the old record beside a changed one sent
-     * without its ID, and keeps a record left out when the same call adds one. With every ID reused, one call replaces the whole list.
+     * The saved record each asked record takes over, by its place in the list. One call replaces the whole list only if every saved
+     * ID is used before a row goes without one: Enom keeps a record whose ID is left out while another row is new, and reports no error.
+     * An ID can go to any other record. Measured at the TEST registrar on 2026-12-22.
      */
     public static function ids(#[\SensitiveParameter] array $saved, #[\SensitiveParameter] array $asked): array
     {
