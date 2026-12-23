@@ -87,6 +87,13 @@ $cases = [
         same((array) $retry, (array) $row((int) $retry->id), 'The competing retry row stays unchanged for the next turn');
         expect((int) $row($routine)->due_at > $clock->now()->getTimestamp(), 'The finished routine read is scheduled again later');
     },
+    'discovery-unreadable' => static function () use ($prepareWait, $worker): void {
+        [$queue, , $retry] = $prepareWait('unreadable-discovery-placeholder', 30);
+        DB::table('domains_domains')->where('id', $retry->domain_id)->update(['observation' => 'unreadable-fixture']);
+        try { $result = $worker->turn($queue, static fn () => null); }
+        catch (Illuminate\Contracts\Encryption\DecryptException) { $result = 'stopped'; }
+        same('refreshed', $result, 'An unreadable domain on the account does not stop the turn that reads the others');
+    },
 ];
 
 nativeFixtureCases($cases, compact('clock', 'state', 'observation'));

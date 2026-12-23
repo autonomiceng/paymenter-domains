@@ -59,11 +59,11 @@ final readonly class AcquisitionRetirement
      * A refused order keeps its name and goes to staff: the proof found something only a person can judge. */
     public function closeUnpaid(int $invoiceId,array $notice,?\Closure $catalogueGuard=null): array
     {
-        OperationClaims::outside();$reissued=null;$names=[];
+        OperationClaims::outside();$reissued=null;$names=[];$failure=null;
         foreach(Operation::where('invoice_id',$invoiceId)->whereIn('action',['register','transfer'])->orderBy('id')->pluck('domain_id') as $id){
-            $seed=Domain::findOrFail($id);
             try{
-                $moved=FreshTransaction::run(function()use($seed,$notice,$catalogueGuard):?int {
+                $seed=Domain::findOrFail($id);
+                try{$moved=FreshTransaction::run(function()use($seed,$notice,$catalogueGuard):?int {
                     $l=HoldingLocks::take($seed,null,foreignInvoices:true,released:$seed->reservation_name===null,beforeCatalogue:$catalogueGuard);
                     if(($closed=self::releasedClosure($l['domain'],$l['operations']))!==null){
                         $this->resolveReview($l['domain']);return $closed->policy['unpaid_retirement']['reissued_invoice']??null;
@@ -72,12 +72,14 @@ final readonly class AcquisitionRetirement
                     $op=UnpaidAcquisitionProof::require($l);
                     return $this->closeLocked($l,$op,null,$notice['text'].' '.$notice['link'],$notice);
                 });
-            }catch(\DomainException){
-                $closed=$this->askStaff($seed);if(!$closed){continue;}
-                $moved=$closed->policy['unpaid_retirement']['reissued_invoice']??null;
-            }
-            $reissued=$moved??$reissued;$names[]=$seed->domain;
+                }catch(\DomainException){
+                    $closed=$this->askStaff($seed);if(!$closed){continue;}
+                    $moved=$closed->policy['unpaid_retirement']['reissued_invoice']??null;
+                }
+                $reissued=$moved??$reissued;$names[]=$seed->domain;
+            }catch(\Throwable $e){$failure??=$e;} // One unreadable order keeps its name for the next scan; the others still close.
         }
+        if($failure!==null){throw $failure;}
         return ['invoice'=>$reissued,'also'=>$names];
     }
     /** Frees names held by orders nobody paid for. The proof is the last guard: it refuses money, registrar evidence and other requests. */

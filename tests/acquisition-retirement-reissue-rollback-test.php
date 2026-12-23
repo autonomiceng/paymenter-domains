@@ -30,4 +30,20 @@ same(null,$closed['invoice'],'A rolled-back replacement invoice never becomes a 
 same($invoiceCount,App\Models\Invoice::count(),'The refused close rolls back the replacement invoice');
 StoredWait::unpaid($refusedReissue,'pending')->check('A refused close retains the unpaid order and reserved name');same($refusedReissue->domain->domain,$refusedReissue->domain->fresh()->reservation_name,'A refused close retains the unpaid order and reserved name');
 
+// A failed local write keeps one order's name; the other names on the same unpaid invoice are still freed.
+$cart=commerceCart($user);foreach(['one','two','three'] as $n){commerceAdd($cart,$product,placeholderComFixtureName('unpaid-peer-'.$n.'-placeholder.com'));}
+checkedWait(StoredWait::unpaid($refusedReissue,'pending'),fn()=>commerceCheckout($user,$cart),fn()=>DB::table(Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema::STEPS)->count(),'Another order leaves the refused one waiting');
+$peer=static fn(string $n)=>Domain::where('domain','unpaid-peer-'.$n.'-placeholder.com')->sole();
+$bad=$peer('one')->operations()->sole();StoredWait::unpaid($bad,'pending')->check('The new order waits for payment');
+$fault=true;$failure=null;
+Operation::updating(static function(Operation $op)use($bad,&$fault):void {
+    if($fault&&(int)$op->id===(int)$bad->id){throw new RuntimeException('Synthetic failed write');}
+});
+$close=static fn()=>$retirement->closeUnpaid((int)$bad->invoice_id,\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::notice('expired'));
+try{$close();}catch(RuntimeException $e){$failure=$e->getMessage();}
+same([null,null],[$peer('two')->reservation_name,$peer('three')->reservation_name],'A failed order does not keep its invoice peers reserved');
+same('unpaid-peer-one-placeholder.com',$peer('one')->reservation_name,'The failed order keeps its name');
+same('Synthetic failed write',$failure,'The caller still learns that one order was not closed');
+$fault=false;$close();same(null,$peer('one')->reservation_name,'The next try frees the last name');
+
 $nativeSuccessful=true;
