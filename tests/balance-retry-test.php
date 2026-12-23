@@ -9,13 +9,14 @@ require __DIR__.'/Support/operation-fixture.php';
 require __DIR__.'/Support/staff-panel.php';staffPanel();
 use Illuminate\Support\Facades\{Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence, RequestOrigin, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane, AcquisitionResult, OperationClaims};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{RuntimeComposition, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{BalanceRetries, RuntimeDispatch, RuntimeSchema, RuntimeWork};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, BalanceReads, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -96,7 +97,7 @@ require_once __DIR__.'/Support/fixture-cases.php';
 // checkout. Each case replays one old file's retries in order, so a later retry still follows the earlier backoff.
 $pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
 $pin=static function()use($clock,$pinned):void{[$clock->instant,$native,$immutable]=$pinned;Carbon\Carbon::setTestNow($native);Carbon\CarbonImmutable::setTestNow($immutable);};
-$fixed=compact('advance','state','notices','new','offerPorts','worker','staff','nativeMoney','clock','account','user','due','readCount','claims','dispatch');
+$fixed=compact('advance','state','notices','new','offerPorts','worker','staff','nativeMoney','clock','account','binding','user','due','readCount','claims','dispatch');
 $report=static function(array $failures):void{if($failures){throw new RuntimeException(implode("\n",$failures));}};
 // One held acquisition per retry kind: the first shortfall is proven unsent, then funds, pacing or a cap decide the send.
 $retry=static function(string $case,array &$failures)use($fixed):void {extract($fixed);
@@ -128,6 +129,18 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
             $refunds->closeRefused($account);same($cash,App\Models\Credit::where('user_id',$user->id)->sum('amount'),'Concurrent/repeated sweep cannot pay twice');
 
             $clock->instant=$saved;Carbon\Carbon::setTestNow($saved);Carbon\CarbonImmutable::setTestNow($saved);Cache::flush();
+        }elseif(in_array($case,['refused_funded','refused_short'],true)){
+            $sweep=static fn()=>\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::sweep($account->fresh(),$clock->now());
+            $budget=new AccountReadBudget($clock);$budget->release($binding,RequestOrigin::Background,$budget->acquire($binding,RequestOrigin::Background));
+            $advance(86400);AccountReadBudget::saveLoginRefused($binding,LoginRefused::KEY);
+            $advance(2*86400);$sweep();same('held',$op->fresh()->state,'Nothing closes while a refused login hides a top-up');
+            AccountReadBudget::saveLoginRefused($binding,null);$sweep();same('held',$op->fresh()->state,'The order waits for the first balance read after the login works');
+            $advance(1);$state->funds=$case==='refused_funded'?'100.00':'1.00';BalanceReads::record($binding,new Money($state->funds,'USD'),$clock->now(),'manual');$sweep();
+            if($case==='refused_short'){same(['rejected',$before],[$op->fresh()->state,$state->sends],'Still short closes at once');}
+            else{
+                $advance(1);$worker->operation($op->id);$worker->operation($op->id);
+                same($before+1,$state->sends,'A top-up made while the login was refused sends the order once: '.$op->fresh()->safe_code);
+            }
         }elseif($case==='price_drop'){
             $state->funds='4.00';$state->price='3.00';
             foreach([900,1800,3600,7200,14400,21600] as $wait){
@@ -217,6 +230,12 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
 $cases['funding']=static function()use($retry,$pin,$report):void {
     $pin();$failures=[];
     foreach(['cutoff','funded','short'] as $case){$retry($case,$failures);}
+    $report($failures);
+};
+// The registrar refused the login during the wait, so nobody could see a top-up.
+$cases['refused_login']=static function()use($retry,$pin,$report):void {
+    $pin();$failures=[];
+    foreach(['refused_funded','refused_short'] as $case){$retry($case,$failures);}
     $report($failures);
 };
 // A paused account, duplicate ticks and a transfer.

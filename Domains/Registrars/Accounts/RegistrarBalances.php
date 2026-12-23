@@ -29,8 +29,8 @@ final readonly class RegistrarBalances
     {
         OperationClaims::outside();
         $binding=AccountBindings::binding($account);
-        // TEST remains manual-only, except to try a refused login once a day. Live reads need the reviewed account/site deployment, not a write opt-in.
-        if(TestCatalogue::testDeployment($binding)&&!AccountReadBudget::loginRefused($binding->serverId)||($account->registrar_key==='enom'&&$account->environment==='live'&&!EnomLive::enabled($binding,'catalogue'))){return;}
+        // TEST remains manual-only, except after a refused login: once a day until a read passes. Live reads need the reviewed account/site deployment, not a write opt-in.
+        if(TestCatalogue::testDeployment($binding)&&!AccountReadBudget::balanceUnseen($account)||($account->registrar_key==='enom'&&$account->environment==='live'&&!EnomLive::enabled($binding,'catalogue'))){return;}
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(25)){return;}
         $claimedUntil=AccountReadBudget::claimBalance($account,'daily_due_at',$this->clock,86400);
         if($claimedUntil!==null&&$this->read($account,'daily',RequestOrigin::Background)==='rate_limited'){
@@ -51,7 +51,7 @@ final readonly class RegistrarBalances
             $r=$c->withReservedWire(fn () => LiveReservations::forConsumer($source === 'manual' ? \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff : \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Balance, fn () => BalanceReads::read($reader,$c,$source)));
             if(!$r->evidence()->balance||$r->disposition!==Disposition::Accepted){return 'read_failed';}
             AccountReadBudget::saveLoginRefused($binding,null);return 'refreshed';
-        }catch(\Throwable $e){if($e instanceof EnomTestCallLimit){return 'test_call_refused';}if($e instanceof LoginRefused){return 'login_refused';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
+        }catch(\Throwable $e){if($e instanceof EnomTestCallLimit){return 'test_call_refused';}if($e instanceof LoginRefused){return 'read_failed';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
     }
     public static function fundsUrl(string $registrar,string $environment): string
     {

@@ -26,6 +26,12 @@ final class AccountReadBudget implements ReadLimiter
     /** The one saved fact: what the registrar refused about this account's saved login (LoginRefused), and no key was saved or read passed since. */
     public static function loginRefused(int $server): ?string
     { return DB::table('domains_read_budgets')->where('server_id', $server)->value('login_refused'); }
+    /** When the saved login was last refused, also after it works again. */
+    public static function lastRefused(int $server): ?int
+    { return DB::table('domains_read_budgets')->where('server_id', $server)->value('login_refused_at'); }
+    /** A refused login hides a top-up until a balance read passes after it. */
+    public static function balanceUnseen(Account $account): bool
+    { return ($at = self::lastRefused((int) $account->server_id)) !== null && $at >= (int) ($account->balance_observation['read_at'] ?? 0); }
     /** Null ends the pause, after a saved key or a passed login check. The time of the last refusal stays. */
     public static function saveLoginRefused(AccountBinding $binding, ?string $refusal): void
     {
