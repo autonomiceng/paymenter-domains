@@ -45,7 +45,10 @@ $controller=new OwnerRenewalController($owners,$billing);$session=app('request')
 [$lateSource]=$prepare(placeholderComFixtureName('owner-renew-late-placeholder.com'));same('succeeded',$reconcile->run($lateSource->id)->state,'Late registration confirmed');
 $d=$source->domain()->firstOrFail();$late=$lateSource->domain()->firstOrFail();$server=$product->server;Queue::fake();storefrontViews();
 $setting=static fn(string $key,bool $value)=>$server->settings()->updateOrCreate(['key'=>$key],['value'=>$value,'type'=>'boolean']);
-$req=static function($domain,array $data,$actor=null,?string $intent=null)use($user,$session):Request {
+// What the form of an open page would send along: the expiry and the totals it shows now.
+$shown=static fn($domain):array=>['expiry'=>$domain->fresh()->provider_expires_at?->format('Y-m-d'),'totals'=>array_column(rescue(fn()=>$billing->renewalChoices($domain->fresh())['lines']??[],[],false),'total','years')];
+$req=static function($domain,array $data,$actor=null,?string $intent=null)use($user,$session,$shown):Request {
+    $data+=$shown($domain);
     $r=Request::create('/domains/'.$domain->id.'/renew','POST',$data);$r->setUserResolver(fn()=>$actor??$user);$r->setLaravelSession($session);
     $r->request->set('_request_key',FormKeys::issue($r,'owner:'.$domain->id.':'.($intent??'renew')));return $r;
 };

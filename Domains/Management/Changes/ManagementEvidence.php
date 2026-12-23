@@ -61,6 +61,9 @@ final class ManagementEvidence
         try{$unsent=self::idle($op)||$op->state==='rejected'&&$op->managementAttempt()?->sendState()===SendState::DefinitelyUnsent;}catch(\Throwable){$unsent=false;}
         return $unsent?RequestStatus::UNSENT:($op->state==='rejected'?RequestStatus::NOT_MADE:null);
     }
+    /** outcome() proves that nothing changed: the registrar refused it, or it was never sent. */
+    public static function unchanged(?string $outcome): bool
+    {return in_array($outcome,[RequestStatus::NAMESERVERS_REFUSED,RequestStatus::REFUSED,RequestStatus::UNSENT],true);}
     public static function recoverable(Operation $op): bool
     {return $op->state==='held'&&$op->safe_code==='management_unconfirmed'&&self::idle($op)
         &&self::preparing($op)&&count($op->managementAttempt()->deferrals)<self::DEFERRAL_LIMIT&&!$op->returnDecided();}

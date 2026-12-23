@@ -19,6 +19,8 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
+// The last read shows these nameservers answering for the domain.
+$answers=static function(array $hosts)use(&$d,$clock):void{$d=$d->fresh();$d->observation=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::recordNameservers($d,\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::observed($hosts,'enom_getdns',$clock->now()));$d->save();};
 $ports=new OwnerPorts(function($b)use(&$driver){return $driver;});
 $owners=new OwnedDomains($clock,$ports,$management);
 $controller=new OwnerActionController($owners,new OwnerSetup($clock,$ports),new TransferInputs($clock,new Refunds($clock)),$management,$ports);

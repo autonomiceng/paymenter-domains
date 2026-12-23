@@ -35,8 +35,8 @@ ObservationRecords::save($d->fresh(),$families,$clock->now());
 foreach ([
     ['dns',['records'=>[['name'=>'@','type'=>'TXT','address'=>'new','mx_pref'=>10]],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest($state->dns)]],
     ['srv',['records'=>[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>5,'port'=>8443,'target'=>'sip.example.com.']],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest($state->srv,'srv')]],
-    ['ds_add',['ds'=>['algorithm'=>13,'digest_type'=>2,'key_tag'=>13,'digest'=>str_repeat('B',64)]]],
     ['nameservers',['nameservers'=>['ns3.example.net','ns4.example.net']]],
+    ['ds_add',['ds'=>['algorithm'=>13,'digest_type'=>2,'key_tag'=>13,'digest'=>str_repeat('B',64)]]],
     ['lock',['locked'=>false]],
 ] as [$action,$payload]) {
     Cache::flush();$changed=$submit($d,$driver,$action,$payload);
@@ -137,6 +137,7 @@ same([$directHost=>'1.1.1.1'],array_column($freshRecords['glue'],'ip','host'),'F
 // Two DS changes are queued and the first is put off, so the lower id is confirmed last and holds the later list.
 $step=static function()use($clock):void{Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');};
 $ds=static fn(int $tag)=>['ds'=>['algorithm'=>13,'digest_type'=>2,'key_tag'=>$tag,'digest'=>str_repeat('C',64)]];
+$observation->nameservers=['ns1.customer.example','ns2.customer.example'];$step();same('refreshed',$observer->run($d->id,readRecords:false),'Its DNS is at a host that can sign');
 $step();$first=$submit($d,$driver,'ds_add',$ds(21));$second=$submit($d,$driver,'ds_add',$ds(22));
 $state->during=static fn()=>Cache::put('domains-write-slot:'.$first->account_fingerprint,true,25);
 same('queued',$management->run($first->id,$driver)->state,'The first DS change is put off before its send');

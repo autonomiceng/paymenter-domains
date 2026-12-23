@@ -17,7 +17,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainPage, Presentation\DomainSheet, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainPage, Presentation\DomainSheet, Presentation\DomainStatus, Presentation\Missing, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
@@ -130,7 +130,7 @@ final class DomainDecisions
                 ||$drift&&!HoldingReadRetry::ownedAfter($d,$observation['record_hold']['at']??null);
             $f['In registrar account']=Facts::row($absent?'No':Facts::flag($facts['owned']??null,'Yes','No'),sub:$absent||isset($facts['owned'])?null:$unread);
             // Before the first registrar read, the customer page says Checking (RecordFamilies initial_read_pending); the staff row waits too.
-            try { $first=!$pending&&!$d->last_synced_at&&(($families??\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
+            try { $first=!$pending&&!$d->last_synced_at&&(($families??RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
             catch (\Throwable) { $first=false; }
             try { $contact=OwnedDomains::owner(OwnedDomains::contacts($d)); $none=$pending?$unread:($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
             catch (\Throwable $error) { $contact=null; $none=self::nextStep(self::unreadable($error,(int)$d->id)); }
@@ -143,8 +143,8 @@ final class DomainDecisions
             if (($enomDns||$d->registrar_key==='namesilo')&&isset($records['dns'])) {
                 $count=count($records['dns'])+($enomDns?0:count($records['dns_fixed']));
                 $srv=$enomDns?count($records['srv']??[]):0;
-                $services=$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null;$saved=RegistrationDns::registrarDns($d)===false?$count+$srv:null;
-                $f['DNS records']=[...Facts::row($saved!==null?DomainSheet::saved($saved):$count.' '.($count===1?'record':'records'),sub:$saved!==null?'Not in use.':$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved];
+                $partial=RecordFamilies::srvUnread($d->registrar_key,$records['srv']??null);$services=$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null;$saved=RegistrationDns::registrarDns($d)===false?$count+$srv:null;
+                $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved):$count.' '.($count===1?'record':'records')),sub:$saved!==null?'Not in use.':$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved];
             } elseif ($enomDns) {
                 $limit=ObservationRecords::limitNotice($d);
                 $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));

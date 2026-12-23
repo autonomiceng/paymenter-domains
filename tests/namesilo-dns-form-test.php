@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,Cache};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
@@ -19,7 +20,8 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 // The NameSilo glue form takes IPv4 addresses only.
 $setup('dns-form-glue',[$a]);storefrontViews();
 $glue = Request::create('/domains/'.$d->id.'/manage/glue_add', 'POST', ['host'=>'ns1.'.$d->domain, 'ip'=>'2606:4700:4700::1111']);
@@ -69,6 +71,23 @@ foreach($cases as $case=>[$data,$answer]){
     $got[$case]=[$op->state,$list->sending!==null,$back?[$back['row'],$back['failed']]:null,$wire->writes,$dnsSend(['record'=>['type'=>'A','name'=>'next','value'=>'192.0.2.10']])->getStatusCode()];
 }
 same(array_map(fn($case)=>$case[2],$cases),$got,'A refusal with the list unchanged ends the save, and anything else waits');
+// The registrar refuses and the list can't be read right after. The refusal is kept: the next check that reads the same list ends the save, and one that reads another list does not.
+$got=[];$unread=function(string $cmd)use($wire,$invalid):array{$wire->fault='down';return $invalid;};
+foreach(['unchanged','changed','lost'] as $case){
+    $restore();$d=$d->fresh();$wire->answer=$case==='lost'?function()use($wire){$wire->fault='down';throw new RuntimeException('Synthetic lost DNS response');}:$unread;$dnsSend($new);$first=$drive();$wire->answer=null;$wire->fault='';
+    if($case==='changed'){$wire->records[]=['name'=>'other','type'=>'A','address'=>'192.0.2.7','mx_pref'=>10,'record_id'=>'other','ttl'=>7207];}
+    $clock->instant=$clock->now()->modify('+7 minutes');$ms->route='apibatch';$got[$case]=[$first->state,$management->reconcile($first->id,$driver)->state,$first->fresh()->safe_code,count($wire->writes)];
+}
+same(['unchanged'=>['uncertain','rejected','management_provider_refused',1],'changed'=>['uncertain','uncertain','management_unconfirmed',1],'lost'=>['uncertain','uncertain','management_unconfirmed',1]],$got,'A refusal outlives a failed read, and a lost answer stays unconfirmed');
+// Nobody can confirm the first of two steps. Staff end it: both steps close, nothing more is sent, and the customer can save again.
+$restore();$d=$d->fresh();$wire->answer=fn()=>throw new RuntimeException('Synthetic lost DNS response');$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>$text]);$last=$drive();$wire->answer=null;
+$step=$d->operations()->where('action','dns')->where('state','uncertain')->sole();$staffRole=$staff->role;$staffRole->update(['permissions'=>[...$staffRole->permissions,StaffOperationReview::permission('mark_failed')]]);
+Livewire::actingAs($staff->fresh())->test(ViewOperation::class,['record'=>$step->id])->assertActionVisible('mark_failed')->callAction('mark_failed',['reason'=>'NameSilo support found no change'])->assertHasNoActionErrors();
+$step=$step->fresh();$history=$step->policy['staff_actions'];['page'=>$list,'form'=>$back]=$dnsOpen(['sent'=>$last->id])->getOriginalContent()->getData();
+same([['rejected',ManagementEvidence::STAFF_FAILED],['rejected','management_definitely_unsent'],['mark_failed','completed',$staff->id],['dnsAddRecord'],null,'unconfirmed'],
+    [[$step->state,$step->safe_code],[$last->fresh()->state,$last->fresh()->safe_code],[end($history)['action'],end($history)['phase'],end($history)['actor_id']],$wire->writes,$list->sending,$back['failed']],'Staff end a plan nobody can confirm');
+same('rejected',$drive()->state,'An ended plan is never sent again');same(1,count($wire->writes),'Nothing more was sent');
+$dnsSend($new);same('succeeded',$drive()->state,'The next save goes through beside it');
 // A staff save of four new records whose second one is refused: the first stays, the rest is never sent, and only the second is told as refused.
 $restore();$d=$d->fresh();$rows=$form();foreach(['one','two','three','four'] as $name){$rows[]=['type'=>'A','name'=>$name,'value'=>'192.0.2.9'];}
 $wire->answer=fn()=>count($wire->writes)===2?$beside:null;$post($rows);$drive();$wire->answer=null;

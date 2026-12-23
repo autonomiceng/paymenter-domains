@@ -86,7 +86,7 @@ same(true, RenewalReplacements::recorded(['renewal_replacement'=>null]), 'Null a
 same(false, RenewalReplacements::retained(['renewal_replacement'=>null], ['renewal_replacement'=>[]]), 'Null authority cannot become a record');
 same(false, ManagementSequence::linked([]), 'Standalone changes have no links');
 foreach (['sequence','sequence_parent','prerequisite'] as $link) {
-    same(true, ManagementSequence::linked([$link=>null]), 'Even a null link blocks staff failure');
+    same(true, ManagementSequence::linked([$link=>null]), 'Even a null link is a link');
 }
 $prior = ['retained'=>1];
 $review = ['total_minor'=>125,'limit_minor'=>null,'required'=>true];

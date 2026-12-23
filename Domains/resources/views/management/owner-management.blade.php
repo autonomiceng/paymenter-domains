@@ -15,7 +15,7 @@
         || ($failed !== null && in_array($failed, array_filter([$section['url'] ?? null, ...array_values($section['actions'] ?? [])]), true)));
     $records = $section['records'] ?? null;
     // SRV records are part of the domain's DNS records, wherever the registrar saves them.
-    $prepared = $section['prepared'] ?? null; $elsewhere = ($section['family']['host'] ?? null) !== 'ours';
+    $prepared = $section['prepared'] ?? null; $partial = $section['partial'] ?? false; $elsewhere = ($section['family']['host'] ?? null) !== 'ours';
     $inventory = $cap === 'dns' && $prepared === null ? \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::dnsInventory($section ?? [], $domain->management['srv']['records'] ?? []) : [];
     $label = $section['label'] ?? 'Nameservers';
     // Glue with its addresses: the saved list, else what the last registrar read confirmed.
@@ -85,11 +85,11 @@
 <span class="domains-row__v">@if (!($section['current'] ?? []) && \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::initialRead($domain)){{ $value::state($st::Checking, $customer) }}@elseif (!($section['current'] ?? []))<x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@else @include('domains::management.nameserver-list', ['servers' => $section['current']])@endif</span>
 @elseif ($dsRefusal)
 <span class="domains-row__v">@if ($records !== null && ($section['family']['state'] ?? null) !== 'unsupported'){{ $value::plain($records ? $plain::On : $plain::Off) }}@elseif (isset($section['family']))@include('domains::management.record-family-status',['family'=>$section['family']])@else{{ $value::state($st::NotReadYet, $customer) }}@endif</span>
-@elseif ($prepared !== null)
-<span class="domains-row__v">{{ $elsewhere ? 'Live records at your DNS host' : $sheet::saved($prepared) }}@if ($elsewhere && $prepared)<span class="domains-sub">{{ $sheet::saved($prepared) }}</span>@endif</span>
+@elseif ($prepared !== null && ($elsewhere || !$partial))
+<span class="domains-row__v">{{ $elsewhere ? 'Live records at your DNS host' : $sheet::saved($prepared) }}@if ($elsewhere && $prepared && !$partial)<span class="domains-sub">{{ $sheet::saved($prepared) }}</span>@endif</span>
 @elseif ($cap === 'dns')
 @php $total = isset($section['inventory']) ? count($inventory) : ($records === null ? 0 : count($records) + count($section['fixed'] ?? []) + count($inventory)); @endphp
-<span class="domains-row__v">@if ($records === null && $familyState === 'unknown')@elseif ($records === null && ($section['family']['state'] ?? null) === 'unknown'){{ $value::state($st::Checking, $customer) }}@elseif ($records === null)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@endif@else{{ $total }} {{ $total === 1 ? 'record' : 'records' }}@endif @if ($records !== null && !$section['actions'] && !$inventory)<span class="domains-sub">You can’t change DNS records here yet.@include('domains::partials.contact-support', ['before' => ' ', 'after' => ' for a change.'])</span>@endif</span>{{-- Read but not changeable here: why, once, with the next step. --}}
+<span class="domains-row__v">@if ($records === null && $familyState === 'unknown')@elseif ($records === null && ($section['family']['state'] ?? null) === 'unknown'){{ $value::state($st::Checking, $customer) }}@elseif ($records === null || $partial)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@endif@else{{ $total }} {{ $total === 1 ? 'record' : 'records' }}@endif @if ($records !== null && !$section['actions'] && !$inventory)<span class="domains-sub">You can’t change DNS records here yet.@include('domains::partials.contact-support', ['before' => ' ', 'after' => ' for a change.'])</span>@endif</span>{{-- Read but not changeable here: why, once, with the next step. --}}
 @elseif ($cap === 'glue')
 <span class="domains-row__v">@if ($glue)@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue, 'notes' => $met])@elseif ($records === []){{ $value::plain($plain::None) }}@endif@foreach ($section['warnings'] ?? [] as $warning)<span class="domains-sub domains-tone-warn">{{ $warning }}</span>@endforeach</span>
 @elseif ($cap === 'ds')
@@ -128,7 +128,7 @@
 <span class="domains-row__a domains-help" data-help><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="ds-refusal" aria-expanded="false" aria-controls="ds-refusal">Add DS record</button>
 <span class="domains-help-pop" id="ds-refusal">{{ $section['reason'] }}</span></span>
 @elseif ($action === 'dns')
-<span class="domains-row__a"><a class="domains-a" href="{{ $section['url'] }}" @if ($prepared === null) aria-label="Edit {{ $label }}" @endif>{{ match ($prepared) { null => 'Edit', 0 => 'Prepare records', default => 'Edit saved records' } }}</a></span>
+<span class="domains-row__a"><a class="domains-a" href="{{ $section['url'] }}" @if ($partial || $prepared === null) aria-label="Edit {{ $label }}" @endif>{{ match ($partial ? null : $prepared) { null => 'Edit', 0 => 'Prepare records', default => 'Edit saved records' } }}</a></span>
 @elseif ($action === 'glue' || $action === 'glue_add')
 @if ($action === 'glue')<span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="Edit glue records">Edit</a></span>@else<span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $show }}?edit=glue-add#edit-glue-add" aria-label="Add glue record">Add</a></span>@endif
 @elseif ($action === 'ds')

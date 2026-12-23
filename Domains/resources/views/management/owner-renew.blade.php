@@ -24,6 +24,9 @@
 @include('domains::management.edit-heading', ['id' => 'renew', 'title' => 'Renew '.$domain->name, 'open' => $renewOpen, 'cancel' => $show])
 <form method="POST" action="{{ $domain->renewNow['url'] }}" class="domains-owner-form" data-renewal-form>
 @include('domains::partials.form-key', ['action' => 'renew'])
+{{-- What this form shows, so nothing else is billed. --}}
+<input type="hidden" name="expiry" value="{{ $domain->expiry }}">
+@foreach ($lines as $line)<input type="hidden" name="totals[{{ $line['years'] }}]" value="{{ $line['total'] }}">@endforeach
 <dl class="domains-card">
 <div><dt>Expires</dt><dd>@include('domains::partials.date', ['date' => $domain->expiry])@if ($domain->renewNow['order_by'] ?? null)<span class="domains-sub">Renew online by @include('domains::partials.date', ['date' => $domain->renewNow['order_by']]).</span>@endif</dd></div>
 <div><dt><label for="renew-years">Years</label></dt><dd>

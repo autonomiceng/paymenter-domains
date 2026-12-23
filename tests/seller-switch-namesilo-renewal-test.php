@@ -11,7 +11,10 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, HistoryAcceptances, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Price, SalesPolicy};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingLocks, NativeDomainGuard};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
@@ -86,6 +89,14 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
     same($tlds[0]->server_id, SalesPolicy::where('tld', 'com')->sole()->server_id, 'Enom sells while NameSilo renews');
     same($tlds[1]->server_id, $op->server_id, 'Debt binds original NameSilo account');
     if ($case !== 'paid') {
+        // NameSilo takes no renewal in the last day before expiry, so from then on nothing takes or asks for this payment.
+        $ordered = $clock->instant; $payable = [];
+        foreach (['23:59:59' => -2, '00:00:00' => -1] as $time => $day) {
+            $now = $clock->instant = new DateTimeImmutable($year.'-10-18T'.$time.'Z '.$day.' days'); $d = $holding->fresh();
+            $payable[] = [(new PayCheck($bindings, $clock))->held($bill->fresh())['why'] ?? null, DomainStates::renewalInvoice($d, DomainStateInputs::one($d), $now)['action'],
+                DB::transaction(static function () use ($d, $now, $bindings) { $alerts = []; return RenewalReminders::plan(HoldingLocks::take($d), (object) ['before_days' => '[3]', 'after_days' => '[]'], $now, $alerts, $bindings)['data']['invoice'] ?? null; })];
+        }
+        same([[null, 'pay', true], ['deadline', null, null]], $payable, 'The invoice is payable until NameSilo\'s last moment'); $clock->instant = $ordered;
         $cycles->retireUnpaid($op->id);
         $op = $cycles->complimentary($holding->id, $staff, 1, new Money($case === 'cap-over' ? '8.94' : '8.95', 'USD'), 'staff_reviewed');
         same(null, $op->invoice_id, 'Complimentary cycle creates no replacement debt');

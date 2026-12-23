@@ -33,7 +33,7 @@ final class RenewalRetries
         return ['read_tries'=>$tries+1,'eligible_at'=>min($next,$now<$near?$near:$until)->format(DATE_ATOM)];
     }
     /** A late renewal has its own frozen cutoff. Enom's last read may have saved the exact expiry time beside the date. */
-    private static function sendUntil(Operation $op,Domain $d): \DateTimeImmutable
+    public static function sendUntil(Operation $op,Domain $d): \DateTimeImmutable
     {
         $day=$d->provider_expires_at->format('Y-m-d');$seen=$d->observation['facts']['expiry']??'';
         return LateRenewalQuote::deadline($op)

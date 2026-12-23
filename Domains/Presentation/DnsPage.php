@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress,ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,ManagementProgress,ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -25,7 +25,7 @@ final readonly class DnsPage
         $dns=$page->management['dns']??[];$srv=$page->management['srv']??[];if (!isset($dns['records'])||$page->redemption) { return null; }
         $list=[];
         foreach (['dns'=>$dns['records'],'srv'=>$srv['records']??[],''=>$dns['fixed']] as $action=>$rows) { foreach ($rows as $i=>$r) { $list[]=self::item(DnsRecord::row($r),$action?:null,$i); } }
-        $confirmed=$list;$oneList=RegistrarRegistry::dnsDelta($d->registrar_key);$partial=!$oneList&&!isset($srv['records']);$full=count($list)>=OwnerRecords::LIMIT;
+        $confirmed=$list;$oneList=RegistrarRegistry::dnsDelta($d->registrar_key);$partial=RecordFamilies::srvUnread($d->registrar_key,$srv['records']??null);$full=count($list)>=OwnerRecords::LIMIT;
         $progress=ManagementProgress::for($d);[$sending,$moving]=array_map(fn($setting)=>$progress[$setting]['pending']??false?$progress[$setting]:null,['dns','nameservers']);
         if ($moving['sent']??false) {
             $asked=($d->operations()->find($moving['id'])->policy['management']['input']['nameservers']??[])?:RegistrarRegistry::nameservers($d->registrar_key);
@@ -50,18 +50,18 @@ final readonly class DnsPage
         usort($list,fn($a,$b)=>strnatcmp(DnsRecord::owner($a['row']),DnsRecord::owner($b['row']))?:strcmp($a['row']['type'],$b['row']['type']));
         $types=array_filter($dns['types'],fn($type)=>$type!=='SRV'||!$partial);
         return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&isset($dns['actions']['dns']),$sending,$full,$failed,
-            $dns['saved']?self::saved($d,$page,$undone==='nameservers'):null,$moving,$partial);
+            $dns['saved']?self::saved($d,$page,$undone==='nameservers'?(ManagementEvidence::unchanged($ended['outcome'])?'failed':'unconfirmed'):'saved'):null,$moving,$partial);
     }
     /** How a save ended without being saved, for what was still $asked. Only a recorded refusal is the registrar's. A sequence that ends early without one never sent its rest. */
     private static function ending(Operation $op,?string $outcome,string $asked,bool $partly): string
     {
-        if ($partly) { return $asked.' left'; }
-        return match($outcome) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',default=>ManagementSequence::plan($op->policy['management'])!==null?'unsent':'unconfirmed' };
+        if ($partly&&$outcome!==RequestStatus::NOT_CONFIRMED) { return $asked.' left'; }
+        return match($outcome) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',RequestStatus::NOT_CONFIRMED=>'unconfirmed',default=>ManagementSequence::plan($op->policy['management'])!==null?'unsent':'unconfirmed' };
     }
-    private static function saved(Domain $d,OwnedDomain $page,bool $failed): array
+    private static function saved(Domain $d,OwnedDomain $page,string $state): array
     {
         $wait=DsState::nameserversWait($d);
-        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$failed?'failed':'saved',default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
+        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
             'now'=>ObservationProjection::nameservers($d)?->nameservers??[],'new'=>RegistrarRegistry::nameservers($d->registrar_key)];
     }
     private static function item(array $row,?string $action,int $index): array

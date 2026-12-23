@@ -24,6 +24,8 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     AttemptToken, OperationAttempts, OperationClaims, OperationEvent, Operations, ReadToken,
 };
+use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
@@ -208,6 +210,7 @@ final class DomainManagement
             // NameSilo is the only accepted durable profile creator; no generic inventory acknowledgement.
             if($op->action==='contact_profile'&&$op->registrar_key==='namesilo'){$valid=count($facts)===1&&is_string($facts['profile_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['profile_id']);}
             if($op->action==='dns' && ManagementSequence::index($op->policy['management'] ?? null)!==null) { $valid=count($facts)===1 && is_string($facts['record_id']??null) && preg_match('/^[a-zA-Z0-9]{1,128}$/D',$facts['record_id']); }
+            if(in_array($op->action,['dns','ds_add','ds_delete'],true) && ManagementSequence::index($op->policy['management'] ?? null)!==null && $facts===['refused'=>true]) { $valid=true; }
             if(!$valid){throw new \DomainException('Invalid management acknowledgement.');}
             $this->attempts->acknowledge($op, $g->read, $facts);
         }, authorize: false);
@@ -245,6 +248,8 @@ final class DomainManagement
         if ($actor !== (int) $l['service']->user_id && (!$l['staff'] || !$l['staff']->hasPermission('admin.domains.manage'))) { throw new \DomainException(self::PERMISSION_REQUIRED); }
         if (!$driver->bindsTo($b) || !$driver->capabilities()->binding->matches($b)
             || $driver->capabilities()->get(self::capability($action))->support !== Support::Supported) { throw new \DomainException(self::UNSUPPORTED); }
+        // Nobody signs the registrar's own DNS, so a DS record would take the domain offline there. Removing one stays possible.
+        if ($action === 'ds_add' && RegistrationDns::registrarDns($d) === true) { throw new \DomainException(DsState::UNSIGNED); }
         if($advisory){AccountPageReads::get(__METHOD__,$b->fingerprint,function()use($b):bool{$this->bindings->requireProcessing($b);return true;});}
         else { $this->bindings->requireProcessingLocked($l['server'], $l['account']); }
         if ((($d->status !== 'active' || $l['service']->status !== 'active') && !ManagementCorrections::pending($l, $action, $correction)) || RenewalStop::blocksExisting($l)

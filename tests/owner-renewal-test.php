@@ -89,6 +89,12 @@ foreach (['spending','anchor','prior','price','service','domain'] as $case) {
     DB::table('services')->where('id',$d->service_id)->update($rawService);
 }
 
+// A form bills only the expiry and the total it showed; one that was opened before either changed creates nothing.
+$inputs=[];foreach(storefrontDom($page($d))->query('//form[@data-renewal-form]//input[@type="hidden"]') as $input){$inputs[$input->getAttribute('name')]=$input->getAttribute('value');}
+same([$d->provider_expires_at->format('Y-m-d'),$shown($d)['totals'][1]],[$inputs['expiry']??null,$inputs['totals[1]']??null],'The form carries what it shows');
+$before=$ledger();
+foreach([['totals'=>['1'=>'1.00']],['totals'=>[]],['expiry'=>'2026-10-18'],['expiry'=>['2027-10-18']]] as $old){$refused($d,['years'=>'1']+$old,Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController::CHANGED);}
+same($before,$ledger(),'An outdated form creates no invoice');
 // Success sends the owner to the invoice; duplicates return the same invoice.
 $first=$req($d,['years'=>'1']);$stale=clone $first;$response=$controller->renew($first,$d->id);
 $op=Operation::where('domain_id',$d->id)->where('action','renew')->sole();$invoice=Invoice::findOrFail($op->invoice_id);

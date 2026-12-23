@@ -15,13 +15,14 @@ foreach([
 Illuminate\Support\Facades\Cache::flush();same('succeeded',$management->run($submit($d,$driver,'glue_add',['host'=>'ns2.record-errors-placeholder.com','ip'=>'8.8.8.8'])->id,$driver)->state,'Second known host');
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 $observer=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation($readBindings,$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock),$ports);
-$observer->run($d->id);
+$observer->run($d->id);$ours=$state->ns;$answers(['ns1.customer.example','ns2.customer.example']); // Only another DNS host can sign.
 foreach([
     'ds_add'=>['ds'=>['key_tag'=>'65536','algorithm'=>'99','digest_type'=>'9','digest'=>'secret-invalid-value']],
     'ds_delete'=>['ds'=>[]], 'glue_add'=>['host'=>'foreign.example.com','ip'=>'127.0.0.1'],
     'glue_update'=>['host'=>'ns1.record-errors-placeholder.com','ip'=>'::ffff:8.8.8.8'], 'glue_delete'=>['host'=>'foreign.example.com'],
     'nameservers'=>['nameservers'=>implode("\n",array_map(fn($i)=>'ns'.$i.'.example.com',range(1,13)))]]as$action=>$payload){
     $payload+=['transfer_code'=>'private-extra-not-for-html','contact'=>['first_name'=>'private-extra-not-for-html'],'profile_id'=>'private-extra-not-for-html'];
+    if($action==='nameservers'){$answers($ours);}
     $before=Operation::count();$r=$post($action,$payload);$nonce=$r->request->get('_request_key');$response=$controller->manage($r,$d->id,$action);same($before,Operation::count(),'Invalid '.$action.' queues nothing');
     expect(!str_contains(serialize($session->all()),'secret-invalid-value'),'Submitted values never flashed');
     if($action==='nameservers'){

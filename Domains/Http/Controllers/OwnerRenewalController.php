@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
@@ -16,14 +17,15 @@ final readonly class OwnerRenewalController
 {
     public const UNAVAILABLE='We couldn’t create a renewal invoice right now. Try again later. If it keeps happening, contact support.';
     public const CANCELLED='The renewal invoice for this term was cancelled. Contact support to renew this domain.';
+    public const CHANGED='The expiry date or total changed. No invoice was created. Select Renew now to review the renewal.';
     public function __construct(private OwnedDomains $owners, private DomainBilling $billing) {}
     public function renew(Request $request,int $domain)
     {
         $d=$this->owners->owned($request->user(),$domain); $context='owner:'.$domain.':renew';
         FormKeys::verify($request,$context); FormKeys::consume($request,$context);
-        $years=$request->request->all()['years']??null;
+        $in=$request->request->all();$years=$in['years']??null;
         if (!is_string($years)||!preg_match('/^[1-9][0-9]?$/',$years)) { return $this->failed($domain,'Choose how many years to renew for.'); }
-        try { $invoice=$this->billing->invoice((int)$d->id,$request->user(),(int)$years); }
+        try { $invoice=$this->billing->invoice((int)$d->id,$request->user(),(int)$years,['expiry'=>$in['expiry']??null,'total'=>$in['totals'][$years]??null]); }
         catch (\Throwable $e) {
             UnexpectedError::log($e,'customer renewal',$domain);
             // Redemption: when the quote saved the read, the page already shows the restore step; a refusal notice would repeat it.
@@ -43,6 +45,7 @@ final readonly class OwnerRenewalController
             default=>self::UNAVAILABLE}; }
         return $e instanceof \DomainException ? match($e->getMessage()) {
             RenewalCode::Restore->value=>DomainStatus::RESTORE.'.',
+            OwnerFormStale::REFUSAL=>self::CHANGED,
             DomainBilling::RENEWAL_OFF=>'Auto-renew is off for this domain. Contact support if you want to renew it.',
             DomainBilling::HORIZON_EXCEEDED=>'Domains can be registered for at most 10 years ahead. Choose a shorter term.',
             TermSupport::RENEWAL_TERM_UNAVAILABLE=>'Renewals longer than 1 year aren’t available for this domain yet. Renew for 1 year at a time.',

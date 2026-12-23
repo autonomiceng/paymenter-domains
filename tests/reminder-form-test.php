@@ -59,7 +59,7 @@ same('0,365',$page->get('mountedActions.0.data.after'),'Inclusive day limits are
 same(null,$placeholder($page,'before'),'Empty saved list is not labeled unavailable');
 $query($original);
 $page=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$server])->assertSuccessful()->mountAction($name)->assertSuccessful()->assertActionMounted($name);
-same('1,7,30,60',$page->get('mountedActions.0.data.before'),'Valid stored days populate the form');
+same('1,3,7,30,60',$page->get('mountedActions.0.data.before'),'Valid stored days populate the form');
 $page->setActionData(['enabled'=>true,'before'=>'7,30','after'=>'3','reason'=>'Review valid saved reminders'])->callMountedAction()->assertHasNoActionErrors()->assertNotified('Reminders saved');
 same('[7,30]',$query()->before_days,'Valid schedule remains editable');
 };

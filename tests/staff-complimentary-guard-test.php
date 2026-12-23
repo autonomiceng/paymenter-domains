@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-[$op,$d]=$makeRenewal(placeholderComFixtureName('staff-complimentary-guard-placeholder.com'));
+[$first]=$acquireRenewalHolding(placeholderComFixtureName('staff-complimentary-cost-placeholder.com'));$free=$first->domain()->firstOrFail();
+[$op,$d,$b]=$makeRenewal(placeholderComFixtureName('staff-complimentary-guard-placeholder.com'));
 // Every grant the action needs, cost reading included, so each hidden check is the renewal guard and not a missing grant.
 $staff=staffUser([...$all,Staff::COSTS]);Auth::setUser($staff);
 $page=fn()=>Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);
@@ -34,5 +35,10 @@ expect($terms->invoke(null,$d->fresh())!==[],'A settled domain is offered priced
 $broken=new class extends \Paymenter\Extensions\Servers\Domains\Models\Domain { public function operations(){throw new RuntimeException('Synthetic renewal read failure');} };
 $fresh=$d->fresh();$broken->setRawAttributes($fresh->getAttributes(),true);$broken->exists=true;$broken->setRelation('service',$fresh->service);
 same([],$terms->invoke(null,$broken),'A failed renewal read offers no complimentary terms');
+// Staff approve the cost the dialog showed. When it changes while the dialog is open, nothing is renewed until they open it again.
+$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$renewals=fn()=>$free->operations()->where('action','renew')->get()->map(fn($op)=>$op->policy['renewal']['cost_cap']['amount'])->all();
+$open=fn()=>Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$free->id])->mountAction('complimentary_renewal');$dialog=$open();$clock->instant=$clock->now()->modify('+1 minute');$observeRenewalCost($b,'8.5000');
+$dialog->callMountedAction();same([],$renewals(),'A cost staff did not see is not approved');
+$open()->callMountedAction();same(['8.5000'],$renewals(),'The cost they saw is the one approved');
 echo "Complimentary renewal guard passed.\n";
 $nativeSuccessful=true;

@@ -235,7 +235,7 @@ fixtureReminderPolicy($enom->server_id,(array)$saved);
 unset($stale);gc_collect_cycles();gc_mem_caches();
 foreach(['Account','API connection','OK','Test connection','Sales','What you sell','.com','TLD prices','Registrations','Transfers (Experimental)','Renewals','Domain settings','DNS, nameservers and contacts',
     'Orders','Invoice issued','21 days before expiry','Invoice due','7 days before expiry','Reminder emails','Reminder schedule',
-    '60, 30, 7 and 1 day before, 3 days after','Customer can renew early','More','Edit API credentials','History',
+    '60, 30, 7, 3 and 1 day before, 3 days after','Customer can renew early','More','Edit API credentials','History',
     'System checks','Background worker','Not running','Payment events'] as $needle){$page->assertSee($needle);}
 foreach(['Connected','Working','View price history'] as $needle){$page->assertDontSee($needle);}
 $html=$page->html();

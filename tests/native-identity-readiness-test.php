@@ -30,7 +30,7 @@ foreach(['Background worker','Payment events','Domain editor','Site setup'] as $
 foreach(['Renewal safety','Adoption readiness','Credentials','Worker cadence','Worker recovery','Binding recovery','Native server settings',...array_keys($site)] as $label){
     same(0,$count($label),'Removed or renamed fact never appears: '.$label);
 }
-same('60, 30, 7, 1',\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::schedule($tlds[0]->server_id)['Days before expiry'],'Default reminder display order');
+same('60, 30, 7, 3, 1',\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::schedule($tlds[0]->server_id)['Days before expiry'],'Default reminder display order');
 $schedule=static fn(?array $changes=null)=>fixtureReminderPolicy($tlds[0]->server_id,$changes);
 $schedule(['before_days'=>'[1,7,30,60]','after_days'=>'[7,1,3]']);
 $raw=$schedule();

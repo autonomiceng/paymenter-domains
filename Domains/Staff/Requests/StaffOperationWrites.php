@@ -47,12 +47,11 @@ final class StaffOperationWrites
             throw new \DomainException('A proven terminal outcome is required. Re-check the original attempt.'); }
         // Acknowledges existing engine proof. It changes no outcome, financial marker or reservation.
     }
-    /** A free change whose send is unknown. Reads alone never settle it, so only staff can. The offer and the writer use this one test. */
+    /** A free change whose send is unknown, on its own or a step of a longer one. Reads alone never settle it, so only staff can. The offer and the writer use this one test. */
     public static function failable(Operation $op): bool
     {
         try { $p=$op->policy['management']??null; $sealed=$op->managementAttempt()?->sealed()??false; } catch (\Exception) { return false; }
-        return is_array($p)&&!ManagementSequence::linked($p)
-            &&!($op->managementAttempt()?->facts?->reading(app(Clock::class)->now()) ?? false)
+        return is_array($p)&&!($op->managementAttempt()?->facts?->reading(app(Clock::class)->now()) ?? false)
             &&$op->funding_basis==='non_billable_management'&&$op->invoice_id===null&&$op->state==='uncertain'&&$sealed;
     }
     /** Records the final failed result. Sends nothing; the domain's real settings still come from the normal reads. */
@@ -61,6 +60,7 @@ final class StaffOperationWrites
         if(!self::failable($op)){throw new \DomainException('Only an unconfirmed free change can be marked as failed.');}
         (new ManagementAuthority(app(Clock::class)))->fail($op, ['actor_id'=>(int) $l['staff']->id, 'at'=>$now->format(DATE_ATOM)]);
         Operations::apply($op, OperationEvent::Close, ['safe_code'=>ManagementEvidence::STAFF_FAILED, 'completed_at'=>$now]);
+        ManagementSequence::end($op, $l['operations'], $now);
     }
     /** The request was never attempted and nothing was sent. */
     public static function requireUnattempted(Operation $op,array $l): void

@@ -57,7 +57,7 @@ final readonly class ManagementAuthority
     public function acknowledge(Operation $op, ReadToken $read, array $facts): void
     {
         if ((int) $op->id !== $read->attempt->operationId
-            || $this->writer->recordReply($read->attempt, WireOutcome::reply(SendState::Sent, 'accepted', ['management_ack'=>$facts])) !== Transition::Applied) {
+            || $this->writer->recordReply($read->attempt, WireOutcome::reply(SendState::Sent, isset($facts['refused']) ? 'refused' : 'accepted', ['management_ack'=>$facts])) !== Transition::Applied) {
             throw new \DomainException('Acknowledgement unavailable.');
         }
     }

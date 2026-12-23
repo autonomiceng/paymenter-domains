@@ -1,7 +1,9 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. A domain's DNS records: one list, one record edited at a time. $form is the open record form: key, row, errors, said (why we refused it), failed (how the save ended: DnsPage::ending), delete. $said: the refusal when no form comes back. --}}
+@use('Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress')
 @use('Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord')
 @use('Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords')
 @use('Paymenter\Extensions\Servers\Domains\Presentation\DsState')
+@use('Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus')
 @php
     $domain = $page->domain; $here = $domain->management['dns']['url']; $saved = $page->saved; $moving = $page->moving; $state = $saved ? ($switch === 'failed' && $saved['wait'] === null ? 'failed' : $saved['state']) : null; $count = $page->partial ? null : count($page->list);
     $title = $saved ? 'Saved DNS records' : 'DNS records'; $busy = $page->sending || $moving;
@@ -24,6 +26,7 @@
 @elseif ($state === 'wait'){{ DsState::waitText($saved['wait']) }}
 @elseif ($state === 'unread')@include('domains::partials.dnssec-unread')
 @elseif ($state === 'failed')<span class="domains-tone-text-err" role="alert">The nameservers weren’t changed. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</span>
+@elseif ($state === 'unconfirmed')<span class="domains-tone-text-err" role="alert">{{ RequestStatus::NOT_CONFIRMED.ManagementProgress::CHECK_FIRST }}</span>
 @else Records saved here do nothing until you switch to them.@endif</p>@endif
 @if ($saved && !$form && !$moving)<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($saved['ready']) href="{{ $here }}?switch=1#switch-nameservers" data-dialog-open @else aria-disabled="true" @endif>{{ match ($count) { null => 'Switch nameservers', 0 => 'Switch with no records', 1 => 'Switch to this record', default => 'Switch to these records' } }}</a>@endif
 @if ($servers)

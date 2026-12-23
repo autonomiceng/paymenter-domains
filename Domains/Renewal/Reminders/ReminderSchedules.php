@@ -23,7 +23,8 @@ final class ReminderSchedules
         return $r?(object)['revision'=>(int)$r->reminder_revision,'enabled'=>(bool)$r->reminders_enabled,
             'before_days'=>(string)$r->reminder_before_days,'after_days'=>(string)$r->reminder_after_days]:null;
     }
-    public const DEFAULT_BEFORE = [1, 7, 30, 60];
+    // Three days before is the last one every registrar still renews in time for.
+    public const DEFAULT_BEFORE = [1, 3, 7, 30, 60];
     public const DEFAULT_AFTER = [3];
 
     /** Null means unreadable saved data, not an empty schedule. */

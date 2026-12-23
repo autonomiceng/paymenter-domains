@@ -68,12 +68,16 @@ same(['198.51.100.9',1],[$dom->query('//input[@name="record[value]"]')->item(0)?
 $answer=$dnsSend(['key'=>str_repeat('0',16),'digest'=>$digest,'do'=>'delete']);$dom=$refused($answer,'A delete from an older list is refused');
 same([1,0,$before],[$dom->query('//*[@role="alert"]')->length,$dom->query('//form')->length,Operation::count()],'It says so on the list');
 // The list can become unreadable while a form is open. The domain page then says that nothing was saved.
-$known=$d->fresh()->observation;$without=static function(string $kind)use(&$d,$known):void{$unread=$known;unset($unread['records']['families'][$kind]);$d->fresh()->update(['observation'=>$unread]);};
+$known=$d->fresh()->observation;$without=static function(string $kind)use(&$d,&$known):void{$unread=$known;unset($unread['records']['families'][$kind]);$d->fresh()->update(['observation'=>$unread]);};
 $digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$without('dns');$answer=$dnsSend(['digest'=>$digest,'record'=>['type'=>'TXT','name'=>'gone','value'=>'typed']]);
 same([302,route('domains.domains.show',$d->id),true,$before],[$answer->getStatusCode(),$answer->headers->get('Location'),$session->get('errors')?->has('owner_action'),Operation::count()],'A save without a list is refused on the domain page');$session->forget('errors');
 // A list of services this registrar did not give is not an empty one.
+$way=static function()use($page,&$d){return storefrontDom($page())->query('//li[@id="dns"][.//a[contains(@href,"/domains/'.$d->id.'/dns")]]');};
+// How many records the DNS row of the domain page names.
+$names=static fn(string $text)=>preg_match('/\d+/',$text,$n)?(int)$n[0]:null;
 $without('srv');$list=$dnsOpen()->getOriginalContent()->getData()['page'];same([true,false],[$list->partial,isset($list->types(null)['SRV'])],'The page knows the list is not whole');
-$d->fresh()->update(['observation'=>$known]);same(false,$dnsOpen()->getOriginalContent()->getData()['page']->partial,'A list that was read is whole, also without services');
+$short=$names($way()->item(0)->textContent);$d->fresh()->update(['observation'=>$known]);same([null,true],[$short,$names($way()->item(0)->textContent)>0],'The domain page gives a total only of a whole list');
+same(false,$dnsOpen()->getOriginalContent()->getData()['page']->partial,'A list that was read is whole, also without services');
 // A form opened before a staff edit waits until that edit is finished. Nothing is written, no request goes away and no record is lost.
 $manager=staffUser(['admin.domains.view','admin.domains.manage']);$lists=static fn()=>[collect($state->dns)->pluck('type')->sort()->values()->all(),count($state->srv)];
 $staffSave=static function(string $value)use(&$d,$owners,$management,$ports,$manager):Operation {
@@ -112,8 +116,11 @@ for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instan
 same(['management_preparation_failed','unsent','sent'],[$op->fresh()->safe_code,$form(['sent'=>$op->id])['failed'],$form(['sent'=>$op->id])['row']['value']],'A save that was never sent is not called refused');
 $clock->instant=$at;Cache::flush();$dnsSend(['record'=>['type'=>'TXT','name'=>'no','value'=>'answer']]);$op=$last();$state->afterWrite=static function()use($state){$state->fault='GetHosts';};
 same('uncertain',$management->run($op->id,$driver)->state,'The save was sent and has no answer');$state->fault='';$state->dns=array_values(array_filter($state->dns,static fn($r)=>$r['name']!=='no'));
-$closer=staffUser(['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('mark_failed')]);Auth::setUser($closer);
-(new StaffOperations($clock))->run($closer,$d->id,$op->id,'mark_failed',StaffOperationReview::ticket($closer->id,$d->id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock),'Registrar support found no change');Auth::setUser($user);
+$closer=staffUser(['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('mark_failed')]);
+$close=static function(Operation $op)use($closer,$clock,$user):void{
+    Auth::setUser($closer);(new StaffOperations($clock))->run($closer,$op->domain_id,$op->id,'mark_failed',StaffOperationReview::ticket($closer->id,$op->domain_id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock),'Registrar support found no change');Auth::setUser($user);
+};
+$close($op);
 same('unconfirmed',$form(['sent'=>$op->id])['failed']??null,'A save staff closed is not called refused');
 // Another customer's domain does not exist for this one.
 $other=commerceUser();$before=Operation::count();
@@ -128,9 +135,9 @@ $state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10]];$stat
 same('refreshed',$observer->run($d->id),'Records are read on other nameservers too');Cache::flush();$saved=static fn()=>$dnsOpen()->getOriginalContent()->getData()['page']->saved;
 $dnsSend(['record'=>['type'=>'A','name'=>'www','value'=>'198.51.100.4']]);$finish();same(2,count($rows()),'A record is saved for later');same($theirs,$state->ns,'Saving a record leaves the nameservers');
 // The domain page leads here, and both panels count what is saved apart from what answers.
-$way=static fn()=>storefrontDom($page())->query('//li[@id="dns"][.//a[contains(@href,"/domains/'.$d->id.'/dns")]]');
 $viewer=staffUser(['admin.domains.view']);$staff=static function()use(&$d,$viewer,$user):array{Auth::setUser($viewer);try{return DomainDecisions::for($d->fresh())['DNS records'];}finally{Auth::setUser($user);}};
 $found=$way();same(1,$found->length,'The domain page leads to the saved records');same('2',trim(preg_replace('/\D+/',' ',$found->item(0)->textContent)),'It counts them');same([2,2],[$staff()['saved'],\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($owners->present($d->fresh()),\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()))->management['dns']['prepared']??null],'Both panels count the same records');
+$known=$d->fresh()->observation;$without('srv');same([null,null],[$names($way()->item(0)->textContent),$names($staff()['value'])],'Neither panel counts them while the SRV list is unread');$d->fresh()->update(['observation'=>$known]);
 // owner-record-errors-test.php has the same rule in the ordinary nameserver form, staff-domain-record-edits-test.php in the staff form.
 $switch=static function(string $why)use($dnsSend,$refused,$rows,$saved):void{
     $before=Operation::count();$count=count($rows());$refused($dnsSend(['do'=>'switch']),$why);
@@ -143,6 +150,7 @@ Cache::flush();same('succeeded',$management->run($submit($d,$driver,'ds_delete',
 $opens=$clock->now()->modify('+1 day')->getTimestamp();$clock->instant=$clock->now()->modify('+23 hours');same(['wait',$opens],[$saved()['state'],$saved()['wait']->getTimestamp()],'The page says from when');$switch('Less than a day after the DS record went');
 $clock->instant=$clock->now()->modify('+61 minutes');same(1,storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog[@open]//input[@name="do"][@value="switch"]')->length,'After a day the question opens');
 $refused($dnsSend(['do'=>'switch','digest'=>str_repeat('a',64)]),'Another list than the one asked about');
+$later=$dnsOpen()->getOriginalContent()->getData()['page'];
 $response=$dnsSend(['do'=>'switch']);$op=$last();same(['nameservers',302],[$op->action,$response->getStatusCode()],'The switch is sent');
 // Once it may have been sent, nobody knows which nameservers answer: the page has only the words of the domain page.
 $moved=static fn()=>($to=$dnsOpen()->getOriginalContent()->getData()['page']->moving)&&isset($to['new'])?[$to['now'],$to['new'],$to['free']]:null;
@@ -152,6 +160,9 @@ $waits=static function()use($dnsOpen,$dns,$owners,$post,$d):bool{
 };
 same([true,null],[$waits(),$moved()],'The page waits, and the nameservers in use are still known');
 $state->fault='refused';Cache::flush();$management->run($op->id,$driver);$state->fault='';Cache::flush();same('failed',$dnsOpen(['sent'=>$op->id])->getOriginalContent()->getData()['page']->saved['state'],'A refused switch says so');
+// One staff closed without the registrar's answer may have been made, so the page doesn't say it wasn't.
+$dnsSend(['do'=>'switch']);$op=$last();$state->apply=false;Cache::flush();same('uncertain',$management->run($op->id,$driver)->state,'This switch has no answer');$close($op);$state->apply=true;Cache::flush();
+same('unconfirmed',$dnsOpen(['sent'=>$op->id])->getOriginalContent()->getData()['page']->saved['state'],'A switch staff closed is not called unmade');
 $dnsSend(['do'=>'switch']);$state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'The switch was sent and has no answer yet');$ours=array_map(static fn($i)=>'dns'.$i.'.name-services.com',range(1,5));
 same([[$theirs,$ours,true],0],[$moved(),storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog[@open]')->length],'The old nameservers are only the previous ones, and no second switch is offered');
 // A sync that already reads the new ones leaves no previous nameservers to name, in both directions.
@@ -161,9 +172,19 @@ $synced=static function(array $to,string $why)use($clock,&$d,$moved):void{
 };
 $synced(['dns1.name-services.com','dns2.name-services.com'],'The registrar’s own nameservers are already there');
 $state->apply=true;$state->ns=['dns1.name-services.com','dns2.name-services.com'];Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The switch is confirmed');same(null,$saved(),'The records are in use');expect($state->ns!==$theirs,'The registrar answers now');same(2,count($rows()),'With the same records');same(null,$staff()['saved'],'Staff see them in use');
+// A form opened while the records were only saved doesn't write them now that they answer, for the customer or for staff, also after a new type.
+$before=Operation::count();$key=$dnsKey('A');$typed=['digest'=>$later->digest,'record'=>['type'=>'A','name'=>'later','value'=>'198.51.100.7']];
+$says=static function(array $in,string $why)use($dnsSend,$refused){$answer=$dnsSend($in);$refused($answer,$why);return $answer->getOriginalContent()->getData()['form']['said'];};
+same([OwnerRecords::NOW_LIVE,OwnerRecords::NOW_LIVE,OwnerRecords::KEPT],array_map(static fn($in)=>$says($in+['live'=>'0'],'A form for the saved list'),[$typed,['key'=>$key]+$typed,['key'=>$key,'digest'=>$later->digest,'do'=>'delete']]),'A save hears that the records came into use');
+$live=$dnsOpen()->getOriginalContent()->getData()['page']->digest;
+$form=storefrontDom($dnsSend(['shown'=>'TXT','live'=>'0']+$typed)->getContent());same([$later->digest,'0'],array_map(static fn($name)=>$form->query('//input[@name="'.$name.'"]')->item(0)?->getAttribute('value'),['digest','live']),'A new type keeps the list the form was opened on');
+try{[$action,$input]=$later->change(null,$typed['record']);(new ManagementForms($management,$ports))->submit($manager,$d->fresh(),$action,$input+['confirmed'=>'1'],bin2hex(random_bytes(32)));expect(false,'Staff are refused too');}
+catch(DomainException $error){same(ManagementForms::RECORDS_REQUIRED,$error->getMessage(),'Staff are refused too');}
+same($before,Operation::count(),'Nothing prepared for later is sent');
 $submit($d,$driver,'nameservers',['nameservers'=>$theirs]);$state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'A change away has no answer yet');same([true,[$state->ns,$theirs,false]],[$waits(),$moved()],'Nor does the page say the records are in use');
 $synced(array_reverse($theirs),'The new nameservers are already there');
 $state->apply=true;$state->ns=$theirs;Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The change away is confirmed');
+same(OwnerRecords::NOT_LIVE,$says(['digest'=>$live,'live'=>'1','record'=>$typed['record']],'A form for the live list'),'A save hears that the records went out of use');
 // The registrar takes 50 records over all types. A full list can still be changed.
 $state->dns=array_map(fn($i)=>['name'=>'h'.$i,'type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],range(1,49));$state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.','host_id'=>1]];
 Cache::flush();same('refreshed',$observer->run($d->id),'A full list is read');$before=Operation::count();

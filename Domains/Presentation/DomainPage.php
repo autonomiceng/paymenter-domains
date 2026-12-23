@@ -43,7 +43,8 @@ final class DomainPage
         $invoice = ctype_digit($number) ? '#'.$number : $number;
         return ['title' => $order['kind'] === 'transfer' ? 'Domain transfer' : 'Domain registration',
             'note' => "Starts after invoice $invoice is paid in full.",
-            'url' => $order['invoice'], 'label' => 'Pay invoice'];
+            // A payment on its way leaves nothing to pay, as on a renewal invoice (DomainStates::renewalInvoice).
+            'url' => $order['invoice'], 'label' => $order['processing'] ?? false ? 'Open invoice' : 'Pay invoice'];
     }
     /** The one notice at the top of the page: text, tone and its one action, or null when nothing needs doing.
      * Amber (warn) means the customer has a step. Work that is ours reads blue (ours()), as Under review does. */

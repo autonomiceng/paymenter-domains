@@ -14,12 +14,15 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
 /** No inferred completeness or edit grants. Last-good evidence remains historical after a failed read. */
 final class RecordFamilies
 {
+    /** The registrar keeps SRV records apart and that list is unread, so nobody knows how many DNS records there are. */
+    public static function srvUnread(string $registrar,?array $srv): bool { return $srv===null&&!RegistrarRegistry::dnsDelta($registrar); }
     public static function owner(OwnedDomain $page,array $facts): OwnedDomain
     {
         $management=$page->management;
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;
+            if ($key==='dns'&&isset($section['records'])&&self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)) { $section['partial']=true; }
             // While the registrar's nameservers don't answer, the row says what is saved there for later.
             if ($key==='dns'&&($section['saved']??false)&&isset($section['records'])) {
                 $management[$key]=[...$section,'prepared'=>count($section['records'])+count($section['fixed'])+count($management['srv']['records']??[])];continue;
@@ -163,6 +166,8 @@ final class RecordFamilies
         }
         $outside=$status['families']['dns']['expectation']==='unsupported';
         $rows=[];$caa=[];$caaAt=null;
+        // Ordinary records alone are no list while SRV, read apart, has no answer.
+        $whole=self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)?['dns'=>null]+$confirmed:$confirmed;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
                 $limited=$kind==='glue'&&$state==='partial'&&empty($f['read_failed'])&&RegistrarRegistry::namedGlue($d->registrar_key);
@@ -175,7 +180,7 @@ final class RecordFamilies
                 $counted=$count.' '.$unit;
                 $limit=match(true){$kind!=='dns'||!$outside||$host==='ours'=>'',$host==='hosting'=>'In your hosting control panel',default=>'Ask your DNS host for these records.'};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
-                    'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,...($kind==='dns'?['host'=>$host,'hosting'=>$hosting,'srv'=>count($confirmed['srv']['value']??[])]:[]),
+                    'confirmed'=>$whole[$kind]??null,'counted'=>$counted,...($kind==='dns'?['host'=>$host,'hosting'=>$hosting,'srv'=>count($confirmed['srv']['value']??[])]:[]),
                     'customer'=>$limit,
                     'staff'=>$kind==='dns'&&$host==='ours'?'Change these on our nameservers.':$limit];
                 $index=array_key_last($rows);

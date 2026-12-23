@@ -70,7 +70,7 @@ class PayCheck
     public function held(Invoice $invoice): ?array
     { return $this->heldAmong([$invoice])[$invoice->id] ?? null; }
     /** The same for a list, by invoice: the first held domain's answer. A list shows `short`, staff read `reason`, the customer
-     * `text`. Reads our own records only: no registrar call, and it closes nothing. */
+     * `text`; `domain` is its record id. Reads our own records only: no registrar call, and it closes nothing. */
     public function heldAmong(iterable $invoices): array
     {
         $open = collect($invoices)->where('status', 'pending')->pluck('id'); $held = [];
@@ -84,7 +84,7 @@ class PayCheck
                 'redemption' => ['Redemption', "{$name} can’t be renewed.", 'Open a ticket to ask if we can restore it.'],
                 'deadline' => ['Renewal deadline passed', "The renewal deadline for {$name} has passed.", 'Open a ticket.'],
             };
-            $held[$op->invoice_id] = ['why' => $why, 'name' => $name, 'short' => $short, 'reason' => $reason, 'text' => "{$reason} {$ask}"];
+            $held[$op->invoice_id] = ['why' => $why, 'domain' => (int) $op->domain->id, 'name' => $name, 'short' => $short, 'reason' => $reason, 'text' => "{$reason} {$ask}"];
         }
         return $held;
     }

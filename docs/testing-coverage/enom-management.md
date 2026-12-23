@@ -8,11 +8,13 @@ processing and an audited, encrypted fingerprint/protocol-bound management revie
 Revoking that review stops new changes; retained attempts can still reconcile while
 the deployment opt-in remains on.
 
-Only nameservers, registrar lock, DNS, SRV and DS are composed. DNS/SRV/DS also
+Only nameservers, registrar lock, DNS, SRV, DS and glue are composed. DNS/SRV/DS also
 require the existing `domains_dns_tools` server setting, default false. Complete,
 current initial inventory authorizes whole-list editors; dispatch independently
 checks ownership, provider ID and preimage. Unknown or partial readback cannot
-claim success or expose destructive forms. Other actions remain unavailable.
+claim success or expose destructive forms. With management accepted for
+the account, Enom TEST also accepts adding, updating and deleting a glue record.
+Other actions remain unavailable.
 
 Every physical request counts against the per-login Enom TEST send limit
 (`domains.enom_test_sends_per_day` and `domains.enom_test_sends_per_minute`). The count

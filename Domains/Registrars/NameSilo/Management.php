@@ -174,7 +174,8 @@ class Management extends ManagementProtocol
         if (self::dsAction($r->action)) {
             // The inherited one-use engine grant remains the only path to a physical mutation.
             $mapping = $this->dsMapping($r, true);
-            return $this->settle($r, $c, $mapping->command, $this->write($r, $c, $mapping->command, $mapping->parameters()));
+            $refused = Ds::refused($this->write($r, $c, $mapping->command, $mapping->parameters()), $mapping->command, self::NOT_DONE);
+            return $this->observeDs($refused ? $this->kept($r, $c, ['refused'=>true]) : $r, $c);
         }
         $p = $r->payload(); $args = ['domain' => $r->name];
         if ($r->action === 'nameservers') { foreach ($p['nameservers'] as $i => $ns) { $args['ns'.($i + 1)] = $ns; } }
@@ -274,25 +275,30 @@ class Management extends ManagementProtocol
     {
         $mapping = DnsSequence::mapping($r->name, $r->payload()['delta']);
         $body = $this->write($r, $c, $mapping->command, $mapping->parameters()); $ack = Dns::acknowledgement($body, $mapping);
-        if ($ack->outcome === Outcome::Success && is_string($ack->value('record_id'))) {
-            $facts = ['record_id'=>$ack->value('record_id')]; $this->acknowledge($r, $c, $facts);
-            $r = new ManagementRequest($r->binding, $r->key, $r->name, $r->action, $r->payload(), $r->providerId, domainId: $r->domainId, sequence: [...$r->sequence(), 'ack'=>$facts]);
-        }
-        return $this->settle($r, $c, $mapping->command, $body);
+        $facts = match (true) {
+            $ack->outcome === Outcome::Success && is_string($ack->value('record_id')) => ['record_id'=>$ack->value('record_id')],
+            Dns::refused($body, $mapping->command, self::NOT_DONE) => ['refused'=>true],
+            default => [],
+        };
+        return $this->observeDns($facts ? $this->kept($r, $c, $facts) : $r, $c);
     }
-    /** A DNS or DS step is refused when NameSilo says so and the complete list read right after is still the one the step started from. */
-    private function settle(ManagementRequest $r, RequestContext $c, string $command, #[\SensitiveParameter] string $body): ManagementResult
+    /** What NameSilo answered to a DNS or DS step, saved with its attempt before anything is read back, so a failed read loses nothing. */
+    private function kept(ManagementRequest $r, RequestContext $c, array $facts): ManagementRequest
     {
-        $read = $this->observe($r, $c); $after = $read->facts()['sequence_preimage'];
-        [$reply, $records] = $r->action === 'dns' ? [Dns::class, DnsSequence::records(...)] : [Ds::class, Ds::records(...)];
-        if (!$reply::refused($body, $command, self::NOT_DONE) || $after['state'] !== 'complete') { return $read; }
-        return $records($after) === $records($r->sequence()['preimage']) ? new ManagementResult(false, false, $read->facts(), true) : $read;
+        $this->acknowledge($r, $c, $facts);
+        return new ManagementRequest($r->binding, $r->key, $r->name, $r->action, $r->payload(), $r->providerId, domainId: $r->domainId, sequence: [...$r->sequence(), 'ack'=>$facts]);
+    }
+    /** What a list read says about a sent step, right after it or on any later check. A kept refusal ends it once the complete list is still the one it started from. */
+    private static function stepResult(ManagementRequest $r, bool $confirmed, array $after, \Closure $records): ManagementResult
+    {
+        $refused = !$confirmed && ($r->sequence()['ack']['refused'] ?? false) && $after['state'] === 'complete' && $records($after) === $records($r->sequence()['preimage']);
+        return new ManagementResult($confirmed, false, ['sequence_preimage'=>$after], $refused);
     }
     private function observeDns(ManagementRequest $r, RequestContext $c): ManagementResult
     {
         $this->owned($r, $c); $observed = $this->dnsInventory($r, $c);
         $proven = DnsSequence::confirm($r->sequence()['preimage'], $observed, $r->payload()['delta'], $r->sequence()['ack']['record_id'] ?? null);
-        return new ManagementResult($proven !== null, false, ['sequence_preimage'=>$observed]);
+        return self::stepResult($r, $proven !== null, $observed, DnsSequence::records(...));
     }
 
     // DS records: allowed only by reviewed registry facts, frozen into the plan so readback describes what was sent.
@@ -353,6 +359,6 @@ class Management extends ManagementProtocol
     {
         $mapping = $this->dsMapping($r, false); $this->owned($r, $c);
         $observed = $this->dsInventory($r, $c);
-        return new ManagementResult(Ds::confirm($mapping, $r->sequence()['preimage'], $observed), false, ['sequence_preimage'=>$observed]);
+        return self::stepResult($r, Ds::confirm($mapping, $r->sequence()['preimage'], $observed), $observed, Ds::records(...));
     }
 }

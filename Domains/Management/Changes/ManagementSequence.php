@@ -88,8 +88,8 @@ final class ManagementSequence
         self::pair($parent,$step);
         ManagementAuthority::retire($step, ['actor_id'=>$actor, 'at'=>$at->format(DATE_ATOM)], $at);
     }
-    /** The registrar refused a step, so the owner's request ends with it and can be saved again. Confirmed steps stay and the rest is never sent. */
-    public static function refuse(Operation $step, $operations, \DateTimeImmutable $at): void
+    /** The registrar refused a step, or staff ended one nobody can confirm, so the owner's request ends with it and can be saved again. Confirmed steps stay and the rest is never sent. */
+    public static function end(Operation $step, $operations, \DateTimeImmutable $at): void
     {
         $key=self::parentKey($step->policy['management'] ?? null);$parent=$key===null?$step:$operations->firstWhere('operation_key',$key);
         if (!$parent) { return; }
@@ -97,7 +97,7 @@ final class ManagementSequence
         foreach ($planned?self::members($parent,$operations):[$parent] as $op) {
             if ($op->id===$step->id || !in_array($op->state,['queued','held'],true) || !ManagementEvidence::idle($op)) { continue; }
             $planned?self::pairPlan($parent,$op):self::pair($parent,$step);
-            Operations::apply($op, OperationEvent::Close, ['safe_code'=>$planned?'management_definitely_unsent':'management_provider_refused','completed_at'=>$at]);
+            Operations::apply($op, OperationEvent::Close, ['safe_code'=>$planned||ManagementEvidence::staffFailed($step)?'management_definitely_unsent':'management_provider_refused','completed_at'=>$at]);
         }
     }
     /** The step that says how a request stands: the first one not confirmed. A refusal is that step's own, never the request's unsent last step's. */

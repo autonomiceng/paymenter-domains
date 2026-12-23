@@ -12,7 +12,8 @@ final class DsState
     public const CUSTOMER='DS changes are not offered for this TLD yet. Contact support if you need DNSSEC.';
     public const STAFF='DS record changes are not supported for this TLD yet, so DNSSEC changes stay off.';
     /** The switch while nobody has read the domain's DS records: to the customer, and to staff, who can read them. */
-    public const UNREAD='We couldn’t check DNSSEC. Try again, or open a ticket.', UNREAD_STAFF='We couldn’t check DNSSEC. Sync the domain and try again.';
+    public const UNREAD='We couldn’t check DNSSEC. Try again, or open a ticket.', UNREAD_STAFF='We couldn’t check DNSSEC. Sync the domain and try again.',
+        UNSIGNED='These nameservers don’t support DNSSEC. To use DNSSEC, choose nameservers that do.';
     public static function off(Domain $d): bool
     { return $d->registrar_key==='namesilo'&&(new DsRegistryPolicy)->snapshot($d->domain)===null; }
     /** Why staff can't change DS records on this TLD, naming it; null when they can. */

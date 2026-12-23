@@ -7,7 +7,7 @@
 @media (max-width:639px){.domains-dialog .fi-modal-footer .fi-modal-footer-actions,.domains-dialog .fi-modal-footer:is(.fi-align-end,.fi-align-right) .fi-modal-footer-actions{display:flex;flex-direction:column-reverse;align-items:stretch}.domains-dialog .fi-modal-footer-actions>*{width:100%}}
 .domains-mono,.domains-wrap,.domains-panel-head-title,.domains-row .fi-in-entry-content-col{overflow-wrap:anywhere}
 /* The invoice keeps its due date beside it; on a phone what follows the head's link has its own line. */
-.domains-panel-head-group{display:inline-flex;flex-wrap:wrap;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{flex-basis:100%}}
+.domains-panel-head-group{display:inline-flex;flex-wrap:wrap;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{display:flex;flex-basis:100%}}
 .domains-title{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0}
 /* Not read and other calm words: the panel's muted gray, the same tone as a gray fact value. */
 .domains .domains-muted{color:var(--e-muted,var(--gray-400))}

@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{NativePresenter, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\StaffRefund;
-use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, TermChoice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, PayCheck};
@@ -124,7 +124,9 @@ same('pending', $read($renewal)->renewalInvoice['state'], 'An imported domain na
 $clock->instant = new DateTimeImmutable('2027-10-18T11:59:00Z');
 $has('service() renewal', $read($renewal)->renewNow, 'status');
 $payCheck = new PayCheck($bindings, $clock);
-$has('held()', $payCheck->held($bill->fresh()), 'text', 'name', 'short', 'reason');
+$has('held()', $payCheck->held($bill->fresh()), 'text', 'domain', 'name', 'short', 'reason');
+same((int) $domain->id, $payCheck->held($bill->fresh())['domain'], 'held() names the domain record');
+expect(DomainPage::EXPIRY_PENDING !== '', 'A host says what stands beside an expiry while a paid renewal is under way');
 same([$bill->id => $payCheck->held($bill->fresh())], $payCheck->heldAmong(App\Models\Invoice::all()), 'heldAmong() gives the held invoices of a list by their id');
 
 // CartNotice: a host hides its totals without a price and clears the notice when it changes a line.

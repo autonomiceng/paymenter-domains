@@ -44,8 +44,8 @@ final readonly class OwnedDnsController
             $in=RawPost::body($request);$row=is_array($in['record']??null)?array_filter($in['record'],is_string(...)):[];$old=$page->entry($in['key']??null);
             if (($in['do']??null)==='switch') { return $this->use($request,$d,$page,$in,$nonce); }
             $delete=($in['do']??null)==='delete';$type=$row['type']??'';$type=isset(DnsRecord::TYPES[$type])?$type:'A';
-            // A new type shows its own fields first. The script asks for them too.
-            if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$in['shown']??$type]+$row)]); }
+            // A new type shows its own fields first, still for the list the form was opened on. The script asks for them too.
+            if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$in['shown']??$type]+$row)]+array_map(fn($v)=>is_string($v)?$v:'',['digest'=>$in['digest']??'','live'=>$in['live']??''])); }
             if (!$page->editable) { throw new \DomainException($page->sending?DomainManagement::PRIOR_UNRESOLVED:(string)$page->domain->changesRefused); }
             $same=$page->digest===($in['digest']??null);
             if ($delete?!$old&&$same:$old&&!array_diff_assoc($old['row'],$row)) { return redirect()->route('domains.domains.dns',$domain); }
@@ -60,16 +60,16 @@ final readonly class OwnedDnsController
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
             UnexpectedError::log($error,'customer dns',$domain);
             // A delete whose record left the list has no form to come back to.
-            $back=$row?DnsRecord::blank($type,['type'=>$type]+$row):$old['row']??null;$said=self::said($error,$delete);
+            $back=$row?DnsRecord::blank($type,['type'=>$type]+$row):$old['row']??null;$said=self::said($error,$delete,($in['live']??null)===($page->saved?'1':'0')?!$page->saved:null);
             return $this->page($request,$d,$page,$back?['key'=>$old['key']??null,'row'=>$back,'said'=>$said]:null,422,said:$back?null:$said);
         }
     }
-    /** Why a save was refused here, before anything went to the registrar. */
-    private static function said(\Throwable $error,bool $delete): string
+    /** Why a save was refused here, before anything went to the registrar. $live says that the records came into use or went out of it since the form was opened. */
+    private static function said(\Throwable $error,bool $delete,?bool $live): string
     {
         return match(true) {
             $error instanceof ReadDeferred=>ManagementForms::REGISTRAR_BUSY,
-            $error->getMessage()===ManagementForms::RECORDS_REQUIRED=>$delete?OwnerRecords::KEPT:OwnerRecords::CHANGED,
+            $error->getMessage()===ManagementForms::RECORDS_REQUIRED=>$delete?OwnerRecords::KEPT:match($live) { true=>OwnerRecords::NOW_LIVE,false=>OwnerRecords::NOT_LIVE,null=>OwnerRecords::CHANGED },
             $error->getMessage()===OwnerRecords::FULL=>OwnerRecords::FULL,
             $error->getMessage()===DomainManagement::PRIOR_UNRESOLVED=>OwnerRecords::WAITS,
             default=>DomainPage::HELD[$error->getMessage()]??UnexpectedError::CUSTOMER,
