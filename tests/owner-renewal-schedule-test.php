@@ -6,20 +6,16 @@ use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 [$op]=$prepare(placeholderComFixtureName('owner-calendar-placeholder.com'));
 $d=$op->domain()->firstOrFail();
 same('succeeded',$reconcile->run($op->id)->state,'Registration confirms the registrar expiry');
 $d=$d->fresh();$server=$d->service->product->server;
 foreach(['domains_issue_days'=>30,'domains_due_days'=>7] as $key=>$days){$server->settings()->updateOrCreate(['key'=>$key],['value'=>$days,'type'=>'integer']);}
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');
-$expected=['expiry'=>'2027-10-18','issue'=>'2027-09-18','due'=>'2027-10-11'];
 same(null,$owners->present($d->fresh())->renewalDue,'No due date before an invoice is issued');
-$summary=(new DomainSummaries())->one($user,$d->id,$clock->now()->getTimestamp());
-same([$expected['issue'],$expected['due']],[$summary->renewalIssueAt,$summary->renewalDueAt],'Summary shares billing calendar dates');
 // An early invoice is due on the date the calendar gives.
 $invoice=$billing->invoice($d->id,$user,1);
-same($expected['due'],$invoice->due_at->format('Y-m-d'),'Writer shares the displayed due date');
+same('2027-10-11',$invoice->due_at->format('Y-m-d'),'Billing dates the invoice from the saved calendar');
 $renewal=Operation::where('invoice_id',$invoice->id)->sole();
 same($invoice->due_at->format('Y-m-d'),$owners->present($d->fresh())->renewalDue,'Exact retained pending invoice owns its due date');
 DB::table('domains_operations')->where('id',$renewal->id)->update(['state'=>'held']);

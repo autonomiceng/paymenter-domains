@@ -90,7 +90,7 @@ foreach (['2027-10-13T00:30:00+05:30'=>null,'2027-10-12T23:30:00-07:00'=>'2027-1
  $clock->time=new DateTimeImmutable($local);$projected=$owners->present($d->fresh(),false);
  $listed=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($owner,$d->id,$clock->now()->getTimestamp());
  same($due===null,($projected->renewalInvoice['state']??null)==='review','Detail reads the billing clock date '.$local);
- same([$due===null,$due],[$listed->renewalInvoiceReview,$listed->renewalDueAt],'Domains list agrees with the domain page at '.$local);
+ same($due===null,$listed->renewalInvoiceReview,'Domains list agrees with the domain page at '.$local);
 }
 }
 $clock->time=new DateTimeImmutable('2027-09-25T00:00:00Z');

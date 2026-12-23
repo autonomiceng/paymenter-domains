@@ -35,7 +35,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
         foreach ($flags as $i => $flag) {
             $dtos[] = new \Paymenter\Extensions\Servers\Domains\Presentation\DomainSummary(reservedFixtureName('example-'.$i.'.example.com'), null, 'managed',
                 'domain.registration.platform', ['domain.active'],
-                \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings::all(), null, null, null, null, null,
+                \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings::all(), null, null, null, null,
                 ['detail' => '/domains/'.$i], testEnvironment: $flag);
         }
         $paginator = new \Illuminate\Pagination\LengthAwarePaginator(collect($dtos), count($dtos), 25);
@@ -49,7 +49,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
     // One status pill per domain. Registration and renewal details have their own sections.
     $strings = DomainSummaryStrings::all();
     $dto = static fn (string $name, string $kind, string $registration, array $states, ?string $state = null) => new DomainSummary($name, null, $kind,
-        $registration, $states, $strings, null, null, null, null, null, ['detail' => '/domains/'.$name], renewalOff: in_array('adopt.renewal_off', $states, true),
+        $registration, $states, $strings, null, null, null, null, ['detail' => '/domains/'.$name], renewalOff: in_array('adopt.renewal_off', $states, true),
         statusState: $state);
     $rows = [
         'active-unchecked' => ['domain.registration.platform', ['domain.active'], 'Active', 'active'],
@@ -72,7 +72,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
     $offRow = $dom->query('//tbody/tr[td/a[normalize-space()="renewal-off.example"]]')->item(0);
     same('Off', trim($dom->query('td[@data-label="Auto-renew"]', $offRow)->item(0)->textContent), 'Renewal column says Off');
     same(0, substr_count($offRow->textContent, 'Auto-renew off'), 'Index row leaves Off to the Renewal column');
-    $pendingOff = new DomainSummary('pending-off.example', null, 'managed', 'domain.registration.unknown', ['adopt.pending', 'adopt.renewal_off'], $strings, null, null, null, null, null, ['detail' => '/domains/pending-off.example'], renewalOff: true);
+    $pendingOff = new DomainSummary('pending-off.example', null, 'managed', 'domain.registration.unknown', ['adopt.pending', 'adopt.renewal_off'], $strings, null, null, null, null, ['detail' => '/domains/pending-off.example'], renewalOff: true);
     $pendingRow = storefrontDom(view('domains::index', ['domains' => new \Illuminate\Pagination\LengthAwarePaginator([$pendingOff], 1, 25)])->render())->query('//tbody/tr')->item(0);
     expect(!$pendingOff->renewalOffShown(), 'Pending verification never counts as a shown renewal off');
     same('On', trim($pendingRow->getElementsByTagName('td')->item(3)->textContent), 'Pending row Renewal column: the Under review pill explains the wait');

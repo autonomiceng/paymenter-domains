@@ -9,7 +9,6 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * daysLeft: whole days from today to the expiry date. renewalInvoiceMissing: auto-renew is on and the renewal invoice
  * should exist by now but does not, before expiry (the list shows Expired after it). renewalInvoiceOverdue: the same, kept after expiry
  * for the detail page. expiryWaits: what the missing expiry waits for (import, registration or transfer).
- * renewalIssueAt: the calendar issue date of a renewal invoice that does not exist yet (Y-m-d). renewalDueAt is its due date, or the issued invoice's.
  * order: a pending order's payment, as on OwnedDomain.
  * abandoned: a cart order closed unpaid and never sent. Staff keep the record; customer lists leave it out. */
 final readonly class DomainSummary
@@ -24,12 +23,10 @@ final readonly class DomainSummary
         public ?string $expiry,
         public ?string $expiryPrecision,
         public ?string $expirySource,
-        public ?string $renewalDueAt,
         public ?string $renewalPrice,
         public array $urls,
         public bool $renewalOff=false,
         public bool $renewalReminderOff=false,
-        public bool $renewalDueProjected=false,
         public bool $testEnvironment=false,
         public ?array $nameservers=null,
         public ?string $statusState=null,
@@ -38,7 +35,6 @@ final readonly class DomainSummary
         public ?int $daysLeft=null,
         public bool $renewalInvoiceMissing=false,
         public ?string $expiryWaits=null,
-        public ?string $renewalIssueAt=null,
         public array $order=[],
         public bool $abandoned=false,
         public bool $renewalInvoicePaid=false,

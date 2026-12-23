@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 storefrontViews();$out=$argv[1]??'';expect(is_dir($out),'Output directory required');
 $strings=DomainSummaryStrings::all();
 $dto=static fn(string $name,string $kind,array $more)=>new DomainSummary($name,null,$kind,'domain.registration.unknown',[],$strings,...[
-    'expiry'=>null,'expiryPrecision'=>null,'expirySource'=>null,'renewalDueAt'=>null,'renewalPrice'=>null,
+    'expiry'=>null,'expiryPrecision'=>null,'expirySource'=>null,'renewalPrice'=>null,
     'urls'=>['detail'=>'/domains/'.$name,'support'=>'/tickets/create'],...$more]);
 $rows=[
     $dto('real.example','managed',['expiry'=>'2027-03-01','daysLeft'=>129,'renewalPrice'=>'$14.99','statusState'=>'active']),
