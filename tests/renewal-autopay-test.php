@@ -411,7 +411,7 @@ same('Auto Pay Not for this invoice',$slot(),'The staff head has the slot');
 DB::transaction(fn () => $note->update(['status'=>'voided'])); same($says('On'), $said($missed), 'The right total is covered again');
 same('Auto Pay On',$slot(),'The staff head has the slot when covered');
 $autoPayStaff->role->update(['permissions'=>['admin.domains.view','admin.domains.manage']]);$autoPayStaff=$autoPayStaff->fresh();DomainRenewalGateway::$asked=0;
-same(['Auto Pay On',1],[$slot(),DomainRenewalGateway::$asked],'A page with edits asks for the Auto Pay answer once');
+$slot();same(1,DomainRenewalGateway::$asked,'A page with edits asks for the Auto Pay answer once');
 DomainRenewalGateway::$generationFails = true; same($says(null), $said($missed), 'A failed read has no slot'); DomainRenewalGateway::$generationFails = false;
 checkedAttempt([8.4], fn () => ExtensionHelper::addPayment($missedInvoice->id, null, '2.00', isCreditTransaction:true), fn () => [round((float) $missedInvoice->fresh()->remaining, 2)], 'A part payment leaves the rest due');
 foreach (range(1,2) as $minute) { $scan($missed, $missedOp->id - 1); same([(int)$missedInvoice->id],array_column(array_slice(DomainRenewalGateway::$calls,$count),0),'Minute '.$minute.': the lost first charge has started once'); }

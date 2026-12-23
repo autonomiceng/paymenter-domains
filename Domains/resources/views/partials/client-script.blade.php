@@ -156,7 +156,7 @@
     document.querySelectorAll('a[data-dialog-open]').forEach(link => {
         const dialog = document.getElementById(link.hash.slice(1));
         if (!dialog || typeof dialog.showModal !== 'function') return;
-        link.addEventListener('click', event => { event.preventDefault(); if (dialog.open) dialog.close(); dialog.showModal(); });
+        link.addEventListener('click', event => { event.preventDefault(); link.closest('dialog')?.close(); if (dialog.open) dialog.close(); dialog.showModal(); });
     });
     document.querySelectorAll('[data-dialog-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog')?.close()));
     document.querySelectorAll('dialog.domains-edit[open]').forEach(dialog => {

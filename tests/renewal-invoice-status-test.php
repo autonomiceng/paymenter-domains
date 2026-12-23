@@ -53,10 +53,10 @@ foreach (['failed'=>true,'processing'=>false] as $paymentStatus=>$declined) {
     same($declined,$current['declined']??false,'The newest transaction determines the decline message');
     same([],$reads,'Projecting a batched renewal does not query its transactions again');
 }
-// Staff read a payment on its way in the customer's words, before and after the invoice's deadline, and keep their own link to it.
+// Staff read a payment on its way in the customer's words until the invoice's deadline, then that the invoice is under review. They keep their own link to it.
 $open=static fn()=>DomainDecisions::for($d->fresh())['Open invoice']??null;$at=$clock->instant;
-foreach([$at,new DateTimeImmutable($d->provider_expires_at->format('Y-m-d').'T12:00:00Z')] as $clock->instant){
-    same([__('invoices.payment_processing'),\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceUrl((int)$replacement->id)],[$open()['sub']??null,$open()['url']??null],'Staff see the payment on its way at '.$clock->instant->format('Y-m-d'));
+foreach([[$at,__('invoices.payment_processing')],[new DateTimeImmutable($d->provider_expires_at->format('Y-m-d').'T12:00:00Z'),\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INVOICE['review']]] as [$clock->instant,$word]){
+    same([$word,\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceUrl((int)$replacement->id)],[$open()['sub']??null,$open()['url']??null],'Staff read the invoice with a payment on its way at '.$clock->instant->format('Y-m-d'));
 }
 DB::table('invoice_transactions')->where('invoice_id',$replacement->id)->update(['status'=>'failed']);
 same([\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INVOICE['review'],false],[$open()['sub']??null,isset(DomainDecisions::for($d->fresh())['Next invoice'])],'Past its deadline an unpaid invoice is under review, not due');
