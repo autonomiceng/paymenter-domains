@@ -10,19 +10,17 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\{PanelKit,PanelKitDetail,Pa
 use Paymenter\Extensions\Servers\Domains\Installation\Installer;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
-/** The kit's account server id. A host skin (DOMAINS_PANEL_SETUP) is set up before the page is built. */
-function panelKitFixture(): int
+/** A host skin (DOMAINS_PANEL_SETUP) is set up before the page is built. */
+function panelKitFixture(): void
 {
     config(['domains.time_zone' => 'America/Los_Angeles']);
     \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();staffPanel();Installer::installFresh();
-    $account=fixtureAccount(1,'enom',DemoData::ACCOUNTS['enom']);
-    fixtureReminders($account['server_id'],[]);
+    fixtureAccount(1,'enom',DemoData::ACCOUNTS['enom']);
     // The kit and its page type examples.
     $pages=[PanelKit::class,PanelKitDetail::class,PanelKitSettings::class,PanelKitList::class,PanelKitRecords::class,PanelKitHistory::class];
     $panel=Filament::getPanel('admin');$panel->pages($pages);
     Route::name('filament.admin.')->prefix($panel->getPath())->group(static function()use($panel,$pages){foreach($pages as $page){$page::registerRoutes($panel);}});
     app('router')->getRoutes()->refreshNameLookups();app('router')->getRoutes()->refreshActionLookups();
-    return $account['server_id'];
 }
 /** Reminder days a reader sees, by direction: each number belongs to the before or after word that follows it, so a
  * swapped side fails while wording and punctuation never matter. Numbers with no direction land in none.
@@ -39,10 +37,10 @@ function panelKitShownDays(string $text): array
     foreach($days as &$side){sort($side);}unset($side);
     return $days;
 }
-/** The reminder days saved for a server, by direction, in the same shape. @return array{before: list<int>, after: list<int>, none: list<int>} */
-function panelKitSavedDays(int $server): array
+/** The saved reminder days, by direction, in the same shape. @return array{before: list<int>, after: list<int>, none: list<int>} */
+function panelKitSavedDays(): array
 {
-    $saved=fixtureReminders($server);
+    $saved=fixtureReminders();
     $days=['before'=>json_decode($saved->before_days,true),'after'=>json_decode($saved->after_days,true),'none'=>[]];
     foreach($days as &$side){$side=array_map('intval',$side);sort($side);}unset($side);
     return $days;

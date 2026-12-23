@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal,EnomTestRenewal};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAutoPay};
 set_exception_handler(static function(Throwable $e):never{fwrite(STDERR,$e::class.': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");exit(1);});
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);Mail::fake();
@@ -25,8 +25,5 @@ $holder=static function(string $suffix)use($makeRenewal,$checkout,$on,$clock,$cy
     return [$d,$b];
 };
 $actor=staffUser(['admin.domains.view','admin.domains.manage-policy',StaffSettingsReview::permission('late_renewal')]);
-$toggle=static function(bool $on)use($actor,$server):void{
-    $ticket=StaffSettingsReview::ticket($actor->id,$server->id,null,'late_renewal',StaffSettingsReview::stamp($server->id,null));
-    $r=new StaffSettingsReview($actor->id,$server->id,null,'late_renewal',$ticket,'Account renewal review');$r->input(['accept'=>$on]);EnomLateRenewal::review($r,['accept'=>$on]);
-};
 tldPanel();app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites($renewBindings));
+$toggle=static fn(bool $on)=>fixtureRules($server,['late_renewal'=>$on]);

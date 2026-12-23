@@ -6,7 +6,6 @@
   "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
  "Admin/Actions/SettingsActions.php": [
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",
   "Registrars\\Enom\\Accounts\\EnomTestSendLimit",
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
@@ -181,14 +180,12 @@
  "Staff/Settings/StaffSettingsReview.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Enom\\Accounts\\ApiCallLimits",
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestTransfer"
  ],
  "Staff/Settings/StaffSettingsWrites.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Enom\\Accounts\\ApiCallLimits",
-  "Registrars\\Enom\\Accounts\\EnomLateRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestTransfer"
  ],

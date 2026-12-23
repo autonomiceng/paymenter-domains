@@ -14,13 +14,12 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Sal
 use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, RegistrarFactories, RegistrarRegistry};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SettingsInventory, StaffSettingsReview, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SettingsInventory, SiteRules, StaffSettingsReview, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 /** What happened and the fix, printed as one line. */
@@ -62,6 +61,14 @@ abstract class TestConsole extends \Illuminate\Console\Command
         return self::FAILURE;
     }
 
+    /** Both setup commands save site rules that affect every registrar. */
+    protected function requireTestAccounts(): void
+    {
+        if (Account::where('environment', Environment::Live->value)->exists()) {
+            throw new TestRefused('this site has a Live registrar account', 'use a site with only Test registrar accounts');
+        }
+    }
+
     protected function testServer(int $id): Server
     {
         $server = Server::find($id);
@@ -72,6 +79,15 @@ abstract class TestConsole extends \Illuminate\Console\Command
             throw new TestRefused('server '.$server->id.' holds a live registrar account', 'use a server whose account is in the TEST environment');
         }
         return $server;
+    }
+
+    protected function staff(): User
+    {
+        $users = User::where('email', (string) $this->option('staff'))->limit(2)->get();
+        if ($users->count() !== 1) {
+            throw new TestRefused('no single staff user has the email given with --staff', 'pass --staff=<email> of a staff user with Domains settings permissions');
+        }
+        return $users->first();
     }
 
     private function writeRefusal(string $text): void
@@ -99,15 +115,6 @@ abstract class TestCommand extends TestConsole
             throw new TestRefused('server '.$server->id.' has no Enom TEST account, which prepare, refresh and readiness read', 'run domains:test-configure first');
         }
         return $account;
-    }
-
-    protected function staff(): User
-    {
-        $users = User::where('email', (string) $this->option('staff'))->limit(2)->get();
-        if ($users->count() !== 1) {
-            throw new TestRefused('no single staff user has the email given with --staff', 'pass --staff=<email> of a staff user with Domains settings permissions');
-        }
-        return $users->first();
     }
 
     /** Credentials come from standard input only, never from arguments the process list shows. */
@@ -241,6 +248,7 @@ final class TestPrepare extends TestCommand
 
     protected function work(Server $server): int
     {
+        $this->requireTestAccounts();
         $endings = [];
         foreach ((array) $this->argument('endings') as $token) {
             if (!preg_match('/^([a-z0-9][a-z0-9.-]{0,62}):([1-9]|10)$/D', (string) $token, $m) || isset($endings[$m[1]])) {
@@ -282,6 +290,24 @@ final class TestCatalogue extends TestCommand
         $sold = (new TestSetup($account, $this->staff()))->sellAll();
         $this->line(json_encode(['server_id' => (int) $server->id, 'registrar' => $account->registrar_key, 'saved' => count($sold['saved']),
             'unchanged' => count($sold['unchanged']), 'other_seller' => count($sold['other_seller']), 'refused' => (object) $sold['refused']], JSON_THROW_ON_ERROR));
+        return self::SUCCESS;
+    }
+}
+
+/** The demo's rules for every registrar account, saved through the reviewed writer. A second run changes nothing. */
+final class TestRules extends TestConsole
+{
+    protected $signature = 'domains:test-rules {--staff= : Email of the staff user the review records}';
+    protected $description = 'Save the demo rules for prices, orders, renewals and reminder emails on a demo or local site';
+
+    protected function runTest(): int
+    {
+        $this->requireTestAccounts();
+        $staff = $this->staff();
+        $this->step = 'saving the demo rules';
+        $changed = TestSetup::siteRules($staff);
+        $this->line(json_encode(['changed' => $changed, 'rules' => array_map(static fn (string $rule) => SiteRules::describe($rule, SiteRules::read($rule)),
+            array_combine(array_keys(SiteRules::CHOICES), array_keys(SiteRules::CHOICES)))], JSON_THROW_ON_ERROR));
         return self::SUCCESS;
     }
 }
@@ -340,7 +366,6 @@ final class TestReadiness extends TestCommand
         $feed = $scheduler->status($binding);
         $facts += ['catalogue_generation' => $generation, 'credential_revision' => app(AccountBindings::class)->offerCredentialRevision($binding),
             'feed' => ['state' => $feed['state'], 'succeeded_at' => $feed['succeeded_at'] ?? null, 'remaining' => $feed['remaining'] ?? 0], 'refresh_units' => $binding->registrarKey === 'namesilo' ? 1 : $setup->refreshUnits()];
-        $billing = RenewalBillingSettings::read((int) $server->id);
         $blocker = StaffSettingsWrites::processingBlocker($account);
         $check('processing', (bool) $account->processing_enabled, 'run domains:test-prepare');
         $check('runtime', $blocker === null, (string) $blocker);
@@ -350,7 +375,7 @@ final class TestReadiness extends TestCommand
             'turn on TEST registration and the '.($nameSilo ? 'NameSilo' : 'Enom').' catalogue in the site config');
         $check('renewal_review', $settings->purchaseAccepted('renewal'), 'run domains:test-prepare');
         $check('management_review', $settings->managementAccepted(), 'run domains:test-prepare');
-        $check('owner_renewals', $billing['manual'] && !$billing['scheduled'], 'run domains:test-prepare');
+        $check('owner_renewals', SiteRules::on('early_renewal'), 'run domains:test-rules');
         $refresh = $nameSilo ? 'sync NameSilo prices in the staff panel' : 'run domains:test-refresh';
         // Prices from a good read are applied over several turns. The saved ones still sell until they expire.
         $syncing = in_array($feed['state'], ['queued', 'running'], true) && isset($feed['succeeded_at']) && empty($feed['failure']);
@@ -542,7 +567,7 @@ return static function (): Application {
         throw new \RuntimeException('The Domains demo console requires a local or testing CLI.');
     }
     $console = new Application(app(), app('events'), 'demo');
-    foreach ([TestConfigure::class, TestEnroll::class, TestPrepare::class, TestCatalogue::class, TestRefresh::class,
+    foreach ([TestConfigure::class, TestEnroll::class, TestPrepare::class, TestRules::class, TestCatalogue::class, TestRefresh::class,
         TestReadiness::class, TestProof::class, TestFacts::class, TestPurchase::class] as $command) {
         $console->resolve($command);
     }

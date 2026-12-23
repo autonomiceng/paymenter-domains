@@ -15,8 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 use Paymenter\Extensions\Servers\Domains\Installation\{FreshInstallation, Verification};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
@@ -63,13 +62,11 @@ class StaffSettingsWrites
         }
         $now??=$clock->now();$r->input($data);
         if($r->action==='enom_answer'){RegistrarAnswers::record($r,$data,$now);return null;}
-        if($r->action==='late_renewal'){EnomLateRenewal::review($r,$data);return null;}
         if($r->action==='activate'){EnomLiveActivation::review($r,$data);return null;}
         if(preg_match('/^(?:test|live)_(management|renewal|transfer)$/D',$r->action,$switch)){
             $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->sole());
             RegistrarRegistry::settings($binding)->review($switch[1],$r,$data);return null;
         }
-        if($r->action==='renewal_billing'){RenewalBillingSettings::save($r,$data);return null;}
         if(isset(SiteRules::CHOICES[$r->action])){SiteRules::save($r,$data);return $r->action==='price_freshness'?$this->republishSold():null;}
         if($r->action==='call_limits'){ApiCallLimits::save($r,$data);return null;}
         if($r->action==='restore_cost'){\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost::save($r,$data);return null;}

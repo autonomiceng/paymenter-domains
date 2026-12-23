@@ -52,6 +52,13 @@ final class RegistrarRegistry
     public static function yearlyRateOnly(string $registrar): bool { return $registrar === 'enom'; }
     /** NameSilo has no proof of what an imported domain costs to renew, so we do not bill it. */
     public static function pricesImports(string $registrar): bool { return $registrar === 'enom'; }
+    /** The connected registrars whose expired domains can renew late, or every one we support before any is connected. Null when none can. */
+    public static function lateRenewals(): ?string
+    {
+        $keys = Account::distinct()->orderBy('registrar_key')->pluck('registrar_key')->all() ?: array_keys(self::CREDENTIAL_KEYS);
+        return implode(' and ', array_map(Accounts::displayName(...), array_filter($keys, self::lateRenewal(...)))) ?: null;
+    }
+    public static function lateRenewal(string $registrar): bool { return $registrar === 'enom'; }
     public static function glueAddress(string $registrar,#[\SensitiveParameter] mixed $input): string
     {
         if (self::ipv4Glue($registrar)) { return implode(', ',Glue::addresses($input)); }

@@ -3,9 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Renewal\BillingCalendar};
-use App\Models\{Invoice,Server,ServiceCancellation};
+use App\Models\{Invoice,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
@@ -18,8 +17,7 @@ final class BalanceForecast
     public static function for(Account $account, \DateTimeImmutable $now, ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $catalogue=null): array
     {
         $total='0.000000';$unknown=0;$count=0;$unreadable=0;$unpriced=0;$unobserved=[];$priced=[];
-        $settings=Server::find($account->server_id)?->settings()->whereIn('key',SettingsInventory::CALENDAR)->get();
-        try{$timing=$settings?BillingCalendar::timing($settings):null;}catch(\Throwable){$timing=null;}
+        try{$timing=BillingCalendar::timing();}catch(\DomainException){$timing=null;}
         $catalogue ??= \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
         try{$binding=$catalogue?AccountBindings::binding($account):null;}catch(\Throwable){$binding=null;}
         Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)

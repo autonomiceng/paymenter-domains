@@ -7,12 +7,15 @@ use Filament\Forms\Components\{Hidden, TagsInput, TextInput};
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\FieldRules;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{NewAccountLimits, UnpaidHoldSetting};
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SiteRules, StaffSettingsWrites};
@@ -35,6 +38,19 @@ final class SiteRuleActions
         [$min,$max]=[UnpaidHoldSetting::MIN,UnpaidHoldSetting::MAX];
         return self::form('unpaid_hold',[self::scope(),self::number('minutes','Close after (minutes)',$min,$max,fn()=>SiteRules::read('unpaid_hold'))
             ->helperText($min.' to '.number_format($max).' minutes. Default '.UnpaidHoldSetting::DEFAULT.'.')],'This also applies to open unpaid orders.');
+    }
+    public static function renewalInvoices(): Action
+    {
+        $saved=fn(string $day)=>SiteRules::read('renewal_billing')[$day]??null;
+        return self::form('renewal_billing',[self::scope(),
+            self::number('issue_days','Issue (days before expiry)',BillingCalendar::MIN_DUE+1,BillingCalendar::MAX_ISSUE,fn()=>$saved('issue'))
+                ->helperText('Before the due date, up to '.BillingCalendar::MAX_ISSUE.' days before expiry. Default '.BillingCalendar::DEFAULT_ISSUE.'.')
+                ->rule(fn(Get $get)=>FieldRules::rule(static function(mixed $value,\Closure $fail)use($get):void {
+                    $due=filter_var($get('due_days'),FILTER_VALIDATE_INT);
+                    if($due!==false&&filter_var($value,FILTER_VALIDATE_INT)!==false&&(int)$value<=$due){$fail('Must be more than the due days ('.$due.').');}
+                })),
+            self::number('due_days','Due (days before expiry)',BillingCalendar::MIN_DUE,BillingCalendar::MAX_ISSUE-1,fn()=>$saved('due'))
+                ->helperText('At least '.BillingCalendar::MIN_DUE.' days before expiry. Default '.BillingCalendar::DEFAULT_DUE.'.')],'Invoices already issued keep their dates.');
     }
     public static function reminders(): Action
     {
@@ -72,12 +88,17 @@ final class SiteRuleActions
                 Notification::make()->success()->title('Saved')->send();
             });
     }
-    /** The switch asks first, both ways. */
+    /** Each switch asks first, both ways. */
     public static function toggle(string $rule): Action
     {
         $turn=fn()=>SiteRules::on($rule)?'Turn off':'Turn on';
-        return Action::make($rule.'_switch')->visible(fn()=>self::can($rule))->modalWidth('lg')->modalSubmitActionLabel($turn)
-            ->modalHeading(fn()=>$turn().' reminder emails for all registrars?')
+        // Filament adds its own question to a confirmation with no description, so that one opens as a plain form.
+        return Action::make($rule.'_switch')->visible(fn()=>self::can($rule))->requiresConfirmation($rule!=='reminders')->modalWidth('lg')->modalSubmitActionLabel($turn)
+            ->modalHeading(fn()=>$turn().' '.match($rule){'reminders'=>'reminder emails for all registrars','early_renewal'=>'early renewal for all registrars','late_renewal'=>'late renewal'}.'?')
+            ->modalDescription(fn()=>match(true){$rule==='reminders'=>null,
+                $rule==='early_renewal'=>SiteRules::on($rule)?'Customers can no longer pay before the scheduled renewal invoice.':'Customers can pay before the scheduled renewal invoice.',
+                default=>SiteRules::on($rule)?'If a paid late renewal is still unsent at its deadline, we return the payment.'
+                    :'Eligible expired '.RegistrarRegistry::lateRenewals().' domains can renew for one year. Auto Pay tries once if enabled.'})
             ->schema([self::ticket($rule)])
             ->action(static function(array $data)use($rule):void {
                 $on=!SiteRules::on($rule);self::save($rule,[...$data,'on'=>$on,'reason'=>$on?'Turned on':'Turned off']);

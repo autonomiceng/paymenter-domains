@@ -27,12 +27,8 @@ final class NameSiloFeatureSettings
     {
         try{
             $s=Server::findOrFail($b->serverId)->settings()->where('key',SettingsInventory::namesilo($feature))->first();
-            // Preserve TEST defaults; an unsaved renewal choice also requires both billing switches.
-            if(!$s){
-                $billing=$feature==='renewal'?RenewalBillingSettings::read($b->serverId):null;
-                return $b->environment===Environment::Test&&self::enabled($b,$feature)
-                    &&($feature!=='renewal'||$billing['scheduled']&&$billing['manual']);
-            }
+            // Preserve TEST defaults; an unsaved renewal choice also requires the account's scheduled invoices.
+            if(!$s){return $b->environment===Environment::Test&&self::enabled($b,$feature)&&($feature!=='renewal'||RenewalBillingSettings::scheduled($b->serverId));}
             $v=$s->encrypted?json_decode($s->value,true,8,JSON_THROW_ON_ERROR):null;
             return ($v['fingerprint']??null)===$b->fingerprint&&($v['enabled']??null)===true;
         }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}

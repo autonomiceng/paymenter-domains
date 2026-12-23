@@ -52,12 +52,12 @@ foreach($siblings as $sibling){$sibling->update(['body'=>'Custom sibling email',
 $before=$siblings->map(fn($row)=>$row->fresh()->getAttributes())->all();ReminderTemplates::ensure();
 same($before,$siblings->map(fn($row)=>$row->fresh()->getAttributes())->all(),'Other managed templates retain custom content and settings');
 
-$row=fixtureReminders($d->server_id);
+$row=fixtureReminders();
 $saves=static fn()=>array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($d->server_id,'staff_settings'),static fn($entry)=>isset($entry['after']['reminders'])));
 same(1,count($saves()),'Schedule change has retained actor/reason/before/after audit');
-commerceReject(fn()=>fixtureSaveReminders($staff, (int)$d->server_id, true, '7', '3', 'test_stale', 'older revision'));
-foreach([str_repeat('é',4),str_repeat('é',501),"valid\xff"] as $bad){commerceReject(fn()=>fixtureSaveReminders($staff, (int)$d->server_id, true, '7', '3', $bad, $row->revision));}
-fixtureSaveReminders($staff, (int)$d->server_id, true, '7', '3', str_repeat('🦦',500), $row->revision);
+commerceReject(fn()=>fixtureSaveReminders($staff, true, '7', '3', 'test_stale', 'older revision'));
+foreach([str_repeat('é',4),str_repeat('é',501),"valid\xff"] as $bad){commerceReject(fn()=>fixtureSaveReminders($staff, true, '7', '3', $bad, $row->revision));}
+fixtureSaveReminders($staff, true, '7', '3', str_repeat('🦦',500), $row->revision);
 $audit=$saves();same(str_repeat('🦦',500),end($audit)['reason'],'Schedule accepts 500 Unicode characters');
 commerceReject(fn()=>ReminderSchedules::offsets('bogus,7'));
 // Unknowns and missing/held obligations create staff alerts without a customer guess.
@@ -79,7 +79,7 @@ foreach ([false, true] as $sentBeforeUpgrade) {
     $name = $sentBeforeUpgrade ? 'owner-off-upgraded-placeholder.com' : 'owner-off-reminder-placeholder.com';
     [$ownerOff]=$make(placeholderComFixtureName($name),false);
     $ownerOff->update(['renewal_policy'=>[...$ownerOff->renewal_policy,'owner_auto_renew'=>false]]);
-    $enable(0,'30,7','3');
+    $enable('30,7','3');
     $originalZone = date_default_timezone_get();
     try {
         date_default_timezone_set('Pacific/Auckland');
@@ -120,7 +120,7 @@ $x->update(['observation'=>[]]);DB::table('domains_operations')->where('id',$ren
 expect($reminders->remind((int)$x->id),'Below-cost invoice is never blocked by margin');
 expect(DB::table('domains_obligation_alerts')->where('operation_id',$renew->id)->where('code','below_cost')->exists(),'Original operation margin alert retained');
 // Fair durable cursors: a broken first account still gives the other its next turn.
-$enable(1);$clock->instant=new DateTimeImmutable('2027-10-11T12:00:00Z');
+$enable();$clock->instant=new DateTimeImmutable('2027-10-11T12:00:00Z');
 $other=\Paymenter\Extensions\Servers\Domains\Models\Domain::create(['user_id'=>$d->user_id,'service_id'=>987654,'domain'=>'second-reminder-placeholder.com','sld'=>'second-reminder-placeholder','tld'=>'com','server_id'=>$tlds[1]->server_id,'registrar_key'=>$tlds[1]->registrar_key,'account_fingerprint'=>$tlds[1]->account_fingerprint,'status'=>'registration_pending']);
 $a=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),1),false);$b=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),1),false);
 expect(count($a)===1&&$b===[$other->id]&&!array_intersect($a,$b),'Both accounts take independent durable turns');

@@ -11,7 +11,7 @@ use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,TldResource};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{
-    Capabilities, CatalogueFreshness, Facts, Intent, OfferState, StaffCatalogue,
+    CatalogueFreshness, Facts, Intent, StaffCatalogue,
 };
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{NativeEditorNotice, PricingEditorNotice, Sheet};
@@ -23,7 +23,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Missing,Reader,StaffTime};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalBillingSettings};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal;
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** Rows for a registrar account's sections and System checks.
@@ -76,15 +77,16 @@ final class AccountChecklist
                 default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
             $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>!$paused&&($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':null,'help'=>$help]:$row;
         }
-        if ($binding !== null && $a->registrar_key === 'enom') {
-            $on=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored($binding);
-            $ready=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::available($binding);
-            $cause=match(true){$ready=>null,$settings->purchaseAccepted('renewal')=>'Ask your site admin to record Enom’s late renewal evidence.',
-                $switches['renewal']['on']=>null,default=>'Turn on Renewals first.'};
-            $rows[]=self::paused($a,self::row('Late renewal',$on?'On':'Off',$on?'success':null,$on?null:$cause,$ready||$on?'late_renewal':null,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::HELP));
-        }
-        if($a->registrar_key==='namesilo'){$rows[]=self::row('Late renewal','Not supported',null,null,null,'Renew expired domains only through a registrar-supported late renewal process. NameSilo late renewal is not available here.');}
+        if($binding!==null&&($late=self::lateRenewal($a,$binding))!==null){$rows[]=$late;}
         return $rows;
+    }
+    /** The site allows late renewal and this account can't do it yet, with why. Null when it can, or while the site rule is off. */
+    private static function lateRenewal(Account $a,AccountBinding $binding): ?array
+    {
+        if(!SiteRules::on('late_renewal')){return null;}
+        if(!RegistrarRegistry::lateRenewal($a->registrar_key)){return self::row('Late renewal','Not supported by this registrar');}
+        if(EnomLateRenewal::available($binding)){return null;}
+        return self::row('Late renewal','Paused',null,RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?'Ask your site admin to record this registrar’s late renewal evidence.':'Turn on Renewals first.');
     }
     /** Live stays off until activation; sent transfers keep reconciling after revocation. */
     private static function transfers(Account $a,?object $binding,?bool $gate,\Closure $off): array
@@ -110,10 +112,9 @@ final class AccountChecklist
     private static function writeSwitch(Account $a,string $label,string $key,bool $on,string $help): array
     {
         $live=$a->environment==='live';$action=($live?'live_':'test_').$key;
-        if($key==='renewal'){$help=self::billingHelp((int)$a->server_id,$help);}
         $row=self::paused($a,match(true){$on=>self::row($label,'On','success',$key==='transfer'?self::transferCause(true):null,$action,$help),
             $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,'Paused until setup is approved. Use Activate to see what is missing.',null,$help),
-            $key==='renewal'&&RenewalBillingSettings::read((int)$a->server_id)['issue_days']===null=>self::row($label,'Off',null,'Renewal billing is paused. Fix the invoice days first.',null,$help),
+            $key==='renewal'&&SiteRules::read('renewal_billing')===null=>self::row($label,'Off',null,'Renewal billing is paused. Save the invoice days in Domains > Settings first.',null,$help),
             default=>self::row($label,'Off',null,$key==='transfer'?self::transferCause(false):null,$action,$help)});
         return $row;
     }
@@ -124,11 +125,6 @@ final class AccountChecklist
             return match(true){$settings->managementAccepted()=>null,!$settings->managementEnabled()=>['changes are paused by site or account setup','ask your site admin to check setup'],
                 $a->environment==='live'&&!EnomLiveActivation::current($b)=>['Live setup approval is not current','ask staff who approve Live spending to review setup'],
                 default=>['changes are paused','ask staff who manage registrar settings to review management approval']};}catch(\Throwable){return ['management readiness could not be read','ask your site admin to check setup'];}
-    }
-    private static function billingHelp(int $server,string $help): string
-    {
-        $billing=RenewalBillingSettings::read($server);
-        return $help.(!$billing['scheduled']&&$billing['manual']?' Invoices are owner-requested only; scheduled billing is off.':'');
     }
     /** Orders stop or start every registrar request on this account. Saved credentials must match before they can start.
      * Off already says they are paused, as the page head does, so the cause gives only the next step. On has no next step,
@@ -150,41 +146,22 @@ final class AccountChecklist
     private static function paused(Account $a,array $row): array
     {
         if($row['value']!=='Off'||in_array($row['label'],[self::TRANSFER_LABEL],true)){return $row;}
-        $domains=Domain::where('server_id',$a->server_id)->where('billing_managed',true);
-        if($row['label']==='Late renewal'){
-            $now=app(Clock::class)->now();
-            $ids=$domains->select(['id','provider_expires_at'])->cursor()->filter(fn(Domain $domain)=>DomainBilling::expired($domain,$now))->pluck('id');
-            $count=$ids->count();$first=$ids->first();
-        }else{$count=$domains->count();$first=$count===1?$domains->value('id'):null;}
-        if($count>0){$row['paused']=['count'=>$count,'domain'=>$count===1?(int)$first:null,'server'=>(int)$a->server_id];}
+        $domains=Domain::where('server_id',$a->server_id)->where('billing_managed',true);$count=$domains->count();
+        if($count>0){$row['paused']=['count'=>$count,'domain'=>$count===1?(int)$domains->value('id'):null,'server'=>(int)$a->server_id];}
         return $row;
     }
     /** One System checks row for managed domains that wait on Off switches, linked to the domain or the account's list.
-     * Each count is a subset of the account's managed domains, so the largest is the total. Late renewal counts only
-     * expired domains, so beside other switches it gives its own count. @return list<array> */
+     * Every switch counts the same managed domains. @return list<array> */
     public static function pausedChecks(array $rows): array
     {
         $paused=array_values(array_filter($rows,fn(array $row)=>isset($row['paused'])));
         if(!$paused){return [];}
-        $top=array_reduce($paused,fn(?array $carry,array $row)=>$carry===null||$row['paused']['count']>$carry['count']?$row['paused']:$carry);
-        ['count'=>$count,'domain'=>$domain,'server'=>$server]=$top;
-        $late=array_values(array_filter($paused,fn(array $row)=>$row['label']==='Late renewal'))[0]['paused']['count']??null;
-        $labels=array_values(array_diff(array_column($paused,'label'),['Late renewal']));$last=array_pop($labels);
-        // Switch names are plural (Orders, Renewals) except Late renewal.
-        $off=match(true){$last===null=>'Late renewal is off.',
-            default=>($labels?implode(', ',$labels).' and ':'').$last.' are off.'.($late===null?'':' Late renewal is also off for '.$late.' expired '.($late===1?'domain':'domains').'.')};
+        ['count'=>$count,'domain'=>$domain,'server'=>$server]=$paused[0]['paused'];
+        // Switch names are plural (Orders, Renewals).
+        $labels=array_column($paused,'label');$last=array_pop($labels);$off=($labels?implode(', ',$labels).' and ':'').$last.' are off.';
         try{$url=$domain!==null?DomainResource::getUrl('view',['record'=>$domain]):DomainResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$server]]]);}catch(\Throwable){$url=null;}
         return [[...self::row('Managed domains waiting',(string)$count,'warning',$off,null,'Managed domains on this account that wait until these switches are on.'),
             'buttons'=>[Action::make('paused_domains')->label($domain!==null?'Open domain':'View domains')->link()->size('sm')->url($url)->visible($url!==null)]]];
-    }
-    /** A bad saved calendar can't be saved back, so this switch waits for Edit schedule. It only works while Renewals is on, so otherwise the row says so with no switch. On with a bad calendar keeps its switch: it shows what customers can still do. */
-    private static function renewEarly(int $server): array
-    {
-        try { $a=Account::where('server_id',$server)->firstOrFail();$renewing=RegistrarRegistry::settings(AccountBindings::binding($a))->renewalsOn(); } catch (\Throwable) { $renewing=false; }
-        $billing=RenewalBillingSettings::read($server);$on=$renewing&&$billing['manual'];$bad=$billing['issue_days']===null;
-        $help='Lets customers pay for a renewal before the invoice goes out.';$blocked=match(true){!$renewing=>'Needs Renewals on.',$bad=>'Fix the invoice days first.',default=>null};
-        if($blocked!==null&&!$on){return self::row('Customer can renew early',$blocked,null,null,null,$help);}
-        return self::row('Customer can renew early',$on?'On':'Off',$on?'success':null,$blocked,$blocked===null?'renew_early':null,$help);
     }
     private static function tlds(Account $a,?object $binding,?StaffCatalogue $offers,?\Closure $sales,bool $connectionPaused): array
     {
@@ -257,53 +234,13 @@ final class AccountChecklist
         $sync=Sheet::button(SettingsActions::syncAll((int)$a->server_id));
         return [$sync,Action::make('open_tlds_'.$a->server_id)->label('Open TLDs')->link()->size('sm')->url($url)->visible(fn()=>$url!==null&&!$sync->isVisible())];
     }
-    /** @return list<array> */
-    public static function renewals(int $server,?\Closure $sales=null): array
+    /** Selected TLDs whose registrar terms we haven't read, so they sell one year at a time. Null when every one is read: a healthy account says nothing. */
+    public static function terms(Account $a): ?array
     {
-        $billing=RenewalBillingSettings::read($server);$rows=[];
-        foreach(['issue_days'=>['Invoice issued','How long before expiry the renewal invoice goes out.'],'due_days'=>['Invoice due','How long before expiry the customer must pay.']] as $key=>[$label,$help]){
-            $rows[]=$billing[$key]===null?self::row($label,null,null,'Saved invoice days are invalid. New renewal invoices wait.','renewal_billing',$help):self::row($label,$billing[$key].' days before expiry',null,null,'renewal_billing',$help);
-        }
-        $rows[]=self::renewEarly($server);
-        try{$a=Account::where('server_id',$server)->sole();$binding=AccountBindings::binding($a);
-            // Use the same effective sales projection as TLDs & pricing; don't fill the preview with unsold catalogue entries.
-            $sold=[];$defaultSell=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($a->catalogue_defaults)['defaultSell']??true;$offers=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed();
-            $query=\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$server)->where('account_fingerprint',$binding->fingerprint)->orderBy('tld');
-            $fallback=(clone $query)->limit(10)->get();
-            $snapshot=$sales?->__invoke();
-            // An explicit selling stop cannot become an effective offer. Filter it before loading costs.
-            (clone $query)->where(function($q)use($defaultSell):void{
-                $q->where('catalogue_intent->sell',true);
-                if($defaultSell){$q->orWhereNull('catalogue_intent->sell');}
-            })->chunk(StaffCatalogue::ACCOUNT_BATCH,function($tlds)use($offers,$snapshot,&$sold):bool{
-                $states=$snapshot??$offers?->accountSales($tlds)??[];
-                foreach($tlds as $t){$sales=$states[$t->id]['acquisition']??[];
-                    if((($sales['register']??false)||($sales['transfer']??false))&&count($sold)<10){$sold[]=$t;}
-                }
-                return count($sold)<10;
-            });
-            $preview=collect($sold)->concat($fallback)->unique('id')->take(10);
-            try { $facts=Capabilities::routed()?->staffTermFacts($binding,$preview->pluck('tld')->all())??[]; }
-            catch (\Throwable) { $facts=[]; }
-            try { $work=OfferState::decode($a->offer_work)['facts']??[]; }
-            catch (\Throwable) { $work=[]; }
-            foreach($preview as $t){
-                $terms=(isset($facts[$t->tld])
-                    ?self::termRows($facts[$t->tld]['ready'],$facts[$t->tld]['facts'])
-                    :self::missingTermRows($t->tld,$work[$t->tld]['due_at']??null))[0];
-                $unknown=$terms[1]==='Missing';
-                $rows[]=[...self::row(($unknown?'Unknown term range ':'').'.'.$t->tld,$terms[1],null,$terms[2],null,'Registration terms confirmed for this TLD. Review the current registry rules in Edit terms.'),'buttons'=>[Sheet::link('terms_'.$t->id,$unknown?'Review TLD rules':'Edit terms',WhatYouSell::salesUrl(['account'=>$server,'tld'=>$t->tld]))]];
-            }
-        }catch(\Throwable){/* Current setup remains visible when term facts cannot be read. */}
-        $terms=TldTerms::summary($server);$attention=count($terms['attention']);
-        try{$url=TldResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$server],'needs_attention'=>['isActive'=>true]]]);}catch(\Throwable){$url=null;}
-        // Nothing to do when every selected TLD has its terms: no instruction and no link to an empty list.
-        $rows[]=[...self::row('Selected TLD terms',$terms['read'].' of '.$terms['total'].' read',$attention?'danger':null,
-            $attention?$attention.' '.($attention===1?'needs':'need').' attention. Review current registrar terms on the TLD list.':null,null,
-            'Whether the current registrar renewal terms are saved for each TLD you sell. They refresh on a schedule.'),
-            'buttons'=>$attention?[Sheet::link('selected_terms','View TLDs needing attention',$url)]:[]];
-        $rows[]=self::row('Scheduled renewals','1 year',null,null,null,'Scheduled renewal invoices remain annual.');
-        return $rows;
+        $count=count(TldTerms::summary((int)$a->server_id)['attention']);
+        if($count===0){return null;}
+        try{$url=TldResource::getUrl('index',['filters'=>['server_id'=>['value'=>(string)$a->server_id],'needs_attention'=>['isActive'=>true]]]);}catch(\Throwable){$url=null;}
+        return [...self::row('TLD terms',$count.' '.($count===1?'TLD':'TLDs').' affected','warning','Only one-year registrations are available.'),'buttons'=>[Sheet::link('selected_terms','View TLDs',$url)]];
     }
     /** Failing checks first. @return array{failing:list<array>,passing:list<array>} */
     public static function system(): array
@@ -376,7 +313,7 @@ final class AccountChecklist
         $stale=app(Clock::class)->now()->getTimestamp()-(int)$last>self::WORKER_STALE_SECONDS;
         return $stale?self::row('Background worker',null,'danger','Last run '.StaffTime::at((int)$last).'. Check the scheduler and the queue worker.',null,self::WORKER):self::row('Background worker','OK',null,Sheet::moment((int)$last,'Last run'),null,self::WORKER);
     }
-    public static function termReadiness(?\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding,string $ending): array
+    public static function termReadiness(?AccountBinding $binding,string $ending): array
     {
         try {
             if($binding===null){throw new \DomainException;}

@@ -280,7 +280,7 @@ final class DomainBilling
     private function requireRequest(array $l, bool $manual, ?int $years = null, bool $late = false): array
     {
         self::requireAuthority($l, $this->bindings, $manual);
-        $timing = BillingCalendar::timing($l['settings']);
+        $timing = BillingCalendar::timing();
         $expiry = $l['domain']->provider_expires_at ?? throw new RuntimeIneligible(RuntimeReason::MissingAnchor);
         $calendar = BillingCalendar::dates($expiry, ...$timing);
         $settings = $l['settings']->pluck('value', 'key');

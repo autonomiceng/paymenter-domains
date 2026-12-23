@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
@@ -27,7 +27,7 @@ final class StaffSettingsReview
     public const STAFF_REQUIRED='Current staff permissions required.';
     public const REGISTRAR_OFF='Registrar unavailable.';
     public const KEY_USED='Review key used.';
-    public const ACTIONS=['new_account_limits'=>'Edit order review','price_freshness'=>'Edit maximum price age','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Activate live sales','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_management'=>'Change live DNS, nameservers and contacts','live_renewal'=>'Change live renewals','test_management'=>'Change test DNS, nameservers and contacts','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit renewal schedule','reminders'=>'Edit reminder emails','unpaid_hold'=>'Edit unpaid orders','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
+    public const ACTIONS=['new_account_limits'=>'Edit order review','price_freshness'=>'Edit maximum price age','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Activate live sales','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_management'=>'Change live DNS, nameservers and contacts','live_renewal'=>'Change live renewals','test_management'=>'Change test DNS, nameservers and contacts','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit renewal invoices','early_renewal'=>'Change early renewal','reminders'=>'Edit reminder emails','unpaid_hold'=>'Edit unpaid orders','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
 
         'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit TLDs for sale','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Turn Orders on or off','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
     private array $verified=[];
@@ -39,7 +39,7 @@ final class StaffSettingsReview
     private ?string $synced=null;
     private ?\Closure $catalogueStamp=null;
     public function input(array $data): void
-    { $this->input=array_intersect_key($data,array_flip(['age_days','limit_minor','hours','registration','renewal','management','operation_id','attempt_hash','outcome','case_reference','ending','endings','changes','rule','rule_changed','counts','rows','only','history_action','fee_percent','fee_fixed','retained_annual_retail','mode','markup','round_up','fixed_register','fixed_renew','fixed_transfer','seller','register','transfer','renew','enabled','min_years','max_years','accept','terms','registry','verified','timezone','lag','retention','scheduled','manual','issue_days','due_days','minutes','on','before','after'])); }
+    { $this->input=array_intersect_key($data,array_flip(['age_days','limit_minor','hours','registration','renewal','management','operation_id','attempt_hash','outcome','case_reference','ending','endings','changes','rule','rule_changed','counts','rows','only','history_action','fee_percent','fee_fixed','retained_annual_retail','mode','markup','round_up','fixed_register','fixed_renew','fixed_transfer','seller','register','transfer','renew','enabled','min_years','max_years','accept','terms','registry','verified','timezone','lag','retention','issue_days','due_days','minutes','on','before','after'])); }
     /** Actual accepted intent changes, captured under the writer locks. */
     public function salesRows(array $rows, bool $defaultsChanged = false): void
     { $this->input['rows']=$rows; $this->input['changes']=array_fill_keys(array_keys($rows),true); $this->input['rule_changed']=$defaultsChanged; }
@@ -50,7 +50,7 @@ final class StaffSettingsReview
     /** Saving these publishes prices, so they also need the publish permission. */
     public const PUBLISHES=['override','remove_override','default_pricing'];
     /** Rights an action needs instead of its own. Staff who could edit the rule and the fee keep Default pricing, with no role changes. */
-    public const NEEDS=['sales_setup'=>['seller'],'default_pricing'=>['default_rule','card_fee'],'reminders'=>[]];
+    public const NEEDS=['sales_setup'=>['seller'],'default_pricing'=>['default_rule','card_fee'],'early_renewal'=>['renewal_billing'],'reminders'=>[]];
     public static function permission(string $action): string
     {if(!isset(self::ACTIONS[$action])){throw new \DomainException('Unknown settings action.');}return in_array($action,['call_limits','price_freshness','restore_cost'],true)?'admin.domains.settings.configure':'admin.domains.settings.'.$action;}
     public static function rights(string $action): array
@@ -188,11 +188,10 @@ final class StaffSettingsReview
                 return $v?['timezone'=>$v->timezone,'lag'=>$v->lagSeconds,'retention'=>$v->retentionSeconds,'vocabulary'=>$v->vocabulary,...(HistoryAcceptances::builtIn($b,$action)?['source'=>'built_in']:[])]:null;}catch(\Throwable){return 'unavailable';}},[\Paymenter\Extensions\Servers\Domains\Data\Action::Register,\Paymenter\Extensions\Servers\Domains\Data\Action::Renew,\Paymenter\Extensions\Servers\Domains\Data\Action::Transfer]),
             'sellers'=>SalesPolicy::when($t,fn($q)=>$q->where('tld',$t->tld))->limit($t?1:0)->lockForUpdate()->get()->map(fn($p)=>['tld'=>$p->tld,'server'=>$p->server_id,'revision'=>$p->revision,'register'=>$p->register_enabled,'transfer'=>$p->transfer_enabled])->all(),
             'prices'=>Price::where('server_id',$server)->when($t,fn($q)=>$q->where('tld',$t->tld))->orderBy('id')->limit($t?12:0)->lockForUpdate()->get()->map(fn($p)=>['id'=>$p->id,'revision'=>$p->revision,'hold'=>$p->hold_reason])->all(),
-            ...(in_array($this->action,['activate','renewal_billing','test_renewal','live_renewal'],true)?['renewal_billing'=>RenewalBillingSettings::read($server,true)]:[]),
+            ...(in_array($this->action,['activate','test_renewal','live_renewal'],true)?['scheduled_invoices'=>RenewalBillingSettings::scheduled($server,true)]:[]),
             ...($this->action==='call_limits'?['call_limits'=>$a?ApiCallLimits::forAccount($a):null]:[]),
             ...($this->action==='restore_cost'?['restore_cost'=>RestoreCost::read($server)]:[]),
             'live_activation'=>$live,
-            ...($this->action==='late_renewal'?['late_renewal'=>$a?EnomLateRenewal::stored(AccountBindings::binding($a)):false]:[]),
             'snapshot'=>self::stamp($server,$tld,true)];
     }
     /** Outcome audit grants no authority; retain it even if permissions or the saved state changed during I/O. */

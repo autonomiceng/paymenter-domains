@@ -8,11 +8,10 @@ Transfer availability uses the neutral reader's `availability(Action::Transfer)`
 transferable, with independent explicit `premium=false`. Enom requires registered 211 plus positive
 Transferable, with premium/platinum/EAP exclusions.
 
-TransferPrecheck uses the account `domains_transfer_endings` allowlist, or the TLDs with Transfers on in What
-you sell when none is saved. It also requires an annual term, ordinary ASCII identity and a known
+TLDs & pricing decides which TLDs offer transfers. TransferPrecheck checks registrar support. It also requires an annual term, ordinary ASCII identity and a known
 registry schema. Only .us accepts a nonempty schema, using the [registration fields](offer-feeds.md)
-at checkout and dispatch. The uk/ca/eu/ai/de endings remain off. Lock settings `domains_transfer_creation_lock_days` and
-`domains_transfer_previous_lock_days` default 60, bounds 0–365. Cached receipts retain the observed rules;
+at checkout and dispatch. The uk/ca/eu/ai/de endings remain off. The site rule
+`transfer_lock_days` holds both lock periods: default 60, bounds 0–365. Cached receipts retain the observed rules;
 checkout repeats current locking rule reads after the seller/server prefix. No seller change repoints an
 existing transfer.
 
@@ -63,7 +62,7 @@ and auto_renew=0, required external nameservers and opaque encoded auth bytes.
 Paid waiting transfers with complete inputs can be explicitly executed. The
 original verified paid_at must exist; existing saved codes remain usable after the
 edit cutoff. Missing codes remain editable, without an attempt or account write-slot reservation. Two unlocked fresh
-provider/RDAP observations precede the seal; current funding, setup, allowlist/lock
+provider/RDAP observations precede the seal; current funding, setup, transfer support and lock
 settings, acceptance, account and immutable desired state are rechecked under the
 existing ordered financial prefix at seal and consumption. No seller dependency is
 introduced. Transfer budgets allow 12 requests (including two profile calls and the

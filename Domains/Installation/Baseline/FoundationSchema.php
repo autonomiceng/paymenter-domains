@@ -77,7 +77,7 @@ final class FoundationSchema extends TableSchema
                 $t->text('reason');
                 $t->unsignedBigInteger('changed_at');
             },
-            // One row of site-wide choices: pricing, DNS and rules every registrar account follows. Locking it serializes their writers.
+            // One row of site-wide choices: pricing, DNS and the rules every registrar account follows. Locking it serializes their writers.
             'domains_business_choices' => static function (Blueprint $t): void {
                 $t->id();
                 $t->text('pricing_rule')->nullable();
@@ -86,6 +86,9 @@ final class FoundationSchema extends TableSchema
                 $t->text('dns_template_revision')->nullable();
                 $t->text('price_age_hours')->nullable();
                 $t->text('unpaid_minutes')->nullable();
+                $t->text('invoice_days')->nullable();
+                $t->text('early_renewal')->nullable();
+                $t->text('late_renewal')->nullable();
                 $t->text('reminders')->nullable();
                 $t->text('transfer_lock_days')->nullable();
             },

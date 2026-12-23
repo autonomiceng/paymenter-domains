@@ -109,7 +109,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
 
     private function context(Operation $op,array $l,bool $lock): ?array
     {
-        if(!self::granted($op)||!RenewalBillingSettings::read((int)$op->server_id,$lock)['scheduled']
+        if(!self::granted($op)||!RenewalBillingSettings::scheduled((int)$op->server_id,$lock)
             ||Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))
             ||($l['domain']->renewal_policy['automatic_spend_paused']??false)){return null;}
         app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account'],!$lock);

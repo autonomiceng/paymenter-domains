@@ -115,11 +115,7 @@ final class AdoptionMapping
             $gross = NativeDomainGuard::gross($retail->retail, $l['tax']);
         } catch (\Throwable) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }
         $settings = $extension['settings'] ?? \App\Models\Server::findOrFail($binding->serverId)->settings()->orderBy('id')->get();
-        $calendarRows = $settings->whereIn('key', SettingsInventory::CALENDAR);
-        try {
-            if ($calendarRows->groupBy('key')->contains(fn ($r) => $r->count() !== 1)) { throw new \DomainException; }
-            $timing = BillingCalendar::timing($settings);
-        } catch (\Throwable) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }
+        try { $timing = BillingCalendar::timing(); } catch (\DomainException) { throw new \DomainException(Review::PRICE_UNCONFIRMED); }
         $native = ['user_id' => $target->customerId, 'service_id' => $service->id, 'order_id' => $order->id,
             'product_id' => $l['product']->id, 'annual_plan_id' => $annual->id, 'server_id' => $binding->serverId, 'route_action' => $mapping['action'], 'catalogue_slug' => $l['product']->slug,
             'domain_property_id' => $properties->first()->id, 'domain_property' => $target->name];

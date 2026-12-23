@@ -158,7 +158,7 @@ $clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');activeCommerceFact
 fixtureRules($product->server, ['scheduled_invoices'=>true]);
 $next=Operation::where('invoice_id',$billing->invoice($d->id)?->id)->first();
 same(['renew','2028-10-18'],[$next?->action,$next?->base_expires_at->format('Y-m-d')],'Next year\'s renewal invoice is issued from the restored date');
-fixtureReminders($d->server_id,['enabled'=>true,'before_days'=>'[30,7]']);
+fixtureReminders(['enabled'=>true,'before_days'=>'[30,7]']);
 $clock->instant=new DateTimeImmutable('2028-10-11T12:00:00Z');(new Reminders($clock,$bindings))->remind((int)$d->id);
 $mail=Mail::queued(DomainNotice::class)->last()?->data;same([$d->domain,StaffTime::day('2028-10-18'),7,true],[$mail['domain']??null,$mail['expires']??null,$mail['days']??null,$mail['invoice']??null],'Next year\'s reminder gives the restored date and its invoice');
 // An open renewal invoice refuses the restore until it is closed.

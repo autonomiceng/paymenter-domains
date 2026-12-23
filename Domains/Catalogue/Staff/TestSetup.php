@@ -18,9 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SiteRules, StaffSettingsReview, StaffSettingsWrites};
 
 /**
  * Enom or NameSilo TEST catalogue setup for one account, run by a named staff user. Prepare records the staff choices a demo
@@ -76,13 +74,13 @@ final class TestSetup
 
     /**
      * Staff choices for a TEST demo: the account feed, then facts for each given ending, the TEST renewal
-     * and management reviews, owner renewal requests without scheduled invoices, processing, and this seller with
+     * and management reviews, the site rules nobody has saved, processing, and this seller with
      * registration for each given ending that has no seller yet. $endings maps ending => longest registration term.
      */
     public function prepare(array $endings): void
     {
         if (!$endings) { throw new \DomainException('Name at least one ending to prepare'); }
-        $this->requireRights(self::PREPARE_ACTIONS);
+        $this->requireRights([...self::PREPARE_ACTIONS, ...array_keys(self::RULES)]);
         (new StaffSettingsReview((int) $this->staff->id, $this->server, null, 'import', '', 'Prepare the '.$this->label().' catalogue'))->lockActor();
         $feed = self::scheduler()->status($this->binding);
         // Account verification queues the first feed read; a finished or publishing feed is reused.
@@ -92,10 +90,7 @@ final class TestSetup
         $settings = RegistrarRegistry::settings($this->binding);
         if (!$settings->purchaseAccepted('renewal')) { $this->write('test_renewal', ['accept' => true, 'verified' => true]); }
         if (!$settings->managementAccepted()) { $this->write('test_management', ['accept' => true, 'verified' => true]); }
-        $billing = RenewalBillingSettings::read($this->server);
-        if ($billing['scheduled'] || !$billing['manual'] || $billing['issue_days'] === null || $billing['due_days'] === null) {
-            $this->write('renewal_billing', ['confirmed' => true, 'scheduled' => false, 'manual' => true, 'issue_days' => 30, 'due_days' => 7]);
-        }
+        self::siteRules($this->staff, keepSaved: true);
         if (!$this->account->fresh()->processing_enabled) { $this->write('processing', ['confirmed' => true, 'enabled' => true]); }
         $catalogue = self::catalogue();
         foreach ($endings as $ending => $longest) {
@@ -316,7 +311,10 @@ final class TestSetup
     }
 
     /** Every review prepare may save. Checked before the feed and facts reads, so a missing right costs no TEST reads; each save rechecks under its lock. */
-    private const PREPARE_ACTIONS = ['import', 'test_renewal', 'test_management', 'renewal_billing', 'processing', 'seller', 'acceptance'];
+    private const PREPARE_ACTIONS = ['import', 'test_renewal', 'test_management', 'processing', 'seller', 'acceptance'];
+    /** The demo's rules for every registrar account, by the staff action that saves each one. */
+    private const RULES = ['price_freshness' => ['hours' => 48], 'unpaid_hold' => ['minutes' => 60], 'renewal_billing' => ['issue_days' => 30, 'due_days' => 7],
+        'early_renewal' => ['on' => true], 'late_renewal' => ['on' => false], 'reminders' => ['on' => true, 'before' => '60, 30, 7, 1', 'after' => '3']];
     private const SELL_ACTIONS = ['test_transfer', 'sales_setup', 'acceptance'];
     public const LIVE_OFFER = 'A live registrar account also offers this TLD, so its prices were left as they are.';
     public const UNANSWERED = 'NameSilo\'s TEST server did not answer an availability check for this TLD, so it is not sold. Run domains:test-catalogue again to recheck it.';
@@ -348,6 +346,23 @@ final class TestSetup
             $reason ?? 'Prepare the '.$this->label().' catalogue');
         $result = app(StaffSettingsWrites::class)->run($review, $data);
         if (!empty($result['failed'])) { throw new \DomainException('The '.$action.' review did not save. Open the catalogue page to see why'); }
+    }
+
+    /** Saves the demo's rules through the reviewed writer. A rule that already holds its value is left alone. @return list<string> the rules that changed */
+    public static function siteRules(User $staff, bool $keepSaved = false): array
+    {
+        Auth::setUser($staff); $changed = [];
+        foreach (self::RULES as $rule => $data) {
+            if ($keepSaved && BusinessSetting::row(SiteRules::CHOICES[$rule]) !== null) { continue; }
+            [$actor, $site] = [(int) $staff->id, StaffSettingsReview::ALL_ACCOUNTS];
+            $review = new StaffSettingsReview($actor, $site, null, $rule,
+                StaffSettingsReview::ticket($actor, $site, null, $rule, StaffSettingsReview::ruleStamp($rule)), 'Set the demo rules');
+            try { $result = app(StaffSettingsWrites::class)->run($review, $data); }
+            catch (\DomainException $refused) { if ($refused->getMessage() === SiteRules::UNCHANGED) { continue; } throw $refused; }
+            if (!empty($result['failed'])) { throw new \DomainException(SiteRules::LABELS[$rule].' was saved, but some prices did not publish. Sync prices on the registrar account page'); }
+            $changed[] = $rule;
+        }
+        return $changed;
     }
 
     private static function scheduler(): OfferScheduler

@@ -236,8 +236,6 @@ final class TldFacts
             $names=Staff::can('admin.users.view')?\App\Models\User::whereIn('id',array_column($rows,'actor_id'))->get(['id','first_name','last_name','email'])->mapWithKeys(fn($u)=>[$u->id=>trim($u->first_name.' '.$u->last_name)?:$u->email])->all():[];
             return array_map(static function($r)use($names,$tldId,$ending){
                 $change=self::CHANGES[$r['action']]??$r['action'];
-                // The Renewals and Customer can renew early switches save the renewal schedule; name the switch that changed.
-                if($r['action']==='Edit renewal schedule'){$change=self::scheduleChange((array)($r['before']['renewal_billing']??[]),(array)($r['after']['renewal_billing']??[]))??$change;}
                 if($r['action']==='Sync TLD prices'&&is_string($r['input']['ending']??null)){$change.=' for .'.$r['input']['ending'];}
                 $detail=[];
                 if(($rule=SiteRules::change($r))!==null){[$change,$line]=$rule;if($line!==null){$detail[]=$line;}}
@@ -317,15 +315,6 @@ final class TldFacts
             $note=($at=strpos($row['reason'],': '))!==false?substr($row['reason'],$at+2):'';
             return [...$row,'change'=>$change.' for '.count($tlds).' TLDs','reason'=>trim(\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($tlds).': '.$note,' :')];
         },$out);
-    }
-    /** Which renewal switch a schedule save changed, or null for an edit of the days. */
-    private static function scheduleChange(array $before,array $after): ?string
-    {
-        $changed=static fn(string $key)=>array_key_exists($key,$before)&&array_key_exists($key,$after)&&$before[$key]!==$after[$key];
-        if($changed('issue_days')||$changed('due_days')){return null;}
-        if($changed('scheduled')){return 'Renewals turned '.($after['scheduled']?'on':'off');}
-        if($changed('manual')){return 'Customer can renew early turned '.($after['manual']?'on':'off');}
-        return null;
     }
     /** Plain causes for the stored catalogue failure codes. */
     public const CAUSES=['read_failed'=>'Registrar read failed','read_unavailable'=>'Registrar read failed',

@@ -87,7 +87,7 @@ final class RenewalReminders
         $settings=$l['settings']->pluck('value','key');
         // Billing refuses an unproven import, so the missing invoice is expected: staff see why instead.
         $unproven=AdoptionRenewalEligibility::unproven($d);
-        if(!$op&&$renewOn){try{$calendar=BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($l['settings']));}catch(\Throwable){$alert('reminder_failed');return null;}
+        if(!$op&&$renewOn){try{$calendar=BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing());}catch(\Throwable){$alert('reminder_failed');return null;}
             if(BillingCalendar::reached($complimentary?$calendar['due']:$calendar['issue'], $utc)){if(!$retired){$alert($unproven?'imported_renewal_unproven':($complimentary?'missing_execution':'missing_obligation'));}return null;}}
         if($unknown&&!$op&&$renewOn&&!$complimentary){return null;}
         if(($offset=self::offset($schedule,$days))===null){return null;}

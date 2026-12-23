@@ -22,7 +22,7 @@ One word list for every page. Customers and staff see the same word for the same
 | Registrar for new orders | seller, default seller |
 | Orders (on, off) | processing, purchases on |
 | For sale | catalogue enabled, supported, accepted |
-| What you sell | catalogue, supported TLDs, acceptance |
+| TLDs for sale (the page is TLDs & pricing) | What you sell, catalogue, supported TLDs, acceptance |
 | Sync prices | price import, catalogue refresh |
 | Prices last synced | last sync (for prices) |
 | Import | adopt, adoption |

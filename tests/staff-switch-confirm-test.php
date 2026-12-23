@@ -3,21 +3,23 @@
 declare(strict_types=1);
 // Switches that reach customers ask first, both ways: opening the question changes nothing, and answering it saves.
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SiteRules, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
-$staff=staffUser([Staff::VIEW,Staff::POLICY]);Auth::setUser($staff);
+$staff=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('renewal_billing'),Review::permission('late_renewal')]);Auth::setUser($staff);
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings));
-$rule='reminders';
-foreach([1,2] as $turn){
-    $was=SiteRules::on($rule);$switch=siteAction($rule.'_switch');
-    $page=Livewire::actingAs($staff)->test(DomainSettings::class)->mountAction($switch)->assertActionMounted($switch);
-    same($was,SiteRules::on($rule),'Opening the question changes nothing: '.$rule);
-    $page->callMountedAction()->assertNotified();same(!$was,SiteRules::on($rule),'Answering it saves: '.$rule);
+foreach(['reminders','early_renewal','late_renewal'] as $rule){
+    foreach([1,2] as $turn){
+        $was=SiteRules::on($rule);$switch=siteAction($rule.'_switch');
+        $page=Livewire::actingAs($staff)->test(DomainSettings::class)->mountAction($switch)->assertActionMounted($switch);
+        same($was,SiteRules::on($rule),'Opening the question changes nothing: '.$rule);
+        $page->callMountedAction()->assertNotified();same(!$was,SiteRules::on($rule),'Answering it saves: '.$rule);
+    }
 }
 $popups=(new ReflectionClassConstant(SettingsActions::class,'POPUPS'))->getValue();
 same(['DNS, nameservers and contacts','DNS, nameservers and contacts'],[$popups['test_management']??null,$popups['live_management']??null],'The DNS, nameservers and contacts switch asks first');

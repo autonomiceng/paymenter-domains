@@ -33,11 +33,11 @@ same('succeeded', $reconcile->run($original->id)->state, 'Provider evidence alon
 $d->refresh(); same('active', $s->fresh()->status, 'Confirmed registration active');
 same(['expiry' => '2027-10-18', 'issue' => '2027-09-27', 'due' => '2027-10-11'], BillingCalendar::dates($d->provider_expires_at), '21/7 calendar uses confirmed expiry');
 commerceReject(fn () => BillingCalendar::dates($d->provider_expires_at, 7, 7));
-$server = $product->server; $setting = static fn ($key, $value) => $server->settings()->updateOrCreate(['key' => $key], ['value' => $value, 'type' => 'boolean']);
-$setting('domains_billing_enabled', true); $setting('domains_manual_renewals_enabled', false);
+$server = $product->server; $setting = static fn ($key, $value) => fixtureRules($server, [$key => $value]);
+$setting('scheduled_invoices', true); $setting('early_renewal', false);
 commerceReject(fn () => $billing->invoice($d->id)); // too early for scheduled issue
 commerceReject(fn () => $billing->invoice($d->id, $user)); // independent manual gate
-$setting('domains_billing_enabled', false); $setting('domains_manual_renewals_enabled', true);
+$setting('scheduled_invoices', false); $setting('early_renewal', true);
 commerceReject(fn () => $billing->invoice($d->id, commerceUser()));
 // Seller and sales flags do not change holder retail; emergency spending pauses block new debt.
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
@@ -57,17 +57,15 @@ catch (DomainException $e) {
 }
 same($debtBeforeLonger,serialize([DB::table('invoices')->get(),DB::table('invoice_items')->get(),DB::table('domains_operations')->get()]),'No exact quote means no new longer debt');
 $renewal = $billing->invoice($d->id, $user, 1); $op = Operation::where('invoice_id', $renewal->id)->sole();
-// Staff calendar and gate reviews after issue apply to later invoices only.
+// Calendar changes after issue apply to later invoices only.
 require_once __DIR__.'/Support/staff-panel.php';
 $staff = staffUser(['admin.domains.view', 'admin.domains.manage-policy', StaffSettingsReview::permission('renewal_billing')]);
 $staffWrites = new StaffSettingsWrites($bindings);
 $issuedDebt = static fn () => serialize([DB::table('invoices')->where('id', $renewal->id)->get(), DB::table('invoice_items')->where('invoice_id', $renewal->id)->get(), DB::table('invoice_transactions')->get(), $op->fresh()->getRawOriginal()]);
 $debtBefore = $issuedDebt();
-foreach ([[true, false, 60, 30], [false, true, 21, 7]] as [$scheduled, $manual, $issue, $due]) {
-    $ticket = StaffSettingsReview::ticket($staff->id, $server->id, null, 'renewal_billing', StaffSettingsReview::stamp($server->id, null));
-    $staffWrites->run(new StaffSettingsReview($staff->id, $server->id, null, 'renewal_billing', $ticket, 'Move the renewal calendar after issue'),
-        ['scheduled' => $scheduled, 'manual' => $manual, 'issue_days' => $issue, 'due_days' => $due, 'confirmed' => true]);
-    same(['issue' => $issue, 'due' => $due], BillingCalendar::timing($server->settings()->get()), 'Reviewed calendar '.$issue.'/'.$due.' saved');
+foreach ([[60, 30], [21, 7]] as [$issue, $due]) {
+    $staffWrites->run(fixtureRuleReview($staff, 'renewal_billing', 'Move the renewal calendar after issue'), ['issue_days' => $issue, 'due_days' => $due]);
+    same(['issue' => $issue, 'due' => $due], BillingCalendar::timing(), 'Reviewed calendar '.$issue.'/'.$due.' saved');
     same($renewal->id, $billing->invoice($d->id, $user, 1)->id, 'Calendar '.$issue.'/'.$due.' returns the issued invoice');
     same($debtBefore, $issuedDebt(), 'Calendar '.$issue.'/'.$due.' leaves issued due date, term and amount unchanged');
 }
@@ -109,7 +107,7 @@ $otherInvoice = Invoice::create(['user_id' => $user->id, 'currency_code' => 'USD
 $otherItem = $otherInvoice->items()->create($adjustment);
 commerceReject(fn () => $otherItem->update(['invoice_id' => $renewal->id]));
 same(1, $renewal->items()->count(), 'Renewal invoice membership remains frozen');
-$setting('domains_manual_renewals_enabled', false); $setting('domains_billing_enabled', false);
+$setting('early_renewal', false); $setting('scheduled_invoices', false);
 $clock->instant = new DateTimeImmutable('2027-10-17T12:00:00Z');
 same($renewal->id, $billing->invoice($d->id, $user)->id, 'Existing invoice survives gate, due-date and price changes before expiry');
 $clock->instant = new DateTimeImmutable('2027-10-18T00:00:00Z');

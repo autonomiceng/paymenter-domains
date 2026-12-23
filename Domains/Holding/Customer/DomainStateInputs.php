@@ -15,12 +15,14 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 /** What DomainStates::project and OwnedDomains::pages read for a set of owned domains, in a fixed number of queries for up to 250 domains.
  * The Domains list loads a batch; the domain page loads its one domain and shares this reader between its parts, staff pages included.
  * It lives for one page. Reads only: no locks, writes or provider calls, and no check before a write asks it. */
 final class DomainStateInputs
 {
     private Collection $acquisitions, $cycles, $invoices, $items, $transactions, $cancel, $servers, $accounts;
+    private ?array $timing = null;
     /** Domain ids whose retired renewal cycle fails billing's replacement proof. */
     private array $unproven = [];
     /** Invoice IDs with a recorded or processing payment. */
@@ -168,7 +170,9 @@ final class DomainStateInputs
     /** The RenewalStop read ledger. */
     public function stops(Domain $d): array
     { return ['domain' => $d, 'policy' => RenewalStop::policy($d), 'cancel' => $this->cancel->where('service_id', $d->service_id)->values()]; }
-    public function settings(Domain $d): ?Collection { return $this->servers->get($d->server_id)?->settings; }
+    /** The site's invoice days, read once per page; null when they can't be used. */
+    public function timing(): ?array
+    { return ($this->timing ??= [SiteRules::read('renewal_billing')])[0]; }
     /** The customer's registrar check line for this renewal request, from the batch. */
     public function check(Operation $cycle): array
     { return RegistrarCheck::forCustomer($cycle, ['accounts' => $this->accounts->get($cycle->server_id, collect()), 'server' => $this->servers->get($cycle->server_id)], $this->renewals[$cycle->id] ?? null); }

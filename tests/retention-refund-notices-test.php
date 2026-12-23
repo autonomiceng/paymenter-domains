@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 
 $op=$newTransfer(placeholderComFixtureName('retention-refund-placeholder.com'),0,true,false);
-fixtureReminders($op->server_id,[]);
 $reminders=new Reminders($clock,$bindings);
 $clock->instant=$now->modify('+30 days');$inputs->expireMissingCode($op->id);
 expect($reminders->remind($op->domain_id),'Initial account credit notice is accepted');

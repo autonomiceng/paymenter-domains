@@ -68,7 +68,7 @@ $cases['card-return']=static function()use($fixed,$fixture,$creditMails):void {e
     same([['operation_id'=>(int)$op->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','card_minor'=>$card,'credit_minor'=>$bank]],$held->renewal_policy['departure']['invoices'],'The record names both shares');
     $email=Mail::queued(DomainNotice::class)->sole()->data['renewals'][0];
     same(['$'.PricingRule::decimal($amount),'$'.PricingRule::decimal($card),'$2.00'],[$email['amount'],$email['card'],$email['credit']],'The email names what was paid and both shares');
-    fixtureReminders($d->server_id,[]);$reminders=new Reminders($clock,$bindings);
+    $reminders=new Reminders($clock,$bindings);
     $reminders->remind((int)$d->id);same([],$creditMails(),'The credit the departure email named gets no second email');
     $refunds=new Refunds($clock);$refunds->creditRejected((int)$op->id);
     same([$before+$bank,1],[$cash($owner),MoneyReceiptGateway::$sends],'A pending card return adds no credit and no second return');
@@ -135,7 +135,7 @@ $cases[$case]=static function()use($fixed,$fixture,$creditMails,$case,$template)
     checkedWait(StoredWait::paidUnclaimed($renewal),fn()=>App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,$renewal->amount,'0.00','departure-'.$case),
         fn()=>$cash($owner),'The renewal is paid and never sent: '.$case);
     same(MoneyOutcome::Applied,$confirm()->outcome,'Confirmation credits the renewal without its email: '.$case);
-    fixtureReminders($d->server_id,[]);(new Reminders($clock,$bindings))->remind((int)$d->id);
+    (new Reminders($clock,$bindings))->remind((int)$d->id);
     same([MoneyDisplay::notice($renewal->amount)],$creditMails(),'The refund email tells the customer about the credit: '.$case);
 };
 }

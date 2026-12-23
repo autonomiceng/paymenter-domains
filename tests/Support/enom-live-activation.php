@@ -16,7 +16,7 @@ $activation=['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=
 $beforeWire=count($GLOBALS['enomWire']['forms']);
 // Staff saves are independent of automatic catalogue publication.
 $staffHistoryCount=static fn()=>count(array_filter(Review::historyRows($server->fresh()),static fn(array $entry):bool=>!str_starts_with($entry['action'],'catalogue_')));
-$unchanged=static fn()=>[Account::where('server_id',$server->id)->sole()->processing_enabled,EnomTestRenewal::accepted($binding),EnomTestManagement::accepted($binding),RenewalBillingSettings::read($server->id),$staffHistoryCount()];
+$unchanged=static fn()=>[Account::where('server_id',$server->id)->sole()->processing_enabled,EnomTestRenewal::accepted($binding),EnomTestManagement::accepted($binding),RenewalBillingSettings::scheduled($server->id),$staffHistoryCount()];
 $beforeActivation=$unchanged();
 try{$write('activate',$activation);throw new LogicException('Missing Live evidence must refuse');}catch(DomainException $e){expect(str_contains($e->getMessage(),'Live evidence Missing'),'P35 refusal names the missing provider answer');}
 same($beforeActivation,$unchanged(),'Missing evidence grants no authority or billing');
@@ -38,9 +38,9 @@ $other=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\St
 $wrongActor=new Review($other->id,$server->id,null,'activate',Review::ticket($staff->id,$server->id,null,'activate',Review::stamp($server->id,null)),'Wrong actor must refuse');
 $deny(fn()=>$settings->run($wrongActor,$activation));
 config(['domains.enom_live.management'=>false]);$deny(fn()=>$write('activate',$activation));config(['domains.enom_live.management'=>true]);
-$server->settings()->updateOrCreate(['key'=>RenewalBillingSettings::DUE],['value'=>'21','type'=>'integer']);
-$badBefore=$unchanged();$deny(fn()=>$write('activate',$activation));same($badBefore,$unchanged(),'Bad invoice days leave sending, both billing flags and audit unchanged');
-$server->settings()->where('key',RenewalBillingSettings::DUE)->delete();
+fixtureRules($server, ['due_days'=>21]);
+$badBefore=$unchanged();$deny(fn()=>$write('activate',$activation));same($badBefore,$unchanged(),'Bad invoice days leave sending, renewal invoices and audit unchanged');
+fixtureRules($server, ['due_days'=>null]);
 // Force failure after the existing feature writers run: a refused audit insert must undo every local write.
 $failAudit=true;$auditAttempted=false;
 DB::connection()->beforeExecuting(static function(string $sql)use(&$failAudit,&$auditAttempted):void {
@@ -50,7 +50,7 @@ DB::connection()->beforeExecuting(static function(string $sql)use(&$failAudit,&$
 });
 try{$deny(fn()=>$write('activate',$activation));}finally{$failAudit=false;}
 expect($auditAttempted,'Activation reaches the current audit insert before rollback');
-expect(!EnomTestRenewal::accepted($binding)&&!RenewalBillingSettings::anyOn($server->id),'Audit refusal rolls back renewal send and both billing flags');
+expect(!EnomTestRenewal::accepted($binding)&&!RenewalBillingSettings::scheduled($server->id),'Audit refusal rolls back renewal send and renewal invoices');
 expect(!$server->settings()->where('key',EnomLiveActivation::KEY)->exists(),'Audit refusal rolls back activation receipt');
 $historyBefore=$staffHistoryCount();
 // Exercise the actual one-click + confirm native staff action, not an acceptance-row seed.
@@ -59,23 +59,20 @@ $problems=EnomLiveActivation::problems($a->fresh(),$activation);same([],$problem
 $page=Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])->mountAction($activateAction)->assertActionMounted($activateAction);
 $page->callMountedAction()->assertHasNoActionErrors()->assertNotified('Live features activated');
 expect(EnomLiveActivation::current($binding)&&Account::where('server_id',$server->id)->sole()->processing_enabled,'Supported staff action enables processing');
-same([true,true,true],[EnomTestRenewal::accepted($binding),RenewalBillingSettings::read($server->id)['scheduled'],RenewalBillingSettings::read($server->id)['manual']],'One save enables renewal send and both billing flags');
+same([true,true],[EnomTestRenewal::accepted($binding),RenewalBillingSettings::scheduled($server->id)],'One save enables renewal send and renewal invoices');
 expect(EnomTestManagement::accepted($binding)&&!EnomTestTransfer::accepted($binding),'Management independent; unproved transfers stay Off');
 same($historyBefore+1,$staffHistoryCount(),'Activate records one audited transaction');
 $late=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::class;
 expect(!$late::available($binding),'Normal Live activation cannot replace late-renewal evidence');
-$lateBefore=$staffHistoryCount();$deny(fn()=>$write('late_renewal',['accept'=>true]));
-same($lateBefore,$staffHistoryCount(),'Missing late evidence grants no switch or audit success');
+fixtureRules($server,['late_renewal'=>true]);expect(!$late::accepted($binding),'The site switch never replaces the account evidence');fixtureRules($server,['late_renewal'=>false]);
 $syntheticLate=['contract'=>$late::CONTRACT,'reference'=>'OFFLINE synthetic late answer','sha256'=>hash('sha256','OFFLINE synthetic late answer'),
     'verified_at'=>'2026-10-20T12:00:00+00:00','expiry_timezone'=>'America/Los_Angeles','deadline'=>'expiry_plus_delete_day','price'=>'getextendinfo_check_renewal'];
 config(['domains.enom_live.accounts.live-uid.late_renewal_evidence'=>$syntheticLate]);
-expect($late::available($binding)&&!$late::accepted($binding),'Supported synthetic evidence still requires an account switch');
-$write('late_renewal',['accept'=>true]);expect($late::accepted($binding),'Live switch binds reviewed synthetic evidence locally');
-config(['domains.enom_live.accounts.live-uid.late_renewal_evidence.reference'=>'Different OFFLINE answer']);expect(!$late::accepted($binding),'Changed late evidence revokes the switch');
-config(['domains.enom_live.accounts.live-uid.late_renewal_evidence'=>null]);expect(!$late::available($binding),'Removed evidence refuses Live late renewal');
-$write('late_renewal',['accept'=>false]);
+expect($late::available($binding)&&!$late::accepted($binding),'Supported synthetic evidence still requires the site switch');
+fixtureRules($server,['late_renewal'=>true]);expect($late::accepted($binding),'The site switch and the account evidence allow late renewal together');
+config(['domains.enom_live.accounts.live-uid.late_renewal_evidence'=>null]);expect(!$late::accepted($binding),'Removed evidence refuses Live late renewal while the site switch is on');
+fixtureRules($server,['late_renewal'=>false]);
 
-same($historyBefore+3,$staffHistoryCount(),'Activate and two late switch changes each record one audited transaction');
 // Enabling Orders invalidates the previous publication; arrange current offers before the independent pause/resume review.
 $write('publish',[],$tld->id);
 // A worker stopping after the page opened must not stale an emergency Orders pause.
@@ -88,7 +85,7 @@ $write('publish',[],$tld->id);
 $used=$review();$settings->run($used,$activation);$deny(fn()=>$settings->run($used,$activation));
 $settings->run($review(),[...$activation,'management'=>false]);expect(EnomTestRenewal::accepted($binding)&&!EnomTestManagement::accepted($binding),'Activate saves the selected features exactly');
 $write('live_management',['accept'=>true]);
-$write('live_renewal',['accept'=>false]);expect(!EnomTestRenewal::accepted($binding)&&!RenewalBillingSettings::anyOn($server->id),'Independent Off clears all renewal halves');
+$write('live_renewal',['accept'=>false]);expect(!EnomTestRenewal::accepted($binding)&&!RenewalBillingSettings::scheduled($server->id),'Independent Off clears both renewal halves');
 expect(EnomTestManagement::accepted($binding),'Renewal Off preserves management');
 $write('live_renewal',['accept'=>true]);expect(EnomTestRenewal::accepted($binding),'Independent On uses verified server setup, no checkbox proof');
 $write('live_management',['accept'=>false]);expect(EnomTestRenewal::accepted($binding)&&!EnomTestManagement::accepted($binding),'Management Off preserves renewal');
