@@ -5,9 +5,10 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
 use Carbon\CarbonImmutable;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Presentation\{
-    DomainPage, DomainStatus, DomainSummary, OwnedDomain, OwnerHelp, RenewalPayment,
+    DomainPage, DomainStatus, DomainSummary, OwnedDomain, OwnerHelp, RenewalPayment, RequestStatus,
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates, DomainSummaryStrings, OwnedDomains};
 
@@ -273,16 +274,18 @@ $open=$pays+['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9'],'
 $sending=$pays+['renewNow'=>['status'=>'processing'],'invoiceLink'=>['status'=>'processing','action'=>'open']+$issued];
 $expired=$pays+['status'=>'Expired','tone'=>'err','statusReason'=>DomainStatus::LATE,'statusReasonKey'=>'expired','daysLeft'=>-3,'expiry'=>'2026-10-20'];
 // The selected notice and head button can only replace the exact step they cover.
+$awaitingCode=RequestStatus::waitWord(OperationEvent::Wait->target(),Operations::CODE_WAIT);
+$awaitingPayment=RequestStatus::waitWord(OperationEvent::Wait->target(),null);
 $needsSetup=['actions'=>['show'=>'/domains/1','setup'=>'/domains/1/setup'],'setup'=>['required'=>true]];
-$needsCode=['actions'=>['show'=>'/domains/1','code'=>'/domains/1/code'],'transfer'=>['open'=>true,'received'=>false],'order'=>['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code']];
+$needsCode=['actions'=>['show'=>'/domains/1','code'=>'/domains/1/code'],'transfer'=>['open'=>true,'received'=>false],'order'=>['state'=>'paid','kind'=>'transfer','next'=>$awaitingCode]];
 $checking=['renewNow'=>['status'=>'review','check'=>$renewalCheck]]+$expired;
 $cancelled=['state'=>'cancelled','kind'=>'registration'];
 foreach([
     'setup hold'=>['setup_required',$needsSetup+['order'=>['state'=>'paid','kind'=>'registration','next'=>'setup_required']],['setup_required'],null],
-    'setup plus missing auth code'=>['awaiting_code',['actions'=>$needsSetup['actions']+$needsCode['actions']]+$needsSetup+$needsCode,['setup_required'],'awaiting_code'],
-    'auth code alone'=>['awaiting_code',$needsCode,['awaiting_code'],null],
+    'setup plus missing auth code'=>[$awaitingCode,['actions'=>$needsSetup['actions']+$needsCode['actions']]+$needsSetup+$needsCode,['setup_required'],$awaitingCode],
+    'auth code alone'=>[$awaitingCode,$needsCode,[$awaitingCode],null],
     'contact setup after cutoff'=>['setup_required',['setup'=>['contacts'=>true],'transfer'=>['phase'=>'cutoff']]+$needsSetup,['setup_required'],null],
-    'optional setup'=>['awaiting_code',['setup'=>['defaults'=>true]]+$needsSetup+$needsCode,['setup_optional'],'awaiting_code'],
+    'optional setup'=>[$awaitingCode,['setup'=>['defaults'=>true]]+$needsSetup+$needsCode,['setup_optional'],$awaitingCode],
     'renewal being checked after expiry'=>['expired',$checking,['expired'],null],
     'renewal and nameservers'=>['grace',['dnsCorrection'=>true]+$checking,['expired'],null],
     'rejected transfer with refund notice'=>['needs_review',['order'=>['kind'=>'transfer','money'=>['review',0,0,0]]+$cancelled,'rejectedAcquisition'=>'transfer'],['order_cancelled'],'transfer_stays'],
@@ -299,7 +302,7 @@ foreach([
     'warning about a transfer'=>['uncertain',['transfer'=>['notice'=>['tone'=>'warning','title'=>'Wait','body'=>'Checking']]],[],'uncertain'],
     'staff confirmation'=>['held',['order'=>['kind'=>'transfer','state'=>'paid','confirmation'=>true]],[],'held'],
     'normal paid order'=>['uncertain',['order'=>['kind'=>'transfer','state'=>'paid','progress'=>'uncertain','retrying'=>true]],[],'uncertain'],
-    'unpaid order'=>['awaiting_payment',['order'=>['state'=>'unpaid']],[],'awaiting_payment'],
+    'unpaid order'=>[$awaitingPayment,['order'=>['state'=>'unpaid']],[],$awaitingPayment],
     'suspected departure'=>['departure_suspected',['departureSuspected'=>true],[],'departure_suspected'],
     'paused sync'=>['active_no_expiry',['syncPaused'=>true],[],'active_no_expiry'],
     'unrelated nameserver correction'=>['active_no_expiry',['dnsCorrection'=>true],[],'active_no_expiry'],

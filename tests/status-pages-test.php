@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
-use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, RequestStatus};
 
 $op=$newTransfer(placeholderComFixtureName('status-pages-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
 
@@ -105,7 +105,7 @@ foreach ([0,1] as $registrar) {
     $saved=$newTransfer(placeholderComFixtureName('saved-status-'.$registrar.'-placeholder.com'),$registrar,true,false);
     if($registrar){
         $beforeSetup=$owners->present($saved->domain->fresh());$notice=DomainPage::notice($beforeSetup);
-        same(['awaiting_code',true,true],[$beforeSetup->statusReasonKey,isset($beforeSetup->actions['setup']),DomainPage::statusReason($beforeSetup,$notice,DomainPage::sheet($beforeSetup))!==null],'A paid transfer still needs its code while nameserver setup is open');
+        same([RequestStatus::waitWord($saved->state,$saved->safe_code),true,true],[$beforeSetup->statusReasonKey,isset($beforeSetup->actions['setup']),DomainPage::statusReason($beforeSetup,$notice,DomainPage::sheet($beforeSetup))!==null],'A paid transfer still needs its code while nameserver setup is open');
     }
     // Complete setup so the missing code is the only remaining customer step.
     (new OwnerSetup($clock,$ports))->save($user,$saved->domain_id,['nameservers'=>$registrar?['ns1.provider.example','ns2.provider.example']:[],'privacy'=>false]);
