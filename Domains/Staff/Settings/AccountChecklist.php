@@ -67,7 +67,8 @@ final class AccountChecklist
         $off=fn(?bool $gate)=>match(true){$gate===null=>'Not set up on this site yet. See System checks.',default=>self::siteOff($a)};
         $rows[]=$gates['register']===true||$paused&&$gates['register']===null?[...self::row('Registrations',match(true){$paused=>'Paused',(bool)$a->processing_enabled=>'On',default=>'Off'},null,null,null,
             'Lets customers register new domains with this registrar. The site manages this setting.'),'quiet'=>$paused]:self::row('Registrations',self::NOT_YET,null,$gates['register']===false?self::REGISTRATIONS_OFF:null,null,$off($gates['register']));
-        $rows[]=self::transfers($a,$binding,$gates['transfer'],$off);
+        // Off on this site stops transfers too, and the notice already says who can turn it on. A refused login leaves the switch and its own step.
+        $rows[]=$paused&&!$status['act']?[...self::row(self::TRANSFER_LABEL,'Paused',null,null,null,self::TRANSFERS),'quiet'=>true]:self::transfers($a,$binding,$gates['transfer'],$off);
         $settings=$binding?RegistrarRegistry::settings($binding):null;
         foreach(['renewal'=>['Renewals',self::RENEWALS],'management'=>['DNS, nameservers and contacts',self::MANAGEMENT]] as $key=>[$label,$help]){
             $switch=$switches[$key]=$settings?->switch($key);
