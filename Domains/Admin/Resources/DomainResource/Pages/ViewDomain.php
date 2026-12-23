@@ -643,7 +643,12 @@ class ViewDomain extends RecordDetailPage
             $section=['inventory'=>$proof['dns']['value']??[],'unavailable'=>true,'historical_at'=>$this->familyState()['read_failed']?($proof['dns']['at']??null):null];
             $inventory=RecordFamilies::dnsInventory($section,$proof['srv']['value']??[]);
             if ($inventory) {
-                $view=Sheet::button(Action::make('view_dns')->label('View')->extraAttributes(['aria-label'=>'View '.$label])->modalHeading($label)->modalDescription($stopped)->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                $reason=$this->departureSuspected()?'No longer in this registrar account':(!Staff::can('admin.domains.manage')?'View-only access':null);
+                if ($reason!==null) {
+                    $count=count($inventory);$line=$count.($count===1?' record':' records').' · '.$reason;$old=$fact['value'];
+                    $fact['value']=$old instanceof Value?Value::fact(Fact::words($line),$old->sub,$old->subAt):$line;
+                }
+                $view=Sheet::button(Action::make('view_dns')->label('View')->extraAttributes(['aria-label'=>'View '.$label])->modalHeading('Last confirmed DNS records')->modalDescription($stopped)->modalSubmitAction(false)->modalCancelActionLabel('Close')
                     ->modalContent(function()use($section,$inventory){ Staff::requireView(); return view('domains::management.dns-inventory',compact('section','inventory')); }));
                 return DomainRows::row($label,$fact,[$view],besideAction:true)->named($name,'view_dns');
             }

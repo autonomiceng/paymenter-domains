@@ -30,7 +30,7 @@ final class DomainRows
     {
         if (($text = RegistrarRows::sentence($progress['text'] ?? null)) === null) { return $row; }
         if ($progress['waiting'] ?? false) {
-            $state = Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : State::Checking), Reader::Staff, $progress['text'] === State::Checking->label() ? null : $text);
+            $state = Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : ($progress['state'] ?? State::Checking)), Reader::Staff, $progress['text'] === State::Checking->label() ? null : $text);
             return $besideAction ? $row->result($state) : $row->running($state);
         }
         return $alert ? $row : $row->result(Value::state(match ($progress['tone'] ?? null) { 'danger' => State::Failed, 'warning' => State::NeedsReview, default => State::Completed }, Reader::Staff, $text));

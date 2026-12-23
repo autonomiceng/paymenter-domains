@@ -476,11 +476,15 @@ final class DomainDecisions
         }
         return $facts;
     }
-    /** @return ?array{text:string,request:?int,waiting:bool,tone:?string} A section's newest change, or null when its row shows none. DNS and SRV records share one row. */
+    /** @return ?array{text:string,request:?int,waiting:bool,tone:?string,state?:State} A section's newest change, or null when its row shows none. DNS and SRV records share one row. */
     public static function progress(array $progress, string $section, ?int $named=null): ?array
     {
         $row=$progress[\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::setting($section)]??null;
         if ($row===null||($row['settled']??false)||($row['replaced']??false)) { return null; }
+        if (isset($row['queued'])) {
+            $count=$row['queued'];
+            return ['text'=>'Request #'.$row['id'].' · '.$count.($count===1?' change':' changes').' pending','request'=>null,'waiting'=>true,'tone'=>null,'state'=>State::Queued];
+        }
         $stopped=isset($row['outcome']); $request=$stopped&&$row['id']===$named?$row['id']:null;
         $text=$stopped?StaffDomainStatus::sentence($row['outcome']).($request===null?'':' Check request #'.$request.'.'):str_replace(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::ENTER_CODE,'',$row['text']);
         // A stopped change failed, or needs a check when the registrar never confirmed it; it never reads as done.
