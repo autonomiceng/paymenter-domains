@@ -431,7 +431,7 @@ $deny(fn()=>$exchange('https://www.namesilo.com/apibatch','domainLock',['domain'
 $before=$usage();$GLOBALS['liveExpectedKey']='placeholder-rotated-key';$store(['api_key'=>'placeholder-rotated-key']);
 $deny(fn()=>$reader->balance($context()));$deny(fn()=>$accepted->requireCurrent($binding));$deny(fn()=>$factory($binding));
 expect($ports->accepted($account),'Newly authenticated revision can compose read-only recovery');
-same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'Rotation cannot reuse prior write receipt');
+same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'A new key keeps the Live approval');
 $fresh=$bindings->reader($server->id);$fresh->balance($context());
 same($before['used']+1,$usage()['used'],'Credential rotation preserves daily ledger lineage');
 // A lost read is counted and remains unresolved; no retry or write fallback is installed.

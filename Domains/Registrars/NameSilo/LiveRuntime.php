@@ -38,9 +38,9 @@ final class LiveRuntime
             if(!self::enabled($binding)||$deployment!==self::deployment($binding)||$settings!==NameSiloFeatureSettings::stamp($binding)){
                 throw new \DomainException('Live NameSilo runtime changed.');
             }
-            $current=static function(AccountBinding $b,?string $feature=null)use($binding,$deployment,$settings,$evidence,$activation,$registrationAccepted):bool {
+            $current=static function(AccountBinding $b,?string $feature=null)use($binding,$bindings,$revision,$deployment,$settings,$evidence,$activation,$registrationAccepted):bool {
                 try {
-                    $binding->requireMatch($b);
+                    $binding->requireMatch($b);$bindings->requireCredentialRevision($b,$revision);
                     if(!$evidence->enabled($b,$feature??'catalogue')||$settings!==NameSiloFeatureSettings::stamp($b)){return false;}
                     // Read the choices after verifying the retained deployment and credential revision.
                     $registration=$activation->registrationChoice($b,$deployment);

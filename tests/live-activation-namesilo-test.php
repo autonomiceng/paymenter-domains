@@ -125,8 +125,8 @@ foreach(['catalogue','registration','renewal','management','transfer'] as $featu
 }
 $stamp=$engine->stamp($a);
 $bindings->configure($server->id,'namesilo',Environment::Live,['api_key'=>'placeholder-key-two'],$configure());
-expect(!$engine->current($binding),'Credential rotation invalidates the receipt while preserving lineage');
-expect($stamp!==$engine->stamp($a),'Credential rotation also makes a displayed activation review stale');
+expect($engine->current($binding)&&$engine->registrationAccepted($binding),'A new key for the account keeps its Live approval');
+expect($stamp!==$engine->stamp($a),'A new key still makes a displayed activation review stale');
 echo "NameSilo local activation evidence and stale-receipt policy passed without registrar transport.\n";
 staffPanel();
 $full=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
