@@ -268,9 +268,9 @@ final class ReceiptReturns
     /** The recorded amounts: card allocations the gateway refunded, and bridge plus credited allocations as account credit. */
     public static function words(?array $status): ?array
     {
-        [$state,$card,$credit]=$status??[null,0,0];$refunded=MoneyDisplay::charge($card).' refunded to the original payment';
+        [$state,$card,$credit]=$status??[null,0,0];$refunded=MoneyDisplay::charge($card).' refunded to the original payment method';
         return match($state){null=>null,'review'=>self::REVIEW,'zero'=>self::ZERO,
-            'pending'=>['Refund pending','The refund is not finished yet. We check its progress automatically.'],
+            'pending'=>['Refund pending','We check progress automatically.'],
             'sent'=>['Refund sent','The payment provider has the refund. We check its progress automatically.'],
             'returned'=>['Money returned',$refunded.' and '.self::credited($credit)],'refunded'=>['Refunded',$refunded.'.'],'credited'=>['Added to account credit',self::credited($credit)]};
     }

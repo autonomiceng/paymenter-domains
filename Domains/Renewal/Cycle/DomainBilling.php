@@ -67,7 +67,7 @@ final class DomainBilling
             // Scheduled renewals stay annual; longer terms are owner requests only.
             if ($actor === null && $years !== 1) { throw new \DomainException('Scheduled renewals are annual.'); }
             $calendar = $this->requireRequest($l, $actor !== null, $years, $late !== null);
-            $terms = self::renewalTerms($l, $this->clock);
+            $terms = self::renewalTerms($l, $this->clock, $late !== null);
             if (!$actor && !($terms[$years]['available'] ?? false)) { return null; }
             $cap = TermSupport::cap($terms, $years);
             $term = $terms[$years]['rule'];
@@ -239,12 +239,12 @@ final class DomainBilling
      * Totals equal the invoice amount (annual price times years); renewal invoices after it stay annual. */
     public function renewalChoices(Domain $d): array { return $this->options($d); }
 
-    /** Renewal years for the locked holding, none after its last day. Without a catalogue offer, only annual renewal is supported. */
-    public static function renewalTerms(array $l, Clock $clock): array
+    /** Renewal years for the locked holding, none after its last day unless the caller holds a late quote. Without a catalogue offer, only annual renewal is supported. */
+    public static function renewalTerms(array $l, Clock $clock, bool $late = false): array
     {
         $d = $l['domain'];
         if (RenewalRedemption::current($d)) { throw new RenewalRefused(RenewalCode::Restore); }
-        if (!TermSupport::annualBilling($d->tld) || BillingCalendar::passed(BillingCalendar::lastDay($d, $clock->now()->getTimezone()), $clock->now()) && !self::late($l, $clock)) { return []; }
+        if (!TermSupport::annualBilling($d->tld) || BillingCalendar::passed(BillingCalendar::lastDay($d, $clock->now()->getTimezone()), $clock->now()) && !$late) { return []; }
         return $l['catalogue']?->renewalTerms(AccountBindings::binding($l['account']), $l['tld'], $l['prices'], $d->provider_expires_at)
             ?? TermSupport::renewal(null, null, $d->provider_expires_at, $clock->now());
     }
@@ -259,7 +259,7 @@ final class DomainBilling
             RenewalCycles::next($l);
             $late = self::late($l, $this->clock);
             $this->requireRequest($l, true, $late ? 1 : null, $late);
-            $support = self::renewalTerms($l, $this->clock);
+            $support = self::renewalTerms($l, $this->clock, $late);
             if ($late) { return ['terms' => ($support[1]['available'] ?? false) ? [1] : [], 'order_by' => null, 'late' => true]; }
             $annual = $l['domain']->price_mode==='complimentary'?'0.00':$this->native->quote($l)['annual_gross'];
             $terms = array_keys(array_filter($support, static fn (array $term) => $term['available']));

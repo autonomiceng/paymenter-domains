@@ -111,7 +111,7 @@ foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key)
 }
 // A departed renewal's payment, before card payments went back to the card.
 $departed=Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates::definitions()['domains_domain_departed']['body'];
-$prior['domains_domain_departed']['body']=[preg_replace("/@if\(\\\$renewal\['card'\]\).*?@endif @else (We .*? is now account credit\.)@endif /",'$1',$departed,-1,$changed)];
+$prior['domains_domain_departed']['body']=[preg_replace("/@if\(\\\$renewal\['card'\]\).*?@endif @elseif\(\\\$renewal\['credit'\]\)(We .*? is now account credit\.)@endif /",'$1',$departed,-1,$changed)];
 expect($changed===1,'Regression contains the exact shipped credit promise');
 return $prior;
 }

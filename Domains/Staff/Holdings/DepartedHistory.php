@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm;
  * Email queued: the mail queue took it, and its own log says whether it was sent. */
 final class DepartedHistory
 {
-    public const CANCELLED = 'Domain transferred away.';
     /** The departure email once the mail queue took it, from the confirmation's history entry and its delivery row.
      * @return array{subject:string,to:string,at:int}|null */
     public static function email(Domain $d, array $entry): ?array
@@ -66,13 +65,13 @@ final class DepartedHistory
             if (!is_array($outcome) || !is_int($outcome['invoice_id'] ?? null) || !in_array($outcome['outcome'] ?? null, ['cancelled_unpaid', 'credited'], true)) { continue; }
             $name = DepartureConfirm::invoice($outcome['invoice_id']);
             if ($outcome['outcome'] === 'credited') {
-                $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' Paid renewal, never sent to the registrar.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
+                $rows[] = ['event' => $name.' cancelled', 'sub' => 'Paid renewal, never sent to the registrar.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
                 // A card return as it stands now, with its own amounts, and the credit beside it while the refund is under way.
                 $renewal = $d->operations()->find($outcome['operation_id'] ?? 0); $status = $renewal ? ReceiptReturns::status($renewal) : null;
                 if ([$event, $words] = ReceiptReturns::words($status)) { $credits[] = ['event' => $event, 'sub' => $name.($status[0] === 'review' ? '.' : ': '.$words), 'status' => null, 'by' => 'System']; }
                 if ($status === null || $status[2] > 0 && in_array($status[0], ['pending', 'sent'], true)) { $credits[] = ['event' => 'Added to account credit', 'sub' => MoneyDisplay::charge($status[2] ?? (int) ($outcome['credit_minor'] ?? 0)).' from '.$name.'.', 'status' => $done, 'by' => 'System']; }
             } else {
-                $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' '.ucfirst(self::unpaidRenewal($d, $outcome)), 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
+                $rows[] = ['event' => $name.' cancelled', 'sub' => ucfirst(self::unpaidRenewal($d, $outcome)), 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
             }
         }
         $rows = [...$rows, ...$credits, ['event' => 'Name released', 'sub' => 'This store released the name.', 'status' => $done, 'by' => 'System']];

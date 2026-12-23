@@ -168,7 +168,7 @@ final class HoldingDeparture
                 $amount=$credited?PricingRule::decimal($card+$o['credit_minor']):$l['operations']->firstWhere('id',$o['operation_id'])->amount;
                 $renewals[]=['invoice'=>(string)($invoice?->number??$o['invoice_id']),'credited'=>$credited,
                     'amount'=>MoneyDisplay::notice($amount,allowZero:true),
-                    'card'=>$card>0?MoneyDisplay::charge($card):null,'credit'=>$card>0&&$o['credit_minor']>0?MoneyDisplay::charge($o['credit_minor']):null];
+                    'card'=>$card>0?MoneyDisplay::charge($card):null,'credit'=>$credited&&$o['credit_minor']>0?MoneyDisplay::charge($o['credit_minor']):null];
             }
             $zone=StaffTime::zone();
             $data=['domain'=>$d->domain,'deleted'=>$record['reason']==='deleted','same_registrar'=>$record['reason']==='other_account',

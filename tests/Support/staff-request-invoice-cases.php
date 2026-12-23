@@ -53,8 +53,8 @@ $row=static fn(array $over)=>[['kind'=>'refund','id'=>'re_staff','status'=>'refu
 $cases=[
     'open dispute'=>[['kind'=>'dispute','status'=>'open'],['words'=>'$10.99 under dispute. Submit evidence in Stripe before the deadline.','act'=>true]],
     'inquiry'=>[['kind'=>'dispute','status'=>'inquiry'],['words'=>'$10.99 under dispute. Submit evidence in Stripe before the deadline.','act'=>true]],
-    'refunded'=>[[],['words'=>'$10.99 refunded to the original payment.','act'=>false]],
-    'refunded for review'=>[['needs_review'=>true],['words'=>'$10.99 refunded to the original payment.','act'=>true]],
+    'refunded'=>[[],['words'=>'$10.99 refunded to the original payment method.','act'=>false]],
+    'refunded for review'=>[['needs_review'=>true],['words'=>'$10.99 refunded to the original payment method.','act'=>true]],
     'refund in progress'=>[['status'=>'open'],['words'=>'Refund of $10.99 in progress.','act'=>false]],
     'refund failed'=>[['status'=>'failed'],['words'=>'Refund of $10.99 failed.','act'=>true]],
     'unknown state'=>[['status'=>'pending_review'],null],

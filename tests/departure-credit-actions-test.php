@@ -243,7 +243,8 @@ $cases['zero-credit']=static function()use($fixed,$fixture):void {extract($fixed
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
     same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','template_failed')->count(),'The email data builds');
     same(1,Mail::queued(DomainNotice::class)->count(),'The departure email is sent once');
-    same([['invoice'=>(string)($invoice->fresh()->number??$invoice->id),'credited'=>true,'amount'=>'$0.00','card'=>null,'credit'=>null]],Mail::queued(DomainNotice::class)->first()->data['renewals'],'The email names the zero credit as $0.00');
+    same([['invoice'=>(string)($invoice->fresh()->number??$invoice->id),'credited'=>true,'amount'=>'$0.00','card'=>null,'credit'=>null]],($mail=Mail::queued(DomainNotice::class)->first())->data['renewals'],'The email data holds the zero credit');
+    expect(!str_contains($mail->render(),'$0.00'),'The email says nothing about a payment that already went back');
 };
 nativeFixtureCases($cases,compact('clock','observation','state','observer','billing','d','user','invoice','renewal','staff'));
 echo "Departure credit actions keep the staff decision, refund sweep and each payment history.\n";

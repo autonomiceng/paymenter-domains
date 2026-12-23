@@ -14,7 +14,7 @@ final class AccountComplimentaryRenewals
     {
         $d=$l['domain'];$s=$l['service'];$a=ComplimentaryAccounts::authorization((int)$s->user_id);
         if(!$a||$d->price_mode!=='complimentary'){throw new \DomainException('Complimentary account setting required.');}
-        $terms=DomainBilling::renewalTerms($l, $clock);
+        $terms=DomainBilling::renewalTerms($l, $clock, $late!==null);
         $cost=$years===1?($l['offer']['cost']?->total??null):($terms[$years]['rule']['cost']['amount']??null);
         if($cost===null||WriteMoney::compare($cost,'0.00')<=0){throw new \DomainException('Normal registrar cost required.');}
         $cap=['amount'=>$cost,'currency'=>'USD'];

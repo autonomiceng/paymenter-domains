@@ -53,7 +53,7 @@ $cart=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op
 expect(array_sum(array_column($cart['receipts'],'gross'))>MoneyFacts::returnOf($op->fresh())['minor'],'The cart payment is larger than this request\'s own return');
 $facts=RequestFacts::for($op->fresh());
 same(['Paid','Refund','Refunded'],[$facts['invoice_state'],$facts['refund_label']??null,$facts['refund']??null],'A cart refund of one domain keeps the invoice Paid and shows the refund on its own row');
-expect(str_contains((string)($facts['refund_sub']??''),'refunded to the original payment'),'The Refund row says where the money went');
+expect(str_contains((string)($facts['refund_sub']??''),'refunded to the original payment method'),'The Refund row says where the money went');
 \Illuminate\Support\Facades\DB::transaction(function()use($second,$secondPaid){DB::table('invoice_transactions')->where('id',$secondPaid->id)->delete();$second->delete();});
 $invoice=App\Models\Invoice::findOrFail($op->invoice_id);
 App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'10.99','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-late-invoice']);

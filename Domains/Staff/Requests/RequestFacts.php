@@ -751,7 +751,7 @@ final class RequestFacts
             $line=match ([$r['kind']??null,$r['status']??null]) {
                 ['dispute','lost']=>$amount.' lost to a dispute',
                 ['dispute','open'],['dispute','inquiry']=>$amount.' under dispute. Submit evidence in Stripe before the deadline',
-                ['refund','refunded']=>$amount.' refunded to the original payment',
+                ['refund','refunded']=>$amount.' refunded to the original payment method',
                 ['refund','open']=>'Refund of '.$amount.' in progress',
                 ['refund','failed']=>'Refund of '.$amount.' failed',
                 default=>null,

@@ -78,7 +78,7 @@ final class ReminderTemplates
             .($legacy?"\n\nIf we don't have it by then, we'll cancel the transfer and add {{ \$amount }} to your account credit."
                 :"\n\n".self::RETURNED);
         $credited="We hadn't renewed yet, so the {{ \$renewal['amount'] }} you paid is now account credit.";
-        $paid=$legacy?$credited:"@if(\$renewal['card'])We hadn't renewed the domain, so we started a {{ \$renewal['card'] }} refund to your original payment method.@if(\$renewal['credit']) We added {{ \$renewal['credit'] }} to your account credit.@endif @else ".$credited."@endif ";
+        $paid=$legacy?$credited:"@if(\$renewal['card'])We hadn't renewed the domain, so we started a {{ \$renewal['card'] }} refund to your original payment method.@if(\$renewal['credit']) We added {{ \$renewal['credit'] }} to your account credit.@endif @elseif(\$renewal['credit'])".$credited."@endif ";
         // True in every state without invoice or auto-renew facts, so it names neither.
         $plain=static fn(string $line,string $end=''):string=>$legacy?'':'@elseif($plain ?? false)'.$line."This domain hasn't been renewed yet. ".self::RENEW.$end;
         return [
