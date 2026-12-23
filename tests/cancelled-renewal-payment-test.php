@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRenew;
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 $cash=static fn()=>PricingRule::minor((string)(Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));
 $paid=[];Event::listen(\App\Events\Invoice\Paid::class,static function($event)use(&$paid):void {$paid[]=(int)$event->invoice->id;});
@@ -218,18 +219,20 @@ same([], $replacementFailures, 'Settled early replacements: '.json_encode($repla
 // AE can hold a payment with no native row yet. Retirement, expiry, early close and a receipt close wait until AE cancels
 // it, and each write and replacement rechecks under AE's owner scope. Other invoices are never cancelled.
 MoneyReceiptGateway::$cancelledInvoices=[];MoneyReceiptGateway::$openChecks=[];$closing=[];
-foreach(['retire'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=>'2027-09-26T12:00:00Z'] as $path=>$time){
+\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
+foreach(['retire'=>'2027-09-27T12:00:00Z','off'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=>'2027-09-26T12:00:00Z'] as $path=>$time){
     [$open,$od,,$oi]=$makeRenewal(placeholderComFixtureName('clearance-'.$path.'-placeholder.com'),false,1,false,
         $path==='early'?static function()use($clock,$time):void{$clock->instant=new DateTimeImmutable($time);}:null);
     $clock->instant=new DateTimeImmutable($time);$closing[]=(int)$oi->id;
     if($path==='early'){DB::transaction(fn()=>$oi->refresh()->update(['status'=>'cancelled']));}
     $run=match($path){'retire'=>static function()use($cycles,$open):void{try{$cycles->retireUnpaid($open->id);}catch(DomainException){}},
-        'expire'=>static fn()=>$cycles->expireUnpaid($od->id),'early'=>static fn()=>$cycles->closeEarlyUnpaid($od->id)};
-    $seen=static fn()=>serialize([$open->fresh()->getRawOriginal(),$oi->fresh()->status]);
+        'expire'=>static fn()=>$cycles->expireUnpaid($od->id),'early'=>static fn()=>$cycles->closeEarlyUnpaid($od->id),
+        'off'=>static function()use($clock,$user,$od):void{try{(new OwnerAutoRenew($clock))->set($user,$od->id,false);}catch(DomainException){}}};
+    $seen=static fn()=>serialize([$open->fresh()->getRawOriginal(),$oi->fresh()->status,$od->fresh()->renewal_policy]);
     MoneyReceiptGateway::$openPayments[$oi->id]='kept';$before=$seen();$run();
     same($before,$seen(),'An open AE payment with no native row blocks the close: '.$path);
     MoneyReceiptGateway::$openPayments[$oi->id]='cancellable';$run();
-    same(['cancelled','rejected'],[$oi->fresh()->status,$open->fresh()->state],'Once AE cancels it the close proceeds: '.$path);
+    same(['cancelled','rejected',$path!=='off'],[$oi->fresh()->status,$open->fresh()->state,$od->fresh()->renewal_policy['owner_auto_renew']??true],'Once AE cancels it the close proceeds: '.$path);
 }
 // A returned receipt closes early debt only after AE cancels its other payment, and a replacement only then.
 $earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');

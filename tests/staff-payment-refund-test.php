@@ -167,14 +167,13 @@ foreach(['refused'=>[['held','registrar_refused_account'],true],'unsent'=>[['hel
         RequestOffers::relevant('refund',$op->fresh())],'Invoice Refund sends staff to a step the request offers: '.$case);
 }
 
-// A separate, unpaid renewal cannot spend the completed registration's payment.
+// A separate, unpaid renewal cannot spend the completed registration's payment. It closes once staff turn Auto-renew off.
 [$pending,$domain,,$unpaid]=$makeRenewal(placeholderComFixtureName('staff-unpaid-placeholder.com'),false);
 $purchase=$domain->operations()->where('action','register')->sole();
 $payment=$cardFor($purchase->invoice);
-$untouched=fn()=>[$pending->fresh()->getRawOriginal(),$unpaid->fresh()->getRawOriginal(),$unpaid->adjustmentNotes()->count(),$unpaid->transactions()->count()];
-$before=$untouched();
 $quote=$review($payment);
 same('keep',$quote['lines'][$purchase->invoice_item_id]['effect'],'An unpaid renewal permits refunding the completed term');
 $decide($payment,$quote,[$purchase->invoice_item_id=>200]);
-same($before,$untouched(),'The unpaid request and invoice stay intact');
+same([true,'cancelled','rejected',0],[RenewalStop::ownerOff(RenewalStop::read($domain->fresh())),$unpaid->fresh()->status,$pending->fresh()->state,$unpaid->transactions()->count()],
+    'Turning Auto-renew off cancels the unpaid renewal and moves none of its money');
 $nativeSuccessful=true;

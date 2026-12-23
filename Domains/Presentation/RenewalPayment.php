@@ -27,6 +27,18 @@ final class RenewalPayment
             default => 'Auto Pay is set to use '.self::method(trim($method), $whose).'.',
         };
     }
+    /** What turning Auto-renew off does, for its dialog. Empty once this renewal is paid: the switch no longer decides it. */
+    public static function offRisk(OwnedDomain $domain): string
+    {
+        $invoice = $domain->invoiceLink['name'] ?? null; $expires = $domain->name.' expires'.($domain->expiry ? ' on '.StaffTime::day($domain->expiry) : '');
+        return match (true) {
+            ($domain->autoRenew['invoice'] ?? null) === 'cancel' => 'We’ll cancel '.$invoice.'. '.$expires.'.',
+            ($domain->autoRenew['invoice'] ?? null) === 'keep' => 'Your payment for '.$invoice.' is processing. If it goes through, '.$domain->name.' renews until '
+                .StaffTime::day($domain->invoiceLink['until']).'. If not, it expires on '.StaffTime::day($domain->expiry).'.',
+            ($domain->invoiceLink['status'] ?? null) === 'paid' => '',
+            default => $expires.' unless you renew it.',
+        };
+    }
     /** Only a card gives its last four digits. */
     private static function method(string $method, string $whose): string
     {

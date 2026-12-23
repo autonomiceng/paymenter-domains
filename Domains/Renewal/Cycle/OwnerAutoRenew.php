@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain};
@@ -12,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-/** Local billing preference. Issued invoices and registrar settings retain their own authority. */
+/** Local billing preference. Turning it off cancels the unpaid renewal invoice; paid renewals and registrar settings keep their own authority. */
 final readonly class OwnerAutoRenew
 {
     public function __construct(private Clock $clock) {}
@@ -25,20 +26,30 @@ final readonly class OwnerAutoRenew
     public function set(User $actor,int $id,bool $enabled): void
     {
         OperationClaims::outside();$seed=Domain::findOrFail($id);
-        FreshTransaction::run(function()use($actor,$seed,$enabled):void {
-            $l=HoldingLocks::take($seed);$d=$l['domain'];
+        $require=static function(array $l)use($actor):void {
             if((int)$actor->id!==(int)$l['user']->id) {
                 throw new \DomainException('Domain renewal is unavailable.');
             }
             if(!self::available($l)){throw new \DomainException('Auto-renew cannot be changed for this domain.');}
-            $this->save($l,$actor,$enabled);
+        };
+        if(!$enabled){RenewalCycles::turnOff($seed,$require,fn(array $l)=>$this->save($l,$actor,false),$this->clock);return;}
+        FreshTransaction::run(function()use($actor,$seed,$require):void {
+            $l=HoldingLocks::take($seed);$require($l);
+            $this->save($l,$actor,true);
         });
+    }
+    /** When the owner's choice last changed, from its audit row. */
+    public static function changedAt(int $domain): ?CarbonImmutable
+    {
+        $at=DB::table(Audit::TABLE)->where(['subject_type'=>'domain','subject_id'=>$domain,'kind'=>'owner_auto_renew'])->max('occurred_at');
+        return $at===null?null:CarbonImmutable::parse($at,'UTC');
     }
     public static function staffOffRefusal(array $l): ?string
     {
         return RenewalStop::ownerOff($l) || $l['staff']?->hasPermission(StaffHoldingReview::permission('stop'))
             ? null : 'You cannot turn off auto-renew. Ask domain staff with permission to turn off renewal invoices.';
     }
+    /** Saves Off under the caller's money locks. The caller then runs RenewalCycles::closeOffUnpaid outside them. */
     public function offForStaffLocked(array $l): void
     {
         if (RenewalStop::ownerOff($l)) { return; }

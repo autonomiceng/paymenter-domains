@@ -12,7 +12,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * or a projected renewal date; null when no matching issued invoice is confirmed. renewalPastDue: that date has passed (service clock, StaffTime::zone()); false whenever renewalDue is null.
  * renewal: On or Off for an active domain's local renewal preference; otherwise empty. This does not describe the registrar's auto-renew setting.
  * renewalOff: cancellation|staff|adopted|owner, in that precedence; null when renewal is On.
- * autoRenew: owner switch url and enabled boolean, or empty when unavailable.
+ * autoRenew: owner switch url, enabled boolean and invoice (RenewalCycles::offEffect), or empty when unavailable.
  * daysLeft: whole days from today (the service clock, UTC) to expiry; null without an expiry.
  * syncPaused: a demo domain whose demo registrar is off while a real test registrar account is in use; its synced values are Missing.
  * testEnvironment: registered through a registrar account in test mode. demo: seeded demo data (DemoData::is); views show Demo over Test.

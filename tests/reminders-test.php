@@ -98,8 +98,12 @@ foreach ([false, true] as $sentBeforeUpgrade) {
     } finally { date_default_timezone_set($originalZone); }
 }
 [$ownerIssued,$ownerInvoice]=$make(placeholderComFixtureName('owner-off-issued-reminder-placeholder.com'));$ownerIssued->update(['renewal_policy'=>[...$ownerIssued->renewal_policy,'owner_auto_renew'=>false]]);
-expect($reminders->remind($ownerIssued->id),'Owner Off preserves issued invoice reminder');
+expect($reminders->remind($ownerIssued->id),'An invoice ordered after Off keeps its reminder');
 Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$ownerIssued->domain&&$mail->data['invoice']&&$mail->data['invoice_url']===route('invoices.show',$ownerInvoice));
+// The customer's switch cancels the unpaid invoice, so the required expiry notice asks nobody to pay it.
+[$switched]=$make(placeholderComFixtureName('owner-switched-off-reminder-placeholder.com'));(new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRenew($clock))->set($switched->service->user,$switched->id,false);
+expect($reminders->remind($switched->id),'The expiry notice still goes out after Off');
+same([false],Mail::queued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$switched->domain)->map(fn($mail)=>(bool)$mail->data['invoice'])->values()->all(),'No reminder names the cancelled invoice');
 // A failed render has no send claim and can retry safely after a staff template correction.
 [$x]=$make(placeholderComFixtureName('render-failure-placeholder.com'));$template->update(['body'=>'{{ $missing->property }}']);
 same(false,$reminders->remind((int)$x->id),'Bad staff template cannot be marked sent');

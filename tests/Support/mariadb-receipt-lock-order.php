@@ -3,6 +3,7 @@
 // A native receipt pauses after insert beside another customer's full decision or the same customer's checkout.
 // Cancelled renewals take no Domains locks inside core's transaction and return the payment after commit;
 // pending renewals take only the invoice status lock when native settlement attempts Paid.
+// Auto-renew turned off beside a partial payment waits for it, then saves nothing.
 declare(strict_types=1);
 $runtime=getenv('RECEIPT_RUNTIME')?:dirname(__DIR__,2);
 $deferDomainsBootstrap=true;require $runtime.'/tests/Support/mariadb-bootstrap.php';
@@ -23,9 +24,10 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalCycles};
 $root=(string)getenv('RECEIPT_BARRIERS');expect(is_dir($root),'Private barriers required');
 $phase=getenv('RECEIPT_PHASE');$case=(string)getenv('RECEIPT_CASE');$name=(string)getenv('RECEIPT_NAME');$prefix=(string)getenv('SCHEMA_PREFIX');
-$gate=$case==='gate-checkout';$closure=$case==='closure';
+$gate=$case==='gate-checkout';$closure=$case==='closure';$off=$case==='off';
 // Every race runs inside the renewal window, at the instant the renewals were billed.
 $raceAt=new DateTimeImmutable('2027-09-27T12:00:00Z');
 // Native timestamps follow the Domains clock wherever this fixture moves it.
@@ -65,6 +67,7 @@ if($phase==='seed'){
     $toRace();$customer=commerceUser();$cart=commerceCart($customer);commerceAdd($cart,$product,$fixtureName('closure-receipt'));
     commerceCheckout($customer,$cart)->assertHasNoErrors();
     $ids['closure-receipt']=(int)Domain::where('domain',$fixtureName('closure-receipt'))->sole()->operations()->sole()->id;
+    [$op]=$makeRenewal($fixtureName('off-receipt'),false,beforeBill:$atBilling);$ids['off-receipt']=(int)$op->id;
     // The gate renewal is billed last, so its invoice is the newest.
     [$op]=$makeRenewal($fixtureName('gate-checkout-receipt'),false,beforeBill:$atBilling);$ids['gate-checkout-receipt']=(int)$op->id;
     $toRace();
@@ -149,7 +152,7 @@ if($phase==='receipt'){
     try{$payment=ExtensionHelper::addPayment((int)$op->invoice_id,null,$amount,'0.00','receipt-lock-'.$name);if($gate&&$rc){DB::commit();}}
     catch(Throwable $e){if($gate&&$rc&&DB::transactionLevel()){DB::rollBack();}$error=$contention($e);}
     finally{if($gate){$signal('gate-done');}}
-    if($closure){$wait('runner-done');}
+    if($closure||$off){$wait('runner-done');}
     $receipts=InvoiceTransaction::where('invoice_id',$op->invoice_id)->whereKey($payment?->id)->where('status','succeeded')->where('transaction_id','receipt-lock-'.$name)->count();
     $state=$op->fresh()->state;$closed=$state==='rejected';$bill=Invoice::findOrFail($op->invoice_id);$status=$bill->status;$cancelled=$status==='cancelled';$credited=$cash()-$before;
     $repeatRefused=false;
@@ -167,18 +170,22 @@ if($phase==='receipt'){
         }catch(DomainException){$repeatRefused=true;}
     }
     $terminalRows=DB::table(OperationSchema::EVIDENCE)->where(['operation_id'=>$op->id,'kind'=>'terminal'])->count();
+    $stillOwed=$state==='waiting'&&!$cancelled;
     $outcome=$gate
-        ? $status==='paid'&&(float)$bill->remaining===0.0&&$state==='waiting'&&$credited===0&&$terminalRows===0&&!$waited
+        ? $status==='paid'&&(float)$bill->remaining===0.0&&$stillOwed&&$credited===0&&$terminalRows===0&&!$waited
             &&$lockTables===['invoices']&&(!$rc||$paidRemaining===0.0)&&is_file($root.'/'.$name.'-gate-item')
         : $cancelled&&$closed&&$credited===100&&$repeatRefused&&$terminalRows===1&&$domainsLocks===0;
+    if($off){
+        $outcome=$waited&&$stillOwed&&[$credited,$terminalRows,$seed->fresh()->renewal_policy['owner_auto_renew']??true]===[0,0,true];
+    }
     if($closure){
         $money=InvoiceMoney::project($bill->fresh());
         $outcome=$outcome&&$waited&&[$money['T'],$money['N']] === [0,0]
             &&UnpaidAcquisitionProof::terminal($op->fresh(),$seed->fresh())&&UnpaidAcquisitionProof::terminalEvidence($op->fresh())['transactions']===[$payment?->id];
     }
-    $return=$gate||!$payment?null:MoneyReceiptGateway::signedCredit($op,'late:0',[$payment->id=>100]);
+    $return=$gate||$off||!$payment?null:MoneyReceiptGateway::signedCredit($op,'late:0',[$payment->id=>100]);
     $ids=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->pluck('id')->all();
-    $complete=!$armed&&$error===null&&$receipts===1&&$ids===($gate?[$payment?->id]:[$payment?->id,$return?->id])&&$ownerLocks===0&&$connections===0&&$spy->opened===0&&DB::transactionLevel()===0&&$outcome;
+    $complete=!$armed&&$error===null&&$receipts===1&&$ids===($gate||$off?[$payment?->id]:[$payment?->id,$return?->id])&&$ownerLocks===0&&$connections===0&&$spy->opened===0&&DB::transactionLevel()===0&&$outcome;
     echo json_encode(['complete'=>$complete,'case'=>$case,'phase'=>$phase,'error'=>$error,'owner_locks'=>$ownerLocks,'domains_locks'=>$domainsLocks,
         'receipts'=>$receipts,'status'=>$status,'cancelled'=>$cancelled,'closed'=>$closed,'credited'=>$credited,'terminal_rows'=>$terminalRows,
         'lock_tables'=>$lockTables,'paid_remaining'=>$paidRemaining,'connections'=>$connections+$spy->opened,'read_committed'=>$rc,
@@ -197,6 +204,9 @@ try{
         app(AcquisitionRetirement::class)->inspect($seed->id);
         app(Refunds::class)->creditRetired(Account::where('server_id',$op->server_id)->sole(),false);
         $value=UnpaidAcquisitionProof::terminal($op->fresh(),$seed->fresh());
+    }elseif($off){
+        try{(new OwnerAutoRenew($clock))->set(User::findOrFail($seed->user_id),$seed->id,false);}
+        catch(DomainException $e){$value=$e->getMessage()===RenewalCycles::OFF_REFUSED;}
     }elseif($case==='other'){
         // A full decision for another customer on the same registrar server, in a Domains writer transaction.
         $otherSeed=Operation::findOrFail($ids['other-peer'])->domain()->firstOrFail();

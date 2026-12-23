@@ -79,6 +79,7 @@ final readonly class RuntimeWork
         $this->attempt('renewal_replacement',fn()=>RenewalReplacements::recoverDomain($d,$this->clock),(int)$d->id);
         $this->attempt('renewal_expiry',fn()=>app(RenewalCycles::class)->expireUnpaid((int)$d->id),(int)$d->id);
         $this->attempt('renewal_early',fn()=>app(RenewalCycles::class)->closeEarlyUnpaid((int)$d->id),(int)$d->id);
+        $this->attempt('renewal_off',fn()=>app(RenewalCycles::class)->closeOffUnpaid((int)$d->id),(int)$d->id);
         $this->attempt('billing',function()use($d):void {
             if($reason=RuntimeCandidates::billingReason($d)){throw new RuntimeIneligible($reason);}
             app(DomainBilling::class)->invoice((int)$d->id);
