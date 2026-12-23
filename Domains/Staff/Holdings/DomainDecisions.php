@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, Setting
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
@@ -23,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-use Paymenter\Extensions\Servers\Domains\Support\DemoData;
+use Paymenter\Extensions\Servers\Domains\Support\{DemoData, UnexpectedError};
 /** Staff domain page rows and the status, sync and alert decisions behind them. Request-local allowlisted projection. Never cache across actors, call providers or serialize models.
  * Each fact is ['value'=>string|list<string>|null,'sub'=>?string,'url'=>?string,'tone'=>?string,'help'=>?string,'demo'=>bool], and 'at' (a timestamp) on a time the page shows in the viewer's zone.
  * A null value is Missing; a row that does not apply is absent. */
@@ -83,6 +84,14 @@ final class DomainDecisions
     public const NO_ACCOUNT='Registrar account not found. Check Registrars.';
     public const UNREADABLE="Can't read saved data. Ask your site admin to check the encryption key.";
     public const UNREADABLE_RENEWAL="Can't read renewal settings. Ask your site admin to check the encryption key.";
+    public const READ_FAILED="Couldn't read saved data. Reload the page.";
+    /** Why saved data shows nothing. Only data that won't decrypt blames the key. Any other failure is logged with its cause. */
+    public static function unreadable(\Throwable $error,int|string $record): string
+    {
+        if($error instanceof DecryptException||$error->getPrevious() instanceof DecryptException){return self::UNREADABLE;}
+        Log::warning('Domains saved data read failed.',['record'=>$record,...UnexpectedError::cause($error)]);
+        return self::READ_FAILED;
+    }
     /** Statuses where the registration exists, so its dates and registrar settings apply. */
     private const REGISTERED=['active','expired','grace','redemption'];
     public static function registered(Domain $d): bool { return $d->adoptionPending()||in_array($d->status,self::REGISTERED,true); }
@@ -121,7 +130,7 @@ final class DomainDecisions
             try { $first=!$pending&&!$d->last_synced_at&&(($families??\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
             catch (\Throwable) { $first=false; }
             try { $contact=OwnedDomains::owner(OwnedDomains::contacts($d)); $none=$pending?$unread:($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
-            catch (\Throwable) { $contact=null; $none=self::UNREADABLE; }
+            catch (\Throwable $error) { $contact=null; $none=self::unreadable($error,(int)$d->id); }
             $f['Contacts']=Facts::row($contact['name']??null,sub:$contact['email']??$none);
             $nameservers=OwnedDomains::storedNameservers($d);
             $f['Nameservers']=Facts::row($nameservers,sub:$nameservers?null:$unread,demo:$nameservers&&$account&&DemoData::is($account));
@@ -149,7 +158,7 @@ final class DomainDecisions
             $renews=$facts['auto_renew']??null;
             $f['Registrar auto-renew']=Facts::row(Facts::flag($renews),sub:match($renews) {null=>$unread,false=>self::registrarRenewOff($d),default=>self::help()['Registrar auto-renew']});
         }
-        $job=!Schema::hasTable('domains_observation_work')||($id=ObservationWork::currentId($d))===null?null:DB::table('domains_observation_work')->find($id);
+        $job=($id=ObservationWork::currentId($d))===null?null:DB::table('domains_observation_work')->find($id);
         // An ended domain won't sync again, so it keeps its last read and shows no row without one.
         if (!self::unconfirmedRegistration($d)&&($registered||$job||$d->last_synced_at)&&(!self::ended($d)||$d->last_synced_at)) { $f['Last sync']=match(true) {
             $paused=>Facts::row('Paused',sub:'Demo registrar is off while Enom Test mode is on',tone:'warning'),
@@ -182,13 +191,13 @@ final class DomainDecisions
                 fn(Operation $op)=>$op->safe_code==='renewal_cancelled_unpaid'||\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::reviewed($op,$d))->pluck('invoice_id'))->exists();
         $invoice=$renewalInvoice??$invoices->where('o.action','!=','renew')->first(['i.id','i.due_at']);
         if ($policy!==null&&!self::ended($d)) {
-            try { $renewal=RenewalStop::read($d); } catch (\Throwable) { $renewal=null; }
+            $unread=self::UNREADABLE; try { $renewal=RenewalStop::read($d); } catch (\Throwable $error) { $renewal=null; $unread=self::unreadable($error,(int)$d->id); }
             $cancel=$renewal&&$renewal['cancel']->contains('service_id',$d->service_id);
             $off=match(true) {$renewal===null=>null,RenewalStop::adopted($renewal)=>'Set at import',$pending=>'Until import',
                 RenewalStop::blocksExisting($renewal)=>'Service cancellation pending',$cancel=>'Cancels at period end',
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
                 self::accountRenewalsOff($d)=>self::ACCOUNT_RENEWALS_OFF,default=>null};
-            $f['Renewal']=$renewal===null?Facts::row(null,sub:self::UNREADABLE_RENEWAL,help:self::help()['Renewal']):Facts::row($off?'Off':'On',sub:$off,help:self::help()['Renewal']);
+            $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread,help:self::help()['Renewal']):Facts::row($off?'Off':'On',sub:$off,help:self::help()['Renewal']);
             [$f['Renewal price'],$amount]=self::price($d,$service,$observation);
             if ($renewal !== null) {
                 $calendar = [];
@@ -384,7 +393,7 @@ final class DomainDecisions
                 default=>null,
             };
             return ['text'=>$text??$read['read_cause'],'directed'=>$text!==null,'stopped'=>true];
-        } catch (\Throwable) { return ['text'=>self::UNREADABLE,'stopped'=>true]; }
+        } catch (\Throwable $error) { return ['text'=>self::unreadable($error,(int)$d->id),'stopped'=>true]; }
     }
     /** When a held family is read again, in the staff time zone. A due time that has passed means the read runs as soon as the worker gets to it. */
     private static function untilRead(array $next): string

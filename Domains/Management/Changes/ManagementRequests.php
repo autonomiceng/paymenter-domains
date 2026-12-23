@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, Operations};
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 trait ManagementRequests
 {
     /** Read-only owner affordances use the same current predicates; this grants no request/send authority. $refused says why, when it can: SWITCH_OFF, the id of the request in the way, or the engine's refusal. */
@@ -37,7 +38,7 @@ trait ManagementRequests
                 catch (\Throwable $refusal) { if(!is_int($refused)&&$refusal instanceof RuntimeIneligible&&$refusal->reason===RuntimeReason::ProcessingOff){$refused=$refusal->getMessage();} $refused??=$refusal->getMessage(); return false; }
                 return $action !== 'auth_code_email' || !$this->emailCooling($l);
             }));
-        } catch (\Exception) { return []; }
+        } catch (\Exception $error) { UnexpectedError::log($error, 'change check', (int)$seed->id); return []; }
     }
     private function emailCooling(array $l): bool
     { return $l['operations']->contains(fn($op)=>$op->action==='auth_code_email'&&(in_array($op->state,['queued','succeeded','uncertain'],true)||Operations::worker($op)!==null)&&ManagementProgress::emailAgain($op)>$this->clock->now()); }

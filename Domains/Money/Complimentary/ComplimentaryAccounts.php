@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 /** Owner-scoped account authorization. The native user lock serializes checkout, billing and changes. */
 final class ComplimentaryAccounts
 {
@@ -24,8 +25,7 @@ final class ComplimentaryAccounts
     /** $seen is the setting revision shown at confirmation (0 when never set). */
     public static function set(int $user,User $actor,bool $enabled,string $reason,Clock $clock,?int $seen=null):void
     {
-        OperationClaims::outside();$reason=trim($reason);
-        if($reason===''||mb_strlen($reason)>500){throw new \DomainException('A reason is required.');}
+        OperationClaims::outside();$reason=trim($reason);StaffReason::require($reason);
         DB::transaction(static function()use($user,$actor,$enabled,$reason,$clock,$seen):void {
             $users=User::whereIn('id',[$user,$actor->id])->orderBy('id')->lockForUpdate()->get();
             $staff=$users->firstWhere('id',$actor->id);$staff?->setRelation('role',$staff->role()->lockForUpdate()->first());

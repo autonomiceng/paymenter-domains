@@ -46,7 +46,8 @@ $case('read failure and retry',static function()use($broken,$render,$item):void{
     $logs=[];Illuminate\Support\Facades\Log::listen(static function($e)use(&$logs):void{if($e->message==='Domains cart term choices unavailable.'){$logs[]=$e->context;}});
     foreach(range(1,2)as$unused){$x=$render();expect(str_contains($x->evaluate('string(//body)'),'Reload this page to try again'),'Read failure is a retry state');same(1,$x->query('//button[@type="submit"][@disabled]')->length,'Failed read cannot submit');
         same(0,$x->query('//select[@name="term"]/option')->length,'Failed read asks for no replacement year');}
-    same([['product_id'=>(int)$item->product_id,'cause'=>'unclassified']],$logs,'Diagnostic is bounded and contains no exception or customer details');
+    same([[(int)$item->product_id,'unclassified',RuntimeException::class]],array_map(static fn(array $log):array=>[$log['product_id'],$log['cause'],$log['exception_class']],$logs),'Diagnostic is bounded and names its cause');
+    expect(!str_contains(json_encode($logs),'Synthetic private'),'Diagnostic contains no exception text');
     // Saved upgrade state that a reload cannot repair, and a retained install still waiting for its upgrade, get
     // support guidance and their own allowlisted cause. Each specialized state is encrypted and well formed, so the
     // picker reaches its own check rather than the general one.
@@ -76,7 +77,7 @@ $case('read failure and retry',static function()use($broken,$render,$item):void{
         }
     }finally{$broken->saved=false;config(['settings.tickets_disabled'=>$support[0],'domains.support_url'=>$support[1]]);}
     same((clone $gate)->get()->map(static fn($row)=>(array)$row)->all(),$saved->map(static fn($row)=>(array)$row)->all(),'Each saved activation state fixture is restored');
-    same([['product_id'=>(int)$item->product_id,'cause'=>'unclassified'],...array_map(static fn($cause)=>['product_id'=>(int)$item->product_id,'cause'=>$cause],array_keys($states))],$logs,'Each saved state logs its allowlisted cause once over repeat renders, with no private text');
+    same([['product_id'=>(int)$item->product_id,'cause'=>'unclassified'],...array_map(static fn($cause)=>['product_id'=>(int)$item->product_id,'cause'=>$cause],array_keys($states))],array_map(static fn(array $log):array=>array_intersect_key($log,['product_id'=>1,'cause'=>1]),$logs),'Each saved state logs its allowlisted cause once over repeat renders, with no private text');
     $cache=Illuminate\Support\Facades\Cache::getFacadeRoot();$log=Illuminate\Support\Facades\Log::getFacadeRoot();
     $mockCache=Mockery::mock();$mockCache->shouldReceive('add')->once()->andReturn(true);Illuminate\Support\Facades\Cache::swap($mockCache);
     $mockLog=Mockery::mock(Psr\Log\LoggerInterface::class);$mockLog->shouldReceive('warning')->once()->andThrow(new RuntimeException('Synthetic logger failure'));Illuminate\Support\Facades\Log::swap($mockLog);

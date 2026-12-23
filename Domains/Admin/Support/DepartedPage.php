@@ -73,7 +73,7 @@ final class DepartedPage
             $rows[] = Row::make('Email', Value::fact(Fact::entered('Sent to '.$name.', '.StaffTime::at($email['at'])), 'Subject “'.$email['subject'].'”.'));
         }
         $registration = $alerts ? [$alerts] : []; $us = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company() ?: 'us';
-        $from = $d->created_at; $zone = new \DateTimeZone(config('domains.time_zone') ?: config('app.timezone'));
+        $from = $d->created_at; $zone = StaffTime::zone();
         if ($from !== null && $at !== null) { $registration[] = Row::make('With '.$us, Value::fact(Fact::entered(StaffTime::day(\Carbon\Carbon::parse($from)->setTimezone($zone)).' to '.StaffTime::day((new \DateTimeImmutable('@'.$at))->setTimezone($zone))))); }
         if ($d->provider_expires_at !== null) { $registration[] = Row::make('Last known expiry', Value::fact(Fact::entered(StaffTime::day($d->provider_expires_at)), 'From the last registrar read.')); }
         $account = (string) ($d->server?->name ?? '');

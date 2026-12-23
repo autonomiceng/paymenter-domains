@@ -161,14 +161,14 @@ final class OfferState
     }
     /** The account sells this TLD to new customers: staff chose to sell it and its sales policy sends registrations or
      * transfers here. Costs, terms and publication are left out. */
-    public static function sold(AccountBinding $binding, object $tld, array $defaults, ?object $policy): bool
+    public static function sold(object $tld, array $defaults, ?object $policy): bool
     {
         $intent = self::decode($tld->catalogue_intent); $stops = $intent['stops'] ?? [];
         if (($intent['salesPaused'] ?? false) || !($intent['sell'] ?? $defaults['defaultSell'] ?? true) || in_array('renew', $stops, true)) { return false; }
-        if (!$policy || (int) $policy->server_id !== $binding->serverId || $policy->account_fingerprint !== $binding->fingerprint
-            || $policy->registrar_key !== $binding->registrarKey) { return false; }
+        if (!$policy || (int) $policy->server_id !== (int) $tld->server_id || $policy->account_fingerprint !== $tld->account_fingerprint
+            || $policy->registrar_key !== $tld->registrar_key) { return false; }
         return $policy->register_enabled && !in_array('register', $stops, true)
-            || $policy->transfer_enabled && ($intent['transfers'] ?? $defaults['defaultTransfers'] ?? false) && !in_array('transfer', $stops, true);
+            || $policy->transfer_enabled && Intent::transfersOn($intent, $defaults);
     }
     /** The offer's prices were published from its current revisions. A marker that can't be read counts as behind. */
     public static function isPublished(object $tld, array $defaults, ?object $policy): bool
@@ -184,9 +184,9 @@ final class OfferState
         $policies = $own(\Illuminate\Support\Facades\DB::table('domains_sales_policies'))
             ->where(static fn ($q) => $q->where('register_enabled', true)->orWhere('transfer_enabled', true))->get()->keyBy('tld');
         return $own(\Paymenter\Extensions\Servers\Domains\Models\Tld::query())->whereIn('tld', $policies->keys())->orderBy('id')->get()
-            ->filter(static function ($t) use ($b, $defaults, $policies): bool {
+            ->filter(static function ($t) use ($defaults, $policies): bool {
                 try {
-                    return self::sold($b, $t, $defaults, $policies[$t->tld]) && !self::isPublished($t, $defaults, $policies[$t->tld]);
+                    return self::sold($t, $defaults, $policies[$t->tld]) && !self::isPublished($t, $defaults, $policies[$t->tld]);
                 } catch (\JsonException|\TypeError) { return true; }
             })->values()->all();
     }

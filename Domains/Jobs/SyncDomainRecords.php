@@ -17,6 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     DomainObservation, HoldingObservationWork, HoldingReadRetry,
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords,ReadNotices};
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Registrar reads can outlive a web request, so manual sync uses the existing queue worker. */
 final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
 {
@@ -121,7 +122,8 @@ final class SyncDomainRecords implements ShouldQueue,ShouldBeUnique
                     $this->notice('Domain synced','The saved records are up to date.',bell:false);
                     if ($changed) { $this->bell('Domain records changed',self::changedWords($changed)); }
                 }
-            } catch (\Throwable) {
+            } catch (\Throwable $error) {
+                UnexpectedError::log($error,'record sync',$this->domain);
                 // After its lease expires, the scheduler may claim the work, so this read must not save its result.
                 if ($lost) { $this->notice('Sync stopped','The registrar read ran past its time limit. Press '.$retryAction.'.'); return; }
                 $this->notice(ReadNotices::LOOKUP_FAILED,'Check the registrar account, then try '.$retryAction.'.');

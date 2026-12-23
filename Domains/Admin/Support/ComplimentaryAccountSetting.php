@@ -81,7 +81,7 @@ final class ComplimentaryAccountSetting extends Component implements HasActions,
     {
         return Action::make($name)->color('gray')->modalWidth('md')->authorize(fn()=>self::allowed())
             ->visible(fn()=>self::ready($customer())&&ComplimentaryAccounts::changes(ComplimentaryAccounts::current($customer()),$enabled))
-            ->schema([TextInput::make('reason')->label('Reason')->required()->maxLength(500)->helperText(fn()=>ComplimentaryAccounts::nativeAuditAvailable()?'Saved in the audit log.':'Native audit logging is off. The reason is kept in Domains history.'),
+            ->schema([TextInput::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->helperText(fn()=>ComplimentaryAccounts::nativeAuditAvailable()?'Saved in the audit log.':'Native audit logging is off. The reason is kept in Domains history.'),
                 // The setting revision this confirm showed, so its submit only applies over what staff saw.
                 Hidden::make('seen')])
             ->mountUsing(function(?Schema $schema)use($customer):void {$schema?->fill(['seen'=>(int)(ComplimentaryAccounts::current($customer())['revision']??0)]);})

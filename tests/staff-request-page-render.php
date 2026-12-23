@@ -45,10 +45,18 @@ $loadingStyles=\Livewire\Mechanisms\FrontendAssets\FrontendAssets::styles();
 $panel->viteTheme([])->theme(new HtmlString('<link rel="stylesheet" href="fixture.css">'))->brandName('Paymenter');
 $user=staffUser([Staff::VIEW,Staff::COSTS,Staff::METADATA,'admin.domains.manage','admin.invoices.update',
     ...array_map(StaffOperationReview::permission(...),array_keys(StaffOperationReview::ACTIONS))]); Auth::setUser($user);
-foreach (['list'=>[ListOperations::class,[]],'not-sent'=>[ViewOperation::class,['record'=>$first->id]],'pending'=>[ViewOperation::class,['record'=>$pending->id]],
+// Two failed states: a release check and a page read that a database error stops. $failing picks the query that fails.
+$checkFails=$copy('check-failed',['state'=>'held','safe_code'=>'processing']);$failing=null;
+DB::connection()->beforeExecuting(static function(string $sql)use(&$failing):void{if($failing!==null&&$failing($sql)){throw new RuntimeException('Synthetic read failure');}});
+foreach (['check-failed'=>[ViewOperation::class,['record'=>$checkFails->id]],'read-failed'=>[ViewOperation::class,['record'=>$review->id]],'list'=>[ListOperations::class,[]],'not-sent'=>[ViewOperation::class,['record'=>$first->id]],'pending'=>[ViewOperation::class,['record'=>$pending->id]],
     'under-review'=>[ViewOperation::class,['record'=>$review->id]],'paid-uncertainty'=>[ViewOperation::class,['record'=>$unknown->id]],
     'completed'=>[ViewOperation::class,['record'=>$done->id]],'cancelled-refunded'=>[ViewOperation::class,['record'=>$refunded->id]]] as $name=>[$class,$params]) {
+    $failing=match($name){
+        'check-failed'=>static fn():bool=>in_array(Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::class,array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS),'class'),true),
+        'read-failed'=>static fn(string $sql):bool=>str_contains($sql,'from "domains_obligation_alerts"'),default=>null};
+    DB::table('domains_accounts')->update(['processing_enabled'=>$name==='check-failed']);
     $test=Livewire::actingAs($user)->test($class,$params)->assertSuccessful();
+    $failing=null;
     $html=Blade::render('<x-filament-panels::layout :livewire="$page">{!! $body !!}</x-filament-panels::layout>',['page'=>$test->instance(),'body'=>$test->html()]);
     // Static visual capture only: component interactions are covered by the native test suite.
     $html=preg_replace('~<script\b[^>]*>.*?</script>~si','',$html);

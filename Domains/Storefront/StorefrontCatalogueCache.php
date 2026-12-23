@@ -17,16 +17,18 @@ final class StorefrontCatalogueCache
     public const TTL = 30;
     public function __construct(private readonly Clock $clock, private readonly ?\Closure $fence = null) {}
 
+    /** $render returns null when its read failed: shown as nothing to buy, and never kept. */
     public function remember(\Closure $render): array
     {
         // Never publish an uncommitted projection, or reuse display rows inside a writer.
-        if (DB::transactionLevel() !== 0) { return $render(); }
+        if (DB::transactionLevel() !== 0) { return $render() ?? []; }
         $scope = self::scope(); $revision = self::revision($scope); $stamp = $this->fence ? ($this->fence)() : null;
         $key = self::key($scope, $revision, $stamp);
         $now = $this->clock->now(); $until = $now->modify('+'.self::TTL.' seconds');
         $cached = $this->readRows($key, $now);
         if ($cached !== null) { return $cached; }
         $rows = $render();
+        if ($rows === null) { return []; }
         // Publication changes the namespace, including a commit racing the following put.
         if ($revision !== self::revision($scope) || ($this->fence && $stamp !== ($this->fence)()) || $this->clock->now() >= $until) { return $rows; }
         Cache::put($key, ['rows' => $rows, 'from' => $now->format('Y-m-d\TH:i:s.uP'), 'until' => $until->format('Y-m-d\TH:i:s.uP')], self::TTL);

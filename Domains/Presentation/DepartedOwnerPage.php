@@ -19,7 +19,7 @@ final class DepartedOwnerPage
         $r = DepartedPage::record($d);
         if ($r === null) { return null; }
         $deleted = $r['reason'] === 'deleted'; $company = CompanyLabels::company() ?: 'us';
-        $zone = new \DateTimeZone(config('domains.time_zone') ?: config('app.timezone'));
+        $zone = StaffTime::zone();
         $at = is_string($r['confirmed_at'] ?? null) && ($t = strtotime($r['confirmed_at'])) !== false ? (new \DateTimeImmutable('@'.$t))->setTimezone($zone) : null;
         $rows = [];
         if ($d->created_at !== null && $at !== null) {

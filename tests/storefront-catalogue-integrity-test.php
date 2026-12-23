@@ -12,5 +12,12 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 extract(commerceFixture(true,registrars:['enom']));
 $eligibility=activeFixtureEligibility($bindings,$clock, $offers,new TransferPrecheck(new Rdap(static fn()=>['status'=>503,'body'=>''])));
 $store=activeFixtureStorefront($offers, $native,$bindings,$eligibility,$clock);
+// A failed price read is not an empty shop: it shows nothing to buy, is logged once and is read again at the next visit.
+$shop=array_column($store->endings(),'tld');expect($shop!==[],'Fixture sells TLDs');Illuminate\Support\Facades\Cache::flush();
+$pricesFail=true;$logs=[];Illuminate\Support\Facades\DB::connection()->beforeExecuting(static function(string $sql)use(&$pricesFail):void{if($pricesFail&&str_contains($sql,'from "domains_tlds"')){throw new RuntimeException('Synthetic private failure');}});
+Illuminate\Support\Facades\Log::listen(static function($entry)use(&$logs):void{if($entry->message==='Domains price list unavailable.'){$logs[]=$entry->context;}});
+foreach(range(1,2) as $visit){same([],$store->endings(),'A failed read offers nothing');}
+$pricesFail=false;same($shop,array_column($store->endings(),'tld'),'The next visit reads the prices again');
+same([RuntimeException::class],array_column($logs,'exception_class'),'One log line names the cause');expect(!str_contains(json_encode($logs),'Synthetic private'),'The error message stays out of the log');
 storefrontCorruptionChecks(compact('bindings', 'prices', 'native', 'now', 'reads', 'fixturePorts', 'fixtureClock', 'offers'), $store);
 echo "Native storefront catalogue corruption checks passed.\n";$nativeSuccessful=true;

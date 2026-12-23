@@ -13,7 +13,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\{Filter,SelectFilter};
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\{Auth,Blade,Log};
+use Illuminate\Support\Facades\{Auth,Blade};
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\{Locked,Url};
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
@@ -37,6 +37,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{EndingChoices, OfferTerms};
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Both catalogue views use the same account price table and saved settings. */
 class WhatYouSell extends Page implements HasTable
 {
@@ -228,7 +229,7 @@ class WhatYouSell extends Page implements HasTable
         $server=(int)$this->account;$actor=(int)Auth::id();
         try{$summary=app(StaffSettingsWrites::class)->run(new Review($actor,$server,null,'acceptance',Review::ticket($actor,$server,null,'acceptance',$this->reviewStamp),''),['sell'=>$sell]);}
         catch(\Throwable $error){
-            if(!$error instanceof \DomainException&&!$error instanceof \InvalidArgumentException){Log::warning('Domains what you sell save failed.',['exception_class'=>$error::class]);}
+            UnexpectedError::log($error,'what you sell save',$server);
             $stale=$error instanceof \DomainException&&$error->getMessage()===Review::CHANGED;
             if($stale){$this->reload();}
             Notification::make()->danger()->title("Couldn't save")->body($stale?'Someone else changed this account. Check the list and try again.':SettingsActions::refusal($error,'acceptance',[],$server))->send();
@@ -272,8 +273,8 @@ class WhatYouSell extends Page implements HasTable
         if(!$this->canSync()){return;}
         try{$actor=(int)Auth::id();$server=(int)$this->account;
             SettingsActions::syncPrices($server,Review::ticket($actor,$server,null,'import',$this->reviewStamp));
-        }catch(\Throwable){
-            Notification::make()->danger()->title("Couldn't start sync")->body('Check the registrar account under Registrars, then try again.')->send();return;
+        }catch(\Throwable $error){
+            Notification::make()->danger()->title("Couldn't start sync")->body(UnexpectedError::explain($error,'price sync request',$server,'Check the registrar account under Registrars, then try again.'))->send();
         }
     }
     private static function tooMany(): string

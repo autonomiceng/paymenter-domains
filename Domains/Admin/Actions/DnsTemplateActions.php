@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{FieldRules, Sheet};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites as Writes, SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Staff actions bind the DNS template revision loaded by the page. */
 final class DnsTemplateActions
 {
@@ -26,7 +27,7 @@ final class DnsTemplateActions
                 $reason=match($action){'save'=>'DNS template saved','enable'=>'DNS template turned on','disable'=>'DNS template turned off','delete'=>'DNS template deleted'};
                 try{(new Writes())->run(Auth::user(),$id,$action,$id?$revision:$livewire->createRevision,$reason,$data+$arguments,$defaultId);}
                 catch(\DomainException|\InvalidArgumentException|\Illuminate\Database\QueryException|\Illuminate\Database\Eloquent\ModelNotFoundException $e){
-                    Notification::make()->warning()->title(self::error($e))->send();
+                    self::failed($e,$id,$action)->send();
                     // A refused template save keeps the dialog open with what was typed.
                     if($action==='save'){throw new \Filament\Support\Exceptions\Halt();}
                     return;
@@ -40,16 +41,17 @@ final class DnsTemplateActions
                 $livewire->redirect(RoutingProfileResource::getUrl());
             });
     }
-    /** Write errors in page words. */
-    private static function error(\Throwable $e): string
+    /** Write errors in page words. A template that is gone changed; a database error saved nothing. */
+    public static function failed(\Throwable $e,int $id,string $action): Notification
     {
+        if($e instanceof \Illuminate\Database\QueryException){
+            return Notification::make()->danger()->title("Couldn't save")->body(UnexpectedError::explain($e,'DNS template '.$action,$id));
+        }
         $changed='This template changed. Reload the page and try again.';
-        if(!$e instanceof \DomainException && !$e instanceof \InvalidArgumentException){return $changed;}
-        return match($e->getMessage()){
+        return Notification::make()->warning()->title($e instanceof \Illuminate\Database\Eloquent\ModelNotFoundException?$changed:match($e->getMessage()){
             DnsTemplateWrites::CHANGED,DnsTemplateWrites::RELOAD=>$changed,
             DnsTemplateWrites::TARGETS_INVALID=>'Enter one value per line.',
-            Writes::UNREADABLE=>Writes::UNREADABLE,
-            default=>$e->getMessage()};
+            default=>$e->getMessage()});
     }
     public static function enable(DnsTemplate $row,int $revision): Action
     {

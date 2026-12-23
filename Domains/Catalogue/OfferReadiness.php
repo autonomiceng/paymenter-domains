@@ -64,7 +64,7 @@ final class OfferReadiness
                     foreach(['registration'=>'register','transfer'=>'transfer','renewal'=>'renew'] as $feature=>$action){
                         if(!($features[$feature]??false)){continue;}
                         if($action!=='renew'&&(($intent['salesPaused']??false)||!$sell||in_array($action,$intent['stops']??[],true)
-                            ||$action==='transfer'&&!($intent['transfers']??$defaults['defaultTransfers']??false))){continue;}
+                            ||$action==='transfer'&&!Intent::transfersOn($intent,$defaults))){continue;}
                         $terms=$action==='register'?range(TermSupport::MIN_YEARS,$intent['longest']??$defaults['defaultLongest']??1):TermSupport::saleYears($action);
                         foreach($terms as $term){$row=$rows[$action.':'.$term];
                             if($action!=='renew'&&in_array($row?->decision->reason,['seller_changed','unsupported_term'],true)){continue;}

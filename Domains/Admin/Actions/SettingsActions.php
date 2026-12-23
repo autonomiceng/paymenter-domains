@@ -35,6 +35,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Registrar
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 final class SettingsActions
 {
     private const OUTCOME_NEXT='Open the account page to check before you try again; trying again may send another key check.';
@@ -230,9 +231,9 @@ final class SettingsActions
                     $review->input(['age_days'=>$days,'limit_minor'=>$minor]);
                     $review->local(fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::saveLocked($days,$minor));
                     Notification::make()->success()->title('New account limits saved')->send();
-                }catch(\Throwable){
+                }catch(\Throwable $error){
                     Notification::make()->danger()->persistent()->title("Couldn't save new account limits")
-                        ->body('Reload the page and enter a positive USD amount and a whole number of days. Ask an administrator if saving still fails.')->send();
+                        ->body(UnexpectedError::explain($error,'new account limits save',null,'Reload the page and enter a positive USD amount and a whole number of days. Ask an administrator if saving still fails.'))->send();
                 }
             });
     }
@@ -419,11 +420,9 @@ final class SettingsActions
                                 'call_limits'=>'Further calls wait while usage is at or above a limit.',default=>null})->send();
                         if($name==='processing'){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}
                     }catch(\Throwable $error){
-                        if($name==='call_limits'){
-                            Notification::make()->danger()->title("Couldn't save call limits")->body($error instanceof \DomainException?$error->getMessage():'Reload the account page, then try again.')->send();return;
-                        }
+                        $words=UnexpectedError::explain($error,$name.' setting',$tld??$server);
+                        if($name==='call_limits'){Notification::make()->danger()->title("Couldn't save call limits")->body($words)->send();return;}
                         $message=self::refusal($error,$name,$data,$server,$tld);
-                        if(!$error instanceof \DomainException){\Illuminate\Support\Facades\Log::warning('Domains staff setting failed.',['action'=>$name,'exception_class'=>$error::class]);}
                         Notification::make()->danger()->title(match(true){$name==='enroll_sandbox'&&in_array($message,[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)=>"Couldn't confirm the connection",
                             $setup=>"Couldn't save",default=>'Change refused'})->body($message)->send();}
                     finally{$livewire->mountedActions=[];}
@@ -459,7 +458,7 @@ final class SettingsActions
                 try{
                     self::syncPrices($server,(string)($data['review_key']??''));
                 }catch(\Throwable $error){
-                    if(!$error instanceof \DomainException){\Illuminate\Support\Facades\Log::warning('Domains price sync failed.',['exception_class'=>$error::class]);}
+                    UnexpectedError::log($error,'price sync',$server);
                     Notification::make()->danger()->title("Couldn't sync prices")->body(\Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices::isQueueRefusal($error)?$error->getMessage():self::refusal($error,'import',[],$server))->send();
                 }finally{$livewire->mountedActions=[];}
             });
@@ -750,6 +749,6 @@ final class SettingsActions
                 Accounts::RENEWAL_UNAVAILABLE['TEST']=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
                 Accounts::TRANSFER_UNAVAILABLE['Live']=>'Live transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
                 Accounts::TRANSFER_UNAVAILABLE['TEST']=>'Test transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
-                default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>'Check this page, then try again. If it fails again, open System checks on the registrar account.'}};
+                default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>!$error instanceof \DomainException?UnexpectedError::STAFF:'Check this page, then try again. If it fails again, open System checks on the registrar account.'}};
     }
 }

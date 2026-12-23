@@ -22,7 +22,7 @@ final class FeedQueue
     {
         $t = Tld::where('server_id', $binding->serverId)->where('tld', $tld)->sole();
         $this->offerBinding($binding, $t);
-        return OfferState::sold($binding, $t, OfferState::decode($this->account($binding)->catalogue_defaults),
+        return OfferState::sold($t, OfferState::decode($this->account($binding)->catalogue_defaults),
             DB::table('domains_sales_policies')->where('tld', $tld)->first());
     }
     public function edit(AccountBinding $b, \Closure $edit): void

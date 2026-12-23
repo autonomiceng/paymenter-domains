@@ -1,0 +1,31 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Support;
+
+use Illuminate\Support\Facades\Log;
+
+/** An error nobody planned for: its cause is logged and the reader is told what to do. A DomainException is an answer, not an error. */
+final class UnexpectedError
+{
+    public const STAFF = 'Try again or ask your site admin for help.';
+    public const CUSTOMER = 'We couldn’t save this change. Try again. If it keeps happening, contact support.';
+
+    public static function log(\Throwable $error, string $task, int|string|null $record = null): void
+    {
+        if (!$error instanceof \DomainException) { Log::warning('Domains '.$task.' failed.', ['record' => $record, ...self::cause($error)]); }
+    }
+    /** The sentence under a failed save. $refused replaces a refusal's own words where they are not written for this reader. */
+    public static function explain(\Throwable $error, string $task, int|string|null $record = null, ?string $refused = null, string $failed = self::STAFF): string
+    {
+        self::log($error, $task, $record);
+        return $error instanceof \DomainException ? $refused ?? $error->getMessage() : $failed;
+    }
+    /** Never the message: it can hold customer details. The place is ours, since a database error is thrown inside the framework. */
+    public static function cause(\Throwable $error): array
+    {
+        $root = dirname(__DIR__).'/'; $frames = [['file' => $error->getFile(), 'line' => $error->getLine()], ...$error->getTrace()];
+        $ours = collect($frames)->first(static fn (array $frame): bool => str_starts_with($frame['file'] ?? '', $root)) ?? $frames[0];
+        return ['exception_class' => $error::class, 'file' => str_replace($root, '', $ours['file']), 'line' => $ours['line']];
+    }
+}

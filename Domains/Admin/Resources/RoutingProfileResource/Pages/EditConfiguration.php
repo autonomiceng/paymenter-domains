@@ -87,11 +87,8 @@ class EditConfiguration extends RecordDetailPage
         $id = (int) $this->getRecord()->id;
         try {
             (new Writes())->run(Auth::user(), $id, 'save', $this->revision, 'DNS template saved', $data, $this->defaultId);
-        } catch (\Illuminate\Database\QueryException|\Illuminate\Database\Eloquent\ModelNotFoundException) {
-            Notification::make()->warning()->title('Reload the template and try again.')->send();
-            return;
-        } catch (\DomainException|\InvalidArgumentException $e) {
-            Notification::make()->warning()->title($e->getMessage())->send();
+        } catch (\DomainException|\InvalidArgumentException|\Illuminate\Database\QueryException|\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            DnsTemplateActions::failed($e, $id, 'save')->send();
             return;
         }
         Notification::make()->success()->title('DNS template saved')->send();

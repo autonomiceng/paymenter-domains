@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
     ContactProfileHold, ContactRecovery, ContactStepRetries, RegistrationDns,
 };
 use Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -236,7 +237,7 @@ final class RequestFacts
                 $out['auth_code']=is_string($payload['epp']??null)&&$payload['epp']!=='' ? 'Saved' : null;
                 $out['auth_code_sub']=$out['auth_code'] ? null : 'Customer has not entered it';
             }
-        } catch (\Throwable) { $out['unreadable']=true; }
+        } catch (\Throwable $error) { $out['unreadable']=DomainDecisions::unreadable($error,(int)$op->id); }
         return $out;
     }
     /** Nothing retries while Orders are off, so that is the one line to show, on every page. A send in doubt still comes first. */
@@ -444,7 +445,10 @@ final class RequestFacts
             HeldRelease::require($review,HeldRelease::readFacts($op),app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now());
             if (($op->registrar_key==='enom'&&EnomTestRegistration::localHoldReason(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account),$op)!==null)
                 || !\Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionSetup::ready($op)) { return $stopped; }
-        } catch (\Throwable) { return $stopped; }
+        } catch (\Throwable $error) {
+            // Only a refusal says the hold can't be released. A check that failed says so, and the paid order stays.
+            return !$ordersBack||$error instanceof \DomainException&&$error->getPrevious()===null ? $stopped : 'Not sent. '.DomainDecisions::unreadable($error,(int)$op->id);
+        }
         if (!$on) { return 'Ready to send. '.self::ORDERS_OFF; }
         return $op->state==='held' ? 'Ready to send.' : null;
     }
@@ -507,7 +511,7 @@ final class RequestFacts
     public static function notice(Operation $op, ?array $facts = null): ?array
     {
         $facts ??= self::for($op);
-        if ($facts['unreadable']??false) { return ['title'=>'Ask your site admin to check the encryption key because the saved data can’t be read.','tone'=>'warning']; }
+        if ($facts['unreadable']??false) { return ['title'=>$facts['unreadable'],'tone'=>'warning']; }
         if ($op->state==='held' && $op->safe_code==='new_account_review_required') {
             $decision=NewAccountLimits::decision($op->policy);
             $usd=fn(int $minor)=>MoneyDisplay::exact(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal($minor),'USD');
@@ -636,6 +640,8 @@ final class RequestFacts
             if ($legacy) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>$balancePending?null:'Ask domain staff to review the hold because the reason was not saved.']; }
             if ($balancePending) { return $notice+self::readRetry($op)+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE
                 :(self::readLine($op)??ListNote::clause(Labels::reason($op->safe_code))).'.']; }
+            // A release check that failed is the whole answer: there is nothing in the order to review.
+            if (in_array($failed=substr((string)$reason,strlen('Not sent. ')),[DomainDecisions::UNREADABLE,DomainDecisions::READ_FAILED],true)) { return $notice+['title'=>$failed]; }
             if ($reason===self::RETRY && $op->safe_code==='processing') { return $notice+['title'=>'Orders are back on for this account.',
                 'fallback'=>'Orders are back on, so ask domain staff to release the hold.']; }
             return $notice+RequestHoldReasons::notice($recovery,$reason,!($facts['release']??false)&&$recovery['blocked']===null);

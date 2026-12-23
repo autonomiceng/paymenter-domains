@@ -27,6 +27,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Engine boundary. All reads/writes outside locks; every request owns one durable attempt. */
 final class DomainManagement
 {
@@ -113,6 +114,7 @@ final class DomainManagement
             if (!$read) { throw new \DomainException('Management send was not sealed.'); }
             return $this->finish($seed, $id, $driver, $result, $read, evidence: $evidence);
         } catch (\Throwable $error) {
+            UnexpectedError::log($error, 'customer change', $id);
             return $this->stopWorker($seed, $id, $driver, $token, $read, $error, $refusals);
         }
     }

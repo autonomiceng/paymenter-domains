@@ -13,7 +13,7 @@ final class HoldingIdentitySource
     public static function resolve(Domain $d, array $native, $account, ?\Illuminate\Support\Collection $cancel = null): array
     {
         try { $snapshot = $d->snapshot ?? []; }
-        catch (\Throwable) { throw new \DomainException(self::EVIDENCE_UNAVAILABLE); }
+        catch (\Throwable $error) { throw new \DomainException(self::EVIDENCE_UNAVAILABLE, previous: $error); }
         if (!isset($snapshot['holding']) && $d->provenance !== 'adopted') {
             $c = $snapshot['checkout'] ?? [];
             foreach (['user_id', 'service_id', 'order_id', 'product_id', 'annual_plan_id'] as $key) {

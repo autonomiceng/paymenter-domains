@@ -111,7 +111,7 @@ final class StaffDomainStatus
             $pickup=$state==='transfer_pending'&&Operations::waitsForCode($op);
             $readyOp=$pickup?clone $op:$op;
             if($pickup){$readyOp->state='queued';}
-            try { $ready=RequestFacts::readyMessage($readyOp,$accounts,$release); } catch (\Throwable) { return [DomainDecisions::UNREADABLE.self::check($op->id),true,$op->id]; }
+            try { $ready=RequestFacts::readyMessage($readyOp,$accounts,$release); } catch (\Throwable $error) { return [DomainDecisions::unreadable($error,(int)$op->id).self::check($op->id),true,$op->id]; }
             if ($ready!==null) {
                 return [$ready.self::ordersOrCheck($readyOp,$ready,$accounts),true,$op->id];
             }
@@ -119,7 +119,7 @@ final class StaffDomainStatus
             // A sent transfer whose reads stopped is a staff check, by the rule its review alert uses. That rule reads saved
             // data, so a row that can't be read names the check instead of breaking the list.
             try { $review=ObligationAlerts::sentTransferReview($op, $d, app(Clock::class)->now()->getTimestamp()); }
-            catch (\Throwable) { return [DomainDecisions::UNREADABLE.self::check($op->id),true,$op->id]; }
+            catch (\Throwable $error) { return [DomainDecisions::unreadable($error,(int)$op->id).self::check($op->id),true,$op->id]; }
             if ($review) {
                 return [self::sentence(RequestFacts::delayedTransfer($op) ? 'Transfer is taking too long.' : RequestStatus::UNCONFIRMED).self::check($op->id), true, $op->id];
             }

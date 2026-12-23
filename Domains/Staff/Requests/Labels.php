@@ -66,7 +66,7 @@ final class Labels
         if ($op->funding_basis==='complimentary'&&$op->safe_code==='registrar_price_increased') {
             $grants??=Staff::requireView();$costs=$grants->costs;
             try { $need=\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::need($op,$grants->approveCosts); }
-            catch (\Throwable) { return DomainDecisions::UNREADABLE; }
+            catch (\Throwable $error) { return DomainDecisions::unreadable($error,(int)$op->id); }
             if ($need!==null) { return $costs?$need:'Needs approval: registrar price increased. Ask staff with access to domain costs to review it.'; }
         }
         // Older checks retained a cap code even when the sending switch refused the read.

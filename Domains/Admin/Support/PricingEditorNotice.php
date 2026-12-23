@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Persistent consequences before and after edits, including Paymenter's native plan repeater. */
 final class PricingEditorNotice
 {
@@ -78,13 +79,13 @@ final class PricingEditorNotice
             // Never use the 30-second customer display cache after a native price save.
             try {
                 $display=CallerRouting::resolve(AcquisitionOffers::class)?->display([$tld->tld])[$tld->tld]??[];
-            } catch (\Throwable) { $display=[]; }
+            } catch (\Throwable $error) { $display=null; $recovery=DomainDecisions::unreadable($error,(int)$tld->id); }
             foreach(['register'=>'Registration','transfer'=>'Transfer'] as $action=>$label){
                 $available=false;
                 foreach(TermSupport::publicYears($action) as $term){
                     if(isset($display[$action.':'.$term])){$available=true;break;}
                 }
-                $status[$label]=$available;
+                $status[$label]=$display===null?null:$available;
             }
             if(!($status['Registration']??true)&&Staff::can(Staff::VIEW)
                 &&($catalogue=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed())!==null){

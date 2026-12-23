@@ -19,14 +19,6 @@ final class TldTerms
     }
     public static function matches(Tld $t,array $policy): bool
     { return (int)($policy['server_id']??0)===(int)$t->server_id&&($policy['registrar_key']??null)===$t->registrar_key&&($policy['account_fingerprint']??null)===$t->account_fingerprint; }
-    /** Uses the same saved choice as What you sell; never infer intent from successful prices. */
-    public static function chosen(Tld $t,array $policy,array $defaults): bool
-    {
-        $i=OfferState::decode($t->catalogue_intent);$stops=$i['stops']??[];
-        return self::matches($t,$policy)&&!($i['salesPaused']??false)&&($i['sell']??$defaults['defaultSell']??true)&&!in_array('renew',$stops,true)
-            &&(($policy['register_enabled']??false)&&!in_array('register',$stops,true)
-                ||($policy['transfer_enabled']??false)&&($i['transfers']??$defaults['defaultTransfers']??false)&&!in_array('transfer',$stops,true));
-    }
     public static function read(Tld $t): bool
     {
         try{$facts=OfferState::facts($t->catalogue_facts);return $facts!==null&&$facts->fresh(app(Clock::class)->now());}
@@ -47,7 +39,7 @@ final class TldTerms
             $policies=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::whereIn('tld',$rows->pluck('tld'))->get()->keyBy('tld');
             foreach($rows as $t){
                 if(!self::matches($t,($policies[$t->tld]??null)?->getAttributes()??[])){continue;}
-                try{$defaults=OfferState::decode($accounts[$t->server_id]->catalogue_defaults);$chosen=self::chosen($t,$policies[$t->tld]->getAttributes(),$defaults);}
+                try{$defaults=OfferState::decode($accounts[$t->server_id]->catalogue_defaults);$chosen=OfferState::sold($t,$defaults,$policies[$t->tld]);}
                 catch(\Throwable){$chosen=true;}
                 if(!$chosen){continue;}
                 if(self::read($t)){$read++;}else{$attention[]=(int)$t->id;}

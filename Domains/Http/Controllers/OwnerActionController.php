@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementForms, ManagementProgress, OwnerConfirmRequired, OwnerFormValidation, OwnerNameservers, OwnerPorts,
 };
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
 final readonly class OwnerActionController
 {
@@ -43,7 +44,7 @@ final readonly class OwnerActionController
             $body=Request::create('/','POST',['transfer_code'=>$code]); $body->setUserResolver(fn()=>$request->user());
             $this->inputs->submitCode($body,$op?->id??0);
             return redirect()->route('domains.domains.show',$domain)->with('domains_status',self::CODE_SAVED);
-        } catch (\Throwable) { return redirect()->route('domains.domains.code',$domain)->withErrors(['transfer_code'=>'We couldn’t save the auth code. Try again.']); }
+        } catch (\Throwable $error) { return redirect()->route('domains.domains.code',$domain)->withErrors(['transfer_code'=>UnexpectedError::explain($error,'auth code save',$domain,'We couldn’t save the auth code. Try again.',UnexpectedError::CUSTOMER)]); }
     }
     public function setup(Request $request,int $domain)
     {
@@ -135,7 +136,7 @@ final readonly class OwnerActionController
             return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale::MESSAGE]);
         } catch (ReadDeferred) {
             return $this->failed($request,$domain,$action,['owner_action'=>ManagementForms::REGISTRAR_BUSY]);
-        } catch (\Throwable) { return $this->failed($request,$domain,$action,['owner_action'=>'We couldn’t save this change. Check the details and try again. If it keeps happening, contact support.']); }
+        } catch (\Throwable $error) { return $this->failed($request,$domain,$action,['owner_action'=>UnexpectedError::explain($error,'customer '.$action,$domain,'We couldn’t save this change. Check the details and try again. If it keeps happening, contact support.',UnexpectedError::CUSTOMER)]); }
     }
     private function failed(Request $request,int $domain,string $action,array $errors)
     {

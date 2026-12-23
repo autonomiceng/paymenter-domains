@@ -8,6 +8,10 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 /** Typed defaults plus nullable per-offer overrides and explicit staff action stops. */
 final readonly class Intent
 {
+    /** Staff want transfers here: the TLD's own choice, else the account's default, and no stop. Both are saved rows. */
+    public static function transfersOn(array $own, array $defaults): bool
+    { return ($own['transfers'] ?? $defaults['defaultTransfers'] ?? false) && !in_array('transfer', $own['stops'] ?? [], true); }
+
     /** One explicit per-TLD start, shared by the registrar dialog and the TLD sales action.
      * Account defaults, term limits and pricing stay as they were. Independent evidence still gates sales. */
     public function allowSales(array $actions): self

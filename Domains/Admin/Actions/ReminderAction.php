@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\FieldRules;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Optional reminders never toggle mandatory paid-order or recorded-credit notices. */
 final class ReminderAction
 {
@@ -26,7 +27,7 @@ final class ReminderAction
             ->modalDescription($on?'Customers stop getting renewal reminder emails for this account’s domains until you turn this back on.':'Customers start getting renewal reminder emails'.($before!==null&&$after!==null?' '.self::dayList($before,'before').' and '.self::dayList($after,'after').' expiry':'').'.')
             ->action(function(array $arguments)use($server,$row,$before,$after):void {
                 try{ReminderSchedules::save(Auth::user(),$server,(int)$arguments['revision'],!$row->enabled,implode(',',$before),implode(',',$after),$row->enabled?'Turned off':'Turned on');Notification::make()->success()->title('Reminders saved')->send();}
-                catch(\Throwable){Notification::make()->danger()->title("Couldn't save reminders")->body('Reload the account page, then try again.')->send();}
+                catch(\Throwable $e){Notification::make()->danger()->title("Couldn't save reminders")->body(UnexpectedError::explain($e,'reminder switch',$server,'Reload the account page, then try again.'))->send();}
             });
     }
     public static function make(int $server): Action
@@ -44,7 +45,7 @@ final class ReminderAction
             ->action(function(array $data)use($server,$row):void {
                 try{if(!isset($data['revision'])){throw new \DomainException('Reviewed reminder revision required.');}ReminderSchedules::save(Auth::user(),$server,(int)$data['revision'],(bool)$row->enabled,(string)$data['before'],(string)$data['after'],trim((string)$data['reason']));Notification::make()->success()->title('Reminders saved')->send();}
                 catch(\InvalidArgumentException $e){Notification::make()->danger()->title("Couldn't save reminders")->body($e->getMessage())->send();throw new \Filament\Support\Exceptions\Halt();}
-                catch(\Throwable){Notification::make()->danger()->title("Couldn't save reminders")->body('Reload the account page, then check the reminder days and your permissions before saving again.')->send();}
+                catch(\Throwable $e){Notification::make()->danger()->title("Couldn't save reminders")->body(UnexpectedError::explain($e,'reminder save',$server,'Reload the account page, then check the reminder days and your permissions before saving again.'))->send();}
             });
     }
     private static function dayList(array $days,string $when): string

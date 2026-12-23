@@ -19,6 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\{FreshInstallation, Verifi
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
 {
@@ -153,7 +154,7 @@ class StaffSettingsWrites
         }
         catch(\Throwable $error){
             // The setting is saved. The background turn retries every pending offer.
-            if(!$error instanceof \DomainException){\Illuminate\Support\Facades\Log::warning('Domains account republish failed.',['server_id'=>$server,'exception_class'=>$error::class]);}
+            UnexpectedError::log($error,'account republish',$server);
             return ['failed'=>[],'pending'=>true];
         }
     }

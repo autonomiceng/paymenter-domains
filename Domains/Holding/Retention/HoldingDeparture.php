@@ -158,7 +158,7 @@ final class HoldingDeparture
                 $renewals[]=['invoice'=>(string)($invoice?->number??$o['invoice_id']),'credited'=>$credited,
                     'amount'=>MoneyDisplay::notice($amount,allowZero:true)];
             }
-            $zone=new \DateTimeZone(config('domains.time_zone')?:config('app.timezone'));
+            $zone=StaffTime::zone();
             $data=['domain'=>$d->domain,'deleted'=>$record['reason']==='deleted','same_registrar'=>$record['reason']==='other_account',
                 'date'=>StaffTime::day($now->setTimezone($zone)),'renewals'=>$renewals,'dns'=>$record['dns_case'],
                 'domain_url'=>url('/domains/'.$d->id),
