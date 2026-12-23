@@ -23,8 +23,8 @@ $observation->years=1;
 [$d,$driver]=$holding('history-placeholder.com');
 // Retain the original independent DNS-editor gate when arranging this history-only fixture.
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
-// The full matrix had already arranged this positive GetDNS reply before entering its history-only case.
-$observation->nameservers=['dns1.name-services.com','dns2.name-services.com'];
+// The domain is signed, so it answers at a host that can sign and keeps those nameservers.
+$observation->nameservers=['ns3.example.net','ns4.example.net'];
 $state->dns=[['name'=>'@','type'=>'TXT','address'=>'old','mx_pref'=>10]];
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>5,'port'=>443,'target'=>'sip.example.com.']];
 $state->ds=[['algorithm'=>13,'digest_type'=>2,'key_tag'=>12,'digest'=>str_repeat('A',64)]];
@@ -35,7 +35,7 @@ ObservationRecords::save($d->fresh(),$families,$clock->now());
 foreach ([
     ['dns',['records'=>[['name'=>'@','type'=>'TXT','address'=>'new','mx_pref'=>10]],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest($state->dns)]],
     ['srv',['records'=>[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>5,'port'=>8443,'target'=>'sip.example.com.']],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest($state->srv,'srv')]],
-    ['nameservers',['nameservers'=>['ns3.example.net','ns4.example.net']]],
+    ['nameservers',['nameservers'=>$observation->nameservers]],
     ['ds_add',['ds'=>['algorithm'=>13,'digest_type'=>2,'key_tag'=>13,'digest'=>str_repeat('B',64)]]],
     ['lock',['locked'=>false]],
 ] as [$action,$payload]) {
