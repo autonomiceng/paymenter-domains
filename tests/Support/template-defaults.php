@@ -104,14 +104,39 @@ $prior['domains_domain_expiring']['in_app_body'][]='@if($invoice)@if($overdue)Yo
 $prior['domains_domain_expired']=['in_app_body'=>['Contact support to check whether this domain can still be renewed.'],
     'body'=>["# {{ \$domain }} expired on {{ \$expires }}\n\nWebsites and email that use this domain may stop working. Contact support to check whether it can still be renewed.\n\n".'<div class="action"><a class="button button-blue" href="{{ $domain_url }}">View domain</a></div>']];
 $prior['domains_domain_expiring']['in_app_body'][]=str_replace('Your renewal invoice is overdue.','Your renewal invoice was due {{ $due }} and is past due.',end($prior['domains_domain_expiring']['in_app_body']));
-// The return at the code deadline, before the emails stopped naming an amount.
-foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
-    $prior[$key]['body'][]=str_replace("If we don't get the code by then, we'll cancel the transfer and return your payment.",
-        "If we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.",Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates::definitions()[$key]['body']);
+// The bodies below are stored as they shipped, so a later wording cannot change what an upgrade recognises.
+// The return at the code deadline: all account credit, then the original payment method where possible.
+foreach(['domains_transfer_code_paid'=>"Thanks for your payment. To move {{ \$domain }} to us, enter its auth code (also called EPP code). Your current registrar gives you this code. We'll check the transfer once we have it.\n\n",
+    'domains_transfer_code_reminder'=>'We still need the auth code for {{ $domain }}. '] as $key=>$intro){
+    foreach(['add {{ $amount }} to your account credit.','return {{ $amount }} to your original payment method where we can, otherwise as account credit.'] as $return){
+        $prior[$key]['body'][]=$intro."Enter it by **{{ \$deadline }}**.\n\n".'<div class="action"><a class="button button-blue" href="{{ $domain_url }}">Enter auth code</a></div>'."\n\nIf we don't have it by then, we'll cancel the transfer and ".$return;
+    }
 }
-// A departed renewal's payment, before card payments went back to the card.
-$departed=Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates::definitions()['domains_domain_departed']['body'];
-$prior['domains_domain_departed']['body']=[preg_replace("/@if\(\\\$renewal\['card'\]\).*?@endif @elseif\(\\\$renewal\['credit'\]\)(We .*? is now account credit\.)@endif /",'$1',$departed,-1,$changed)];
-expect($changed===1,'Regression contains the exact shipped credit promise');
+// A departed renewal's payment, all account credit.
+$prior['domains_domain_departed']['body']=[<<<'BODY'
+# {{ $domain }} {{ $deleted ? 'deleted at the registry' : 'transferred away' }}
+
+{{ $domain }} {{ $deleted ? 'was deleted at the registry' : ($same_registrar ? 'moved to another account at the same registrar' : 'moved to another registrar') }} on {{ $date }}, so it is no longer registered with {{ $company ?: 'us' }}.
+
+What changed:
+
+<table class="domains-changes">
+@foreach($renewals as $renewal)
+<tr><td>Renewal</td><td>@if($renewal['credited'])Invoice #{{ $renewal['invoice'] }} is cancelled. We hadn't renewed yet, so the {{ $renewal['amount'] }} you paid is now account credit.@else Invoice #{{ $renewal['invoice'] }} for {{ $renewal['amount'] }} is cancelled. You don't need to pay it.@endif</td></tr>
+@endforeach
+<tr><td>Service</td><td>Cancelled. We no longer renew this domain.</td></tr>
+@if($dns === 'registrar')
+<tr><td>DNS</td><td>This domain used our registrar's DNS. Its records stopped working when the transfer completed. If you haven't already, set up DNS at your new host.</td></tr>
+@endif
+</table>
+
+{{ $deleted ? 'You can register it again from your domain page.' : 'You can transfer it back to '.($company ?: 'us').' any time from your domain page.' }}
+
+@if($deleted)If you didn't expect this,@else If you didn't move this domain,@endif @if($support_url)[contact support]({{ $support_url }}).@else contact support.@endif
+
+<div class="action"><a class="button button-blue" href="{{ $domain_url }}">View domain</a></div>
+
+<p class="domains-why">@if($company){{ $company }}. You get this email because {{ $domain }} was on your {{ $company }} account.@else You get this email because {{ $domain }} was on your account.@endif</p>
+BODY];
 return $prior;
 }

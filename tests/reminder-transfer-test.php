@@ -2,7 +2,7 @@
 // Synthetic native transfer deadlines, credit notices and channel semantics. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-fixture.php';require __DIR__.'/Support/staff-panel.php';require __DIR__.'/Support/reminder-mail.php';
-require_once __DIR__.'/Support/reserved-fixtures.php';
+require_once __DIR__.'/Support/template-defaults.php';require_once __DIR__.'/Support/reserved-fixtures.php';
 $createTransfer = $newTransfer;
 $newTransfer = static function (string $name, int $i = 0, bool $paid = true, bool $code = true) use ($createTransfer) {
     return $createTransfer(placeholderComFixtureName($name), $i, $paid, $code);
@@ -14,12 +14,9 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules,ReminderTemplates};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-$oldReturn="If we don't have it by then, we'll cancel the transfer and add {{ \$amount }} to your account credit.";
-$amountReturn="If we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.";
-$newReturn="If we don't get the code by then, we'll cancel the transfer and return your payment.";
 foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
     $template=NotificationTemplate::where('key',$key)->sole();$default=Reads::stockTemplates()[$key]['body'];
-    $shipped=[str_replace($newReturn,$oldReturn,$default),str_replace($newReturn,$amountReturn,$default)];$replaced[]=!in_array($default,$shipped,true);
+    $shipped=priorReminderDefaults()[$key]['body'];
     foreach([...$shipped,$shipped[0]."\n",'Custom transfer email'] as $body){
         $template->update(['body'=>$body]);ReminderTemplates::ensure();
         same(in_array($body,$shipped,true)?$default:$body,$template->fresh()->body,'Only the exact shipped transfer body upgrades');
@@ -60,7 +57,6 @@ foreach([0,1] as $i){
     expect(!str_contains($last->render(),'registry did not accept'),'No invented registry rejection');
     $credited=$op->fresh();$initial=MoneyFacts::returnOf($credited);MoneyFacts::retainLate($credited,MoneyFacts::credit($initial['credit'],[array_key_first($initial['paid'])=>100],$initial['at']));expect($reminders->remind($d->id),'A later credit on the same request gets its own notice');same(false,$reminders->remind($d->id),'Later credit notice deduplicates');
 }
-same([true,true],$replaced,'The two shipped bodies above differ from the current one');
 same($renders[0],$renders[1],'Identical customer message for both holders');
 // Domains amounts ignore the administrator's native USD format.
 $currency = App\Models\Currency::where('code', 'USD')->sole();
