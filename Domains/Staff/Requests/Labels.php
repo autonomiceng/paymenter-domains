@@ -136,6 +136,7 @@ final class Labels
             'healthy_pending'=>'Waiting for old registrar','refreshed'=>null,'unresolved'=>'Status check failed',
             'acquisition_definitely_unsent'=>RequestStatus::UNSENT,'management_definitely_unsent'=>RequestStatus::UNSENT,
             'registrar_refused_account'=>'Registrar refused the order: account or API key problem','registrar_refused_funds'=>'Registrar refused the order: low registrar balance',
+            'registrar_refused_restoration'=>'Registrar refused the renewal: domain in redemption',
             'renewal_definitely_unsent'=>'Renewal not sent','renewal_confirmation_required'=>RequestStatus::UNCONFIRMED,
             'captured_charge_approved'=>'Captured registrar charge approved by staff',
             'awaiting_unique_charge'=>'Registrar has not confirmed the charge','refund_approved'=>'Refund approved',

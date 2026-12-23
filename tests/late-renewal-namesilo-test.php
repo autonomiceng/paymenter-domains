@@ -75,11 +75,13 @@ $blocked='Domain is in restoration period and account has been configured not to
 $reply=static fn(string $detail,array $extra=[])=>json_encode(['request'=>['operation'=>'renewDomain'],'reply'=>['code'=>210,'detail'=>$detail]+$extra]);
 $refusal=$reply($blocked);
 $held=$engine->run($late->id,$writer);
-same(['held','renewal_restore_refused',true,false,1],[$held->state,$held->safe_code,renewalAttempt($held)?->sealedRefusal(),
+same(['held','registrar_refused_restoration',true,false,1],[$held->state,$held->safe_code,renewalAttempt($held)?->sealedRefusal(),
     Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($held,$clock->now()),$writes],'A blocked restoration is final and bought nothing');
 same('refund',RequestFacts::notice($held)['action']??null,'A blocked restoration offers Cancel and refund');
+$clock->instant=$cutoff;
+same(false,isset(RequestFacts::for($held)['cutoff']),'A final refusal keeps its reason even after the deadline');
 $cancel();
-$paid();
+$paid();$clock->instant=$today;
 $refusal=json_encode(['request'=>['operation'=>'renewDomain'],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>$holding->domain,'order_amount'=>'75.00']]);
 $over=$engine->run($late->id,$writer);
 same(['pending','actual_charge_changed',false],[$over->state,$over->safe_code,LateRenewal::accepted($binding)],'A changed reply amount stops new late orders while proof is pending');
