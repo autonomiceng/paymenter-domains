@@ -138,12 +138,13 @@ final class FeedTurn
                 $this->queue->save($b, $job, ['offer_feed_tried_at' => $this->at()]);
                 return FeedRun::prices($feed, $context, $guard);
             }, $guard);
-            // Only a complete account read can withdraw omitted terms, including a whole missing ending.
-            $byEnding = [];
-            foreach ($rows as $row) { $byEnding[$row->tld()] = $row->costs; }
+            // Only a complete account read can withdraw omitted terms, including a whole missing ending, but never one it could not read.
+            $byEnding = $unread = [];
+            foreach ($rows as $row) { if ($row->unread) { $unread[$row->tld()] = true; } else { $byEnding[$row->tld()] = $row->costs; } }
             $previous = DB::table('domains_prices')->where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)
                 ->where('currency', 'USD')->where('cost_enabled', true)->select('tld', 'action', 'term', 'source');
             foreach ($previous->cursor() as $p) {
+                if (isset($unread[$p->tld])) { continue; }
                 $byEnding[$p->tld][$p->action.':'.$p->term] ??= new Cost($p->action, (int) $p->term, false, null,
                     CostUnit::TermTotal, $p->source, $at, $at->modify('+1 day'));
             }

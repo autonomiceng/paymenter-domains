@@ -26,9 +26,8 @@ final class BulkPricing
             $parsed = ['tld' => $tld];
             foreach (['registerprice', 'resellerpricereg', 'renewprice', 'resellerpricerenew', 'transferprice', 'resellerpricetran', 'rgpprice', 'resellerpricergp'] as $field) {
                 $value = $row[$field] ?? null;
-                // Keep exact decimal source strings, including disabled-price sentinels, without rounding.
-                if ($value !== null && $value !== '' && (!is_string($value) || !preg_match('/^-?[0-9]{1,8}(?:\.[0-9]{1,8})?$/D', $value))) { return null; }
-                $parsed[$field] = $value === '' ? null : $value;
+                // Keep exact decimal source strings, including disabled-price sentinels, without rounding. Any other value is unknown.
+                $parsed[$field] = is_string($value) && preg_match('/^-?[0-9]{1,8}(?:\.[0-9]{1,8})?$/D', $value) ? $value : null;
             }
             foreach (['registerenabled', 'renewenabled', 'transferenabled', 'rgpenabled'] as $field) {
                 $parsed[$field] = Driver::flag($row[$field] ?? null);

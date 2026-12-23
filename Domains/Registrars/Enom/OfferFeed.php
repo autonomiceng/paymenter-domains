@@ -49,7 +49,7 @@ final class OfferFeed implements PricedFeed
     {
         $this->reader->binding()->requireMatch($context->binding);
         if ($context->budget->remaining() < $this->priceReads()) { throw new \DomainException('Offer feed capacity unavailable.'); }
-        $at = $context->now(); $until = $at->modify('+'.($this->freshness ?? CatalogueFreshness::forAccount($context->binding->serverId))->maxAge().' seconds'); $rows = [];
+        $at = $context->now(); $until = $at->modify('+'.($this->freshness ?? CatalogueFreshness::forAccount($context->binding->serverId))->maxAge().' seconds'); $rows = $unread = [];
         // Buffer the whole run: a failed later bucket/list must expose no earlier commands.
         foreach (array_keys(Pricing::BRACKET_TERMS) as $bucket) {
             $read = $this->read($this->reader->bulkPricing(false, $bucket, $context), $context);
@@ -64,13 +64,13 @@ final class OfferFeed implements PricedFeed
                     $enabled = $row[$flag] ?? null;
                     if ($action === 'transfer' && !self::transferAddsYear($tld)) { $enabled = false; }
                     $amount = PricingRule::wholesale($row[$field] ?? null);
-                    // A complete sync withdraws any saved price omitted here.
-                    if ($enabled === null || $enabled && ($amount === null || PricingRule::units($amount) < 1)) { continue; }
+                    // Neither an unreadable flag nor an enabled price without a usable amount says that the term is off.
+                    if ($enabled === null || $enabled && ($amount === null || PricingRule::units($amount) < 1)) { $unread[$tld] = true; continue; }
                     foreach ($terms as $term) {
                         try {
                             $rows[$tld][] = new Cost($action, $term, $enabled, $enabled ? $amount : null,
                                 CostUnit::Annual, 'enom_bulk_bucket_'.$bucket, $at, $until);
-                        } catch (\InvalidArgumentException) { /* Unrepresentable term is omitted. */ }
+                        } catch (\InvalidArgumentException) { $unread[$tld] = true; } // The amount is too large for this term.
                     }
                 }
             }
@@ -78,7 +78,7 @@ final class OfferFeed implements PricedFeed
         $list = $this->read($this->reader->catalogue($context), $context);
         foreach ($list['tlds'] as $tld) { $rows[$tld] ??= []; }
         $commands = [];
-        foreach ($rows as $tld => $costs) { $commands[] = new FeedObserved($context->binding, $tld, $costs); }
+        foreach ($rows as $tld => $costs) { $commands[] = new FeedObserved($context->binding, $tld, isset($unread[$tld]) ? [] : $costs, isset($unread[$tld])); }
         $this->observations = [];
         foreach ($commands as $command) { $this->observations[$command->tld()] = $command; }
         return $commands;

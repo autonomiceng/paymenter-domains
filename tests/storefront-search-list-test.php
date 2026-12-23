@@ -63,6 +63,12 @@ activeFixtureSeller($fixturePorts, 'com', (int) SalesPolicy::where('tld', 'com')
 $wire->reply = ['unavailable' => ['example.com', 'example.net']];
 $rows = $search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1]]);
 same(['taken', 'taken'], array_column($rows, 'status'), 'A registered .com and its suggested alternative are taken');
+// Recorded 2026-12-22: exactly one free name comes wrapped in domain, and several invalid names come as strings.
+$wire->reply = ['available' => ['domain' => ['domain' => 'example.com', 'price' => 6.99, 'renew' => 8.99, 'premium' => 0, 'duration' => 1]], 'unavailable' => ['example.net', 'example.org']];
+$three = [['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1], ['domain' => 'example.org', 'tile' => 1]];
+same(['available', 'taken', 'taken'], array_column($search($three), 'status'), 'One free name of three keeps every answer');
+$wire->reply = ['available' => ['domain' => ['domain' => 'example.com', 'price' => 6.99, 'renew' => 8.99, 'premium' => 0, 'duration' => 1]], 'invalid' => ['example.net', 'example.org']];
+same('available', $search($three)[0]['status'], 'Two invalid names leave the free one readable');
 // The per-minute search limit has room for 5 of 12 names: the first 5 in page order are checked, the rest refused.
 $limit = 'domains.search.ip:'.hash('sha256', '192.0.2.41');
 Illuminate\Support\Facades\RateLimiter::clear($limit); Illuminate\Support\Facades\RateLimiter::increment($limit, 60, 43);

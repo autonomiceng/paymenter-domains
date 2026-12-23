@@ -90,7 +90,8 @@ expect($done->state!=='held','The registration went on');
 echo "The retry resends the contact when none matches.\n";
 
 // The contact list reply is malformed: the retry holds as a failed check and sends no second contactAdd.
-foreach(['"unexpected"','null'] as $i=>$malformed){
+// So does a reply without the list, or whose note counts more contacts than it sent.
+foreach(['"unexpected"','null','[],"note":"success : showing 1001-1000 of 14 contacts"','{"contact_id":"900"},"note":"success : showing 1-1 of 14 contacts"','missing'] as $i=>$malformed){
     $before=[$sent->contactAdd,$sent->registerDomain,$sent->lists];$held=$unanswered("held-contact-malformed-$i-placeholder.com",false);
     $sent->malformed=$malformed;$held=$retried($held);$sent->malformed=false;
     same(['held','registrar_read_failed',['step'=>'contact','cause'=>'error_reply']],[$held->state,$held->safe_code,$held->policy['read_failure']??null],"A contact list of $malformed holds as an error reply");

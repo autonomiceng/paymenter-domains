@@ -11,6 +11,10 @@ same([true, 1, 2, 1, 2], [$pacific->historyComplete, count($pacific->candidates)
 same(['8.95', 'accepted_history'], [$liveDone($pacific)['charge']['amount'] ?? null, $liveDone($pacific)['source'] ?? null], 'The observed Live shape completes a matching renewal');
 $liveWire->rows = []; $empty = $liveRead();
 same([true, 0, 0], [$empty->historyComplete, count($empty->candidates), $empty->historyScan->state['listed']], 'A counted empty Live page is a complete scan with no order');
+$liveWire->paging = 'none'; $none = $liveRead();
+same([true, 0, []], [$none->historyComplete, count($none->candidates), $none->historyScan->state['refusals']], 'The registrar\'s no-orders answer is a complete scan');
+$liveWire->rows = [['id'=>'5002', 'date'=>'7/4/2026 10:07:13 AM']];
+same(false, $liveRead()->historyComplete, 'The same message beside a count is not a no-orders answer');
 $liveWire->rows = [['id'=>'5002', 'date'=>'7/4/2026 10:07:13 AM'], ['id'=>'5001', 'date'=>'6/8/2026 11:30:18 AM']];
 foreach (['partial', 'contradictory'] as $shape) {
     $liveWire->paging = $shape; $refused = $liveRead();

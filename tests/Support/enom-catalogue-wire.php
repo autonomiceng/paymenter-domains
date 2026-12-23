@@ -13,6 +13,7 @@ function catalogueBulkText(array $rows): string
         foreach(['register'=>['reg',$register],'renew'=>['renew',$renew],'transfer'=>['tran',$transfer]] as $name=>[$short,$price]){
             $lines[]=$name.'price'.$i.': 99.00';$lines[]='resellerprice'.$short.$i.': '.($price??'0.00');$lines[]=$name.'enabled'.$i.': '.($price===null?'false':'true');
         }
+        $lines[]='resellerpricergp'.$i.': 0.00';$lines[]='rgpenabled'.$i.': false';
     }
     return implode("\n",[...$lines,'Command: PE_GETRETAILPRICING','ErrCount: 0','MaxPeriod: 10','Done: true']);
 }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailed;
 /** The provider replaces a host's whole IPv4 set. Keep every address, including on readback. */
 final class Glue
 {
@@ -43,6 +44,9 @@ final class Glue
         $rows=$reply['hosts']; if ($rows===null) { $rows=[]; }
         if (is_array($rows)&&isset($rows['host'])) { $rows=[$rows]; }
         if (!is_array($rows)||!array_is_list($rows)||count($rows)>50) { throw new \DomainException('Glue list unavailable.'); }
+        // A host with several addresses comes back as those addresses alone, in place of its row or of the whole list.
+        $unnamed=static fn($row)=>is_array($row)&&isset($row[1])&&!array_filter($row,static fn($ip)=>!is_string($ip)||!filter_var($ip,FILTER_VALIDATE_IP));
+        if ($unnamed($rows)||array_filter($rows,$unnamed)) { throw new ReadFailed('glue_host_unnamed'); }
         $records=[];
         foreach ($rows as $row) {
             if (!is_array($row)) { throw new \DomainException('Glue list unavailable.'); }

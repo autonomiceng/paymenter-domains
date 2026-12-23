@@ -39,6 +39,8 @@ $enomWire = new class implements Transport {
     public string $enabled = 'true';
     public string $transfer = 'false';
     public bool $omit = false;
+    /** Fields of the first row, .com, sent with another value or left out (null). */
+    public array $com = [];
     public ?int $fail = null;
     public ?Closure $during = null;
     public function send(EnomEnvironment $environment, ReadCommand $command, array $parameters, string $uid, string $token, int $timeoutMs): string
@@ -80,9 +82,10 @@ $enomWire = new class implements Transport {
         foreach (['com', 'co.uk', 'pro'] as $i => $tld) {
             $n = $i + 1;
             $body .= "TLD$n=$tld\nCurrency$n={$this->currency}\nRegisterPrice$n=999.00\nResellerPriceRenew$n={$this->renew}\nRenewEnabled$n=true\nResellerPriceTran$n=12.0000\nTransferEnabled$n={$this->transfer}\n"
-                .'ResellerPriceRGP'.$n.'='.['com' => '160.00', 'co.uk' => '40.00', 'pro' => '0.00'][$tld]."\nRGPEnabled$n=".($tld === 'co.uk' ? 'false' : 'true')."\n";
+                .'ResellerPriceRGP'.$n.'='.['com' => '160.00', 'co.uk' => '40.00', 'pro' => '0.00'][$tld]."\nRGPEnabled$n=".($tld === 'com' ? 'true' : 'false')."\n";
             if (!$this->omit) { $body .= "ResellerPriceReg$n={$rate}\nRegisterEnabled$n={$this->enabled}\n"; }
         }
+        foreach ($this->com as $field => $value) { $body = preg_replace("/^{$field}1=.*\n/m", $value === null ? '' : "{$field}1=$value\n", $body); }
         return $body;
     }
 };
@@ -104,8 +107,8 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     }
     same('110.0000', $rows['com']->costs['renew:10']->total, 'Ten-year renewal uses the renewal rate');
     same(false, isset($rows['com']->costs['transfer:2']), 'Transfers only add one year');
-    same(['160.0000', null, null], [$rows['com']->costs['restore:1']->total, $rows['co.uk']->costs['restore:1']->total, $rows['pro']->costs['restore:1'] ?? null],
-        'The one-year bucket gives the restore cost, and none when Enom turns it off or says zero');
+    same(['160.0000', null, null], [$rows['com']->costs['restore:1']->total, $rows['co.uk']->costs['restore:1']->total, $rows['pro']->costs['restore:1']->total],
+        'The one-year bucket gives the restore cost, and none when Enom turns it off');
     $pe = $feed->facts('pe', $context($binding, 2));
     same(['pe', range(1, 5), true, []], [$pe->tld(), $pe->facts->terms['register'], $pe->facts->requiresNameservers, $pe->facts->registryFields],
         'An uppercase Enom reply supplies terms and DNS requirements for the requested ending');
@@ -157,13 +160,20 @@ foreach ([Environment::Test, Environment::Live] as $environment) {
     $refuses(fn () => new EnomFeed($driver, new CatalogueFreshness, terms: [5 => [4]]));
     $enomWire->enabled = 'false'; $enomWire->register = '0.00';
     same(false, $indexed($feed->prices($context($binding)))['com']->costs['register:1']->enabled, 'Provider disabled sentinel is positive evidence');
-    $enomWire->enabled = 'unknown';
-    same(false, isset($indexed($feed->prices($context($binding)))['com']->costs['register:1']), 'Unknown flag supplies no price');
-    $enomWire->omit = true;
+    $enomWire->enabled = 'true'; $enomWire->register = '10.0010'; $good = $indexed($feed->prices($context($binding)));
+    // One row that cannot be used says nothing about its own TLD, and the others go on.
+    foreach ([['RegisterEnabled'=>'maybe'], ['RenewEnabled'=>''], ['RegisterEnabled'=>null], ['ResellerPriceReg'=>'0.00'], ['ResellerPriceReg'=>'broken'], ['ResellerPriceRenew'=>null], ['RGPEnabled'=>'']] as $enomWire->com) {
+        $read = $indexed($feed->prices($context($binding))); $case = json_encode($enomWire->com);
+        same([true, []], [$read['com']->unread, $read['com']->costs], 'The TLD of an unusable row is unread, never disabled: '.$case);
+        same([false, false, array_keys($good['co.uk']->costs), array_keys($good['pro']->costs)],
+            [$read['co.uk']->unread, $read['pro']->unread, array_keys($read['co.uk']->costs), array_keys($read['pro']->costs)], 'The other TLDs keep their prices: '.$case);
+    }
+    $enomWire->com = ['RegisterEnabled'=>'false', 'ResellerPriceReg'=>'broken']; $read = $indexed($feed->prices($context($binding)));
+    same([false, false], [$read['com']->unread, $read['com']->costs['register:1']->enabled], 'A flag that says off turns the term off, whatever its price');
+    $enomWire->com = []; $enomWire->omit = true;
     same(false, isset($indexed($feed->prices($context($binding)))['com']->costs['register:1']), 'Omitted row fields supply no price');
     $enomWire->omit = false; $enomWire->enabled = 'true'; $enomWire->register = '0.00';
     same(false, isset($indexed($feed->prices($context($binding)))['com']->costs['register:1']), 'Enabled zero is malformed, never disabled or free');
-    $enomWire->register = 'broken'; $refuses(fn () => $feed->prices($context($binding)));
     $enomWire->register = '10.0010'; $enomWire->currency = 'EUR';
     $refuses(fn () => $feed->prices($context($binding))); $enomWire->currency = 'USD';
     $enomWire->fail = 5; $refuses(fn () => $feed->prices($context($binding))); $enomWire->fail = null;

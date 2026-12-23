@@ -8,11 +8,12 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, Pri
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 
 /** Partial observations: empty is a no-op; the writer retains omissions and rejects older observations.
+ * An unread ending keeps its saved prices in a complete read, which withdraws whatever else it omits.
  * Only a price list that also supplies the registry facts can refresh their timestamps. */
 final readonly class FeedObserved implements Command
 {
     public array $costs;
-    public function __construct(private AccountBinding $account, private string $ending, array $costs)
+    public function __construct(private AccountBinding $account, private string $ending, array $costs, public bool $unread = false)
     {
         CanonicalName::parse('example.'.$ending, [$ending]);
         $indexed = [];

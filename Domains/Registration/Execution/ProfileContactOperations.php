@@ -110,9 +110,11 @@ final class ProfileContactOperations
         $sent=false;
         try{$body=$ctx->withinRead($this->binding,function(int $remaining)use(&$sent):string {$sent=true;return $this->exchange('contactList',[],$remaining);});}
         catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal||$e instanceof \PDOException){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
-        try{$reply=self::reply($body,'contactList');$rows=array_key_exists('contact',$reply)?$reply['contact']:[];}catch(\Throwable){throw WriteHeld::checkFailed('contact','error_reply');}
+        try{$reply=self::reply($body,'contactList');$rows=$reply['contact']??null;}catch(\Throwable){throw WriteHeld::checkFailed('contact','error_reply');}
         if(!is_array($rows)){throw WriteHeld::checkFailed('contact','error_reply');} // A malformed list proves nothing, so it never leads to a second contactAdd.
         $rows=array_is_list($rows)?$rows:[$rows];
+        // The note counts every contact, so a total above the rows means this answer left some out.
+        if(is_string($note=$reply['note']??null)&&preg_match('/ of ([0-9]+) contacts?$/D',$note,$m)&&(int)$m[1]>count($rows)){throw WriteHeld::checkFailed('contact','error_reply');}
         $owner=$op->fresh();$id=null;
         foreach($rows as $row){
             $candidate=is_array($row)?(string)($row['contact_id']??''):'';

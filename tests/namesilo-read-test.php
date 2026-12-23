@@ -82,6 +82,10 @@ $wire->fixtures['checkRegisterAvailability']['reply']['available'][0]['domain'] 
 same(Disposition::Unknown, $driver->availability($query, $context())->disposition, 'Cross-name response refused');
 $wire->fixtures['checkTransferAvailability']['reply'] = ['code' => 300, 'detail' => 'synthetic', 'available' => [['domain' => 'example.com', 'price' => '12.34']]];
 same(null, $driver->availability(new Query('example.com', Action::Transfer, 1), $context())->evidence()->premium, 'Transfer premium absent is unknown');
+// Recorded 2026-12-22: one name that can't be transferred comes wrapped in domain, like one that can.
+$wire->fixtures['checkTransferAvailability']['reply'] = ['code' => 300, 'detail' => 'success', 'unavailable' => ['domain' => ['domain' => 'example.com',
+    'reason' => 'This domain cannot be transferred since it is not currently registered.']]];
+same(false, $driver->availability(new Query('example.com', Action::Transfer, 1), $context())->evidence()->available, 'One refused transfer name is a read answer');
 $quote = $driver->quote($query, $context()); $facts = $quote->evidence()->quote;
 same('12.34', $facts?->cost?->amount, 'Account catalogue price exact'); same(CostUnit::Annual, $facts?->unit, 'Annual source unit');
 same([], end($wire->calls)[3], 'No retail flag and no hypothetical quantity discount');

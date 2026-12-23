@@ -163,8 +163,9 @@ Contact staging/association recheck an explicitly empty supported ordinary regis
 
 NameSilo support reply 2026-10-18: registered-nameserver glue is IPv4 only for now. The adapter supports glue
 add, update and delete (`addRegisteredNameServer`, `modifyRegisteredNameServer`, `deleteRegisteredNameServer`)
-with 1 to 13 public IPv4 addresses per host and refuses IPv6 input before a write (`Registrars/NameSilo/Glue`;
-`management-glue-namesilo-test`). There is no provider
+with one public IPv4 address per host and refuses IPv6 input before a write (`Registrars/NameSilo/Glue`;
+`management-glue-namesilo-test`). NameSilo takes several, but its list then leaves out the host's name
+(recorded 2026-12-22), so the shared input takes one address at every registrar. There is no provider
 idempotency key: unknown-after-send stays read-only reconciliation and never replays. NameSilo's stated limits are per-account `/api` concurrency 1 with at least
 1-second spacing and `/apibatch` concurrency 2 to 4.
 

@@ -57,6 +57,7 @@ $wire=static function($origin,$command,$parameters,$timeout)use($exchange,$sent,
         if($sent->lost){if($sent->made){$exchange($origin,$command,$parameters,$timeout);}throw new RuntimeException('Synthetic lost contact response');}}
     if($command==='registerDomain'){$sent->registerDomain++;}
     if($command==='contactList'&&$parameters===[]){$sent->lists++;
+        if($sent->malformed==='missing'){return '{"request":{"operation":"contactList"},"reply":{"code":300,"detail":"success"}}';}
         if($sent->malformed!==false){return '{"request":{"operation":"contactList"},"reply":{"code":300,"contact":'.$sent->malformed.'}}';}
         $list=json_decode($exchange($origin,$command,$parameters,$timeout),true);
         if($sent->made){$list['reply']['contact'][]=json_decode($exchange($origin,$command,['contact_id'=>'made'],$timeout),true)['reply']['contact'];}
