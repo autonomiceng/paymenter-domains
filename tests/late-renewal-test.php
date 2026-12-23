@@ -72,6 +72,12 @@ same('held',$engine->run($op->id,$writer)->state,'Cost over ceiling holds paid r
 [$lost,$lb]=$holder('lost');$state->price='12.00';Cache::flush();$li=$lateBilling->invoice($lost->id,$user,1);$lo=Operation::where('invoice_id',$li->id)->sole();
 \App\Helpers\ExtensionHelper::addPayment($li,null,$lo->amount);$state->lost=true;Cache::flush();[$le,$lw]=$compose($lb);$before=$state->writes;
 same('uncertain',$le->run($lo->id,$lw)->state,'Lost grace response retains uncertainty');same('UpdateExpiredDomains',$state->lastWrite[0],'Existing grace writer used');$le->run($lo->id,$lw);same($before+1,$state->writes,'Uncertain overdue renewal is sent once');
+// Enom's sign-in refusal beside its own renewal answer proves nothing, so the renewal waits for confirmation and is not sent again.
+[$mixed,$mb]=$holder('mixed');Cache::flush();$mi=$lateBilling->invoice($mixed->id,$user,1);$mo=Operation::where('invoice_id',$mi->id)->sole();
+\App\Helpers\ExtensionHelper::addPayment($mi,null,$mo->amount);Cache::flush();[$me,$mw]=$compose($mb);$before=$state->writes;
+$state->writeReply=str_replace('<Done>','<ReactivateDomainName><Status>true</Status></ReactivateDomainName><Done>',$accountRefusal('UpdateExpiredDomains'));
+checkedAttempt(['uncertain','renewal_confirmation_required',1],fn()=>[$me->run($mo->id,$mw),$me->run($mo->id,$mw)],fn():array=>[$mo->fresh()->state,$mo->fresh()->safe_code,$state->writes-$before],'A refusal beside an accepted renewal stays unconfirmed');
+$state->writeReply=null;
 // A same-day timestamp change cannot reuse the invoice's precise expiry.
 [$drift,$db]=$holder('expiry');Cache::flush();$di=$lateBilling->invoice($drift->id,$user,1);$do=Operation::where('invoice_id',$di->id)->sole();
 \App\Helpers\ExtensionHelper::addPayment($di,null,$do->amount);$state->expiry='10/18/2027 6:00:00 AM';Cache::flush();[$de,$dw]=$compose($db);$before=$state->writes;same('held',$de->run($do->id,$dw)->state,'Precise expiry drift holds the paid invoice');same($before,$state->writes,'Same calendar day does not authorize a changed expiry');
