@@ -111,6 +111,7 @@ same([true, '16.0000'], [$renewal()->enabled, $renewal()->total], 'An enabled te
 $wire->omit = false; $wire->renewEnabled = '';
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b); $worker->accountTurn($b->serverId);
 same([true, '16.0000'], [$renewal()->enabled, $renewal()->total], 'So does a term with a blank flag');
+same('read_no_evidence', $worker->status($b)['failure'] ?? null, 'A list without one readable price is a failed read that staff see');
 $wire->renewEnabled = 'false';
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b); $worker->accountTurn($b->serverId);
 same(false, $renewal()->enabled, 'A flag that says off withdraws it');

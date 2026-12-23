@@ -7,9 +7,10 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure, ReadRefusal};
@@ -141,6 +142,10 @@ final class FeedTurn
             // Only a complete account read can withdraw omitted terms, including a whole missing ending, but never one it could not read.
             $byEnding = $unread = [];
             foreach ($rows as $row) { if ($row->unread) { $unread[$row->tld()] = true; } else { $byEnding[$row->tld()] = $row->costs; } }
+            if ($unread !== []) {
+                Log::warning('Registrar prices could not be read. The saved prices stay.', ['server_id' => $b->serverId, 'count' => count($unread), 'tlds' => array_slice(array_keys($unread), 0, 20)]);
+                if (array_filter($byEnding) === []) { throw new \DomainException(DomainObservation::UNAVAILABLE); }
+            }
             $previous = DB::table('domains_prices')->where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)
                 ->where('currency', 'USD')->where('cost_enabled', true)->select('tld', 'action', 'term', 'source');
             foreach ($previous->cursor() as $p) {
