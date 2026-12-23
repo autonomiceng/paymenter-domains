@@ -44,8 +44,8 @@ foreach(['domains.enom_writes.management'=>false,'domains.enom_catalogue.enabled
 }
 $write('test_management',['accept'=>false]);$write('test_management',['accept'=>true,'verified'=>true]);try{$ask('auto_renew_off',[]);throw new LogicException('Uncomposed action remains closed');}catch(DomainException){}$write('test_management',['accept'=>true,'verified'=>true]);
 $reset();Auth::setUser($user);$owners=app(OwnedDomains::class);
-$dto=$owners->present($d->fresh());expect(isset($dto->management['nameservers'],$dto->management['lock'],$dto->management['contacts']),'Supported owner forms offered');expect(!isset($dto->management['dns'],$dto->management['srv'],$dto->management['ds'],$dto->management['privacy_purchase']),'DNS default off and uncomposed actions absent');
-Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])->assertSeeInOrder(['Renewals','Domain settings','DNS, nameservers and contacts','On'])->assertDontSee('TEST-SECRET-TOKEN');
+$dto=$owners->present($d->fresh());expect(isset($dto->management['nameservers'],$dto->management['lock'],$dto->management['contacts']),'Supported owner forms offered');expect(!isset($dto->management['dns'],$dto->management['srv'],$dto->management['ds'],$dto->management['privacy_purchase']),'DNS requires inventory and uncomposed actions are absent');
+Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])->assertDontSee('TEST-SECRET-TOKEN');
 same([],$GLOBALS['enomWire']['forms'],'Owner and staff page views make zero calls');
 $op=$ask('nameservers',['nameservers'=>['ns3.example.com','ns4.example.com']]);$nonce=substr($op->operation_key,strrpos($op->operation_key,':')+1);
 same($op->id,$engine->request($user,$d->id,'nameservers',['nameservers'=>['ns3.example.com','ns4.example.com']],$nonce,$driver)->id,'Duplicate owner intent returns same operation');
@@ -66,7 +66,7 @@ $engine->retire($user,$op->id);same(true,$op->fresh()->managementAttempt()->seal
 $reset();$desired=!$s->locked;$op=$ask('lock',['locked'=>$desired]);$GLOBALS['enomWire']['during']=static function($p)use($s,$desired):void{if($p['Command']==='SetRegLock'){$s->locked=$desired;throw new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;}};$run($op);same('uncertain',$op->fresh()->state,'Consumed reservation never proves typed failure unsent');expect(!$op->fresh()->managementAttempt()->testUnsent,'Sent write cannot acquire unsent marker');$reset();$run($op);same('succeeded',$op->fresh()->state,'Consumed failure recovers through reads only');expect(!in_array('SetRegLock',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Consumed failure is never resent');
 $reset();$op=$ask('lock',['locked'=>false]);$s->owner='foreign';$run($op);same('held',$op->fresh()->state,'Stale provider ownership holds before mutation');same(['GetDomainInfo'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Foreign owner no write');$s->owner='test-uid';$engine->retire($user,$op->id);
 $reset();$op=$ask('nameservers',['nameservers'=>['ns5.example.com','ns6.example.com']]);$s->id='999';$run($op);same('held',$op->fresh()->state,'Provider domain identity drift holds');same(['GetDomainInfo'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Wrong ID sends no write');$s->id='456';$engine->retire($user,$op->id);
-$server->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true,'type'=>'boolean']);$reset();
+$reset();
 // The observer singleton may predate the fixture clock; rebuild it so records carry the test clock's time.
 app()->forgetInstance(DomainObservation::class);
 same('refreshed',app(DomainObservation::class)->run($d->id),'Accepted initial inventory runs through installed observer');expect(isset(OwnerRecords::forDomain($d->fresh())['dns']),'Complete current inventory authorizes DNS form');

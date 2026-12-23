@@ -51,7 +51,6 @@ $setup=static function($label)use($restoreSequence,$fixtureDomain,$fixtureDomain
     $d=$fixtureDomain->fresh();
     same($fixtureDomainRaw,$d->getRawOriginal(),'Each sequence case starts from the exact completed native holding: '.$label);
     same($fixtureFinance,nativeFinancialSnapshot($fixtureOriginal),'Each sequence case restores all original native finance: '.$label);
-    \App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
     $wire->state=[];$wire->writes=[];$wire->lost=false;$wire->during=null;$wire->unreadable=false;
     return [$d,new SyntheticSequence($binding,$exchangeSequence)];
 };

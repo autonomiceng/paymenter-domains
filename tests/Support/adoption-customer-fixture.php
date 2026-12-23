@@ -82,9 +82,9 @@ foreach (['2027-10-13T00:30:00+05:30'=>null,'2027-10-12T23:30:00-07:00'=>'2027-1
 }
 }
 $clock->time=new DateTimeImmutable('2027-09-25T00:00:00Z');
-$product->server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($product->server, ['early_renewal'=>true]);
 $invoice=$billing->invoice($d->id,$owner);$op=Operation::where('invoice_id',$invoice->id)->sole();
-$product->server->settings()->updateOrCreate(['key'=>'domains_due_days'],['value'=>10,'type'=>'string']);
+fixtureRules($product->server, ['due_days'=>10]);
 foreach(['Management\\Records\\DnsTemplatesSchema','Storefront\\Search\\PublicQuotaSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\'.$schema)::install();}
 $session=app('request')->session();
 $request=static function(string $method,string $path,array $data=[])use($owner,$session):Request {

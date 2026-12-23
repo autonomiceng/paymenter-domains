@@ -38,6 +38,7 @@ $at=static function(string $time)use($clock,$binding,$staff):void {
 };
 $at('2027-09-27T12:00:00Z');
 // One paid request of each kind, and a price sync.
+fixtureRules($server, ['early_renewal'=>true]);
 $invoice=(new DomainBilling($bindings,app(NativeDomainGuard::class),$clock,catalogue:$GLOBALS['caps']??null))->invoice($held['renewal']->id,$user);
 $renewal=Operation::where('invoice_id',$invoice->id)->sole();App\Helpers\ExtensionHelper::addPayment($invoice->id,null,$renewal->amount);
 $engine=app(RuntimePorts::class)->managementEngine($binding);$driver=app(RuntimePorts::class)->management($binding);

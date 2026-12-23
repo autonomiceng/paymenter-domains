@@ -21,8 +21,6 @@ foreach (['created'=>'192.0.2.1','updated'=>'198.51.100.1','absent'=>null] as $c
 }
 [$d,$driver]=$holding(placeholderComFixtureName('manage-records-placeholder.com'));
 $ds=['algorithm'=>13,'digest_type'=>2,'key_tag'=>123,'digest'=>str_repeat('A',64)];
-commerceReject(fn()=>$submit($d,$driver,'ds_add',['ds'=>$ds]));same([],$state->calls,'DNS tools default off at request boundary');
-$product->server->settings()->create(['key'=>'domains_dns_tools','value'=>true,'type'=>'boolean']);
 $records=[['name'=>'@','type'=>'TXT','address'=>'  exact TXT spaces  ','mx_pref'=>10],['name'=>'mail','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>5]];
 $op=$submit($d,$driver,'dns',['records'=>$records,'preimage_digest'=>I::digest([])]);same('succeeded',$management->run($op->id,$driver)->state,'TXT/MX full replacement readback');same('  exact TXT spaces  ',$op->fresh()->managementAttempt()->reads[0]['facts']['records'][0]['address'],'TXT spaces preserved by parser');
 $write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='SetHosts'))[0][1];same(false,isset($write['MXPref1']),'Non-MX preference omitted');same(5,$write['MXPref2'],'MX exact preference');

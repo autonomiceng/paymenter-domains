@@ -326,7 +326,7 @@ $waiting=['first'=>$orders['register']['allowed'],'registration'=>$orders['regis
 $GLOBALS['liveCalls']=[];$run('first');$op=Operation::findOrFail($waiting['first']);$held=$op->domain;
 $expires=$clock->now()->modify('+1 year')->format('Y-m-d');$ordered=[$clock->now()->modify('+1 second')->format('Y-m-d H:i:s'),$held->domain];
 $run('first');same('succeeded',$op->fresh()->state,'The Live domain to renew is registered');
-foreach(['domains_billing_enabled','domains_manual_renewals_enabled'] as $key){$server->settings()->updateOrCreate(['key'=>$key],['value'=>true,'type'=>'boolean']);}
+fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 $bill=(new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($bindings,app(\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class),$clock,catalogue:$GLOBALS['caps']??null))->invoice($held->id,$user);
 $waiting['renewal']=Operation::where('invoice_id',$bill->id)->sole()->id;\App\Helpers\ExtensionHelper::addPayment($bill->id,null,$bill->fresh()->total);
 $approved=$server->settings()->where('key',LiveActivation::KEY)->sole()->value;

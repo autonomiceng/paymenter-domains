@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 [$d,$driver]=$holding(placeholderComFixtureName('record-errors-placeholder.com'));storefrontViews();
-App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 $observer=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation($readBindings,$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock),$ports);
 $observer->run($d->id);

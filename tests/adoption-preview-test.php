@@ -266,10 +266,10 @@ same('1.00', $belowCost->details['annual_charge'], 'Reviewed annual charge prese
 same('1.00', $belowCost->evidence['retail']['annual_net'], 'Stored annual net preserves the below-cost edit');
 $offerPorts->apply(Paymenter\Extensions\Servers\Domains\Catalogue\Edit::retainRenewal($binding,'com',$retained),$offerRevision());
 $server = Server::findOrFail($tld->server_id);
-$setting = $server->settings()->create(['key' => 'domains_due_days', 'value' => '14', 'type' => 'string']);
+fixtureRules($server, ['due_days' => 14]);
 same('2027-10-06', $run()->details['renewal_due'], 'Configured due days applied');
-$setting->update(['value' => '21']); $count = count($wire->calls); same('price_unconfirmed', $run()->code, 'Due days cannot equal default issue days'); same($count, count($wire->calls), 'Invalid shared calendar zero wire');
-$setting->update(['value' => '0']); same('price_unconfirmed', $run()->code, 'Invalid cutoff cannot be guessed'); $setting->update(['value' => '7']);
+fixtureRules($server, ['due_days' => 21]); $count = count($wire->calls); same('price_unconfirmed', $run()->code, 'Due days cannot equal default issue days'); same($count, count($wire->calls), 'Invalid shared calendar zero wire');
+fixtureRules($server, ['due_days' => 0]); same('price_unconfirmed', $run()->code, 'Invalid cutoff cannot be guessed'); fixtureRules($server, ['due_days' => 7]);
 // Build an independent synthetic live binding in this disposable fixture, never by runtime identity edits.
 $live = new AccountBinding('enom', $tld->server_id, Environment::Live, 'account-enom');
 DB::table('domains_accounts')->where('server_id', $tld->server_id)->update(['environment' => 'live', 'account_fingerprint' => $live->fingerprint]);

@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-/** Independent management opt-in. DNS tools retain their separate server gate. */
+/** Independent management opt-in: one consent for DNS, nameserver and contact changes. */
 final class EnomTestManagement
 {
     public const KEY=SettingsInventory::ENOM_MANAGEMENT;

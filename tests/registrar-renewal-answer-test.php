@@ -29,7 +29,7 @@ $writer=new RenewalWriter($binding,$features,$accepted,fn()=>$engine,static func
     return json_encode(['request'=>['operation'=>'renewDomain'],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>'native-history-placeholder.com','order_amount'=>'8.95']]);
 });
 $server=$holding->service->product->server;
-foreach(['domains_billing_enabled','domains_manual_renewals_enabled'] as $key){$server->settings()->updateOrCreate(['key'=>$key],['value'=>true,'type'=>'boolean']);}
+fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);
 // Observe the actual synthetic annual cost through the current writer; revisions are not fixed fixture constants.
 $quote=new Query($binding,['com'],'renew');

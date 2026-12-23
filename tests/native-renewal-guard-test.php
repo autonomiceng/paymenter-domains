@@ -104,7 +104,7 @@ commerceReject(fn () => Invoice::findOrFail($original->invoice_id)->items()->cre
 // Exclusive tax must use the native gross service-price basis, once, without coupon discounts.
 config(['settings.tax_enabled' => true, 'settings.tax_type' => 'exclusive']);
 App\Models\TaxRate::create(['name' => 'Synthetic', 'country' => 'US', 'state' => null, 'rate' => 10]);
-$server = $product->fresh()->server; $server->settings()->create(['key' => 'domains_manual_renewals_enabled', 'value' => true, 'type' => 'boolean']);
+$server = $product->fresh()->server; fixtureRules($server, ['early_renewal'=>true]);
 $billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null); $bill = $billing->invoice($d->id, $user);
 same('11.44', RetailLine::decimal($service->fresh()->price), 'Holder projection adds exclusive tax once');
 same('11.44', $bill->items->sole()->price, 'Invoice shares native gross tax basis');

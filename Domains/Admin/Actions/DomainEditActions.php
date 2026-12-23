@@ -42,7 +42,6 @@ final class DomainEditActions
         DsState::UNSIGNED=>DsState::UNSIGNED,
         OwnerFormStale::REFUSAL=>OwnerFormStale::AGAIN,
         \Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::DNS_CHANGED=>'The records changed at the registrar, so nothing was sent. Reload the page and try again.',
-        DomainManagement::DNS_TOOLS_OFF=>'DNS tools are off for this registrar account. Open the account in Registrars and turn on DNS tools under Domain settings, or ask staff who manage registrar settings to do so. Then try again.',
         DomainManagement::UNSUPPORTED=>"This registrar doesn't support this change.",
     ];
     /** @return array{rows:array<string,list<Action>>,autoPay?:?bool,reads?:DomainStateInputs,authCode:bool,held:?string,note:string|HtmlString|null,request:?int} Edits by Registration row, why none can run now as plain words and as the section note, and the request behind that when one is. autoPay: the owner page's answer, absent when that page wasn't read. reads: that page's reader, for the facts and Activity beside it. */

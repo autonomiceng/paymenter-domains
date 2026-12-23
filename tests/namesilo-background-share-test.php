@@ -42,7 +42,6 @@ $ledger=new LiveReservations(new TestReservationPolicy,Environment::Test);$GLOBA
 $reader=app(AccountBindings::class)->reader($binding->serverId);
 $balance=static fn()=>$reader->balance(new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(5),$clock));
 // One purchased holding with its native service and record reads on, so a refresh reads ownership, then its records.
-$server->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $tld=Tld::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,'tld'=>'com']);
 $product=Product::create(['name'=>'Synthetic .com','slug'=>NativeCatalogue::slug($tld,'register'),'server_id'=>$server->id,'hidden'=>true,
     'category_id'=>Category::firstOrCreate(['slug'=>'domains'],['name'=>'Domains','description'=>'Domains'])->id,'allow_quantity'=>'separated']);

@@ -31,8 +31,6 @@ $edit('Nameservers','nameservers',['nameservers'=>"ns1.other.example\nns2.other.
 $state->ns=$observation->nameservers=['dns1.name-services.com','dns2.name-services.com'];
 $d->update(['observation'=>ObservationProjection::recordNameservers($d->fresh(),NameserverEvidence::observed($state->ns,'enom_getdns',$clock->now()))]);
 // DNS and SRV: the owner's replacement list, and a row keeps its place in it.
-expect(!isset(DomainDecisions::for($d->fresh())['DNS records']),'No DNS row while DNS tools are off');
-App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 expect(!isset(DomainEditActions::for($d->fresh())['rows']['DNS records']),'Unread records offer no replacement form');
 same('Not read',DomainDecisions::for($d->fresh())['DNS records']['value'],'Unread records are normal, not Missing');
 ObservationSchema::install();

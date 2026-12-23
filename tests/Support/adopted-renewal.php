@@ -90,7 +90,7 @@ $transport = new class($state) implements Transport {
         $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,'com',[$cost]),$ports->readOffers($q,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
     };
     $observeRenewal();
-    \App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'], ['value'=>true,'type'=>'boolean']);
+    fixtureRules($binding->serverId, ['early_renewal'=>true]);
 $compose = static function ($binding, bool $enabled = true, bool $grace = true) use ($renewBindings, $authority, $clock, $state) {
     $accepted = new RenewalAcceptance($binding, true, true, 25, $grace); $features = new WriteFeatures(renewal: $enabled);
     $service = new RenewalAdmission($authority, $renewBindings, $accepted, $clock);

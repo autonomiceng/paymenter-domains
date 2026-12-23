@@ -29,7 +29,7 @@ $debts = static fn(): array => [Invoice::count(), Operation::count()];
 
 // A failed capture is retried before the first registrar read, then creates one late invoice.
 [$domain] = $holder('contention-once'); $toggle(true);
-$server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'], ['value'=>true, 'type'=>'boolean']);
+fixtureRules($server, ['scheduled_invoices'=>true]);
 Cache::flush(); $state->calls = [];
 $failing($domain, 1, $busy(1213));
 $state->during = static function () use (&$attempts, &$inject): void {

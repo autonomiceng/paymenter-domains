@@ -85,7 +85,7 @@ $makeRenewal = static function (string $name, bool $paid = true, int $years = 1,
     $state->owner = 'account-enom'; $state->id = '456'; $state->during = null; $state->calls = []; $state->lost = false; $state->afterWrite = $state->writeReply = null;
     $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
     if($caps!==null){activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);$observeRenewalCost($binding);}
-    $product->server->settings()->updateOrCreate(['key' => 'domains_manual_renewals_enabled'], ['value' => true, 'type' => 'boolean']);
+    fixtureRules($product->server, ['early_renewal'=>true]);
     if ($credit) { $user->credits()->create(['currency_code'=>'USD','amount'=>'100.00']); }
     if ($beforeBill) { $beforeBill($d); }
     $invoice = $billing->invoice($d->id, $user, $years); $op = Operation::where('invoice_id', $invoice->id)->sole();

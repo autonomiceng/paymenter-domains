@@ -24,9 +24,7 @@ $presenter = app(NativePresenter::class);
 $panel = fn()=>$presenter->service($owner, $service->id);
 $change('dated');
 same('owner', $panel()->renewalOff, 'Owner renewal starts off');
-foreach (['domains_issue_days'=>30, 'domains_due_days'=>7] as $key=>$days) {
-    $server->settings()->updateOrCreate(['key'=>$key], ['value'=>$days, 'type'=>'integer']);
-}
+fixtureRules($server, ['issue_days'=>30, 'due_days'=>7]);
 $change('owner_on');
 same('On', $panel()->renewal, 'Owner renewal is on');
 foreach (['registration_pending', 'transfer_pending', 'needs_review', 'expired', 'cancelled'] as $status) {

@@ -35,7 +35,6 @@ app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Ru
 app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class);
 \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
 \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
-App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $a=Account::where('server_id',$d->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 $nativePage=$page;$page=static function()use($nativePage):string { storefrontViews();app('view')->getFinder()->flush();return $nativePage(); };
 $runtimePorts=app(RuntimePorts::class);$compositionReady=true;

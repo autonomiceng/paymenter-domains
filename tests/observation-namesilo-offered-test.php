@@ -74,7 +74,7 @@ $host=static function($owner,$plan)use($d){
 $host(commerceUser()->id,$plan);
 $none=static function()use($customer,$d){
     $page=domainPage($customer());
-    same(['support',['/plans/'.$d->domain]],[$page['dns']['opens'],$page['hosting']['links']??[]],'Only support and the theme offer without hosting of our own');
+    same(['dns',['/plans/'.$d->domain]],[$page['dns']['opens'],$page['hosting']['links']??[]],'The saved registrar list and theme offer remain available without hosting of our own');
 };
 $none();
 // The older plan has no server. At the same status the plan with a server wins.
@@ -111,7 +111,6 @@ $newer['record_failure']=['identity'=>ObservationRecords::identity($d->fresh()),
 $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A failed read keeps the step for the nameservers in use');
 $d->fresh()->update(['observation'=>$saved]);
 Illuminate\Support\Facades\Auth::setUser($user);
-$tools=App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $ds='//*[@data-domains-key="ds"]|//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]';
 expect($linked($hosting,'/panel/'.$d->domain)->query($ds)->length>0,'Active hosting can enable DNSSEC');
 $hosting->update(['status'=>'suspended']);
@@ -122,7 +121,6 @@ $basic->update(['status'=>'suspended']);
 same(0,$linked($hosting)->query($ds)->length,'Suspended hosting leaves an empty DNSSEC row and its editor hidden');
 $hosting->update(['status'=>'cancelled']);
 same(0,$linked($basic)->query($ds)->length,'A suspended plan without a server still opens its service and leaves empty DNSSEC hidden');
-$tools->update(['value'=>'0']);
 $basic->update(['status'=>'cancelled']);$none();
 $saveTemplate('Other nameservers',['ns1.other.example.net','ns2.other.example.net']);
 same($external,$step(),'Nameservers that are not ours keep their own DNS host');

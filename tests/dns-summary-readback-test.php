@@ -8,7 +8,6 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts
 ObservationSchema::install();
 [$d,$driver]=$holding(placeholderComFixtureName('dns-summary-placeholder.com'));
 storefrontViews();
-$product->server->settings()->create(['key'=>'domains_dns_tools','value'=>true,'type'=>'boolean']);
 // The encrypted native inventory, management engine and rendered owner table must agree after a save;
 // a protocol-only fixture cannot catch the summary using an older observation than the editor.
 $state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10]];

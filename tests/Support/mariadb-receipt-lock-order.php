@@ -60,7 +60,7 @@ if($phase==='seed'){
     $fundedRegistration=Domain::where('domain',$fixtureName('other-peer'))->sole()->operations()->sole();
     ExtensionHelper::addPayment((int)$fundedRegistration->invoice_id,null,$fundedRegistration->amount);
     [$holding]=$acquireRenewalHolding($fixtureName('other-peer'));
-    $toRace();$product->server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
+    $toRace();fixtureRules($product->server, ['early_renewal'=>true]);
     $ids['other-peer']=(int)Operation::where('invoice_id',$billing->invoice((int)$holding->domain_id,$peer,1)->id)->sole()->id;
     foreach(['other-receipt','checkout-receipt']as$kind){[$op,,,$bills[$kind]]=$makeRenewal($fixtureName($kind),false,beforeBill:$atBilling);$ids[$kind]=(int)$op->id;}
     // A real unpaid registration for the closure race.

@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, SalesPolicy};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Offers, RegistrarFactories, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, RegistrarFactories, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceCatalogue;
@@ -350,7 +350,6 @@ final class TestReadiness extends TestCommand
             'turn on TEST registration and the '.($nameSilo ? 'NameSilo' : 'Enom').' catalogue in the site config');
         $check('renewal_review', $settings->purchaseAccepted('renewal'), 'run domains:test-prepare');
         $check('management_review', $settings->managementAccepted(), 'run domains:test-prepare');
-        $check('dns_tools', Accounts::dnsToolsOn((int) $server->id), 'run domains:test-prepare');
         $check('owner_renewals', $billing['manual'] && !$billing['scheduled'], 'run domains:test-prepare');
         $refresh = $nameSilo ? 'sync NameSilo prices in the staff panel' : 'run domains:test-refresh';
         // Prices from a good read are applied over several turns. The saved ones still sell until they expire.

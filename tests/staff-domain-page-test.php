@@ -109,13 +109,11 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::cla
 same(0,$headTest(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html()),'An all-Test store tags no domain head Test');
 app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
 // One record projection serves DNS, glue rows, timestamps and drift; lock/privacy retain their own reads.
-$glueDnsSetting=App\Models\Server::findOrFail($active->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 DB::flushQueryLog();DB::enableQueryLog();DomainDecisions::for($active->fresh());$recordQueries=DB::getQueryLog();DB::disableQueryLog();
 $historyQueries=array_filter($recordQueries,fn($row)=>str_contains($row['query'],'domains_operations')&&str_contains($row['query'],'limit 101'));
 expect(count($historyQueries)<=3,'Staff record facts reuse one bounded history projection');
 ObservationRecords::save($active->fresh(),['dns'=>['state'=>'complete','records'=>[]],'srv'=>['state'=>'complete','records'=>[]]],new DateTimeImmutable('2026-10-20T15:05:00+00:00'));
 $read=DomainDecisions::for($active->fresh())['DNS records'];same(['0 records',null,'2026-10-20T15:05:00+00:00'],[$read['value'],$read['sub'],$read['asOf']??null],'No SRV says nothing, and the read time stays a time');
-$glueDnsSetting->delete();
 $active->fresh()->update(['observation'=>$beforeGlue]);
 same([null,'Ask the customer to add them on the domain page'],[$f['Contacts']['value'],$f['Contacts']['sub']],'Unknown contacts say what to do next');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day(today()->addDays(120)),$f['Expires']['value'],'Expires date');
@@ -125,7 +123,6 @@ same(['Synthetic registrar','Enom, Test'],[$f['Registrar']['value'],$f['Registra
 same(['Yes','On','Off'],[$f['In registrar account']['value'],$f['Transfer lock']['value'],$f['Registrar auto-renew']['value']],'Synced registrar facts');
 same([null,'Fills in by itself within a day'],[$f['Last sync']['value'],$f['Last sync']['sub']],'Never synced is Missing with its cause');
 // Core sync cannot populate on-demand DNS inventory; staff needs the record-read action in either state.
-$dnsSetting=App\Models\Server::findOrFail($active->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $beforeDns=$active->fresh()->observation;$dnsMissing=[[$value($active,'DNS records'),$sub($active,'DNS records')]];
 $coreObservation=$beforeDns;unset($coreObservation['followup']);$active->fresh()->update(['observation'=>$coreObservation]);
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$active->server_id)->firstOrFail());
@@ -151,7 +148,7 @@ ObservationProjection::save($active->fresh(),new DomainSnapshot($binding,$active
     nameservers:\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::observed($snapshotNs,'enom_getdns',$snapshotAt)),TransferStatus::Unknown,$snapshotAt);
 ObservationProjection::save($active->fresh(),new DomainSnapshot($binding,$active->domain,owned:true,providerAutoRenew:false),TransferStatus::Unknown,$snapshotAt->modify('+1 minute'));
 same($snapshotNs,$value($active,'Nameservers'),'Later save preserves the latest snapshot nameservers');
-$active->fresh()->update(['observation'=>$beforeDns,'last_synced_at'=>null]);$dnsSetting->delete();
+$active->fresh()->update(['observation'=>$beforeDns,'last_synced_at'=>null]);
 // Privacy is presentation-only: both registrars hide it without changing stored facts.
 foreach (['enom','namesilo'] as $registrar) {
     DB::table('domains_domains')->where('id',$active->id)->update(['registrar_key'=>$registrar]);
@@ -215,10 +212,10 @@ expect(!isset($f['Auto-renew']),'Auto-renew and renewal invoices are one row');
 expect(!isset($f['Next invoice']),'No invoice day without a service to bill');
 expect(!isset($f['Open invoice']),'Open invoice hidden when none');
 // An account saved before billing refused due days of 1 and 2: the page opens, and no invoice is made.
-$days=App\Models\Server::findOrFail($active->server_id)->settings()->updateOrCreate(['key'=>'domains_due_days'],['value'=>2,'type'=>'integer']);
+fixtureRules($active->server_id, ['due_days'=>2]);
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertOk();
 same([false,'On'],[isset(DomainDecisions::for($active->fresh())['Next invoice']),$value($active,'Renewal')],'Neither row needs the saved days');
-$days->delete();
+fixtureRules($active->server_id, ['due_days'=>null]);
 // Only a confirmed Off explains how we renew after payment.
 $autoRenew=$active->fresh()->observation;
 foreach (['off'=>[false,'Off',true],'on'=>[true,'On',false],'unknown'=>[null,null,false]] as $case=>[$seen,$shown,$off]) {

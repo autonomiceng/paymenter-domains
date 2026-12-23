@@ -202,7 +202,6 @@ expect(count($hydrated)<=21,'A status poll hydrates at most three candidates per
 echo 'Status poll hydrated '.count($hydrated)." operation candidates.\n";
 // A failed read keeps the last confirmed DNS and the saved change, with recovery on the read notice.
 [$dnsDomain,$dnsDriver]=$holding(placeholderComFixtureName('pending-dns-fact-placeholder.com'));
-$dnsDomain->server->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>5,'port'=>443,'target'=>'sip.example.com.']];
 $inventory=static fn()=>['dns'=>['state'=>'complete','records'=>$state->dns],'srv'=>['state'=>'complete','records'=>$state->srv],
     'ds'=>['state'=>'complete','records'=>[]],'glue'=>['state'=>'partial','records'=>[]]];

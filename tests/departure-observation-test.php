@@ -97,7 +97,6 @@ $cases['notice-stays-due']=static function()use($fixed,$viewer):void {extract($f
 // Paused DNSSEC retains its observed state and records.
 $cases['ds-records']=static function()use($fixed):void {extract($fixed);
     $pin();
-    \App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
     $domain=new OwnedDomain(...[...get_object_vars($owners->present($d->fresh())),'departureSuspected'=>true]);
     $records=$domain->management['ds']['records'];expect(!empty($records),'The pause keeps the observed DS records');
     $html=view('domains::management.owner-management',['domain'=>$domain,'caps'=>['ds']])->render();

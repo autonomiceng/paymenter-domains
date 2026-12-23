@@ -16,7 +16,6 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 ObservationSchema::install();[$d,$driver]=$holding(placeholderComFixtureName('staff-sync-placeholder.com'));
 staffPanel();$actor=staffUser([Staff::VIEW,'admin.domains.manage']);Auth::setUser($actor);
 $actor->update(['first_name'=>'Alex','last_name'=>'Admin']);
-App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports);
 app()->instance(DomainObservation::class,$observer);
 Queue::swap(Queue::getFacadeRoot()->queue);

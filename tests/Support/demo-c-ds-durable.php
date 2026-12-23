@@ -20,7 +20,6 @@ $dsExchange=static function($origin,$cmd,$p,$t)use($managementExchange,$dsWire):
     return json_encode(['request'=>['operation'=>$cmd],'reply'=>$reply],JSON_THROW_ON_ERROR);
 };
 [$d]=$holding('ds-durable');
-App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
 $tuple=['key_tag'=>123,'algorithm'=>13,'digest_type'=>2,'digest'=>str_repeat('AB',32)];
 $driver=new Management($binding,$dsExchange);
 $op=$submit($d,$driver,'ds_add',['ds'=>$tuple]);
