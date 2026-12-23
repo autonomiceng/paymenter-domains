@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DsRegistryPolicy;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords, ObservationWork};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
 /** Presentation only: an Off policy never certifies an empty DS inventory. */
 final class DsState
@@ -26,7 +26,9 @@ final class DsState
      * Others can remember the record that long, and would refuse every answer from other nameservers. Null when nothing does. */
     public static function nameserversWait(Domain $d): \DateTimeImmutable|bool|null
     {
-        $records=ObservationProjection::sections($d)['ds']['facts']['records']??null;if ($records!==[]) { return $records!==null; }
+        $records=ObservationProjection::sections($d)['ds']['facts']['records']??null;
+        // One valid record in a partly read list proves the domain is signed. Only a complete list proves that it isn't.
+        if ($records!==[]) { return $records!==null||!empty(ObservationRecords::current($d)['families']['ds']['records']); }
         $removed=$d->operations()->where('action','ds_delete')->where('state','succeeded')->where('authority_generation',$d->authority_generation)
             ->where('account_fingerprint',$d->account_fingerprint)->latest('completed_at')->first()?->completed_at?->toImmutable()->modify('+1 day');
         return $removed>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()?$removed:null;

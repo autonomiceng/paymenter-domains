@@ -117,8 +117,9 @@ $dnsSend(['record'=>['type'=>'A','name'=>'never','value'=>'192.0.2.9']]);$op=$la
 // On other nameservers the switch waits for the DS list, whose recorded replies are not the documented ones.
 ObservationSchema::install();$observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:static fn($b)=>new ObservationReader($b,$dnsExchange,records:true));
 $setup('dns-switch',[$a],['ns1.provider.example.net','ns2.provider.example.net']);
-$switch=function(array $ds)use($wire,$ms,$clock,$observer,&$d,$dnsSend):array{
-    $wire->ds=$ds;$clock->instant=$clock->now()->modify('+61 seconds');$ms->route='apibatch';Cache::flush();same('refreshed',$observer->run($d->id),'The DS list is read');$ms->route='api';
+$read=function(array $ds)use($wire,$ms,$clock,$observer,&$d):string{$wire->ds=$ds;$clock->instant=$clock->now()->modify('+61 seconds');$ms->route='apibatch';Cache::flush();$result=$observer->run($d->id);$ms->route='api';return $result;};
+$switch=function(array $ds)use($read,&$d,$dnsSend):array{
+    same('refreshed',$read($ds),'The DS list is read');
     return [$dnsSend(['do'=>'switch'])->getStatusCode(),$d->operations()->where('action','nameservers')->count()];
 };
 $ds=[['keyTag'=>'27578','algorithm'=>'13','digestType'=>'2','digest'=>str_repeat('a',64)]];same([422,0],$switch($ds),'A DS record blocks the switch');
@@ -130,10 +131,15 @@ $move=fn(string $host,$who)=>(new ManagementForms($management,$ports))->submit($
 foreach([$user,$staff]as$who){try{$move('other.example.net',$who);expect(false,'A signed domain moves nowhere');}
     catch(OwnerFormValidation $e){same(DsState::REMOVE,$e->messages($d->domain)['nameservers'],'The form says why');
         same(DsState::REMOVE_STAFF,(new ReflectionMethod(DomainEditActions::class,'failure'))->invoke(null,$d,'nameservers',[],$e),'Staff read their own step');}}
+// One valid record proves the domain is signed even when the rest of the list can't be read. No valid record proves nothing.
+$bad=['digest'=>'XYZ']+$ds[0];
+foreach([[[$bad],false],[[$ds[0],$bad],true]] as [$rows,$signed]){
+    $read($rows);same([false,$signed],[isset(ObservationProjection::sections($d->fresh())['ds']),DsState::nameserversWait($d->fresh())],'A partly read DS list: '.count($rows));}
+same(DsState::REMOVE,(function()use($move,$user,$d){try{$move('other.example.net',$user);}catch(OwnerFormValidation $e){return $e->messages($d->domain)['nameservers'];}})(),'So a partly read list blocks the switch');
 same([302,1],$switch([]),'A domain without DS records can switch');
 $op=$move('other.example.net',$staff);same('queued',$op->state,'So can it to any other nameservers');
 // A record found after the form was sent ends the request unsent, in the same words.
-$wire->ds=$ds;$clock->instant=$clock->now()->modify('+61 seconds');$ms->route='apibatch';Cache::flush();$observer->run($d->id);$ms->route='api';
+$read($ds);
 $op=$management->run($op->id,$driver);same('nameservers_ds',$op->safe_code,'It was not sent');
 same([true,true],[str_ends_with(ManagementProgress::for($d->fresh())['nameservers']['text'],DsState::REMOVE),str_ends_with(Labels::operationReason($op),DsState::REMOVE_STAFF)],'The stopped request says the same');
 $nativeSuccessful=true;echo "namesilo-dns-editor-test.php passed\n";
