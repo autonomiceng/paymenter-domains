@@ -36,6 +36,10 @@ $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): s
         $id = (string) ++$ms->next;
         $ms->profiles[$id] = array_combine(['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'],array_values($p));
         $reply['contact_id']=$id;
+    } elseif ($cmd === 'addRegisteredNameServer' && isset($ms->glue[$p['new_host']])) {
+        $reply = ['code'=>210,'detail'=>'Host exists']; // Recorded 2026-12-22, whatever address it has.
+    } elseif ($cmd === 'deleteRegisteredNameServer' && !isset($ms->glue[$p['current_host']])) {
+        $reply = ['code'=>210,'detail'=>'Host not exists'];
     } elseif ($ms->apply) {
         match ($cmd) {
             'changeNameServers' => $ms->ns=array_values(array_filter($p,fn($k)=>preg_match('/^ns[0-9]+$/D',$k),ARRAY_FILTER_USE_KEY)),

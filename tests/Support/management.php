@@ -24,6 +24,9 @@ $exchange=static function(string $origin,string $command,array $p,int $timeout)u
     foreach($state->srv as &$row){$row['host_id']??=++$state->srvId;}unset($row);
     if($state->fault===$command){return 'malformed';}
     if(!$read&&$state->fault==='refused'){return '<interface-response><Command>'.$command.'</Command><ErrCount>1</ErrCount><Done>true</Done><RRPCode>524181</RRPCode><errors><Err1>Insufficient balance</Err1></errors></interface-response>';}
+    // Recorded 2026-12-22: an existing host is refused whatever its address, and so is deleting one that is gone.
+    if($command==='RegisterNameServer'&&isset($state->glue[$p['NSName']])){return '<interface-response><RegisterNameserver><NS>'.$p['NSName'].'</NS><IP>'.$p['IP'].'</IP></RegisterNameserver><RRPCode>200</RRPCode><RRPText>Command completed successfully</RRPText><Command>RegisterNameServer</Command><ErrCount>1</ErrCount><errors><Err1>This nameserver is already registered.</Err1></errors><responses><response><ResponseNumber>302158</ResponseNumber><ResponseString>Validation error; duplicate; nameserver name</ResponseString></response></responses><Done>true</Done></interface-response>';}
+    if($command==='DeleteNameServer'&&!isset($state->glue[$p['NS']])){return '<interface-response><RegisterNameserver><NsSuccess>0</NsSuccess></RegisterNameserver><Command>DeleteNameServer</Command><ErrCount>1</ErrCount><errors><Err1>Nameserver registration failed due to error 545: Object does not exist; host with provided details not found</Err1></errors><responses><response><ResponseNumber>210285</ResponseNumber><ResponseString>Registry error; failed to update; nameserver(s)</ResponseString></response></responses><Done>true</Done></interface-response>';}
     if(!$read && $state->apply){
         if($command==='ModifyNS'){$state->ns=array_values(array_filter($p,fn($k)=>preg_match('/^NS[0-9]+$/D',$k),ARRAY_FILTER_USE_KEY));}
         if($command==='SetRegLock'){$state->locked=$p['UnlockRegistrar']===0;}
@@ -67,7 +70,7 @@ $exchange=static function(string $origin,string $command,array $p,int $timeout)u
         return str_replace(['ns-glue.example.test','<ipaddress>192.0.2.1</ipaddress>'],[$host,'<ipaddress>'.$state->glue[$host].'</ipaddress>'],file_get_contents(__DIR__.'/../fixtures/enom-checkns-created.xml'));
     }
     if(!$read&&$state->afterWrite){$hook=$state->afterWrite;$state->afterWrite=null;$hook($command);}
-    if(!$read){$body.='<InfoSynched>true</InfoSynched><'.$command.'><NsSuccess>1</NsSuccess></'.$command.'><OrderID>7001</OrderID>';
+    if(!$read){$body.='<InfoSynched>true</InfoSynched><RegisterNameserver><NsSuccess>1</NsSuccess></RegisterNameserver><OrderID>7001</OrderID>';
         if($state->fault==='empty_ack'){$body='';}}
     return $xml($command,$body);
 };

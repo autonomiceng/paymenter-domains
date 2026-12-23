@@ -57,6 +57,17 @@ commerceReject(fn()=>I::validate('glue_add',['host'=>'ns1.other-placeholder.com'
 $op=$submit($d,$driver,'glue_add',['host'=>strtoupper($host).'.','ip'=>'2606:4700:4700::1111']);same('succeeded',$management->run($op->id,$driver)->state,'Public IPv6 glue add and fresh status');
 Cache::flush();$op=$submit($d,$driver,'glue_update',['host'=>$host,'ip'=>'8.8.8.8']);$state->during=static fn()=>Cache::put('domains-write-slot:'.$op->account_fingerprint,true,25);same('queued',$management->run($op->id,$driver)->state,'Glue slot race remains unsent');Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'Glue update retries fresh preparation');$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='UpdateNameServer'))[0][1];same('2606:4700:4700::1111',$write['OldIP'],'Fresh provider old IP sent');
 Cache::flush();$op=$submit($d,$driver,'glue_delete',['host'=>$host]);same('succeeded',$management->run($op->id,$driver)->state,'Only exact 545 absence confirms deletion');
+// The registrar's own address decides when the host exists or is gone, seen before the send or only in the refusal. Nothing is overwritten or tried again.
+foreach([['Added already','glue_add','8.8.8.8','8.8.8.8',null,'succeeded','readback_confirmed',1],['Another address','glue_add','8.8.8.8','9.9.9.9',null,'rejected','glue_host_exists',0],
+    ['Another address, found on sending','glue_add','8.8.8.8',null,'9.9.9.9','rejected','glue_host_exists',1],
+    ['Deleted already','glue_delete',null,null,null,'succeeded','readback_confirmed',1],['Edited but gone','glue_update','8.8.8.8',null,null,'rejected','glue_host_gone',0]] as [$case,$action,$ip,$has,$appears,$end,$code,$sent]){
+    Cache::flush();$state->glue=$has===null?[]:[$host=>$has];$op=$submit($d,$driver,$action,['host'=>$host]+($ip===null?[]:['ip'=>$ip]));$state->calls=[];
+    $state->during=$appears===null?null:$hook=static function($command)use($state,$host,$appears,&$hook){if($command==='RegisterNameServer'){$state->glue[$host]=$appears;}else{$state->during=$hook;}};
+    $done=$management->run($op->id,$driver);same([$end,$code,true],[$done->state,$done->safe_code,$done->completed_at!==null],$case);
+    same($sent,count(array_filter($state->calls,fn($v)=>str_ends_with($v[0],'NameServer'))),$case.': writes');
+    $now=$appears??$has;same([$now,$now],[$state->glue[$host]??null,$d->fresh()->observation['record_reads'][$host]['facts']['ip']],$case.': the domain has the registrar\'s address');
+    $calls=$state->calls;$management->run($op->id,$driver);same($calls,$state->calls,$case.': ended');
+}
 [$d,$driver]=$holding(placeholderComFixtureName('manage-glue-unknown-placeholder.com'));$state->fault='CheckNSStatus';$op=$submit($d,$driver,'glue_add',['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8']);same('held',$management->run($op->id,$driver)->state,'Unknown host status never means absent');
 foreach([['A','192.0.2.53'],['AAAA','2001:db8::53'],['CNAME','alias.example.com.'],['URL','https://example.com/path'],['FRAME','http://example.com/'],['MXE','198.51.100.53']] as [$type,$address]){same($address,DnsRecord::host(['name'=>'www','type'=>$type,'address'=>$address])['address'],'Source DNS type validated');}
 same(I::digest($records),I::digest(array_reverse($records)),'DNS digest ignores provider row order');same(I::digest($rows,'srv'),I::digest([array_replace($rows[0],['host_id'=>99])],'srv'),'SRV digest ignores provider IDs');

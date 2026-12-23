@@ -7,8 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Capabilities, Capability, PrivacyMode, RequestContext, RequestOrigin, Support,
 };
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, ManagementRequest, ManagementResult};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, ManagementRequest, ManagementResult, ManagementStopped};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationProfiles;
 use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
@@ -159,7 +160,7 @@ class Management extends ManagementProtocol
         if (str_starts_with($r->action,'glue_')) {
             $records=$this->glue($r,$c); $old=$records[$p['host']]??null;
             $this->preparedRecords=['glue'=>['host'=>$p['host'],'ip'=>$old]];
-            if (($r->action==='glue_add')!==($old===null)) { throw new \DomainException('Glue precondition changed.'); }
+            if ($old!==($p['ip']??null) && ($conflict=GlueRecords::conflict($r->action,$old))!==null) { throw new ManagementStopped($conflict); }
         }
         return $p;
     }
@@ -186,7 +187,11 @@ class Management extends ManagementProtocol
         }
         $cmd = $this->requestCommand($r);
         $body = $this->write($r, $c, $cmd, $args);
-        try { $ack = self::reply($body, $cmd); } catch (\Throwable) { return new ManagementResult; }
+        try { $ack = self::reply($body, $cmd); } catch (\Throwable) {
+            if (!Glue::settled($body)) { return new ManagementResult; }
+            $read=$this->observe($r,$c);
+            return $read->confirmed ? $read : new ManagementResult(false,false,$read->facts(),true,GlueRecords::conflict($r->action,$read->facts()['ip']));
+        }
         // Unestablished/non-300 outcomes stay unknown; independent readback may later confirm state.
         if ($r->action === 'auth_code_email') { $this->acknowledge($r, $c, ['email_accepted' => true]); }
         if ($r->action === 'contact_profile') {

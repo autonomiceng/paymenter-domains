@@ -29,6 +29,12 @@ final class Glue
             return $key==='ip'?'"__glue_ip_'.($index++).'"':$token;
         },$body,-1,$count,PREG_OFFSET_CAPTURE)??throw new \DomainException('Glue list unavailable.');
     }
+    /** The host exists, or is gone, already. NameSilo refuses other glue changes with the same code, so only the text tells. */
+    public static function settled(string $body): bool
+    {
+        $reply=json_decode($body,true,24)['reply']??null;
+        return is_array($reply)&&(string)($reply['code']??'')==='210'&&in_array($reply['detail']??null,['Host exists','Host not exists'],true);
+    }
     public static function records(array $reply, string $domain): array
     {
         // With no hosts the reply is only this, before the first host and after the last. Anything else without a list is unread.

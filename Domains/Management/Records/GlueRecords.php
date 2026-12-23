@@ -28,6 +28,11 @@ final class GlueRecords
         }
         return $known;
     }
+    /** Reason code for a change the host rules out as the registrar has it now. Ask only when it isn't already as asked. */
+    public static function conflict(string $action, ?string $ip): ?string
+    {
+        return match (true) { $action==='glue_add'&&$ip!==null => 'glue_host_exists', $action==='glue_update'&&$ip===null => 'glue_host_gone', default => null };
+    }
     /** Called only after the engine revalidates the locked holding following the preflight read. */
     public static function prepared(Domain $d, array $records, \DateTimeImmutable $now): void
     {

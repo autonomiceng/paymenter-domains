@@ -163,6 +163,11 @@ final class DomainManagement
             // Our own call limit or busy slot is no failed try: the change stays queued.
             $busy = !$sealed && ($error instanceof ReadDeferred || $error instanceof WriteHeld && $error->reason === 'write_rate_limited');
             $this->attempts->stop($op, $token);
+            if (!$sealed && $error instanceof ManagementStopped) {
+                GlueRecords::prepared($l['domain'], $driver->preparedRecords(), $this->clock->now());
+                Operations::apply($op, OperationEvent::Close, ['safe_code'=>$error->reason, 'completed_at'=>$this->clock->now()]);
+                return $op;
+            }
             Operations::apply($op, $sealed ? OperationEvent::Reply : OperationEvent::Defer, ['safe_code'=>$busy ? 'management_deferred' : 'management_unconfirmed'],
                 $sealed ? 'uncertain' : ($busy ? 'queued' : 'held'));
             ManagementEvidence::finishExhausted($op, $this->clock->now());
