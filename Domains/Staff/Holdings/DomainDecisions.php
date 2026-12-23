@@ -99,8 +99,8 @@ final class DomainDecisions
     public static function registered(Domain $d): bool { return $d->adoptionPending()||in_array($d->status,self::REGISTERED,true); }
     /** Nothing renews on these, so renewal facts do not apply. A cancellation's saved intent stays as a guard and is not shown. */
     public static function ended(Domain $d): bool { return in_array($d->status,['cancelled','registration_rejected','transfer_rejected'],true); }
-    /** $notice is the page's notice (notice()) when the page already read it, false when not. */
-    public static function for(Domain $d, array|false|null $notice=false, ?array $families=null, ?string $shownAlert=null): array
+    /** $notice is the page's notice (notice()) when the page already read it, false when not. $edits is the page's DomainEditActions::for(), whose Auto Pay answer is used again. */
+    public static function for(Domain $d, array|false|null $notice=false, ?array $families=null, ?string $shownAlert=null, array $edits=[]): array
     {
         Staff::requireView();
         $pending=$d->adoptionPending(); $registered=self::registered($d);
@@ -221,7 +221,7 @@ final class DomainDecisions
             }
         }
         if ($invoice) {
-            $covers=$invoice===$shared?DomainStates::autoPay($d,$state,app(Clock::class)):null;
+            $covers=match(true) {$invoice!==$shared=>null,array_key_exists('autoPay',$edits)=>$edits['autoPay'],default=>DomainStates::autoPay($d,$state,app(Clock::class))};
             $f['Open invoice']=[...Facts::row(Facts::invoiceName($invoice['id']),sub:DomainPage::invoiceWord($invoice['status']),url:Facts::invoiceUrl($invoice['id'])),'action'=>$invoice['action'],'covers'=>$covers];
             if ($covers!==null) { $f['Auto Pay']=Facts::row(DomainPage::autoPayWord($covers)); }
         }

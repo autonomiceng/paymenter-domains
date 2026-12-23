@@ -25,13 +25,13 @@ class DomainRenewalGateway extends MoneyReceiptGateway
 {
     public static array $calls = [];
     public static $during = null, $beforeConfirm = null;
-    public static int $generation = 0;
+    public static int $generation = 0, $asked = 0;
     public static bool $generationFails = false;
     public static array $started = [];
     // Its own answer for an open invoice: false once it stopped its retries, null when it has none.
     public static ?bool $covers = true;
     public static ?Throwable $unread = null;
-    public function autoPayCoversInvoice(Invoice $invoice): ?bool { return self::$unread ? throw self::$unread : self::$covers; }
+    public function autoPayCoversInvoice(Invoice $invoice): ?bool { self::$asked++; return self::$unread ? throw self::$unread : self::$covers; }
     public function autoPayGeneration(\App\Models\User $user, bool $lock = false): int {
         if (self::$generationFails) { throw new RuntimeException('Synthetic consent read failure'); }
         return self::$generation;
@@ -405,11 +405,13 @@ $agreed = $autopay->renewalAutoPayContext($missedInvoice->id); expect($agreed !=
 $note = DB::transaction(fn () => $missedInvoice->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']));
 same(false, DB::transaction(fn () => $autopay->renewalAutoPayStillAllowed($missedInvoice->id, $agreed)), 'A changed total refuses the last check'); $scan($missed, $missedOp->id - 1);
 same($count, count(DomainRenewalGateway::$calls), 'A changed total is never charged'); same($says('Not for this invoice'), $said($missed), 'A changed total is not covered');
-$slot=static function()use($autoPayStaff,$missed):string{$head=new DOMDocument;@$head->loadHTML('<?xml encoding="utf-8"?>'.Livewire\Livewire::actingAs($autoPayStaff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$missed->id])->html());
+$slot=static function()use(&$autoPayStaff,$missed):string{$head=new DOMDocument;@$head->loadHTML('<?xml encoding="utf-8"?>'.Livewire\Livewire::actingAs($autoPayStaff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$missed->id])->html());
     return preg_replace('/\s+/u',' ',trim((string)(new DOMXPath($head))->query('//*[contains(@class,"domains-panel-head-fact")][starts-with(normalize-space(.),"Auto Pay")]')->item(0)?->textContent));};
 same('Auto Pay Not for this invoice',$slot(),'The staff head has the slot');
 DB::transaction(fn () => $note->update(['status'=>'voided'])); same($says('On'), $said($missed), 'The right total is covered again');
 same('Auto Pay On',$slot(),'The staff head has the slot when covered');
+$autoPayStaff->role->update(['permissions'=>['admin.domains.view','admin.domains.manage']]);$autoPayStaff=$autoPayStaff->fresh();DomainRenewalGateway::$asked=0;
+same(['Auto Pay On',1],[$slot(),DomainRenewalGateway::$asked],'A page with edits asks for the Auto Pay answer once');
 DomainRenewalGateway::$generationFails = true; same($says(null), $said($missed), 'A failed read has no slot'); DomainRenewalGateway::$generationFails = false;
 checkedAttempt([8.4], fn () => ExtensionHelper::addPayment($missedInvoice->id, null, '2.00', isCreditTransaction:true), fn () => [round((float) $missedInvoice->fresh()->remaining, 2)], 'A part payment leaves the rest due');
 foreach (range(1,2) as $minute) { $scan($missed, $missedOp->id - 1); same([(int)$missedInvoice->id],array_column(array_slice(DomainRenewalGateway::$calls,$count),0),'Minute '.$minute.': the lost first charge has started once'); }

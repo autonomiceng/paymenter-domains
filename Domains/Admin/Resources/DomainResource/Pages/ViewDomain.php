@@ -162,7 +162,7 @@ class ViewDomain extends RecordDetailPage
     private function facts(): array
     {
         if ($this->facts!==null) { return $this->facts; }
-        $d=$this->getRecord(); $facts=DomainDecisions::for($d,$this->notice(),$this->familyState(),$this->requestStatus()['alert']??null); $progress=$this->managementProgress();
+        $d=$this->getRecord(); $facts=DomainDecisions::for($d,$this->notice(),$this->familyState(),$this->requestStatus()['alert']??null,$this->edits()); $progress=$this->managementProgress();
         if ($this->departureSuspected() || $this->edits()['authCode'] || isset($progress['auth_code_email'])) { $facts['Email auth code']=['value'=>OwnedDomains::authCodeRoute($d),'sub'=>null,'url'=>null,'tone'=>null,'help'=>null,'demo'=>false]; }
         if ($this->departureSuspected()) {
             // Say which facts came from the absence read and which were kept from the last read while the domain was ours.

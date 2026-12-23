@@ -38,7 +38,7 @@ final class DomainEditActions
         DomainManagement::DNS_TOOLS_OFF=>'DNS tools are off for this registrar account. Open the account in Registrars and turn on DNS tools under Domain settings, or ask staff who manage registrar settings to do so. Then try again.',
         DomainManagement::UNSUPPORTED=>"This registrar doesn't support this change.",
     ];
-    /** @return array{rows:array<string,list<Action>>,authCode:bool,held:?string,note:string|HtmlString|null,request:?int} Edits by Registration row, why none can run now as plain words and as the section note, and the request behind that when one is. */
+    /** @return array{rows:array<string,list<Action>>,autoPay?:?bool,authCode:bool,held:?string,note:string|HtmlString|null,request:?int} Edits by Registration row, why none can run now as plain words and as the section note, and the request behind that when one is. autoPay: the owner page's answer, absent when that page wasn't read. */
     public static function for(Domain $d): array
     {
         if (!Staff::can('admin.domains.manage')) { return ['rows'=>[],'authCode'=>false,'held'=>null,'note'=>null,'request'=>null]; }
@@ -57,7 +57,7 @@ final class DomainEditActions
         foreach (['Contacts'=>'contacts','Nameservers'=>'nameservers','Transfer lock'=>'lock','DNS records'=>'dns','Email auth code'=>'auth_code_email'] as $label=>$setting) {
             if (($progress[$setting]['pending']??false)) { unset($rows[$label]); }
         }
-        return ['rows'=>$rows,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
+        return ['rows'=>$rows,'autoPay'=>$page->autoPayCovers,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
     }
     /** @return array{held:string,note:string|HtmlString|null,request:?int,first:?string,paused?:string} what is really in the way, from the engine's own refusal; a request is named only when one is.
      * paused: said above the rows when they give the step themselves. first: the step that comes before any edit, for rows whose own words point at a blocked button. */

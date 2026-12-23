@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use App\Models\User;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -63,7 +64,8 @@ final class DepartedPage
         $rows[] = Row::make('Service', Value::state(State::Cancelled, Reader::Staff, 'Service #'.$d->service_id.'.'));
         $registrar = ManagementNameservers::registrar($d);
         $product = match ($d->registrar_key) { 'enom' => 'Enom DNS', 'namesilo' => 'NameSilo DNSOwl', default => $registrar.' DNS' };
-        $hosts = DepartureChecks::ourHosts($d);
+        // Only this case names hosts. When the last read can't be read, the saved case stands.
+        try { $hosts = ($r['dns_case'] ?? null) === 'other' ? DepartureChecks::ourHosts($d) : null; } catch (DecryptException) { $hosts = null; }
         $dns = match ($r['dns_case'] ?? null) {
             'registrar' => Value::fact(Fact::entered("Our registrar's DNS"), $product.', from the last registrar read. '.$registrar.' stopped serving it when the transfer completed.'),
             'other' => Value::fact($hosts === null ? Fact::entered('Other nameservers') : Fact::lines($hosts), 'From the last registrar read. The transfer does not change them.'),
