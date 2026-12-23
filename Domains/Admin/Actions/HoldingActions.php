@@ -33,8 +33,8 @@ final class HoldingActions
         StaffSettingsReview::KEY_USED=>self::CHANGED,HoldingNativeIdentity::AUTHORITY_CHANGED=>self::CHANGED,
         StaffHoldingReview::HISTORY_FULL=>'History for this domain is full. Ask your site admin.',
         StaffHoldingReview::RESUME_UNPROVEN=>"The service isn't active, the registration isn't confirmed yet, or the service has an immediate cancellation. Check the service, then try again.",
-        StaffHoldingReview::RESTORE_OWED=>'Cancel the open renewal request or invoice, then try again.',
-        StaffHoldingReview::RESTORE_UNREAD=>"The registrar didn't confirm this date, so press Sync now and try again.",
+        StaffHoldingReview::RESTORE_OWED=>'A renewal is still open. Resolve the renewal request or invoice, then try again.',
+        StaffHoldingReview::RESTORE_UNREAD=>'We couldn’t verify the expiry date with the registrar. Select Sync now and try again.',
     ];
     public static function make(Domain $d): array
     {
@@ -48,11 +48,12 @@ final class HoldingActions
             $confirm=$block||$name==='restored'?$label:$label.' auto-renew';
             $out[]=Action::make($name)->label($label)->color('gray')->modalSubmitAction(fn(Action $action)=>$name==='stop'?$action->color('danger'):$action)
                 ->visible(fn()=>Staff::can(StaffHoldingReview::permission($name))&&match($name){'stop'=>!$stopped&&DomainDecisions::registered($d),'resume'=>$stopped,'restored'=>$restored!==null})
-                ->requiresConfirmation()->modalHeading($confirm.'?')->modalSubmitActionLabel($confirm)
+                ->requiresConfirmation()->modalHeading($name==='restored'?'Was this domain restored at the registrar?':$confirm.'?')->modalSubmitActionLabel($confirm)
                 ->modalDescription(self::description($name,$block,$restored))->modalWidth('lg')
                 ->schema([Hidden::make('review_key')->default(fn()=>StaffHoldingReview::ticket((int)Auth::id(),(int)$d->id,$name,$stamp,app(Clock::class))),
-                    Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(3)
-                        ->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])])
+                    // The history keeps who confirmed a restore, when and both dates. A reason would only repeat them.
+                    ...($name==='restored'?[]:[Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(3)
+                        ->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])])])
                 ->action(function(array $data,$livewire)use($d,$name,$block):void {
                     try{
                         $actor=Auth::user();if(!$actor instanceof \App\Models\User){throw new \DomainException(StaffSettingsReview::STAFF_REQUIRED);}
@@ -75,7 +76,7 @@ final class HoldingActions
             'stop'=>($block?'The customer won’t be able to renew manually or turn auto-renew back on.':'Stops new renewal invoices.')
                 .' Invoices already sent stay payable, and renewal requests already created may still run.',
             'resume'=>'Restarts renewal invoices and removes any pending service cancellation.',
-            'restored'=>'Moves the expiry date to '.StaffTime::day($restored).', so reminders and renewal invoices follow it.',
+            'restored'=>'This updates the expiry date to '.StaffTime::day($restored).' for reminders and renewal invoices.',
         };
     }
 }

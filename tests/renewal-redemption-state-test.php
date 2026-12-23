@@ -130,6 +130,8 @@ foreach(['refund','replacement'] as $action){
     same(1,count(array_filter($owners->present($d->fresh())->progress,static fn($entry)=>($entry['note']??null)===$note)),'So does History');
     same(false,$listed(),'The Domains list no longer says under review');
 }
+// The refund alone closes the old renewal for a restore, so take the decision for another renewal away again.
+$refunded=$op->fresh()->policy;unset($refunded['renewal_replacement']);$op->fresh()->forceFill(['policy'=>$refunded])->saveQuietly();
 // Support restores it at the registrar: the next domain read shows a later expiry.
 $observation->name=$d->domain;$observation->expiryYears=2;
 (new DomainObservation($readBindings,$clock,new AccountReadBudget($clock)))->run($d->id);
@@ -143,10 +145,11 @@ same([$prior->getRawOriginal('provider_expires_at'),$prior->getRawOriginal('rene
 $page=static fn()=>Livewire\Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);
 DB::table('domains_operations')->where('id',$op->id)->update(['return_to'=>null]);
 same(StaffHoldingReview::RESTORE_OWED,restoreRefusal($d,$staff,$clock),'A refund that is not finished still refuses it');DB::table('domains_operations')->where('id',$op->id)->update(['return_to'=>'account_credit']);
-$page()->assertActionVisible('restored')->callAction('restored',['reason'=>'Restored at the registrar for the customer']);
+expect(str_contains(html_entity_decode($page()->html(),ENT_QUOTES),"mountAction('restored'"),'The page offers it');
+$page()->assertActionVisible('restored')->call('mountAction','restored',[],['recordKey'=>(string)$d->id])->call('callMountedAction')->assertHasNoActionErrors();
 $restored=$d->fresh();$record=last($restored->renewal_policy['staff_holdings']);
 same(['2028-10-18',$prior->confirmed_revision+1,false],[$restored->provider_expires_at->format('Y-m-d'),$restored->confirmed_revision,$restored->observation['drift']],'The confirmed date follows the registrar and sync agrees');
-same(['restored',$staff->id,'2027-10-18','2028-10-18'],[$record['action'],$record['actor_id'],$record['before']['expiry'],$record['after']['expiry']],'The history keeps who confirmed which date');
+same(['restored',$staff->id,'2027-10-18','2028-10-18',false],[$record['action'],$record['actor_id'],$record['before']['expiry'],$record['after']['expiry'],isset($record['reason'])],'The history keeps who confirmed which date, with no reason to type');
 $page()->assertActionHidden('restored');same('active',$seen()[0],'The domain is active again');
 // Next year goes on as for any domain: the scheduled invoice, its reminder, and the next renewal's proof.
 $clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'));$observeRenewalCost($b);

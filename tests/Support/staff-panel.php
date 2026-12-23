@@ -49,7 +49,7 @@ function restoreRefusal(Domain $d, App\Models\User $staff, Paymenter\Extensions\
 {
     $review=new Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview($clock);
     $stamp=$review::stamp(Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d->fresh(),advisory:true));
-    try { $review->run($staff,(int)$d->id,'restored',$review::ticket((int)$staff->id,(int)$d->id,'restored',$stamp,$clock),'Restored at the registrar'); return null; }
+    try { $review->run($staff,(int)$d->id,'restored',$review::ticket((int)$staff->id,(int)$d->id,'restored',$stamp,$clock),''); return null; }
     catch (DomainException $refused) { return $refused->getMessage(); }
 }
 /** The table standard: one pager of 25 (50 or 100), a search that says what it searches, one-line cells, money on the right. */

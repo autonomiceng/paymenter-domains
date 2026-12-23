@@ -50,7 +50,8 @@ sweep reads the registry's status once a day for each expired domain, unless a l
 invoice still waits for payment. These reads follow every bill and correction, share 20
 seconds and stop at the first failed one.
 There is no restore writer. After staff restore a domain at the registrar and sync shows
-the later date, **Confirm restore** on the domain page moves the confirmed expiry.
+the later date, **Confirm restore** beside the expiry on the domain page moves the
+confirmed expiry. An open renewal refuses it. A renewal refunded in full does not.
 
 ## TLD prices
 

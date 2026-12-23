@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservation
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt,RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt,RenewalAuthority,RenewalReplacements};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings,LiveReservations};
@@ -71,7 +71,7 @@ final class StaffHoldingReview
             $l=HoldingLocks::take($seed,(int)$actor->id);$d=$l['domain'];$s=$l['service'];$staff=$l['staff'];
             if(!$staff||!$staff->hasPermission('admin.domains.view')||!$staff->hasPermission('admin.domains.manage')
                 ||!$staff->hasPermission(self::permission($action))){throw new \DomainException(self::STAFF_REQUIRED);}
-            StaffReason::require($reason);
+            if($action!=='restored'){StaffReason::require($reason);}
             [$t,$history]=self::verify($l,(int)$actor->id,$action,$ticket,$this->clock);
             $before=self::state($l);
             if($action!=='stop'){
@@ -86,7 +86,7 @@ final class StaffHoldingReview
             if($action==='restored'){$this->restore($l,$read);}
             else{$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'renewals_stopped'=>$action==='stop']]);}
             // No native Service write: retain its paid status and already-null expiry.
-            $history[]=['key'=>$t['key'],'actor_id'=>(int)$staff->id,'action'=>$action,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
+            $history[]=['key'=>$t['key'],'actor_id'=>(int)$staff->id,'action'=>$action,...($action==='restored'?[]:['reason'=>$reason]),'at'=>$this->clock->now()->format(DATE_ATOM),
                 'before'=>$before,'after'=>self::state($l)];
             $d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'staff_holdings'=>$history]]);
             if($action==='restored'&&ObservationProjection::renewed($d,$expiry)){HoldingObservationWork::renewed($d,$this->clock->now());}
@@ -109,6 +109,7 @@ final class StaffHoldingReview
     private function restore(array $l,?DomainSnapshot $read): void
     {
         $d=$l['domain'];$date=self::restorable($l,$this->clock->now())??throw new \DomainException(self::CHANGED);
+        RenewalReplacements::restored($l,(int)$l['staff']->id,$this->clock);
         try{RenewalCycles::next($l);}catch(\DomainException){throw new \DomainException(self::RESTORE_OWED);}
         if($read?->owned!==true||$read->name!==$d->domain||$read->providerReference!==$d->provider_domain_id||substr((string)$read->expiry?->value,0,10)!==$date
             ||!hash_equals(AccountBindings::binding($l['account'])->fingerprint,$read->binding->fingerprint)){throw new \DomainException(self::RESTORE_UNREAD);}

@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support\Panel;
+use Filament\Actions\Action;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Plain, Reader, State};
@@ -17,7 +18,7 @@ final class Head
     private bool|string $store = false;
     private ?State $state = null;
     private ?string $record = null;
-    /** @var list<list<array{label:string,fact?:Fact|Plain,url?:string}>> Facts and the link, in the order the page adds them; a group stays on one line. */
+    /** @var list<list<array{label?:string,fact?:Fact|Plain,url?:string,action?:Action}>> Facts and the link, in the order the page adds them; a group stays on one line. */
     private array $items = [];
     private ?string $note = null;
     private ?string $detail = null;
@@ -32,6 +33,8 @@ final class Head
     /** A fact or a setting's word on the line, after its short label: "Expires Mar 4, 2027". $beside keeps it with the item before it. */
     public function fact(string $label, Fact|Plain $fact, bool $beside = false): self
     { $item = ['label' => $label, 'fact' => $fact]; if ($beside && $this->items) { $this->items[array_key_last($this->items)][] = $item; } else { $this->items[] = [$item]; } return $this; }
+    /** A page action beside the last fact, where that fact is what it changes. */
+    public function action(Action $action): self { $this->items[array_key_last($this->items)][] = ['action' => $action]; return $this; }
     /** The one link on the line, such as the registrar account. */
     public function link(string $label, string $url): self { $this->items[] = [['label' => $label, 'url' => $url]]; return $this; }
     /** One sentence that holds for the whole page, last on the line. */

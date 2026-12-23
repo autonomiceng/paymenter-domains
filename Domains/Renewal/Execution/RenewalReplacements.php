@@ -44,22 +44,21 @@ final class RenewalReplacements
             foreach($l['operations'] as $op){self::recover($op,$l,$clock);}
         });
     }
-    public static function authorize(Operation $op,array $l,?StaffOperationReview $review,Clock $clock): void
+    public static function authorize(Operation $op,array $l,StaffOperationReview $review,Clock $clock): void
+    { if(!self::decide($op,$l,$review->actorId,$clock)) { throw new \DomainException('Exact unsent refund for the current cycle required.'); } }
+    public static function recover(Operation $op,array $l,Clock $clock): void
+    { if($op->base_expires_at>$clock->now()){self::decide($op,$l,null,$clock);} }
+    /** Staff confirm a restore, which ends this expiry. That also decides its refunded renewals, so they never hold up the next year. */
+    public static function restored(array $l,int $actorId,Clock $clock): void
+    { foreach($l['operations'] as $op){self::decide($op,$l,$actorId,$clock);} }
+    private static function decide(Operation $op,array $l,?int $actorId,Clock $clock): bool
     {
         if($op->action!=='renew'||$op->state!=='rejected'||$op->safe_code!=='refund_approved'
-            ||($review===null&&$op->base_expires_at<=$clock->now())
             ||$op->base_expires_at?->format('Y-m-d')!==$l['domain']->provider_expires_at?->format('Y-m-d')
-            ||self::recorded($op->policy)||!self::settled($op,$l)) { throw new \DomainException('Exact unsent refund for the current cycle required.'); }
-        Operations::apply($op, OperationEvent::Note, ['policy'=>self::withDecision($op->policy, ['actor_id'=>$review?->actorId,'operation_key'=>$op->operation_key,
+            ||self::recorded($op->policy)||!self::settled($op,$l)) { return false; }
+        Operations::apply($op, OperationEvent::Note, ['policy'=>self::withDecision($op->policy, ['actor_id'=>$actorId,'operation_key'=>$op->operation_key,
             'generation'=>$op->authority_generation,'expiry'=>$op->base_expires_at->format('Y-m-d'),'at'=>$clock->now()->format(DATE_ATOM)])]);
-    }
-    public static function recover(Operation $op,array $l,Clock $clock): void
-    {
-        if($op->action==='renew'&&$op->state==='rejected'&&$op->safe_code==='refund_approved'
-            &&!self::recorded($op->policy)&&$op->base_expires_at>$clock->now()
-            &&$op->base_expires_at?->format('Y-m-d')===$l['domain']->provider_expires_at?->format('Y-m-d')&&self::settled($op,$l)){
-            self::authorize($op,$l,null,$clock);
-        }
+        return true;
     }
     public static function reviewed(Operation $op,Domain $d): bool
     {
