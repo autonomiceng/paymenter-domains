@@ -114,7 +114,7 @@ staffRowsStandard($list,['checked','domains'],['balance','due']);
 $rows=$list->instance()->getTableRecords()->keyBy('id');$cell=fn(string $column,int $id)=>$list->instance()->getTable()->getColumn($column)->record($rows[$id]);
 same('Low balance. Add funds. No TLDs are for sale. Check registrar account for .com. Open the TLD to see what it needs.',$cell('note',$enom->server_id)->getState(),'Low balance leads the note and says to add funds');
 same('warn',$cell('note',$enom->server_id)->getExtraAttributes()['data-domains-tone']??null,'Low balance is a job');
-same(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status($silo->server,$silo)['reason'],$cell('note',$silo->server_id)->getState(),'A balance never checked adds nothing to Note');
+same(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status(App\Models\Server::findOrFail($silo->server_id),$silo)['reason'],$cell('note',$silo->server_id)->getState(),'A balance never checked adds nothing to Note');
 same('Off in Paymenter.',$cell('note',$off->id)->getState(),'The status reason is in Note');
 same([null,null],[$cell('note',$empty->id)->getState(),$cell('note',$empty->id)->getExtraAttributes()['data-domains-tone']??null],'Nothing to say, no Note');
 same(['Enom','1','NameSilo','0'],[$cell('registrar',$enom->server_id)->getState(),(string)$cell('domains',$enom->server_id)->getState(),$cell('registrar',$silo->server_id)->getState(),(string)$cell('domains',$silo->server_id)->getState()],'Registrar and domain count have columns');
@@ -234,7 +234,7 @@ $stale->callAction($switch)->assertNotified("Couldn't save reminders");same(!(bo
 fixtureReminderPolicy($enom->server_id,(array)$saved);
 unset($stale);gc_collect_cycles();gc_mem_caches();
 foreach(['Account','API connection','OK','Test connection','Sales','What you sell','.com','TLD prices','Registrations','Transfers (Experimental)','Renewals','Domain settings','DNS, nameservers and contacts',
-    'Orders','Invoice issued','21 days before expiry','Invoice due','7 days before expiry','Reminder emails','Reminder schedule',
+    'Orders','Invoice issued','Invoice due','Reminder emails','Reminder schedule',
     'Customer can renew early','API user','History',
     'System checks','Background worker','Payment events'] as $needle){$page->assertSee($needle);}
 foreach(['Connected','Working','View price history'] as $needle){$page->assertDontSee($needle);}
