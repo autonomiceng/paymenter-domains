@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Presentation\{CustomerValues, DomainListRow, Fact};
 use App\Models\{CartItem,Invoice,Service,User};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,NativeIntent,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\InvoiceMoney, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\InvoiceOutcome, Presentation\OwnedDomain};
@@ -33,6 +35,27 @@ final readonly class NativePresenter
     /** Ownership-checked registration summaries keyed by native service ID. */
     public function domainSummaries(User $owner,array $serviceIds): array
     { return (new DomainSummaries())->services($owner,$serviceIds); }
+    /** Current rows of the owner's Domains list, keyed by domain ID. No domain pages or registrar reads. */
+    public function listed(User $owner): array
+    {
+        $rows = [];
+        foreach ((new DomainSummaries)->listed($owner, app(Clock::class)->now()->getTimestamp()) as $key => $domain) {
+            if (DomainListRow::tab($domain) === 'inactive') { continue; }
+            $id = (int) substr($key, strlen('managed:'));
+            $status = CustomerValues::status($domain->statusState, $domain->statusReason);
+            $expires = DomainListRow::expires($domain);
+            $day = Fact::day($domain->expiry);
+            $missing = $expires['missing'] ? CustomerValues::unread($expires['cause'], $expires['calm'] ?? false) : null;
+            $rows[$id] = [
+                'id' => $id, 'name' => $domain->name, 'url' => $domain->urls['detail'], 'demo' => $domain->demo, 'testEnvironment' => $domain->testEnvironment,
+                'status' => $status ? ['key' => $status->state->value, 'label' => $status->word, 'tone' => $status->tone->value] : null,
+                'expires' => ['day' => $day?->datetime, 'text' => $day?->text ?? $missing?->word ?? $expires['value'] ?? null,
+                    'tone' => $missing?->tone->value ?? $expires['tone'] ?? null, 'note' => $missing?->sub ?? $expires['note'] ?? null,
+                    'daysLeft' => $domain->daysLeft],
+            ];
+        }
+        return $rows;
+    }
     /** Exact invoice-item binding; a current service alone cannot impersonate an issued domain line. */
     public function invoice(User $owner,int $invoiceId): array
     {
