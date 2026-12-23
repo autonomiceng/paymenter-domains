@@ -32,7 +32,7 @@ $registry->register('enom', ['token'], $verifier, static function (AccountBindin
         'unsupported' => new DriverResult($b, Disposition::Rejected, SendState::DefinitelyUnsent, ResultReason::Unsupported, rejectionBasis: RejectionBasis::DefinitelyUnsent),
         default => new DriverResult($b, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
             new Evidence(quote: $quote, balance: $state->change === 'balance' ? null : $balance,
-                available: $state->change === 'available' ? null : $state->change !== 'taken', premium: $state->change === 'premium' ? null : $state->change === 'listed_premium')),
+                available: $state->change === 'available' ? null : !in_array($state->change, ['taken', 'taken_unclassed'], true), premium: in_array($state->change, ['premium', 'taken_unclassed'], true) ? null : $state->change === 'listed_premium')),
     });
     $state->readers[]=$reader;return $reader;
 });
@@ -47,7 +47,7 @@ $reads = ['currency' => ['step' => 'balance', 'cause' => 'not_usd'], 'balance' =
 foreach (['precision' => 'registrar_balance_insufficient', 'low' => 'registrar_balance_insufficient', 'currency' => 'registrar_read_failed',
     'cost' => 'registrar_price_missing', 'stale' => 'registrar_price_missing', 'term' => 'registrar_price_missing',
     'balance' => 'registrar_read_failed', 'available' => 'registrar_read_failed', 'premium' => 'registrar_read_failed', 'unanswered' => 'registrar_read_failed',
-    'taken' => 'name_unavailable', 'listed_premium' => 'premium_name', 'unsupported' => 'order_not_supported'] as $change => $reason) {
+    'taken' => 'name_unavailable', 'taken_unclassed' => 'name_unavailable', 'listed_premium' => 'premium_name', 'unsupported' => 'order_not_supported'] as $change => $reason) {
     $state->change = $change;
     try { $fresh->inspect($op, $op->domain, $ctx()); throw new LogicException('Preflight accepted: '.$change); }
     catch (WriteHeld $held) { same([$reason, $reads[$change] ?? null], [$held->reason, $held->read], 'Preflight cause: '.$change); }
