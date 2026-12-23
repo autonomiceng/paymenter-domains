@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, Returns\ReceiptReturns};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
@@ -53,7 +53,7 @@ final class DomainPage
         if($d->departureSuspected){return null;}
         $setup = $d->actions['setup'] ?? null; $phase = $d->transfer['phase'] ?? null;
         $contact = $support ? ['label' => 'Contact support', 'url' => $support] : null;
-        $order = $d->order['state'] ?? null; $word = ($d->order['kind'] ?? null) === 'transfer' ? 'transfer' : 'registration';
+        $order = $d->order['state'] ?? null; $word = self::transfers($d) ? 'transfer' : 'registration'; $money = $d->order['money'][0] ?? null;
         $renewalCheck=$d->renewNow['check']??$d->renewalInvoice['check']??null;
         $nameservers = self::nameserverNotice($d, $contact);
         $changeReason = is_int($d->changesRefused)
@@ -68,11 +68,13 @@ final class DomainPage
             $d->syncPaused => self::ours('Sync paused: the demo registrar is off.', $contact),
             $d->setupPending => self::ours('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know.', $contact),
             $order === 'unpaid' => null, // The order section has the one payment action.
-            $order === 'cancelled' && isset($d->order['return']) => ['state' => State::Cancelled, 'tone' => 'warn', 'text' => 'This order was cancelled. '.$d->order['return'], 'action' => $contact],
-            $order === 'cancelled' && isset($d->order['credit']) => ['state' => State::Cancelled, 'tone' => 'warn', 'text' => $d->order['credit'], 'action' => null],
-            $order === 'cancelled' && ($d->order['unpaid'] ?? false) => ['state' => State::Cancelled, 'tone' => 'prog', 'text' => 'This order was cancelled. Nothing was charged.', 'action' => null],
+            // The slots say where the money went, so only an order with a step left has a notice.
+            $order === 'cancelled' && ($money !== null && $money !== 'review' || ($d->order['unpaid'] ?? false)) => null,
+            $order === 'cancelled' && $money === 'review' => ['state' => State::Cancelled, 'tone' => 'warn',
+                'text' => 'This order was cancelled. '.($support ? 'Our team is checking the payment return.' : ReceiptReturns::REVIEW[1]),
+                'action' => $support ? ['label' => 'Contact support with the invoice number', 'url' => $support] : null],
             $order === 'cancelled' => ['state' => State::Cancelled, 'tone' => 'warn', 'text' => 'This order was cancelled. Ask us to start it again.', 'action' => $contact],
-            $order === 'failed' => ['state' => State::Failed, 'tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
+            $order === 'failed' || $order === null && self::rejected($d) => ['state' => State::Failed, 'tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
             $setup && $phase === 'cutoff' && ($d->setup['contacts'] ?? false) => ['tone' => 'warn', 'text' => 'The auth code deadline passed. Update your details so we can finish the transfer.', 'action' => ['label' => 'Update details', 'url' => $setup]],
             $setup && self::optionalSetup($d) => ['tone' => 'prog', 'text' => 'Choose nameservers before registration starts, or we use '.(implode(', ', $d->setup['defaultNameservers'] ?? []) ?: 'the registrar’s default nameservers').'.', 'action' => ['label' => 'Choose nameservers', 'url' => $setup]],
             (bool) $setup => ['tone' => 'warn', 'text' => 'Finish setup to start registration.', 'action' => ['label' => 'Finish setup', 'url' => $setup]],
@@ -132,17 +134,8 @@ final class DomainPage
     {
         if ($d->expiry === null) {
             if ($s?->abandoned) { return ['missing' => false, 'tone' => null, 'note' => null]; }
-            // Only a paid held order cancelled by staff keeps this step until its refund is recorded.
-            if (($d->order['refund_pending'] ?? false) === true) {
-                return DomainListRow::orderExpires($d->order, $support);
-            }
-            if (self::rejected($d)) {
-                $transfer = $d->rejectedAcquisition === 'transfer' || $d->statusReason === DomainStatus::STATES['transfer_rejected'][1];
-                return ['missing' => false, 'tone' => null, 'value' => $transfer ? 'Not transferred' : 'Not registered',
-                    'note' => trim(($transfer ? 'The domain stays at your current registrar. ' : '').(($d->order['returned'] ?? false) ? ($d->order['return'] ?? '') : ''))];
-            }
             $said = str_starts_with(self::notice($d, $support, $s)['text'] ?? '', 'Complimentary. ');
-            if ($order = DomainListRow::orderExpires($d->order, $support, funding: !$said)) { return $order; }
+            if ($order = DomainListRow::orderExpires($d->order, funding: !$said)) { return $order; }
             if (self::checkHeld($d)) { return ['missing' => true, 'cause' => self::TEAM_CHECK, 'fix' => null]; }
             $list = $s ? DomainListRow::expires($s) : null;
             if (isset($list['value'])) { return $list; }
@@ -171,6 +164,35 @@ final class DomainPage
     /** The registrar rejected the registration or transfer, so no expiry will ever fill in. */
     private static function rejected(OwnedDomain $d): bool
     { return in_array($d->rejectedAcquisition, ['register', 'transfer'], true) || in_array($d->statusReason, [DomainStatus::STATES['registration_rejected'][1], DomainStatus::STATES['transfer_rejected'][1]], true); }
+    /** The order ended without a domain here: there is no expiry, and its money has the slot. */
+    private static function ended(OwnedDomain $d): bool
+    { return $d->expiry === null && (in_array($d->order['state'] ?? null, ['cancelled', 'failed'], true) || self::rejected($d)); }
+    private static function transfers(OwnedDomain $d): bool
+    { return in_array('transfer', [$d->order['kind'] ?? null, $d->rejectedAcquisition], true) || $d->statusReason === DomainStatus::STATES['transfer_rejected'][1]; }
+    /** Under the status of a transfer that did not go through: what that leaves. Null for any other domain. */
+    public static function stays(OwnedDomain $d): ?string
+    { return self::ended($d) && self::transfers($d) && (self::rejected($d) || $d->order['state'] === 'failed') ? 'The domain stays at your current registrar.' : null; }
+    public static function statusReason(OwnedDomain $d, ?array $notice, DomainSheet $sheet): ?string
+    {
+        if ($stays = self::stays($d)) { return $stays; }
+        if (in_array($notice['state'] ?? null, [State::Cancelled, State::Failed, State::Redemption], true)) { return null; }
+        if ($notice && ($d->redemption || isset($d->actions['setup']) || !in_array($d->tone, ['warn', 'err'], true))) { return null; }
+        return $d->statusReason === DomainStatus::LATE && ($sheet->head || isset($d->renewNow['check']) || isset($d->renewalInvoice['check'])) ? null : $d->statusReason;
+    }
+    /** Where an ended order's payment went, said once: what happened, how much and to where. Null when nothing was paid or our team is checking it.
+     * @param ?array $money OwnedDomains::order */
+    private static function returned(?array $money): ?array
+    {
+        if (($money[0] ?? 'review') === 'review') { return null; }
+        [$state, $card, $credit, $open] = $money;
+        $added = $credit > 0 ? MoneyDisplay::charge($credit).' added to account credit' : null; $sent = $state === 'sent' ? 'Refund sent' : 'Refund pending';
+        return match (true) {
+            $state === 'credited' => ['label' => 'Added to account credit', 'value' => MoneyDisplay::charge($credit)],
+            $open === 0 => ['label' => 'Refunded', 'value' => MoneyDisplay::charge($card), 'note' => 'To the original payment method'.($added === null ? '' : ', '.$added)],
+            $card > 0 => ['label' => 'Partially refunded', 'value' => MoneyDisplay::charge($card), 'note' => implode(', ', array_filter([$sent.': '.MoneyDisplay::charge($open), $added]))],
+            default => ['label' => $sent, 'value' => MoneyDisplay::charge($open), 'note' => $added],
+        };
+    }
     /** This expiry's renewal invoice as a state (DomainStates::renewalInvoice). Null without one, or once a new one can be asked for. */
     public static function invoiceState(OwnedDomain $d): ?string
     { return isset($d->renewNow['url']) ? null : ($d->invoiceLink['status'] ?? $d->renewNow['status'] ?? $d->renewalInvoice['state'] ?? null); }
@@ -190,7 +212,7 @@ final class DomainPage
         }
         if ($d->registrar !== null && !$d->setupPending) { $records['registrar'] = []; }
         return DomainSheet::of($d->redemption, $records, self::invoiceState($d) === null ? null : ['action' => $d->invoiceLink['action'] ?? null, 'covers' => $d->autoPayCovers], [
-            'offered' => isset($d->renewNow['url']) && !$d->departureSuspected, 'expired' => $d->status === State::Expired->label(), 'by' => $d->renewBy !== null, 'support' => $support !== null,
+            'offered' => isset($d->renewNow['url']) && !$d->departureSuspected, 'expired' => $d->status === State::Expired->label(), 'by' => $d->renewBy !== null, 'support' => $support !== null, 'ended' => self::ended($d),
             // Cancelled at the end of its term: a status that says more keeps its own word.
             'ending' => $d->renewalOff === 'cancellation' && in_array($d->status, [State::Active->label(), State::ExpiresToday->label()], true)]);
     }
@@ -220,6 +242,7 @@ final class DomainPage
             // A domain that ended without a registration has no date, so its slot goes.
             'expires' => $expires['missing'] || $date !== null || isset($expires['value'])
                 ? ['label' => self::expiryLabel($date === null ? null : $d->daysLeft ?? $s?->daysLeft), 'value' => $expires['value'] ?? $date, 'date' => $d->expiry, 'support' => isset($expires['value']) && ($expires['support'] ?? true)] + $expires : null,
+            'returned' => self::returned($d->order['money'] ?? null),
             'renew_by' => $d->renewBy === null ? null : ['value' => StaffTime::day($d->renewBy), 'date' => $d->renewBy],
             'renewal_price' => $renews && $d->renewalPrice ? ['value' => $d->complimentary ? $d->renewalPrice : MoneyDisplay::perYear($d->renewalPrice)] : null,
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],

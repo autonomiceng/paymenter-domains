@@ -51,12 +51,13 @@ DB::unprepared('DROP TRIGGER refuse_credit');
 same('rejected',$retry->fresh()->state,'Authorized disposition survives credit failure'); same($before,$credit(),'Failed credit rolls back');
 same(false,array_key_exists('refund',MoneyFacts::returnRecords($retry->fresh())),'No marker on failed credit');
 require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();NativeIntentSchema::install();ObservationSchema::install();$owner=new OwnedDomains($clock,new OwnerPorts());
-$sees=static function(Operation $op)use($owner):array{$d=$owner->present($op->fresh()->domain()->firstOrFail());$notice=DomainPage::notice($d,'https://support.example.com');$expires=DomainPage::expires($d,null,'https://support.example.com');
-    return [$d->status,$notice['text'],$notice['action']['label']??null,$expires['missing'],$expires['cause']??null,$expires['fix']['label']??null];};
-same(['Under review','This order was cancelled. Ask us to start it again.','Contact support',true,'Order cancelled','Contact support'],$sees($retry),'No credit yet: the customer is not told it was added and can reach us');
+$sees=static function(Operation $op)use($owner):array{$d=$owner->present($op->fresh()->domain()->firstOrFail());$notice=DomainPage::notice($d,'https://support.example.com');$slots=DomainPage::slots($d,null,'https://support.example.com');
+    return [$d->status,$notice['action']['url']??null,array_keys($slots),$slots['returned']['value']??null,$d->order['money'][0]??null];};
+$owed='$'.PricingRule::decimal(PricingRule::minor($retry->amount));
+same(['Under review',null,['returned'],$owed,'pending'],$sees($retry),'No credit yet: the page says the refund is pending, not that it was added');
 same(1,$refunds->retryPending(),'Retry completes exactly one'); same(0,$refunds->retryPending(),'Retry idempotent');
 same($before+PricingRule::minor($retry->amount),$credit(),'Retry exact credit');
-$seen=$sees($retry);same(['Cancelled',true,null,false,null,null],[$seen[0],str_contains($seen[1],'$'.PricingRule::decimal(PricingRule::minor($retry->amount))),...array_slice($seen,2)],'Credit landed: one clear state with the recorded amount');
+same(['Cancelled',null,['returned'],$owed,'credited'],$sees($retry),'Credit landed: one clear state with the recorded amount');
 // Failure writing the refund marker rolls the credit back in the same transaction.
 $marker=$held('refund-marker-failure-placeholder.com'); $before=$credit(); $failMarker=true;
 Operation::updating(static function($row)use($marker,&$failMarker){

@@ -21,11 +21,11 @@ $owned=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($
 $orderWords=static function()use($open,$owned):array {$page=$owned->present($open->domain->fresh());return [$page->order['state']??null,$page->status,$page->statusReason];};
 same(['unpaid','Unpaid','Invoice not paid'],$orderWords(),'An open order on a live service offers payment');
 DB::table('services')->where('id',$open->service_id)->update(['status'=>'cancelled']);
-same(['cancelled','Cancelled','Order cancelled'],$orderWords(),'A cancelled service with an open invoice offers no payment and reads as a plain cancel');
+same(['cancelled','Cancelled',null],$orderWords(),'A cancelled service with an open invoice offers no payment and reads as a plain cancel');
 $calm=$owned->present($open->domain->fresh());same(true,$calm->order['unpaid']??null,'The unpaid cancel is marked as nothing charged');
-$note=Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($calm);same(['prog','This order was cancelled. Nothing was charged.',null],[$note['tone']??null,$note['text']??null,$note['action']??null],'The page says nothing was charged and asks for nothing');
+same(null,Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($calm),'The page asks for nothing');
 DB::table('services')->where('id',$open->service_id)->update(['status'=>'pending']);DB::table('domains_native_intents')->insert(['service_id'=>$open->service_id,'kind'=>'cancellation','created_at'=>now()]);
-same(['cancelled','Cancelled','Order cancelled'],$orderWords(),'A retained cancellation intent counts as cancelled');
+same(['cancelled','Cancelled',null],$orderWords(),'A retained cancellation intent counts as cancelled');
 // A successful or in-flight payment prevents the unpaid-cancel message even before invoice status catches up.
 // Each status runs alone, so either one on its own keeps the review.
 foreach(['processing','succeeded'] as $status){
@@ -36,5 +36,5 @@ foreach(['processing','succeeded'] as $status){
     same(false,$paidCancel->order['unpaid']??false,'Payment evidence never says nothing was charged');
     App\Models\InvoiceTransaction::withoutEvents(fn()=>$payment->delete());
 }
-same(['cancelled','Cancelled','Order cancelled'],$orderWords(),'Without the payments the cancelled order reads as a plain cancel again');
+same(['cancelled','Cancelled',null],$orderWords(),'Without the payments the cancelled order reads as a plain cancel again');
 echo "Unpaid acquisition retirement case passed.\n";$nativeSuccessful=true;

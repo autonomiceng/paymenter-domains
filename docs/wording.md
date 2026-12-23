@@ -4,8 +4,8 @@ One word list for every page. Customers and staff see the same word for the same
 
 ## Rules
 
-- Customers never see a registrar or API name, with one exception: the auth code email row names the registrar that
-  sends it. Staff see one only when it is the real name of the account or the place to act.
+- Customers read a registrar's name on the domain page only: its Registrar row, the records saved there and who emails
+  the auth code. They never see an API name. Staff see one only when it is the real name of the account or the place to act.
 - Lead with what happened and what ends it. Say only what the record proves, and leave out a date we do not know.
 - Name the bank, registrar or setting, not "it". Use "we" for what we do and "you" for what the reader owns or chooses.
 - Every refusal gives the way forward: the control by its name, the person to ask or the linked invoice.

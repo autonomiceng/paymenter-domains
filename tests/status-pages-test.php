@@ -91,8 +91,8 @@ foreach ([1=>'active',0=>'expires_today',-1=>'expired'] as $offset=>$want) {
 // A real expired domain gets its next step, and never a link to the ticket page that answers 404 when tickets are off.
 DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'expired','provider_expires_at'=>$day(-5)]);
 DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,'state'=>'succeeded']);
-$expired=static function()use($controller,$request,$d){$html=$controller->show($request(),$d->id)->render();$notice=domainPage($html)['notice'];return [$notice['state'],$notice['links'],array_map(fn($a)=>$a->value,iterator_to_array(storefrontDom($html)->query('//div[@class="domains"]//a/@href[contains(.,"tickets")]')))];};
-same(['expired',[route('tickets.create')],[route('tickets.create')]],$expired(),'Tickets on: the expired notice links the ticket form');
+$expired=static function()use($controller,$request,$d){$html=$controller->show($request(),$d->id)->render();$page=domainPage($html);return [$page['status']['state'],($page['renewal_support']??$page['notice']??[])['links']??[],array_map(fn($a)=>$a->value,iterator_to_array(storefrontDom($html)->query('//div[@class="domains"]//a/@href[contains(.,"tickets")]')))];};
+same(['expired',[route('tickets.create')],[route('tickets.create')]],$expired(),'Tickets on: the head button opens the ticket form');
 config(['settings.tickets_disabled'=>true]);
 same(['expired',[],[]],$expired(),'Tickets off: the same state, with no link to a 404');
 config(['settings.tickets_disabled'=>false]);

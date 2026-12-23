@@ -347,7 +347,7 @@ $excluded=[
     'RegistrarAnswers.php'=>['registrar_not_processed'], // Refund authorization audit reason, not request safe_code.
     'RequestOffers.php'=>['payment','code'], // What the customer still owes, not request safe_code.
     'DomainSheet.php'=>['glue','glue_add','hosting','support'], // Row actions, not request safe_code.
-    'DnsPage.php'=>['unconfirmed'], // How a save ended, worded by the DNS form.
+    'DnsFacts.php'=>['unconfirmed'], // How a save ended, worded by the DNS form.
     'RegistrarCheck.php'=>['scheduled'], // Booked status check reason, worded by RegistrarCheck::words.
     'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by What you sell.
     'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsActions::testRefusal.

@@ -7,7 +7,7 @@ require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Do
 use Carbon\CarbonImmutable;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Presentation\{
-    DomainPage, DomainSummary, OwnedDomain, OwnerHelp, RenewalPayment,
+    DomainPage, DomainStatus, DomainSummary, OwnedDomain, OwnerHelp, RenewalPayment,
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 
@@ -53,7 +53,7 @@ foreach (['held','uncertain'] as $state) {
     same('prog',$notice['tone']??null,'Transfer check belongs to staff');
     same('/support',$notice['action']['url']??null,'Held transfer keeps a support route');
     expect(!str_contains($notice['text']??'',DomainPage::TRANSFER_TIME),'Stopped or unresolved transfer has no completion estimate');
-    $cell=\Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::orderExpires([...$order,'complimentary'=>true],'/support');
+    $cell=\Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::orderExpires([...$order,'complimentary'=>true]);
     same([false,false],[$cell['missing'],$cell['support']],'Held complimentary transfer waits for its expiry without asking the customer to act');
     expect(!str_contains($cell['value']??'',DomainPage::TRANSFER_TIME),'Held or unresolved complimentary transfer has no completion estimate in the list');
 }
@@ -208,16 +208,27 @@ same(0,$dom->query('//form[@id="form-auto-renew"]')->length,'A staff stop cannot
 // Renew now needs a registrar expiry, so a domain without one has no Renew now.
 $expires=$read($domain(['expiry'=>null,'renewNow'=>[]]))['expires'];
 same(['not_read_yet',[]],[$expires['state'],$expires['links']],'Unread expiry fills in by itself');
-// Credited: one state, nothing to fix. No Missing and no Contact support, here or in the notice.
-$d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'order'=>['state'=>'cancelled','kind'=>'registration','credit'=>'$12.00 added to account credit.']]);$html=$render($d,$summary($d));$dom=storefrontDom($html);
-// r16: no registration means no date; the page leaves out Renewal rather than say Expires None.
-$page=domainPage($html);same([false,[]],[isset($page['expires']),$page['notice']['links']],'Credited order: no expiry, and the notice asks for nothing');
-$d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'order'=>['state'=>'cancelled','kind'=>'registration']]);
-$support=['/tickets/create'];
-$ended=static fn(OwnedDomain $d):array=>[($page=$read($d))['notice']['state'],$page['expires']['state'],$page['expires']['links']];
-same(['cancelled','couldnt_read',$support],$ended($d),'A closed order with no credit still needs us');
-$d=$domain(['expiry'=>null,'renewNow'=>[],'order'=>['state'=>'failed','kind'=>'transfer']]);
-same(['failed','couldnt_read',$support],$ended($d),'A failed order: the state, then the fix');
+// An order that ended without a domain: its slots, and a notice only where the customer has a step.
+$support=['/tickets/create'];$gone=['expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'management'=>[]];
+foreach([
+    'cancelled unpaid'=>['Cancelled',['unpaid'=>true],['status'],null],
+    'refunded'=>['Cancelled',['money'=>['refunded',1099,0,0]],['status','returned'],null],
+    'credited'=>['Cancelled',['money'=>['credited',0,1099,0]],['status','returned'],null],
+    'refunded and credited'=>['Cancelled',['money'=>['returned',999,100,0]],['status','returned'],null],
+    'refund pending'=>['Under review',['money'=>['pending',0,0,1099]],['status','returned'],null],
+    'refund that went only partly'=>['Under review',['money'=>['sent',500,100,499]],['status','returned'],null],
+    'refund being checked'=>['Under review',['money'=>['review',0,0,0]],['status'],'cancelled'],
+    'cancelled, nothing returned yet'=>['Under review',[],['status'],'cancelled'],
+    'failed'=>['Failed',['state'=>'failed'],['status'],'failed'],
+]as$state=>[$status,$order,$slots,$says]){
+    $order+=['state'=>'cancelled','kind'=>'registration'];
+    [, $reason]=\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::orderStatus([],new \Paymenter\Extensions\Servers\Domains\Models\Domain,$order);
+    $page=domainPage($html=$render($d=$domain(['status'=>$status,'tone'=>'warn','statusReason'=>$reason,'order'=>$order]+$gone),$summary($d)));expect(!str_contains($html,'data-piece="sheet"'),'An ended order has no empty panel: '.$state);
+    same([$slots,$says,$says===null?[]:$support],[array_keys(array_diff_key($page,['notice'=>1,'notices'=>1,'history'=>1])),$page['notice']['state']??null,$page['notice']['links']??[]],'An ended order: '.$state);
+    if($reason!==null){same($says===null,str_contains($page['status']['text'],$reason),'Only a return without a notice keeps the cancellation reason: '.$state);}
+    foreach(array_filter($order['money']??[],static fn($part)=>is_int($part)&&$part>0)as$part){same(1,substr_count($page['returned']['text'],\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($part)),'Each amount once: '.$state);}
+}
+foreach(['transfer'=>true,'registration'=>false]as$kind=>$stays){same($stays,DomainPage::stays($domain(['status'=>'Failed','order'=>['state'=>'failed','kind'=>$kind]]+$gone))!==null,'Only a transfer that did not go through stays where it is: '.$kind);}
 same(['not_set','contacts'],$shown($read($domain(['owner'=>null])),'contacts'),'Contacts not on file are added');
 same(['not_read_yet','lock'],$shown($read($domain(['management'=>$management(['lock'=>['state'=>null]])])),'lock'),'Unknown lock can still be set');
 $pending=$domain(['status'=>'Pending transfer','tone'=>'prog','renewal'=>'','expiry'=>null,'management'=>[],'renewNow'=>[],'autoRenew'=>[],'actions'=>['show'=>'/domains/1','code'=>'/domains/1/transfer-code'],
@@ -260,7 +271,12 @@ $auto=static fn(bool $on)=>['autoRenew'=>['url'=>'/domains/1/auto-renew','enable
 $pays=['actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods'],'registrar'=>'Enom'];
 $open=$pays+['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9'],'invoiceLink'=>['left'=>'$14.99']+$issued,'autoPayCovers'=>false];
 $sending=$pays+['renewNow'=>['status'=>'processing'],'invoiceLink'=>['status'=>'processing','action'=>'open']+$issued];
-$expired=$pays+['status'=>'Expired','tone'=>'err','statusReason'=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE,'daysLeft'=>-3,'expiry'=>'2026-10-20'];
+$expired=$pays+['status'=>'Expired','tone'=>'err','statusReason'=>DomainStatus::LATE,'daysLeft'=>-3,'expiry'=>'2026-10-20'];
+$required=$domain(['status'=>'Action required','tone'=>'warn','statusReason'=>DomainStatus::STATES['setup_required'][1],'actions'=>['show'=>'/domains/1','setup'=>'/domains/1/setup']]+$gone);
+$confirming=$domain($expired+['renewNow'=>['status'=>'review','check'=>$renewalCheck]]);
+$refused=$domain(['status'=>'Under review','rejectedAcquisition'=>'transfer','order'=>['state'=>'cancelled','kind'=>'transfer','money'=>['review',0,0,0]]]+$gone);
+$reasonFor=static fn(OwnedDomain $d)=>DomainPage::statusReason($d,DomainPage::notice($d),DomainPage::sheet($d));
+same([null,null,DomainPage::stays($refused)],array_map($reasonFor,[$required,$confirming,$refused]),'Setup and renewal checks give one instruction, a refused transfer still says where the domain stays');
 $usual=['nameservers','dns','registrar','auto_renew','contacts','lock','auth_code_email'];$late=array_values(array_diff($usual,['auto_renew']));
 $buttons=['renew','pay','renewal_support'];
 foreach([
@@ -287,7 +303,6 @@ foreach(['redemption'=>['redemption'=>true,'management'=>$management(['auth_code
     'a request accepted'=>['management'=>$management(['auth_code_email'=>['progress'=>['id'=>7,'pending'=>false,'accepted'=>true,'text'=>'Synthetic progress.']]])]]as$state=>$facts){
     expect(str_contains($read($domain($facts))['auth_code_email']['text'],'Synthetic recipient'),'The auth code row says who gets it: '.$state);
 }
-same(['This domain has expired. Contact support to check whether it can still be renewed.','Contact support','/tickets/create'],[$expired['text'],$expired['action']['label'],$expired['action']['url']],'An expired domain says what to do next, with the way to do it');
 
 // History: changes with dates and renewal invoices.
 $d=$domain(['progress'=>[['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-20'],['label'=>'WHOIS privacy','state'=>'Completed','date'=>'2026-10-21','by'=>'Ada']],'history'=>[['number'=>'INV-7','status'=>'Paid','url'=>'/invoices/7','date'=>'2026-09-30']]]);$history=domainPage($render($d))['history'];

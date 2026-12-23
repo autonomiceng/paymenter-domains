@@ -15,7 +15,7 @@ final class DomainListRow
     /** Expires while an order is open. Unpaid orders have no expiry yet. Null when the order doesn't decide it.
      * calm: a paid order has no date to read yet, so its row never says the read failed.
      * $funding false: the page notice already says Complimentary, so the cause doesn't say it again. funding: the cause says it. */
-    public static function orderExpires(array $order, ?string $support, bool $funding = true): ?array
+    public static function orderExpires(array $order, bool $funding = true): ?array
     {
         $word = ($order['kind'] ?? null) === 'transfer' ? 'transfer' : 'registration';
         // A complimentary order has nothing paid, so it says what it is, as the page notice and receipt do.
@@ -31,8 +31,6 @@ final class DomainListRow
                 $complimentary && !isset($order['next']) && !DomainPage::orderHeld($order) => ['missing' => true, 'calm' => true, 'cause' => $basis.DomainPage::finishing($word), 'fix' => null] + $named,
                 default => self::after($word),
             },
-            'cancelled' => isset($order['credit']) || ($order['unpaid'] ?? false) ? ['missing' => false, 'tone' => null, 'note' => null] : ['missing' => true, 'cause' => 'Order cancelled', 'fix' => Missing::support($support)],
-            'failed' => ['missing' => true, 'cause' => ucfirst($word).' did not finish', 'fix' => Missing::support($support)],
             default => null,
         };
     }
@@ -54,7 +52,7 @@ final class DomainListRow
     public static function cells(DomainSummary $s): array
     {
         $cells = ['status' => CustomerValues::status($s->statusState, $s->statusReason), 'payment' => null, 'expiresText' => null, 'fix' => null, 'invoice' => null, 'invoiceFix' => null, 'renewAt' => null];
-        if (self::tab($s) === 'inactive') { return [...$cells, 'expires' => Value::plain(Plain::NotApplicable), 'renew' => Value::plain(Plain::NotApplicable)]; }
+        if (self::tab($s) === 'inactive' || self::ended($s)) { return [...$cells, 'expires' => Value::plain(Plain::NotApplicable), 'renew' => Value::plain(Plain::NotApplicable)]; }
         $cells['payment'] = DomainPage::orderPayment($s->order);
         $expires = self::expires($s); $renewal = self::renewal($s); $day = Fact::day($s->expiry);
         $invoice = match (true) {
@@ -73,18 +71,21 @@ final class DomainListRow
     public static function expires(DomainSummary $s): array
     {
         if ($s->expiry === null) {
-            if ($s->statusState === 'cancelled') { return ['missing' => false, 'tone' => null, 'note' => null]; } // Nothing left to fill in.
-            if ($order = self::orderExpires($s->order, $s->urls['support'] ?? null)) { return $order; }
+            if (self::ended($s)) { return ['missing' => false, 'tone' => null, 'note' => null]; } // Nothing left to fill in.
+            if ($order = self::orderExpires($s->order)) { return $order; }
             if (isset(self::AFTER[$s->expiryWaits ?? ''])) { return self::after($s->expiryWaits); }
             $cause = $s->expiryWaits === 'import' ? Missing::fills('when the import is confirmed') : null;
             return ['missing' => true, 'cause' => $cause, 'fix' => $cause === null ? Missing::support($s->urls['support'] ?? null) : null];
         }
         return ['missing' => false] + DomainStatus::expiry($s->daysLeft);
     }
+    /** An order that ended without a domain. */
+    private static function ended(DomainSummary $s): bool
+    { return $s->expiry===null && (in_array($s->statusState,['registration_rejected','transfer_rejected','cancelled'],true)||in_array($s->order['state']??null,['failed','cancelled'],true)); }
     /** Auto-renew state, price, cancellation date or missing next invoice. */
     public static function renewal(DomainSummary $s): array
     {
-        if ($s->expiry===null && (in_array($s->statusState,['registration_rejected','transfer_rejected','cancelled'],true)||in_array($s->order['state']??null,['failed','cancelled'],true))) { return ['value'=>'','note'=>null,'invoiceMissing'=>false,'invoiceCause'=>null,'invoiceFix'=>null]; }
+        if (self::ended($s)) { return ['value'=>'','note'=>null,'invoiceMissing'=>false,'invoiceCause'=>null,'invoiceFix'=>null]; }
         if ($s->renewalOffShown() && !$s->renewalInvoicePaid && !$s->renewalInvoiceReview && !$s->renewalInvoiceCancelled && !$s->renewalClosed) {
             return ['value' => 'Off', 'note' => $s->expiry ? 'Cancels '.StaffTime::day($s->expiry) : null, 'invoiceMissing' => false, 'invoiceCause' => null, 'invoiceFix' => null];
         }

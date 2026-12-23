@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainSheet, Plain, State};
 /** A rendered domain or DNS records page as data, by the key each slot and row prints (DomainSheet); a key the page leaves out is not set.
- * Besides those, renew is the Renew now button, restored the staff button that confirms a restore, notice the page notice, notices every notice in page order, and history the list of customer steps, or its one line while there are none. Ask for a state, a date or a link, not for words or markup.
+ * Besides those, renew, pay and renewal_support are the head's one renewal button, restored the staff button that confirms a restore, notice the page notice, notices every notice in page order, and history the list of customer steps, or its one line while there are none. Ask for a state, a date or a link, not for words or markup.
  * text and links: what a reader sees, without editors, confirm steps and the "?". value: its first part. counts: the whole numbers a row's value gives, without its dates, smallest first. state: the key of the state or plain word shown.
  * dates: each time's datetime. invoice: the number named. links: where its links go. forms: where its forms post, editors included. actions: the staff actions its buttons run. facts: its typed facts (Fact::KINDS), by kind. opens: what the row opens now. blocked: it shows a control that does nothing.
  * @return array<string,array{text:string,value:?string,counts:list<int>,state:?string,dates:list<string>,invoice:?string,links:list<string>,forms:list<string>,actions:list<string>,facts:array<string,list<string>>,opens:?string,blocked:bool}> */
@@ -39,7 +39,7 @@ function domainPageEntry(DOMXPath $x, DOMElement $node): array
     if ($node->getAttribute('data-piece') === 'notice' && ($says = DomainPage::PAST_EXPIRY[$state ?? ''] ?? null)) { expect(str_contains($text, $says), 'The notice says the state it is in: '.$text); }
     $entry = ['text' => $text, 'value' => $value, 'counts' => array_map('intval', $counts[0]), 'state' => $state, 'dates' => $read('.//time'.$seen.'/@datetime'), 'invoice' => preg_match('/(?:INV-|#)\w+/', $text, $m) ? $m[0] : null,
         'links' => $read('descendant-or-self::a'.$seen.'/@href'), 'forms' => $read('.//form/@action'), 'actions' => $calls[1], 'facts' => $facts, 'opens' => $node->getAttribute('data-domains-opens') ?: null,
-        'blocked' => $x->query('descendant-or-self::*[@aria-disabled="true"]'.$seen, $node)->length > 0];
+        'blocked' => $x->query('descendant-or-self::*[@aria-disabled="true"][not(ancestor::dialog)]', $node)->length > 0];
     expect($entry['opens'] === null ? $entry['forms'] === [] && $x->query('self::*[@data-piece="settings-row"]//a[contains(@href,"?edit=")]', $node)->length === 0 : $x->query('.//a[@href]'.$seen.'|.//button[not(@disabled) and not(@aria-disabled="true")]'.$seen, $node)->length > 0, 'A row has the control it says it opens, and no form or edit link without one: '.$text);
     return $entry;
 }

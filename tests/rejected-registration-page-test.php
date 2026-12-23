@@ -6,13 +6,11 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, Missing, Owne
 
 storefrontViews();
 $owned=static fn(string $reason,string $renewal)=>new OwnedDomain(...['rejected.example','Failed','bad',null,$renewal,null,['show'=>'/domains/1'],[],[],[],[],false,'statusReason'=>$reason]);
-foreach(['Registration did not finish'=>['Not registered',''],'Transfer did not finish'=>['Not transferred','The domain stays at your current registrar. ']] as $reason=>[$value,$note]){
-    $note=trim($note);
-    same(['missing'=>false,'tone'=>null,'value'=>$value,'note'=>$note],DomainPage::expires($owned($reason,''),null,'/tickets/create'),$reason.': Expires says what happened');
-    $slots=domainPage(view('domains::management.owner-slots',['domain'=>$owned($reason,'On'),'support'=>'/tickets/create'])->render());$slot=$slots['expires'];
-    same([$value,[],Missing::supportUrl()!==null?1:0],[$slot['value'],$slot['dates'],count($slot['links'])],$reason.': the slot says so, with no date and one way to ask');
-    expect(str_contains($slot['text'],$note)&&!str_contains($slot['text'],Missing::FILLS)&&!str_contains($slot['text'],Missing::LABEL),$reason.': the slot is not Missing, got '.$slot['text']);
-    expect(!isset($slots['invoice']),$reason.': no invoice is promised');
+foreach(['Registration did not finish'=>false,'Transfer did not finish'=>true] as $reason=>$stays){
+    $slots=domainPage(view('domains::management.owner-slots',['domain'=>$owned($reason,'On'),'support'=>'/tickets/create'])->render());
+    same([],array_keys($slots),$reason.': no expiry, no invoice and nothing to fill in');
+    $notice=DomainPage::notice($owned($reason,''),'/tickets/create');
+    same(['failed','/tickets/create',$stays],[$notice['state']->value,$notice['action']['url'],DomainPage::stays($owned($reason,''))!==null],$reason.': the way on, and a transfer says what it leaves');
 }
 // A domain still waiting for its first expiry keeps the existing Missing line.
 same(true,DomainPage::expires(new OwnedDomain('waiting.example','Active','ok',null,'',null,['show'=>'/domains/1'],[],[],[],[],false),null,'/tickets/create')['missing'],'Other missing expiries are unchanged');
@@ -28,5 +26,5 @@ $user=\App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Owner','
 $invoice=new \App\Models\Invoice(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'paid']);$invoice->send_create_email=false;$invoice->save();
 $id=\Illuminate\Support\Facades\DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$invoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_rejected']);
 $op=(new \Paymenter\Extensions\Servers\Domains\Models\Operation)->forceFill(['state'=>'rejected','action'=>'register','safe_code'=>'refund_approved','invoice_id'=>$invoice->id,...MoneyFacts::returned(MoneyFacts::credit(null,[$id=>100]))]);
-same(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$op,null)['return']??null,'Missing plain ledger read leaves the refund under review');
+same('review',\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$op,null)['money'][0]??null,'Missing plain ledger read leaves the refund under review');
 $nativeSuccessful=true;echo "Rejected registration page checked.\n";

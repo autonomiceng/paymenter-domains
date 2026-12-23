@@ -48,8 +48,8 @@ $credited=static function(string $name,string $action,string $code,string $statu
     MoneyFacts::retain($o,MoneyFacts::credit(MoneyFacts::creditOf($o),[$paid=>1200]));
     return OwnedDomains::order($o->domain->fresh(),$o->fresh(),Invoice::find($o->invoice_id));
 };
-same(['Cancelled','Order cancelled'],[$pill($order=$credited('payment-credit-transfer-placeholder.com','transfer','refund_approved','transfer_pending'))['label'],$pill($order)['reason']],'Credited order reads Cancelled');
-same(['Cancelled','Order cancelled'],[$pill($order=$credited('payment-credit-register-placeholder.com','register','refund_approved','registration_rejected'))['label'],$pill($order)['reason']],'Applying the credit keeps the order Cancelled');
+same(['Cancelled',null],[$pill($order=$credited('payment-credit-transfer-placeholder.com','transfer','refund_approved','transfer_pending'))['label'],$pill($order)['reason']],'Credited order reads Cancelled');
+same(['Cancelled',null],[$pill($order=$credited('payment-credit-register-placeholder.com','register','refund_approved','registration_rejected'))['label'],$pill($order)['reason']],'Applying the credit keeps the order Cancelled');
 same([],OwnedDomains::order($d(['status'=>'registration_rejected']),$op(['state'=>'rejected','safe_code'=>'preflight_failed']),$invoice('paid')),'A failed domain stays Failed');
 same([],$rejected('acquisition_cancelled_unpaid'),'Unpaid close is not a failed order');
 // A completed gateway return cancels the order without calling it account credit.
@@ -66,7 +66,7 @@ foreach(['refunded','credited','pending','reserved','review'] as $result){
     if($result==='credited'){MoneyReceiptGateway::$returns[$key]['state']='pending';MoneyReceiptGateway::credit(Invoice::find($financial->invoice_id),$key);}
     $returned=OwnedDomains::order($financial->domain,$financial,Invoice::find($financial->invoice_id));
     same(in_array($result,['refunded','credited'],true)?'Cancelled':'Under review',$pill($returned)['label'],'Gateway return pill agrees with '.$result);
-    expect(!isset($returned['credit']),'A gateway return does not set the account credit marker');
+    same(['pending'=>$minor,'reserved'=>$minor][$result]??0,$returned['money'][3],'What is still on its way: '.$result);
 }
 // Paid stays true while the owner still has a step, and the status names the step, never the invoice.
 $next=static fn(array $order)=>[$order['state']??null,$order['next']??null];
@@ -122,10 +122,11 @@ same($list,DomainPage::expires($owned($paid),null,'/tickets/create'),'The page s
 same([DomainListRow::AFTER['registration'],false,null],[$list['value'],$list['support'],$list['note']],'A pending registration says when the date shows and asks for nothing');
 
 // The page notice.
-same(['Paid. Finish setup to start the registration.',null],[($e=DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required'],'/tickets/create'))['cause'],$e['fix']],'Expires names the owner\'s step');
-same(DomainListRow::after('transfer'),DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code'],'/tickets/create'),'Expires stays calm while the notice asks for the code');
+$required=DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required']);
+same([true,null],[isset($required['cause']),$required['fix']],'Expires names the owner\'s step');
+same(DomainListRow::after('transfer'),DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code']),'Expires stays calm while the notice asks for the code');
 // slop-sweep: a complimentary order says so, as its page notice does.
-same(['Complimentary. Finish setup to start the registration.',DomainListRow::AFTER['transfer']],[DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required','complimentary'=>true],null)['cause'],DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code','complimentary'=>true],null)['value']],'Complimentary Expires names no payment');
+same([true,DomainListRow::AFTER['transfer']],[DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required','complimentary'=>true])['funding'],DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code','complimentary'=>true])['value']],'Complimentary Expires names no payment');
 same(null,DomainPage::notice($owned(['state'=>'paid','kind'=>'registration','next'=>'setup_required']),'/tickets/create'),'Never says nothing to do while a step is left');
 // A paid NameSilo registration with default nameservers goes ahead by itself: choosing nameservers is optional, never Action required.
 $ownerSetup->state='queued';
@@ -134,7 +135,7 @@ $ownerSetup->payload=[...$ownerSetup->payload,'nameservers'=>['ns1.provider.exam
 $optional=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
 same(['paid','setup_optional'],[$optional['state'],$optional['next']],'Default nameservers make setup optional');
 same('registration_pending',OwnedDomains::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$optional)[0],'Optional setup keeps Pending registration');
-same('Paid. We’re starting the registration. You can choose nameservers before it’s sent.',DomainListRow::orderExpires($optional,'/tickets/create')['cause'],'Expires says the choice is optional');
+expect(DomainListRow::orderExpires($optional)['cause']!==$required['cause'],'Optional and required setup have different explanations');
 // Nothing has failed while a paid registration runs, so neither surface shows a failed read.
 foreach([$optional,$needed,$paid,[...$optional,'complimentary'=>true]] as $running){
     foreach(['page'=>view('domains::show',['domain'=>$owned($running),'summary'=>$summary($running)]),'list'=>view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$summary($running)],1,25)])] as $surface=>$view){
@@ -170,7 +171,7 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
             $notice=DomainPage::notice($owned($order),'/tickets/create');
             if($retry!==null){
                 expect(!isset($order['check']),'Scheduled retry keeps check details out of the customer order');
-                $cell=DomainListRow::orderExpires([...$order,'complimentary'=>true],null);
+                $cell=DomainListRow::orderExpires([...$order,'complimentary'=>true]);
                 expect(str_contains($cell['cause']??'',DomainPage::finishing($kind)),'Scheduled complimentary acquisition check leaves no customer action in the list');
                 if($kind==='transfer'){expect(str_contains($cell['cause']??'',DomainPage::TRANSFER_TIME),'Scheduled complimentary transfer check keeps its completion estimate');}
                 same(['prog','Paid. We’re finishing the '.$kind.'.'.($kind==='transfer'?' Most transfers finish within 5 to 7 days.':'')],[$notice['tone'],$notice['text']],'Automatic retry needs no customer action; a transfer says how long it takes');
@@ -183,7 +184,7 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
     }
 }
 $transferCredit=$credited('payment-credit-fee-placeholder.com','transfer','transfer_fee_absorbed','transfer_rejected');
-expect(str_contains(DomainPage::notice($owned($transferCredit),'/tickets/create')['text']??'','$12.00'),'The rejected transfer page shows the recorded credit amount');
+same(['credited',0,1200,0],$transferCredit['money'],'The rejected transfer page shows the recorded credit amount');
 
 // History: a Failed row has a reason and a next step, and every row can show its date.
 $failure=new ReflectionMethod(OwnedDomains::class,'failure');

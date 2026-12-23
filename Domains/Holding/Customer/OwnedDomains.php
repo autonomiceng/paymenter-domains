@@ -64,7 +64,7 @@ final readonly class OwnedDomains
     {
         return $op->moneyRecorded() && ($op->state === 'rejected' || $op->safe_code === UnpaidAcquisitionProof::CODE);
     }
-    /** Where a pending order stands for its owner: unpaid with the invoice link, paid, cancelled ('credit' says the recorded account credit), or failed. Empty otherwise. Paid says what's still the owner's in next: setup_required, awaiting_code, or null for nothing.
+    /** Where a pending order stands for its owner: unpaid with the invoice link, paid, cancelled (money: where the payment went, as ReceiptReturns::status, and what is still on its way), or failed. Empty otherwise. Paid says what's still the owner's in next: setup_required, awaiting_code, or null for nothing.
      * $closed: the service is cancelled, so payment can no longer start an order that hasn't been sent (InvoiceFunding::requireInitialFacts). */
     public static function order(Domain $d, ?Operation $op, ?Invoice $invoice, bool $closed=false, ?array $paying=null, ?\Closure $moneyFor=null): array
     {
@@ -72,24 +72,23 @@ final readonly class OwnedDomains
         $kind=$op->action==='transfer'?'transfer':'registration';
         $moneyFor ??= static fn (int $id): array => InvoiceMoney::project($id);
         if($op->state==='rejected' && self::readsOrderMoney($op)){
-            try{$money=$moneyFor((int)$op->invoice_id);$status=ReceiptReturns::status($op,$money);$return=($status[0]??'zero')==='zero'?null:ReceiptReturns::words($status); // A zero return has no customer words.
-                $returned=in_array($status[0]??null,['refunded','credited','returned'],true);}
-            catch(\Throwable){$return=ReceiptReturns::REVIEW;$returned=false;}
-            if($return){return ['state'=>'cancelled','kind'=>$kind,'return'=>$return[1],'returned'=>$returned];}
+            try{$money=$moneyFor((int)$op->invoice_id);$returned=ReceiptReturns::status($op,$money);$open=($returned[0]??'review')==='review'?0:ReturnOutcome::of($op,$money)->pending();}
+            catch(\Throwable){[$returned,$open]=[['review',0,0],0];}
+            if(($returned[0]??'zero')!=='zero'){return ['state'=>'cancelled','kind'=>$kind,'money'=>[...$returned,$open]];} // A zero return has no customer words.
         }
         $approved=$op->state==='rejected'&&($op->safe_code==='refund_approved'||$op->returnDecided()&&in_array($op->safe_code,[...WriteHeld::FINAL_REFUSALS,TransferRejections::CODE],true))&&in_array($d->status,['registration_pending','transfer_pending',$kind.'_rejected'],true);
         $late=$op->safe_code===UnpaidAcquisitionProof::CODE&&$op->moneyRecorded();
-        // Account credit has no return summary, so the page says its recorded amount. Unreadable or blocked invoice money still keeps it in review.
+        // Account credit has no return status, so its recorded amount is read here. Unreadable or blocked invoice money still keeps it in review.
         $credit=null;
         if($approved&&$op->returnDecided()||$late){
             try{$money??=$moneyFor((int)$op->invoice_id);$credit=self::creditUnsafe($op,$money)?null:ReturnOutcome::of($op,$money)->amount();}catch(\Throwable){}
-            if($credit===null){return ['state'=>'cancelled','kind'=>$kind,'return'=>ReceiptReturns::REVIEW[1],'returned'=>false];}
+            if($credit===null){return ['state'=>'cancelled','kind'=>$kind,'money'=>['review',0,0,0]];}
         }
-        $added=$credit?['credit'=>ReceiptReturns::credited($credit)]:[];
+        $added=$credit?['money'=>['credited',0,$credit,0]]:[];
         // Applying the credit closes the domain row too. The order still reads Cancelled, as its request does. Approval alone adds no money: the credit can fail and retry. A paid order's close authority comes only from staff Cancel and refund.
         if ($approved) {
             $pending=$op->funding_basis==='paid_invoice'&&!$op->returnDecided()&&$op->closeAuthority()!==null;
-            return ['state'=>'cancelled','kind'=>$kind,...$added,...($pending?['refund_pending'=>true]:[])];
+            return ['state'=>'cancelled','kind'=>$kind,...($pending?['money'=>['pending',0,0,PricingRule::minor($op->amount)]]:$added)];
         }
         if ($late) { return ['state'=>'cancelled','kind'=>$kind,...$added]; }
         if (!in_array($d->status,['registration_pending','transfer_pending'],true)) { return []; }
@@ -130,7 +129,7 @@ final readonly class OwnedDomains
     public static function orderStatus(array $state, Domain $d, array $order): array
     {
         return match (true) {
-            ($order['state']??null)==='cancelled' => [isset($order['credit'])||($order['returned']??false)||($order['unpaid']??false)?'cancelled':'needs_review','Order cancelled'],
+            ($order['state']??null)==='cancelled' => ($order['unpaid']??false)||in_array($order['money'][0]??null,['refunded','credited','returned'],true)?['cancelled',null]:['needs_review','Order cancelled'],
             ($order['state']??null)==='failed' => [$order['kind']==='transfer'?'transfer_rejected':'registration_rejected',null],
             ($order['state']??null)==='paid'&&in_array($state[0],['awaiting_payment','awaiting_code'],true) => [in_array($order['next']??null,['setup_required','awaiting_code'],true)?$order['next']:$d->status,null],
             default => $state,

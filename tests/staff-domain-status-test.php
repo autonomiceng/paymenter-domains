@@ -102,7 +102,7 @@ $invoiced=static function(Domain $d, string $status, ?int $owner=null): Domain {
 $credited=$invoiced($row('registration_rejected','register','rejected','refund_approved'),'paid');$creditedOp=$credited->latestAcquisition;
 $paid=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$creditedOp->invoice_id,'amount'=>'10.00','fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 MoneyFacts::retain($creditedOp,MoneyFacts::credit(MoneyFacts::creditOf($creditedOp),[$paid=>1000]));
-$cases['credited order']=[$credited->fresh(),'cancelled','Cancelled','Order cancelled.'];
+$cases['credited order']=[$credited->fresh(),'cancelled','Cancelled',null];
 $cases['order: unpaid invoice']=[$invoiced($row('registration_pending','register','waiting'),'pending'),'awaiting_payment','Unpaid',null];
 $cases['order: paid invoice of another customer']=[$invoiced($row('registration_pending','register','waiting'),'paid',999),'awaiting_payment','Unpaid',null];
 $cases['order: paid, nothing left for the customer']=[$invoiced($row('registration_pending','register','waiting'),'paid'),'pending_registration','Pending registration','Registration in progress.'];
