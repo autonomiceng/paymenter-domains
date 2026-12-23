@@ -31,7 +31,7 @@ function curl_exec($h): bool {
         'records'=>match($command){'getDomainInfo'=>$reply(['created'=>'2020-01-01','expires'=>'2028-01-01','status'=>'Active','locked'=>'No','private'=>'No','auto_renew'=>'No',
             'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']],'contact_ids'=>[]]),
             $GLOBALS['causeRecord'][0]??null=>$GLOBALS['causeRecord'][1],'dnsListRecords'=>$reply(['resource_record'=>[]]),default=>$reply([])},
-        'refused'=>json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>110,'detail'=>'Synthetic provider words']]),
+        'refused'=>json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>102,'detail'=>'Synthetic provider words']]),
         'garbled'=>'<html>Synthetic provider words</html>',
         default=>null,
     };
@@ -93,7 +93,7 @@ foreach (['DNS'=>'dnsListRecords','DS'=>'dnsSecListRecords'] as $family=>$comman
 $calls(10);$causes['NameSilo primary at the cap']=$nameSilo('capped');
 $calls(9);$causes['NameSilo records at the cap']=$nameSiloRecords();
 $failed=static fn(?string $cause)=>['read_failed',$cause];
-same(['NameSilo primary refused'=>$failed('reply_code:110'),'NameSilo primary no reply'=>$failed('transport_unavailable'),'NameSilo primary unreadable'=>$failed('response_unavailable'),
+same(['NameSilo primary refused'=>$failed('reply_code:102'),'NameSilo primary no reply'=>$failed('transport_unavailable'),'NameSilo primary unreadable'=>$failed('response_unavailable'),
     'Enom primary refused'=>$failed('reply_code:540'),'Enom primary no reply'=>$failed('transport_unavailable'),'Enom primary unreadable'=>$failed('response_unavailable'),
     'Enom primary not found'=>['domain_not_in_account',null],
     'Enom DNS refused'=>$failed('reply_code:540'),'Enom DNS no reply'=>$failed('transport_unavailable'),'Enom SRV unreadable'=>$failed('response_unavailable'),
@@ -101,9 +101,9 @@ same(['NameSilo primary refused'=>$failed('reply_code:110'),'NameSilo primary no
     'NameSilo DS refused'=>$failed('reply_code:280'),'NameSilo DS unreadable'=>$failed('response_unavailable'),
     'NameSilo primary at the cap'=>$failed('call_cap_reached:10'),'NameSilo records at the cap'=>$failed('call_cap_reached:10')],$causes,'Each failure source saves its one fixed cause');
 expect(!str_contains(json_encode($causes),'Synthetic'),'No provider text is kept');
-$lines=array_map(static fn(string $cause)=>HoldingReadRetry::reason($cause,'namesilo'),['reply_code:110','transport_unavailable','response_unavailable','call_cap_reached:1000']);
+$lines=array_map(static fn(string $cause)=>HoldingReadRetry::reason($cause,'namesilo'),['reply_code:102','transport_unavailable','response_unavailable','call_cap_reached:1000']);
 same(4,count(array_unique(array_filter($lines))),'Each cause has its own staff line');
-expect(str_contains($lines[0],'NameSilo')&&str_contains($lines[0],'110'),'A refused read names the registrar and its reply code');
+expect(str_contains($lines[0],'NameSilo')&&str_contains($lines[0],'102'),'A refused read names the registrar and its reply code');
 // The cap line stays true after the reset: it tells a past attempt, the cap and when it resets.
 expect(str_contains($lines[3],'1,000 NameSilo')&&str_contains($lines[3],'00:00 UTC'),'A capped read names the cap and when it resets');
 expect(str_contains((string)HoldingReadRetry::reason('reply_code:540','enom'),'Enom')&&str_contains((string)HoldingReadRetry::reason('reply_code:540','enom'),'540'),'An Enom reply code names Enom and its code');
