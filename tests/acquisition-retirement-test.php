@@ -69,9 +69,12 @@ same(['cancelled','cancelled',null,UnpaidAcquisitionProof::CODE,$before],[App\Mo
 // A shared invoice keeps every issued line. The other order stays payable at its own price.
 $cart=commerceCart($user);
 foreach(['cancel-first-placeholder.com','keep-second-placeholder.com'] as $name){commerceAdd($cart,$product,placeholderComFixtureName($name));}
-readyCheckout($cart,$admission);
+checkedAttempt([Operation::count()+2,$fixtureSendCount()],fn()=>readyCheckout($cart,$admission),
+    fn()=>[Operation::count(),$fixtureSendCount()],'Shared checkout issues two orders without a send');
 $first=Domain::where('domain','cancel-first-placeholder.com')->sole()->operations()->sole();
 $peer=Domain::where('domain','keep-second-placeholder.com')->sole()->operations()->sole();
+StoredWait::unpaid($first,'pending')->check('The order to cancel starts unpaid');
+StoredWait::unpaid($peer,'pending')->check('The other order starts unpaid');
 $bill=App\Models\Invoice::findOrFail($first->invoice_id);$lines=$bill->items->modelKeys();
 $retirement->retire($first->domain_id,owner:$user);$bill->refresh();
 same([$peer->invoice_id,'pending',$lines,(float)$peer->amount,null,'pending'],[$bill->id,$bill->status,$bill->items->modelKeys(),$bill->remaining,$first->domain->fresh()->reservation_name,$peer->domain->service->fresh()->status],'Only the selected line was credited');
@@ -79,13 +82,16 @@ same(false,AcquisitionRetirement::shared($bill),'The second order is now the onl
 $attempt=App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>$peer->amount,'fee'=>'0.00','status'=>'processing']));
 $request=$post($peer,$user);$request->session()->forget('errors');$billing->cancel($request,$peer->domain_id);
 expect($request->session()->get('errors')?->has('cancel-order')===true,'A stale cancellation is refused after payment starts');
-same(['pending','waiting',$peer->domain->domain,1],[$bill->fresh()->status,$peer->fresh()->state,$peer->domain->fresh()->reservation_name,$bill->adjustmentNotes()->count()],'Payment keeps the remaining charge and name');
+StoredWait::unpaid($peer,'pending')->check('The refused cancellation leaves payment in progress');
+same([$peer->domain->domain,1,$before],[$peer->domain->fresh()->reservation_name,$bill->adjustmentNotes()->count(),$fixtureSendCount()],'Payment keeps the remaining charge and name without a send');
 $attempt->forceFill(['status'=>'failed'])->saveQuietly();
 $receipt='missing';
 Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Paid::class,static function($e)use(&$receipt,$invoicePresenter,$user):void {
     $receipt=$invoicePresenter->invoiceOutcome($user,(int)$e->invoice->id);
 });
-App\Helpers\ExtensionHelper::addPayment($bill->id,null,$peer->amount);
+// The credit reduces the balance without changing the issued lines. Check payment against the adjusted invoice.
+checkedAttempt(['paid',0.0,$fixtureSendCount()],fn()=>App\Helpers\ExtensionHelper::addPayment($bill->id,null,$peer->amount),
+    fn()=>[$bill->refresh()->status,(float)$bill->remaining,$fixtureSendCount()],'Payment settles the remaining balance without a send');
 DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding::lock((int)$bill->id)->requireInitial($peer->fresh(),$peer->domain->fresh()));
 $retirement->inspect($first->domain_id);
 $late=DB::table('domains_obligation_alerts')->where('domain_id',$first->domain_id)->where('code','acquisition_late_money')->whereNull('resolved_at')->exists();
