@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestOffers, StaffReviewRefused};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestOffers, StaffOperationReview, StaffReviewRefused};
 
 // A credit note ties the smaller lines. A debit note gives the larger line the only remaining cent.
 $prices = [30 => 2000, 20 => 1000, 10 => 1000];
@@ -122,7 +122,7 @@ $payment=$cardFor($invoice);
 $line=$op->invoice_item_id;
 $old=$review($payment);
 $unsent=$old['lines'][$line];
-same(['wait',0,true],[$unsent['effect'],$unsent['suggested_minor'],str_contains($unsent['refusal']??'','Cancel and refund')],'An unsent renewal requires cancellation through the request');
+same(['wait',0,true],[$unsent['effect'],$unsent['suggested_minor'],str_contains($unsent['refusal']??'',StaffOperationReview::ACTIONS['refund'])],'An unsent renewal requires cancellation through the request');
 $refused(fn()=>$decide($payment,$old,[$line=>200]));
 [$renew,$wire,$completion]=$compose($binding);
 same('pending',$renew->run($op->id,$wire)->state,'Registrar has accepted the request');
@@ -149,7 +149,7 @@ foreach(['refused'=>[['held','registrar_refused_account'],true],'unsent'=>[['hel
     [$renew,$wire]=$compose($binding);$renew->run($op->id,$wire);$stop?->fired('Orders go off after the seal');$processing(true);$state->writeReply=null;$state->lost=false;
     same($outcome,[$op->fresh()->state,$op->fresh()->safe_code],'Registrar outcome: '.$case);
     $shown=$review($payment)['lines'][$op->invoice_item_id];
-    same(['wait',0,$cancel,$cancel],[$shown['effect'],$shown['suggested_minor'],str_contains($shown['refusal']??'','Cancel and refund'),
+    same(['wait',0,$cancel,$cancel],[$shown['effect'],$shown['suggested_minor'],str_contains($shown['refusal']??'',StaffOperationReview::ACTIONS['refund']),
         RequestOffers::relevant('refund',$op->fresh())],'Invoice Refund sends staff to a step the request offers: '.$case);
 }
 
