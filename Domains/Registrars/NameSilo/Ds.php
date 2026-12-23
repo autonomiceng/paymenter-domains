@@ -68,6 +68,10 @@ final class Ds
         } catch (\Throwable) { return $unknown; }
     }
 
+    /** NameSilo's refusal of this command: one of these codes in an exact, whole reply. */
+    public static function refused(#[\SensitiveParameter] string $body, string $command, array $codes): bool
+    { try { return count(self::reply($body, $command, $codes)) === 2; } catch (\DomainException|\JsonException) { return false; } }
+
     /** Original command acknowledgement only. Success is never proof of current DS state. */
     public static function acknowledgement(#[\SensitiveParameter] string $body, DsMapping $mapping): RegistrarResult
     {
@@ -148,7 +152,7 @@ final class Ds
         }
     }
 
-    private static function reply(#[\SensitiveParameter] string $body, string $operation): array
+    private static function reply(#[\SensitiveParameter] string $body, string $operation, array $codes = [300]): array
     {
         if (strlen($body) > 1048576) { throw new \DomainException; }
         self::uniqueKeys($body);
@@ -160,7 +164,7 @@ final class Ds
             || !is_string($data->reply->detail ?? null)) { throw new \DomainException; }
         $reply = (array) $data->reply;
         $code = $reply['code'] ?? null;
-        if ($data->request->operation !== $operation || !in_array($code, [300, '300'], true)) { throw new \DomainException; }
+        if ($data->request->operation !== $operation || !in_array($code, [...$codes, ...array_map('strval', $codes)], true)) { throw new \DomainException; }
         return $reply;
     }
 }

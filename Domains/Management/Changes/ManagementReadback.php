@@ -107,9 +107,11 @@ trait ManagementReadback
             $projection=$l['domain']->observation??[]; $sequence=($projection['management_sequence']??0)+1;
             $entry = ['sequence'=>$sequence,'operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'action' => $op->action,
                 'at' => $this->clock->now()->format(DATE_ATOM), 'correction_link' => $op->policy['management']['correction_link'] ?? null, 'confirmed' => $confirmed, 'email_accepted' => $email, 'facts' => $facts];
-            // A newer saved inventory stays the record source: this older confirmed read keeps its history but ranks no higher than it.
-            if ($newer && in_array($op->action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true) && ($inventory=ObservationRecords::current($l['domain']))!==null) { $entry['sequence']=min($sequence,$inventory['sequence']); }
             $refused=$result->refused&&!$confirmed&&!$email;$terminal=$refused&&$op->funding_basis==='non_billable_management';
+            // A refused DNS or DS step comes with the complete list, still as it was, so no saved list is out of date.
+            $same=$refused&&isset($facts['sequence_preimage']);
+            // A newer saved inventory stays the record source: this older confirmed read keeps its history but ranks no higher than it.
+            if (($newer || $same) && in_array($op->action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true) && ($inventory=ObservationRecords::current($l['domain']))!==null) { $entry['sequence']=min($sequence,$inventory['sequence']); }
             $recovery=$op->managementAttempt()?->recovery;
             if(!$recovery&&count($op->managementAttempt()?->reads ?? [])>=20){throw new \DomainException('Management read budget exhausted.');}
             $proof = $recovery ? [...$entry, 'recovery_number'=>$recovery['number']] : $entry;
@@ -138,7 +140,7 @@ trait ManagementReadback
             if ($discovery !== null) {
                 \Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::expedite($l['domain'], $this->clock->now());
             }
-            if ($op->action==='dns' && $ok && $confirmed && !$newer && ManagementEvidence::resolved($op,$l['domain'])) {
+            if ($op->action==='dns' && ($ok && $confirmed || $same) && !$newer && ManagementEvidence::resolved($op,$l['domain'])) {
                 ObservationRecords::saveDnsReadback($l['domain'],$facts,$this->clock->now(),$driver->observationCapabilities());
             }
             RequestAlerts::readback($op);

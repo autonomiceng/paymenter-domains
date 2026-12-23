@@ -11,7 +11,7 @@ $dsExchange=static function($origin,$cmd,$p,$t)use($managementExchange,$dsWire):
         if ($dsWire->fault!=='missing') { $reply['ds_record']=$dsWire->rows; }
     } else {
         $dsWire->writes[]=$cmd;
-        if ($dsWire->fault==='refused') { return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>280,'detail'=>'synthetic refusal']],JSON_THROW_ON_ERROR); }
+        if (in_array($dsWire->fault,['refused','garbled'],true)) { return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>$dsWire->fault==='refused'?280:'280 trailing','detail'=>'synthetic refusal']],JSON_THROW_ON_ERROR); }
         $tuple=['key_tag'=>$p['keyTag'],'algorithm'=>$p['alg'],'digest_type'=>$p['digestType'],'digest'=>$p['digest']];
         if ($cmd==='dnsSecAddRecord') { $dsWire->rows[]=$tuple; }
         else { $dsWire->rows=array_values(array_filter($dsWire->rows,static fn($v)=>$v!==$tuple)); }
@@ -53,4 +53,6 @@ $ms->route='api';$dsWire->fault='refused';Illuminate\Support\Facades\Cache::flus
 same(['rejected','management_provider_refused'],[$management->run($op->id,$driver)->state,$op->fresh()->safe_code],'The refusal ends the request');
 $dsWire->fault='';Illuminate\Support\Facades\Cache::flush();$again=$submit($d,$driver,'ds_add',['ds'=>$tuple]);
 same([true,'succeeded'],[$again->id!==$op->id,$management->run($again->id,$driver)->state],'The same record can be saved again');
+$dsWire->fault='garbled';Illuminate\Support\Facades\Cache::flush();$op=$submit($d,$driver,'ds_delete',['ds'=>$tuple,'confirm_last_delete'=>true]);
+same('uncertain',$management->run($op->id,$driver)->state,'A garbled refusal stays unconfirmed');
 echo "Native DS encrypted sequence and unknown-send recovery passed\n";

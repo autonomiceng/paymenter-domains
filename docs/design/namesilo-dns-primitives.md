@@ -41,7 +41,7 @@ These are local bounds, not proven provider acceptance limits.
 Success is an acknowledgement, never current-state confirmation. Add/update must
 return an ID, and update must return a different ID. Nonstandard, malformed or
 lost replies remain unknown; no result authorizes replay. `Management::settle` decides whether an unknown reply was
-a [refusal](api-contract.md#refused-records), from its code and the list read after it. Delete has no new ID.
+a [refusal](api-contract.md#refused-records), from the exact reply and the list read after it. Delete has no new ID.
 Independent inventory retains replacement IDs and TTL and preserves duplicate
 content under distinct IDs. The [sequence](management-sequence.md) establishes unique readback,
 rechecks ownership/configuration/preimage, and pauses ambiguous steps without

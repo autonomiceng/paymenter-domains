@@ -162,7 +162,9 @@ final class ManagementProgress
             $total=$members->count();$request='Request #'.$op->id.': ';
             if ($done===$total) { return [...$row,'text'=>$request.($total===1?'1 change verified.':'all '.$total.' changes verified.')]; }
             $prefix=$request.$done.' of '.$total.($total===1?' change':' changes').' verified. ';
-            if ($op->safe_code==='management_provider_refused') { return [...$row,'text'=>$prefix.$row['text']]; }
+            if (($step=ManagementSequence::deciding($op,$members))->safe_code==='management_provider_refused') {
+                $row=[...self::row($step,$d),'id'=>(int)$op->id]; return [...$row,'text'=>$prefix.$row['text']];
+            }
             // A later settings change cannot finish this request, but a fresh save still replaces it when the rest was never sent.
             $stale = $plan['configuration'] !== ($configuration ??= ManagementSequence::currentConfiguration($d));
             if ((int)$d->service->user_id!==(int)$d->user_id || $stale && !ManagementSequence::unsent($op,$members,$configuration)) {

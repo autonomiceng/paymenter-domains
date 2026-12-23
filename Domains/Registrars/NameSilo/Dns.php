@@ -51,6 +51,10 @@ final class Dns
         } catch (\Throwable) { return $unknown; }
     }
 
+    /** NameSilo's refusal of this command: one of these codes in an exact, whole reply. */
+    public static function refused(#[\SensitiveParameter] string $body, string $command, array $codes): bool
+    { try { return count(self::reply($body, $command, $codes)) === 2; } catch (\DomainException|\JsonException) { return false; } }
+
     /** Original response acknowledgement only. It is never confirmation of current DNS state. */
     public static function acknowledgement(#[\SensitiveParameter] string $body, DnsMapping $mapping): RegistrarResult
     {
@@ -185,13 +189,13 @@ final class Dns
         }
     }
 
-    private static function reply(#[\SensitiveParameter] string $body, string $operation): array
+    private static function reply(#[\SensitiveParameter] string $body, string $operation, array $codes = [300]): array
     {
         if (strlen($body) > 1048576) { throw new \DomainException; }
         self::uniqueKeys($body);
         $data = json_decode($body, false, 24, JSON_THROW_ON_ERROR);
         if (!is_object($data) || !is_object($data->request ?? null) || ($data->request->operation ?? null) !== $operation
-            || !is_object($data->reply ?? null) || !in_array($data->reply->code ?? null, [300, '300'], true)
+            || !is_object($data->reply ?? null) || !in_array($data->reply->code ?? null, [...$codes, ...array_map('strval', $codes)], true)
             || !is_string($data->reply->detail ?? null)) { throw new \DomainException; }
         return (array) $data->reply;
     }

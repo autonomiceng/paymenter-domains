@@ -97,8 +97,16 @@ final class ManagementSequence
         foreach ($planned?self::members($parent,$operations):[$parent] as $op) {
             if ($op->id===$step->id || !in_array($op->state,['queued','held'],true) || !ManagementEvidence::idle($op)) { continue; }
             $planned?self::pairPlan($parent,$op):self::pair($parent,$step);
-            Operations::apply($op, OperationEvent::Close, ['safe_code'=>$op->id===$parent->id?'management_provider_refused':'management_definitely_unsent','completed_at'=>$at]);
+            Operations::apply($op, OperationEvent::Close, ['safe_code'=>$planned?'management_definitely_unsent':'management_provider_refused','completed_at'=>$at]);
         }
+    }
+    /** The step that says how a request stands: the first one not confirmed. A refusal is that step's own, never the request's unsent last step's. */
+    public static function deciding(Operation $request, $operations): Operation
+    {
+        foreach (self::plan($request->policy['management'] ?? null)['steps'] ?? [] as $step) {
+            $op=$operations->firstWhere('operation_key',$step['key']);
+            if ($op && $op->state!=='succeeded') { return $op; }
+        } return $request;
     }
     /** Enter the predecessor through the same engine. Unknown sealed work is only read, never sent again. */
     public static function prepare(int $id, DomainManagement $engine, ManagementProtocol $driver, RequestOrigin $origin, \DateTimeImmutable $now, int $seconds): bool

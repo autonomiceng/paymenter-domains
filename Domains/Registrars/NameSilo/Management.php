@@ -283,9 +283,9 @@ class Management extends ManagementProtocol
     /** A DNS or DS step is refused when NameSilo says so and the complete list read right after is still the one the step started from. */
     private function settle(ManagementRequest $r, RequestContext $c, string $command, #[\SensitiveParameter] string $body): ManagementResult
     {
-        $read = $this->observe($r, $c); $after = $read->facts()['sequence_preimage']; $reply = json_decode($body, true, 24);
-        if (($reply['request']['operation'] ?? null) !== $command || !in_array((int) ($reply['reply']['code'] ?? 0), self::NOT_DONE, true) || $after['state'] !== 'complete') { return $read; }
-        $records = $r->action === 'dns' ? DnsSequence::records(...) : Ds::records(...);
+        $read = $this->observe($r, $c); $after = $read->facts()['sequence_preimage'];
+        [$reply, $records] = $r->action === 'dns' ? [Dns::class, DnsSequence::records(...)] : [Ds::class, Ds::records(...)];
+        if (!$reply::refused($body, $command, self::NOT_DONE) || $after['state'] !== 'complete') { return $read; }
         return $records($after) === $records($r->sequence()['preimage']) ? new ManagementResult(false, false, $read->facts(), true) : $read;
     }
     private function observeDns(ManagementRequest $r, RequestContext $c): ManagementResult

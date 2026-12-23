@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisition
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
-    DomainManagement, ManagementEvidence, ManagementNameservers, ManagementProgress, OwnerPorts,
+    DomainManagement, ManagementEvidence, ManagementNameservers, ManagementProgress, ManagementSequence, OwnerPorts,
 };
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, PricingRule, RetailLine};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
@@ -262,6 +262,11 @@ final readonly class OwnedDomains
                     $key=RequestStatus::key(RequestStatus::readsAs($entry->state,$entry->safe_code));
                     if ($key!=='awaiting_payment') { $progress[]=['label'=>'Renewal','state'=>RequestStatus::SET[$key][0],'date'=>$entry->updated_at?->toIso8601String(),'note'=>null]; }
                     continue;
+                }
+                // One row per request: a planned change's steps are told by the one that decides it.
+                if (ManagementSequence::index($entry->policy['management']??null)!==null) {
+                    if (ManagementSequence::parentKey($entry->policy['management'])!==null) { continue; }
+                    $entry=ManagementSequence::deciding($entry,$entries);
                 }
                 $key=ManagementProgress::statusKey($entry,$d);
                 $label=self::CHANGES[$entry->action]??null;

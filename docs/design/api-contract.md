@@ -144,10 +144,18 @@ Measured on OTE on 2026-12-23, each followed by a complete list that had not cha
 | Add a record with a TTL of 5 | 280, "ttl: You must be between 3600 and 2592000" |
 | Delete a record ID that is not there | 280, "record_id missing or invalid" |
 
-So a DNS or DS write counts as refused on 210, 280, 200 or a common validation code (101–114, 116–120), but only when the
-reply names our command and the complete list read right after it still equals the list the step started from. A code that says
-work may go on (115, 201, 268, 400), any other code, a lost or garbled reply, or any difference in the list stays unconfirmed.
-DS refusals were not measured; they follow the same rule.
+NameSilo documents 210 only as "general error". The one 210 we measured was the invalid address above, so the code alone proves
+nothing, and the unchanged list is needed too.
+
+A DNS or DS write counts as refused when both are true:
+
+- The reply is exact: our command, only `code` and `detail`, each field once, and 210, 280, 200 or a common validation code
+  (101–114, 116–120) as a whole number (`Dns::refused`, `Ds::refused`).
+- The complete list read right after it still equals the list the step started from.
+
+A code that says work may go on (115, 201, 268, 400), any other code, and a lost or garbled reply prove no refusal. The list
+decides alone then, as it does after any write: the exact change we asked for confirms the step, whatever the reply said, and
+anything else stays unconfirmed. DS refusals were not measured; they follow the same rule.
 
 ## Search, lifecycle and evidence
 
