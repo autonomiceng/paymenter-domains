@@ -70,7 +70,7 @@ same('Not sent: stopped by our test send check',Labels::requestStatus($historyOp
 // Reuse the held operation to exercise the real account mode lookup used by staff History.
 DB::table('domains_accounts')->where('server_id',$historyOperation->server_id)->update(['environment'=>'live']);
 app('request')->attributes->remove('domains.account.environment.'.$historyOperation->server_id);
-same('Not sent: our daily call cap reached',Labels::requestStatus($historyOperation)['reason'],'Live History names our daily safety cap');
+same('Not sent: stopped by our send check',Labels::requestStatus($historyOperation)['reason'],'Live History names the send check, not the daily cap it never reached');
 DB::table('domains_accounts')->where('server_id',$historyOperation->server_id)->update(['environment'=>'test']);
 app('request')->attributes->remove('domains.account.environment.'.$historyOperation->server_id);
 foreach(['write_rate_limited','renewal_rate_limited'] as $code){

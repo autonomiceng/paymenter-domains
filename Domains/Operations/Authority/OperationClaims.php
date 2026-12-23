@@ -520,9 +520,9 @@ final class OperationClaims
         });
     }
     /** Record the counter refusal, or leave completion to the caller when the sealed purchase lacks physical no-send proof. */
-    public function holdTestCallCap(Operation $claimed): ?Operation
+    public function holdTestCallCap(Operation $claimed, string $cause = 'send_check'): ?Operation
     {
-        return $this->locked((int)$claimed->id,function($op)use($claimed):?Operation {
+        return $this->locked((int)$claimed->id,function($op)use($claimed, $cause):?Operation {
             $worker = AcquisitionAttempt::lockedClaim($op, $claimed);
             if ($worker === null || AcquisitionAttempt::key($op->action) === null) { return $op; }
             $attempt = $op->acquisitionAttempt();
@@ -536,11 +536,11 @@ final class OperationClaims
             $continuation = AcquisitionResult::continuation($op, true);
             $now = $this->clock->now();
             if (!$sealed && AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED) { return $op; }
-            return $this->refuseTestCapacity($op, $worker->token, $now, $continuation->lane === AcquisitionLane::BalancePurchase);
+            return $this->refuseTestCapacity($op, $worker->token, $now, $continuation->lane === AcquisitionLane::BalancePurchase, $cause);
         });
     }
 
-    private function refuseTestCapacity(Operation $op, AttemptToken $token, \DateTimeImmutable $now, bool $balance): Operation
+    private function refuseTestCapacity(Operation $op, AttemptToken $token, \DateTimeImmutable $now, bool $balance, string $cause): Operation
     {
         $attempt = $op->acquisitionAttempt();
         $sealed = $attempt->sealed();
@@ -556,7 +556,7 @@ final class OperationClaims
             $op->action === 'transfer' => 'enom_test_transfer_call_cap',
             default => 'enom_test_call_cap',
         };
-        Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason]);
+        Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason, 'policy' => [...$op->policy ?? [], 'send_refusal' => $cause]]);
         if ($reason === 'write_rate_limited') { BalanceRetries::held($op, $now); }
         else { AcquisitionResult::schedule($op, null, null); }
         return $op;

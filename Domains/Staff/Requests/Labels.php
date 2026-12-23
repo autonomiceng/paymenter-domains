@@ -84,7 +84,11 @@ final class Labels
         if($op->registrar_key==='enom'&&$reason===self::reason('enom_test_call_cap')){
             $cache=app('request')->attributes;$key='domains.account.environment.'.$op->server_id;
             if(!$cache->has($key)){$cache->set($key,\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->value('environment'));}
-            if($cache->get($key)==='live'){return 'Not sent: our daily call cap reached';}
+            if($cache->get($key)==='live'){
+                try{$cause=$op->policy['renewal_execution']['send_refusal']??$op->policy['send_refusal']??null;}
+                catch(\Illuminate\Contracts\Encryption\DecryptException){return DomainDecisions::UNREADABLE;}
+                return $cause==='over_limit'?'Not sent: our daily call cap reached':'Not sent: stopped by our send check';
+            }
         }
         return $reason===RequestStatus::UNCONFIRMED?(ManagementEvidence::outcome($op)??$reason):$reason;
     }

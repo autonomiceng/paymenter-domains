@@ -179,7 +179,8 @@ final class RenewalExecution
             // Too late to send, so the unread renewal waits for staff, who can return the payment.
             if($wait===null){$reason=RenewalCode::State;$retry=false;}
             $pause=$error instanceof RenewalHold&&$error->reason===EnomLateRenewal::PAUSED;
-            $this->hold($op, $l,$pause?EnomLateRenewal::PAUSED:($guard?'namesilo_account_guard':($cap?'enom_test_renewal_call_cap':$reason->value)),($pause||$retry)&&!$cap&&!$guard,$wait??[]);
+            $this->hold($op, $l,$pause?EnomLateRenewal::PAUSED:($guard?'namesilo_account_guard':($cap?'enom_test_renewal_call_cap':$reason->value)),($pause||$retry)&&!$cap&&!$guard,
+                $cap?['send_refusal'=>$error instanceof EnomTestCallLimit?$error->reason:'send_check']:($wait??[]));
         }
     }
     private function dispatch($seed,int $id,AdmittedOperation $descriptor,RequestContext $context,RenewalWriter $writer): Operation

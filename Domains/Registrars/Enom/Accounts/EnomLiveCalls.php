@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 
 /** Enom transport compatibility, including the existing typed definitely-unsent refusal. */
 final class EnomLiveCalls
@@ -15,7 +16,8 @@ final class EnomLiveCalls
     public static function reserve(AccountBinding $b,?Money $cost=null): string
     {
         OperationClaims::outside();
-        try{return self::reservations()->reserve($b,$cost);}catch(\PDOException $error){throw $error;}catch(\Throwable){EnomTestCalls::refuse();}
+        try{return self::reservations()->reserve($b,$cost);}catch(\PDOException $error){throw $error;}
+        catch(LiveReservationLimit $limit){EnomTestCalls::refuse($limit->dailyCap===null?'send_check':'over_limit');}catch(\Throwable){EnomTestCalls::refuse();}
     }
     public static function facts(AccountBinding $b): string
     {
@@ -30,7 +32,7 @@ final class EnomLiveCalls
         if(!EnomLive::requested()){return '';}
         $uid=strtolower($uid);
         foreach(Account::where('registrar_key','enom')->where('environment','live')->get() as $a){
-            try{$binding=AccountBindings::binding($a);if($a->stable_identity===$uid&&EnomLive::enabled($binding,'catalogue')){return self::reserve($binding);}}catch(\PDOException $error){throw $error;}catch(\Throwable){continue;}
+            try{$binding=AccountBindings::binding($a);if($a->stable_identity===$uid&&EnomLive::enabled($binding,'catalogue')){return self::reserve($binding);}}catch(\PDOException|EnomTestCallLimit $error){throw $error;}catch(\Throwable){continue;}
         }
         EnomTestCalls::refuse();
     }

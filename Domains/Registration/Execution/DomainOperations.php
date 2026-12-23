@@ -182,8 +182,8 @@ final class DomainOperations
             });
         } catch (LiveReservationLimit) {
             return $this->interrupted($op,$binding,$result,'write_rate_limited');
-        } catch (EnomTestCallLimit) {
-            return $this->claims->holdTestCallCap($op) ?? $this->interrupted($op, $binding, $result);
+        } catch (EnomTestCallLimit $limit) {
+            return $this->claims->holdTestCallCap($op, $limit->reason) ?? $this->interrupted($op, $binding, $result);
         } catch (ReadDeferred) {
             if ($op->acquisitionAttemptFacts()?->sealed()) { return $this->interrupted($op, $binding, $result); }
             return $this->claims->defer($op);

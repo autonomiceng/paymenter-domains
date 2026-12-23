@@ -46,6 +46,7 @@ abstract class ManagementProtocol implements ObservationReader
             ? ($this->reservation ? 'unsent' : 'test_capacity') : null;
     }
     protected function preparationRefusal(int $generation): ?string { return null; }
+    final public static function refusalCause(\Throwable $error): string { return $error instanceof EnomTestCallLimit ? $error->reason : 'send_check'; }
 
     private ?ManagementRequest $active = null;
     private ?RequestContext $context = null;
@@ -145,7 +146,7 @@ abstract class ManagementProtocol implements ObservationReader
         OperationClaims::outside(); $this->binding->requireMatch($r->binding); $this->binding->requireMatch($c->binding);
         try { $body = ($this->exchange->getValue())($this->origin($c, $command), $command, $parameters, min(25000, $remaining)); }
         catch (ReadDeferred|\PDOException $e) { throw $e; }
-        catch (EnomTestCallLimit) { throw new EnomTestCallLimit; }
+        catch (EnomTestCallLimit $limit) { throw new EnomTestCallLimit($limit->reason); }
         // Refused at our daily cap before sending: the failure keeps that cause instead of reading as no reply.
         catch (LiveReservationLimit $e) { throw $e->cause()===null ? new \RuntimeException(self::TRANSPORT_UNAVAILABLE) : new ReadFailed($e->cause()); }
         catch (\Throwable) { throw new \RuntimeException(self::TRANSPORT_UNAVAILABLE); }
