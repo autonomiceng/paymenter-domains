@@ -80,7 +80,7 @@ foreach([$first,$second] as $server){
     same($binding->fingerprint,$a->fresh()->account_fingerprint,'Failed rotation retains B1 fingerprint key');
     $configure($server,$a->registrar_key,'PRIVATE-ROTATED-'.$a->registrar_key);
     same($binding->fingerprint,$a->fresh()->account_fingerprint,'Verified same-account rotation retains B1 fingerprint key');
-    same(false,$a->fresh()->processing_enabled,'Verified recovery requires explicit resume');
+    same(true,$a->fresh()->processing_enabled,'A new key for the same account leaves Orders as staff left it');
     same('$42.17',RegistrarBalances::facts($a,$clock->now())['balance'],'Same verified account can display its retained amount again');
     $digest=$server->settings()->where('key','domains_verified_credentials')->sole();$savedDigest=$digest->value;$digest->update(['value'=>str_repeat('f',64)]);
     serverSettingsReject(fn()=>$bindings->reader($server->id));same(null,RegistrarBalances::facts($a,$clock->now())['balance'],'Digest-only changes also hide the balance');$digest->update(['value'=>$savedDigest]);

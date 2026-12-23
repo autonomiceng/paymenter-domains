@@ -57,7 +57,7 @@ $registrar=static function(array $p)use(&$refused,&$doing,&$during,$s,$held,$rep
     if($command==='SetRegLock'){$s->locked=(int)($p['UnlockRegistrar']==='0');}
     if($command==='Extend'){$s->after=true;}
     if($doing==='lock'&&in_array($command,['SetRegLock','GetRegLock'],true)){return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done>'.($command==='GetRegLock'?'<Reg-Lock>'.$s->locked.'</Reg-Lock>':'').'</interface-response>';}
-    return $doing==='renewal'?$renewReply($p):$reply($p);
+    return match($doing){'renewal'=>$renewReply($p),'registration'=>str_replace('2027-10-21','2028-09-27',$reply($p)),default=>$reply($p)};
 };
 resetWire(['reply'=>$registrar]);
 $sent=static function(string ...$kinds)use(&$doing,$work):array {
