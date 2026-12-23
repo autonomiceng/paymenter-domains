@@ -2,7 +2,6 @@
 // Adapted from Enom 444f31c Services/TransferNotifications.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Transfer\Execution;
-use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
@@ -22,11 +21,11 @@ final class TransferNotifications
             try{RefundProof::requireUnsent($op,$d);if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l);}}catch(\Throwable){continue;}
             $deadline=TransferInputs::deadline($op,$now);
             if(!$deadline){$alerts[]=ObligationAlerts::record($d,'unknown_payment_time',$now->getTimestamp(),(int)$op->id);continue;}
-            if($now>=$deadline){continue;}
+            if(($day=TransferInputs::lastDay($deadline,$now))===null){continue;}
             // If first discovered in the final week, only the more urgent notice is sent.
             $kind=$now>=$deadline->modify('-7 days')?'reminder':'paid';$identity='transfer:'.$op->id.':'.$kind;
             return ['identity'=>$identity,'template'=>'domains_transfer_code_'.$kind,'data'=>['domain'=>$d->domain,
-                'deadline'=>StaffTime::at($deadline),
+                'deadline'=>$day,
                 'amount'=>$op->funding_basis==='complimentary'?MoneyDisplay::charge('0.00'):MoneyDisplay::notice($op->amount),'domain_url'=>url('/domains/'.$d->id.'/transfer-code')]];
         }
         return null;

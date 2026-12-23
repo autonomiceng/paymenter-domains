@@ -26,6 +26,11 @@ foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key)
 $staff=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::POLICY]);
 foreach($tlds as $t){ReminderSchedules::enroll($t->server_id);ReminderSchedules::save($staff,$t->server_id,1,true,'60,30,7,1','3','transfer_test');}
 $reminders=new Reminders($clock,$bindings);$renders=[];
+// The day a notice shows is the last full one before the real cutoff, so nobody who trusts it is too late.
+$lastFullDay=static function(string $shown,\Paymenter\Extensions\Servers\Domains\Models\Operation $op)use($clock):bool{
+    $over=(new DateTimeImmutable($shown,\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::zone()))->setTime(0,0)->modify('+1 day');
+    $cutoff=TransferInputs::deadline($op->fresh(),$clock->now());return $over<=$cutoff&&$over->modify('+1 day')>$cutoff;
+};
 foreach([0,1] as $i){
     $clock->instant=$now;$op=$newTransfer('transfer-notice-placeholder-'.$i.'.com',$i,true,false);$d=$op->domain;if($i===1){$op->update(['state'=>'held','safe_code'=>'contact_details_required']);}
     expect($reminders->remind($d->id),'Paid transfer with missing code is notified for each holder');
@@ -34,9 +39,11 @@ foreach([0,1] as $i){
     $mail=Mail::queued(DomainNotice::class)->last();same('domains_transfer_code_paid',$mail->emailTemplate->key,'Initial paid template');
     // The price can still be adjusted before the deadline, so only the receipt of the return names an amount.
     expect(!str_contains($mail->render(),'$'),'Paid notice names no amount');
+    expect($lastFullDay($mail->data['deadline'],$op),'Paid notice shows the last full day');
     $renders[]=str_replace([$d->domain,url('/domains/'.$d->id.'/transfer-code')],['example.com','https://example.test/domain'],$mail->render());
     $clock->instant=$now->modify('+23 days');expect($reminders->remind($d->id),'Final-week notice');
     expect(!str_contains(Mail::queued(DomainNotice::class)->last()->render(),'$'),'Deadline reminder names no amount');
+    expect($lastFullDay(Mail::queued(DomainNotice::class)->last()->data['deadline'],$op),'Deadline reminder shows the last full day');
     same(false,$reminders->remind($d->id),'Final-week notice deduplicates');
     $clock->instant=$now->modify('+30 days');same(false,$reminders->remind($d->id),'No code request at cutoff');
     $inputs->expireMissingCode($op->id);config(['settings.mail_disable'=>true]);

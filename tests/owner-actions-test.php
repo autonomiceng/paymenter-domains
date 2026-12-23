@@ -64,6 +64,15 @@ foreach([0,1]as$i){
     commerceReject(fn()=>operationWrite($after->fresh(),['payload'=>[...$after->payload,'privacy'=>!$after->payload['privacy']]]));
     commerceReject(fn()=>$setup->save($user,$d->id,['nameservers'=>['ns3.example.com','ns4.example.com'],'privacy'=>false]));
     $r=$req($d,'code',['transfer_code'=>'replacement']);$action->code($r,$d->id);same('replacement',$op->fresh()->payload['epp'],'Setup freeze permits separate code correction');
+    // The form shows the last full day in the site's zone, and no date once that day is over. Entry stays open until the real cutoff.
+    $settings=config('domains');
+    foreach(['UTC','Pacific/Auckland','America/Los_Angeles'] as $zone){
+        config(['domains'=>['time_zone'=>$zone]+(array)$settings]);$cutoff=$now->modify('+30 days');$midnight=$cutoff->setTimezone(new DateTimeZone($zone))->setTime(0,0);
+        $clock->instant=$midnight->modify('-1 second');$last=$owners->present($d->fresh())->transfer;
+        same([true,$midnight->modify('-1 day')->format('Y-m-d')],[$last['open'],(new DateTimeImmutable((string)$last['deadline']))->format('Y-m-d')],'Last full day to enter the code: '.$zone);
+        $clock->instant=$cutoff->modify('-1 second');$late=$owners->present($d->fresh())->transfer;same([true,null],[$late['open'],$late['deadline']],'No past day on an open form: '.$zone);
+    }
+    config(['domains'=>$settings]);
     $clock->instant=$now->modify('+30 days');$dto=$owners->present($d->fresh());expect(!$dto->transfer['open'],'Exact UTC cutoff closes entry');
     $r=$req($d,'code',['transfer_code'=>'late']);$action->code($r,$d->id);same('replacement',$op->fresh()->payload['epp'],'POST enforces same exact cutoff');$clock->instant=$now;
 }
