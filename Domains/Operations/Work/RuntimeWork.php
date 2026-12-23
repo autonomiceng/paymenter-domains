@@ -65,9 +65,9 @@ final readonly class RuntimeWork
     }
     private function refunds(Account $account,bool $complimentary,bool $operationsOnly): void
     {
-        foreach(RuntimeCandidates::refundPage($account,$complimentary) as $id){$this->attempt('refund',function()use($id,$account,$operationsOnly):void {
+        foreach(RuntimeCandidates::refundPage($account,$complimentary,moneyFor:$moneyFor) as $id){$this->attempt('refund',function()use($id,$account,$operationsOnly,$moneyFor):void {
             $op=Operation::withCloseAuthority()->find($id);
-            if($op&&RefundCandidates::automatic($op)&&app(Refunds::class)->creditRejected($op)!==null&&$operationsOnly){
+            if($op&&RefundCandidates::automatic($op,$moneyFor)&&app(Refunds::class)->creditRejected($op)!==null&&$operationsOnly){
                 app(AcquisitionRetirement::class)->inspect((int)$op->domain_id);
                 ReminderSchedules::enroll((int)$account->server_id);$this->notice((int)$op->domain_id);
             }
@@ -115,8 +115,9 @@ final readonly class RuntimeWork
     }
     private function domains(Account $a): void
     {
-        foreach(FairDueScan::rows('domain',(int)$a->server_id,Domain::where('server_id',$a->server_id),25) as $d){
-            $this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id),(int)$d->id);
+        $page=static function($rows)use(&$observed):void{$observed=AcquisitionRetirement::observe($rows->pluck('id')->all());};
+        foreach(FairDueScan::rows('domain',(int)$a->server_id,Domain::where('server_id',$a->server_id),25,null,$page) as $d){
+            $this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id,$observed),(int)$d->id);
             $this->attempt('native_identity',fn()=>NativeIdentityDiscrepancies::inspect($d,$this->clock->now()->getTimestamp()),(int)$d->id);
             // A released name has no holding left to bill or correct; the checks above still watch its order for late money.
             if($d->reservation_name===null){continue;}

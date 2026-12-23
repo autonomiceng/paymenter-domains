@@ -251,9 +251,10 @@ final readonly class OwnedDomains
         $entries=$d->operations()->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->orderByDesc('updated_at')->orderByDesc('id')->limit(100)->get();
         // A confirmed departure's own rows say what happened to the requests it closed.
         $departed=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DepartedHistory::closed($d);
+        $moneyFor=InvoiceMoney::reader($entries->where('action','renew')->filter->moneyRecorded()->pluck('invoice_id'));
         foreach ($entries as $entry) {
             try {
-                if (($late=RenewalCycles::lateNote($entry))!==null) { $progress[]=['label'=>'Renewal','state'=>'Cancelled','date'=>$entry->updated_at?->toIso8601String(),'note'=>$late]; continue; }
+                if (($late=RenewalCycles::lateNote($entry,moneyFor:$moneyFor))!==null) { $progress[]=['label'=>'Renewal','state'=>'Cancelled','date'=>$entry->updated_at?->toIso8601String(),'note'=>$late]; continue; }
                 // Only the generic row goes; a late payment's return status above stays.
                 if (in_array((int)$entry->id,$departed,true)) { continue; }
                 if ($entry->action==='renew') {

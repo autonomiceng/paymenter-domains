@@ -61,11 +61,11 @@ final class RefundCandidates
         }
     }
     /** A failed retained proof needs repair, not repeated native holding locks. Money is still checked by Refunds. */
-    public static function automatic(Operation $op): bool
+    public static function automatic(Operation $op, ?\Closure $moneyFor=null): bool
     {
         if (self::staffClosed($op)) { return false; }
         // An order releases its name once its whole refund is back, so there is nothing left to retry. A departed domain can still owe some.
-        if ($op->domain && $op->domain->reservation_name === null && $op->domain->status !== 'departed' && RefundPayment::returned($op)) { return false; }
+        if ($op->domain && $op->domain->reservation_name === null && $op->domain->status !== 'departed' && RefundPayment::returned($op, $moneyFor)) { return false; }
         if ($op->funding_basis !== 'complimentary' || $op->action !== 'register' || $op->safe_code !== RegistrationRefusals::CODE) { return true; }
         try {
             $domain=$op->domain;

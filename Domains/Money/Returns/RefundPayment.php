@@ -70,11 +70,11 @@ final class RefundPayment
     }
     /** The order's own share went back in full with nothing pending or held. Money kept for other lines doesn't matter. An
      * invoice cancelled whole keeps no line share, so every payment on it must be back. */
-    public static function returned(Operation $op): bool
+    public static function returned(Operation $op, ?\Closure $moneyFor = null): bool
     {
         if (!$op->returnDecided()) { return false; }
         try {
-            $money = InvoiceMoney::project((int) $op->invoice_id); $outcome = ReturnOutcome::of($op, $money);
+            $money = ($moneyFor ?? InvoiceMoney::project(...))((int) $op->invoice_id); $outcome = ReturnOutcome::of($op, $money);
             if ($outcome->pending() > 0 || $money['ownerHold'] || $money['invalidDebt'] || InvoiceMoney::returnBlocked($money)) { return false; }
             $share = ReceiptReturns::lineDebt($op, $money);
             return $share > 0 ? $outcome->returned() >= $share : self::whole($money);

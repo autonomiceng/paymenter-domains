@@ -701,18 +701,18 @@ final class RequestFacts
     }
     /** Why staff see less returned than this request paid, from the money still held on its invoice. $none: nothing was
      * returned yet. Null when nothing limits the return or the invoice money cannot be read; other rows cover a read failure. */
-    public static function refundLimit(Operation $op, bool $none): ?string
+    public static function refundLimit(Operation $op, bool $none, ?array $money=null): ?string
     {
         if(!$op->invoice_id||$op->funding_basis!=='paid_invoice'){return null;}
         try{
-            $money=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id);
+            $money??=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id);
             if(!$none){
                 // What actually went back: a share released after a lost dispute is not part of the return, and money
                 // returned later, such as account credit after a won dispute, is.
                 // A closed return can be kept only as a late credit, with no refund record, so every retained return counts.
                 $outcome=ReturnOutcome::of($op,$money);if($outcome->pending()>0){return null;}
                 $minor=$outcome->returned();
-                return $minor>0&&$minor<ReceiptReturns::lineDebt($op)?'Only '.MoneyDisplay::charge($minor).' was returned for this charge.':null;
+                return $minor>0&&$minor<ReceiptReturns::lineDebt($op,$money)?'Only '.MoneyDisplay::charge($minor).' was returned for this charge.':null;
             }
         }catch(\Exception){return null;}
         if(array_filter($money['receipts'],fn($r)=>$r['review'])){return 'Waits for the open dispute or refund to settle.';}

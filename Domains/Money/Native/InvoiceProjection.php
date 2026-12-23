@@ -108,18 +108,20 @@ final class InvoiceProjection
         // Dispute holds come only from the AE gateway, so without one there is no owner to read.
         $users=$invoiceGateways?User::whereIn('id',$invoices->pluck('user_id')->unique())->get()->keyBy('id'):collect();
         if(!$invoiceGateways){try{$receipts=StripeGateway::receiptReader();}catch(\DomainException $refused){$receipts=fn()=>throw $refused;}}
+        // One damaged record fails a whole list, so then each invoice asks for itself and only its own answer is unknown.
+        try{$lists=StripeGateway::lists($invoiceGateways[0]??null,$invoices,$users);}catch(\Throwable){$lists=[];}
         foreach($invoices as $invoice){
             $owned=$peers->get($invoice->id,collect());
             try{
                 $decisions=$owned->flatMap(fn($op)=>$decisionRows->get($op->id,collect()))->map(OperationAttempts::decodeMoneyDecision(...))->all();
-                $held[$invoice->user_id]??=($owner=$users->get($invoice->user_id))!==null&&AccountMoneyHolds::open($owner)!==[];
+                $held[$invoice->user_id]??=($owner=$users->get($invoice->user_id))!==null&&AccountMoneyHolds::open($owner,$lists['disputes'][$owner->id]??null)!==[];
                 $out[$invoice->id]=self::readRecord($invoice,$rows->get($invoice->id,collect()),$owned,$held[$invoice->user_id],invoiceGateways:$invoiceGateways,receipts:$receipts,
-                decisions:$decisions);}
+                decisions:$decisions,lists:$lists);}
             catch(\Throwable){$out[$invoice->id]=null;}
         }
         return $out;
     }
-    private static function readRecord($invoice,iterable $transactions,iterable $peers,bool $ownerHold,bool $locked=false,?array $invoiceGateways=null,?MoneyLockContext $context=null,?\Closure $receipts=null,?array $decisions=null): array
+    private static function readRecord($invoice,iterable $transactions,iterable $peers,bool $ownerHold,bool $locked=false,?array $invoiceGateways=null,?MoneyLockContext $context=null,?\Closure $receipts=null,?array $decisions=null,array $lists=[]): array
     {
         if(!$invoice){throw new OperationRefused(OperationFailure::PaymentReview,'Invoice missing. Find the original invoice before retrying.');}
         $rows = []; $ledger = []; $facts = []; $gateways = []; $gatewayHold=false;
@@ -138,7 +140,7 @@ final class InvoiceProjection
         foreach (array_slice($gateways,0,1) as $gateway) {
             if($locked&&DB::transactionLevel()<1){throw new \LogicException('Money reads require holding locks.');}
             $owner=StripeGateway::checked($gateway);
-            $posting=$owner->facts($invoice,$locked);
+            $posting=$lists['facts'][$invoice->id]??$owner->facts($invoice,$locked);
             if (($posting['invalid']??true) || ($locked && !($posting['authoritative']??false))) {
                 throw new OperationRefused(OperationFailure::PaymentReview,'Payment return evidence is invalid or not current. Reconcile the invoice payments before retrying.');
             }
@@ -148,7 +150,7 @@ final class InvoiceProjection
                 if (!$id || isset($facts[$id]) || ($fact['invalid']??true)) { throw InvoiceBalance::unbound(); }
                 $facts[$id]=[...$fact,'intent'=>$intent];
             }
-            $source=$owner->ledger($invoice,$locked);
+            $source=$lists['ledger'][$invoice->id]??$owner->ledger($invoice,$locked);
             if(!is_iterable($source)){throw new OperationRefused(OperationFailure::PaymentReview,'Payment return records could not be read. Restore the gateway and reconcile the invoice.');}
             foreach ($source as $entry) {
                 $entry = (array)$entry;

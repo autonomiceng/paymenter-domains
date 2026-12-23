@@ -219,3 +219,37 @@ $capture(Invoice::findOrFail($dispute['bill_invoice_id']),$line);
 same([HoldingDeparture::STALE,$line,0,0],$blocks($unsent,$bill),'Its paid bill opens the check');
 echo "paired case: a paid dispute bill opens the departure check\n";
 $nativeSuccessful=true;
+
+$nativeSuccessful=false;
+// One more state: an outside refund still on its way.
+[,$bill,$id]=$prepareMoneyCase('list-pending-placeholder');
+$refund=['id'=>'re_fixtureListed','payment_intent'=>$id,'amount'=>3000,'currency'=>'usd','status'=>'pending','created'=>time()];
+$refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);
+// Every invoice the cases above left: paid, unpaid, refunded, returned as credit, lost disputes with and without a paid bill.
+$ids=Invoice::orderBy('id')->pluck('id');$queries=0;
+DB::listen(static function()use(&$queries):void{$queries++;});
+$alone=static fn():array=>$ids->mapWithKeys(static function(int $id):array{try{return [$id=>InvoiceMoney::project($id)];}catch(Throwable){return [$id=>null];}})->all();
+$listed=static function($ids)use(&$queries):array{
+    $before=$queries;$rows=App\Models\InvoiceTransaction::with('gateway')->whereIn('invoice_id',$ids)->orderBy('id')->get();
+    return [InvoiceMoney::projectBatch(Invoice::whereIn('id',$ids)->orderBy('id')->get(),$rows,InvoiceMoney::peers($ids->all())),$queries-$before];
+};
+$plain=static fn(array $money):array=>array_map(static fn($record)=>json_encode($record,JSON_THROW_ON_ERROR),$money);
+$single=$alone();[$list,$many]=$listed($ids);
+$kinds=['settled'=>InvoiceMoney::settled(...),'held'=>static fn($m)=>array_sum(InvoiceMoney::heldFor($m,array_key_first($m['receipts'])))>0,'overdrawn'=>static fn($m)=>$m['deficit']>0,
+    'returned'=>static fn($m)=>$m['ledger']!==[],'no Stripe payment'=>static fn($m)=>$m['receipts']===[]];
+foreach($kinds as $kind=>$is){expect(array_filter($single,static fn($m)=>$m!==null&&($kind==='held'&&$m['receipts']===[]?false:$is($m)))!==[],'The list holds an invoice that is '.$kind);}
+same($plain($single),$plain($list),'Every invoice reads the same alone and in a list');
+[,$few]=$listed($ids->filter(static fn($id)=>($single[$id]['ledger']??[])!==[])->take(2)->values());
+same($few,$many,'Reading '.count($ids).' invoices takes as many queries as reading two');
+// One record AE cannot read stops the whole list read, so every other invoice must still get its own answer.
+$damaged=(int)$bill->id;$entry=DB::table('ae_stripe_receipt_entries')->where('payment_intent_id',$id);$kind=$entry->value('kind');
+DB::statement('PRAGMA ignore_check_constraints=ON');$entry->update(['kind'=>'damaged']);
+try{$gateway->receiptLedgerProjectionFor(Invoice::all());$stopped=false;}catch(Throwable){$stopped=true;}
+expect($stopped,'The damaged record stops the list read');
+[$list]=$listed($ids);
+same([$damaged],array_keys(array_diff_assoc($plain($list),$plain($single))),'A damaged record changes only its own invoice');
+same([null,$plain($alone())],[$list[$damaged],$plain($list)],'The damaged invoice stays unknown, as it does alone');
+$entry->update(['kind'=>$kind]);DB::statement('PRAGMA ignore_check_constraints=OFF');
+same($plain($single),$plain($listed($ids)[0]),'The repaired record reads as before');
+echo "paired case: invoices read the same alone and in a list\n";
+$nativeSuccessful=true;

@@ -18,11 +18,13 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHo
 /** Advisory selection only. Never apply these filters to reconciliation, retirement or refunds. */
 final class RuntimeCandidates
 {
-    public static function refundPage(Account $a,bool $complimentary,int $limit=25): \Generator
+    /** $moneyFor: set to the page's shared money read (InvoiceMoney::reader) before its first row. */
+    public static function refundPage(Account $a,bool $complimentary,int $limit=25,?\Closure &$moneyFor=null): \Generator
     {
         $q=Operation::where('server_id',$a->server_id);
-        $q=$complimentary?RefundCandidates::complimentary($q)->select('id'):RefundCandidates::paid($q->withAcquisitionStep());
-        foreach(FairDueScan::rows($complimentary?'complimentary':'refund',(int)$a->server_id,$q,$limit) as $op){
+        $q=$complimentary?RefundCandidates::complimentary($q)->select('id','invoice_id','return_to'):RefundCandidates::paid($q->withAcquisitionStep());
+        $page=static function($rows)use(&$moneyFor):void{$moneyFor=InvoiceMoney::reader($rows->filter->returnDecided()->pluck('invoice_id'));};
+        foreach(FairDueScan::rows($complimentary?'complimentary':'refund',(int)$a->server_id,$q,$limit,null,$page) as $op){
             if($complimentary||!RefundCandidates::waitsForStaff($op)){yield (int)$op->id;}
         }
     }

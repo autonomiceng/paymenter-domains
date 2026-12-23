@@ -21,11 +21,18 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 class LostHoldGateway extends MoneyReceiptGateway {
     public static array $accountRows=[];
     public static array $heldServices=[];
-    public function accountDisputes(User $user):array {return self::$accountRows[(int)$user->id]??[];}
+    public static int $reads=0;
+    public function accountDisputes(User $user):array {self::$reads++;return self::$accountRows[(int)$user->id]??[];}
     public static bool $hostingUnread=false;
     public function heldServiceIds(User $user):array {if(self::$hostingUnread){throw new RuntimeException('Synthetic hosting read failure');}return self::$heldServices[(int)$user->id]??[];}
 }
-class_alias(LostHoldGateway::class,'Paymenter\Extensions\Gateways\AeStripe\AeStripe');
+class ListedHoldGateway extends LostHoldGateway {
+    public static bool $unread=false;
+    public static ?int $missing=null;
+    public function accountDisputesFor(iterable $users):array {self::$reads++;if(self::$unread){throw new RuntimeException('Synthetic list read failure');}
+        return collect($users)->mapWithKeys(fn(User $user)=>[$user->id=>self::$accountRows[(int)$user->id]??[]])->except(self::$missing)->all();}
+}
+class_alias(ListedHoldGateway::class,'Paymenter\Extensions\Gateways\AeStripe\AeStripe');
 $op=$new('dispute-hold-placeholder.com');
 Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','type'=>'gateway','enabled'=>true]);
 $invoice=Invoice::findOrFail($op->invoice_id);
@@ -60,6 +67,12 @@ $other=commerceUser();$original=Invoice::create(['user_id'=>$other->id,'currency
 $otherBill=Invoice::create(['user_id'=>$other->id,'currency_code'=>'USD','status'=>'pending','due_at'=>now()]);
 LostHoldGateway::$accountRows[$other->id]=[[...$row,'invoice_id'=>(int)$original->id,'bill_invoice_id'=>(int)$otherBill->id]];
 same(true,InvoiceMoney::ownerHeld((int)$other->id),'Release is per account even for the same synthetic dispute key');
+// A list asks for all its customers' disputes at once. A customer missing from the answer, or all when the read fails, is asked alone.
+foreach(['in one read'=>[false,null,1],'with one customer missing'=>[false,(int)$other->id,2],'one by one'=>[true,null,3]] as $how=>[ListedHoldGateway::$unread,ListedHoldGateway::$missing,$expected]){
+    LostHoldGateway::$reads=0;$list=InvoiceMoney::projectBatch(Invoice::whereIn('id',[$invoice->id,$bill->id,$original->id,$otherBill->id])->get(),[],[]);
+    same([[false,false,true,true],$expected],[array_map(fn($i)=>$list[$i->id]['ownerHold']??null,[$invoice,$bill,$original,$otherBill]),LostHoldGateway::$reads],'Each invoice carries its own customer\'s hold, read '.$how);
+}
+ListedHoldGateway::$unread=false;
 staffPanel();CustomerAccountHold::boot();
 $customerPage=fn($actor,int $customer)=>Livewire\Livewire::actingAs($actor)->test(App\Admin\Resources\UserResource\Pages\EditUser::class,['record'=>$customer])->assertSuccessful()->html();
 $holdEntry=function(string $html):?DOMElement {$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);

@@ -169,6 +169,17 @@ final class InvoiceMoney
     public static function projectBatch(iterable $invoices,iterable $rows,iterable $peers): array
     { return InvoiceProjection::projectBatch($invoices, $rows, $peers); }
 
+    /** project() for the invoices one page or job pass asks about, read together at the first question. An unreadable invoice throws, as there. */
+    public static function reader(\Illuminate\Support\Collection $ids): \Closure
+    {
+        $ids=$ids->filter()->unique()->values();$money=null;
+        return static function(int $id) use($ids,&$money): array {
+            $money??=self::projectBatch(Invoice::whereIntegerInRaw('id',$ids)->get(),
+                InvoiceTransaction::with('gateway')->whereIntegerInRaw('invoice_id',$ids)->orderBy('id')->get(),self::peers($ids->all()));
+            return $money[$id]??throw new \DomainException('Invoice money is unavailable. Check the invoice payments.');
+        };
+    }
+
     public static function ledgerAllocation(array $money, array $receipt, mixed $key): ?array
     { return InvoiceBalance::ledgerAllocation($money, $receipt, $key); }
 
