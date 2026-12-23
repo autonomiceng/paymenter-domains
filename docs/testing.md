@@ -179,6 +179,9 @@ Synthetic SQLite publication is not MariaDB concurrency or installed hook accept
 It also refuses incoming/outgoing native upgrade and config-option links, tests withdrawn-plan
 sort order, and discovers product IDs before primary-key locking to avoid a broad native products scan.
 
+Fixture orders use `readyCheckout()`: the same cart component and checks, without rendering the page. Tests of the cart
+page use `commerceCheckout()`.
+
 `cart-admission-test.php` invokes vanilla Livewire Cart checkout in the disposable fixture:
 shared hosting/domain invoices, distinct names on one separated product, positive below-cost coupons,
 zero net, stale/seller-switched/direct-link checks, receipt tampering, malformed input and explicit

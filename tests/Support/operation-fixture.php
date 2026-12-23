@@ -6,6 +6,7 @@ $freshOperation = ($reuseOperationCatalogue ?? false) && !($installedFixture ?? 
 if (!($installedFixture ?? false)) { require_once dirname(__DIR__).'/native-app.php'; }
 require __DIR__.'/commerce.php';
 require __DIR__.'/native-commerce.php';
+require_once __DIR__.'/ready-checkout.php';
 require_once __DIR__.'/native-financial-snapshot.php';
 require_once __DIR__.'/stored-waits.php';
 use App\Models\{Invoice, InvoiceTransaction};
@@ -45,12 +46,8 @@ if ($restoredOperation) {
     }
 }
 $product = $native->product($tlds[0], 'register');
-// Downstream registration matrices can skip cart rendering and request round trips.
-$preferPreparedCheckout = $fixtureReadyRegistration ?? false;
-$canPrepareRegistration = !($installedFixture ?? false)
-    && $tlds[0]->registrar_key === 'enom'
-    && ($fixtureEnvironment ?? \Paymenter\Extensions\Servers\Domains\Data\Environment::Test) === \Paymenter\Extensions\Servers\Domains\Data\Environment::Test;
-$new = static function (string $name, bool $paid = true, bool $setup = true, string $action = 'register', int $term = 1, bool $preparedCheckout = false, bool $code = true) use ($user, $product, $native, $tlds, $clock, $transfers, $admission, $preferPreparedCheckout, $canPrepareRegistration, &$fixtureSendCount): Operation {
+$installed = $installedFixture ?? false;
+$new = static function (string $name, bool $paid = true, bool $setup = true, string $action = 'register', int $term = 1, bool $code = true) use ($user, $product, $native, $tlds, $clock, $transfers, $admission, $installed, &$fixtureSendCount): Operation {
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
     // Checkout belongs to this explicit module composition; later physical-send probes keep their Runtime.
     $runtime=app()->bound(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class)?app(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class):null;
@@ -61,12 +58,11 @@ $new = static function (string $name, bool $paid = true, bool $setup = true, str
     // Retained invalid-contact scenarios predate the new checkout gate.
     try { \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::validate('enom', \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($user)); $legacyContacts=false; }
     catch (\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation) { $legacyContacts=true; }
-    if (($preparedCheckout || $preferPreparedCheckout) && $canPrepareRegistration && $action === 'register' && $term === 1 && $paid && $setup && !$legacyContacts) {
-        require_once __DIR__.'/ready-registration.php';
-        readyRegistrationCheckout($cart, $admission);
-    } else {
+    if ($installed || $legacyContacts) {
         $checkout = $legacyContacts ? commerceLegacyCheckout($user, $cart) : commerceCheckout($user, $cart);
         $checkout->assertHasNoErrors();
+    } else {
+        readyCheckout($cart, $admission);
     }
     $op = Domain::where('domain', $name)->sole()->operations()->sole();
     // Each phase checks the outcome it leaves: checkout unpaid, the paid shortcut unclaimed, a code saved before or after
@@ -94,7 +90,6 @@ $new = static function (string $name, bool $paid = true, bool $setup = true, str
     return $op->fresh();
     } finally { if($runtime!==null){app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class,$runtime);} }
 };
-$paidRegistration = static fn (string $name) => $new($name, preparedCheckout: true);
 // Raw rows retain invoice/item/payment/credit/job bytes, including native timestamps.
 $nativeMoney = static function (): array {
     $rows = [];

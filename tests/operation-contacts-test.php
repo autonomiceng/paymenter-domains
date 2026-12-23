@@ -3,7 +3,6 @@
 declare(strict_types=1);
 require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
-$fixtureReadyRegistration = true;
 require __DIR__.'/Support/operation-fixture.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\{Crypt, DB};

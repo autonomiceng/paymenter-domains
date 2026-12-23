@@ -3,7 +3,6 @@
 declare(strict_types=1);
 // What a host panel or theme calls directly (docs/design/layout.md, "What a host panel or theme uses"). A renamed method,
 // property or result key fails here instead of in the host. Keep the two lists together.
-$fixtureReadyRegistration = true;
 require __DIR__.'/Support/staff-operation-fixture.php';
 require __DIR__.'/Support/staff-card.php';
 require __DIR__.'/Support/storefront.php';

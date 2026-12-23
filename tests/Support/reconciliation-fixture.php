@@ -2,12 +2,9 @@
 // Synthetic Enom 444f31c registration reconciliation scenarios; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/enom-history.php';
-// Loading the operation fixture here provides a prepared checkout. Preloaded matrices
-// use their existing order factory, including the owner and cycle multi-line checkouts.
+// Preloaded matrices keep their own order factory, including the owner and cycle multi-line checkouts.
 $reuseOperationCatalogue = true;
-$paidRegistration = null;
 require_once __DIR__.'/operation-fixture.php';
-$paidRegistration ??= $new;
 // Batch and multi-year orders here exceed the new account limit; they test reconciliation, not that hold.
 commerceEstablishedOwner($user, $clock->now());
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
@@ -77,7 +74,7 @@ $caps??=null;$ports??=null;
 $fundedRegistration = ($restoredRegistration ?? false)
     ? \Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain', fundedRegistrationFixtureName())->sole()->operations()->sole()
     : null;
-$prepare = static function (string $name, string $mode = 'accepted', ?\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence $nameservers = null, bool $refreshCatalogue = true) use (&$fundedRegistration, $user, $paidRegistration, $claims, $preflight, $clock, $observation,$caps,$ports) {
+$prepare = static function (string $name, string $mode = 'accepted', ?\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence $nameservers = null, bool $refreshCatalogue = true) use (&$fundedRegistration, $user, $new, $claims, $preflight, $clock, $observation,$caps,$ports) {
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
     $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z');
     if ($fundedRegistration !== null) {
@@ -90,7 +87,7 @@ $prepare = static function (string $name, string $mode = 'accepted', ?\Paymenter
         $fundedRegistration = null;
     } else {
         if ($refreshCatalogue && $caps !== null) { activeCommerceFacts($clock->now(), $clock->now()->modify('+1 day'), $ports); }
-        $op = $paidRegistration($name);
+        $op = $new($name);
     }
     [$claimed, $domain, $binding] = $claims->claim($op->id);
     if ($mode === 'preseal') { $clock->instant = $clock->now()->modify('+60 seconds'); }

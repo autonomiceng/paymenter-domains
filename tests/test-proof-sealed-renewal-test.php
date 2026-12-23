@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane, 
 
 $db = Illuminate\Support\Facades\DB::class;
 // Use a separate native paid order without a registrar attempt. Its deliberate staff hold does not prevent pause.
-$acquisition = $paidRegistration(placeholderComFixtureName('proof-held-purchase-placeholder.com'));
+$acquisition = $new(placeholderComFixtureName('proof-held-purchase-placeholder.com'));
 $acquisitionDomain = $acquisition->domain()->sole();
 $db::table('domains_operations')->where('id', $acquisition->id)->update([
     'state' => 'held', 'safe_code' => 'staff_review_required', 'retry_lane' => null, 'due_at' => null,

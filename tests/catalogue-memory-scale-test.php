@@ -78,11 +78,8 @@ DB::transaction(function () use ($names, $base, $native): void {
 same($count + 1, Tld::count(), 'Scale catalogue holds every ending');
 
 // Each path's own peak above what the process already holds, used and allocated: the PHP limit counts allocated memory,
-// which a fragmented heap keeps above used. The PHP default limit stays in force. The test app has Paymenter's development
-// packages, whose query recorder keeps the bindings of the last 200 queries; production installs without them, and here
-// the recorder would hold each saved feed buffer many times over. Free chunks go back first, so fragments left
-// by an earlier path do not count against the next one.
-app(Spatie\LaravelIgnition\Recorders\QueryRecorder\QueryRecorder::class)->setReportBindings(false)->reset();
+// which a fragmented heap keeps above used. The PHP default limit stays in force. Free chunks go back first, so fragments
+// left by an earlier path do not count against the next one.
 $measure = static function (callable $run): array {
     gc_collect_cycles(); gc_mem_caches(); $used = memory_get_usage(); $real = memory_get_usage(true); memory_reset_peak_usage();
     $start = hrtime(true); $result = $run();

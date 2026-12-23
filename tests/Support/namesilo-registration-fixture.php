@@ -5,8 +5,8 @@ require __DIR__.'/registration-fixture.php';
 require_once __DIR__.'/namesilo-account-guard.php';
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true); $nsProduct = $native->product($tlds[1], 'register');
-$nsNew = static function ($name) use ($nsProduct, $user) {
-    $cart = commerceCart($user); commerceAdd($cart, $nsProduct, $name); commerceCheckout($user, $cart);
+$nsNew = static function ($name) use ($nsProduct, $user, $admission) {
+    $cart = commerceCart($user); commerceAdd($cart, $nsProduct, $name); readyCheckout($cart, $admission);
     $op = Domain::where('domain', $name)->sole()->operations()->sole();
     Illuminate\Support\Facades\DB::table('invoices')->where('id', $op->invoice_id)->update(['status' => 'paid']);
     App\Models\InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded']); return $op;

@@ -12,12 +12,14 @@ extract(commerceFixture(true,registrars:['enom']));staffSalesFixture();tldPanel(
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);$t=$tlds[0];
 $b=AccountBindings::binding(Account::where('server_id',$t->server_id)->sole());$source=new StaffCatalogue($ports,$clock);
 $base=$t->fresh()->getRawOriginal();unset($base['id']);$prices=DB::table('domains_prices')->where('server_id',$b->serverId)->get();$policy=(array)DB::table('domains_sales_policies')->where('tld','com')->sole();unset($policy['id']);
+$tldId=(int)DB::table('domains_tlds')->max('id');$copies=['domains_tlds'=>[],'domains_prices'=>[],'domains_sales_policies'=>[]];
 for($i=1;$i<1500;$i++){
-    $name='ending'.chr(97+intdiv($i,676)).chr(97+intdiv($i,26)%26).chr(97+$i%26);$id=DB::table('domains_tlds')->insertGetId([...$base,'tld'=>$name]);
-    foreach($prices as $price){$row=(array)$price;unset($row['id']);DB::table('domains_prices')->insert([...$row,'tld'=>$name]);}
-    copyNativeOffer($t,(object)[...$base,'id'=>$id,'tld'=>$name]);
-    DB::table('domains_sales_policies')->insert([...$policy,'tld'=>$name]);
+    $name='ending'.chr(97+intdiv($i,676)).chr(97+intdiv($i,26)%26).chr(97+$i%26);$copies['domains_tlds'][]=[...$base,'id'=>++$tldId,'tld'=>$name];
+    foreach($prices as $price){$row=(array)$price;unset($row['id']);$copies['domains_prices'][]=[...$row,'tld'=>$name];}
+    $copies['domains_sales_policies'][]=[...$policy,'tld'=>$name];
 }
+foreach($copies as $table=>$rows){foreach(array_chunk($rows,100) as $chunk){DB::table($table)->insert($chunk);}}
+copyNativeOffers($t,array_map(static fn(array $row)=>(object)$row,$copies['domains_tlds']));
 $measure=static function()use($b,$source):array{
     $table=new SellTable([$b->serverId=>$b],1,true,static fn()=>[],$source);
     DB::enableQueryLog();DB::flushQueryLog();$at=microtime(true);$ids=$table->forSale($table->rows(null))->pluck('id')->all();$elapsed=microtime(true)-$at;$q=DB::getQueryLog();DB::disableQueryLog();

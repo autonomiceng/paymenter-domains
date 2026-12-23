@@ -39,21 +39,34 @@ function tldColumns(array $values,?\Paymenter\Extensions\Servers\Domains\Models\
 }
 /** Copy an offer's native registration and transfer products, plans and prices, the one store of their retail, to a
  * cloned offer row. $to carries the clone's id, server_id, registrar_key and tld. */
-function copyNativeOffer(object $from,object $to): void
+function copyNativeOffer(object $from,object $to): void { copyNativeOffers($from,[$to]); }
+/** The same copy for many clones: each template row is read once and the copies are inserted in batches. */
+function copyNativeOffers(object $from,array $clones): void
 {
-    $copy=static fn(object $row,array $values)=>array_diff_key([...(array)$row,...$values],['id'=>true]);
+    $table=static fn(string $name)=>\Illuminate\Support\Facades\DB::table($name);
+    $copy=static fn(object $row,array $values)=>[...(array)$row,...$values];
     $slug=static fn(object $tld,string $action)=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::slug($tld instanceof \Paymenter\Extensions\Servers\Domains\Models\Tld?$tld:(new \Paymenter\Extensions\Servers\Domains\Models\Tld)->forceFill((array)$tld),$action);
-    $morph=(new \App\Models\Product)->getMorphClass();
+    $morph=(new \App\Models\Product)->getMorphClass();$templates=[];
     foreach(['register','transfer'] as $action){
-        foreach(\Illuminate\Support\Facades\DB::table('products')->where('slug',$slug($from,$action))->get() as $product){
-            $id=\Illuminate\Support\Facades\DB::table('products')->insertGetId($copy($product,['slug'=>$slug($to,$action),'server_id'=>$to->server_id]));
-            foreach(\Illuminate\Support\Facades\DB::table('settings')->where('settingable_type',$morph)->where('settingable_id',$product->id)->get() as $setting){
-                \Illuminate\Support\Facades\DB::table('settings')->insert($copy($setting,['settingable_id'=>$id,'value'=>match($setting->key){'domains_tld_id'=>(string)$to->id,'domains_registrar'=>$to->registrar_key,default=>$setting->value}]));
-            }
-            foreach(\Illuminate\Support\Facades\DB::table('plans')->where('priceable_type',$morph)->where('priceable_id',$product->id)->get() as $plan){
-                $plan2=\Illuminate\Support\Facades\DB::table('plans')->insertGetId($copy($plan,['priceable_id'=>$id]));
-                foreach(\Illuminate\Support\Facades\DB::table('prices')->where('plan_id',$plan->id)->get() as $price){\Illuminate\Support\Facades\DB::table('prices')->insert($copy($price,['plan_id'=>$plan2]));}
-            }
+        foreach($table('products')->where('slug',$slug($from,$action))->get() as $product){
+            $plans=$table('plans')->where('priceable_type',$morph)->where('priceable_id',$product->id)->get();
+            $templates[]=[$action,$product,$table('settings')->where('settingable_type',$morph)->where('settingable_id',$product->id)->get(),
+                $plans->map(static fn($plan)=>[$plan,$table('prices')->where('plan_id',$plan->id)->get()])];
         }
+    }
+    $productId=(int)$table('products')->max('id');$planId=(int)$table('plans')->max('id');
+    foreach(array_chunk($clones,100) as $batch){
+        $rows=['products'=>[],'settings'=>[],'plans'=>[],'prices'=>[]];
+        foreach($batch as $to){foreach($templates as [$action,$product,$settings,$plans]){
+            $rows['products'][]=$copy($product,['id'=>++$productId,'slug'=>$slug($to,$action),'server_id'=>$to->server_id]);
+            foreach($settings as $setting){
+                $rows['settings'][]=array_diff_key($copy($setting,['settingable_id'=>$productId,'value'=>match($setting->key){'domains_tld_id'=>(string)$to->id,'domains_registrar'=>$to->registrar_key,default=>$setting->value}]),['id'=>true]);
+            }
+            foreach($plans as [$plan,$prices]){
+                $rows['plans'][]=$copy($plan,['id'=>++$planId,'priceable_id'=>$productId]);
+                foreach($prices as $price){$rows['prices'][]=array_diff_key($copy($price,['plan_id'=>$planId]),['id'=>true]);}
+            }
+        }}
+        foreach($rows as $name=>$copies){foreach(array_chunk($copies,100) as $chunk){$table($name)->insert($chunk);}}
     }
 }
