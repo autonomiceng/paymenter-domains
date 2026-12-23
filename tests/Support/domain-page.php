@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, DomainSheet, Plain, State};
 /** A rendered domain or DNS records page as data, by the key each slot and row prints (DomainSheet); a key the page leaves out is not set.
- * Besides those, renew is the Renew now button, notice the page notice, and history the list of customer steps, or its one line while there are none. Ask for a state, a date or a link, not for words or markup.
+ * Besides those, renew is the Renew now button, restored the staff button that confirms a restore, notice the page notice, and history the list of customer steps, or its one line while there are none. Ask for a state, a date or a link, not for words or markup.
  * text and links: what a reader sees, without editors, confirm steps and the "?". value: its first part. state: the key of the state or plain word shown.
  * dates: each time's datetime. invoice: the number named. links: where its links go. forms: where its forms post, editors included. opens: what the row opens now. blocked: it shows a control that does nothing.
  * @return array<string,array{text:string,value:?string,state:?string,dates:list<string>,invoice:?string,links:list<string>,forms:list<string>,opens:?string,blocked:bool}> */

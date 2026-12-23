@@ -125,7 +125,7 @@ $switch=function(array $ds)use($read,&$d,$dnsSend):array{
 $ds=[['keyTag'=>'27578','algorithm'=>'13','digestType'=>'2','digest'=>str_repeat('a',64)]];same([422,0],$switch($ds),'A DS record blocks the switch');
 same(true,DsState::nameserversWait($d->fresh()),'The record itself was read');
 // DS records can't be changed on our pages here, so the customer and staff each read a step they can take, wherever the switch is refused.
-expect(str_contains(storefrontDom($dnsOpen()->getContent())->document->textContent,DsState::REMOVE),'The DNS page names the way out');
+$dns=domainPage($dnsOpen()->getContent())['dns'];same(['ds',true],[$dns['state'],str_contains($dns['text'],DsState::REMOVE)],'The DNS page names the way out');
 // The customer form and the staff form refuse any other nameservers too.
 $move=fn(string $host,$who)=>(new ManagementForms($management,$ports))->submit($who,$d->fresh(),'nameservers',['confirmed'=>'1','nameservers'=>"ns1.$host\nns2.$host"],bin2hex(random_bytes(32)));
 foreach([$user,$staff]as$who){try{$move('other.example.net',$who);expect(false,'A signed domain moves nowhere');}
