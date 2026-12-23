@@ -8,7 +8,7 @@ use App\Models\Invoice;
 use Illuminate\Support\Carbon;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainSummary, OwnedDomain, StatusPill};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaryStrings, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, DomainSummaryStrings, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
@@ -112,6 +112,12 @@ foreach (['registration','transfer'] as $kind) {
     same(0,$detail->query('//*[@id="auto-renew"]')->length,"No renewal before $kind");
     same(null,DomainListRow::cells($row)['expires'],"No expiry read error before $kind");
 }
+// A payment on its way leaves nothing to pay, so a stored order no longer asks for it. A declined one still does.
+$ordered=$new('payment-processing-placeholder.com',false);
+$asks=static function()use($ordered,$clock):?string{$now=$ordered->domain->fresh();return DomainPage::orderPayment(DomainStates::project($now,DomainStateInputs::one($now),$clock->now())->order)['label']??null;};
+$pays=static fn(string $status)=>App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$ordered->invoice_id,'amount'=>$ordered->amount,'fee'=>'0.00','status'=>$status]));
+$first=$asks();$pays('failed');$declined=$asks();$pays('processing');
+same([true,$first,true],[$first!==null,$declined,!in_array($asks(),[null,$first],true)],'Only a payment on its way changes what the order offers');
 $list=DomainListRow::expires($summary($paid));
 same($list,DomainPage::expires($owned($paid),$summary($paid),'/tickets/create'),'List and page share Expires');
 same($list,DomainPage::expires($owned($paid),null,'/tickets/create'),'The page says the same with no summary');
