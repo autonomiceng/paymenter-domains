@@ -175,9 +175,9 @@ foreach($paired?['native-funded','outside-return','late-closed']:['native-funded
     if($case==='outside-return'){
         same(false,StripeGateway::receipts($bill),'No AE receipt before capture');$id=$capture($bill,$total-400);
         same([true,true],[StripeGateway::receipts($bill),DB::transaction(fn()=>StripeGateway::receipts($bill,true))],'AE receipt presence reads plain and locked');
-        Schema::rename('ae_stripe_receipts','ae_stripe_receipts_unread');try{StripeGateway::receipts($bill);$read='read';}catch(DomainException $e){$read=$e->getMessage();}
+        Schema::rename('ae_stripe_receipts','ae_stripe_receipts_unread');try{StripeGateway::receipts($bill);$read='read';}catch(Illuminate\Database\QueryException){$read='refused';}
         Schema::rename('ae_stripe_receipts_unread','ae_stripe_receipts');
-        same('Card payment records could not be read. Restore database access and reconcile the invoice before retrying.',$read,'Unreadable AE ledger refuses, never reads as no receipts');
+        same('refused',$read,'Unreadable AE ledger refuses, never reads as no receipts');
         $refund=['id'=>'re_fixtureOutside','payment_intent'=>$id,'amount'=>200,'currency'=>'usd','status'=>'pending','created'=>time()];
         $refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);ExtensionHelper::addPayment($bill,null,4);
         same(['pending',0.0,2,$before,$events],[$bill->fresh()->status,(float)$bill->fresh()->remaining,$bill->transactions()->count(),$effects($host),count($paidEvents)],'Pending outside return blocks mixed Paid without discarding receipts');

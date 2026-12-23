@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestWriteReservation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** Named bounded protocol port; default composition supplies no sender. One call consumes one live grant, in the
  * final transport callback. The registrar command comes from that grant: the caller's descriptor only names it. */
@@ -27,11 +26,10 @@ final class RenewalWriter
     {if($this->reservation||$this->binding->registrarKey!=='namesilo'||!$reservation->bindsTo($this->binding)){throw new \LogicException('Reservation binding unavailable.');}$this->reservation=$reservation;}
     public function withinReservation(Operation $op,\Closure $work): mixed
     {
-        if(!$this->reservation){return $work();}
+        $entered=function()use($op,$work){$this->reservationId=(int)$op->id;try{return $work();}finally{$this->reservationId=null;}};
+        if(!$this->reservation){return $entered();}
         if($op->action!=='renew'||$op->registrar_key!==$this->binding->registrarKey||$op->server_id!==$this->binding->serverId||$op->account_fingerprint!==$this->binding->fingerprint){throw new WriteHeld('write_acceptance_required');}
-        return $this->reservation->run('renewal',(int)$op->id,function()use($op,$work){
-            $this->reservationId=(int)$op->id;try{return $work();}finally{$this->reservationId=null;}
-        });
+        return $this->reservation->run('renewal',(int)$op->id,$entered);
     }
     public function reservePurchase(string $name,int $years,Money $cost): void
     {
@@ -39,8 +37,6 @@ final class RenewalWriter
         [$command, $params] = ($this->command)(RenewalStatus::Ordinary, new Query($name, Action::Renew, $years));
         $this->reservation->reserve($command, $params, $cost);
     }
-    private function unconsumed(): bool
-    {return $this->reservationId!==null&&($this->reservation?->unconsumed($this->reservationId)??false);}
 
     public function __construct(private readonly AccountBinding $binding, private readonly WriteFeatures $features,
         private readonly RenewalAcceptance $accepted, private readonly \Closure $engine, #[\SensitiveParameter] \Closure $exchange)
@@ -86,9 +82,11 @@ final class RenewalWriter
             $spend();$remaining=$ctx->wireRemaining();
             if($remaining<1){throw new ReadDeferred('Wire slot ended before the exchange.');}
             $started=true;return ($this->exchange->getValue())($origin,$command,$parameters,min($timeout,$remaining));});}
-        catch(EnomTestCallLimit $e){if(!EnomTestWriteReservation::unsent($binding,'renewal')){throw $e;}throw new RenewalUnsent('TEST send refused before the wire.');}
-        catch(ReadDeferred|RequestDeadlineReached $e){if(!$started||$this->unconsumed()){throw new RenewalUnsent('Wire capacity unavailable.');}throw new \RuntimeException('Renewal outcome unresolved.');}
-        catch(\Throwable $e){if($this->unconsumed()){throw new RenewalUnsent('Reserved send refused before the wire.');}throw $e;}
+        catch(\Throwable $e){
+            if($this->reservationId!==null&&RegistrarFactories::unsent($binding,$this->reservation,'renewal',$this->reservationId,$e instanceof RenewalUnsent?$e->getPrevious():$e)
+                ||!$started&&($e instanceof ReadDeferred||$e instanceof RequestDeadlineReached)){throw new RenewalUnsent('Reserved send refused before the wire.');}
+            throw $e;
+        }
     }
     private static function unsent(AccountBinding $binding): DriverResult
     { return new DriverResult($binding, Disposition::Rejected, SendState::DefinitelyUnsent, ResultReason::Unsent, rejectionBasis: RejectionBasis::DefinitelyUnsent); }

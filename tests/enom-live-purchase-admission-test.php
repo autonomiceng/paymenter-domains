@@ -154,6 +154,60 @@ try {
     $receipt->save();
 }
 
+// A failed query is our own database, never an answer about the account: the paid order stays unsent with no hold, and the next worker buys it.
+$broken = null;
+DB::connection()->beforeExecuting(static function (string $sql) use (&$broken): void {
+    if ($broken === null || array_diff($broken, array_map(static fn (array $frame): string => basename($frame['file'] ?? '', '.php'),
+        debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS))) !== []) { return; }
+    $broken = null;
+    throw new Illuminate\Database\QueryException('sqlite', $sql, [], new PDOException('Synthetic lock timeout'));
+});
+$fail = static function (array $files, Operation $order) use (&$broken, $run, $purchases): array {
+    [$broken, $thrown] = [$files, null];
+    try { $run($order); } catch (Throwable $error) { $thrown = $error::class; }
+    $order->refresh();
+    return [$thrown, $broken, $order->state === 'held', $order->safe_code, $purchases()];
+};
+$unsent = [Illuminate\Database\QueryException::class, null, false, null, 0];
+foreach ([
+    'account' => ['EnomLive', 'WriteAcceptance'], 'call limit' => ['ApiCallLimits', 'CurlTransport'], 'receipt' => ['LiveActivation', 'WriteAcceptance'],
+    'order' => ['CatalogueActivation', 'WriteAcceptance'], 'disputes' => ['AccountMoneyHolds', 'AcquisitionDispatch'],
+] as $case => $files) {
+    $wire();
+    $cart = commerceCart($user);
+    $name = placeholderComFixtureName('live-database-error-'.str_replace(' ', '-', $case).'-placeholder.com');
+    commerceAdd($cart, $product, $name);
+    commerceCheckout($user, $cart)->assertHasNoErrors();
+    $order = Domain::where('domain', $name)->sole()->operations()->sole();
+    App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount);
+    same($unsent, $fail($files, $order), 'A database error in the '.$case.' check leaves the paid order unsent and unheld');
+    $setTime($clock->now()->modify('+361 seconds'));
+    if ($case === 'call limit') { same($unsent, $fail(['EnomLive', 'RuntimeDispatch'], $order), 'So does one while the next worker picks it up'); }
+    $run($order);
+    same([1, true], [$purchases(), $order->fresh()->acquisitionAttemptFacts()?->sealed()], 'The next worker buys it once');
+}
+// After the seal only the reservation says whether the Purchase left: unspent, the order keeps the send check's staff release.
+$wire();
+$cart = commerceCart($user);
+$name = placeholderComFixtureName('live-database-error-at-send-placeholder.com');
+commerceAdd($cart, $product, $name);
+commerceCheckout($user, $cart)->assertHasNoErrors();
+$order = Domain::where('domain', $name)->sole()->operations()->sole();
+App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount);
+same([null, null, true, 'enom_test_call_cap', 0], $fail(['EnomLive', 'Registration'], $order), 'A database error at the final check holds the order as not sent');
+$setTime($clock->now()->modify('+361 seconds'));
+Auth::setUser($staff);
+(new StaffOperations($clock))->run($staff, $order->domain_id, $order->id, 'release', StaffOperationReview::ticket($staff->id, $order->domain_id,
+    $order->id, 'release', StaffOperationReview::stamp($order, $order->domain), $clock), 'The database error came before the send');
+$GLOBALS['enomWire']['during'] = static function (array $form): void {
+    if ($form['Command'] === 'Purchase') { throw new Illuminate\Database\QueryException('sqlite', 'select 1', [], new PDOException('Synthetic lock timeout')); }
+};
+$run($order);
+$setTime($clock->now()->modify('+361 seconds'));
+$run($order);
+same([1, 'uncertain', 'possibly_sent'], [$purchases(), $order->fresh()->state, $order->fresh()->acquisitionAttemptFacts()->sendState->value],
+    'The released order is sent once, and the same error after the send never sends it again');
+
 $observed = [];
 $day = $clock->now()->modify('+2 days');
 foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-scheduler', 'orders-job', 'orders-expired',

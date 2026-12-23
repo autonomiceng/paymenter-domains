@@ -126,7 +126,7 @@ final class AcquisitionRetryProof
                 || !in_array($op->safe_code, ['usd_balance_required', 'enom_test_transfer_usd_balance_required'], true) && $retry === null)) {
                 return false;
             }
-        } catch (\Exception) { return false; }
+        } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
         $rateHold = $op->safe_code === 'write_rate_limited' && ($released || ($window !== null
             && !in_array($window->origin, [AcquisitionAdmission::TestCapacity->value, AcquisitionAdmission::StaffRelease->value], true)
             && self::capacityRetry($op))) && $retry !== null;
@@ -138,7 +138,7 @@ final class AcquisitionRetryProof
         try {
             RefundProof::requireUnsent($op, $op->domain);
             return ContactProfileHold::allowsPurchaseDisposition($op, DB::transactionLevel() > 0);
-        } catch (\Exception) { return false; }
+        } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
     }
     /** A held NameSilo purchase can open a new window once its old worker is fenced. */
     public static function catalogueRetry(Operation $op): bool

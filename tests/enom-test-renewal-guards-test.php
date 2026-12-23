@@ -6,6 +6,7 @@ require __DIR__.'/Support/enom-wire.php';
 require __DIR__.'/Support/WireLimit.php';
 set_exception_handler(static function (Throwable $error): never {fwrite(STDERR,$error::class.': '.$error->getMessage()."\n".$error->getTraceAsString()."\n");exit(1);});
 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire();
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
@@ -20,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestWrite
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalExecution};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalExecution, RenewalRetries};
 app()->instance(Clock::class,$clock);
 $checkoutPolicy=['domains.enom_identity.environment'=>config('domains.enom_identity.environment'),'domains.enom_catalogue.enabled'=>config('domains.enom_catalogue.enabled')];
 // An explicitly supplied pre-existing runtime keeps its transient-cap behavior with opt-in off.
@@ -119,6 +120,21 @@ same(['held','renewal_definitely_unsent',true],[$limitOp->state,$limitOp->safe_c
 same('definitely_unsent',renewalAttempt($limitOp)?->sendState()?->value,'The driver result records the write as unsent');expect($limitOp->policy['renewal_execution']['refundable_later'],'The paid unsent renewal can be refunded');
 $bound(fn()=>$limitEngine->run($limitOp->id,$limitWriter));same([],$extends(),'A held unsent renewal never sends on its own');
 config(['domains.enom_test_sends_per_day'=>1000]);
+// (a) Our own database fails at the last check before the Extend: still proven unsent, so the renewal retries itself and sends once.
+$broken=false;
+DB::connection()->beforeExecuting(static function(string $sql)use(&$broken):void {if($broken){$broken=false;throw new QueryException('sqlite',$sql,[],new PDOException('Synthetic lock timeout'));}});
+$failBefore=static function(string $write)use(&$broken):void {config(['domains.provider_send_guard'=>static function($registrar,$environment,$command)use($write,&$broken):void {if($command===$write){$broken=true;}}]);};
+$logged=[];app('events')->listen(Illuminate\Log\Events\MessageLogged::class,static function($event)use(&$logged):void {$logged[]=[$event->context['operation_id']??null,$event->context['exception_class']??null];});
+[$dataOp,,$dataBinding]=$make('renew-database-error-placeholder.com');[$dataEngine,$dataWriter]=$wired($dataBinding);
+$at=$clock->now();$clock->instant=$at->modify('-1 day');resetWire(['reply'=>$ack]);$failBefore('Extend');Cache::flush();$dataOp=$bound(fn()=>$dataEngine->run($dataOp->id,$dataWriter))->fresh();
+same([[],false,'held','renewal_definitely_unsent'],[$extends(),$broken,$dataOp->state,$dataOp->safe_code],'A database error before the Extend is held as proven unsent');
+expect(in_array([$dataOp->id,QueryException::class],$logged,true),'The cause is logged');
+config(['domains.provider_send_guard'=>null]);$clock->instant=$clock->now()->modify('+901 seconds');Cache::flush();
+same('queued',RenewalRetries::recover($dataOp->id,$clock)->state,'The unsent renewal goes back to the queue by itself');
+$GLOBALS['enomWire']['during']=static function(array $p):void {if($p['Command']==='Extend'){throw new QueryException('sqlite','select 1',[],new PDOException('Synthetic lock timeout'));}};
+$dataOp=$bound(fn()=>$dataEngine->run($dataOp->id,$dataWriter))->fresh();
+same([['Extend'],'uncertain','possibly_sent'],[$extends(),$dataOp->state,renewalAttempt($dataOp)?->sendState()?->value],'The same error after the Extend was sent stays uncertain');
+$bound(fn()=>$dataEngine->run($dataOp->id,$dataWriter));same(['Extend'],$extends(),'A renewal that may have been sent is never sent again');$clock->instant=$at;
 // (b) The Extend reached cURL, then a refusal is raised: consumed is sticky, so it is never unsent.
 [$sentOp,,$sentBinding]=$make('renew-limit-sent-placeholder.com');[$sentEngine,$sentWriter]=$wired($sentBinding);
 resetWire(['reply'=>$ack,'during'=>static function(array $p):void {if($p['Command']==='Extend'){throw new EnomTestCallLimit;}}]);Cache::flush();

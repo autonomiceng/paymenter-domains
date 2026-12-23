@@ -35,7 +35,7 @@ abstract class RegistrationTransport
             throw new EnomTestCallLimit;
         } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
             throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure($error->category,$error->timeoutMs);
-        } catch (\Throwable) { throw new \RuntimeException('Registrar registration outcome is unresolved.'); }
+        } catch (\PDOException $error) { throw $error; } catch (\Throwable) { throw new \RuntimeException('Registrar registration outcome is unresolved.'); }
         finally { $this->flight = null; }
     }
     /** First instruction of each protocol implementation. Protected visibility alone permits sibling calls. */

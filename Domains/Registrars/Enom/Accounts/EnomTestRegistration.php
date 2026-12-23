@@ -36,7 +36,7 @@ final class EnomTestRegistration
         foreach($open->where('action','!=','renew')->cursor() as $op){
             try {
                 if (AcquisitionAttempt::key($op->action) ? $op->acquisitionAttempt()?->sealed() : $op->managementAttempt()?->sealed()) { return true; }
-            } catch (\Throwable) { continue; }
+            } catch (\PDOException $error) { throw $error; } catch (\Throwable) { continue; }
         }
         return false;
     }
@@ -70,7 +70,7 @@ final class EnomTestRegistration
             if ($caps) { $caps->requireOrder($binding,$domain->tld,$op->action,(int)$op->term,nameservers:$op->payload['nameservers']??[]); return null; }
             return 'write_acceptance_required';
         } catch(WriteHeld $held){return $held->reason;}
-        catch(\Throwable){return 'write_acceptance_required';}
+        catch(\PDOException $error){throw $error;}catch(\Throwable){return 'write_acceptance_required';}
     }
     /** The worker would buy this name once released. Local facts only. */
     public static function releaseSends(Operation $op,?\Paymenter\Extensions\Servers\Domains\Models\Account $account): bool
@@ -100,6 +100,6 @@ final class EnomTestRegistration
         try {
             return \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed() !== null
                 && \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::acceptsRegistrationProtocol($binding, $protocol);
-        } catch(\Exception){return false;}
+        } catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
 }

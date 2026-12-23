@@ -36,7 +36,7 @@ $new=static function(...$args)use($checkout,$binding,$clock){
         ->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s'),'fresh_until'=>$clock->now()->modify('+1 day')->format('Y-m-d H:i:s')]);
     return $checkout(...$args);
 };
-$state=(object)['query'=>null,'price'=>'6.00','funds'=>'1.00','available'=>true,'priced'=>true,'noReply'=>false,'readers'=>[],'sends'=>0,'rdap'=>0,'cap'=>false,'prewireCap'=>false,'afterwireCap'=>false];
+$state=(object)['query'=>null,'price'=>'6.00','funds'=>'1.00','available'=>true,'priced'=>true,'noReply'=>false,'readers'=>[],'sends'=>0,'rdap'=>0,'cap'=>false,'prewireCap'=>false,'prewireError'=>false,'afterwireCap'=>false];
 $registry=new RegistrarRegistry;
 $reader=static function(AccountBinding $b,array $c)use($clock,$state):FakeRegistrar {
         $quote=new QuoteEvidence($state->query,new Money($state->price,'USD'),CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+120 seconds'));
@@ -65,6 +65,7 @@ $rdap=new Rdap(static function($url)use($state):array {
 });$precheck=new TransferPrecheck($rdap);
 $registration=new Registration($binding,static function($origin,$command,$p,$timeout)use($state,$binding):string {
     same(0,DB::transactionLevel(),'Send outside locks');
+    if($state->prewireError){throw new Illuminate\Database\QueryException('sqlite','select 1',[],new PDOException('Synthetic lock timeout'));}
     if($state->prewireCap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::refuse();}
     if(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::purchaseUnconsumed($binding->fingerprint)){
         $day=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::prepareSend($binding,true);
@@ -174,14 +175,14 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 Queue::fake();$worker->tickOperations();$advance(61);$worker->tickOperations();
                 expect(Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->contains(fn($job)=>$job->operationId===$op->id),'Due held order enters the existing queue');
             }
-            if(in_array($case,['read_cap','sealed_cap'],true)){
-                if($case==='sealed_cap'){config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true]);}
-                $state->cap=$case==='read_cap';$state->prewireCap=$case==='sealed_cap';
+            if(in_array($case,['read_cap','sealed_cap','sealed_error'],true)){
+                if($case!=='read_cap'){config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true]);}
+                $state->cap=$case==='read_cap';$state->prewireCap=$case==='sealed_cap';$state->prewireError=$case==='sealed_error';
                 $worker->operation($op->id);
                 same(['held','write_rate_limited','absent'],[$op->fresh()->state,$op->fresh()->safe_code,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']],'Our cap defers a proven-unsent retry');
                 same($before,$state->sends,'Cap cannot send');same($claim,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Cap preserves original claim');
                 same($clock->now()->getTimestamp()+1800,$due($op),'Cap schedules the next retry');
-                $state->cap=false;$state->prewireCap=false;$advance(1800);
+                $state->cap=false;$state->prewireCap=false;$state->prewireError=false;$advance(1800);
             }
             if($case==='sent_cap'){
                 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true]);
@@ -211,7 +212,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
         }
     }catch(Throwable $e){$failures[]=$case.': '.$e->getMessage();}
     same($noticeBefore+1,$notices(),'Repeated retries do not spam the hold alert');
-    $state->cap=false;$state->prewireCap=false;$state->afterwireCap=false;config(['domains.enom_writes.registration'=>false]);
+    $state->cap=false;$state->prewireCap=false;$state->prewireError=false;$state->afterwireCap=false;config(['domains.enom_writes.registration'=>false]);
 };
 // Funds deadline, funds arriving and a long shortfall.
 $cases['funding']=static function()use($retry,$pin,$report):void {
@@ -225,10 +226,10 @@ $cases['pacing']=static function()use($retry,$pin,$report):void {
     foreach(['paused','two_ticks','transfer'] as $case){$retry($case,$failures);}
     $report($failures);
 };
-// Our read and send caps before and after the wire, and a lower fresh price.
+// Our read and send caps before and after the wire, a database error before it, and a lower fresh price.
 $cases['caps']=static function()use($retry,$pin,$report):void {
     $pin();$failures=[];
-    foreach(['read_cap','sealed_cap','sent_cap','price_drop'] as $case){$retry($case,$failures);}
+    foreach(['read_cap','sealed_cap','sealed_error','sent_cap','price_drop'] as $case){$retry($case,$failures);}
     $report($failures);
 };
 // Stored pre-claim balance checks need no staff release; the normal claim creates their first identity.

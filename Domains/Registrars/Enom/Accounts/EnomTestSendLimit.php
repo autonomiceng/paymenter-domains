@@ -46,9 +46,9 @@ final class EnomTestSendLimit
     public static function admit(Environment $environment,string $uid,string $command): void
     {
         if($environment!==Environment::Test){return;}
+        ['day'=>$perDay,'minute'=>$perMinute]=self::limits($uid);
         try {
             OperationClaims::outside(); // A database-backed cache must not inherit a rollback.
-            ['day'=>$perDay,'minute'=>$perMinute]=self::limits($uid);
             if($perDay===null||$perMinute===null){throw new EnomTestCallLimit('bad_setting');}
             if(!$perDay||!$perMinute||$uid===''||!preg_match('/^[A-Za-z_]{1,32}$/D',$command)){throw new EnomTestCallLimit;}
             $account=self::account($uid);

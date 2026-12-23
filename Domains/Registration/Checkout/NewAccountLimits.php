@@ -28,7 +28,7 @@ final class NewAccountLimits
             $value = json_decode($rows->sole()->value, true, 8, JSON_THROW_ON_ERROR);
             return is_int($value['age_days']??null) && $value['age_days']>0 && $value['age_days']<=36500
                 && is_int($value['limit_minor']??null) && $value['limit_minor']>0 ? $value : null;
-        } catch (\Exception) { return null; }
+        } catch (\PDOException $error) { throw $error; } catch (\Exception) { return null; }
     }
 
     public static function stamp(bool $lock = false): string
@@ -71,7 +71,7 @@ final class NewAccountLimits
                 }
             }
             return false;
-        } catch (\Exception) { return false; }
+        } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
     }
 
     public static function decision(?array $policy): ?array

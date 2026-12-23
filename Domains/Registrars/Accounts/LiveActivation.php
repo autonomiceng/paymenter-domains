@@ -90,7 +90,7 @@ final class LiveActivation
             if(!is_array($receipt)){return null;}
             foreach($expected as $key=>$value){if(($receipt[$key]??null)!==$value){return null;}}
             return $receipt;
-        }catch(\Exception){return null;}
+        }catch(\PDOException $error){throw $error;}catch(\Exception){return null;}
     }
     /** Saved choices survive missing evidence, but never grant current sending authority. */
     public function receipt(Account $a): array

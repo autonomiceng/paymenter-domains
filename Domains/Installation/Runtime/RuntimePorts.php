@@ -50,7 +50,7 @@ final class RuntimePorts
     public function accepted(Account $account): bool { return $this->ready($account) !== null; }
     /** An account that isn't ready yet has no ports: every caller skips it and the next scan looks again. */
     private function ready(Account $account): ?array
-    { try { return $this->composition($account); } catch (\Exception) { return null; } }
+    { try { return $this->composition($account); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return null; } }
     public function recordDiscoveryAccepted(Account $account): bool
     { return $this->accepted($account)&&(isset($this->factories[$account->account_fingerprint])||(!TestCatalogue::testDeployment(AccountBindings::binding($account))&&!EnomLive::deployment(AccountBindings::binding($account)))||EnomTestManagement::accepted(AccountBindings::binding($account))); }
     /** Local composition and feature facts only; these never confer processing or provider acceptance. */

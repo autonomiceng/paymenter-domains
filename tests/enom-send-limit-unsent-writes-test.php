@@ -9,6 +9,7 @@ require __DIR__.'/Support/enom-wire.php';
 require __DIR__.'/Support/WireLimit.php';
 set_exception_handler(static function (Throwable $error): never {fwrite(STDERR,$error::class.': '.$error->getMessage()."\n".$error->getTraceAsString()."\n");exit(1);});
 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire();
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
@@ -72,6 +73,18 @@ $GLOBALS['enomWire']['during']=static function(array $form):void {if($form['Comm
 $op=$engine->run($op->id,$driver)->fresh();
 same(['uncertain','possibly_sent'],[$op->state,$op->managementAttempt()->sendState()?->value],'A refusal after cURL received the write stays uncertain');
 expect(!$op->managementAttempt()->testUnsent,'The consumed scope gives no unsent marker');same(1,count(array_keys($commands(),'SetRegLock')),'One write, no resend');
+// (c) Our own database fails at the last check before an Email code request: nothing was sent, so the owner can ask again.
+$reset();$state->locked=true;same('succeeded',$engine->reconcile($op->id,$driver)->state,'Reads settle the open change first');$broken=false;
+DB::connection()->beforeExecuting(static function(string $sql)use(&$broken):void {if($broken){$broken=false;throw new QueryException('sqlite',$sql,[],new PDOException('Synthetic lock timeout'));}});
+$failBefore=static function(string $write)use(&$broken):void {config(['domains.provider_send_guard'=>static function($registrar,$environment,$command)use($write,&$broken):void {if($command===$write){$broken=true;}}]);};
+$logged=[];app('events')->listen(Illuminate\Log\Events\MessageLogged::class,static function($event)use(&$logged):void {$logged[]=[$event->context['operation_id']??null,$event->context['exception_class']??null];});
+$reset();$failBefore('SynchAuthInfo');$op=$ask('auth_code_email',[]);$op=$engine->run($op->id,$driver)->fresh();
+same([['GetDomainInfo'],false,'held',true],[$commands(),$broken,$op->state,$op->managementAttempt()->testUnsent],'A database error before the email request is held as proven unsent');
+expect(ManagementEvidence::idle($op)&&in_array([$op->id,QueryException::class],$logged,true),'It does not block the owner, and the cause is logged');
+config(['domains.provider_send_guard'=>null]);$clock->instant=$clock->now()->modify('+601 seconds');$reset();
+$GLOBALS['enomWire']['during']=static function(array $form):void {if($form['Command']==='SynchAuthInfo'){throw new QueryException('sqlite','select 1',[],new PDOException('Synthetic lock timeout'));}};
+$again=$ask('auth_code_email',[]);$engine->run($again->id,$driver);$engine->run($again->id,$driver);$again->refresh();
+same([1,'uncertain','possibly_sent'],[count(array_keys($commands(),'SynchAuthInfo')),$again->state,$again->managementAttempt()->sendState()?->value],'The next request is sent once, and the same error after the send never repeats it');
 app()->offsetUnset(Runtime::class);
 echo "Send-limit refusals: management write unsent only before cURL; after a sent write, uncertain and never resent.\n";
 $nativeSuccessful=true;

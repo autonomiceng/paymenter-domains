@@ -78,7 +78,7 @@ final class ContactProfileHold
             AcquisitionDispatch::requireNoSendEvidence($op);
             $row = self::row($op, $lock);
             return $row && self::bound($row, $op) && self::saved($row) ? $row : null;
-        } catch (\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return null; }
+        } catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return null; }
     }
 
     /** A purchase disposition must account for the order's contact evidence when a row exists. */
@@ -96,7 +96,7 @@ final class ContactProfileHold
             return ($saved && ($op->safe_code !== self::CODE || self::awaitingReadback($op)))
                 || (self::unsentContact($row) && ($forReturn || !$row->dispatched()))
                 || ($row->state() === 'uncertain' && self::purchaseUnsent($op) && ($forReturn || !ProfileAttempt::retried((int) $op->id, $lock)));
-        } catch (\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return false; }
+        } catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return false; }
     }
 
     /** An unlocked read uses the contact step a list read for its page (SendLedger). */
@@ -143,7 +143,7 @@ final class ContactProfileHold
     public static function unconfirmed(Operation $op): bool
     {
         try { return ProfileAttempt::applies($op) && ProfileAttempt::load((int) $op->id, DB::transactionLevel() > 0)?->state() === 'uncertain'; }
-        catch (\Illuminate\Database\QueryException|\DomainException) { return false; }
+        catch (\DomainException) { return false; }
     }
     /** A contact hold's own evidence, so History never words it from the step's later state (holdWords). */
     public static function holdEvidence(Operation $op): array
@@ -176,7 +176,7 @@ final class ContactProfileHold
     private static function boundRow(Operation $op,bool $checkPayload): ?ProfileAttempt
     {
         try{$row=self::row($op,DB::transactionLevel()>0);}
-        catch(\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\DomainException){return null;}
+        catch(\Illuminate\Contracts\Encryption\DecryptException|\DomainException){return null;}
         return $row&&self::bound($row,$op,checkPayload:$checkPayload)?$row:null;
     }
 

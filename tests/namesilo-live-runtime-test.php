@@ -54,6 +54,7 @@ function curl_exec($h): bool {
     }
     $reply=match($command){
         'registerDomain','transferDomain','contactAdd'=>[],
+        'checkRegisterAvailability','checkTransferAvailability'=>['available'=>[['domain'=>$p['domains'],'price'=>$command==='checkRegisterAvailability'?'6.00':'7.00','premium'=>0]]],
         'getPrices'=>['com'=>['registration'=>'6.00','renew'=>'8.00','transfer'=>'7.00']],
         'getAccountBalance'=>['balance'=>'123.45'],
         'getDomainInfo'=>['created'=>'2026-01-01','expires'=>'2027-01-01','status'=>'Active','locked'=>'Yes','private'=>'No','auto_renew'=>'No',
@@ -266,6 +267,31 @@ try {
     same($before, count($GLOBALS['liveCalls']), 'The hold and guidance made no registrar requests');
 } finally {
     config(['domains.namesilo_live.management' => true]);
+    $restore();
+}
+
+// A failed query is our own database, never an answer about the account or its contact: the paid order stays unsent with no hold, and the next worker buys it.
+$GLOBALS['liveProfileReply']=$profileReply;$broken=null;$restore=nativeRegistrarCheckpoint($clock,$registration);
+DB::connection()->beforeExecuting(static function(string $sql)use(&$broken):void {
+    if($broken===null||$broken[1]!==null&&!in_array($broken[1],$GLOBALS['liveCalls'],true)||array_diff($broken[0],array_map(
+        static fn(array $frame):string=>basename($frame['file']??'','.php'),debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)))!==[]){return;}
+    $broken=null;throw new \Illuminate\Database\QueryException('sqlite',$sql,[],new \PDOException('Synthetic lock timeout'));
+});
+$forward=static function(int $seconds)use($clock):void {$clock->instant=$clock->now()->modify('+'.$seconds.' seconds');
+    \Carbon\Carbon::setTestNow($clock->instant);\Carbon\CarbonImmutable::setTestNow($clock->instant);};
+foreach(['register receipt'=>[['LiveActivation','WriteAcceptance'],null],'register contact send'=>[['ProfileContactOperations','AdmittedTransport'],null],
+    'register contact read'=>[['ProfileContactOperations','AdmittedTransport'],'contactAdd'],'transfer switch'=>[['NameSiloFeatureSettings','AdmittedTransport'],null],
+    'transfer contact send'=>[['ProfileContactOperations','AdmittedTransport'],null]] as $case=>$fault){
+    [$action]=explode(' ',$case);$op=Operation::findOrFail($orders[$action]['allowed']);
+    DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
+    $op->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
+    $forward(60);$GLOBALS['liveCalls']=[];$broken=$fault;$thrown=null;
+    $run=static fn()=>(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id))->handle(app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class));
+    $sent=static fn(string $command):int=>count(array_keys($GLOBALS['liveCalls'],$command,true));
+    try{$run();}catch(\Throwable $error){$thrown=$error::class;}
+    $op->refresh();same([\Illuminate\Database\QueryException::class,null,false,null,0],[$thrown,$broken,$op->state==='held',$op->safe_code,$sent($action.'Domain')],
+        'A database error at the '.$case.' leaves the paid order unsent and unheld');
+    $forward(361);$run();same([1,1],[$sent('contactAdd'),$sent($action.'Domain')],'The next worker adds one contact and buys once');
     $restore();
 }
 

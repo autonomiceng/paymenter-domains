@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestWriteReservation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred, ReadFailed};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementRequest, ManagementResult};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Named capability port. No default exchange, public command execution, purchase or retry path. */
@@ -40,11 +41,11 @@ abstract class ManagementProtocol implements ObservationReader
     final public function sendRefusal(Operation $op, AccountBinding $current, bool $sealed, \Throwable $error, int $generation): ?string
     {
         if (!$this->bindsTo($current) || !$this->matchesOperation($op)) { return null; }
-        $free = $op->funding_basis === 'non_billable_management';
-        if ($sealed && $free && $this->reservation?->unconsumed((int)$op->id)) { return 'unsent'; }
-        return $this->providerSendRefusal((int)$op->id, $sealed, $free, $error, $generation);
+        if (!$sealed) { return $this->preparationRefusal($generation); }
+        return $op->funding_basis === 'non_billable_management' && RegistrarFactories::unsent($this->binding, $this->reservation, 'management', (int)$op->id, $error)
+            ? ($this->reservation ? 'unsent' : 'test_capacity') : null;
     }
-    protected function providerSendRefusal(int $id, bool $sealed, bool $free, \Throwable $error, int $generation): ?string { return null; }
+    protected function preparationRefusal(int $generation): ?string { return null; }
 
     private ?ManagementRequest $active = null;
     private ?RequestContext $context = null;

@@ -26,8 +26,8 @@ final class RegistrationBridge implements AdmittedRegistrarDriver, WriteGate
     { return $this->transport->getValue()->withinReservation($op,$work); }
     final public function reservePurchase(Operation $op,DispatchReadiness $ready): void
     { $this->transport->getValue()->reservePurchase($op,$ready); }
-    final public function unconsumed(int $id): bool
-    { return $this->transport->getValue()->unconsumed($id); }
+    final public function unconsumed(int $id,?\Throwable $error=null): bool
+    { return $this->transport->getValue()->unconsumed($id,$error); }
     final public function requireEnabled(Action $action): void { $this->features->requireEnabled($action); }
     final public function reserve(): void { OperationClaims::outside(); $this->accepted->reserve($this->binding); }
     final public function requireAtSeal(Operation $op, Domain $domain, DispatchReadiness $ready): void

@@ -35,7 +35,7 @@ final readonly class WriteAcceptance
                 $name = $t?->tld ?? $op->domain->tld;
                 CanonicalName::parse($query->name, [$name]);
                 $terms = $caps->requireOrder($binding, $name, $query->action->value, $query->years, $t, $op->payload['nameservers'] ?? []);
-            } catch (WriteHeld $held) { throw $held; }
+            } catch (WriteHeld|\PDOException $error) { throw $error; }
             catch (\Throwable) { throw new WriteHeld('order_not_supported'); }
         } else {
             throw new WriteHeld('order_not_supported');

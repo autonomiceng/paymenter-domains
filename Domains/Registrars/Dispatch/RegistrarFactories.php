@@ -2,15 +2,15 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
-use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
+use Illuminate\Support\Facades\Log;
+use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock, WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Query, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{IdentityRefused, LocalAccountEnrollment, TestCatalogue};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestRegistration, EnomTestTransfer, EnomTestWriteReservation};
 /** Account-bound registrar composition; local enrollment authenticates a key without claiming provider identity.
  * Enom continues to require its positive provider identity verifier.
  */
@@ -58,6 +58,22 @@ final class RegistrarFactories
             'enom' => Enom\Renewal::command(...),
             'namesilo' => static fn (RenewalStatus $mode, Query $query): array => NameSilo\Driver::renewalCommand($query),
         };
+    }
+
+    /** Whether a write left us, for every registrar and operation. Only its reservation says so, never the error that stopped it:
+     * armed and not consumed means nothing was sent. The recovery keeps no error, so its cause is logged here. */
+    public static function unsent(AccountBinding $binding, ?WriteReservation $reservation, string $write, int $id, ?\Throwable $error = null): bool
+    {
+        $unsent = match (true) {
+            $reservation !== null => $reservation->unconsumed($id),
+            $write === 'purchase' => EnomTestCalls::purchaseUnconsumed($binding->fingerprint, $id),
+            default => EnomTestWriteReservation::unconsumed($binding, $write, $id),
+        };
+        if ($unsent && $error) {
+            try { Log::warning('Domains request stopped before sending.', ['operation_id' => $id, 'registrar' => $binding->registrarKey, 'exception_class' => $error::class]); }
+            catch (\Throwable) { /* The proof stands without the log. */ }
+        }
+        return $unsent;
     }
 
     /** Deployment opt-in. No default environment and no spending or scheduler port registration. */

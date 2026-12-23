@@ -37,7 +37,7 @@ final class RegistrationProfiles
     }
     public function hasProof(Operation $op): bool
     {
-        try { $this->operations->profile($op); return true; } catch (\Exception) { return false; }
+        try { $this->operations->profile($op); return true; } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
     }
     public function wireRoles(string $operationKey, string $digest): array
     {
