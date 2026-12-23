@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation,OfferSta
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 extract(offerCommerceFixture());tldPanel();pinStaffClock($now);$t=$tlds[0];$server=(int)$t->server_id;
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true]);
 Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY,Review::permission('import')]));
@@ -26,7 +27,7 @@ try {
         (SettingsActions::syncAll($server,tld:$scope)->getActionFunction())(['review_key'=>$key],$livewire);
         $notifications=fixtureNotifications();same(1,count($notifications),'A routed refusal emits one notice');$notice=reset($notifications);
         same(["Couldn't sync prices",'danger'],[$notice['title'],$notice['status']],'A routed refusal emits danger without success');
-        same('Check this page, then try again. If it fails again, open System checks on the registrar account.',$notice['body'],'A routed sync refusal uses safe staff guidance');
+        same(UnexpectedError::STAFF,$notice['body'],'A database error is not worded as a refusal');
         $history=Review::historyRows(App\Models\Server::findOrFail($server));$last=end($history);
         same(['Sync TLD prices','completed'],[$last['action'],$last['phase']],'The review completed before the account checkpoint refused sync');
         same([],$livewire->mountedActions,'A routed refusal clears mounted actions');

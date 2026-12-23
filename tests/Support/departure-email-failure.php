@@ -5,7 +5,7 @@ require __DIR__.'/departure-fixture.php';
 $invoice=$issueDepartureRenewal();
 require_once __DIR__.'/staff-panel.php';
 require __DIR__.'/reminder-mail.php';
-use Illuminate\Support\Facades\{DB,Mail};
+use Illuminate\Support\Facades\{DB,Mail,URL};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyOutcome;
@@ -38,7 +38,7 @@ $checkFailure = static function (Closure $fault, string $emailAlert, array $emai
     if($emailRestore instanceof Closure){$emailRestore();}
 };
 
-$checkFailure(static function():Closure{$zone=config('domains.time_zone');config(['domains.time_zone'=>'Not/AZone']);return static fn()=>config(['domains.time_zone'=>$zone]);}, 'template_failed', []);
+$checkFailure(static function():Closure{URL::formatHostUsing(static fn()=>throw new RuntimeException('Email data unavailable.'));return static fn()=>URL::formatHostUsing(static fn(string $root)=>$root);}, 'template_failed', []);
 // The departed page reads the saved departure and still shows the open email alert, so staff can act on it.
 Illuminate\Support\Facades\Auth::setUser($staff);
 $html=html_entity_decode(strip_tags(Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html()),ENT_QUOTES);
