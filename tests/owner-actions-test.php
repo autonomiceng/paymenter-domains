@@ -3,7 +3,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/owner-actions.php';
-require_once __DIR__.'/Support/FakeDnsReader.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Cache};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
@@ -11,9 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
-use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
-use Paymenter\Extensions\Servers\Domains\Dns\{DnsAnswer, DnsQuery};
-use Paymenter\Extensions\Servers\Domains\Tests\FakeDnsReader;
 foreach([0,1]as$i){
     $op=$newTransfer('owner-code-'.$i.'-placeholder.com',$i,true,false);$d=$op->domain;$exact='  Synthetic:Case-Sensitive + % é雪  ';
     foreach(['',"bad\nvalue",str_repeat('x',513),['private']]as$bad){
@@ -82,20 +78,17 @@ foreach([0,1]as$i){
 }
 // The registry says before the transfer whether a domain is signed. Then only its present nameservers keep it working.
 $chosen="ns1.example.com\nns2.example.com";$present="ns1.signed.example\nns2.signed.example";
-$dns=new FakeDnsReader;app()->instance(DnsReader::class,$dns);$bare=['nameservers'=>null,'events'=>null,'status'=>null];$lame=['nameservers'=>[['ldhName'=>'ns1.signed.example'],['unicodeName'=>'ns2.signed.example']]];
+$bare=['nameservers'=>null,'events'=>null,'status'=>null];$lame=['nameservers'=>[['ldhName'=>'ns1.signed.example'],['unicodeName'=>'ns2.signed.example']]];
 foreach([['signed',1,true,$chosen,$present],['unsigned',1,false,$chosen,null],['silent',1,null,$chosen,null],['kept',0,true,$chosen,''],
-    ['no-expiry',1,true,$chosen,$present,['events'=>[]]],['dns-answers',1,true,$chosen,$present,$bare],['one-name-unread',1,true,$chosen,$present,$lame],['nobody-answers',1,true,$chosen,null,$bare]]as$row){
-    [$case,$i,$signed,$asked,$allowed]=$row;$more=$row[5]??[];$unchecked=$case==='nobody-answers';
+    ['no-expiry',1,true,$chosen,$present,['events'=>[]]],['no-names',1,true,$present,null,$bare],['one-name-unread',1,true,$present,null,$lame]]as$row){
+    [$case,$i,$signed,$asked,$allowed]=$row;$more=$row[5]??[];$unchecked=array_key_exists('nameservers',$more);
     $op=$newTransfer('owner-registry-'.$case.'-placeholder.com',$i,true,false);$d=$op->domain;$session->forget(['errors','domains_status']);
     $registry->domain=$signed===null?null:['objectClassName'=>'domain','ldhName'=>strtoupper($d->domain),'status'=>['active'],'secureDNS'=>['delegationSigned'=>$signed],
         'nameservers'=>[['ldhName'=>'NS2.SIGNED.EXAMPLE'],['ldhName'=>'ns1.signed.example.']],
         'events'=>[['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2027-01-01T00:00:00Z']]];
     if($more){$registry->domain=array_filter([...$registry->domain,...$more],static fn($value)=>$value!==null);}
-    $query=new DnsQuery($d->domain,'NS');$dns->calls=[];
-    $dns->answers=$unchecked?[]:[$query->key()=>DnsAnswer::rrset($query,array_map(static fn($host)=>['host'=>$d->domain,'class'=>'IN','type'=>'NS','ttl'=>300,'target'=>$host],explode("\n",$present)))];
     $action->setup($req($d,'setup',['nameservers'=>$asked]),$d->id);
     same($allowed===null&&!$unchecked,isset($op->fresh()->policy['owner_setup']),'Other nameservers before a transfer: '.$case);
-    same((int)array_key_exists('nameservers',$more),count($dns->calls),'DNS is asked only for names the registry left out: '.$case);
     $said=$session->get('errors')?->first('nameservers');
     if($unchecked){same(OwnerNameservers::UNCHECKED,$said,'A list nobody can check is not saved, and the refusal says how to go on');continue;}
     if($allowed===null){continue;}

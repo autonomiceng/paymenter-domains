@@ -187,8 +187,8 @@ Where our pages can't change DS records (`DsState::off`), `DsState::REMOVE` send
 
 Before a transfer there is no DS list. `OwnerSetup` asks the registry's public RDAP answer instead, and a signed domain
 takes only its present nameservers. The signed fact counts even when the rest of the answer can't be used. When the
-registry doesn't name every nameserver, `DnsReader` is asked for the NS set, and when that fails too, no list is saved.
-No registry answer refuses nothing.
+registry doesn't name every nameserver, no list is saved: a public DNS answer doesn't prove what the registry holds. No
+registry answer refuses nothing.
 
 ## DNS records page
 
