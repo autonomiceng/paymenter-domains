@@ -66,7 +66,7 @@ Cache::flush();same('refreshed',$observer->run($d->id),'The DS record is read');
 Cache::flush();same('succeeded',$management->run($submit($d,$driver,'ds_delete',['ds'=>$ds])->id,$driver)->state,'The DS record is removed');
 // The removal read the whole list, so it outdates the record the last sync saw, also when the next sync can't read DNSSEC.
 $state->fault='GetDnsSec';$clock->instant=$clock->now()->modify('+1 minute');Cache::flush();$observer->run($d->id);$state->fault='';
-expect(\Paymenter\Extensions\Servers\Domains\Presentation\DsState::nameserversWait($d->fresh()) instanceof DateTimeImmutable,'Only the day after the removal is left');
+expect(\Paymenter\Extensions\Servers\Domains\Presentation\DsState::nameserversWait($d->fresh()) instanceof DateTimeImmutable,'Only the day after the removal is left');Cache::flush();same('refreshed',$observer->run($d->id),'DNSSEC is read again');
 $clock->instant=$clock->now()->modify('+23 hours');$blocked('Less than a day after the DS record went');
 $clock->instant=$clock->now()->modify('+61 minutes');$move(['dns1.name-services.com','dns2.name-services.com'],'A day later the form switches');
 // One list the registrar can't give leaves the others read, so DNSSEC is known and the form can switch.
