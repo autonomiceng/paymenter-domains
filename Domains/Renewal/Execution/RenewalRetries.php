@@ -33,11 +33,17 @@ final class RenewalRetries
         return ['read_tries'=>$tries+1,'eligible_at'=>min($next,$now<$near?$near:$until)->format(DATE_ATOM)];
     }
     /** A late renewal has its own frozen cutoff. Enom's last read may have saved the exact expiry time beside the date. */
-    public static function sendUntil(Operation $op,Domain $d): \DateTimeImmutable
+    private static function sendUntil(Operation $op,Domain $d): \DateTimeImmutable
     {
         $day=$d->provider_expires_at->format('Y-m-d');$seen=$d->observation['facts']['expiry']??'';
         return LateRenewalQuote::deadline($op)
             ??(str_starts_with($seen,$day.'T')?new \DateTimeImmutable($seen):RegistrarRegistry::renewalUntil($op->registrar_key,$day));
+    }
+    /** The registrar refused this renewal and a worker could no longer seal it. The Release offer, its press, the notice and the sweep share this time. */
+    public static function refusedTooLate(Operation $op,\DateTimeImmutable $now): bool
+    {
+        $send=$now->modify('+25 seconds');
+        return $op->action==='renew'&&OperationAttempts::registrarRefusal((int)$op->id)!==null&&(self::sendUntil($op,$op->domain)<=$send||FundsWaits::elapsed($op,$send));
     }
     public static function readDue(Operation $op,\DateTimeImmutable $now): bool
     {

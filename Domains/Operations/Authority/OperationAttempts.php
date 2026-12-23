@@ -312,6 +312,11 @@ final class OperationAttempts
             ->when($lock, fn ($q) => $q->lockForUpdate())->first(['id']) !== null;
     }
 
+    /** The hold code of the registrar's last refusal of this order, from any attempt, or null. It only keeps money where it is: a newer attempt needs its own proof. */
+    public static function registrarRefusal(int $operationId, bool $lock = false): ?string
+    { return ($row = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $operationId, 'kind' => 'reply', 'source' => 'registrar_refusal'])
+        ->when($lock, fn ($q) => $q->lockForUpdate())->orderByDesc('id')->first(['evidence'])) ? self::decodeEvidence($row->evidence)['result']['reason'] : null; }
+
     /** Decrypted evidence of one kind for an attempt, or for the operation when no attempt is given. */
     public static function evidence(int $operationId, ?int $attemptId, string $kind, bool $lock = false): ?array
     {

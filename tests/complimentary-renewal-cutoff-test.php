@@ -62,4 +62,12 @@ foreach([false,true] as $on){
     expect(str_contains($list,'Renewal did not finish. Contact support.')&&!str_contains($list,'Cancels'),'Rendered list shows the closed outcome with auto-renew '.($on?'On':'Off'));
 }
 same($before,$nativeMoney(),'Rendering preserves Paid zero receipt and money history');same(0,$state->writes,'Closed renewal sends nothing');
+// Enom refused our account on a free renewal with no late or funds date. It closes once it can no longer be sent, and not before.
+require __DIR__.'/Support/registration-refusal-reply.php';
+$disable();[$op,$d,$b,$invoice]=$makeRenewal(placeholderComFixtureName('account-renew-refused-placeholder.com'),false,1,false,$enable);$state->writeReply=$accountRefusal('Extend');$before=$nativeMoney();
+$seen=static fn():array=>[$op->fresh()->state,$op->fresh()->safe_code,$invoice->fresh()->status,$state->writes];
+checkedAttempt(['held','registrar_refused_account','paid',1],static fn()=>[$runRenewal($op,$b),\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::sweep($account,$clock->now())],$seen,'The refused free renewal waits while it can still be sent');
+$clock->instant=new DateTimeImmutable('2027-10-19T00:00:00Z');
+checkedAttempt(['rejected','renewal_funds_expired','paid',1],static fn()=>\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::sweep($account,$clock->now()),$seen,'It closes by itself once it is too late');
+same($before,$nativeMoney(),'Closing it moves no money');
 echo "Complimentary renewal cutoff preserves Paid receipt\n";$nativeSuccessful=true;

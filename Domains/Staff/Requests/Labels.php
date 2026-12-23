@@ -85,8 +85,7 @@ final class Labels
             $cache=app('request')->attributes;$key='domains.account.environment.'.$op->server_id;
             if(!$cache->has($key)){$cache->set($key,\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->value('environment'));}
             if($cache->get($key)==='live'){
-                try{$cause=$op->policy['renewal_execution']['send_refusal']??$op->policy['send_refusal']??null;}
-                catch(\Illuminate\Contracts\Encryption\DecryptException){return DomainDecisions::UNREADABLE;}
+                try{$cause=$op->policy['renewal_execution']['send_refusal']??$op->policy['send_refusal']??null;}catch(\Illuminate\Contracts\Encryption\DecryptException){return DomainDecisions::UNREADABLE;}
                 return $cause==='over_limit'?'Not sent: our daily call cap reached':self::NOT_SENT_TO_ENOM;
             }
         }

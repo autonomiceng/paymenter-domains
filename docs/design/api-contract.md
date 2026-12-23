@@ -43,9 +43,8 @@ An inapplicable code leaves the outcome unknown. Each driver sorts a refused reg
 for both registrars. A refused order proves rejection: for `registerDomain`, 114, 263 or 267 in a matching reply
 containing only `code` and `detail`. A reply that refuses our key, account or funds (109-113, 116-120, or Enom's
 "Bad User name or Password") proves nothing was bought: a registration, transfer or renewal goes on hold with that
-reason, and Release sends it once more under its own reservation. Release is refused while the order can't be sent, such
-as after a renewal's deadline, so it never ends in a refund by itself. Codes about the request itself (101-108) wait with
-Check status. The sealed attempt retains the kind and code. Once the locked writer verifies a refused order again,
+reason. Release queues one more try, under its own reservation. If time runs out, only Cancel and refund returns the
+payment. Codes about the request itself (101-108) wait with Check status. The sealed attempt retains the kind and code. Once the locked writer verifies a refused order again,
 Domains starts the return automatically. Eligible AE Stripe funds go back through the original
 payment and the rest becomes account credit. If Domains cannot verify the gateway owner of an
 AE Stripe receipt with a card share, the return stops before allocation or account credit.

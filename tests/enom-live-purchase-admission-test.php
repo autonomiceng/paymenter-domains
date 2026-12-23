@@ -21,6 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts, S
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
 
 $transferEnvironment = 'live';
 $purchaseReply = static function (array $form): string {
@@ -198,9 +199,9 @@ App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount
 same([null, null, true, 'enom_test_call_cap', 0], $fail(['EnomLive', 'Registration'], $order), 'A database error at the final check holds the order as not sent');
 $namesCap = static function (Operation $held) use ($staff): bool {
     Auth::setUser($staff);
-    return preg_match('/call cap|request limit/', Labels::requestStatus($held)['reason'].RequestFacts::notice($held)['title']) === 1;
+    return preg_match('/call cap|request limit|test send/', Labels::requestStatus($held)['reason'].RequestFacts::notice($held)['title'].DomainNotices::notice($held->domain->fresh())['title']) === 1;
 };
-same(false, $namesCap($order), 'Staff do not read a database error as our daily call cap');
+same(false, $namesCap($order), 'Staff do not read a database error as our daily call cap or a test limit');
 $setTime($clock->now()->modify('+361 seconds'));
 Auth::setUser($staff);
 (new StaffOperations($clock))->run($staff, $order->domain_id, $order->id, 'release', StaffOperationReview::ticket($staff->id, $order->domain_id,

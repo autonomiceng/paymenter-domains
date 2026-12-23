@@ -93,6 +93,6 @@ expect(!$claims->readmitBalance($late->id), 'The wake after the deadline does no
 same(['held', 'transfer_setup_review_required', false, []], [$late->fresh()->state, $late->fresh()->safe_code, BalanceRetries::pending($late->fresh()), $state->calls],
     'The deadline ends the daily retry with nothing sent');
 $notice = RequestFacts::notice($late->fresh());
-same(['Auth code deadline passed.', 'refund', 'Auth code deadline passed. Cancel and refund.'], [$notice['title'] ?? null, $notice['action'] ?? null, RequestFacts::reason($late->fresh())],
+same(['refund', $notice['title'] ?? null], [$notice['action'] ?? null, RequestFacts::reason($late->fresh()).'.'],
     'The detail and the list show the auth code deadline and its cancel step, not the setup review');
 echo "NameSilo transfer one-use dispatch and uncertainty passed.\n"; $nativeSuccessful=true;

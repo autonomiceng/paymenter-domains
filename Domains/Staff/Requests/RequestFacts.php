@@ -29,12 +29,10 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
     CapturedChargeReview, OperationTerminalProof, RegistrarAnswers, RegistrarCheck,
 };
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, RenewalReplacements};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalDecision, RenewalRepeatWait, RenewalReplacements, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementProgress};
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalDecision;
 /** Request page facts and its one notice. A null fact value is Missing and its "_sub" key names the cause. A page that lists
  * several requests passes each renewal's facts from one RenewalAttempt::loaded() read. */
 final class RequestFacts
@@ -129,7 +127,7 @@ final class RequestFacts
                 $out['invoice_sub']=$op->invoice_id ? null : Missing::NO_INVOICE;
             }
             if (self::pastCutoff($op,$blockedCode)) { $out['cutoff']='Auth code deadline passed.'; }
-            elseif (HeldRelease::stopped($op,RequestReads::account($op)['account'])===\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::RENEWAL_CLOSED) { $out['cutoff']='Renewal deadline passed.'; }
+            elseif ($op->state==='held' && $r && ($r->unsealed()||$r->locallyRefused()) && RenewalRetries::refusedTooLate($op,app(Clock::class)->now())) { $out['cutoff']='Too late to send this renewal.'; }
             $admissionHold=$op->state==='held'&&RenewalCycles::registrarVirgin($op)&&ReleaseDecision::renewalAdmission((string)$op->action,$op->safe_code);
             if ($op->registrar_key==='namesilo' && $op->action==='renew' && ($admissionHold || !$r->untouched())
                 && (($p['renewal_execution']['reason']??null)==='provider_auto_renew_unconfirmed'
@@ -257,7 +255,7 @@ final class RequestFacts
         try {
             if (self::delayedTransfer($op)) { return 'Transfer is taking too long.'; }
             if(self::automaticTransfer($op)){return self::AUTO_TRANSFER;}
-            if(self::pastCutoff($op,invoices:$release['invoices']??null)){return 'Auth code deadline passed.'.($op->funding_basis==='complimentary'?' Closes automatically.':' Cancel and refund.');}
+            if(self::pastCutoff($op,invoices:$release['invoices']??null)){return 'Auth code deadline passed'.($op->funding_basis==='complimentary'?'. Closes automatically.':'');}
             return ($op->state==='held'||$op->state==='queued'&&$ordersOff?self::readyMessage($op,$accounts,$release):null)
                 ??self::paidWaiting($op,$accounts)??Labels::requestStatus($op,grants:$grants)['reason']??self::paidMoving($op);
         }
@@ -576,7 +574,7 @@ final class RequestFacts
         }
         // TransferInputs::expireMissingCode closes a complimentary one by itself: it has nothing to return.
         if (isset($facts['cutoff'])) { return $op->funding_basis==='complimentary'?['title'=>$facts['cutoff'].' The order closes automatically.','tone'=>'warning']
-            :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>'The '.lcfirst(rtrim($facts['cutoff'],'.')).', so ask billing staff to cancel and refund the order.']; }
+            :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>$op->action==='renew'?'It’s too late to send this renewal, so ask billing staff to cancel and refund.':'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
         if ($op->action==='transfer' && TransferPolling::applies($op)) {
             $r=$op->policy['reconciliation']??[]; $delayed=self::delayedTransfer($op);
             $expected=TransferPolling::expected($op); $alert=($r['staff_alert']??false)&&!$expected;

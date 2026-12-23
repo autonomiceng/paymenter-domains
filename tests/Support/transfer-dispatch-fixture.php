@@ -44,7 +44,7 @@ $assertTransferRefused = static function (int $i) use ($state, $newTransfer, $ma
         $state->mode = 'refused'; $state->refusal = $reply; $state->calls = [];
         $op = $newTransfer(placeholderComFixtureName('refused-'.$i.'-'.$kind.'-placeholder.com'), $i);
         $sends = static fn (): int => count(array_keys($state->calls, $send, true));
-        $run = static function (int $total) use ($makeTransfer, $i, &$engine, $op, $sends) { $makeTransfer($i); return checkedAttempt([$total], static fn () => $engine->execute($op->id), static fn (): array => [$sends()], 'Transfer sends so far'); };
+        $run = static function (int $total, ?Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures $features = null) use ($makeTransfer, $i, &$engine, $op, $sends) { $makeTransfer($i, $features); return checkedAttempt([$total], static fn () => $engine->execute($op->id), static fn (): array => [$sends()], 'Transfer sends so far'); };
         $run(1); $refunds->retryPending(); $held = $run(1);
         same([$kind === 'order' ? 'uncertain' : 'held', $kind === 'order' ? 'reconciliation_required' : 'registrar_refused_'.$kind, 'transfer_pending', 1],
             [$held->state, $held->safe_code, $held->domain->status, $sends()], 'The answered transfer waits, is not returned and is not sent again: '.$kind);
@@ -54,9 +54,12 @@ $assertTransferRefused = static function (int $i) use ($state, $newTransfer, $ma
         $now = $clock->instant; app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock); Illuminate\Support\Facades\Auth::setUser($staff);
         $clock->instant = Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($held, $now);
         same('refund', Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($held->fresh())['action'] ?? null, 'A refused transfer past its deadline can only be cancelled'); $clock->instant = $now;
-        $was = config('domains'); config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.transfer' => true]);
-        same([true, false], $releaseTwice($staff, $held, $clock), 'The second press changes nothing'); config(['domains' => $was]); same(1, $sends(), 'Release itself sends nothing');
-        $state->mode = ''; $run(2); $sent = $run(2);
+        same([true, false], $releaseTwice($staff, $held, $clock), 'The second press changes nothing'); same(1, $sends(), 'Release itself sends nothing');
+        // Transfers went off before the worker reached the released order. Once they are on, staff release it again.
+        $state->mode = ''; $stopped = $run(1, new Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures);
+        same(['held', 'write_disabled'], [$stopped->state, $stopped->safe_code], 'Transfers off stop the released transfer before it is sent');
+        same([true, false], $releaseTwice($staff, $stopped, $clock), 'The stopped transfer is released again, once');
+        $run(2); $sent = $run(2);
         same(['pending', 2], [$sent->state, $sends()], 'The released transfer is sent once: '.$kind);
     }
 };

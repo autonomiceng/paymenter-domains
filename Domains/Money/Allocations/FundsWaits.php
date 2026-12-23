@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use App\Enums\InvoiceTransactionStatus;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationWriter, Transition, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationAttempts, OperationWriter, StepKey, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof, Refunds};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetire
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Renewal\{PaymentClearance,PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, LateRenewalQuote, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalDecision, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 /** Acquisition funds deadline and the existing provider-safe renewal boundary. No provider I/O. */
@@ -64,7 +65,15 @@ final class FundsWaits
     {
         $waiting = $op->action === 'renew' ? in_array($op->state, ['held', 'queued', 'waiting'], true)
             : in_array($op->state, ['held', 'queued'], true) && $op->completed_at === null && Operations::worker($op) === null;
-        return $waiting && self::elapsed($op, $now, $lock);
+        return $waiting && (self::elapsed($op, $now, $lock) || $op->funding_basis === 'complimentary' && RenewalRetries::refusedTooLate($op, $now));
+    }
+
+    /** Only staff return the payment of a renewal the registrar refused. One released too late to send goes back on hold with that answer. */
+    private static function holdRefused(Operation $op, array $l, string $refusal, \DateTimeImmutable $now): void
+    {
+        OperationWriter::at($now)->releaseCurrent((int) $op->id, StepKey::renew());
+        $hold = RenewalDecision::hold($refusal, false, array_sum(RenewalFunding::payments($op, $l)) > 0);
+        Operations::apply($op, OperationEvent::Defer, ['safe_code' => $refusal, 'policy' => [...$op->policy, 'renewal_execution' => $hold['renewal_execution']]], $hold['state']);
     }
 
     /** Same unsent closure for a collection deadline and a cancelled receipt already in flight. */
@@ -130,6 +139,11 @@ final class FundsWaits
                 $current=$l['operations']->firstWhere('id',$op->id);
                 if(!$current||!self::due($current,$now,true)){return null;}
                 if($current->action==='renew'){
+                    if(($refusal=OperationAttempts::registrarRefusal((int)$current->id,true))!==null){
+                        if($current->funding_basis==='paid_invoice'){if($current->state!=='held'){self::holdRefused($current,$l,$refusal,$now);}return null;}
+                        // A free one has nothing to return. Its latest attempt must itself prove that nothing was bought.
+                        RefundProof::requireUnsent($current,$l['domain']);OperationWriter::at($now)->releaseCurrent((int)$current->id,StepKey::renew());
+                    }
                     self::closeRenewal($current,$l,$now);
                     return true;
                 }

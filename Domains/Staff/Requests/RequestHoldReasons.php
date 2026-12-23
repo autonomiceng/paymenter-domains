@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactProfileHold, ContactStepRetries};
-use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 /** Local recovery guidance shared by the notice and its release button. No registrar reads or write authority. */
 final class RequestHoldReasons
 {
@@ -27,20 +26,21 @@ final class RequestHoldReasons
         $connection=$registrar+['step'=>'check the registrar account connection'];
         $settings=$domain+['step'=>'check the domain settings'];
         $profile=ContactProfileHold::CODE===$op->safe_code?ContactProfileHold::releaseBlocked($op):null;
-        $stop=HeldRelease::stopped($op,$account);
-        $fix=match($stop??$op->safe_code){
+        [$feature,$switch]=match($op->action){'register'=>['registration','Registrations'],'transfer'=>['transfer','Transfers'],'renew'=>['renewal','Renewals'],default=>['management','DNS, nameservers and contacts']};
+        $fix=match($op->safe_code){
             'staff_review_required'=>$account?->processing_enabled&&OperationActions::relevant('release',$op)?self::staffHold($op):$staff+['cause'=>''],
             'new_account_review_required'=>['blocked'=>NewAccountLimits::read()===null?NewAccountLimits::UNREADABLE:null],
             'pre_send_interrupted','renewal_term_refused','registry_details_unsupported','acquisition_definitely_unsent'=>OperationActions::relevant('release',$op)?$staff:$outcome,
             'processing','processing_off'=>$account?->processing_enabled?$staff:$orders,
             'funding','balance','registrar_balance_insufficient_or_unknown','registrar_balance_insufficient'=>['link'=>'registrars','link_label'=>'Go to balance','line'=>BalanceRetries::MESSAGE,'fallback'=>'The registrar balance is too low, so ask billing staff to add funds and release the hold.'],
             'awaiting_acceptance','write_disabled','write_acceptance_required','renewal_acceptance_required','late_renewal_paused','grace_capability_unaccepted'=>
-                ['feature'=>true,'link'=>'registrars','link_label'=>'Go to System checks','line'=>'Ask the site administrator to enable this request type on the registrar account.'],
+                ['feature'=>true,'link'=>'registrars','link_label'=>'Go to System checks','line'=>'Ask the site administrator to '
+                    .(in_array($op->safe_code,['late_renewal_paused','grace_capability_unaccepted'],true)?'check Late renewal':'turn on '.$switch).' for this account.'],
             'authority','renewal_authority_invalid','renewal_binding_changed','claim_authority_invalid','seal_authority_invalid',
             'configuration_unavailable','configuration_unverified','transfer_setup_review_required','enom_test_transfer_setup_required','enom_test_setup_required',
             'binding_mismatch','account_unavailable'=>$connection,
-            'registrar_refused_account'=>$registrar+['line'=>'Check the registrar account and API key before releasing the hold.','fallback'=>'Ask domain staff to check the registrar account and API key before releasing the hold.'],
-            'registrar_refused_funds'=>['link'=>'registrars','link_label'=>'Go to balance','line'=>'Check the registrar balance and add funds if needed before releasing the hold.','fallback'=>'Ask billing staff to check the registrar balance and add funds if needed before releasing the hold.'],
+            'registrar_refused_account'=>$registrar+['line'=>'Check the registrar account and API key before releasing the hold.','fallback'=>'Ask domain staff to check the registrar account and API key.'],
+            'registrar_refused_funds'=>['link'=>'registrars','link_label'=>'Go to balance','line'=>'Check the registrar balance and add funds if needed before releasing the hold.','fallback'=>'Ask billing staff to check the registrar balance and add funds if needed.'],
             'namesilo_account_guard'=>$connection+['cause'=>'We could not verify the NameSilo account'],
             'registration_authority_changed'=>$connection+['cause'=>'The registrar account changed during the request'],
             'contact_details_required','registration_correction_required','registration_evidence_required'=>$domain+['line'=>'Ask the customer to complete the missing details on the order page.'],
@@ -69,11 +69,10 @@ final class RequestHoldReasons
             $fix=$orders+['blocked'=>$fix['blocked']??self::ORDERS_FIRST];
         }
         if (isset($fix['feature']) && $account) {
-            $feature=match($op->action){'register'=>'registration','transfer'=>'transfer','renew'=>'renewal',default=>'management'};
             $test=$account->environment==='test';
             $key=$op->registrar_key==='namesilo'?'domains.namesilo_'.($test?'test':'live').'.'.$feature:'domains.'.($test?'enom_writes':'enom_live').'.'.$feature;
             if(config($key,$op->registrar_key==='namesilo'&&$test)!==true){
-                $fix['blocked']='Ask the site administrator to enable this request type on the site.';
+                $fix['blocked']='Ask the site administrator to turn on '.($feature==='management'?$switch:lcfirst($switch)).' for this site.';
             } elseif (!isset($fix['blocked']) && $op->safe_code==='write_disabled' && $feature==='registration'
                 && $op->registrar_key==='namesilo' && $account->environment==='live' && Accounts::nameSiloLiveContactCreationDisabled($feature)) {
                 $fix['link']=$fix['link_label']=null;
@@ -81,7 +80,7 @@ final class RequestHoldReasons
             }
             $fix['line']=$fix['blocked']??$fix['line'];
         }
-        return $fix+['link'=>null,'link_label'=>null,'blocked'=>null,'cause'=>$stop===null?null:ListNote::clause(Labels::reason($stop))];
+        return $fix+['link'=>null,'link_label'=>null,'blocked'=>null];
     }
     /** Who held it, when the history kept the name, and the control that queues it. The worker still checks before it sends. */
     private static function staffHold(Operation $op): array

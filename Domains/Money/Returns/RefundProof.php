@@ -110,9 +110,7 @@ final class RefundProof
     }
 
     /** A renewal seal commits possibly_sent; ONLY its exact typed local prewire result, or the registrar's refusal of our account, can override it. */
-    private const REFUSALS = [['disposition' => 'rejected', 'send_state' => 'definitely_unsent', 'reason' => 'unsent', 'discrepancies' => []],
-        ['disposition' => 'rejected', 'send_state' => 'sent', 'reason' => 'registrar_refused_account', 'discrepancies' => []],
-        ['disposition' => 'rejected', 'send_state' => 'sent', 'reason' => 'registrar_refused_funds', 'discrepancies' => []]];
+    private const REFUSALS = ['unsent' => 'definitely_unsent', 'registrar_refused_account' => 'sent', 'registrar_refused_funds' => 'sent'];
     /** Identity and money shape every payment return needs: the request still belongs to this holding and its funding is known. */
     private static function requireOwned(Operation $op, Domain $d, bool $purchase = false): void
     {
@@ -151,8 +149,8 @@ final class RefundProof
         $funded = $op->funding_basis === 'paid_invoice' ? !$r->observed() && $r->funded($op)
             : $op->funding_basis === 'complimentary' && is_array($authorization)
                 && $r->sealedFunding($op) === ['basis' => 'complimentary', 'authorization' => $authorization];
-        $claimKey = $r->claimKey();
-        if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved', ...ResultReason::REFUSED_HOLDS], true) || !$r->locallyRefused() || !in_array($r->reply(), self::REFUSALS, true)
+        $claimKey = $r->claimKey(); $reason = $r->reply()['reason'] ?? '';
+        if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved', ...ResultReason::REFUSED_HOLDS], true) || !$r->locallyRefused() || $r->reply() !== ['disposition' => 'rejected', 'send_state' => self::REFUSALS[$reason] ?? null, 'reason' => $reason, 'discrepancies' => []]
             || !is_string($claimKey) || !preg_match('/^[a-f0-9]{32}$/D', $claimKey) || $r->requestDigest() === null
             || $r->sentAt() === null || $r->authorizedCost() === null || !in_array($r->mode(), ['ordinary', 'grace'], true) || !$funded) {
             throw new \DomainException('Sealed attempt is not proven prewire refusal.');

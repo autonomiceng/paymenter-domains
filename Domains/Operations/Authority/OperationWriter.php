@@ -101,11 +101,11 @@ final readonly class OperationWriter
         return Transition::Applied;
     }
 
-    /** Ends the step's current pre-seal claim, if any. A sealed attempt keeps its state. */
+    /** Ends the step's current pre-seal claim, or its sealed attempt once the ledger proves that bought nothing. Any other seal keeps its state. */
     public function releaseCurrent(int $operationId, StepKey $key): Transition
     {
         self::requireTransaction(); $facts = OperationAttempts::current($operationId, $key, true);
-        return $facts ? $this->releasePreSeal($facts->token) : Transition::Stale;
+        return $facts ? ($facts->sealed() ? $this->releaseUnsent($facts->token) : $this->releasePreSeal($facts->token)) : Transition::Stale;
     }
 
     /** A writer whose history times are the caller's locked decision time. */
