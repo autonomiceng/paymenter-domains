@@ -15,6 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationRefu
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, RegistrationCommand, ResponseParser};
 final class Registration extends RegistrationProtocol
 {
+    /** The most hosts Enom takes for a domain. */
+    public const MAX_NAMESERVERS = 12;
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange)
     {
         if ($binding->registrarKey !== 'enom') { throw new \InvalidArgumentException('Wrong registration registrar.'); }
@@ -101,7 +103,7 @@ final class Registration extends RegistrationProtocol
     public static function nameservers(array $servers): array
     {
         if (!$servers) { return []; }
-        if (!array_is_list($servers) || count($servers) < 2 || count($servers) > 12) { throw new \InvalidArgumentException('Invalid nameservers.'); }
+        if (!array_is_list($servers) || count($servers) < 2 || count($servers) > self::MAX_NAMESERVERS) { throw new \InvalidArgumentException('Invalid nameservers.'); }
         $result = [];
         foreach ($servers as $i => $host) {
             if (!is_string($host) || strlen($host) > 253 || str_ends_with($host, '..')
