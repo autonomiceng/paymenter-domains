@@ -28,8 +28,9 @@ require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Do
 $listed=static function(string $query='')use($user):array {
     $request=Illuminate\Http\Request::create('/domains'.$query);$request->setUserResolver(static fn()=>$user);
     return array_map(static fn($row)=>$row->name,app(Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController::class)->index($request)->getData()['domains']->items());};
-same(false,in_array('unpaid-solo-placeholder.com',[...$listed(),...$listed('?status=cancelled')],true),'A never-paid order is never listed');
-same([true,true],[in_array('paid-cancelled-placeholder.com',$listed(),true),in_array('paid-cancelled-placeholder.com',$listed('?status=cancelled'),true)],'A cancelled domain is listed in All and behind its status filter');
+$current=$listed();$ended=$listed('?status=inactive');$cancelled=$listed('?status=cancelled');
+same(false,in_array('unpaid-solo-placeholder.com',[...$current,...$ended,...$cancelled],true),'A never-paid order is never listed');
+same([false,true,true],array_map(fn($names)=>in_array('paid-cancelled-placeholder.com',$names,true),[$current,$ended,$cancelled]),'A paid cancelled domain is under Ended, including through the old cancellation filter');
 $second=commerceUser();$cart=commerceCart($second);commerceAdd($cart,$product,placeholderComFixtureName('unpaid-solo-placeholder.com'));commerceCheckout($second,$cart);
 $again=Domain::where('reservation_name','unpaid-solo-placeholder.com')->sole()->operations()->sole();expect($again->domain_id!==$solo->domain_id,'Another customer can order a retired name');
 // Wake-up runs after outer commit and is discarded on rollback.
