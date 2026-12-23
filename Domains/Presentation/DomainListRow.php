@@ -89,7 +89,8 @@ final class DomainListRow
     {
         if (self::ended($s)) { return ['value'=>'','note'=>null,'invoiceMissing'=>false,'invoiceCause'=>null,'invoiceFix'=>null]; }
         if ($s->renewalOffShown() && !$s->renewalInvoicePaid && !$s->renewalInvoiceReview && !$s->renewalInvoiceCancelled && !$s->renewalClosed) {
-            return ['value' => 'Off', 'note' => $s->expiry ? 'Cancels '.StaffTime::day($s->expiry) : null, 'invoiceMissing' => false, 'invoiceCause' => null, 'invoiceFix' => null];
+            $cancels = $s->expiry && !in_array(self::tab($s), ['expired', 'redemption'], true);
+            return ['value' => 'Off', 'note' => $cancels ? 'Cancels '.StaffTime::day($s->expiry) : null, 'invoiceMissing' => false, 'invoiceCause' => null, 'invoiceFix' => null];
         }
         // A closed renewal is an outcome the owner must see, whichever way auto-renew is set.
         if ($s->renewalClosed) { return ['value'=>$s->renewalOffShown()?'Off':'On','note'=>DomainPage::INVOICE['closed'].'. Contact support.','invoiceMissing'=>false,'invoiceCause'=>null,'invoiceFix'=>null]; }

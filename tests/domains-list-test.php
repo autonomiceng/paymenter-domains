@@ -32,6 +32,8 @@ $cases=[
     'active'=>[['status'=>'active','provider_expires_at'=>$day(200)],['state'=>'succeeded'],$calendar(200)->format('M j, Y'),'On',null,null],
     'expiring'=>[['status'=>'active','provider_expires_at'=>$day(10)],['state'=>'succeeded'],$calendar(10)->format('M j, Y').' In 10 days','On',"Next invoice: Not issued yet Contact support",'warn'],
     'renewal-off'=>[['status'=>'active','provider_expires_at'=>$day(200),'renewal_policy'=>$off],['state'=>'succeeded'],$calendar(200)->format('M j, Y'),'Off','Cancels '.$calendar(200)->format('M j, Y'),null],
+    'expired-off'=>[['status'=>'active','provider_expires_at'=>$day(-1),'renewal_policy'=>$off],['state'=>'succeeded'],$calendar(-1)->format('M j, Y'),'Off',null,'bad'],
+    'redemption-off'=>[['status'=>'redemption','provider_expires_at'=>$day(-40),'renewal_policy'=>$off],['state'=>'succeeded'],$calendar(-40)->format('M j, Y'),'Off',null,'bad'],
     'no-expiry'=>[['status'=>'active','provider_expires_at'=>null],['state'=>'succeeded'],"Couldn't read Contact support",'On',null,null],
     'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],$calendar(-1)->format('M j, Y'),'On',null,'bad'],
     'adoption'=>[['status'=>'adoption_pending'],['state'=>'succeeded'],'Not read yet Fills in by itself when the import is confirmed','On',null,null],

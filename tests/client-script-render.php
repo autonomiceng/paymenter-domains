@@ -49,9 +49,12 @@ $transfer = storefrontData();
 $checked = [...$transfer['results'][1], 'domain' => 'example.com', 'sld' => 'example', 'transferPage' => true, 'price' => '$11.00'];
 $answers['transfer:example.com'] = ['status' => $checked['status'], 'html' => view('domains::partials.result', ['result' => $checked])->render()];
 writeRenderArtifact($out.'/registration-results.json', json_encode($answers, JSON_THROW_ON_ERROR));
+$ended = new DomainSummary('ended.example', null, 'managed', 'domain.registration.unknown', [], [], null, null, null, null,
+    ['detail' => '/domains/1'], statusState: 'cancelled');
 $cases = [
     'partials.client-script' => [],
-    'index' => ['domains' => new LengthAwarePaginator([], 0, 25)],
+    'index' => ['domains' => new LengthAwarePaginator([$ended], 1, 25), 'filter' => 'inactive',
+        'filterCounts' => ['' => 4, 'active' => 1, 'pending_transfer' => 1, 'action_required' => 1, 'redemption' => 1, 'inactive' => 1]],
     'show' => ['domain' => $domain, 'keys' => []],
     'setup' => ['domain' => $domain],
     'dns' => ['page'=>new DnsPage(new OwnedDomain(...[...get_object_vars($domain),'management'=>['dns'=>['url'=>'/domains/1/dns']]]),[],[],'',['A','SRV'],true,true,null,false,null),'form'=>['key'=>null,'row'=>DnsRecord::blank('A')],'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false],
