@@ -4,11 +4,13 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\Reader, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, PurchaseReadOutcome, ReadToken, Operations, OperationEvent};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadFailed, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling, TransferRejections};
@@ -31,6 +33,9 @@ final class RegistrarCheck
     private ?string $identity = null;
     private int $order = 0;
     private array $facts = [];
+    private ?array $unread = null;
+    /** The check ended on an unexpected error. */
+    public function failed(\Throwable $error): void { $this->unread = ['read' => null, 'cause' => ReadFailure::detail($error) ?? ReadFailure::code($error)]; }
     private array $prior = [];
     /** Called under the check's first lock, after its eligibility check and before any other early return, so every result names its attempt.
      * The saved order number ranks checks, resumes and answers even when they start in the same second. */
@@ -102,10 +107,13 @@ final class RegistrarCheck
                 && ($outcome !== 'awaiting_answer' || self::readBeforeAnswer($op->registrar_key))) {
                 $next = $this->continued && $outcome === 'checked' ? $now + 60 : $this->next($now);
             }
-            $exchanged = ($this->context?->exchanges() ?? 0) > 0;
+            $exchanged = ($this->context?->exchanges() ?? 0) > 0; $unread = $this->unread ?? $this->context?->unread();
+            // Staff read that the check stopped; only the log says where, never with the message.
+            if (isset($unread['cause']) && !preg_match(ReadFailed::CAUSE, $unread['cause'])) { Log::warning('Registrar status check stopped on an error.', ['operation_id' => (int) $op->id, 'cause' => $unread['cause']]); }
             self::saveResult($op, ['outcome' => $outcome, 'at' => $now,
                 'next_at' => $next, 'reason' => $this->adoptionRefused ? self::ADOPTION_REFUSED : $this->deferred, 'attempt_identity' => $this->identity,
                 'read_attempted' => $exchanged || self::attempted($op), 'facts' => $this->facts,
+                ...(!in_array($outcome, ['checked', 'unavailable'], true) || $unread === null ? [] : ['unread' => $unread]),
                 ...($this->answer ?? [])], [], $exchanged);
             return $op;
         });
@@ -186,6 +194,10 @@ final class RegistrarCheck
         if (($check['reason'] ?? null) === self::ADOPTION_REFUSED) {
             return ['title' => 'Paymenter could not verify the saved attempt', 'body' => null];
         }
+        if ($reader === Reader::Staff && !$completed && in_array($check['outcome'] ?? null, ['checked', 'unavailable'], true) && is_array($check['unread'] ?? null)) {
+            return ['title' => match ($check['unread']['read'] ?? null) { null => 'The check stopped early', 'order_list' => 'Couldn’t read the whole order list', default => 'Couldn’t read an order’s details' },
+                'body' => implode(' ', array_filter([HoldingReadRetry::reason($check['unread']['cause'] ?? null, null), self::STILL, self::checkedNext($check)]))];
+        }
         $next = isset($check['next_at']) ? self::at((int) $check['next_at']) : null;
         return match ($check['outcome'] ?? null) {
             'awaiting_answer' => self::answerWords($check),
@@ -244,7 +256,7 @@ final class RegistrarCheck
             if (isset($check['next_at'])) { return ['title'=>ucfirst($cause).'.','next_check'=>$check['next_at']]; }
             return ['title'=>ucfirst($cause).'.','fallback'=>'Ask staff to check status because '.$cause.'.'];
         }
-        return ['title'=>match($outcome){'not_checked'=>null,'checked'=>self::STILL,default=>self::words($check)['title'].'.'},'fallback'=>'Ask staff to check status with the registrar for this unconfirmed request.'];
+        return ['title'=>match($outcome){'not_checked'=>null,'checked'=>isset($check['unread'])?self::words($check)['title'].'.':self::STILL,default=>self::words($check)['title'].'.'},'fallback'=>'Ask staff to check status with the registrar for this unconfirmed request.'];
     }
     /** The one date format these lines use, the staff pages' own: Nov 4, 2026, 1:53 PM PST. */
     private static function at(int $at): string

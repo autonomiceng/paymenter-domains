@@ -162,8 +162,8 @@ final class OperationReconciliation
             $check->readOutcome = PurchaseReadOutcome::Interrupted;
             $check->discard();
             return Operation::findOrFail($id);
-        } catch (\PDOException $error) { throw $error; } catch (\Throwable) {
-            $check->readOutcome = PurchaseReadOutcome::Interrupted;
+        } catch (\PDOException $error) { throw $error; } catch (\Throwable $error) {
+            $check->readOutcome = PurchaseReadOutcome::Interrupted; $check->failed($error);
         }
         $readStarted = !$read->watch || ($check->context?->exchanges() ?? 0) > 0;
         return $observed->covered ? $this->finishObserved($id, $read, $observed, $check, $readStarted)

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{PurchaseReadFact, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 
 final class RequestContext
@@ -80,6 +80,11 @@ final class RequestContext
     /** Unusable replies or listed orders left unread in the bounded read; any count interrupts it. */
     public function failedExchanges(): int { return $this->failedExchanges; }
     public function exchangeFailed(): void { $this->failedExchanges++; }
+    private ?array $unread = null;
+    /** Names the first required read without a full answer, with its safe cause. It grants no proof and changes no retry. */
+    public function readMissed(string $read, ?\Throwable $failure = null): void
+    { $this->unread ??= ['read' => $read, 'cause' => $failure === null ? null : ReadFailure::detail($failure)]; }
+    public function unread(): ?array { return $this->unread; }
     /** A transport may prove that the current admitted exchange stopped before dispatch. */
     public function exchangeNotSent(): void { $this->exchanges--; }
     /** Both real read clients use this scope once per physical request. */

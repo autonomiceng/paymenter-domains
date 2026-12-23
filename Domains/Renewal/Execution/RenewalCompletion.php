@@ -91,7 +91,7 @@ final readonly class RenewalCompletion
             }
         } catch (ReadDeferred) { $check->deferred = 'read_limit';
         } catch (EnomTestCallLimit $error) { $check->deferred = $error->reason === 'send_guard' ? 'send_guard' : 'send_limit';
-        } catch (\Throwable) {}
+        } catch (\Throwable $error) { $check->failed($error); }
         // A charge or later expiry any reply showed was saved as it arrived; a failed save stops this check before it counts.
         $saved->requireSaved();
         // Every check that reached the registrar counts toward the read limit, whatever the reply looked like.

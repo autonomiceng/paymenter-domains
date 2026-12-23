@@ -8,6 +8,16 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
 require_once __DIR__.'/staff-panel.php';require_once __DIR__.'/renewal-attempts.php';
 $financial=nativeFinancialSnapshot($renewal);$originalAttempt=renewalRecord($renewal);
 expect($originalAttempt['attempt']!==null&&$originalAttempt['reply']!==null,'The acknowledged renewal has a sealed attempt and reply');
+// An unexpected local error ends the check before it reads anything. Staff read where, and the renewal stays as it was.
+$broken=true;DB::connection()->beforeExecuting(static function(string $query)use(&$broken):void {
+    if($broken&&DB::transactionLevel()===0&&str_contains($query,'"domains_accounts"')){$broken=false;throw new RuntimeException('Synthetic reader failure');}
+});
+$logged=[];Illuminate\Support\Facades\Event::listen(Illuminate\Log\Events\MessageLogged::class,static function($entry)use(&$logged):void {$logged[]=$entry->context['cause']??null;});
+$stopped=$completion->run($renewal->id);$check=$stopped->policy['status_check'];
+same([false,true],[$broken,str_starts_with($check['unread']['cause']??'','RuntimeException at ')],'A check that stopped early names its error');
+$words=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::words($check);
+same([true,false],[in_array($check['unread']['cause'],$logged,true),str_contains(json_encode($words),'RuntimeException')],'The log says where it stopped, and staff read no class or file');
+same([$financial,$originalAttempt],[nativeFinancialSnapshot($stopped),renewalRecord($stopped)],'A check that stopped early changes no money and no attempt');
 foreach(['on','missing','invalid','outage','late'] as $case){
     // Every check counts toward the read limit; each case is the first check, so staff can still ask for a fresh one.
     $fresh=$renewal->fresh();$fresh->update(['policy'=>array_diff_key($fresh->policy,['renewal_polls'=>true])]);
