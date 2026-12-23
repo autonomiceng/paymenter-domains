@@ -73,7 +73,7 @@ final class ObservationRecords
         $p['records']=$record;
         $d->update(['observation'=>$p]);
     }
-    /** A confirmed DNS write includes a complete registrar list, but does not recheck other families. */
+    /** A confirmed or refused DNS write includes a complete registrar list, but does not recheck other families. */
     public static function saveDnsReadback(Domain $d, array $facts, \DateTimeImmutable $now, array $capabilities): void
     {
         $family=$d->registrar_key==='namesilo'?($facts['sequence_preimage']??[]):

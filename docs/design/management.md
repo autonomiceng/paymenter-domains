@@ -131,7 +131,8 @@ financial settlement; paid financial uncertainty remains separate.
 
 The account-bound NameSilo port (`Registrars/NameSilo/Management`) declares free privacy and supports nameservers,
 contacts, lock/unlock, privacy toggles, auto-renewal off, auth-code email, registered-nameserver glue and DNS records.
-DNS records change as a sequence of one-record writes, each confirmed against a fresh complete list. DS writes stay
+DNS records change as a sequence of one-record writes, each confirmed against a fresh complete list. A write NameSilo
+refuses while the list stays the same [ends the request](management-sequence.md). DS writes stay
 off until reviewed registry facts allow them (`DsRegistryPolicy::DEPLOYMENT_FACTS` is empty today). Paid privacy,
 auth-code display and DS without those facts refuse before I/O or billing. Interactive calls use `/api`,
 background/reconciliation `/apibatch`; the injected sender inherits deadlines, budgets and the

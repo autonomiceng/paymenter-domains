@@ -21,7 +21,7 @@
     "composer.json",
     "composer.lock"
   ],
-  "every_change": ["tests/test_class_references.py"],
+  "every_change": ["tests/test_class_references.py", "tests/fixture-policy-test.php"],
   "explicit": {
     "tests/Support/demo-console.php": ["tests/test_installed_package_fresh.py"],
     "tests/Support/enom-renewal-*.php": ["tests/test_installed_package_enom_renewal.py"],

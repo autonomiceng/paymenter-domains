@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 /** Site default for new registrations. Never creates a DNS zone.
  * Hosting-plan DNS zones are served by the hosting control panel (Plesk), provisioned by the hosting server
  * extension and never seen by this extension. DNS templates only name those nameservers.
@@ -26,7 +27,7 @@ final class NewDomainDns
     }
     public static function compatibleProfile(Operation $op): ?DnsTemplate
     {
-        $profile = SiteDnsDefault::profile();
+        $profile = AccountPageReads::get(__METHOD__, 'site', static fn () => SiteDnsDefault::profile());
         try { if ($profile) { AcquisitionSetup::nameservers($op->registrar_key, $profile->nameservers, $op->domain->domain); } }
         catch (\InvalidArgumentException) { return null; }
         return $profile;

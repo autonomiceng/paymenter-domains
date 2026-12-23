@@ -69,7 +69,7 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
         $day = static fn (string $at) => new DateTimeImmutable($at, new DateTimeZone('America/Los_Angeles'));
         foreach ([Inventory::ISSUE_DAYS => BillingCalendar::MIN_DUE + 1, Inventory::DUE_DAYS => BillingCalendar::MIN_DUE] as $key => $days) { $holding->service->product->server->settings()->updateOrCreate(['key' => $key], ['value' => $days, 'type' => 'integer']); }
         $clock->instant = $day('2027-10-16T09:00:00');
-        foreach (['owner page' => fn () => $billing->requestOptions($holding->fresh()), 'owner' => fn () => $billing->invoice($holding->id, $user), 'schedule' => fn () => $billing->invoice($holding->id)] as $who => $order) {
+        foreach (['owner page' => fn () => $billing->renewalChoices($holding->fresh()), 'owner' => fn () => $billing->invoice($holding->id, $user), 'schedule' => fn () => $billing->invoice($holding->id)] as $who => $order) {
             try { $order(); $reason = null; } catch (Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e) { $reason = $e->reason; }
             same(Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::OutsideCalendar, $reason, 'Too late for the '.$who);
         }
@@ -77,7 +77,7 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
         commerceReject(fn () => $cycles->complimentary($holding->id, $staff, 1, new Money('8.95', 'USD'), 'staff_reviewed'));
         same(0, Operation::where('domain_id', $holding->id)->where('action', 'renew')->count(), 'No order that cannot be sent');
         $clock->instant = $day('2027-10-15T09:00:00');
-        same('2027-10-15', $billing->requestOptions($holding->fresh())['order_by'], 'The page names the last day');
+        same('2027-10-15', $billing->renewalChoices($holding->fresh())['order_by'], 'The page names the last day');
         // The tightest calendar allowed still leaves Auto Pay its day.
         $clock->instant = $day('2027-10-18T12:00:00')->modify('-'.(BillingCalendar::MIN_DUE + 1).' days');
         same('paid', $billing->invoice($holding->id)?->fresh()->status, 'Auto Pay collects the scheduled invoice');

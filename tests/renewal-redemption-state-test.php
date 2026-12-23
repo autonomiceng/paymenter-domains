@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
+use App\Models\Credit;
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -10,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenew
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, DomainSummaries};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
@@ -47,21 +49,42 @@ $state->expired='Expired';Cache::flush();$invoice=$billing->invoice($d->id,$user
 same(['expired',DomainStatus::LATE,'expired'],array_slice($seen(),0,3),'A renewable read returns the domain to late renewal');
 $op=Operation::where('invoice_id',$invoice->id)->sole();
 $renewable=$d->fresh()->observation;
+// Pay with credit, a gateway or a saved card, and the panel's "pay open invoices" (stop), all ask one check. It moves no money and closes nothing.
+$payCheck=new PayCheck($bindings,$clock);app()->instance(PayCheck::class,$payCheck);PayCheck::boot();
+Credit::updateOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'500.00']);
+$pay=static fn(string $method)=>Livewire\Livewire::actingAs($user)->test(App\Livewire\Invoices\Show::class,['invoice'=>$invoice->fresh()])->set('selectedMethod',$method)->call('processPayment');
+$refusesPay=static function(string $why,string $method)use($payCheck,$pay,$invoice,$d,$user):void{
+    $before=$invoice->transactions()->count();$page=$pay($method);
+    same([$before,'pending',500.0],[$invoice->transactions()->count(),$invoice->fresh()->status,(float)Credit::where('user_id',$user->id)->value('amount')],$why.': no money moves and the invoice stays open');
+    $stop=$payCheck->stop($invoice->fresh());same([$why,$d->domain,true],[$stop['why']??null,$stop['name']??null,str_contains($stop['text']??'',$d->domain)],$why.': the refusal names the domain');
+    $page->assertDispatched('notify',fn($event,$sent)=>str_contains(json_encode($sent,JSON_UNESCAPED_UNICODE),$stop['text']))->assertNoRedirect();
+    same($stop,$payCheck->held($invoice->fresh()),$why.': the page can show the same answer');
+};
+same(null,$payCheck->stop($invoice->fresh()),'A late renewal before its deadline can be paid');
+$part=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$invoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
+same(null,$payCheck->stop($invoice->fresh()),'So can the rest of a partly paid one');DB::table('invoice_transactions')->where('id',$part)->delete();
+$at=$clock->instant;$clock->instant=new DateTimeImmutable('2027-11-25T12:00:00Z');$refusesPay('deadline','credit');
+$policy=$op->fresh()->policy;$damaged=$policy;$damaged['renewal']['late']['deadline']='unreadable';$op->fresh()->forceFill(['policy'=>$damaged])->saveQuietly();
+same(null,$payCheck->stop($invoice->fresh()),'A deadline that can\'t be read refuses nothing');$op->fresh()->forceFill(['policy'=>$policy])->saveQuietly();$clock->instant=$at;
 // While we check whether the domain left, the customer still sees the invoice, with no way to pay it.
 $slots=static fn():array=>DomainPage::slots($owners->present($d->fresh(),false),null,null);
 DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'failed','created_at'=>now(),'updated_at'=>now()]);
 same([route('invoices.show',$invoice),DomainPage::DECLINED],[$slots()['Invoice']['url']??null,$slots()['Invoice']['note']??null],'An open renewal invoice links to its payment and says the last one failed');
 $d->fresh()->forceFill(['observation'=>[...$renewable,'renewal_ownership'=>['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($d->fresh()),'owned'=>false,'at'=>$clock->now()->format(DATE_ATOM)]]])->saveQuietly();
+$refusesPay('departure_suspected','gateway-1');
 $gone=$slots();same([true,null,null,false],[str_contains($gone['Invoice']['value']??'','(Unpaid)'),$gone['Invoice']['url']??null,$gone['Invoice']['note']??null,isset($gone['Due'])],'A suspected departure keeps the invoice and takes the payment away, after a failed one too');
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 $d->fresh()->forceFill(['observation'=>$renewable])->saveQuietly();$inRedemption($d->fresh());
 try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RenewalRefused $refused){}
+// A second line on the invoice changes nothing: the held domain stops the whole payment.
+$line=DB::table('invoice_items')->insertGetId(['invoice_id'=>$invoice->id,'price'=>'7.00','quantity'=>1,'description'=>'Hosting','created_at'=>now(),'updated_at'=>now()]);
+$clock->instant=new DateTimeImmutable('2027-10-25T12:00:00Z');$refusesPay('redemption','01HZZZZZZZZZZZZZZZZZZZZZZZ');$clock->instant=$at;DB::table('invoice_items')->where('id',$line)->delete();
 same(RenewalCode::Restore,$refused?->reason,'An old Renew now form is refused before it reaches the unpaid invoice');
 expect(str_ends_with((string)$redemptionInvoice($d,'2027-10-25'),'(Unpaid)'),'An unpaid one shows its number and state, with no way to pay it');
 DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'processing','created_at'=>now(),'updated_at'=>now()]);
 expect(str_ends_with((string)$redemptionInvoice($d,'2027-10-25'),'('.__('invoices.payment_processing').')'),'A payment on its way shows in the invoice slot, with no way to pay again');
 expect(str_contains((string)$redemptionInvoice($d,'2027-11-25'),DomainPage::INVOICE['review']),'Past the invoice deadline it is under review');
-$policy=$op->fresh()->policy;$damaged=$policy;$damaged['renewal']['late']['deadline']='unreadable';$op->fresh()->forceFill(['policy'=>$damaged])->saveQuietly();
+$op->fresh()->forceFill(['policy'=>$damaged])->saveQuietly();
 expect(str_contains((string)$redemptionInvoice($d,'2027-10-25'),DomainPage::INVOICE['review']),'A deadline that can\'t be read is under review too, and the page still opens');
 $op->fresh()->forceFill(['policy'=>$policy])->saveQuietly();
 $settings=DB::table($d->getTable())->where('id',$d->id)->value('renewal_policy');DB::table($d->getTable())->where('id',$d->id)->update(['renewal_policy'=>'unreadable']);
@@ -71,7 +94,7 @@ DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 same('review',DomainStates::cycle($d->fresh(),DomainStateInputs::one($d->fresh()),new DateTimeImmutable('2027-11-25'))['current']['status']??null,'Past its deadline an unpaid invoice is under review too');
 expect(str_contains((string)$redemptionInvoice($d,'2027-11-25'),DomainPage::INVOICE['review']),'Which redemption also shows');
 $d->fresh()->forceFill(['observation'=>$renewable])->saveQuietly();
-\App\Helpers\ExtensionHelper::addPayment($invoice,null,$op->amount,isCreditTransaction:true);Cache::flush();[$engine,$writer]=$compose($b);
+$pay('credit');same('paid',$invoice->fresh()->status,'Once it can be renewed, the same invoice takes payment');Cache::flush();[$engine,$writer]=$compose($b);
 $writes=$state->writes;$state->expired='RGP';
 same('held',$engine->run($op->id,$writer)->state,'A redemption read holds the paid late renewal');
 same(['renewal_restore_refused',$writes,'active'],[$op->fresh()->safe_code,$state->writes,$d->fresh()->status],'Nothing is sent and the domain stays active for later reads');

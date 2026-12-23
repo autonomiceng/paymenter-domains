@@ -430,7 +430,7 @@ class ViewDomain extends RecordDetailPage
     /** The rail: the newest history, with the History tab holding the rest. */
     protected function rail(): array
     {
-        $d=$this->getRecord(); $entries=DomainHistory::entries($d);
+        $d=$this->getRecord(); $entries=DomainHistory::entries($d,$this->edits()['reads']??null);
         if ($entries===[]) { return [Section::make('Activity',[Row::make('History',Value::state(State::NotSet,Reader::Staff,'No history yet.'))])]; }
         return [Section::make('Activity',[DomainHistory::trace($d,$entries,DomainNotices::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()),$this->said())])];
     }

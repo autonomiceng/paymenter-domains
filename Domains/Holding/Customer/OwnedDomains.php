@@ -10,17 +10,18 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryP
 use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\Offers, Dispatch\RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
-    DomainManagement, ManagementEvidence, ManagementNameservers, ManagementProgress, OwnerPorts,
+    DomainManagement, ManagementEvidence, ManagementNameservers, ManagementProgress, ManagementSequence, OwnerPorts,
 };
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, PricingRule, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PricingRule, RetailLine};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
@@ -192,16 +193,30 @@ final readonly class OwnedDomains
     { return $d->status==='active' && $d->service?->status==='active' && $caps?->get($cap==='srv'?'dns':$cap)->support===Support::Supported; }
     public function offersAuthCode(Domain $d): bool
     { try { return self::supported($d,$this->ports->forDomain($d)->capabilities(),'auth_code_email'); } catch (\Exception) { return false; } }
-    public function present(Domain $d, bool $forms = true): OwnedDomain
+    /** $in: the page's own reader of this domain. */
+    public function present(Domain $d, bool $forms = true, ?DomainStateInputs $in = null): OwnedDomain
+    { return $this->pages([$d], $forms, $in)[$d->id]; }
+    /** A customer's domains, read together: one domain is a list of one. @param iterable<Domain> $domains @return array<int,OwnedDomain> by domain id */
+    public function pages(iterable $domains, bool $forms = false, ?DomainStateInputs $in = null): array
+    {
+        $domains = collect($domains);
+        if ($domains->isEmpty()) { return []; }
+        return AccountPageReads::during(function () use ($domains, $forms, $in): array {
+            $in ??= DomainStateInputs::of($domains); $pages = [];
+            foreach ($domains as $d) { $pages[$d->id] = $this->page($d, $forms, $in); }
+            return $pages;
+        });
+    }
+    private function page(Domain $d, bool $forms, DomainStateInputs $in): OwnedDomain
     {
         if ($d->adoptionPending()) {
             $pill=StatusPill::of('adoption_pending');
             return new OwnedDomain($d->domain, $pill['label'], $pill['tone'], null, 'Paused during setup', null,
                 ['show'=>route('domains.domains.show',$d->id)], [], ['required'=>false,'contacts'=>false], [], [],
-                Account::where('server_id',$d->server_id)->value('environment')==='test', setupPending:true, statusReason:$pill['reason'], demo:DemoData::is($d));
+                $in->account($d)?->environment==='test', setupPending:true, statusReason:$pill['reason'], demo:DemoData::is($d));
         }
         // Status, order and renewal come from the projection the Domains list also reads.
-        $state=DomainStates::project($d,DomainStateInputs::one($d),$this->clock->now());
+        $entries=$in->requests($d);$state=DomainStates::project($d,$in,$this->clock->now());
         $op=$state->acquisition; $obs=$d->observation??[]; $service=$d->service;
         $renewalState=$state->stops;$policy=$renewalState['policy'];$order=$state->order;$pill=StatusPill::of(...$state->status);
         $actions=['show'=>route('domains.domains.show',$d->id),'setupSave'=>route('domains.domains.setup-save',$d->id),'contactsSave'=>route('domains.domains.contacts-save',$d->id),'codeSave'=>route('domains.domains.code-save',$d->id)]; $management=[]; $caps=null;
@@ -226,7 +241,7 @@ final readonly class OwnedDomains
         if ($op?->action==='transfer' && $d->status==='transfer_pending') {
             $transfer['notice']=\Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::for($op,$this->clock->now()->getTimestamp());
             $transfer['received']=TransferInputs::validCode($op->payload['epp']??null);
-            $transfer['paid']=Invoice::whereKey($op->invoice_id)->where('user_id',$d->user_id)->value('status')==='paid';
+            $transfer['paid']=$in->invoice($op->invoice_id,$d)?->status==='paid';
             $deadline=TransferInputs::deadline($op,$this->clock->now());
             $transfer['deadline']=$deadline?StaffTime::day(StaffTime::local($deadline->getTimestamp())):null;
             $transfer['open']=in_array($op->state,['waiting','queued','held'],true)
@@ -248,10 +263,9 @@ final readonly class OwnedDomains
             $actions['code']=route('domains.domains.code',$d->id);
         }
         $progress=$d->provenance === 'adopted' ? [['label' => 'Imported', 'state' => 'Completed']] : [];
-        $entries=$d->operations()->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->orderByDesc('updated_at')->orderByDesc('id')->limit(100)->get();
         // A confirmed departure's own rows say what happened to the requests it closed.
         $departed=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DepartedHistory::closed($d);
-        $moneyFor=InvoiceMoney::reader($entries->where('action','renew')->filter->moneyRecorded()->pluck('invoice_id'));
+        $moneyFor=$in->money();
         foreach ($entries as $entry) {
             try {
                 if (($late=RenewalCycles::lateNote($entry,moneyFor:$moneyFor))!==null) { $progress[]=['label'=>'Renewal','state'=>'Cancelled','date'=>$entry->updated_at?->toIso8601String(),'note'=>$late]; continue; }
@@ -262,6 +276,11 @@ final readonly class OwnedDomains
                     $key=RequestStatus::key(RequestStatus::readsAs($entry->state,$entry->safe_code));
                     if ($key!=='awaiting_payment') { $progress[]=['label'=>'Renewal','state'=>RequestStatus::SET[$key][0],'date'=>$entry->updated_at?->toIso8601String(),'note'=>null]; }
                     continue;
+                }
+                // One row per request: a planned change's steps are told by the one that decides it.
+                if (ManagementSequence::index($entry->policy['management']??null)!==null) {
+                    if (ManagementSequence::parentKey($entry->policy['management'])!==null) { continue; }
+                    $entry=ManagementSequence::deciding($entry,$entries);
                 }
                 $key=ManagementProgress::statusKey($entry,$d);
                 $label=self::CHANGES[$entry->action]??null;
@@ -285,7 +304,7 @@ final readonly class OwnedDomains
             if ($label) { $progress[]=['label'=>$label,'state'=>'Under review','date'=>$entries->firstWhere('operation_key',$row['operation_key']??null)?->updated_at?->toIso8601String()]; }
         }
         if ($caps) { $setup['maxNameservers']=Accounts::nameserverLimit($d->registrar_key); }
-        try { $contactOperations=$forms?self::contactOperations($d):collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
+        try { $contactOperations=match(true){!$forms=>collect(),$entries->count()<100=>$entries,default=>self::contactOperations($d)}; $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
         if ($forms) {
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
             if ($d->registrar_key==='enom') { $labels+=['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DNSSEC']; }
@@ -341,7 +360,7 @@ final readonly class OwnedDomains
             if (isset($management['dns'])) { $management['dns']+=['fixed'=>$records['dns_fixed']??[],'types'=>RegistrarRegistry::dnsTypes($d->registrar_key)]; }
         }
         $renewal=$state->renewal; $price=null;
-        try { if($service?->currency_code==='USD'){$price=MoneyDisplay::charge(HolderPricing::shown($d,$service,$this->clock->now()));} } catch(\Throwable){}
+        try { if($service?->currency_code==='USD'){$price=MoneyDisplay::charge($in->price($d,$service,$this->clock->now()));} } catch(\Throwable){}
         foreach ($management as $key=>&$section) {
             // DNS records have a page of their own for every type.
             $url=static fn(string $form)=>in_array($form,['dns','srv'],true)?route('domains.domains.dns',$d->id):route('domains.domains.manage',[$d->id,$form]);
@@ -379,13 +398,13 @@ final readonly class OwnedDomains
         // Only the exact retained issued renewal invoice supplies a due date.
         $renewalDue=isset($state->cycle['invoice'])?$state->due:null;
         $adopted = $d->provenance === 'adopted'; $history = []; $renewalInvoice = [];
-        $renewNow = $this->renewNow($d, $forms, $state);
+        $renewNow = $this->renewNow($d, $forms, $state, $in);
         if ($adopted) {
             if (isset($renewNow['invoice'])) { $renewalInvoice = ['state' => 'pending', 'due' => $renewalDue]; }
             elseif (isset($renewNow['status'])) { $renewalInvoice = ['state' => $renewNow['status'], ...array_intersect_key($renewNow, ['goes' => true,'check'=>true,'note'=>true])]; }
             elseif ($state->imported) { $renewalInvoice = ['state' => 'review']; }
         }
-        if ($adopted) {
+        if ($adopted && $forms) {
             // Dated by the last successful payment for a paid invoice, else by its issue date.
             $history = Invoice::where('user_id', $d->user_id)->whereHas('items', fn ($items) => $items->where(fn ($match) => $match
                 ->where(fn ($q) => $q->where('reference_type', (new \App\Models\Service)->getMorphClass())->where('reference_id', $d->service_id))
@@ -398,7 +417,7 @@ final readonly class OwnedDomains
         // Future invoices share billing's saved registrar calendar; retained invoices own their dates.
         $schedule=$renewal==='On' && $d->status==='active' && $state->calendar && !isset($renewNow['invoice']) && !isset($renewNow['status'])
             && !BillingCalendar::passed($state->calendar['issue'], $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))) ? $state->calendar : [];
-        $account=Account::where('server_id',$d->server_id)->first(); $test=$account?->environment==='test';
+        $test=$in->account($d)?->environment==='test';
         // Auto Pay is one account setting on the native Payment methods page. Billing and cancellation are on the service page.
         if ($service) { $actions['autoPay']=route('account.payment-methods');$actions['billing']=route('services.show',$service); }
         // A cancellation at term end can be undone where it was asked for: the service page. An imported stop has to stay.
@@ -409,11 +428,11 @@ final readonly class OwnedDomains
         if($d->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
             $actions,$progress,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$history, renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
-            renewalSchedule:$schedule, invoicesScheduled:DomainStates::invoicesScheduled($d), autoPayCovers:DomainStates::autoPay($d,$state,$this->clock), autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
+            renewalSchedule:$schedule, invoicesScheduled:DomainStates::invoicesScheduled($d), autoPayCovers:$forms?DomainStates::autoPay($d,$state,$this->clock):null, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState)]:[],
             dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null, demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),
-            departureSuspected:DepartureChecks::suspected($d), restoreFee:AfterExpiry::fee($d), redemption:$redemption, invoiceLink:$state->invoiceLink, dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
+            departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$state->invoiceLink, dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
     }
     private static function contactOperations(Domain $d): \Illuminate\Support\Collection
@@ -455,12 +474,13 @@ final readonly class OwnedDomains
         return ['name' => $name !== '' ? $name : (string) ($contact['organization_name'] ?? ''), 'email' => (string) $contact['email_address']];
     }
     /** Existing cycle visibility is independent of eligibility to request a new invoice. The form replaces a settled invoice's status. */
-    private function renewNow(Domain $d, bool $forms, DomainState $state): array
+    private function renewNow(Domain $d, bool $forms, DomainState $state, DomainStateInputs $in): array
     {
         if ($state->cycle !== null) { return $state->cycle; }
         if (!$d->provider_expires_at || !$forms) { return $state->retained ?? []; }
         try {
-            $options = ['url' => route('domains.domains.renew', $d->id), ...($this->billing ?? app(DomainBilling::class))->requestOptions($d)];
+            $in->choices[$d->id] = ($this->billing ?? app(DomainBilling::class))->renewalChoices($d);
+            $options = ['url' => route('domains.domains.renew', $d->id), ...array_intersect_key($in->choices[$d->id], ['terms' => 1, 'order_by' => 1, 'late' => 1])];
             // A renewal that would wait out the registrar's 24-hour limit says so before an invoice is made.
             if ($repeat = RenewalRepeatWait::forDomain($d, $this->clock->now())) { $options['repeat_at'] = $repeat->format(DATE_ATOM); }
             return $options;

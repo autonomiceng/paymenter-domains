@@ -39,8 +39,8 @@ final class RequestAlerts
             if(!isset(self::WORDS[$status])){return;}
             // Automatic checks and retries are still working on these, so staff have nothing to do yet.
             if($status==='under_review'&&($op->state==='uncertain'?ManagementReadRecovery::latest($op)===[]:ManagementEvidence::recoverable($op))){return;}
-            // A change that ended with its refused first step sent nothing itself: the step's notice tells it.
-            if($status==='failed'&&ManagementSequence::prerequisite($op->policy['management'])&&!$op->managementAttempt()?->recorded()){return;}
+            // A change that ended with another step's refusal sent nothing itself: that step's notice tells it.
+            if($status==='failed'&&ManagementSequence::linked($op->policy['management'])&&!$op->managementAttempt()?->recorded()){return;}
             $id=(int)$op->id;
             StaffAlert::afterCommit(static fn()=>self::send($op,$status,'request:'.$id.':'.$status),['operation_id'=>$id]);
         }catch(\Throwable){Log::warning('Registrar request notice could not be prepared.',['operation_id'=>$op->id]);}

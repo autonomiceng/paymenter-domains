@@ -17,7 +17,7 @@ $strict=new class($connection) extends Illuminate\Database\Query\Grammars\SQLite
 };
 $connection->setQueryGrammar($strict);
 try {
-    $preview=$billing->requestOptions($d);
+    $preview=array_intersect_key($billing->renewalChoices($d),['terms'=>1,'order_by'=>1,'late'=>1]);
     same(['terms'=>[1],'order_by'=>'2027-10-17'],$preview,'Owner renewal preview retains exact terms and deadline');
     same(0,$strict->locks,'Owner renewal preview attempts no row lock');
     try{DB::transaction(static fn()=>HoldingLocks::take($d));expect(false,'Mutation prefix must still lock');}

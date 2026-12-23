@@ -69,7 +69,8 @@ No reply authorizes an automatic retry of the registrar command.
 | 117, 118 | Card profile invalid / unverified | rejected |
 | 119, 120 | Insufficient funds / key must use GET | rejected |
 | 200 | Domain inactive or outside account | rejected |
-| 201, 210 | Internal / general error | unknown |
+| 201 | Internal error | unknown |
+| 210 | General error | unknown; for a DNS or DS record see [refused records](#refused-records) |
 | 250–253, 255–256 | Requested auto-renew, lock or privacy state already set; no change | rejected acknowledgement; read back desired state |
 | 254 | Nameserver change refused | rejected |
 | 261 | Domain processing error | unknown |
@@ -77,7 +78,7 @@ No reply authorizes an automatic retry of the registrar command.
 | 263, 264 | Term missing/invalid / renewal term refused | rejected |
 | 265, 266, 267 | Transfer unavailable / no transfer / name or TLD invalid | rejected |
 | 268 | Prior nameserver task unfinished | unknown |
-| 280 | DNS modification error | unknown |
+| 280 | DNS modification error | unknown; for a DNS or DS record see [refused records](#refused-records) |
 | 300 | API success | success |
 | 301 | Registration succeeded using provider nameservers | success-with-fallback |
 | 302 | Order succeeded using account contact defaults | success-with-fallback |
@@ -129,6 +130,32 @@ The OTE runner additionally requires complete positive com/net rows before any w
 The optional OTE availability `renew` field is explicitly ignored by name: it is not an independently
 accepted account renewal quote and cannot substitute for a missing price. Numeric IDs are
 normalized to digit strings. Unknown three-digit codes remain available for diagnosis.
+
+### Refused records
+
+Measured on OTE on 2026-12-23, each followed by a complete list that had not changed:
+
+| Sent | Reply |
+| --- | --- |
+| Add a CNAME beside an A record | 280, "Cannot add or modify a record if an A, AAAA, MX, TXT, SRV, CAA with the same host already exists." |
+| Add the same record again | 280, "Resource record id … already exists" |
+| Add an A record whose value is no address | 210, "Invalid IPv4 address" |
+| Change an A record to such a value | 280, "… must be a valid ipv4" |
+| Add a record with a TTL of 5 | 280, "ttl: You must be between 3600 and 2592000" |
+| Delete a record ID that is not there | 280, "record_id missing or invalid" |
+
+NameSilo documents 210 only as "general error". The one 210 we measured was the invalid address above, so the code alone proves
+nothing, and the unchanged list is needed too.
+
+A DNS or DS write counts as refused when both are true:
+
+- The reply is exact: our command, only `code` and `detail`, each field once, and 210, 280, 200 or a common validation code
+  (101–114, 116–120) as a whole number (`Dns::refused`, `Ds::refused`).
+- The complete list read right after it still equals the list the step started from.
+
+A code that says work may go on (115, 201, 268, 400), any other code, and a lost or garbled reply prove no refusal. The list
+decides alone then, as it does after any write: the exact change we asked for confirms the step, whatever the reply said, and
+anything else stays unconfirmed. DS refusals were not measured; they follow the same rule.
 
 ## Search, lifecycle and evidence
 

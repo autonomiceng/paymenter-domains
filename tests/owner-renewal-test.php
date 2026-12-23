@@ -213,7 +213,7 @@ foreach ([true,false] as $autoRenew) {
     $lastDay=$lastDays[(int)$autoRenew];
     $lastDay->update(['renewal_policy'=>[...($lastDay->renewal_policy??[]),'owner_auto_renew'=>$autoRenew]]);
     $clock->instant=new DateTimeImmutable('2027-10-17T23:59:59Z');
-    same(['terms'=>[1],'order_by'=>'2027-10-17'],$billing->requestOptions($lastDay),'Last-day preview: '.($autoRenew?'On':'Off'));
+    same(['terms'=>[1],'order_by'=>'2027-10-17'],array_intersect_key($billing->renewalChoices($lastDay),['terms'=>1,'order_by'=>1,'late'=>1]),'Last-day preview: '.($autoRenew?'On':'Off'));
     $response=$controller->renew($req($lastDay,['years'=>'1']),$lastDay->id);
     $lastOp=Operation::where('domain_id',$lastDay->id)->where('action','renew')->sole();$lastInvoice=Invoice::findOrFail($lastOp->invoice_id);
     same(route('invoices.show',$lastInvoice),$response->getTargetUrl(),'Last-day POST accepts annual request');

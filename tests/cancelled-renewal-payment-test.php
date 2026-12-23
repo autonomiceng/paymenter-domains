@@ -157,7 +157,7 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
     if ($case === 'before-cancel') {
         MoneyReceiptGateway::automatic($original, $reference, 100, 'pending');
         $sweep->creditRetired($account);
-        commerceReject(fn () => $billing->requestOptions($holding));
+        commerceReject(fn () => $billing->renewalChoices($holding));
         commerceReject(fn () => $billing->invoice($holding->id, $user));
         same(1, $holding->operations()->where('action', 'renew')->count(), 'A reservation cannot issue a replacement');
         $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
@@ -182,7 +182,7 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
     }
     same($before + ($case === 'before-cancel' ? 0 : PricingRule::minor($amount)), $cash(), 'Settlement returns the receipt once: '.$case);
     if ($case === 'late-observation') {
-        commerceReject(fn () => $billing->requestOptions($holding));
+        commerceReject(fn () => $billing->renewalChoices($holding));
         commerceReject(fn () => $billing->invoice($holding->id, $user));
         commerceReject(fn () => $billing->invoice($holding->id));
         continue;
@@ -192,13 +192,13 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
         if ($index === 1 && $case === 'before-cancel') { MoneyReceiptGateway::$returns[$reference.':excess']['state'] = 'unknown'; }
         MoneyFacts::restore($closed, $stored);
         if ($fault) { MoneyFacts::forge($closed, ...$fault); }
-        commerceReject(fn () => $billing->requestOptions($holding));
+        commerceReject(fn () => $billing->renewalChoices($holding));
         commerceReject(fn () => $billing->invoice($holding->id, $user));
         if ($index === 1 && $case === 'before-cancel') { MoneyReceiptGateway::$returns[$reference.':excess']['state'] = 'refunded'; }
     }
     MoneyFacts::restore($closed, $stored);
     try {
-        expect(in_array(1, $billing->requestOptions($holding)['terms'], true), 'Settled early closure offers renewal');
+        expect(in_array(1, $billing->renewalChoices($holding)['terms'], true), 'Settled early closure offers renewal');
         expect(isset($owned->present($holding->fresh())->renewNow['url']), 'The owner can request the fresh invoice');
         $replacement = $billing->invoice($holding->id, $case === 'after-cancel' ? $user : null);
         same($replacement->id, $billing->invoice($holding->id, $user)->id, 'Replay keeps one replacement invoice');

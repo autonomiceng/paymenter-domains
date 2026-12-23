@@ -152,7 +152,7 @@ $clock->instant=$clock->now()->modify('+61 seconds');
 same('refreshed',$observer->run($d->id,readRecords:true),'Registrar DNS delegation restores the record editor fixture');
 // GET presentation has no writes; query bounds cap operation history decryption.
 DB::connection()->enableQueryLog();$page();$queries=DB::getQueryLog();DB::connection()->disableQueryLog();
-foreach($queries as$q){expect(!preg_match('/^(?:insert|update|delete) /i',$q['query']),'Owner GET has no database writes');if(str_contains($q['query'],'from "domains_operations"')){expect(str_contains($q['query'],'limit'),'Owner operation scans are bounded');}}
+foreach($queries as$q){expect(!preg_match('/^(?:insert|update|delete) /i',$q['query']),'Owner GET has no database writes');if(str_contains($q['query'],'from "domains_operations"')){expect(preg_match('/limit|"laravel_row" <=/',$q['query'])===1,'Owner operation scans are bounded');}}
 // SQLite normally drops FOR UPDATE. Reject lock compilation to verify advisory behavior explicitly.
 $conn=DB::connection();$grammar=$conn->getQueryGrammar();$strict=new class($conn) extends \Illuminate\Database\Query\Grammars\SQLiteGrammar {
  public int $locks=0;public array $traces=[];

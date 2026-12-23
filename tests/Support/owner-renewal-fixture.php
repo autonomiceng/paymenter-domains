@@ -61,7 +61,7 @@ $bounded=static function(callable $read):mixed {
     $operations=0;
     foreach($queries as $query){
         expect(!preg_match('/^(?:insert|update|delete) /i',$query['query']),'Owner read has no database writes');
-        if(str_contains($query['query'],'from "domains_operations"')){$operations++;expect(str_contains($query['query'],'limit'),'Owner renewal operation reads are bounded');}
+        if(str_contains($query['query'],'from "domains_operations"')){$operations++;expect(preg_match('/limit|"laravel_row" <=/',$query['query'])===1,'Owner renewal operation reads are bounded');}
     }
     expect($operations>0,'Owner renewal read checks operation queries');return $result;
 };

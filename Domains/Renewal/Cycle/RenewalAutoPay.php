@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use App\Models\{BillingAgreement, Gateway, Service, User};
 
 /** Read-only consent display. */
@@ -20,7 +21,11 @@ final readonly class RenewalAutoPay
      * default, or a renewing service is linked to one of the owner's saved methods. Errors read Off. */
     public static function account(?User $user): bool
     {
-        if (!$user) { return false; }
+        return $user !== null && AccountPageReads::get(__METHOD__, $user->id, fn (): bool => self::consents($user));
+    }
+
+    private static function consents(User $user): bool
+    {
         try {
             $gateways = Gateway::where('enabled', true)->get();
             foreach ($gateways as $gateway) {

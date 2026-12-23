@@ -169,13 +169,16 @@ final class InvoiceMoney
     public static function projectBatch(iterable $invoices,iterable $rows,iterable $peers): array
     { return InvoiceProjection::projectBatch($invoices, $rows, $peers); }
 
-    /** project() for the invoices one page or job pass asks about, read together at the first question. An unreadable invoice throws, as there. */
-    public static function reader(\Illuminate\Support\Collection $ids): \Closure
+    /** project() for the invoices one page or job pass asks about, read together at the first question. An unreadable invoice throws, as there.
+     * $money: what the page's other readers have read. */
+    public static function reader(\Illuminate\Support\Collection $ids, array &$money=[]): \Closure
     {
-        $ids=$ids->filter()->unique()->values();$money=null;
+        $ids=$ids->filter()->unique()->values();
         return static function(int $id) use($ids,&$money): array {
-            $money??=self::projectBatch(Invoice::whereIntegerInRaw('id',$ids)->get(),
-                InvoiceTransaction::with('gateway')->whereIntegerInRaw('invoice_id',$ids)->orderBy('id')->get(),self::peers($ids->all()));
+            if(!array_key_exists($id,$money)&&($new=$ids->diff(array_keys($money))->values())->isNotEmpty()){
+                $money+=self::projectBatch(Invoice::whereIntegerInRaw('id',$new)->get(),
+                    InvoiceTransaction::with('gateway')->whereIntegerInRaw('invoice_id',$new)->orderBy('id')->get(),self::peers($new->all()))+array_fill_keys($new->all(),null);
+            }
             return $money[$id]??throw new \DomainException('Invoice money is unavailable. Check the invoice payments.');
         };
     }

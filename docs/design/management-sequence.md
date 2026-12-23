@@ -13,6 +13,13 @@ Each entry advances at most one delta. Claims and consumption require unchanged 
 authority and configuration plus verified predecessor evidence. The next preimage comes
 only from that predecessor's retained, independent readback.
 
+A delta the registrar refused ends the whole request (`ManagementSequence::refuse`): confirmed deltas stay, the rest is
+closed unsent, and a new save is accepted at once. Only the refused delta carries the refusal, never the unsent request.
+`ManagementSequence::deciding` finds the delta that says how a request stands, and the form, the domain page and the
+customer's History read it, so History has one row per request. The refused read leaves the list as it was, so it becomes the
+saved DNS list and makes no earlier evidence out of date. NameSilo's rule for a refusal is under
+[refused records](api-contract.md#refused-records).
+
 Unknown or possibly sent deltas are reconciled by reads and never replayed. A failed
 unsealed preparation or retained, exact unconsumed-reservation proof permits the existing
 save/retirement boundary to close remaining unsent work. So does a changed configuration once the next delta

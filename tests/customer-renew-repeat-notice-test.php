@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
 require __DIR__.'/Support/staff-panel.php';require __DIR__.'/Support/renewal-runtime.php';
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs;
 use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
@@ -86,15 +87,15 @@ Illuminate\Support\Facades\Event::listen(Illuminate\Log\Events\MessageLogged::cl
 $retained=['status'=>'paid'];
 $projection=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainState(['active',null],[],null,[],'On',false,retained:$retained);
 $renewNow=new ReflectionMethod(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class,'renewNow');
-$check($retained===$renewNow->invoke($owners,$d->fresh(),true,$projection),'Failed repeat lookup keeps the retained state instead of offering an unchecked renewal');
+$check($retained===$renewNow->invoke($owners,$d->fresh(),true,$projection,DomainStateInputs::one($d->fresh())),'Failed repeat lookup keeps the retained state instead of offering an unchecked renewal');
 expect($lookupAttempts>0,'The fallback fixture reaches the repeat lookup');
 $check($diagnostics===[['exception_class'=>RuntimeException::class]],'Failure logs no exception message, domain, or query');
 $failLookup=false;
-same($goes->getTimestamp(),(new DateTimeImmutable($renewNow->invoke($owners,$d->fresh(),true,$projection)['repeat_at']))->getTimestamp(),'Successful recovery restores the repeat notice');
+same($goes->getTimestamp(),(new DateTimeImmutable($renewNow->invoke($owners,$d->fresh(),true,$projection,DomainStateInputs::one($d->fresh()))['repeat_at']))->getTimestamp(),'Successful recovery restores the repeat notice');
 $offsetNow=$completedAt->modify('+23 hours')->setTimezone(new DateTimeZone('Pacific/Kiritimati'));
 same($goes->getTimestamp(),Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::forDomain($d->fresh(),$offsetNow)?->getTimestamp(),'The recent-completion SQL cutoff preserves the instant across time zones');
 $other=clone $d;$other->registrar_key='namesilo';
-$otherOptions=$renewNow->invoke($owners,$other,true,$projection);
+$otherOptions=$renewNow->invoke($owners,$other,true,$projection,DomainStateInputs::one($d->fresh()));
 expect(($otherOptions['terms']??[])!==[]&&!isset($otherOptions['repeat_at']),'Non-Enom renewal options remain available without a repeat time');
 // Compare the actual pre-invoice time with a second paid renewal's fixed execution evidence.
 $invoice=$billing->invoice($d->id,$user,2);$second=Operation::where('invoice_id',$invoice->id)->sole();

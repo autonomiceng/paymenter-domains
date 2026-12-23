@@ -8,7 +8,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * rejectedAcquisition: register or transfer when acquisition ended without the domain, independent of cancelled/payment-return wording.
  * expiry: registrar-reported registration expiry (Y-m-d), null when unconfirmed.
  * renewalSchedule: expiry, issue and due dates (Y-m-d) from the saved registrar calendar; empty once invoiced or when unknown.
- * invoicesScheduled: renewal invoices go out by themselves (DomainStates::invoicesScheduled). autoPayCovers: Auto Pay covers the open renewal invoice (DomainStates::autoPay).
+ * invoicesScheduled: renewal invoices go out by themselves (DomainStates::invoicesScheduled). autoPayCovers: Auto Pay covers the open renewal invoice (DomainStates::autoPay); null for list rows, which show none.
  * renewalDue: due date (Y-m-d) of the exact retained pending renewal invoice, not expiry
  * or a projected renewal date; null when no matching issued invoice is confirmed. renewalPastDue: that date has passed (service clock, application time zone); false whenever renewalDue is null.
  * renewal: On or Off for an active domain's local renewal preference; otherwise empty. This does not describe the registrar's auto-renew setting.
@@ -21,7 +21,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * order: a pending order's payment (OwnedDomains::order): state unpaid, paid or cancelled, kind registration or transfer, invoice url when unpaid; empty otherwise.
  * autoPay: this service's saved payment method can be charged, so a scheduled renewal invoice is charged to it.
  * autoPayAccount: the account's Auto Pay switch on Payment methods is On, even when this service is not linked.
- * restoreFee: the restore fee at the registrar that holds the domain, with one year of renewal; null when unknown.
+ * restoreFee: the restore fee at the registrar that holds the domain, with one year of renewal; null when unknown or for list rows, whose history is empty too.
  * redemption: only a restore is possible, so the page shows that fee instead of the renewal rows.
  * invoiceLink: this expiry's renewal invoice in any status, redemption included: its name, url, payment status and the customer's action (DomainStates::renewalInvoice).
  * renewNow: eligible owner renewal request: url, terms and last request date

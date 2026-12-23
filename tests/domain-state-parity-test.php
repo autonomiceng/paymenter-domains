@@ -1,5 +1,6 @@
 <?php
-// MIT, Copyright (c) 2026 Autonomic Engineering. The Domains list and the domain page agree on every status case.
+// MIT, Copyright (c) 2026 Autonomic Engineering. The Domains list and the domain page agree on every status case,
+// and a customer's services read together say what each says alone, in the same queries for 30 domains as for three.
 declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
@@ -8,7 +9,7 @@ require __DIR__.'/Support/owner-pages.php';
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, StatusPill};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaries, NativePresenter};
 
 [$d,$invoice,$cycle]=$make(placeholderComFixtureName('state-parity-placeholder.com'));
 $user=$d->service->user;$op=Operation::where('domain_id',$d->id)->whereIn('action',['register','transfer'])->sole();
@@ -96,9 +97,30 @@ $cases=[
     'order failed'=>$order('rejected','paid'),
     'renewal off, expiring soon'=>function()use($d,$off,$clock,$expiry){DB::table('domains_domains')->where('id',$d->id)->update(['renewal_policy'=>$off]);$clock->instant=new DateTimeImmutable($expiry.'T12:00:00Z');$clock->instant=$clock->instant->modify('-10 days');},
 ];
+// Another domain of this customer in the same state: its service, requests and invoices as they are now.
+$copied=0;$copy=static function(int $from)use(&$copied):int {
+    $insert=static fn(string $table,object $row,array $set)=>DB::table($table)->insertGetId([...array_diff_key((array)$row,['id'=>1]),...$set]);
+    $source=DB::table('domains_domains')->where('id',$from)->first();$n=++$copied;
+    $service=$insert('services',DB::table('services')->where('id',$source->service_id)->first(),[]);
+    $domain=$insert('domains_domains',$source,['service_id'=>$service,'domain'=>$name='copy-'.$n.'-'.$source->domain,'reservation_name'=>$source->reservation_name===null?null:$name]);
+    foreach (DB::table('domains_operations')->where('domain_id',$from)->orderBy('id')->get() as $request) {
+        $bill=$insert('invoices',DB::table('invoices')->where('id',$request->invoice_id)->first(),['number'=>'copy-'.$n.'-'.$request->id]);
+        foreach (DB::table('invoice_transactions')->where('invoice_id',$request->invoice_id)->get() as $paid) { $insert('invoice_transactions',$paid,['invoice_id'=>$bill]); }
+        $line=$insert('invoice_items',DB::table('invoice_items')->where('id',$request->invoice_item_id)->first(),['invoice_id'=>$bill,'reference_id'=>$service]);
+        $key=str_replace(':'.$from.':',':'.$domain.':',$request->operation_key);
+        $insert('domains_operations',$request,['domain_id'=>$domain,'service_id'=>$service,'invoice_id'=>$bill,'invoice_item_id'=>$line,'operation_key'=>$key===$request->operation_key?$key.':copy-'.$n:$key]);
+    }
+    return $domain;
+};
+$services=static fn(array $ids)=>DB::table('domains_domains')->whereIn('id',$ids)->orderBy('id')->pluck('service_id')->all();
+$presenter=app()->makeWith(NativePresenter::class,['owned'=>$owners]);$copies=$apart=[];
 $drift=[];$seen=['invoice'=>[],'pill'=>[]];
 foreach ($cases as $case=>$change) {
-    $reset();$change();$v=$views();$seen['invoice'][$v['detail']['invoice']]=true;$seen['pill'][$v['detail']['pill'][0]]=true;
+    $reset();$change();$copies[$case]=$copy((int)$d->id);
+    // Beside every state so far, at this case's time.
+    $together=$presenter->services($user,$services([$d->id,...$copies]));
+    foreach ($services([$d->id,$copies[$case]]) as $id) { if ($together[$id]!=$presenter->service($user,$id)) { $apart[]=$case; } }
+    $v=$views();$seen['invoice'][$v['detail']['invoice']]=true;$seen['pill'][$v['detail']['pill'][0]]=true;
     if ($v['list']===null) { $drift[]=$case.': missing from the list'; continue; }
     foreach (['pill','invoice','expires'] as $axis) { if ($axis==='invoice'&&$v['list'][$axis]==='missing'&&$v['detail'][$axis]==='other') { continue; } if ($v['list'][$axis]!==$v['detail'][$axis]) { $drift[]=$case.' '.$axis.': list '.json_encode($v['list'][$axis]).' page '.json_encode($v['detail'][$axis]); } }
     if ($v['detail']['renewal']!==null && $v['list']['renewal']!==$v['detail']['renewal']) { $drift[]=$case.' renewal: list '.json_encode($v['list']['renewal']).' page '.json_encode($v['detail']['renewal']); }
@@ -109,6 +131,15 @@ same([],$drift,'The list and the domain page agree: '.implode('; ',$drift));
 $tokens=array_keys($seen['invoice']);sort($tokens);
 same(['cancelled','other','paid','review'],$tokens,'Every renewal invoice word is covered: '.implode(', ',$tokens));
 expect(count($seen['pill'])>=8,'The cases cover many statuses: '.implode(', ',array_keys($seen['pill'])));
+$reset();$together=$presenter->services($user,$services($copies));
+foreach (array_combine(array_keys($copies),$services($copies)) as $case=>$id) { if ($together[$id]!=$presenter->service($user,$id)) { $apart[]=$case.', in the full list'; } }
+same([],$apart,'A domain read with others is the domain read alone: '.implode('; ',$apart));
+$queries=static function(array $ids)use($presenter,$user):int { DB::flushQueryLog();DB::enableQueryLog();$read=count($presenter->services($user,$ids));$count=count(DB::getQueryLog());DB::disableQueryLog();same(count($ids),$read,'Every domain is read');return $count; };
+$three=array_values(array_intersect_key($copies,['renewal due'=>1,'order unpaid'=>1,'adopted, renewal due'=>1]));$thirty=$three;
+for ($i=1;$i<10;$i++) { foreach ($three as $from) { $thirty[]=$copy($from); } }
+[$few,$many]=[$queries($services($three)),$queries($services($thirty))];
+same([30,$few],[count($thirty),$many],'Thirty domains take as many queries as three');
+DB::flushQueryLog();DB::enableQueryLog();same([[],1],[$presenter->services($user,[0]),count(DB::getQueryLog())],'Services without a domain cost one query');DB::disableQueryLog();
 // Where the owner can request a new invoice, the page's Renew now form replaces the settled invoice's word; the list keeps the word.
 $reset();$retire();$v=$views();$page=$owners->present($d->fresh());
 same(['cancelled','other'],[$v['list']['invoice'],$v['detail']['invoice']],'A retired invoice reads cancelled on the list; the page offers the form instead');

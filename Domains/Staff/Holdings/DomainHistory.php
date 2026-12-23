@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
     Labels, RequestFacts, StaffOperationReview, StaffReviewHistory,
 };
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
@@ -22,10 +23,10 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class DomainHistory
 {
     private const HOLDINGS = ['stop' => 'Auto-renew turned off', 'resume' => 'Auto-renew turned on', 'reprice' => 'Renewal price updated', 'resume_observation' => 'Sync resumed'];
-    /** @return list<Operation|array> */
-    public static function entries(Domain $domain): array
+    /** @param ?DomainStateInputs $in the page's own reader @return list<Operation|array> */
+    public static function entries(Domain $domain, ?DomainStateInputs $in=null): array
     {
-        $rows=self::operationEntries($domain);
+        $rows=self::operationEntries($domain,$in);
         $holdings=[]; $audits=[];
         try { $holdings=$domain->renewal_policy['staff_holdings']??[]; } catch (\Throwable) {}
         $holdings=is_array($holdings)&&array_is_list($holdings)?array_filter($holdings,'is_array'):[];
@@ -67,7 +68,7 @@ final class DomainHistory
         return array_map(fn($k)=>$rows[$k],$keys);
     }
     /** @return list<Operation|array> each request, then the events about it */
-    private static function operationEntries(Domain $domain): array
+    private static function operationEntries(Domain $domain, ?DomainStateInputs $in): array
     {
         $rows=DomainQueries::operations($domain)->with('invoice:id,status')->orderByDesc('id')->get()->all();
         Operation::loadAcquisitionAttempts($rows);
@@ -75,7 +76,7 @@ final class DomainHistory
         $departed=DepartedHistory::closed($domain);
         // One read of the renewals' attempt facts serves every Sent row.
         $renewals=RenewalAttempt::loaded(array_filter($rows,fn($op)=>$op->action==='renew'));
-        $moneyFor=InvoiceMoney::reader(collect($rows)->filter->returnDecided()->pluck('invoice_id'));
+        $returned=collect($rows)->filter->returnDecided()->pluck('invoice_id');$moneyFor=$in?->money($returned)??InvoiceMoney::reader($returned);
         foreach ($rows as $op) {
             if(is_array($op)){continue;}
             $renewal=$renewals[$op->id]??null;

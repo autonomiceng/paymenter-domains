@@ -27,9 +27,8 @@ InvoiceTransaction::create(['invoice_id'=>$creditedInvoice->id, 'amount'=>$credi
 same(['amount'=>$credited->amount,'currency'=>'USD'], $refunds->creditRejected($credited->id), 'Late credit is actually returned');
 $before = $rows();
 try {
-    $options = $billing->requestOptions($creditedDomain->fresh());
     $choices = $billing->renewalChoices($creditedDomain->fresh());
-    $check(in_array(1, $options['terms'], true) && isset($choices['lines'][1]), 'Fully credited retired renewal keeps its owner renewal choices');
+    $check(in_array(1, $choices['terms'], true) && isset($choices['lines'][1]), 'Fully credited retired renewal keeps its owner renewal choices');
 } catch (DomainException $e) {
     $check(false, 'Fully credited retired renewal keeps its owner renewal choices');
 }

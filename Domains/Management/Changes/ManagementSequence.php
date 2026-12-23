@@ -88,13 +88,25 @@ final class ManagementSequence
         self::pair($parent,$step);
         ManagementAuthority::retire($step, ['actor_id'=>$actor, 'at'=>$at->format(DATE_ATOM)], $at);
     }
-    /** The registrar refused the prerequisite, so the owner's unsent request ends with it and can be saved again. */
-    public static function refuseParent(Operation $step, $operations, \DateTimeImmutable $at): void
+    /** The registrar refused a step, so the owner's request ends with it and can be saved again. Confirmed steps stay and the rest is never sent. */
+    public static function refuse(Operation $step, $operations, \DateTimeImmutable $at): void
     {
-        $parent=$operations->firstWhere('operation_key',self::parentKey($step->policy['management'] ?? null));
-        if (!$parent || !self::prerequisite($parent->policy['management'] ?? null) || !in_array($parent->state,['queued','held'],true) || !ManagementEvidence::idle($parent)) { return; }
-        self::pair($parent,$step);
-        Operations::apply($parent, OperationEvent::Close, ['safe_code'=>'management_provider_refused','completed_at'=>$at]);
+        $key=self::parentKey($step->policy['management'] ?? null);$parent=$key===null?$step:$operations->firstWhere('operation_key',$key);
+        if (!$parent) { return; }
+        $planned=self::plan($parent->policy['management'] ?? null)!==null;
+        foreach ($planned?self::members($parent,$operations):[$parent] as $op) {
+            if ($op->id===$step->id || !in_array($op->state,['queued','held'],true) || !ManagementEvidence::idle($op)) { continue; }
+            $planned?self::pairPlan($parent,$op):self::pair($parent,$step);
+            Operations::apply($op, OperationEvent::Close, ['safe_code'=>$planned?'management_definitely_unsent':'management_provider_refused','completed_at'=>$at]);
+        }
+    }
+    /** The step that says how a request stands: the first one not confirmed. A refusal is that step's own, never the request's unsent last step's. */
+    public static function deciding(Operation $request, $operations): Operation
+    {
+        foreach (self::plan($request->policy['management'] ?? null)['steps'] ?? [] as $step) {
+            $op=$operations->firstWhere('operation_key',$step['key']);
+            if ($op && $op->state!=='succeeded') { return $op; }
+        } return $request;
     }
     /** Enter the predecessor through the same engine. Unknown sealed work is only read, never sent again. */
     public static function prepare(int $id, DomainManagement $engine, ManagementProtocol $driver, RequestOrigin $origin, \DateTimeImmutable $now, int $seconds): bool

@@ -5,11 +5,15 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 /** Trusted composition only; no default sender or installed factory. Never selects today's seller. */
 final readonly class OwnerPorts
 {
     public function __construct(private ?\Closure $factory = null) {}
+    /** A page asks once per account. */
     public function forDomain(Domain $domain): ManagementProtocol
+    { return AccountPageReads::get(__METHOD__, $domain->server_id.'|'.$domain->registrar_key.'|'.$domain->account_fingerprint, fn () => $this->read($domain)); }
+    private function read(Domain $domain): ManagementProtocol
     {
         if (!in_array($domain->registrar_key,['enom','namesilo'],true)) { throw new \DomainException('Unsupported owner setup.'); }
         $account = Account::where('server_id', $domain->server_id)->firstOrFail();

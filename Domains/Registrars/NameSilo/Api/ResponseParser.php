@@ -8,6 +8,8 @@ final class ResponseParser
 {
     /** Codes that refuse the key or the account, whatever was asked. */
     public const ACCOUNT_REFUSALS = [109,110,111,112,113,116,117,118,120];
+    /** Codes that refuse any command before it is done. */
+    public const REFUSALS = [101,102,103,104,105,106,107,108,109,110,111,112,113,114,116,117,118,119,120];
     public function parse(#[\SensitiveParameter] string $body, RegistrarRequest|PurchaseMapping $request,
         #[\SensitiveParameter] string $key): RegistrarResult
     {
@@ -98,7 +100,6 @@ final class ResponseParser
 
     private static function refusal(string $command, int $code): bool
     {
-        $common = [101,102,103,104,105,106,107,108,109,110,111,112,113,114,116,117,118,119,120];
         $specific = match ($command) {
             'getDomainInfo' => [200],
             'checkRegisterAvailability', 'checkTransferAvailability' => [267],
@@ -107,7 +108,7 @@ final class ResponseParser
             'renewDomain' => [263,264],
             default => [],
         };
-        return in_array($code, [...$common, ...$specific], true);
+        return in_array($code, [...self::REFUSALS, ...$specific], true);
     }
 
     private function scope(int $code): RejectionScope

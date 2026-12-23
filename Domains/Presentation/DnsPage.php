@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,ManagementProgress,ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress,ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -39,7 +39,7 @@ final readonly class DnsPage
         if ($sending||in_array($undone,['dns','srv'],true)) {
             [$gone,$made,$partly]=rescue(fn()=>OwnerRecords::left($op,array_column(array_filter($list,fn($item)=>$item['action']===$op->action),'row')),[[],[],false]);
             $old=array_filter($list,fn($item)=>in_array($item['row'],$gone,true));
-            if (!$sending) { if ($old||$made) { $failed=['key'=>reset($old)['key']??null,'row'=>$made[0]??reset($old)['row'],'failed'=>self::ending($op,$made?'save':'delete',$partly)]; } }
+            if (!$sending) { if ($old||$made) { $failed=['key'=>reset($old)['key']??null,'row'=>$made[0]??reset($old)['row'],'failed'=>self::ending($op,$ended['outcome'],$made?'save':'delete',$partly)]; } }
             else {
                 // The new record stands in for the old one until the registrar answers.
                 foreach ($made as $row) { if (!in_array($row,array_column($list,'row'),true)) { $list[]=self::item($row,null,-1); } }
@@ -52,11 +52,11 @@ final readonly class DnsPage
         return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&isset($dns['actions']['dns']),$sending,$full,$failed,
             $dns['saved']?self::saved($d,$page,$undone==='nameservers'):null,$moving,$partial);
     }
-    /** How a save ended without being saved, for what was still $asked. Only a recorded refusal is the registrar's. A sequence ends early only when its rest was never sent. */
-    private static function ending(Operation $op,string $asked,bool $partly): string
+    /** How a save ended without being saved, for what was still $asked. Only a recorded refusal is the registrar's. A sequence that ends early without one never sent its rest. */
+    private static function ending(Operation $op,?string $outcome,string $asked,bool $partly): string
     {
-        if (ManagementSequence::plan($op->policy['management'])!==null) { return $partly?$asked.' left':'unsent'; }
-        return match(ManagementEvidence::outcome($op)) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',default=>'unconfirmed' };
+        if ($partly) { return $asked.' left'; }
+        return match($outcome) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',default=>ManagementSequence::plan($op->policy['management'])!==null?'unsent':'unconfirmed' };
     }
     private static function saved(Domain $d,OwnedDomain $page,bool $failed): array
     {

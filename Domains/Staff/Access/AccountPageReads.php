@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Access;
 
 use Illuminate\Support\Facades\DB;
 
-/** Local display reads shared by a staff page and its action visibility callbacks. */
+/** Local account reads shared by a staff page and its action visibility callbacks, or by one customer page or list. */
 final class AccountPageReads
 {
     private array $values = [];
@@ -20,7 +20,15 @@ final class AccountPageReads
         request()->attributes->remove(self::class);
     }
 
-    /** Cache only during Blade rendering. Actions, workers and locked checks read fresh evidence. */
+    /** One page's reads. Inside another page's, they share that page's. */
+    public static function during(\Closure $page): mixed
+    {
+        if (!app()->bound('request') || request()->attributes->get(self::class) instanceof self) { return $page(); }
+        self::begin();
+        try { return $page(); } finally { self::end(); }
+    }
+
+    /** Cache only while a page is built, a refusal included. Actions, workers and locked checks read fresh evidence. */
     public static function get(string $source, string|int $key, \Closure $read): mixed
     {
         $cache = app()->bound('request') ? request()->attributes->get(self::class) : null;
@@ -28,8 +36,9 @@ final class AccountPageReads
             return $read();
         }
         if (!array_key_exists($key, $cache->values[$source] ?? [])) {
-            $cache->values[$source][$key] = $read();
+            try { $cache->values[$source][$key] = $read(); } catch (\DomainException $refused) { $cache->values[$source][$key] = $refused; }
         }
-        return $cache->values[$source][$key];
+        $value = $cache->values[$source][$key];
+        return $value instanceof \DomainException ? throw $value : $value;
     }
 }

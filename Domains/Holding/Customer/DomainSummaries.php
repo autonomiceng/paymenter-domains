@@ -4,20 +4,20 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use App\Models\{User,Service};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainSummary, Presentation\Missing, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 /** Batched local projection. No transport, writes, locks, lazy model relations or actor cache. */
 final class DomainSummaries
 {
-    public function one(User $owner,int $id,?int $now=null): ?DomainSummary
-    { return $this->batch($owner,[$id],$now)['managed:'.$id]??null; }
+    public function one(User $owner,int $id,?int $now=null,?DomainStateInputs $inputs=null): ?DomainSummary
+    { return $this->batch($owner,[$id],$now,$inputs)['managed:'.$id]??null; }
     public function services(User $owner,array $ids,?int $now=null): array
     {
         if (count($ids)>250) { throw new \InvalidArgumentException('At most 250 services per batch.'); }
@@ -33,7 +33,10 @@ final class DomainSummaries
         foreach ((clone $base)->pluck('id')->chunk(250) as $ids) { $rows+=$this->batch($owner,$ids->all(),$now); }
         return array_filter($rows,fn($row)=>!$row->abandoned && !$row->neverPaidOrder());
     }
-    public function batch(User $owner,array $domainIds,?int $now=null): array
+    /** $inputs: the page's own reader of these domains. */
+    public function batch(User $owner,array $domainIds,?int $now=null,?DomainStateInputs $inputs=null): array
+    { return AccountPageReads::during(fn()=>$this->rows($owner,$domainIds,$now,$inputs)); }
+    private function rows(User $owner,array $domainIds,?int $now,?DomainStateInputs $inputs): array
     {
         $domainIds=array_unique($domainIds);
         if (count($domainIds)>250) { throw new \InvalidArgumentException('At most 250 domains per batch.'); }
@@ -41,11 +44,9 @@ final class DomainSummaries
         $now??=app(Clock::class)->now()->getTimestamp();
         $domains=Domain::where('user_id',$owner->id)->whereIn('id',$domainIds)->nativeOwner($owner->id)->get()->keyBy('id')->all();
         $services=Service::with('user')->whereIn('id',array_map(fn($d)=>$d->service_id,$domains))->where('user_id',$owner->id)->get()->keyBy('id')->all();
-        $renewals=HolderPricing::memo($domains);
         // Status, order and renewal: the same projection the domain page reads, loaded once for the batch.
         // Billing issues renewals on the clock's own date, so the projection and the billing dates below use the clock's time zone, as the domain page does.
-        $inputs=DomainStateInputs::load($domains,$services);$at=(new \DateTimeImmutable('@'.$now))->setTimezone(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimezone());
-        $testServers=Account::whereIn('server_id',array_map(fn($d)=>$d->server_id,$domains))->where('environment','test')->pluck('server_id')->all();
+        $inputs??=DomainStateInputs::load($domains,$services);$at=(new \DateTimeImmutable('@'.$now))->setTimezone(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimezone());
         $out=[];
         foreach ($domains as $id=>$t) {
             $states=[];$invoiceCancelled=false;
@@ -59,7 +60,7 @@ final class DomainSummaries
             $reminderOff=RenewalStop::adopted($state->stops);
             if ($t->provenance==='adopted') { $states[]='adopt.provenance'; }
             if ($state->stops['policy']===null) { $states[]='domain.review'; } elseif ($off && !$pending) { $states[]='adopt.renewal_off'; }
-            if (!$pending) { try { if ($s->currency_code==='USD') { $price=MoneyDisplay::charge(HolderPricing::shown($t,$s,(new \DateTimeImmutable)->setTimestamp($now),$renewals)); } } catch (\Throwable) {} }
+            if (!$pending) { try { if ($s->currency_code==='USD') { $price=MoneyDisplay::charge($inputs->price($t,$s,(new \DateTimeImmutable)->setTimestamp($now))); } } catch (\Throwable) {} }
             if($t->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
             // The renewal invoice the page shows, in the same words; with none, the saved calendar's next one.
             if ($invoice=$state->invoice()) {
@@ -80,7 +81,7 @@ final class DomainSummaries
             [$status,$reason]=$managedStatus??[null,null];
             $out['managed:'.$id]=new DomainSummary($t->domain,null,'managed',$registration,array_values(array_unique($states)),DomainSummaryStrings::all(),
                 $expiry,$precision,$source,$due,$price,['detail'=>$url,'invoiceHistory'=>$pending?route('invoices'):null,'support'=>Missing::supportUrl()],
-                renewalOff:$off,renewalReminderOff:$reminderOff,renewalDueProjected:$projected,testEnvironment:in_array($t->server_id,$testServers),
+                renewalOff:$off,renewalReminderOff:$reminderOff,renewalDueProjected:$projected,testEnvironment:$inputs->account($t)?->environment==='test',
                 nameservers:ObservationProjection::nameservers($t)?->toArray(),statusState:$status,statusReason:$reason,demo:DemoData::is($t),
                 daysLeft:$expiry?$state->daysLeft:null,
                 renewalInvoiceMissing:$invoiceMissing,expiryWaits:$waits,renewalIssueAt:$issue,order:$order,abandoned:$op && UnpaidAcquisitionProof::terminal($op,$t) && UnpaidAcquisitionProof::neverPaid($op),

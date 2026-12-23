@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use App\Models\{Credit, Invoice, InvoiceItem, InvoiceTransaction, Server, ServiceCancellation};
 use Illuminate\Support\Collection;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -12,8 +13,9 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
-/** What DomainStates::project reads for a set of owned domains, in a fixed number of queries for up to 250 domains.
- * The Domains list loads a batch; the domain page loads its one domain. Reads only: no locks, writes or provider calls. */
+/** What DomainStates::project and OwnedDomains::pages read for a set of owned domains, in a fixed number of queries for up to 250 domains.
+ * The Domains list loads a batch; the domain page loads its one domain and shares this reader between its parts, staff pages included.
+ * It lives for one page. Reads only: no locks, writes or provider calls, and no check before a write asks it. */
 final class DomainStateInputs
 {
     private Collection $acquisitions, $cycles, $invoices, $items, $transactions, $cancel, $servers, $accounts;
@@ -23,20 +25,32 @@ final class DomainStateInputs
     private array $paying = [], $latestAttempts = [];
     /** @var array<int,RenewalAttempt> The current cycles' attempt facts by operation id, read once. */
     private array $renewals = [];
-    private \Closure $money;
+    /** @var Collection<int,int> Invoices whose money this page asks for, and what it has read (InvoiceMoney::reader). */
+    private Collection $paid;
+    private array $projected = [];
+    private ?Collection $requests = null;
+    private ?array $prices = null;
+    /** @var array<int,array> DomainBilling::renewalChoices by domain id, kept from the check that offered Renew now. */
+    public array $choices = [];
     /** @param array<int,Domain> $domains id => domain; @param array<int,\App\Models\Service> $services id => service */
     private function __construct(private array $domains, private array $services) {}
     public static function one(Domain $d): self
-    { return self::load([(int) $d->id => $d], $d->service ? [(int) $d->service_id => $d->service] : []); }
+    { return self::of([$d]); }
+    /** @param iterable<Domain> $domains */
+    public static function of(iterable $domains): self
+    { $domains = collect($domains)->keyBy('id'); return self::load($domains->all(), $domains->pluck('service')->filter()->keyBy('id')->all()); }
+    /** Requests of these domains' current generation. */
+    private static function current(array $ids): \Closure
+    { return fn ($q) => $q->join('domains_domains as d', 'd.id', '=', 'domains_operations.domain_id')->whereIn('d.id', $ids)->whereColumn('d.authority_generation', 'domains_operations.authority_generation'); }
     public static function load(array $domains, array $services): self
     {
         $in = new self($domains, $services); $ids = array_keys($domains);
-        $current = fn ($q) => $q->join('domains_domains as d', 'd.id', '=', 'domains_operations.domain_id')->whereIn('d.id', $ids)
-            ->whereColumn('d.authority_generation', 'domains_operations.authority_generation');
+        $current = self::current($ids);
         $in->acquisitions = $ids ? Operation::withAcquisitionStep()->whereIn('id', Operation::selectRaw('max(domains_operations.id)')->tap($current)
             ->whereColumn('d.account_fingerprint', 'domains_operations.account_fingerprint')->whereIn('action', ['register', 'transfer'])->groupBy('domain_id'))
             ->limit(250)->get()->keyBy('domain_id') : collect();
-        Operation::loadAcquisitionAttempts($in->acquisitions);
+        Operation::loadAcquisitionAttempts($in->acquisitions->each(fn ($op) => $op->setRelation('domain', $domains[$op->domain_id])),
+            sends: $in->acquisitions->contains(fn ($op) => in_array($op->state, ['waiting', 'queued', 'held'], true)));
         // The current cycle: the newest request under this expiry's renewal key or one of its replacements.
         $keys = array_map(fn ($d) => RenewalCycles::key($d), array_filter($domains, fn ($d) => $d->provider_expires_at !== null));
         // Groups of 25 domains keep the condition shallow: SQLite refuses one flat chain of 500 terms.
@@ -50,7 +64,7 @@ final class DomainStateInputs
         $cycleInvoices = $in->cycles->pluck('invoice_id')->filter()->all();
         $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])->get()->keyBy('id');
         $in->items = InvoiceItem::whereIn('invoice_id', $cycleInvoices)->get();
-        $in->money = InvoiceMoney::reader($in->acquisitions->filter(OwnedDomains::readsOrderMoney(...))->concat($in->cycles->filter->moneyRecorded())->pluck('invoice_id'));
+        $in->paid = $in->acquisitions->filter(OwnedDomains::readsOrderMoney(...))->concat($in->cycles->filter->moneyRecorded())->pluck('invoice_id');
         // An unpaid order's payments too: a cancelled order says nothing was charged only when no payment came in or is on its way.
         $ordered = $in->acquisitions->filter(Operations::waitsForPayment(...))->pluck('invoice_id')->filter()->all();
         $in->transactions = InvoiceTransaction::whereIn('invoice_id', array_values(array_unique([...$cycleInvoices, ...$ordered])))->get();
@@ -63,7 +77,7 @@ final class DomainStateInputs
         $in->servers = Server::with('settings')->whereIn('id', [...array_map(fn ($d) => $d->server_id, $domains), ...$waiting->pluck('server_id')->all()])->get()->keyBy('id');
         // One read of the current cycles' attempt facts serves every registrar check line on the page.
         $in->renewals = RenewalAttempt::loaded($in->cycles);
-        $in->accounts = $waiting->isEmpty() ? collect() : Account::whereIn('server_id', $waiting->pluck('server_id')->unique()->all())->get()->groupBy('server_id');
+        $in->accounts = Account::whereIn('server_id', $in->servers->keys())->get()->groupBy('server_id');
         $in->prove();
         return $in;
     }
@@ -103,8 +117,25 @@ final class DomainStateInputs
     { return $this->transactions->where('invoice_id',$invoice->id)->contains('status',\App\Enums\InvoiceTransactionStatus::Processing); }
     /** Invoice ids with a payment that succeeded or is processing, for OwnedDomains::order. */
     public function paying(): array { return $this->paying; }
-    /** Money of the orders and renewals that recorded a return, read once for the batch (InvoiceMoney::reader). */
-    public function money(): \Closure { return $this->money; }
+    /** Money of the orders and renewals that recorded a return, and of $more invoices, each read once for the page (InvoiceMoney::reader). */
+    public function money(?Collection $more = null): \Closure
+    { $this->paid = $this->paid->concat($more ?? []); return InvoiceMoney::reader($this->paid, $this->projected); }
+    public function account(Domain $d): ?Account { return $this->accounts->get($d->server_id)?->first(); }
+    /** The renewal price the page shows (HolderPricing::shown). */
+    public function price(Domain $d, \App\Models\Service $service, \DateTimeImmutable $now): string
+    { $this->prices ??= HolderPricing::memo($this->domains); return HolderPricing::shown($d, $service, $now, $this->prices); }
+    /** The 100 last changed requests of the domain's current generation and account, newest first. */
+    public function requests(Domain $d): Collection
+    {
+        if ($this->requests === null) {
+            $rows = Operation::select('domains_operations.*')->tap(self::current(array_keys($this->domains)))->whereColumn('d.account_fingerprint', 'domains_operations.account_fingerprint')
+                ->orderByDesc('domains_operations.updated_at')->orderByDesc('domains_operations.id')->groupLimit(100, 'domains_operations.domain_id')->get()->each(fn ($op) => $op->setRelation('domain', $this->domains[$op->domain_id]));
+            Operation::loadManagementAttempts($rows);
+            $this->money($rows->where('action', 'renew')->filter->moneyRecorded()->pluck('invoice_id'));
+            $this->requests = $rows->groupBy('domain_id');
+        }
+        return $this->requests->get($d->id, collect());
+    }
     public function service(Domain $d): ?\App\Models\Service { return $this->services[$d->service_id] ?? null; }
     public function cycle(Domain $d): ?Operation { return $this->cycles->get($d->id); }
     public function unproven(Domain $d): bool { return isset($this->unproven[$d->id]); }

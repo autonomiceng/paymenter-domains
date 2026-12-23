@@ -28,4 +28,7 @@ $dom=storefrontDom(view('domains::management.dns-inventory',['section'=>['invent
 same([0.0,1.0],[$dom->evaluate('count(//tr[td[@data-label="Type"]="A"][@data-read-only])'),$dom->evaluate('count(//tr[td[@data-label="Type"]="TXT"][@data-read-only])')],
     'Only the type the page cannot edit is read-only');
 same(1,$supportLink($dom),'An unsupported record type still links to support');
+// An SRV record keeps the name behind its service and protocol.
+$srv=['service'=>'sip','protocol'=>'tcp','port'=>5060,'priority'=>1,'weight'=>5,'target'=>'sip.example.test'];
+same(['_sip._tcp.office','_sip._tcp'],array_column(\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::dnsInventory([],[$srv+['name'=>'office'],$srv]),'name'),'An SRV record shows its whole name');
 $nativeSuccessful=true;echo "DNS read-only note passed.\n";
