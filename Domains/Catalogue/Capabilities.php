@@ -101,11 +101,11 @@ final class Capabilities
         $row = $this->ports->loadBatch([new Query($b, [$name], 'renew')], Context::Holder)[0][0];
         return $this->current($row->observation());
     }
-    /** Forecast only; normalized annual observations remain estimates, never dispatch grants. */
-    public function costs(AccountBinding $b): array
+    /** Forecast only, for these endings; normalized annual observations remain estimates, never dispatch grants. */
+    public function costs(AccountBinding $b, array $endings): array
     {
         $out=[];
-        Tld::where('server_id',$b->serverId)->where('account_fingerprint',$b->fingerprint)
+        Tld::where('server_id',$b->serverId)->where('account_fingerprint',$b->fingerprint)->whereIn('tld',$endings)
             ->orderBy('id')->chunkById(StaffCatalogue::ACCOUNT_BATCH,function($rows)use($b,&$out):void {
                 $q=new Query($b,$rows->pluck('tld')->all(),'renew'); ($this->authorize)($q,Context::Holder);
                 foreach($this->ports->loadBatch([$q],Context::Holder)[0] as $row){$out[$row->decision->tld]=$this->current($row->observation());}

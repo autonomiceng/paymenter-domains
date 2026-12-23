@@ -17,19 +17,13 @@ final class BalanceForecast
 {
     public static function for(Account $account, \DateTimeImmutable $now, ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $catalogue=null): array
     {
-        $total='0.000000';$unknown=0;$count=0;$unreadable=0;$unpriced=0;$unobserved=[];
+        $total='0.000000';$unknown=0;$count=0;$unreadable=0;$unpriced=0;$unobserved=[];$priced=[];
         $settings=Server::find($account->server_id)?->settings()->whereIn('key',SettingsInventory::CALENDAR)->get();
         try{$timing=$settings?BillingCalendar::timing($settings):null;}catch(\Throwable){$timing=null;}
         $catalogue ??= \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
         try{$binding=$catalogue?AccountBindings::binding($account):null;}catch(\Throwable){$binding=null;}
-        $rates=$catalogue ? ($binding?$catalogue->costs($binding):[]) : Price::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
-            ->where('action','renew')->where('currency','USD')->get();
-        // Current costs omit stale/disabled observations. Preserve their existence separately from a missing read.
-        $observed=$catalogue&&$binding?Price::where('server_id',$account->server_id)->where('registrar_key',$account->registrar_key)
-            ->where('account_fingerprint',$account->account_fingerprint)->where('action','renew')->where('term',1)->where('currency','USD')
-            ->whereNotNull('cost_enabled')->pluck('tld')->flip()->all():[];
         Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
-            ->whereIn('status',['active','expired','grace'])->with(['service','operations.item'])->chunkById(500,function($domains)use($rates,$now,$timing,$catalogue,$observed,&$total,&$unknown,&$count,&$unreadable,&$unpriced,&$unobserved):void {
+            ->whereIn('status',['active','expired','grace'])->with(['service','operations.item'])->chunkById(500,function($domains)use($now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
             $serviceIds=$domains->pluck('service_id')->all();
             $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$serviceIds)->get(),$serviceIds,true)->groupBy('service_id');
             $invoices=Invoice::whereKey($domains->flatMap(fn($d)=>$d->operations->pluck('invoice_id'))->filter()->unique())->get()->keyBy('id');
@@ -53,8 +47,7 @@ final class BalanceForecast
                 if($open->isNotEmpty()){
                     foreach($open as $op){
                         $count++;$due=$invoices->get($op->invoice_id)?->due_at?->format('Y-m-d')??($op->policy['calendar']['due']??null);
-                        $cost=self::cost($rates,$d->tld,(int)$op->term,$now);
-                        if(self::withinWindow($due,$d->provider_expires_at?->format('Y-m-d'),$now)===null){$unknown++;}elseif($cost===null){$unknown++;$unpriced++;if($catalogue&&!isset($observed[$d->tld])){$unobserved[$d->tld]=($unobserved[$d->tld]??0)+1;}}else{$total=bcadd($total,$cost,6);}
+                        if(self::withinWindow($due,$d->provider_expires_at?->format('Y-m-d'),$now)===null){$unknown++;}else{$priced[]=[$d->tld,(int)$op->term];}
                     }
                     continue;
                 }
@@ -69,10 +62,21 @@ final class BalanceForecast
                 $within=self::withinWindow($due,$expiry,$now);
                 if($within===null){$unknown++;$count++;continue;}
                 if(!$within){continue;}
-                $count++;$cost=self::cost($rates,$d->tld,1,$now);
-                if($cost===null){$unknown++;$unpriced++;if($catalogue&&!isset($observed[$d->tld])){$unobserved[$d->tld]=($unobserved[$d->tld]??0)+1;}}else{$total=bcadd($total,$cost,6);}
+                $count++;$priced[]=[$d->tld,1];
             }
         });
+        // Only the endings of due renewals need a cost; the account may offer hundreds more.
+        $endings=array_values(array_unique(array_column($priced,0)));
+        $rates=$catalogue ? ($binding?$catalogue->costs($binding,$endings):[]) : Price::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
+            ->whereIn('tld',$endings)->where('action','renew')->where('currency','USD')->get();
+        // Current costs omit stale/disabled observations. Preserve their existence separately from a missing read.
+        $observed=$catalogue&&$binding?Price::where('server_id',$account->server_id)->where('registrar_key',$account->registrar_key)
+            ->where('account_fingerprint',$account->account_fingerprint)->whereIn('tld',$endings)->where('action','renew')->where('term',1)->where('currency','USD')
+            ->whereNotNull('cost_enabled')->pluck('tld')->flip()->all():[];
+        foreach($priced as [$tld,$years]){
+            $cost=self::cost($rates,$tld,$years,$now);
+            if($cost===null){$unknown++;$unpriced++;if($catalogue&&!isset($observed[$tld])){$unobserved[$tld]=($unobserved[$tld]??0)+1;}}else{$total=bcadd($total,$cost,6);}
+        }
         // Unpriced renewals have a known date but no current registrar cost; the price read fills them.
         return ['total'=>$total,'currency'=>'USD','unknown'=>$unknown,'count'=>$count,'unreadable'=>$unreadable,'unpriced'=>$unpriced,'unobserved'=>$unobserved];
     }
