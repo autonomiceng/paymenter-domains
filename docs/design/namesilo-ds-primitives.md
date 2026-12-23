@@ -24,7 +24,7 @@ A DS change is a [sequence](management-sequence.md) of one step:
 
 - `plan` reads the list. It refuses to add a record that is there, to remove one that isn't, and to remove the last one
   without `confirm_last_delete`, which carries the answer of the form's confirm step.
-- `prepare` reads the list again and stops if it changed.
+- `prepare` checks the current nameservers in the ownership reply before an add. The registrar’s own DNS does not sign the zone, so an add stops there. For either action, it reads the list again and stops if it changed.
 - `observe` proves the exact change with every other record kept (`Ds::confirm`). An acknowledgement alone proves nothing.
   A refusal ends the request once the complete list is still the one it started from.
 

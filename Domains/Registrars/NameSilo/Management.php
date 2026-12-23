@@ -328,7 +328,12 @@ class Management extends ManagementProtocol
     { return $r->action === 'ds_add' ? DsMapping::add($r->name, $r->payload()['ds']) : DsMapping::delete($r->name, $r->payload()['ds']); }
     private function prepareDs(ManagementRequest $r, RequestContext $c): array
     {
-        $this->owned($r, $c);
+        $current = $this->owned($r, $c);
+        // The domain may have moved since the last sync. Its current host must be able to sign the zone.
+        if ($r->action === 'ds_add') {
+            $hosts = ManagementPayload::nameservers(array_map(fn ($row) => $row['nameserver'] ?? null, $current['nameservers'] ?? []), $r->binding->registrarKey);
+            if (RegistrarRegistry::registrarDns($r->binding->registrarKey, $hosts)) { throw new ManagementStopped('ds_unsigned'); }
+        }
         if (Ds::records($r->sequence()['preimage']) !== Ds::records(Ds::inventory($this->dsBody($r, $c)))) {
             throw new \DomainException('DS inventory changed.');
         }

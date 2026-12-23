@@ -170,4 +170,10 @@ $dsSend('ds_delete',$key,true);same('succeeded',$dsRun()->state,'The last record
 // A TLD whose registry takes public keys.
 $wire->ds=[['keyTag'=>'27578','algorithm'=>'15']];$dsSend('ds_add',$key);
 same([DsState::KEY_RECORDS,3],[$session->get('errors')?->first('owner_action'),count($wire->writes)],'Key records are left alone, and the customer reads what to do');
+// Support moves the domain after the form is submitted. Only the preparation read sees the new host.
+$setup('dns-ds-moved',[$a],['ns1.provider.example.net','ns2.provider.example.net']);$read([]);
+$dsSend('ds_add',$key);$ms->ns=['NS1.DNSOWL.COM.','ns2.dnsowl.com','ns3.dnsowl.com'];
+$stopped=$dsRun();
+same(['rejected',[]],[$stopped->state,$wire->writes],'No DS add reaches a host that does not sign the zone');
+expect(str_contains($dsRow(),DsState::UNSIGNED),'The DNSSEC row explains why the add was stopped');
 $nativeSuccessful=true;echo "namesilo-dns-editor-test.php passed\n";
