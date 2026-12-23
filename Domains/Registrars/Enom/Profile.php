@@ -4,8 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
-use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
+use Paymenter\Extensions\Servers\Domains\Management\{Contacts\ContactDetails, Records\DnsRecord};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile;
 
 final class Profile
@@ -23,8 +22,8 @@ final class Profile
             dnsSuffix: self::DNS_SUFFIX, implicitNameservers: true, resetToDefault: true, transferCustomNameservers: false,
             externalPurchaseHosts: false, letterEnding: false,
             nameserverSource: 'enom_getdns', privacy: self::PRIVACY, privacyClosed: ['us'],
-            dnsTypes: array_keys(DnsRecord::TYPES), dsTypes: RegistrarProfile::COMMON_DS, dnsRecordIds: false, separateSrv: true,
-            basicFamilies: ['dns','srv','ds','glue'], glueByHost: true, ipv4GlueOnly: false, weeklyDiscovery: [],
+            dnsTypes: array_keys(DnsRecord::TYPES), dsTypes: RegistrarProfile::COMMON_DS, separateSrv: true,
+            basicFamilies: ['dns','srv','ds','glue'], glueByHost: true, ipv4GlueOnly: false,
         );
     }
 }

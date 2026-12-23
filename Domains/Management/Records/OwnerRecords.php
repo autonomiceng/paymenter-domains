@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Records;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementPayload, ManagementSequence, OwnerFormValidation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 /** Whitelist proven records; DNS/SRV/DS unknown stays absent. Glue is explicitly partial history. No I/O. */
@@ -39,7 +39,7 @@ final class OwnerRecords
             if (!$errors) { $out[$i][0]=$same?null:DnsRecord::record($typed[$i]); }
         }
         if ($wrong) { throw new OwnerFormValidation(array_keys($wrong),refusals:$wrong); }
-        return Profiles::of($d->registrar_key)?->dnsRecordIds ? RegistrarRegistry::dnsReplacement(self::nameSilo($d,$sections),$out)
+        return RegistrarRegistry::dnsDelta($d->registrar_key) ? RegistrarRegistry::dnsReplacement(self::nameSilo($d,$sections),$out)
             : ['records'=>array_map(static fn(array $row)=>$row[0]??$saved[$row[1]],$out),'preimage_digest'=>ManagementPayload::digest($saved,$action)];
     }
     /** What a DNS request has still to do: the records it takes away and the ones it writes, and whether some of it is done already. A sequence
@@ -82,7 +82,7 @@ final class OwnerRecords
         $primaryFailed=self::primaryFailed($d);
         foreach (['dns','srv','ds'] as $kind) {
             try {
-                if ($kind==='dns' && Profiles::of($d->registrar_key)?->dnsRecordIds) {
+                if ($kind==='dns' && RegistrarRegistry::dnsDelta($d->registrar_key)) {
                     if ($view=self::nameSilo($d,$facts)) { ['records'=>$out['dns'],'fixed'=>$out['dns_fixed'],'digest'=>$out['dns_digest']]=RegistrarRegistry::dnsEditor($view); }
                     continue;
                 }

@@ -26,7 +26,8 @@ final class AcquisitionSetup
         if ($privacy && ($profile->privacy !== PrivacyMode::Free || in_array($domain->tld, $profile->privacyClosed, true))) { throw new SetupValidation(['privacy']); }
         if ($op->action === 'transfer' && !$profile->transferCustomNameservers && $servers) { throw new SetupValidation(['nameservers']); }
         try {
-            $servers = Offers::purchaseInput($registrar, $domain, $op, $privacy, $servers);
+            $servers = Offers::purchaseInput($registrar, $domain->domain, $domain->tld, $op->payload['registry'] ?? null,
+                (int) $op->term, $privacy, $servers, $op->action === 'transfer' ? 'validation-only' : null);
         } catch (\InvalidArgumentException) { throw new SetupValidation(['nameservers']); }
         return ['nameservers' => $servers, 'privacy' => $privacy];
     }

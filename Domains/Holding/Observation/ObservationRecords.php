@@ -2,7 +2,7 @@
 // Enom 444f31c snapshot/glue refresh; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit, GlueRecords, RecordInventory};
@@ -15,12 +15,11 @@ final class ObservationRecords
             'fingerprint'=>$d->account_fingerprint,'generation'=>$d->authority_generation,'provider_id'=>$d->provider_domain_id];
     }
     /** Only a complete, still current family can carry forward into a scheduled read. */
-    public static function weekly(Domain $d, \DateTimeImmutable $now, array $families): array
+    public static function weekly(Domain $d, \DateTimeImmutable $now): array
     {
         $prior = self::current($d, $now);
         $fresh = [];
-        foreach ($families as $kind) {
-            $group=in_array($kind,RecordInventory::FAMILIES,true)?'families':'settings';
+        foreach (['glue'=>'families', 'contacts'=>'settings'] as $kind=>$group) {
             $family = $prior[$group][$kind] ?? [];
             if (($family['state'] ?? null) === 'complete' && empty($family['read_failed']) && empty($d->observation['discovery_due'][$kind])
                 && strtotime($family['at'] ?? '') > $now->getTimestamp() - 604800) {
@@ -78,7 +77,7 @@ final class ObservationRecords
     /** A confirmed or refused DNS write includes a complete registrar list, but does not recheck other families. */
     public static function saveDnsReadback(Domain $d, array $facts, \DateTimeImmutable $now, array $capabilities): void
     {
-        $family=Profiles::of($d->registrar_key)?->dnsRecordIds?($facts['sequence_preimage']??[]):
+        $family=RegistrarRegistry::dnsDelta($d->registrar_key)?($facts['sequence_preimage']??[]):
             (isset($facts['records'])?['state'=>'complete','records'=>$facts['records']]:[]);
         $family=RecordInventory::family('dns',$family,$d->registrar_key,$d->domain);
         if ($family['state']!=='complete' || ($capabilities['families']['dns']??null)!=='supported') { return; }

@@ -55,13 +55,15 @@ final class RegistrarRegistry
     }
     public static function observationCapabilities(string $registrar, bool $extended=false): array
     {
-        $profile=Profiles::of($registrar);
-        $families = $profile?->basicFamilies ?? RecordInventory::FAMILIES;
+        $families = Profiles::of($registrar)?->basicFamilies ?? RecordInventory::FAMILIES;
         if ($extended) { $families = [...$families, 'dns', 'ds']; }
-        $states = [];
-        foreach (RecordInventory::FAMILIES as $kind) { $states[$kind] = in_array($kind, $families, true) ? 'supported' : 'unsupported'; }
-        return ['revision'=>$registrar.'-records-1', 'families'=>$states];
+        return ['revision'=>$registrar.'-records-1', 'families'=>array_replace(
+            array_fill_keys(RecordInventory::FAMILIES, 'unsupported'), array_fill_keys($families, 'supported'))];
     }
+
+    /** The DNS delta protocol uses the same sequence for editing, writing and reading back a list. */
+    public static function dnsDelta(string $registrar): bool { return $registrar === 'namesilo'; }
+    public static function retainsDiscovery(string $registrar): bool { return $registrar === 'namesilo'; }
 
     /** Only a complete list with unique registrar IDs can be edited one record at a time. */
     public static function indexedDns(array $inventory): array

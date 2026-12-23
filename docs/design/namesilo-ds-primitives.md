@@ -1,8 +1,8 @@
 # NameSilo DS records
 
-DS records follow the same rule at both registrars: we send the change, the registrar accepts or refuses it, and we read
-the list back. No setting says which TLDs take DS records. `RegistrarRegistry::dsTypes` holds the algorithms and digest
-types each registrar takes, and the form offers only those. A record already at the registrar can always be removed.
+Both registrars follow the same DS process. We send the change, the registrar accepts or refuses it, and we read
+the list back. No setting says which TLDs take DS records. `Profiles::of($registrar)?->dsTypes` lists the algorithms
+and digest types each registrar takes. The form offers only those. A record already at the registrar can always be removed.
 
 NameSilo has two input modes, DS and [public key](https://www.namesilo.com/support/v2/articles/domain-manager/ds-records),
 and doesn't say which TLDs use which. A listed row without a digest means public keys. `Ds::keyRecords` finds it before

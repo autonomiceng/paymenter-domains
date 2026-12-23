@@ -45,7 +45,8 @@ final readonly class TransferPreflight implements SealPreflight
             // Source PreConfig=0 keeps existing DNS; custom DNS/privacy need separate correction authority.
             if ($privacy || $servers) { throw new WriteHeld('order_not_supported'); }
         } else {
-            Offers::purchaseInput($context->binding->registrarKey, $domain, $op, $privacy, $servers, $op->payload['epp']);
+            Offers::purchaseInput($context->binding->registrarKey, $domain->domain, $domain->tld,
+                $op->payload['registry'] ?? null, $query->years, $privacy, $servers, $op->payload['epp']);
             if (!$this->profiles) { throw new WriteHeld('contact_profile_proof_required'); }
             $this->accepted->requireCurrent($context->binding, $query, $op, profile: false);
             if (!$this->profiles->hasProof($op)) { $this->profiles->prepare($op, $context); }

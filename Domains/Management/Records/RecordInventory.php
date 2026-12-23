@@ -14,9 +14,9 @@ final class RecordInventory
     {
         if (!is_array($record['families']??null)) { return null; }
         if (!array_intersect(['format','capability_revision','expected_families'],array_keys($record))) {
-            // Only the families covered by the original reader can count as observed.
-            foreach (array_diff(self::FAMILIES, Profiles::of($registrar)?->basicFamilies ?? self::FAMILIES) as $kind) {
-                $record['families'][$kind]=['state'=>'unknown'];
+            // Legacy NameSilo discovery proved glue only.
+            if (RegistrarRegistry::dnsDelta($registrar)) {
+                foreach (['dns','srv','ds'] as $kind) { $record['families'][$kind]=['state'=>'unknown']; }
             }
             return $record;
         }
@@ -44,7 +44,7 @@ final class RecordInventory
         foreach (array_slice($family['records'],0,50) as $row) {
             try {
                 if (!is_array($row)) { throw new \DomainException; }
-                if ($kind==='dns'&&Profiles::of($registrar)?->dnsRecordIds) {
+                if ($kind==='dns'&&RegistrarRegistry::dnsDelta($registrar)) {
                     RegistrarRegistry::validateDnsRecord($row,$name);
                     if (isset($seen[$row['record_id']])) { throw new \DomainException; }
                     $seen[$row['record_id']]=true;

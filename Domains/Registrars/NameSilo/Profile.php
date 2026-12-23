@@ -4,8 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
-use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
+use Paymenter\Extensions\Servers\Domains\Management\{Contacts\ContactDetails, Records\DnsRecord};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping;
 
@@ -24,9 +23,9 @@ final class Profile
             dnsSuffix: null, implicitNameservers: false, resetToDefault: false, transferCustomNameservers: true,
             externalPurchaseHosts: true, letterEnding: true,
             nameserverSource: self::SOURCE, privacy: self::PRIVACY, privacyClosed: ['us'],
-            dnsTypes: DnsRecord::SHARED, dnsRecordIds: true, separateSrv: false,
+            dnsTypes: DnsRecord::SHARED, separateSrv: false,
             dsTypes: ['algorithm'=>[...RegistrarProfile::COMMON_DS['algorithm'],15,16], 'digest_type'=>[...RegistrarProfile::COMMON_DS['digest_type'],4]],
-            basicFamilies: ['glue'], glueByHost: false, ipv4GlueOnly: true, weeklyDiscovery: ['glue','contacts'],
+            basicFamilies: ['glue'], glueByHost: false, ipv4GlueOnly: true,
         );
     }
 }

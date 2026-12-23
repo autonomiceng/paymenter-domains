@@ -2,7 +2,7 @@
 // Adapted from Enom 444f31c DomainOperations/DomainManager; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
@@ -192,7 +192,7 @@ final class DomainManagement
             $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l,spending:true):[];
             if(!Cache::add('domains-write-slot:'.$op->account_fingerprint,true,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
             $read = $this->attempts->seal($op, $g->attempt, $ctx, $funding);
-            if (ManagementProgress::setting($op->action) === 'glue' && in_array('glue', Profiles::of($op->registrar_key)?->weeklyDiscovery ?? [], true)) {
+            if (RegistrarRegistry::retainsDiscovery($op->registrar_key) && ManagementProgress::setting($op->action) === 'glue') {
                 $projection = $l['domain']->observation ?? [];
                 $projection['discovery_due']['glue'] = true;
                 $l['domain']->update(['observation'=>$projection]);

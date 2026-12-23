@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLim
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, Facts, PricedFeed};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
@@ -182,13 +182,13 @@ final class Offers
         return array_values($registrar === 'enom' ? Enom\Registration::nameservers($servers) : NameSilo\Api\PurchaseMapping::nameservers($servers, $domain));
     }
 
-    public static function purchaseInput(string $registrar, Domain $domain, Operation $op, bool $privacy, array $servers,
-        #[\SensitiveParameter] string $code = 'validation-only'): array
+    public static function purchaseInput(string $registrar, string $domain, string $tld, #[\SensitiveParameter] mixed $registry,
+        int $years, bool $privacy, array $servers, #[\SensitiveParameter] ?string $code = null): array
     {
         if ($registrar === 'enom') { return self::purchaseNameservers($registrar, $servers); }
-        $nexus = RegistryInputs::nameSiloNexus($domain->tld, $op->payload['registry'] ?? null);
-        if ($op->action === 'transfer') { NameSilo\Api\PurchaseMapping::transfer($domain->domain, $code, $privacy, '1', $servers, $nexus); }
-        else { NameSilo\Api\PurchaseMapping::register($domain->domain, (int) $op->term, $privacy, '1', $servers, $nexus); }
+        $nexus = RegistryInputs::nameSiloNexus($tld, $registry);
+        if ($code !== null) { NameSilo\Api\PurchaseMapping::transfer($domain, $code, $privacy, '1', $servers, $nexus); }
+        else { NameSilo\Api\PurchaseMapping::register($domain, $years, $privacy, '1', $servers, $nexus); }
         return array_map('strtolower', $servers);
     }
 

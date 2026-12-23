@@ -2,8 +2,8 @@
 // Adapted from Enom 444f31c DomainOperations/DomainManager; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
@@ -130,8 +130,8 @@ trait ManagementReadback
             if (($known || $refused && $result->reason!==null) && in_array($op->action,['glue_add','glue_update','glue_delete'],true) && is_string($facts['host']??null) && $facts['host']!=='') {
                 $projection['record_reads'][$facts['host']]=['identity'=>ObservationRecords::identity($l['domain']),...$entry];
             }
-            $family = str_starts_with($op->action, 'glue_') ? 'glue' : $op->action;
-            $discovery = !$refused && in_array($family, Profiles::of($op->registrar_key)?->weeklyDiscovery ?? [], true) ? $family : null;
+            $discovery = !$refused && RegistrarRegistry::retainsDiscovery($op->registrar_key)
+                && in_array($op->action, ['glue_add','glue_update','glue_delete','contacts'], true) ? ManagementProgress::setting($op->action) : null;
             if ($discovery !== null) { $projection['discovery_due'][$discovery] = true; }
             // A read ranked below the newer inventory is not a later read.
             $projection['management_sequence']=max($projection['management_sequence']??0,$entry['sequence']); $l['domain']->update(['observation'=>$projection]);
