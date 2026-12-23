@@ -191,14 +191,14 @@ foreach (['newer'=>[$after,[],'Yes'],'equal'=>[$holdAt,[],'No'],'stale'=>[(new D
 }
 $active->fresh()->update(['observation'=>$factObservation]);
 // Nameservers: the stored registrar readback the customer page shows, one per line in order.
-$queries=static function(Domain $d):int{DB::enableQueryLog();DB::flushQueryLog();DomainDecisions::for($d);$n=count(DB::getQueryLog());DB::disableQueryLog();return $n;};
+$queries=static function(Domain $d):int{app()->forgetScopedInstances();DB::enableQueryLog();DB::flushQueryLog();DomainDecisions::for($d);$n=count(DB::getQueryLog());DB::disableQueryLog();return $n;};
 $before=$queries($active->fresh());
 same([null,'Fills in by itself within a day'],[$f['Nameservers']['value'],$f['Nameservers']['sub']],'No stored nameservers is Missing with its cause');
 $storeNs=static function(Domain $d,mixed $servers){$p=$d->fresh()->observation;$p['sections']['nameservers']=['name'=>$d->domain,'generation'=>$d->authority_generation,'account_fingerprint'=>$d->account_fingerprint,'operation_key'=>'ns-read','at'=>'2026-10-20T15:05:00+00:00','facts'=>['nameservers'=>$servers]];$d->fresh()->update(['observation'=>$p]);};
 $storeNs($active,['ns1.example.net','ns2.example.net','ns3.example.net']);
 same(['ns1.example.net','ns2.example.net','ns3.example.net'],$value($active,'Nameservers'),'Stored nameservers in order');
 same(false,DomainDecisions::for($active->fresh())['Nameservers']['demo'],'Ordinary nameservers have no Demo tag');
-same($before+1,$queries($active->fresh()),'Nameservers add one query: whether they are ours');
+same($before,$queries($active->fresh()),'Nameservers add no query: the default ones are already read');
 $shown=domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html());
 same(['ns1.example.net ns2.example.net ns3.example.net','on',true],[$shown['nameservers']['value'],$shown['lock']['state'],isset($shown['last_sync'])],'The page lists the nameservers in order and the lock on');
 foreach([[],['ns1.example.net',7],['a'=>'ns1.example.net'],'ns1.example.net'] as $bad){$storeNs($active,$bad);same(null,$value($active,'Nameservers'),'Unusable stored nameservers are Missing');}
