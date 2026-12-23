@@ -106,12 +106,10 @@ final class TransferPolling
         } elseif (($r['final_check'] ?? null) === 'done') {
             $view['stop_reason'] = TransferFollowup::stopReason($op, $read);
             if ($view['stop_reason'] === null) {
-                // An old final check's backoff was inoperative. Only a real read, an active reservation
-                // (including a crashed worker) or a capacity retry can pace the second week.
-                $retry = isset($r['capacity_wait_since']) ? $next : 0;
+                // Each check books the next one a day later before it asks, so a crash or an error can't make it due sooner.
                 // An unfinished check could have entered the wire any time before its saved deadline.
                 $lastPossibleRead = max($read['at'], self::readUntil($op) ?? 0);
-                $view['next_read_at'] = max($retry, $deadline, $lastPossibleRead + TransferFollowup::DAY);
+                $view['next_read_at'] = max($next, $deadline, $lastPossibleRead + TransferFollowup::DAY);
             }
         } elseif (!isset($r['final_check']) && ($now >= $deadline
             || ($r['polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT && !self::expected($op))) {

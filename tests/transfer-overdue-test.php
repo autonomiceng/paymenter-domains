@@ -48,7 +48,6 @@ $pending = function (string $label) use ($prepare, $reconcile, $observe, $clock,
 
 $op = $pending('overdue-proved');
 $p = $op->policy;
-$p['reconciliation']['next_at'] = $clock->now()->modify('+30 days')->getTimestamp();
 $legacy = $p;
 unset($legacy['reconciliation']['last_transfer_read']);
 $op->update(['policy' => $legacy]);
@@ -107,20 +106,22 @@ $r = $restart->run($op->id);
 same('succeeded', $r->state, 'Late completion after loss requires matching ownership, term and charge');
 same($sent, $state->calls, 'Follow-up never resends a transfer');
 
-// Our own database stopped a sent second-week check: it keeps the daily pace and asks no staff.
-$op = $pending('overdue-database-error');
-$broken = true;
+// Our own database stopped a sent second-week check, before or after its answer was saved: it keeps the daily pace and asks no staff.
+$broken = null;
 DB::listen(static function ($query) use (&$broken): void {
-    if (!$broken || !in_array('finishObserved', array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'function'), true)) { return; }
-    $broken = false;
+    if ($broken === null || !in_array($broken, array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'function'), true)) { return; }
+    $broken = null;
     throw new Illuminate\Database\QueryException('sqlite', $query->sql, [], new PDOException('Synthetic lock timeout'));
 });
-try { $restart->run($op->id); $thrown = null; } catch (Throwable $error) { $thrown = $error::class; }
-$r = $op->fresh(); $now = $clock->now()->getTimestamp();
-same([Illuminate\Database\QueryException::class, ['TP_GetOrder'], $expected($now, 'incomplete', $now+86400, null)], [$thrown, $observe->calls, $view($r, $now)], 'The next check is due a day later');
-$clock->instant = $clock->now()->modify('+1 day');
-$r = $restart->run($op->id); $now = $clock->now()->getTimestamp();
-same([['TP_GetOrder', 'TP_GetOrder'], $expected($now, 'pending', $now+86400, null)], [$observe->calls, $view($r, $now)], 'That check reads the transfer again');
+foreach (['mergePurchaseEvidence', 'finishObserved'] as $stop) {
+    $op = $pending('overdue-'.strtolower($stop));
+    $broken = $stop; $now = $clock->now()->getTimestamp();
+    try { $restart->run($op->id); } catch (Illuminate\Database\QueryException) {}
+    same([null, ['TP_GetOrder'], $expected($now-86400, 'pending', $now+86400, null)], [$broken, $observe->calls, $view($op->fresh(), $now)], $stop.': the next check is due a day later');
+    $clock->instant = $clock->now()->modify('+1 day');
+    $r = $restart->run($op->id); $now = $clock->now()->getTimestamp();
+    same([['TP_GetOrder', 'TP_GetOrder'], $expected($now, 'pending', $now+86400, null)], [$observe->calls, $view($r, $now)], $stop.': that check reads the transfer again');
+}
 
 $op = $pending('overdue-outage');
 $observe->fault = 'down';

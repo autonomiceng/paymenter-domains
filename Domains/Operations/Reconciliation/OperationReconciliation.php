@@ -105,9 +105,8 @@ final class OperationReconciliation
         try {
             return $check->finish($this->readCaptured($id, $check, $capture), $read);
         } catch (\Throwable $error) {
-            // Our own database stopped this transfer check. As after a refused read, one that sent nothing gives its turn back and a sent second-week one keeps its day.
-            $noWire = !$check->context?->exchanges();
-            if ($error instanceof \PDOException && $capture->watch && ($noWire || $capture->overdue())) { $this->deferred($id, $capture->stamp, $noWire, $capture->overdue(), $read); }
+            // Our own database stopped this transfer check before it sent anything. As after a refused read, it gives its turn back.
+            if ($error instanceof \PDOException && $capture->watch && !$check->context?->exchanges()) { $this->deferred($id, $capture->stamp, true, $capture->overdue(), $read); }
             FreshTransaction::run(function () use ($id, $read): void {
                 Operation::whereKey($id)->lockForUpdate()->firstOrFail();
                 $this->attempts->closeRead($read, PurchaseReadOutcome::Interrupted);
