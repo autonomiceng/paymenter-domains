@@ -28,7 +28,7 @@ final readonly class DomainSheet
         };
         $priced = $renewal === null || $invoice === null && !$renewal['ending'] && ($renewal['offered'] || !$renewal['expired']);
         $actions = array_map(fn (string $row) => $redemption ? null : self::opens($row, $records[$row] ?? []), array_combine($all = array_merge(...array_values(self::SECTIONS)), $all));
-        if (($renewal['ending'] ?? false) && $head === null && $actions['auto_renew'] === 'support') { $head = 'keep_support'; $actions['auto_renew'] = null; }
+        if (($renewal['ending'] ?? false) && $actions['auto_renew'] === 'support') { $head = 'keep_support'; $actions['auto_renew'] = null; }
         $shows = fn (string $row): bool => isset($records[$row]) && match ($row) {
             'dns' => !$redemption, 'auto_renew' => !$redemption && !($renewal['expired'] ?? false),
             // A DS record breaks a domain nobody signs, so the row needs a DNS host that can, or a record to remove.

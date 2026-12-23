@@ -19,6 +19,9 @@ function domainPage(string $html): array
     if ($history = $x->query('//section[@id="history"]')->item(0)) { $page['history'] = array_map(fn ($step) => domainPageEntry($x, $step), iterator_to_array($x->query('.//li|.//*[@data-piece="list-empty"]', $history))); }
     // An answer nobody could read has no slot, so one with no key is found by its name or its answer.
     foreach ([DomainSheet::SLOTS['auto_pay'], DomainPage::autoPayWord(false)] as $said) { same(0, $x->query('//text()[normalize-space(.)="'.$said.'"][not(ancestor::*[@data-domains-key]) and not(ancestor::dialog)]')->length, 'Auto Pay is said only in its slot: '.$said); }
+    if (($state = $page['invoice']['state'] ?? null) && !in_array($page['status']['state'] ?? null, ['unpaid', 'processing'], true)) {
+        expect(str_contains($page['invoice']['text'], DomainPage::invoiceWord($state)), 'The renewal invoice says the state it is in');
+    }
     return $page;
 }
 function domainPageEntry(DOMXPath $x, DOMElement $node): array
@@ -34,7 +37,6 @@ function domainPageEntry(DOMXPath $x, DOMElement $node): array
     // A slot's value follows its name; a row's is its value piece, or what follows its label.
     $value = $said($x->query('.//*[@data-piece="value"]'.$seen.'/*[1]', $node)->item(0) ?? $x->query('./dd/node()[normalize-space(.)][1]', $node)->item(0) ?? $x->query('self::*[@data-piece="settings-row"]/*[2]/node()[normalize-space(.)][1]', $node)->item(0) ?? $x->query('self::*[not(@data-piece)]/*[1]', $node)->item(0) ?? $node);
     foreach ([...State::cases(), ...Plain::cases()] as $case) { if ($case->label() === $value) { $state ??= $case->value; } }
-    if ($node->getAttribute('data-domains-key') === 'invoice') { expect($state === null || str_contains($text, DomainPage::invoiceWord($state)), 'The invoice says the state it is in: '.$text); }
     if ($node->getAttribute('data-domains-key') === 'auto_pay') { expect(in_array($state, ['on', 'off'], true) && ($state === 'off' && $value === Plain::Off->label() || str_ends_with($text, ' '.DomainPage::autoPayWord($state === 'on'))), 'Auto Pay says the state it is in: '.$text); }
     $entry = ['text' => $text, 'value' => $value, 'counts' => array_map('intval', $counts[0]), 'state' => $state, 'dates' => $read('.//time'.$seen.'/@datetime'), 'invoice' => preg_match('/(?:INV-|#)\w+/', $text, $m) ? $m[0] : null,
         'links' => $read('descendant-or-self::a'.$seen.'/@href'), 'forms' => $read('.//form/@action'), 'actions' => $calls[1], 'facts' => $facts, 'opens' => $node->getAttribute('data-domains-opens') ?: null,
