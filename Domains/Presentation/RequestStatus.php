@@ -22,6 +22,9 @@ final class RequestStatus
     /** ManagementEvidence::outcome reads these. Customers and staff read the same sentence. */
     public const UNSENT = 'Not sent. Nothing changed at the registrar.';
     public const AUTOMATIC_RETRY = 'Retries are automatic when the request is ready.';
+    /** Staff closed a sent change without the registrar's answer, so it may still have been made. */
+    public const NOT_CONFIRMED = 'We couldn’t confirm this change.';
+    public const EMAIL_NOT_CONFIRMED = 'We couldn’t confirm the auth code email was sent. If it hasn’t arrived, contact support.';
     public const NOT_MADE = 'We couldn’t make this change.';
     /** Operation state => [status key, default reason line]. A state a domain also has takes its key from DomainStatus::STATES,
      * so a held request reads Under review, as its domain does, for every request kind. */

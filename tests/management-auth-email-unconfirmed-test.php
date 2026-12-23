@@ -12,6 +12,7 @@ require_once __DIR__.'/Support/operation-row.php';
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{ManagementCheck, StaffOperationReview, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 [$d,$driver]=$holding('email-unconfirmed'); $ms->fault='lost'; $op=$submit($d,$driver,'auth_code_email');
 same('uncertain',$management->run($op->id,$driver)->state,'Fixture: the email acknowledgement is lost');
 $ms->fault=''; $ms->route='apibatch'; same('uncertain',$management->reconcile($op->id,$driver)->state,'Fixture: a read cannot confirm the email');
@@ -43,7 +44,7 @@ same([['NameSilo','admin@example.com'],['Enom',$owner]],[$at('namesilo'),$at('en
 same([['NameSilo',null],['Enom',null]],[$at('namesilo',1),$at('enom',1)],'With no saved contact the line names no address');
 Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$admin->id)->delete();
 // Staff Check status reads again, and the toast, notice and History say what it showed.
-$staff=staffUser(['admin.domains.view','admin.domains.operations.recheck']);Illuminate\Support\Facades\Auth::setUser($staff);
+$staff=staffUser(['admin.domains.view','admin.domains.operations.recheck','admin.domains.manage',StaffOperationReview::permission('mark_failed')]);Illuminate\Support\Facades\Auth::setUser($staff);
 app()->instance(DomainManagement::class,$management);app()->instance(OwnerPorts::class,new OwnerPorts(static fn()=>$driver));
 $clock->instant=$clock->now()->modify('+20 minutes');$ms->route='apibatch';
 (new StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'recheck',StaffOperationReview::ticket($staff->id,$op->domain_id,$op->id,'recheck',StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock),'Check status');
@@ -53,4 +54,8 @@ $words=ManagementCheck::words($op->fresh());
 same([ManagementCheck::UNCONFIRMED,false,ManagementCheck::EMAIL],[$words['title'],$words['confirmed'],$words['detail']],'The check result names why it stays unconfirmed');
 expect(str_starts_with($words['body'],'Checked '),'The result says when it was checked: '.$words['body']);
 same('Status check: still unconfirmed',collect(StaffReviewHistory::rows($op->fresh()))->last()['event'],'History keeps the check result');
+// Staff close it. The customer checks the inbox, not a setting, and staff read the closed result.
+(new StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'mark_failed',StaffOperationReview::ticket($staff->id,$op->domain_id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock),'The registrar found no email');
+$row=ManagementProgress::for($d->fresh())['auth_code_email'];
+same([RequestStatus::EMAIL_NOT_CONFIRMED,RequestStatus::NOT_CONFIRMED],[$row['text'],$row['outcome']],'A closed email request sends the customer to the inbox');
 $nativeSuccessful=true;echo "Unconfirmed auth code email passed.\n";

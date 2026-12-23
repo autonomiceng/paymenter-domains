@@ -6,7 +6,9 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Contracts\Notices;
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementProgress};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
@@ -40,6 +42,22 @@ same(0,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->wh
 same(true,ManagementEvidence::resolved($after,$d->fresh()),'The closed change no longer blocks new changes');
 commerceReject(fn()=>$run($after));
 echo "Free unconfirmed change marked as failed.\n";
+// A closed nameserver change may still have been made, so the customer is told that nothing changed only after a refusal or an unsent change.
+$notice=static fn($op)=>DB::transaction(static fn()=>Notices::noticeFacts(\App\Models\Service::findOrFail($op->service_id),'nameservers',$op->id));
+$ends=[];foreach(['closed','refused','unsent'] as $case){
+    [$nsDomain,$nsDriver]=$holding(placeholderComFixtureName('outcome-nameservers-'.$case.'-placeholder.com'));Cache::flush();
+    $state->apply=false;$state->fault=['refused'=>'refused','unsent'=>'GetDomainInfo'][$case]??'';
+    $ns=$submit($nsDomain,$nsDriver,'nameservers',['nameservers'=>['ns3.example.net','ns4.example.net']]);$management->run($ns->id,$nsDriver);
+    if($case==='closed'){same('uncertain',$ns->fresh()->state,'The nameserver change is unconfirmed');$run($ns);}
+    for($i=0;$case==='unsent'&&$i<6;$i++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($ns->id,$nsDriver);}
+    same('rejected',$ns->fresh()->state,'The '.$case.' change ended');$ends[$case]=$notice($ns)['notice']??null;
+    if($case==='closed'){same(ManagementEvidence::outcome($ns->fresh()),ManagementProgress::for($nsDomain->fresh())['nameservers']['outcome']??null,'The page and the request give one outcome');
+        $row=ManagementProgress::for($nsDomain->fresh())['nameservers'];
+        same([true,false],[str_ends_with($row['text'],ManagementProgress::CHECK_FIRST),str_contains(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::askUs($row,false)['text'],ManagementProgress::CHECK_FIRST)],'Only a customer who can redo the change is asked to check it first');
+        $closed=$ns->fresh();}
+}
+same(['closed'=>null,'refused'=>'nameservers_failed','unsent'=>'nameservers_failed'],$ends,'Only a proved end sends the notice that nothing changed');
+expect(ManagementEvidence::outcome($closed)!==RequestStatus::NOT_MADE,'A closed unconfirmed change is not called unmade');
 // A queued change has not gone out, and one being sent is still in flight.
 $queued=$submit($d->fresh(),$driver,'lock',['locked'=>true]);same('queued',$queued->state,'A new change can follow');
 $page($queued)->assertActionHidden('mark_failed');commerceReject(fn()=>$run($queued));

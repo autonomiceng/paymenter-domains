@@ -304,7 +304,7 @@ final class OperationActions
         return match($action){
             'approve_charge'=>'Approves the registrar’s charge and completes this renewal. Spending stays paused.',
             'disposition'=>'Records the final result. Nothing is sent or credited.',
-            'mark_failed'=>'Records that this change did not happen and closes the request. Nothing is sent to the registrar.',
+            'mark_failed'=>'This closes the request without sending anything to the registrar. The change may already have taken effect.',
             'credit'=>'Checks the payment return again using the same refund request.',
             'replacement'=>'Creates a new renewal invoice for this cycle.',
             default=>null,

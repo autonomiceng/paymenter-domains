@@ -20,6 +20,8 @@ final class ManagementProgress
         'privacy_enable','privacy_disable','privacy_purchase','privacy_renew','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     /** The tail of a failed change's words. OwnedDomains swaps it when the customer can't make the change. */
     public const TRY_AGAIN=' Try again. If it keeps happening, contact support.';
+    /** The tail after a change staff closed without the registrar's answer. */
+    public const CHECK_FIRST=' Check your settings before trying again. If you’re unsure, contact support.';
     /** A finished change is news for this long. After that the row's value says it. */
     public const SETTLED_SECONDS = 600;
     /** The refusal while it is too soon for another auth code email, and the words before its time. */
@@ -117,6 +119,7 @@ final class ManagementProgress
             $op->state==='succeeded'=>'Saved.',
             $op->safe_code==='management_retired'=>'Replaced by your latest choice.',
             $refused=>self::nameserversRefused($op),
+            ManagementEvidence::staffFailed($op)=>$op->action==='auth_code_email'?RequestStatus::EMAIL_NOT_CONFIRMED:RequestStatus::NOT_CONFIRMED.self::CHECK_FIRST,
             default=>(ManagementEvidence::outcome($op)===RequestStatus::UNSENT?RequestStatus::UNSENT:($op->action==='auth_code_email'?'The auth code email request failed.':'The '.(['lock'=>'transfer lock','nameservers'=>'nameservers','contacts'=>'contacts','dns'=>'DNS records','srv'=>'SRV records','privacy'=>'WHOIS privacy','ds'=>'DNSSEC','glue'=>'glue records'][self::section($op->action)]??'change').' change failed.')).self::TRY_AGAIN,
         };
         // A refused nameserver change stays until a later registrar read shows the nameservers in use. History keeps it.

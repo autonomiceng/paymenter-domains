@@ -57,6 +57,7 @@ final class ManagementEvidence
     {
         if($op->safe_code==='management_provider_refused'){return $op->action==='nameservers'?RequestStatus::NAMESERVERS_REFUSED:RequestStatus::REFUSED;}
         if(!in_array($op->state,['held','rejected'],true)){return null;}
+        if(self::staffFailed($op)){return RequestStatus::NOT_CONFIRMED;}
         try{$unsent=self::idle($op)||$op->state==='rejected'&&$op->managementAttempt()?->sendState()===SendState::DefinitelyUnsent;}catch(\Throwable){$unsent=false;}
         return $unsent?RequestStatus::UNSENT:($op->state==='rejected'?RequestStatus::NOT_MADE:null);
     }

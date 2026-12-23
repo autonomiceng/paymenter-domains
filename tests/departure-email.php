@@ -49,8 +49,8 @@ $mail=Mail::queued(DomainNotice::class)->first();$owner=$d->fresh()->user;
 same([true,$d->domain.' transferred away'],[$mail->hasTo($owner->email),$mail->envelope()->subject],'The email goes to the owner with the reason in its subject');
 same(['notice_accepted',1],[$deliveries()->first()?->kind,$deliveries()->count()],'Its delivery is recorded as accepted');
 $entry=DepartedHistory::entry($d->fresh());
-same([$d->domain.' transferred away',$owner->email],[$entry['email']['subject']??null,$entry['email']['to']??null],'The confirmation history keeps the Email sent fact');
-$rows=array_values(array_filter(DomainHistory::entries($d->fresh()),fn($r)=>is_array($r)&&($r['event']??null)==='Email sent'));
+same([$d->domain.' transferred away',$owner->email],[$entry['email']['subject']??null,$entry['email']['to']??null],'The confirmation history keeps the email fact');
+$rows=array_values(array_filter(DomainHistory::entries($d->fresh()),fn($r)=>is_array($r)&&str_contains((string)($r['sub']??''),$owner->email)));
 same(1,count($rows),'History lists the sent email');
 
 // A repeated confirmation is refused and sends nothing more.
