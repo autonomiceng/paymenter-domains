@@ -69,7 +69,8 @@ final class DepartedHistory
                 // A card return as it stands now, with its own amounts, and the credit beside it while the refund is under way.
                 $renewal = $d->operations()->find($outcome['operation_id'] ?? 0); $status = $renewal ? ReceiptReturns::status($renewal) : null;
                 if ([$event, $words] = ReceiptReturns::words($status)) { $credits[] = ['event' => $event, 'sub' => $name.($status[0] === 'review' ? '.' : ': '.$words), 'status' => null, 'by' => 'System']; }
-                if ($status === null || $status[2] > 0 && in_array($status[0], ['pending', 'sent'], true)) { $credits[] = ['event' => 'Added to account credit', 'sub' => MoneyDisplay::charge($status[2] ?? (int) ($outcome['credit_minor'] ?? 0)).' from '.$name.'.', 'status' => $done, 'by' => 'System']; }
+                $credit = $status[2] ?? (int) ($outcome['credit_minor'] ?? 0);
+                if ($credit > 0 && ($status === null || in_array($status[0], ['pending', 'sent'], true))) { $credits[] = ['event' => 'Added to account credit', 'sub' => MoneyDisplay::charge($credit).' from '.$name.'.', 'status' => $done, 'by' => 'System']; }
             } else {
                 $rows[] = ['event' => $name.' cancelled', 'sub' => ucfirst(self::unpaidRenewal($d, $outcome)), 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
             }

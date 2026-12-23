@@ -245,6 +245,8 @@ $cases['zero-credit']=static function()use($fixed,$fixture):void {extract($fixed
     same(1,Mail::queued(DomainNotice::class)->count(),'The departure email is sent once');
     same([['invoice'=>(string)($invoice->fresh()->number??$invoice->id),'credited'=>true,'amount'=>'$0.00','card'=>null,'credit'=>null]],($mail=Mail::queued(DomainNotice::class)->first())->data['renewals'],'The email data holds the zero credit');
     expect(!str_contains($mail->render(),'$0.00'),'The email says nothing about a payment that already went back');
+    $rows=array_filter(Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::entries($held),fn($r)=>is_array($r)&&str_starts_with((string)($r['__key']??''),'departed-'));
+    expect($rows!==[]&&!str_contains(serialize(array_column($rows,'sub')),'$0.00'),'History has no row for a credit that was not made');
 };
 nativeFixtureCases($cases,compact('clock','observation','state','observer','billing','d','user','invoice','renewal','staff'));
 echo "Departure credit actions keep the staff decision, refund sweep and each payment history.\n";
