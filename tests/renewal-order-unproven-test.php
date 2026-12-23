@@ -84,6 +84,19 @@ $readUntilStopped = static function ($op, $completion, string $shape) use ($stat
     same($calls, count($state->calls), "{$shape}: a check after the limit reads nothing more");
 };
 
+// Enom's auto-renew answer decides whether a paid renewal goes out. On and unknown hold it alike, so staff read one step for both.
+$paid = static function (string $name, string $answer) use ($makeRenewal, $compose, $state, $full): array {
+    [$op, , $b] = $makeRenewal(placeholderComFixtureName($name)); $state->auto = $answer; $writes = $state->writes;
+    [$engine, $writer] = $compose($b); $engine->run($op->id, $writer); $op = $op->fresh();
+    Illuminate\Support\Facades\Auth::setUser($full);
+    return [$op->state, $op->safe_code, $state->writes - $writes, RequestFacts::for($op)['auto_renew'] ?? null, RequestFacts::notice($op)];
+};
+$on = $paid('renew-auto-on-placeholder.com', '1'); $unknown = $paid('renew-auto-unknown-placeholder.com', 'unreadable'); $off = $paid('renew-auto-off-placeholder.com', '0');
+same(['held', 'provider_auto_renew_unconfirmed', 0], array_slice($unknown, 0, 3), 'An unknown answer holds the renewal unsent');
+same($on, $unknown, 'Staff read the same step whether Enom says on or gives no clear answer');
+expect($unknown[3] !== null && isset($unknown[4]['title'], $unknown[4]['fallback']), 'The hold names a step for staff who can release it and for those who cannot');
+same(['pending', 1, null], [$off[0], $off[2], $off[3]], 'With auto-renew off the renewal goes out and nothing asks staff to check it');
+
 // Exercise the remaining Enom reply shapes. The credit and retained-proof cases below also check the poll limit.
 [$op, , , $completion] = $accepted('renew-shape-placeholder.com');
 $restoreAccepted = nativeRegistrarCheckpoint($clock, $state);

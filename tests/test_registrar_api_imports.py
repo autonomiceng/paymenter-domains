@@ -12,8 +12,8 @@ The list must match the code exactly. Delete an entry when its reference goes, a
 entry point instead of adding one.
 Adding an entry to make this test pass is a review block. See docs/design/layout.md.
 
-tests/registrar-names.json counts, for each file outside Registrars/, the lines that compare or list a registrar's
-key ('enom', 'namesilo'). It may only shrink too: raising a count or adding a file is a review block.
+tests/registrar-names.json counts, for each file outside Registrars/, how often it writes a registrar's key
+('enom', 'namesilo'). It may only shrink too: raising a count or adding a file is a review block.
 """
 import json
 from pathlib import Path
@@ -183,15 +183,15 @@ REGISTRAR_KEY = re.compile(r'''(['"])(?:enom|namesilo)\1''')
 
 
 def registrar_names(root=ROOT/'Domains'):
-    """Lines that spell a registrar's key in each runtime file outside Registrars/."""
+    """How often each runtime file outside Registrars/ writes a registrar's key."""
     return {str(path.relative_to(root)): count for path in sorted(root.rglob('*.php'))
             if path.relative_to(root).parts[0] != 'Registrars'
-            and (count := sum(bool(REGISTRAR_KEY.search(line)) for line in path.read_text().splitlines()))}
+            and (count := len(REGISTRAR_KEY.findall(path.read_text())))}
 
 
 def name_changes(found, recorded):
     """What to do about each file whose count differs from the ledger: names to move, then entries to lower."""
-    added = [f'{file} names a registrar on {count} lines, {recorded.get(file, 0)} allowed. Put the fact under Registrars/ '
+    added = [f'{file} names a registrar {count} times, {recorded.get(file, 0)} allowed. Put the fact under Registrars/ '
              'and ask Registrars/Dispatch (Accounts or RegistrarRegistry) for it.'
              for file, count in found.items() if count > recorded.get(file, 0)]
     stale = [f'{file}: lower {count} to {found[file]}' if file in found else f'{file}: remove the entry'
@@ -271,17 +271,17 @@ class RegistrarApiImports(unittest.TestCase):
             root = Path(directory)
             for folder in ('Renewal', 'Registrars/Dispatch', 'resources'):
                 (root/folder).mkdir(parents=True)
-            (root/'Renewal/Wait.php').write_text("<?php\nif ($key === 'enom') { return; }\n$name = \"namesilo\";\n"
+            (root/'Renewal/Wait.php').write_text("<?php\nif ($key === 'enom' || $key === 'namesilo') { return; }\n$name = \"namesilo\";\n"
                                                  "$reason = 'enom_not_processed'; // Enom\n")
             (root/'resources/page.blade.php').write_text("@if ($key === 'namesilo') NameSilo @endif\n")
             (root/'Registrars/Dispatch/Accounts.php').write_text("<?php\nreturn 'enom';\n")
             found = registrar_names(root)
-        ledger = {'Renewal/Wait.php': 2, 'resources/page.blade.php': 1}
+        ledger = {'Renewal/Wait.php': 3, 'resources/page.blade.php': 1}
         self.assertEqual(ledger, found)
         self.assertEqual(([], []), name_changes(found, ledger))
-        added, stale = name_changes({**found, 'Renewal/Wait.php': 3, 'Renewal/New.php': 1}, ledger)
+        added, stale = name_changes({**found, 'Renewal/Wait.php': 4, 'Renewal/New.php': 1}, ledger)
         self.assertEqual(([True, True], []), (['Registrars/Dispatch' in line for line in added], stale))
-        self.assertEqual(([], ['Renewal/Wait.php: lower 2 to 1', 'resources/page.blade.php: remove the entry']),
+        self.assertEqual(([], ['Renewal/Wait.php: lower 3 to 1', 'resources/page.blade.php: remove the entry']),
                          name_changes({'Renewal/Wait.php': 1}, ledger))
 
     def test_only_composition_files_in_dispatch_reach_a_provider(self):

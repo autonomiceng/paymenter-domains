@@ -132,7 +132,8 @@ final class RequestFacts
             if ($op->action==='renew' && ($admissionHold || !$r->untouched())
                 && (($p['renewal_execution']['reason']??null)==='provider_auto_renew_unconfirmed'
                     || $op->safe_code==='provider_auto_renew_unconfirmed')) {
-                $out['auto_renew']='Turn off auto-renew at '.PaidUncertainty::registrar($op).'.';
+                // The hold means no reply proved auto-renew off, not that it is on, so staff check it first.
+                $out['auto_renew']='check that auto-renew is off at '.PaidUncertainty::registrar($op);
             }
             // The refund row appears once money is in question: a refund was recorded, one is possible, or a paid request ended.
             $closed=$op->state==='rejected'; $neverPaid=UnpaidAcquisitionProof::neverPaid($op); $waits=false;
