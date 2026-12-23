@@ -28,7 +28,7 @@ _pin_spec.loader.exec_module(_pin)
 PIN = _pin.read()
 COMMIT, ARCHIVE_SHA256, LOCK_SHA256 = PIN['PAYMENTER_COMMIT'], PIN['PAYMENTER_SOURCE_SHA256'], PIN['PAYMENTER_LOCK_SHA256']
 # The AE Stripe commit whose published contracts native tests load. This line is the only AE pin.
-AE_COMMIT = 'f1cc3bfc68f6acf6ed675976eca6bdcf3012844c'
+AE_COMMIT = 'a7b5c59850043a1dada46176084aa7449ded7fe5'
 AE_HTTP = 'tests/Support/StripeHttp.php'
 AE_FIX = ('set DOMAINS_TEST_AE to a paymenter-stripe checkout that has AE_COMMIT in scripts/native.py, as '
           '.github/workflows/native.yml does, and delete a .cache/ae-pair export of another commit')
