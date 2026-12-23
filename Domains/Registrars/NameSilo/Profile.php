@@ -10,6 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping
 
 final class Profile
 {
+    public const SUSPENSIONS = ['Suspended (no email verification)'=>'email', 'Suspended (default contact values)'=>'contacts', 'Suspended (both cases)'=>'email'];
+    public const WHILE_SUSPENDED = ['discovery', 'contact_profile', 'contacts'];
     public const PRIVACY = PrivacyMode::Free;
     public const NAME = 'NameSilo';
     public const SOURCE = 'namesilo_domain_info';

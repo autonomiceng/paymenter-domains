@@ -159,7 +159,7 @@ final class RuntimeFactory
             'registration'=>[RegistrationCommand::Purchase,RegistrationCommand::Nameservers,RegistrationCommand::NameserverReadback],
             'transfer'=>[RegistrationCommand::Transfer],
             'renewal'=>[RegistrationCommand::Renew,RegistrationCommand::GraceRenew],
-            'management'=>[...ManagementCommand::cases(),ReadCommand::Info,ReadCommand::Nameservers,ReadCommand::Contacts,
+            'management'=>[...ManagementCommand::cases(),ReadCommand::Info,ReadCommand::Nameservers,ReadCommand::Contacts,ReadCommand::Verification,
                 ReadCommand::Lock,ReadCommand::Privacy,ReadCommand::Renewal,ReadCommand::Hosts,ReadCommand::Srv,ReadCommand::Ds,
                 ReadCommand::HostStatus,ReadCommand::Balance,ReadCommand::Order],
             default=>[],

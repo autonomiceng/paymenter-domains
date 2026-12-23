@@ -34,7 +34,8 @@
 </x-domains::customer.split>
 @include('domains::partials.client-script')
 @else
-<x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')]]">
+<x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')]]"
+    :detail="\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::verification($domain->verification, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer)">
 <x-slot:slots>@include('domains::management.owner-slots')</x-slot:slots>
 <x-slot:actions>
 @isset($domain->actions['cancel'])<button class="domains-btn domains-btn--outline-danger domains-btn--sm" type="submit" form="cancel-order" data-domains-key="cancel_order">Cancel order</button>@endisset

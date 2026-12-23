@@ -18,6 +18,7 @@ enum ReadCommand: string
     case Expiry = 'GetDomainExp';
     case RenewalInfo = 'GetExtendInfo';
     case Contacts = 'GetContacts';
+    case Verification = 'RAA_GetInfo';
     case Lock = 'GetRegLock';
     case Privacy = 'GetWPPSInfo';
     case Renewal = 'GetRenew';
@@ -35,6 +36,7 @@ enum ReadCommand: string
     {
         $expected = match ($this) {
             self::Balance, self::Tlds, self::Expired => [],
+            self::Verification => ['DomainName'],
             self::Order => ['OrderID'],
             self::HostStatus => ['CheckNSName'],
             self::Transfer => ['TransferOrderID'],
@@ -52,6 +54,7 @@ enum ReadCommand: string
         }
         foreach ($parameters as $key => $value) {
             $valid = match ($key) {
+                'DomainName' => is_string($value) && str_contains($value, '.') && strlen($value) <= 253 && (bool) filter_var($value, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME),
                 'CheckNSName' => is_string($value) && strlen($value) <= 253 && (bool) filter_var($value, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME),
                 'SLD' => is_string($value) && preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $value),
                 'TLD' => is_string($value) && strlen($value) <= 189 && preg_match('/^[a-z]{2,63}(?:\.[a-z]{2,63})*$/D', $value),

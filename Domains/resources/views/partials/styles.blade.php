@@ -181,6 +181,7 @@
 .domains .domains-head--slots { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
 .domains .domains-head--slots > .domains-crumb { flex: 1 0 100%; }
 .domains .domains-head--slots > .domains-head-main { flex: 1 1 auto; }
+.domains .domains-head-detail { flex: 1 0 100%; margin: .5rem 0 0; font-size: .875rem; line-height: 1.375rem; overflow-wrap: anywhere; }
 .domains .domains-slots-actions { display: flex; align-items: center; gap: 1rem; font-size: .875rem; }
 .domains .domains-slots { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: .75rem 3rem; margin: .375rem 0 0; clip-path: inset(-4px); font-size: .875rem; }
 .domains .domains-slots > div { position: relative; }

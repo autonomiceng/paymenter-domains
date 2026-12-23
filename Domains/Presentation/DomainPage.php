@@ -213,6 +213,18 @@ final class DomainPage
             // A row whose family label says Checking counts too, even when it already shows the values we sent at registration.
             || ($family['state'] ?? null) === 'unknown' && empty($family['limited']) && empty($have['family_only']) && (($family['initial_read_pending'] ?? false) || ($family['read_checking'] ?? false));
     }
+    public static function verification(array $check, Reader $reader): ?string
+    {
+        if (!isset($check['email'])) { return null; }
+        $suspended=($check['suspension']??null)==='email';
+        $email=$check['email'];
+        return match (true) {
+            $reader===Reader::Staff => ($suspended?'To lift the suspension, ask':'Ask')." the domain owner to use the verification link sent to $email.",
+            $suspended => "To lift the suspension, use the verification link sent to $email.",
+            isset($check['due']) => "Use the verification link sent to $email.",
+            default => "Verify the contact email using the link sent to $email.",
+        };
+    }
     /** The slots under the title, including Status when a payment is processing. Each has a value or is missing with its cause, and may carry its state, its date, a note, a time in it, a link and Contact support. */
     public static function slots(OwnedDomain $d, ?DomainSummary $s, ?string $support, ?DomainSheet $sheet = null): array
     {
@@ -231,7 +243,9 @@ final class DomainPage
             'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
             'auto_pay' => ['value' => self::autoPayWord($d->autoPayCovers), 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
         ];
-        return array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));
+        $shown=array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));
+        if ($due=$d->verification['due']??null) { $shown['verify_by']=['label'=>'Verify email by','date'=>$due,'value'=>StaffTime::day($due)]; }
+        return $shown;
     }
     /** The expiry slot's name for both readers, by the days left. */
     public static function expiryLabel(?int $daysLeft): string { return $daysLeft < 0 ? 'Expired on' : 'Expires'; }

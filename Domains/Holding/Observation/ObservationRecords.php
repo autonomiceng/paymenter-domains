@@ -68,6 +68,14 @@ final class ObservationRecords
                 } unset($family);
             }
         }
+        // Resolve the owner only after matching retained contact profiles to this refresh.
+        if ($check=$families['verification']??null) {
+            $email=$check['email']??null;
+            if ($email===null || $email==='') { $email=$record['settings']['contacts']['facts']['contacts']['registrant']['email_address']??null; }
+            $needed=$check['required']===true && is_string($email) && filter_var($email,FILTER_VALIDATE_EMAIL);
+            $record['verification']=['required'=>$needed?true:($check['required']===false?false:null),
+                'email'=>$needed?$email:null,'due'=>$needed?($check['due']??null):null,'suspension'=>$check['suspension']];
+        }
         $complete=RecordInventory::firstIncomplete($record,legacySave:$capabilities===null)===null;
         if ($capabilities!==null) { $record['last_complete_at']=$complete?$record['at']:($prior['last_complete_at']??null); }
         if ($complete&&!($families['glue']['read_failed']??false)&&!isset($families['failure_code'])) { unset($p['record_failure'],$p['record_hold'],$p['record_reads']); ReadNotices::clear($d,ReadNotices::RECORDS); }
@@ -136,6 +144,14 @@ final class ObservationRecords
         if ($detail!==null) { $p['record_hold']['detail']=$detail; }
         if (in_array($family,['dns','srv','ds','glue','contacts','nameservers','flags'],true)) { $p['record_hold']['family']=$family; }
         $d->update(['observation'=>$p]);
+    }
+    /** Only the current registrar's check. A contact edit invalidates its destination until the next refresh. */
+    public static function verification(Domain $d): array
+    {
+        try {
+            if ($d->status!=='active' || !isset($d->observation['records']['verification']) || isset($d->observation['record_failure'])) { return []; }
+            return self::current($d)['verification']??[];
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) { return []; }
     }
     public static function current(Domain $d, ?\DateTimeImmutable $now=null): ?array
     {

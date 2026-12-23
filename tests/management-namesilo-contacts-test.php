@@ -39,6 +39,17 @@ $cases['contacts']=static function()use($holding,$submit,$management,$ms,$writes
     same('succeeded',$management->run($newStage->id,$driver)->state,'Later matching profile stage');
     same($op->id,$management->request($user,$d->id,'contacts',$input,$stageNonce,$driver)->id,'Retry preserves original stage despite newer matching stage');
 };
+$cases['suspended']=static function()use($holding,$submit,$management,$ms,$writes):void {
+    [$d,$driver,$original]=$holding('suspended');
+    $ms->info=['status'=>'Suspended (default contact values)'];
+    $op=$submit($d,$driver,'contacts',['role'=>'all','contact'=>$original->payload['contacts']['registrant']]);
+    same('queued',$management->run($op->id,$driver)->state,'A suspension still permits contact creation');
+    Cache::flush();
+    same('succeeded',$management->run($op->id,$driver)->state,'Suspended owner can replace the contact');
+    Cache::flush();
+    $lock=$submit($d,$driver,'lock',['locked'=>false]);$management->run($lock->id,$driver);
+    same(['contactAdd','contactDomainAssociate'],array_column($writes(),0),'No unrelated write is admitted while suspended');
+};
 $cases['shared-profile']=static function()use($holding,$submit,$management,$ms,$writes,$clock,&$binding):void {
     [$a,$driver,$original]=$holding('shared-a');
     [$b]=$holding('shared-b');

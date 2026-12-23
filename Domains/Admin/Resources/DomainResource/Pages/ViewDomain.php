@@ -107,6 +107,11 @@ class ViewDomain extends RecordDetailPage
         if (($r=DepartedPage::record($d))!==null) { [$note,$confirmed]=DepartedPage::head($d,$r); $head->note($note); return $confirmed===null?$head:$head->detail($confirmed); }
         if (!$this->departureSuspected()) {
             foreach ($this->slots() as $slot=>$fact) { ($slot==='invoice'&&$fact['url']?$head->link($fact['value'],$fact['url']):$head->fact($fact['label'],$fact['value']===Plain::On->label()?Plain::On:Fact::names([$fact['value']]),$slot==='due'))->named($slot,$fact['state'],$fact['date']); if ($slot==='expires'&&($restored=$this->getAction('restored',false))?->isVisible()) { $head->action($restored->extraAttributes(['data-domains-key'=>'restored'])); } }
+            $check=ObservationRecords::verification($d);
+            if ($line=DomainPage::verification($check,Reader::Staff)) {
+                if ($due=$check['due']??null) { $head->fact('Email verification due',Fact::day($due))->named('verify_by',date:$due); }
+                $head->detail($line);
+            }
             return $head;
         }
         return $head->note('Not in our registrar account.');

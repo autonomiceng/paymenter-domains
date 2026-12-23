@@ -122,6 +122,7 @@ trait ManagementReadback
                 'completed_at' => ($ok||$terminal) ? $this->clock->now() : null], $ok ? 'succeeded' : ($terminal ? 'rejected' : 'uncertain'));
             if ($terminal) { ManagementSequence::end($op, $l['operations'], $this->clock->now()); }
             $known = $ok && $confirmed && ManagementEvidence::resolved($op,$l['domain']);
+            if ($known && in_array($op->action,['contacts','privacy_enable','privacy_disable'],true)) { unset($projection['records']['verification']); }
             if ($known) {
                 $section = ManagementProgress::setting($op->action);
                 if (in_array($section, ['nameservers','lock','privacy'], true)) { $projection['sections'][$section]=ObservationProjection::section($l['domain'],$entry); }

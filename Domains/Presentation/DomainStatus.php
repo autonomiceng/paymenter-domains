@@ -11,7 +11,7 @@ final class DomainStatus
     /** key => [label, tone] */
     public const SET = [
         'active' => ['Active', 'success'], 'pending_registration' => ['Pending registration', 'info'], 'pending_transfer' => ['Pending transfer', 'info'],
-        'awaiting_payment' => ['Unpaid', 'info'], 'action_required' => ['Action required', 'warning'], 'under_review' => ['Under review', 'warning'], 'expires_today' => ['Expires today', 'warning'], 'expired' => ['Expired', 'danger'],
+        'awaiting_payment' => ['Unpaid', 'info'], 'action_required' => ['Action required', 'warning'], 'suspended' => ['Suspended', 'danger'], 'under_review' => ['Under review', 'warning'], 'expires_today' => ['Expires today', 'warning'], 'expired' => ['Expired', 'danger'],
         'redemption' => ['Redemption', 'danger'], 'failed' => ['Failed', 'danger'], 'cancelled' => ['Cancelled', 'gray'],
         'transferred_away' => ['Transferred away', 'gray'], 'deleted' => ['Deleted', 'gray'],
     ];
@@ -29,6 +29,7 @@ final class DomainStatus
         'registration_held' => ['pending_registration', null], 'registration_unconfirmed' => ['pending_registration', null],
         'awaiting_payment' => ['awaiting_payment', 'Invoice not paid'], 'awaiting_code' => ['action_required', 'Auth code needed'],
         'setup_required' => ['action_required', 'Finish setup'],
+        'verify_email' => ['action_required', null], 'suspended' => ['suspended', null],
         'departure_suspected' => ['under_review', 'Not in our registrar account'],
         'needs_review' => ['under_review', null], 'adoption_pending' => ['under_review', 'Import not confirmed'],
         'held' => ['under_review', null], 'uncertain' => ['under_review', null], 'active_no_expiry' => ['under_review', 'Expiry missing'],

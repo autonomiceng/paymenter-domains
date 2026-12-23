@@ -23,9 +23,9 @@ final class ObservationReader implements ReadPort
     public function observationCapabilities(): array { return $this->management->observationCapabilities(); }
     public function discover(ManagementRequest $r,RequestContext $c,array $knownGlue=[]): array
     {
-        // Keep the combined refresh's existing 11-host rotation. Only contacts need another settings read.
+        // Keep the combined refresh's existing 11-host rotation. Reserve the contact and verification reads.
         $hasSnapshot=$c->observationReply($r->name,R::Info->value)!==null;
-        $out=$this->management->discover($r,$c,$knownGlue,reservedReads:$hasSnapshot?1:5,maxGlueReads:$hasSnapshot?11:13);
+        $out=$this->management->discover($r,$c,$knownGlue,reservedReads:$hasSnapshot?2:6,maxGlueReads:$hasSnapshot?11:13);
         $out['settings']=array_fill_keys(['nameservers','contacts','flags'],['state'=>'unknown','facts'=>[]]);
         if ($out['read_ended']??false) { return $out; }
         $reads=['nameservers'=>function()use(&$out,$r,$c):void {
@@ -50,11 +50,32 @@ final class ObservationReader implements ReadPort
             $out['settings']['flags']=['state'=>in_array(null,$facts,true)?'partial':'complete','facts'=>$facts];
         }];
         foreach ($reads as $family=>$read) { try { $read(); } catch (\Throwable $e) { if (!ReadFailure::family($out,$family,$e)) { break; } } }
+        // Optional: a missing RAA reply must not put an otherwise readable domain on hold.
+        if (empty($out['read_ended']) && $c->budget->remaining()) {
+            try { $out['verification']=self::verification($this->get($r,$c,R::Verification),$r->name); }
+            catch (ReadDeferred|EnomTestCallLimit|\PDOException $e) { throw $e; }
+            catch (\DomainException|\RuntimeException) { $out['verification']=null; }
+        }
         return $out;
+    }
+    private static function verification(ProtocolResult $reply, string $name): ?array
+    {
+        $domain=$reply->value('domain','');
+        if (!is_string($domain) || ($domain!=='' && strcasecmp($domain,$name)!==0)) { return null; }
+        $suspended=Driver::flag($reply->value('issuspended'))===true || $reply->value('verificationstatus')==='Suspended';
+        $required=match ($reply->value('verificationstatus')) {
+            'Verified'=>false, 'Unverified','Pending Suspension','Suspended'=>true, default=>null,
+        };
+        if ($required===null || $suspended && !$required) { return null; }
+        $raw=$reply->value('tobesuspendeddate');
+        $due=null;
+        if ($required && !$suspended && is_string($raw) && preg_match('~^(\d{1,2})/(\d{1,2})/(\d{4})(?: \d{1,2}:\d{2}:\d{2} [AP]M)?$~D',$raw,$m)
+            && checkdate((int)$m[1],(int)$m[2],(int)$m[3])) { $due=sprintf('%04d-%02d-%02d',$m[3],$m[1],$m[2]); }
+        return ['required'=>$required,'suspension'=>$suspended?'email':null,'due'=>$due,'email'=>$reply->value('emailaddress')];
     }
     private function get(ManagementRequest $r,RequestContext $c,R $command): ProtocolResult
     {
-        $parts=explode('.',$r->name,2);$p=['SLD'=>$parts[0],'TLD'=>$parts[1]];$command->validate($p);
+        $parts=explode('.',$r->name,2);$p=$command===R::Verification?['DomainName'=>$r->name]:['SLD'=>$parts[0],'TLD'=>$parts[1]];$command->validate($p);
         $origin=WireEnvironment::from($this->binding->environment->value)->origin();
         OperationClaims::outside();$this->binding->requireMatch($r->binding);$this->binding->requireMatch($c->binding);
         $observed=$c->observationReply($r->name,$command->value);

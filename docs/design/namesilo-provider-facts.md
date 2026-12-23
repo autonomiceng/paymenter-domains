@@ -36,7 +36,7 @@ registrars differ, and the live checks with no recorded result. Commands and fie
 | Auth code | Emailed to the registrant. | Emailed to the administrative contact. Neither registrar's code is ever shown. |
 | Contact edits | One request updates the domain's roles. | Two operations: create a new profile, then attach it. Attaching can fail later, so completion needs readback. `contactUpdate` is never used because it changes every domain on that profile. `.us` contacts cannot be edited. |
 | `.us` details | Extended attributes on the order. | `usnc` and `usap` on both the new profile and the purchase. |
-| Registrant email check | `RAA_GetInfo` reports it. We don't read it. | `getDomainInfo` returns `email_verification_required`. We accept the field and drop it. |
+| Registrant email check | `RAA_GetInfo` on refresh, including the suspension deadline when supplied. | `getDomainInfo` returns `email_verification_required`. Only Yes with privacy off needs action. Contact edits remain open during contact suspensions. |
 | Closed endings | The same at both: `.ai` (two-year minimum), and `.ca` and `.eu`, whose registry details are not mapped ([RegistryInputs](../../Domains/Registration/Checkout/RegistryInputs.php)). Transfers are also closed for `.uk`, `.de` and `.us` ([Offers](../../Domains/Registrars/Dispatch/Offers.php)). | As at Enom. |
 | Multi-year price | The annual rate of the term's bracket (1, 2–4, 5–9 or 10 years) times the years ([offer feeds](offer-feeds.md)). | Our estimate. Registration: the first year at the registration rate, later years at the renewal rate. Renewal: the renewal rate for every year. NameSilo gives no quote for the whole term and takes no maximum price; we check the estimate before sending. |
 

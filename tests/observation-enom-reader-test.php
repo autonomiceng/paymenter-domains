@@ -35,6 +35,20 @@ $discovered=$ns15->discover($request,$ctx());
 ObservationRecords::save($d->fresh(),$discovered,$clock->now(),$ns15->observationCapabilities());
 same(null,\Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory::firstIncomplete(ObservationRecords::current($d->fresh())),'Successful bounded partial Enom glue is sufficient');
 $good=$d->fresh()->observation['records'];
+foreach (['Pending Suspension'=>'2027-01-04','Unverified'=>null,'Suspended'=>null,'Verified'=>null,'unread'=>null] as $status=>$due) {
+    $reader=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($b,static function($origin,$cmd,$p,$timeout)use($exchange,$xml,$status,$d,$due){
+        if ($cmd!=='RAA_GetInfo') { return $exchange($origin,$cmd,$p,$timeout); }
+        same(['DomainName'=>$d->domain],$p,'Check the observed domain');
+        return $status==='unread'?'invalid':$xml($cmd,'<Domain>'.$d->domain.'</Domain><VerificationStatus>'.$status.'</VerificationStatus><IsSuspended>'.($status==='Suspended'?'True':'False').'</IsSuspended><ToBeSuspendedDate>'.($due?'1/4/2027 7:35:57 AM':'').'</ToBeSuspendedDate>');
+    });
+    $state->calls=[];$context=$ctx(); $batch=$reader->discover($request,$context);
+    same(count($state->calls)+1,$context->exchanges(),'The verification read consumes a call');
+    ObservationRecords::save($d->fresh(),$batch,$clock->now(),$reader->observationCapabilities());
+    $verification=$d->fresh()->observation['records']['verification']??[];
+    $required=match($status){'Verified'=>false,'unread'=>null,default=>true};
+    same([$required,$required?'synthetic@example.com':null,$due,$status==='Suspended'? 'email':null],
+        [$verification['required']??null,$verification['email']??null,$verification['due']??null,$verification['suspension']??null],$status);
+}
 $state->fault='GetDomainSRVHosts';$state->calls=[];$clock->instant=$clock->now()->modify('+1 minute');
 $partial=$ns15->discover($request,$ctx());
 // A malformed SRV reply after DNS succeeds keeps its fixed cause for staff (ReadFailed), never the reply itself.

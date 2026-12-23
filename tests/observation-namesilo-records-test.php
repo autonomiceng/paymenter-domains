@@ -88,4 +88,17 @@ foreach([[110,'dnsSecListRecords','unknown'],[280,'contactList','complete']] as 
  same([$end,'ds','reply_code:'.$code,'complete',$contacts],[end($nsCalls),$refused['failed_family'],$refused['failure_detail'],$refused['dns']['state'],$refused['settings']['contacts']['state']],'NameSilo code '.$code);
 }
 
+$dsReply='{"request":{"operation":"dnsSecListRecords"},"reply":{"code":300,"detail":"ok","ds_record":[]}}';
+foreach ([
+    ['Active','Yes',false,true,null],['Active','Yes',true,false,null],['Active','No',false,false,null],['Active',null,false,null,null],
+    ['Suspended (no email verification)','Yes',false,true,'email'],['Suspended (both cases)','Yes',false,true,'email'],
+    ['Suspended (default contact values)','No',false,false,'contacts'],
+] as [$status,$flag,$ms->privacy,$required,$suspension]) {
+    $ms->info=['status'=>$status,'email_verification_required'=>$flag];
+    $batch=$ns15->discover($request,$ctx());
+    \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($d->fresh(),$batch,$clock->now(),$ns15->observationCapabilities());
+    $v=$d->fresh()->observation['records']['verification']??[];
+    same([$required,$required?'synthetic@example.com':null,null,$suspension],
+        [$v['required']??null,$v['email']??null,$v['due']??null,$v['suspension']??null],$status);
+}
 $nativeSuccessful=true;echo "NameSilo fair pending window and durable follow-up passed\n";

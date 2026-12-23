@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, R
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalAutoPay, RenewalBillingSettings, RenewalCycles, RenewalRedemption, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
@@ -45,9 +46,12 @@ final class DomainStates
         }
         if ($d->status === 'departed') { return self::departed($d); }
         if ($d->status !== 'active') { return [$d->status, null]; }
+        $check=ObservationRecords::verification($d);
         return match (true) {
             $daysLeft === null => ['active_no_expiry', null],
             $daysLeft < 0 => [RenewalRedemption::current($d) ? 'redemption' : 'expired', null],
+            isset($check['suspension']) => ['suspended', null],
+            $check['required'] ?? false => ['verify_email', null],
             $daysLeft === 0 => ['expires_today', null],
             default => ['active', null],
         };
