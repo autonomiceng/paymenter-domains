@@ -115,7 +115,7 @@ final class DomainHistory
     private static function unreadExpiry(Operation $op): ?string
     {
         $proof=$op->action==='transfer'&&$op->state==='succeeded'?$op->acquisitionAttempt()?->reconciliation():null;
-        return $proof!==null&&array_key_exists('base_expiry',$proof)&&$proof['base_expiry']===null?"The added year wasn't checked. We couldn't read the old expiry date from the registry.":null;
+        return $proof!==null&&array_key_exists('base_expiry',$proof)&&$proof['base_expiry']===null?"We couldn't verify the extra year without the old expiry date.":null;
     }
     public static function ordersOff(Domain $domain): bool
     { return !Account::where('server_id',$domain->server_id)->value('processing_enabled'); }

@@ -64,12 +64,6 @@ final class HoldingDeparture
         $shares=array_map(fn($id)=>InvoiceMoney::heldFor($all,$id),array_keys($money['receipts']));
         return [array_sum(array_column($shares,'card')),array_sum(array_column($shares,'credit'))];
     }
-    /** Where a closed renewal's payment goes, for the dialog, both departed pages and the row on each. */
-    public static function returned(int $card,int $credit): string
-    {
-        return implode(' and ',array_filter([$card>0?MoneyDisplay::charge($card).' to the original payment':null,
-            $credit>0||$card===0?MoneyDisplay::charge($credit).' to account credit':null]));
-    }
 
     /** Applied with the frozen record; Failed carries DepartureBlocked or a review refusal; Deferred is MoneyDecisions::BUSY. */
     public function confirm(User $actor,int $domainId,string $ticket,string $reason,string $note): MoneyResult

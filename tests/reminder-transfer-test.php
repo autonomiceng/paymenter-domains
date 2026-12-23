@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules,Re
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 $oldReturn="If we don't have it by then, we'll cancel the transfer and add {{ \$amount }} to your account credit.";
 $amountReturn="If we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.";
-$newReturn=str_replace('{{ $amount }}','your payment',$amountReturn);
+$newReturn="If we don't get the code by then, we'll cancel the transfer and return your payment.";
 foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
     $template=NotificationTemplate::where('key',$key)->sole();$default=Reads::stockTemplates()[$key]['body'];
     $shipped=[str_replace($newReturn,$oldReturn,$default),str_replace($newReturn,$amountReturn,$default)];$replaced[]=!in_array($default,$shipped,true);
@@ -35,12 +35,10 @@ foreach([0,1] as $i){
     expect(Reads::transferAwaitsCode($op->domain->service),'Published read: the code request goes out');
     same(false,$reminders->remind($d->id),'Paid notice deduplicates');
     $mail=Mail::queued(DomainNotice::class)->last();same('domains_transfer_code_paid',$mail->emailTemplate->key,'Initial paid template');
-    expect(str_contains($mail->render(),'original payment method where we can, otherwise as account credit'),'Paid notice promises the actual return route');
     // The price can still be adjusted before the deadline, so only the receipt of the return names an amount.
     expect(!str_contains($mail->render(),'$'),'Paid notice names no amount');
     $renders[]=str_replace([$d->domain,url('/domains/'.$d->id.'/transfer-code')],['example.com','https://example.test/domain'],$mail->render());
     $clock->instant=$now->modify('+23 days');expect($reminders->remind($d->id),'Final-week notice');
-    expect(str_contains(Mail::queued(DomainNotice::class)->last()->render(),'original payment method where we can, otherwise as account credit'),'Deadline reminder promises the actual return route');
     expect(!str_contains(Mail::queued(DomainNotice::class)->last()->render(),'$'),'Deadline reminder names no amount');
     same(false,$reminders->remind($d->id),'Final-week notice deduplicates');
     $clock->instant=$now->modify('+30 days');same(false,$reminders->remind($d->id),'No code request at cutoff');

@@ -388,8 +388,8 @@ same(['uncertain',null],[$fullRead()->state,$op->domain->fresh()->provider_expir
 $observe->fault=''; $reconcile->resume($op->id,'provider_facts_updated'); $r=$fullRead(); unset($observe->charge); $state->rdapUnknown=false;
 same(['succeeded','2028-01-01',null],[$r->state,$r->domain->fresh()->provider_expires_at?->format('Y-m-d'),$r->acquisitionAttempt()->reconciliation()['base_expiry']??null],'A waiting transfer settles on its next full read');
 expect(RenewalAuthority::completed($r,$r->domain->fresh(),$binding),'The domain can renew from the registrar\'s date');
-same([1,0],array_map(static fn($row)=>count(array_filter(DomainHistory::entries($row->domain->fresh()),static fn($h)=>is_array($h)&&str_contains((string)$h['sub'],'old expiry date'))),[$r,$completed]),
-    'Only this domain\'s history says that the added year wasn\'t checked');
+$noted=static fn($row)=>array_column(array_filter(DomainHistory::entries($row->domain->fresh()),'is_array'),'sub','__key')['ended-'.$row->id]!==null;
+same([true,false],[$noted($r),$noted($completed)],'Only this transfer carries a note on its last row');
 // Renewal authority accepts the exact completed transfer anchor.
 $renewalFacts=(new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null))->capture(new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($completed->domain_id,$completed->authority_generation,$completed->domain->confirmed_revision,'2028-01-01','456'));
 same($completed->domain->domain,$renewalFacts[1],'Transfer anchor admitted by execution consumer');

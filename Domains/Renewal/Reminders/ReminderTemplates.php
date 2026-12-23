@@ -17,6 +17,7 @@ final class ReminderTemplates
     private const V3=self::SUPPORT_ONLY+self::TERMS;
     private const CURRENT=['late'=>'Your renewal invoice was due {{ $due }} and is past due.','lateBody'=>'was due on **{{ $due }}** and is past due.']+self::TERMS;
     private const RENEW='Check or renew it on the domain page, or open a ticket.';
+    private const RETURNED="If we don't get the code by then, we'll cancel the transfer and return your payment.";
     private const CHANGED=['domains_domain_expiring'=>['in_app_body','body'],'domains_transfer_code_paid'=>['name','subject','in_app_title','edit_preference_message','body'],
         'domains_transfer_code_reminder'=>['name','subject','in_app_title','edit_preference_message','body']];
     public static function ensure():void
@@ -48,7 +49,7 @@ final class ReminderTemplates
         foreach(self::CHANGED as $key=>$fields){ foreach($fields as $field){ $out[$key][$field][]=$v2[$key][$field]; } }
         foreach(['in_app_body','body'] as $field){ $out['domains_domain_expiring'][$field][]=$v3['domains_domain_expiring'][$field]; }
         foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
-            array_push($out[$key]['body'],$v4[$key]['body'],str_replace('return your payment to','return {{ $amount }} to',self::definitions()[$key]['body']));
+            array_push($out[$key]['body'],$v4[$key]['body'],str_replace(self::RETURNED,"If we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.",self::definitions()[$key]['body']));
         }
         foreach(['in_app_body','body'] as $field){$out['domains_domain_expiring'][$field][]=$v4['domains_domain_expiring'][$field];}
         foreach(['domains_domain_expiring','domains_domain_expired'] as $key){foreach(['in_app_body','body'] as $field){$out[$key][$field][]=$v5[$key][$field];}}
@@ -75,9 +76,9 @@ final class ReminderTemplates
             'edit_preference_message'=>$w['Code'].' reminders'];
         $cutoff="Enter it by **{{ \$deadline }}**.\n\n".$button('domain_url','Enter '.$w['code'])
             .($legacy?"\n\nIf we don't have it by then, we'll cancel the transfer and add {{ \$amount }} to your account credit."
-                :"\n\nIf we don't have it by then, we'll cancel the transfer and return your payment to your original payment method where we can, otherwise as account credit.");
-        $credited="the {{ \$renewal['amount'] }} you paid is now account credit.";
-        $paid=$legacy?$credited:"@if(\$renewal['card'])we're refunding {{ \$renewal['card'] }} to your original payment method.@if(\$renewal['credit']) The other {{ \$renewal['credit'] }} you paid is now account credit.@endif @else ".$credited."@endif ";
+                :"\n\n".self::RETURNED);
+        $credited="We hadn't renewed yet, so the {{ \$renewal['amount'] }} you paid is now account credit.";
+        $paid=$legacy?$credited:"@if(\$renewal['card'])We hadn't renewed the domain, so we started a {{ \$renewal['card'] }} refund to your original payment method.@if(\$renewal['credit']) We added {{ \$renewal['credit'] }} to your account credit.@endif @else ".$credited."@endif ";
         // True in every state without invoice or auto-renew facts, so it names neither.
         $plain=static fn(string $line,string $end=''):string=>$legacy?'':'@elseif($plain ?? false)'.$line."This domain hasn't been renewed yet. ".self::RENEW.$end;
         return [
@@ -115,7 +116,7 @@ final class ReminderTemplates
                 'body'=>"# {{ \$domain }} {{ \$deleted ? 'deleted at the registry' : 'transferred away' }}\n\n"
                     ."{{ \$domain }} {{ \$deleted ? 'was deleted at the registry' : (\$same_registrar ? 'moved to another account at the same registrar' : 'moved to another registrar') }} on {{ \$date }}, so it is no longer registered with {{ \$company ?: 'us' }}.\n\n"
                     ."What changed:\n\n<table class=\"domains-changes\">\n"
-                    ."@foreach(\$renewals as \$renewal)\n<tr><td>Renewal</td><td>@if(\$renewal['credited'])Invoice #{{ \$renewal['invoice'] }} is cancelled. We hadn't renewed yet, so ".$paid."@else Invoice #{{ \$renewal['invoice'] }} for {{ \$renewal['amount'] }} is cancelled. You don't need to pay it.@endif</td></tr>\n@endforeach\n"
+                    ."@foreach(\$renewals as \$renewal)\n<tr><td>Renewal</td><td>@if(\$renewal['credited'])Invoice #{{ \$renewal['invoice'] }} is cancelled. ".$paid."@else Invoice #{{ \$renewal['invoice'] }} for {{ \$renewal['amount'] }} is cancelled. You don't need to pay it.@endif</td></tr>\n@endforeach\n"
                     ."<tr><td>Service</td><td>Cancelled. We no longer renew this domain.</td></tr>\n"
                     ."@if(\$dns === 'registrar')\n<tr><td>DNS</td><td>This domain used our registrar's DNS. Its records stopped working when the transfer completed. If you haven't already, set up DNS at your new host.</td></tr>\n"
                     ."@endif\n</table>\n\n"

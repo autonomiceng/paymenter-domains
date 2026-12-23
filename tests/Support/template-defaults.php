@@ -106,11 +106,12 @@ $prior['domains_domain_expired']=['in_app_body'=>['Contact support to check whet
 $prior['domains_domain_expiring']['in_app_body'][]=str_replace('Your renewal invoice is overdue.','Your renewal invoice was due {{ $due }} and is past due.',end($prior['domains_domain_expiring']['in_app_body']));
 // The return at the code deadline, before the emails stopped naming an amount.
 foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
-    $prior[$key]['body'][]=str_replace('return your payment to','return {{ $amount }} to',Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates::definitions()[$key]['body']);
+    $prior[$key]['body'][]=str_replace("If we don't get the code by then, we'll cancel the transfer and return your payment.",
+        "If we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.",Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates::definitions()[$key]['body']);
 }
 // A departed renewal's payment, before card payments went back to the card.
 $departed=Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates::definitions()['domains_domain_departed']['body'];
-$prior['domains_domain_departed']['body']=[preg_replace("/@if\(\\\$renewal\['card'\]\).*?@endif @else (the .*? is now account credit\.)@endif /",'$1',$departed,-1,$changed)];
+$prior['domains_domain_departed']['body']=[preg_replace("/@if\(\\\$renewal\['card'\]\).*?@endif @else (We .*? is now account credit\.)@endif /",'$1',$departed,-1,$changed)];
 expect($changed===1,'Regression contains the exact shipped credit promise');
 return $prior;
 }
