@@ -25,7 +25,7 @@ final readonly class DnsPage
         $dns=$page->management['dns']??[];$srv=$page->management['srv']??[];if (!isset($dns['records'])||$page->redemption) { return null; }
         $list=[];
         foreach (['dns'=>$dns['records'],'srv'=>$srv['records']??[],''=>$dns['fixed']] as $action=>$rows) { foreach ($rows as $i=>$r) { $list[]=self::item(DnsRecord::row($r),$action?:null,$i); } }
-        $confirmed=$list;$oneList=RegistrarRegistry::dnsDelta($d->registrar_key);$partial=!$oneList&&!isset($srv['records']);$full=count($list)>=OwnerRecords::LIMIT;
+        $confirmed=$list;$oneList=RegistrarRegistry::dnsDelta($d->registrar_key);$partial=RecordFamilies::srvUnread($d->registrar_key,$srv['records']??null);$full=count($list)>=OwnerRecords::LIMIT;
         $progress=ManagementProgress::for($d);[$sending,$moving]=array_map(fn($setting)=>$progress[$setting]['pending']??false?$progress[$setting]:null,['dns','nameservers']);
         if ($moving['sent']??false) {
             $asked=($d->operations()->find($moving['id'])->policy['management']['input']['nameservers']??[])?:RegistrarRegistry::nameservers($d->registrar_key);

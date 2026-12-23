@@ -68,12 +68,16 @@ same(['198.51.100.9',1],[$dom->query('//input[@name="record[value]"]')->item(0)?
 $answer=$dnsSend(['key'=>str_repeat('0',16),'digest'=>$digest,'do'=>'delete']);$dom=$refused($answer,'A delete from an older list is refused');
 same([1,0,$before],[$dom->query('//*[@role="alert"]')->length,$dom->query('//form')->length,Operation::count()],'It says so on the list');
 // The list can become unreadable while a form is open. The domain page then says that nothing was saved.
-$known=$d->fresh()->observation;$without=static function(string $kind)use(&$d,$known):void{$unread=$known;unset($unread['records']['families'][$kind]);$d->fresh()->update(['observation'=>$unread]);};
+$known=$d->fresh()->observation;$without=static function(string $kind)use(&$d,&$known):void{$unread=$known;unset($unread['records']['families'][$kind]);$d->fresh()->update(['observation'=>$unread]);};
 $digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$without('dns');$answer=$dnsSend(['digest'=>$digest,'record'=>['type'=>'TXT','name'=>'gone','value'=>'typed']]);
 same([302,route('domains.domains.show',$d->id),true,$before],[$answer->getStatusCode(),$answer->headers->get('Location'),$session->get('errors')?->has('owner_action'),Operation::count()],'A save without a list is refused on the domain page');$session->forget('errors');
 // A list of services this registrar did not give is not an empty one.
+$way=static function()use($page,&$d){return storefrontDom($page())->query('//li[@id="dns"][.//a[contains(@href,"/domains/'.$d->id.'/dns")]]');};
+// How many records the DNS row of the domain page names.
+$names=static fn(string $text)=>preg_match('/\d+/',$text,$n)?(int)$n[0]:null;
 $without('srv');$list=$dnsOpen()->getOriginalContent()->getData()['page'];same([true,false],[$list->partial,isset($list->types(null)['SRV'])],'The page knows the list is not whole');
-$d->fresh()->update(['observation'=>$known]);same(false,$dnsOpen()->getOriginalContent()->getData()['page']->partial,'A list that was read is whole, also without services');
+$short=$names($way()->item(0)->textContent);$d->fresh()->update(['observation'=>$known]);same([null,true],[$short,$names($way()->item(0)->textContent)>0],'The domain page gives a total only of a whole list');
+same(false,$dnsOpen()->getOriginalContent()->getData()['page']->partial,'A list that was read is whole, also without services');
 // A form opened before a staff edit waits until that edit is finished. Nothing is written, no request goes away and no record is lost.
 $manager=staffUser(['admin.domains.view','admin.domains.manage']);$lists=static fn()=>[collect($state->dns)->pluck('type')->sort()->values()->all(),count($state->srv)];
 $staffSave=static function(string $value)use(&$d,$owners,$management,$ports,$manager):Operation {
@@ -131,9 +135,9 @@ $state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10]];$stat
 same('refreshed',$observer->run($d->id),'Records are read on other nameservers too');Cache::flush();$saved=static fn()=>$dnsOpen()->getOriginalContent()->getData()['page']->saved;
 $dnsSend(['record'=>['type'=>'A','name'=>'www','value'=>'198.51.100.4']]);$finish();same(2,count($rows()),'A record is saved for later');same($theirs,$state->ns,'Saving a record leaves the nameservers');
 // The domain page leads here, and both panels count what is saved apart from what answers.
-$way=static fn()=>storefrontDom($page())->query('//li[@id="dns"][.//a[contains(@href,"/domains/'.$d->id.'/dns")]]');
 $viewer=staffUser(['admin.domains.view']);$staff=static function()use(&$d,$viewer,$user):array{Auth::setUser($viewer);try{return DomainDecisions::for($d->fresh())['DNS records'];}finally{Auth::setUser($user);}};
 $found=$way();same(1,$found->length,'The domain page leads to the saved records');same('2',trim(preg_replace('/\D+/',' ',$found->item(0)->textContent)),'It counts them');same([2,2],[$staff()['saved'],\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($owners->present($d->fresh()),\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()))->management['dns']['prepared']??null],'Both panels count the same records');
+$known=$d->fresh()->observation;$without('srv');same([null,null],[$names($way()->item(0)->textContent),$names($staff()['value'])],'Neither panel counts them while the SRV list is unread');$d->fresh()->update(['observation'=>$known]);
 // owner-record-errors-test.php has the same rule in the ordinary nameserver form, staff-domain-record-edits-test.php in the staff form.
 $switch=static function(string $why)use($dnsSend,$refused,$rows,$saved):void{
     $before=Operation::count();$count=count($rows());$refused($dnsSend(['do'=>'switch']),$why);
