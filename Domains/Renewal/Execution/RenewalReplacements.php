@@ -16,6 +16,14 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 final class RenewalReplacements
 {
     private const KEY = 'renewal_replacement';
+    /** The approval as its button, confirmation, history and toast say it. It issues no invoice. */
+    public const ALLOW = 'Allow another renewal', CONFIRM = 'Allows another renewal for this cycle.', ALLOWED = 'Another renewal allowed';
+    /** Who acts next, by why Auto-renew is off (RenewalStop::offReason). Nobody while it is on: billing issues the invoice. */
+    public static function next(?string $off): ?string
+    {
+        return match ($off) { null => null, 'owner' => 'Auto-renew is off, so the customer must request it.',
+            default => 'Renewals are blocked, so turn on Auto-renew first.' };
+    }
     public static function recorded(?array $policy): bool
     { return array_key_exists(self::KEY, $policy ?? []); }
     public static function decision(?array $policy): ?array

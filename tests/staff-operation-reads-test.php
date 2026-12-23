@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
 $reuseRenewalHolding = true;
 require __DIR__.'/Support/staff-operation-fixture.php';
+require_once __DIR__.'/Support/notification-fixture.php';
 use App\Models\{Credit,InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
@@ -19,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffSyncReview;
@@ -278,7 +279,21 @@ Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$replacement->i
     ->callAction('recheck')->assertNotified('Registrar checked');
 same('succeeded',$replacement->fresh()->state,'Staff readback completes sealed replacement after old late payment');
 // Before admission, changed old settlement still blocks a new obligation.
-[$late,$lateDomain]=$makeRenewal(placeholderComFixtureName('staff-replacement-late-placeholder.com'));$run($late,'hold');$run($late->fresh(),'refund');$run($late->fresh(),'replacement');
+[$late,$lateDomain]=$makeRenewal(placeholderComFixtureName('staff-replacement-late-placeholder.com'));$run($late,'hold');$run($late->fresh(),'refund');
+// Approving another renewal issues nothing, so no surface claims an invoice. With Auto-renew off each says who acts next.
+$approval=static fn()=>Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$late->id])->mountAction('replacement');
+$asks=static fn($page)=>(string)$page->instance()->getMountedAction()->getModalDescription();$onWords=$asks($approval());
+$lateDomain->update(['renewal_policy'=>[...($lateDomain->renewal_policy??[]),'owner_auto_renew'=>false]]);$offWords=$asks($approval());
+$invoices=\App\Models\Invoice::count();fixtureNotifications();
+$approval()->setActionData(['reason'=>'Customer asked to renew again'])->callMountedAction()->assertHasNoActionErrors();
+$toast=collect(fixtureNotifications())->last();$entry=collect(StaffReviewHistory::rows($late->fresh()))->last();
+same($invoices,\App\Models\Invoice::count(),'Approval issues no invoice');
+foreach(['button'=>StaffOperationReview::ACTIONS['replacement'],'confirmation'=>$onWords.$offWords,'toast'=>$toast['title'].$toast['body'],'history'=>$entry['event'].$entry['sub']] as $where=>$words){
+    expect(stripos($words,'invoice')===false,'No invoice is claimed: '.$where);}
+$next=RenewalReplacements::next('owner');
+same([false,true,$next,true],[str_contains($onWords,$next),str_contains($offWords,$next),$toast['body'],str_ends_with($entry['sub'],$next)],'The customer must request it, said only with Auto-renew off');
+$lateDomain->update(['renewal_policy'=>[...$lateDomain->renewal_policy,'owner_auto_renew'=>true]]);
+expect(str_ends_with(collect(StaffReviewHistory::rows($late->fresh()))->last()['sub'],$next),'History keeps what was true at the approval');
 InvoiceTransaction::create(['invoice_id'=>$late->invoice_id,'amount'=>'0.01','fee'=>'0.00','status'=>'succeeded']);
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');commerceReject(fn()=>$billing->invoice($lateDomain->id,$user));
 // Exhausted renewal read recovery is separately bounded and preserves all financial/send evidence.

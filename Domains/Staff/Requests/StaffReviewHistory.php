@@ -7,8 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttemp
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalReplacements};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainStatus;
 /** Plain text only. Policy is already loaded and its append-only history is capped at 100 entries. A renewal's send facts
  * come from its RenewalAttempt, read once per page and passed in. */
 final class StaffReviewHistory
@@ -60,11 +61,12 @@ final class StaffReviewHistory
         if ($action==='engine_hold'&&$op->safe_code===ContactProfileHold::CODE&&($entry['reason']??null)===$op->safe_code) { $sub=null; }
         // A queued retry records only its button's name.
         if (str_ends_with($event,' queued')) { $sub=null; }
+        if ($next=RenewalReplacements::next($entry['auto_renew_off']??null)) { $sub=($sub===null?'':StaffDomainStatus::sentence($sub).' ').$next; }
         return ['time'=>self::time($date?:null),'event'=>$event,'sub'=>$sub,'by'=>$by];
     }
     /** Each staff action's word, the same on both rails, its toast and its bell notice. */
     public const EVENTS=['hold'=>'Put on hold','release'=>'Hold released','resume_reads'=>'Status checks restarted','resume_observation'=>'Sync resumed','approve_charge'=>'Captured charge approved',
-        'disposition'=>'Request closed','mark_failed'=>'Marked as failed','refund'=>'Request cancelled','credit'=>'Refund checked','replacement'=>'Renewal invoice reissued','engine_hold'=>'Back on hold'];
+        'disposition'=>'Request closed','mark_failed'=>'Marked as failed','refund'=>'Request cancelled','credit'=>'Refund checked','replacement'=>RenewalReplacements::ALLOWED,'engine_hold'=>'Back on hold'];
     /** One saved staff action's word, from EVENTS or the release or check it records. */
     public static function event(Operation $op, array $entry): string
     {
