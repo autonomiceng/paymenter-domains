@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost,OfferState,Projection,CatalogueActivation,Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee,NativeCatalogue};
 extract(commerceFixture());$server=(int)$tlds[0]->server_id;$budget=new AccountReadBudget($clock,48);
 require __DIR__.'/Support/runtime-health-publication.php';
 $first=$unpublished($tlds[0],'guardaa');$later=$unpublished($tlds[0],'guardab');
@@ -48,13 +48,19 @@ $binding=Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBinding
 $account=static fn()=>DB::table('domains_accounts')->where('server_id',$server);
 $cost=static fn($t)=>OfferState::savedCost(OfferState::query('domains_prices')->where(['server_id'=>$server,'tld'=>$t->tld,'action'=>'register','term'=>1])->first())?->total;
 $account()->update(['offer_work'=>OfferState::json([...OfferState::decode($account()->value('offer_work')),'catalogue_generation'=>$generation,'pending'=>[$row('guardaa'),$row('guardab')]])]);
-$turn=static function()use($worker,$server):string {try{return $worker->accountTurn($server);}catch(Throwable $e){return $e::class;}};
+$turn=static fn():string=>$worker->accountTurn($server);
 $turn();
 same('9.1200',(string)$cost($later),'A refused TLD does not keep the next one from its saved prices');
 expect((string)$cost($first)!=='9.1200','The refused TLD keeps its earlier cost');
 $status=$worker->status($binding);
 same([0,['guardaa']],[$status['remaining'],$status['tlds']],'The account names the TLD whose prices were not saved');
 expect(!empty($status['failure'])&&empty($worker->status($binding,'guardab')['failure']),'Only the refused TLD reports the failure');
+// A failure that stops the whole account shows on every TLD, also while one TLD waits for its own retry.
+fixtureBusinessChoice(CardFee::KEY,[]);
+try{$turn();$stopped=null;}catch(InvalidArgumentException $e){$stopped=$e;}
+expect($stopped!==null&&!empty($worker->status($binding,'guardab')['failure'])&&!empty($worker->status($binding,'guardaa')['failure']),'Every TLD reports the account failure');
+fixtureClearBusinessChoice(CardFee::KEY);$turn();
+expect(empty($worker->status($binding,'guardab')['failure'])&&!empty($worker->status($binding,'guardaa')['failure']),'After a good turn only the refused TLD still waits');
 $plan->update(['type'=>'recurring']);$turn();
 expect((string)$cost($first)!=='9.1200','The refused TLD waits before its next try');
 $clock->instant=$clock->now()->modify('+11 minutes');$turn();

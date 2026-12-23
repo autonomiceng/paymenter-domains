@@ -58,4 +58,6 @@ same('Status check: still unconfirmed',collect(StaffReviewHistory::rows($op->fre
 (new StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'mark_failed',StaffOperationReview::ticket($staff->id,$op->domain_id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock),'The registrar found no email');
 $row=ManagementProgress::for($d->fresh())['auth_code_email'];
 same([RequestStatus::EMAIL_NOT_CONFIRMED,RequestStatus::NOT_CONFIRMED],[$row['text'],$row['outcome']],'A closed email request sends the customer to the inbox');
+require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';Illuminate\Support\Facades\Route::getRoutes()->refreshNameLookups();
+same([true],array_column(array_filter((new OwnedDomains($clock,app(OwnerPorts::class),$management))->present($d->fresh())->progress,static fn($r)=>($r['state']??null)==='Failed'),'noteComplete'),'The email note already names the next step, so the page adds no other');
 $nativeSuccessful=true;echo "Unconfirmed auth code email passed.\n";

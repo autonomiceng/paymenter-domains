@@ -74,9 +74,9 @@ same([['Put on hold',ContactProfileHold::RETRY_UNANSWERED],['Back on hold',Conta
     'Each hold says NameSilo did not confirm the contact step at that point, never that nothing was sent');
 echo "An unanswered contact step retries once, then can be cancelled and refunded.\n";
 
-// NameSilo made the contact but its reply was lost: the retry adopts it, sends no second contactAdd and buys once.
+// NameSilo made the contact but its reply was lost: the retry adopts it from a list that left others out, sends no second contactAdd and buys once.
 $before=[$sent->contactAdd,$sent->registerDomain,$sent->lists];
-$done=$retried($unanswered('held-contact-adopted-placeholder.com',true));$sent->made=false;
+$sent->partial=true;$done=$retried($unanswered('held-contact-adopted-placeholder.com',true));$sent->made=$sent->partial=false;
 same([$before[0]+1,$before[1]+1,$before[2]+1],[$sent->contactAdd,$sent->registerDomain,$sent->lists],'One contact request, one contact list read and one purchase');
 same('verified',ProfileAttempt::load($done->id)->state(),'The adopted contact was read back like a created one');
 expect($done->state!=='held','The registration went on');

@@ -50,7 +50,7 @@ $changed='This request changed. Reload the page and try again.';$original='This 
 
 // The order's own contact grant, as the installed runtime gives it: a local cap refusal stops before any send.
 $grants=new OfflineProfileReservation($binding);
-$sent=(object)['contactAdd'=>0,'registerDomain'=>0,'unlisted'=>false,'lost'=>false,'kill'=>false,'reads'=>[],'made'=>false,'lists'=>0,'malformed'=>false];
+$sent=(object)['contactAdd'=>0,'registerDomain'=>0,'unlisted'=>false,'lost'=>false,'kill'=>false,'reads'=>[],'made'=>false,'lists'=>0,'malformed'=>false,'partial'=>false];
 $wire=static function($origin,$command,$parameters,$timeout)use($exchange,$sent,$grants):string {
     if($command==='contactAdd'){$grants->consumed=true;$sent->contactAdd++;if($sent->kill){Fiber::suspend();}
         // made: NameSilo created the contact and only its reply was lost.
@@ -61,6 +61,7 @@ $wire=static function($origin,$command,$parameters,$timeout)use($exchange,$sent,
         if($sent->malformed!==false){return '{"request":{"operation":"contactList"},"reply":{"code":300,"contact":'.$sent->malformed.'}}';}
         $list=json_decode($exchange($origin,$command,$parameters,$timeout),true);
         if($sent->made){$list['reply']['contact'][]=json_decode($exchange($origin,$command,['contact_id'=>'made'],$timeout),true)['reply']['contact'];}
+        if($sent->partial){$list['reply']['note']='success : showing 1-'.count($list['reply']['contact']).' of 5000 contacts';}
         return json_encode($list);
     }
     if($command==='contactList'&&$parameters!==[]&&$sent->unlisted){

@@ -113,15 +113,17 @@ final class ProfileContactOperations
         try{$reply=self::reply($body,'contactList');$rows=$reply['contact']??null;}catch(\Throwable){throw WriteHeld::checkFailed('contact','error_reply');}
         if(!is_array($rows)){throw WriteHeld::checkFailed('contact','error_reply');} // A malformed list proves nothing, so it never leads to a second contactAdd.
         $rows=array_is_list($rows)?$rows:[$rows];
-        // The note counts every contact, so a total above the rows means this answer left some out.
-        if(is_string($note=$reply['note']??null)&&preg_match('/ of ([0-9]+) contacts?$/D',$note,$m)&&(int)$m[1]>count($rows)){throw WriteHeld::checkFailed('contact','error_reply');}
         $owner=$op->fresh();$id=null;
         foreach($rows as $row){
             $candidate=is_array($row)?(string)($row['contact_id']??''):'';
             try{RegistrationProfiles::requireReadback(['contact'=>$row],$parameters,$candidate);}catch(WriteHeld){continue;}
             if(self::ownsFingerprint($owner,self::fingerprint($this->binding,$candidate))!==false){$id=$candidate;break;}
         }
-        if($id===null){return false;}
+        if($id===null){
+            // The note counts every contact, so a total above the rows means this answer left some out.
+            if(is_string($note=$reply['note']??null)&&preg_match('/ of ([0-9]+) contacts?$/D',$note,$m)&&(int)$m[1]>count($rows)){throw WriteHeld::checkFailed('contact','error_reply');}
+            return false;
+        }
         $worker=$this->seal($op,$ctx,reserved:false);$this->consume($op,$worker);
         if(!$this->retain($op,$worker,fn()=>WireOutcome::reply(SendState::Sent,'created',['contact_id'=>$id,'adopted'=>true]))){
             throw new \DomainException('Profile response authority changed.');

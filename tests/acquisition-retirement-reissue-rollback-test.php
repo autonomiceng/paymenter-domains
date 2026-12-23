@@ -35,15 +35,15 @@ $cart=commerceCart($user);foreach(['one','two','three'] as $n){commerceAdd($cart
 checkedWait(StoredWait::unpaid($refusedReissue,'pending'),fn()=>commerceCheckout($user,$cart),fn()=>DB::table(Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema::STEPS)->count(),'Another order leaves the refused one waiting');
 $peer=static fn(string $n)=>Domain::where('domain','unpaid-peer-'.$n.'-placeholder.com')->sole();
 $bad=$peer('one')->operations()->sole();StoredWait::unpaid($bad,'pending')->check('The new order waits for payment');
-$fault=true;$failure=null;
+$fault=new RuntimeException('Synthetic failed write');$failure=null;
 Operation::updating(static function(Operation $op)use($bad,&$fault):void {
-    if($fault&&(int)$op->id===(int)$bad->id){throw new RuntimeException('Synthetic failed write');}
+    if($fault&&(int)$op->id===(int)$bad->id){throw $fault;}
 });
 $close=static fn()=>$retirement->closeUnpaid((int)$bad->invoice_id,\Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck::notice('expired'));
-try{$close();}catch(RuntimeException $e){$failure=$e->getMessage();}
+try{$close();}catch(RuntimeException $e){$failure=$e;}
 same([null,null],[$peer('two')->reservation_name,$peer('three')->reservation_name],'A failed order does not keep its invoice peers reserved');
 same('unpaid-peer-one-placeholder.com',$peer('one')->reservation_name,'The failed order keeps its name');
-same('Synthetic failed write',$failure,'The caller still learns that one order was not closed');
-$fault=false;$close();same(null,$peer('one')->reservation_name,'The next try frees the last name');
+same(true,$failure===$fault,'The caller still learns that one order was not closed');
+$fault=null;$close();same(null,$peer('one')->reservation_name,'The next try frees the last name');
 
 $nativeSuccessful=true;

@@ -75,7 +75,7 @@ final class OfferWork
         $work = OfferState::decode($row->offer_work);
         if ($this->generation !== null && ($work['catalogue_generation'] ?? null) !== $this->generation) { return ['state' => 'queued']; }
         $failure = empty($work['local_failure']) ? [] : ['state' => 'retrying', 'failure' => $work['local_failure'],
-            'local_failure' => true, 'failed_at' => $work['local_failed_at'], 'due_at' => null, 'tlds' => array_keys($work['failed'] ?? [])];
+            'local_failure' => true, 'failed_at' => $work['local_failed_at'], 'due_at' => null, 'tlds' => empty($work['local_account']) ? array_keys($work['failed'] ?? []) : []];
         if ($tld !== null) {
             $t = Tld::where('server_id', $binding->serverId)->where('tld', $tld)->firstOrFail(); $this->queue->offerBinding($binding, $t);
             if ($failure && (!$failure['tlds'] || isset($work['failed'][$tld]))) { return $failure; }

@@ -270,7 +270,7 @@ final readonly class OwnedDomains
                 // The same word staff read on the domain's Activity rail.
                 $word=RequestStatus::SET[$key][0];
                 $progress[]=['label'=>$label,'state'=>$word,'date'=>$entry->updated_at?->toIso8601String(),'note'=>$word==='Failed'?self::failure($entry):null,
-                    'noteComplete'=>$entry->action==='nameservers' && $entry->safe_code==='management_provider_refused',
+                    'noteComplete'=>$entry->action==='nameservers' && $entry->safe_code==='management_provider_refused' || $entry->action==='auth_code_email' && ManagementEvidence::staffFailed($entry),
                     'by'=>(int)$entry->authorized_by!==(int)$d->user_id?'Staff':null,'setting'=>ManagementProgress::setting($entry->action)];
             } catch (\Illuminate\Contracts\Encryption\DecryptException) {
                 if ($label=self::CHANGES[$entry->action]??null) {
