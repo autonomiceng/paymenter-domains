@@ -65,14 +65,14 @@ $writer->run($review('Leave only early renewal on'),['scheduled'=>false,'manual'
 config(['domains.enom_writes.renewal'=>false]);
 $shown=function()use($t,$binding,$switcher):array {
     Auth::setUser($switcher);$account=Account::where('server_id',$t->server_id)->sole();
-    $row=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),null,'label')['Renewals'];
+    $switches=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),'value','action');
     $domain=(new Domain)->forceFill(['server_id'=>$t->server_id,'registrar_key'=>'enom','billing_managed'=>true]);
-    return [RegistrarRegistry::settings($binding)->switch('renewal')['on'],DomainDecisions::accountRenewalsOff($domain),$row['value']==='On',$row['action']];
+    return [RegistrarRegistry::settings($binding)->switch('renewal')['on'],DomainDecisions::accountRenewalsOff($domain),$switches['test_renewal']??null];
 };
-same([true,false,true,'test_renewal'],$shown(),'Early renewal alone reads On on the account, domain and settings rows');
+same([true,false,'On'],$shown(),'Early renewal alone reads On on the account, domain and settings rows');
 Livewire::actingAs($switcher)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($renewals)->assertActionMounted($renewals)->callMountedAction();
 same(false,Billing::read($t->server_id)['manual'],'Off clears early renewal alone');
-same([false,true,false,null],$shown(),'Once off, the withdrawn switch cannot come back on');Auth::setUser($u);
+same([false,true,null],$shown(),'Once off, the withdrawn switch cannot come back on');Auth::setUser($u);
 config(['domains.enom_identity.environment'=>null,'domains.enom_catalogue.enabled'=>false,'domains.enom_writes.renewal'=>false]);
 
 // Replay of a used review refuses; unchanged values refuse without a second audit row.
