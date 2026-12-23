@@ -1,7 +1,7 @@
 <?php
 // Registrars list and account pages for visual review, dark and light. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-require __DIR__.'/registrars-page-test.php';
+$registrarsPart='list';require __DIR__.'/Support/registrar-pages.php';
 $nativeSuccessful=false;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Blade;
@@ -37,4 +37,15 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettin
 $full=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 \Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::registerRoutes(Filament::getCurrentPanel());app('router')->getRoutes()->refreshNameLookups();
 foreach(['account-enom-test'=>$enom->server_id,'account-namesilo-test'=>$silo->server_id,'account-not-connected'=>$empty->id] as $name=>$id){$save($name,Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$id]));}
+// One connection problem: a refused login on each registrar, then the registrar off in the site's configuration.
+foreach(['enom'=>$enom,'namesilo'=>$silo] as $key=>$a){
+    $b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
+    (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock))->acquire($b,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);
+    \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget::saveRefusedKey($b,str_repeat('a',64));
+    $save('account-'.$key.'-login-refused',Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$a->server_id]));
+}
+$save('list-login-refused',Livewire::actingAs($full)->test(RegistrarSetup::class));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings(new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry));
+$save('account-enom-off-on-site',Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$enom->server_id]));
+$save('list-off-on-site',Livewire::actingAs($full)->test(RegistrarSetup::class));
 echo "Registrars list and account pages rendered\n";$nativeSuccessful=true;
