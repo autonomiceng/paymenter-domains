@@ -112,8 +112,11 @@ for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instan
 same(['management_preparation_failed','unsent','sent'],[$op->fresh()->safe_code,$form(['sent'=>$op->id])['failed'],$form(['sent'=>$op->id])['row']['value']],'A save that was never sent is not called refused');
 $clock->instant=$at;Cache::flush();$dnsSend(['record'=>['type'=>'TXT','name'=>'no','value'=>'answer']]);$op=$last();$state->afterWrite=static function()use($state){$state->fault='GetHosts';};
 same('uncertain',$management->run($op->id,$driver)->state,'The save was sent and has no answer');$state->fault='';$state->dns=array_values(array_filter($state->dns,static fn($r)=>$r['name']!=='no'));
-$closer=staffUser(['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('mark_failed')]);Auth::setUser($closer);
-(new StaffOperations($clock))->run($closer,$d->id,$op->id,'mark_failed',StaffOperationReview::ticket($closer->id,$d->id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock),'Registrar support found no change');Auth::setUser($user);
+$closer=staffUser(['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('mark_failed')]);
+$close=static function(Operation $op)use($closer,$clock,$user):void{
+    Auth::setUser($closer);(new StaffOperations($clock))->run($closer,$op->domain_id,$op->id,'mark_failed',StaffOperationReview::ticket($closer->id,$op->domain_id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock),'Registrar support found no change');Auth::setUser($user);
+};
+$close($op);
 same('unconfirmed',$form(['sent'=>$op->id])['failed']??null,'A save staff closed is not called refused');
 // Another customer's domain does not exist for this one.
 $other=commerceUser();$before=Operation::count();
@@ -153,6 +156,9 @@ $waits=static function()use($dnsOpen,$dns,$owners,$post,$d):bool{
 };
 same([true,null],[$waits(),$moved()],'The page waits, and the nameservers in use are still known');
 $state->fault='refused';Cache::flush();$management->run($op->id,$driver);$state->fault='';Cache::flush();same('failed',$dnsOpen(['sent'=>$op->id])->getOriginalContent()->getData()['page']->saved['state'],'A refused switch says so');
+// One staff closed without the registrar's answer may have been made, so the page doesn't say it wasn't.
+$dnsSend(['do'=>'switch']);$op=$last();$state->apply=false;Cache::flush();same('uncertain',$management->run($op->id,$driver)->state,'This switch has no answer');$close($op);$state->apply=true;Cache::flush();
+same('unconfirmed',$dnsOpen(['sent'=>$op->id])->getOriginalContent()->getData()['page']->saved['state'],'A switch staff closed is not called unmade');
 $dnsSend(['do'=>'switch']);$state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'The switch was sent and has no answer yet');$ours=array_map(static fn($i)=>'dns'.$i.'.name-services.com',range(1,5));
 same([[$theirs,$ours,true],0],[$moved(),storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog[@open]')->length],'The old nameservers are only the previous ones, and no second switch is offered');
 // A sync that already reads the new ones leaves no previous nameservers to name, in both directions.

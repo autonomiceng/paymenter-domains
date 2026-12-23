@@ -70,7 +70,7 @@ final class Notices
         if($op->action==='nameservers'&&$op->state==='rejected'&&!RequestStatus::closed($op->state,$op->safe_code)){
             // The notice itself says that nothing changed, so it needs the registrar's refusal or proof that nothing was sent.
             $outcome=ManagementEvidence::outcome($op);$refused=$outcome===RequestStatus::NAMESERVERS_REFUSED;
-            return !$refused&&$outcome!==RequestStatus::UNSENT?null:['notice'=>'nameservers_failed','reason'=>$refused?RequestStatus::NAMESERVERS_REFUSED:ltrim(ManagementProgress::TRY_AGAIN)];
+            return !ManagementEvidence::unchanged($outcome)?null:['notice'=>'nameservers_failed','reason'=>$refused?RequestStatus::NAMESERVERS_REFUSED:ltrim(ManagementProgress::TRY_AGAIN)];
         }
         return null;
     }

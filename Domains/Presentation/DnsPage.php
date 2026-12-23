@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress,ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,ManagementProgress,ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -50,7 +50,7 @@ final readonly class DnsPage
         usort($list,fn($a,$b)=>strnatcmp(DnsRecord::owner($a['row']),DnsRecord::owner($b['row']))?:strcmp($a['row']['type'],$b['row']['type']));
         $types=array_filter($dns['types'],fn($type)=>$type!=='SRV'||!$partial);
         return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&isset($dns['actions']['dns']),$sending,$full,$failed,
-            $dns['saved']?self::saved($d,$page,$undone==='nameservers'):null,$moving,$partial);
+            $dns['saved']?self::saved($d,$page,$undone==='nameservers'?(ManagementEvidence::unchanged($ended['outcome'])?'failed':'unconfirmed'):'saved'):null,$moving,$partial);
     }
     /** How a save ended without being saved, for what was still $asked. Only a recorded refusal is the registrar's. A sequence that ends early without one never sent its rest. */
     private static function ending(Operation $op,?string $outcome,string $asked,bool $partly): string
@@ -58,10 +58,10 @@ final readonly class DnsPage
         if ($partly&&$outcome!==RequestStatus::NOT_CONFIRMED) { return $asked.' left'; }
         return match($outcome) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',RequestStatus::NOT_CONFIRMED=>'unconfirmed',default=>ManagementSequence::plan($op->policy['management'])!==null?'unsent':'unconfirmed' };
     }
-    private static function saved(Domain $d,OwnedDomain $page,bool $failed): array
+    private static function saved(Domain $d,OwnedDomain $page,string $state): array
     {
         $wait=DsState::nameserversWait($d);
-        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$failed?'failed':'saved',default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
+        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
             'now'=>ObservationProjection::nameservers($d)?->nameservers??[],'new'=>RegistrarRegistry::nameservers($d->registrar_key)];
     }
     private static function item(array $row,?string $action,int $index): array
