@@ -8,15 +8,17 @@ require_once __DIR__.'/Support/attempt-phase.php';
 use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
+use Paymenter\Extensions\Servers\Domains\Data\{DriverResult, ResultReason};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates, Refunds, StaffRefund};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, StepKey};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RefusalKind;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestOffers, StaffOperationReview, StaffReviewRefused};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestOffers, StaffOperationReview, StaffReviewRefused};
 
 // A credit note ties the smaller lines. A debit note gives the larger line the only remaining cent.
 $prices = [30 => 2000, 20 => 1000, 10 => 1000];
@@ -115,6 +117,18 @@ $beforeClaim=$review($payment);
 expect($claims->claim($claimed->id)!==null,'Worker claimed the unsubmitted request');
 same(['queued','wait'],[$claimed->fresh()->state,$review($payment)['lines'][$claimed->invoice_item_id]['effect']],'A claim on the attempt blocks a queued request');
 $refused(fn()=>$decide($payment,$beforeClaim,[$claimed->invoice_item_id=>200]));
+
+// The registrar refused this registration or transfer, so the invoice names the refusal and sends staff to the request, and never closes the order itself. A lost
+// reply still waits. Renewals move the shared clock, so these orders come first.
+foreach(['register','transfer'] as $action){foreach(['refused'=>['held',ResultReason::AccountRefused->value],'lost'=>['uncertain',null]] as $case=>[$outcome,$code]){
+    $op=$new(placeholderComFixtureName('staff-'.$action.'-'.$case.'-placeholder.com'),action:$action);$payment=$cardFor($op->invoice);
+    $writer->during=$case==='refused'?static fn()=>DriverResult::refused($writer->last->binding,RefusalKind::Account):static fn()=>throw new RuntimeException('Synthetic lost reply');
+    $engine->execute($op->id);$writer->during=null;$op=$op->fresh();
+    same([$outcome,$code??$op->safe_code],[$op->state,$op->safe_code],'Registrar outcome: '.$action.' '.$case);
+    $shown=$review($payment)['lines'][$op->invoice_item_id];$cancel=$case==='refused';
+    same(['wait',0,$cancel,$cancel,$cancel],[$shown['effect'],$shown['suggested_minor'],str_contains($shown['refusal']??'',Labels::reason(ResultReason::AccountRefused->value)),
+        str_contains($shown['refusal']??'',StaffOperationReview::ACTIONS['refund']),RequestOffers::relevant('refund',$op)],'Invoice Refund says what the registrar answered: '.$action.' '.$case);
+}}
 
 // The same paid renewal must wait after send and can be kept once confirmed.
 [$op,$domain,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('staff-renew-placeholder.com'));
