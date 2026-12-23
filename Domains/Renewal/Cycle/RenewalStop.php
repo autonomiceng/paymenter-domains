@@ -15,7 +15,7 @@ final class RenewalStop
     public static function policy(Domain $d): ?array
     {try{return $d->renewal_policy??[];}catch(\Illuminate\Contracts\Encryption\DecryptException){return null;}}
     private static function settings(array $l): ?array
-    {return array_key_exists('policy',$l)?$l['policy']:($l['domain']->renewal_policy??[]);}
+    {return array_key_exists('policy',$l)?$l['policy']:($l['domain']->renewal_policy?:[]);}
     /** Original adoption intent remains a stop even if a native cancellation is later removed. */
     public static function adopted(array $l): bool
     {
@@ -25,19 +25,19 @@ final class RenewalStop
     }
     /** All future automatic renewal stops, including the owner's reversible preference. */
     public static function stopped(array $l): bool
-    {return self::blocked($l)||self::ownerOff($l);}
+    {return self::offReason($l)!==null;}
     /** Hard stops refuse new manual as well as scheduled renewal obligations. */
     public static function blocked(array $l): bool
-    {return self::offReason($l)!==null && self::offReason($l)!=='owner';}
+    {return !in_array(self::offReason($l),[null,'owner'],true);}
     public static function ownerOff(array $l): bool
-    {return self::settings($l)===null||(self::settings($l)['owner_auto_renew']??true)===false;}
+    {$policy=self::settings($l);return $policy===null||($policy['owner_auto_renew']??true)===false;}
     /** Cancellation, staff and adoption intent take precedence over the owner preference. */
     public static function offReason(array $l): ?string
     {return match(true){
         $l['domain']->status==='departed'=>'departed',
-        self::settings($l)===null=>'unreadable',
+        ($l['policy']=self::settings($l))===null=>'unreadable', // Opened once for every question below.
         $l['cancel']->contains('service_id',$l['domain']->service_id)=>'cancellation',
-        (bool)(self::settings($l)['renewals_stopped']??false)=>'staff',
+        (bool)($l['policy']['renewals_stopped']??false)=>'staff',
         self::adopted($l)=>'adopted',self::ownerOff($l)=>'owner',default=>null};}
     /** Issued obligations survive future-only stops; adopted intent and immediate cancellation still block execution. */
     public static function blocksRenewal(array $l): bool

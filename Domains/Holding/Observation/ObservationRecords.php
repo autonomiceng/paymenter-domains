@@ -123,8 +123,8 @@ final class ObservationRecords
     /** Staff recovery is needed for either a record hold or stopped current scheduled reads. Saved data that can't be read proves neither. */
     public static function stopped(Domain $d): bool
     { $read=ReadStates::read($d); return $read->readable?$read->stopped:throw new \Illuminate\Contracts\Encryption\DecryptException('Saved registrar data could not be read.'); }
-    public static function held(Domain $d): bool
-    { return ($d->observation['record_hold']['identity']??null)===self::identity($d); }
+    public static function held(Domain $d, ?array $saved=null): bool
+    { return (($saved??$d->observation?:[])['record_hold']['identity']??null)===self::identity($d); }
     /** Shared by the staff inbox, sync notice and Missing DNS row. */
     public static function limitNotice(Domain $d): ?string
     {

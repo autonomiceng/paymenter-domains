@@ -88,10 +88,10 @@ final class HoldingObservationWork
     private static function streak(array $prior, int $work): array
     { return ($prior['work_id']??null)===$work&&is_string($prior['since']??null)?['since'=>$prior['since'],'failures'=>(int)($prior['failures']??0)]:[]; }
     /** The work row is this holding's current work (current()). */
-    public static function isCurrent(object $r, Domain $d): bool
+    public static function isCurrent(object $r, Domain $d, ?string $phase): bool
     {
         return (int)$r->domain_id===(int)$d->id&&(int)$r->server_id===(int)$d->server_id&&$r->account_fingerprint===$d->account_fingerprint
-            &&(int)$r->generation===(int)$d->authority_generation&&$r->phase===self::readPhase($d);
+            &&(int)$r->generation===(int)$d->authority_generation&&$r->phase===$phase;
     }
     /** Only the current binding, generation and follow-up phase can stop this holding. */
     public static function stopped(Domain $d): bool { return ReadStates::read($d)->workStopped; }
@@ -374,6 +374,6 @@ final class HoldingObservationWork
             'due_at'=>$now+($pending?21600:($coreRead?($code==='refreshed'&&$follow?300:86400):HoldingReadRetry::delay($tries))),
             'safe_code'=>in_array($code,HoldingReadRetry::STOPPED,true)?$code:($exhausted?'budget_exhausted':$code)]);
     }
-    public static function phase(Domain $d): string
-    { $follow=$d->observation['followup']??[]; return isset($follow['operation_key'])&&($follow['generation']??null)===$d->authority_generation?hash('sha256',$follow['operation_key']):'holding'; }
+    public static function phase(Domain $d, ?array $saved=null): string
+    { $follow=($saved??$d->observation?:[])['followup']??[]; return isset($follow['operation_key'])&&($follow['generation']??null)===$d->authority_generation?hash('sha256',$follow['operation_key']):'holding'; }
 }

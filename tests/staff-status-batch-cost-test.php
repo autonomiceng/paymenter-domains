@@ -188,12 +188,19 @@ same([],array_intersect($ids($quiet),$expected),'Fixture: a closed order without
 same($expected,DomainQueries::alerting(Domain::query())->orderBy('id')->pluck('id')->all(),'The count names the domains each one\'s own rule names');
 // Two hundred more healthy domains, each with replaced sync work of an earlier phase, get one more page of reads and none of their requests is loaded.
 $loaded=0; app('events')->listen('eloquent.retrieved: '.Operation::class,static function() use (&$loaded): void { $loaded++; });
-$alerts=static function() use ($count,&$loaded): array { $loaded=0; [$queries,$found]=$count(static fn()=>DomainQueries::openAlertCount(Domain::query())); return [$queries,$found,$loaded]; };
+// Every opened saved read is counted: the field is encrypted, so each use of it opens and decodes the whole text again.
+$opened=new class(app('encrypter')->getKey(),config('app.cipher')) extends Illuminate\Encryption\Encrypter {
+    public int $times=0;
+    public function decrypt($payload,$unserialize=true) { $this->times++; return parent::decrypt($payload,$unserialize); }
+};
+Domain::encryptUsing($opened);
+$alerts=static function() use ($count,&$loaded,$opened): array { $loaded=$opened->times=0; [$queries,$found]=$count(static fn()=>DomainQueries::openAlertCount(Domain::query())); return [$queries,$found,$loaded,$opened->times]; };
 $before=$alerts();
 for ($i=0;$i<200;$i++) { $healthy=$domain('z','active','transfer','succeeded'); $stopped($healthy,'superseded',['phase'=>'earlier']); }
 $after=$alerts();
 same([$before[1],$before[2]],[$after[1],$after[2]],'Healthy domains load no requests for the count: '.json_encode([$before,$after]));
 expect($after[0]-$before[0]<=3,'Healthy domains add one page of reads: '.json_encode([$before,$after]));
+same(200,$after[3]-$before[3],'The count opens each healthy domain\'s saved read once: '.json_encode([$before,$after]));
 echo 'Alert count queries, alerts and loaded requests: '.json_encode([$before,$after])."\n";
 echo "Staff status batch: a fixed query count per 200 domains, the same words as each domain's own read.\n";
 $nativeSuccessful=true;

@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ReadStates};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 /** Exact holding binding, independent of today's seller. No financial interpretation of state labels. */
 final class DomainQueries
@@ -50,7 +50,7 @@ final class DomainQueries
         (clone $q)->reorder()->where('domains_domains.status','active')->whereIntegerNotInRaw('domains_domains.id',$ids)->chunkById(500,static function($page)use(&$ids):void {
             $reads=new ReadStates($page);
             foreach($page as $d){
-                try{$read=$reads->of($d);$quiet=$read->readable&&!$read->stopped&&!HoldingReadRetry::absent($d);}catch(\Throwable){$quiet=false;}
+                try{$read=$reads->of($d);$quiet=$read->readable&&!$read->stopped&&!$read->absent;}catch(\Throwable){$quiet=false;}
                 if(!$quiet){$ids[]=(int)$d->id;}
             }
         },'domains_domains.id','id');
