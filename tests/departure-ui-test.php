@@ -177,32 +177,24 @@ same($count,$d->operations()->count(),'The stale save queues no registrar reques
 // Glue waits for the check as nameservers do, also from a form left open.
 $refused=null;try{$management->request($user,$d->id,'glue_add',['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8'],hash('sha256','suspected-glue'),$driver);}catch(DomainException $error){$refused=$error->getMessage();}
 same([DepartureChecks::PAUSED,$count],[$refused,$d->operations()->count()],'A glue change is refused while we check the domain, and nothing is queued');
-// Phase B, registrar DNS: when the registry lists another registrar nothing serves the records, so Edit and Edit SRV are
-// muted by the row's own reason. While it lists ours the row has no such reason: Edit stays paused only because the
-// sealed renewal is still open, as every registrar change waits for it. The review itself does not pause DNS.
+// A transfer or the open renewal prevents edits. Only a confirmed transfer explains that the registrar stopped serving DNS.
 require_once __DIR__.'/Support/renewal-attempts.php';sealRenewal($renewal);
-$dnsButtons=static function()use($d,$departer,$actor):array{
-    Illuminate\Support\Facades\Auth::setUser($departer);
-    $html=Livewire\Livewire::actingAs($departer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html();
+require_once __DIR__.'/Support/domain-page.php';
+$dnsStopped=static function()use($d,$departer,$actor):bool{
+    $page=Livewire\Livewire::actingAs($departer)->test(ViewDomain::class,['record'=>$d->id]);
+    same(['view_dns'],domainPage($page->html())['dns']['actions'],'Stored DNS stays readable without a write action');
+    $page->mountAction(\Filament\Actions\Testing\TestAction::make('view_dns')->schemaComponent('relationManagerTabs.sheet','content'));
+    $reason=$page->instance()->getMountedAction()->getModalDescription();
     Illuminate\Support\Facades\Auth::setUser($actor);
-    $dom=Dom\HTMLDocument::createFromString('<!doctype html><meta charset="utf-8">'.$html,LIBXML_NOERROR);$out=[];
-    foreach($dom->querySelectorAll('[data-piece="row"]') as $row){if(trim((string)$row->querySelector('.domains-panel-row-k')?->textContent)!=='DNS records'){continue;}
-        // Muted, and separately whether it is described by this row's own reason (not a section notice).
-        foreach($row->querySelectorAll('button,a') as $b){$why=$dom->getElementById((string)$b->getAttribute('aria-describedby'));$out[trim($b->textContent)]=['disabled'=>$b->getAttribute('aria-disabled')==='true','reason'=>$why!==null&&$row->contains($why)];}}
-    return $out;
+    return $reason!==null;
 };
-$check(\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::dnsCase($d->fresh())==='registrar','The suspected fixture uses our registrar DNS');
-$other=$dnsButtons();
-$check(isset($other['Edit'])&&$other['Edit']['disabled']&&$other['Edit']['reason'],'Another registrar at the registry mutes DNS Edit with its reason');
-$check(!isset($other['Edit SRV'])||$other['Edit SRV']['disabled']&&$other['Edit SRV']['reason'],'Another registrar at the registry mutes Edit SRV with its reason');
+$check(DepartureChecks::dnsCase($d->fresh())==='registrar','The suspected fixture uses our registrar DNS');
+$check($dnsStopped(),'A transfer explains why the stored DNS no longer answers');
 Illuminate\Support\Facades\DB::transaction(function()use($d):void{$fresh=$d->fresh();$p=$fresh->observation;$p['departure_check']['registry']['registrar']='eNom, LLC';$fresh->update(['observation'=>$p]);});
-$ours=$dnsButtons();
-$check(isset($ours['Edit'])&&!$ours['Edit']['reason'],'DNS Edit is not muted as stopped while the registry lists our registrar');
-$check(isset($ours['Edit'])&&$ours['Edit']['disabled'],'DNS Edit waits for the open sealed renewal while the registry lists our registrar');
+$check(!$dnsStopped(),'Our registrar still serves DNS during a renewal hold');
 // A blank registrar name names no other registrar, so DNS stays editable.
 Illuminate\Support\Facades\DB::transaction(function()use($d):void{$fresh=$d->fresh();$p=$fresh->observation;$p['departure_check']['registry']['registrar']=" \t ";$fresh->update(['observation'=>$p]);});
-$blank=$dnsButtons();
-$check(isset($blank['Edit'])&&!$blank['Edit']['reason'],'DNS Edit is not muted as stopped when the registry names no registrar');
+$check(!$dnsStopped(),'A blank registrar name cannot prove the transfer');
 // Absence saved before departure checks existed has no marker; the staff page still opens and offers Check again.
 Illuminate\Support\Facades\DB::transaction(function()use($d):void{$fresh=$d->fresh();$p=$fresh->observation;unset($p['departure_check']);$fresh->update(['observation'=>$p]);});
 try{Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->assertSuccessful()->assertActionVisible('check_departure');$legacy=true;}

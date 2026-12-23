@@ -295,6 +295,10 @@ foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$read){
     $checkHost($row,$reader,$second,'8.8.4.4',$reader==='staff'?$hostEdit['at']:null);
     $same($reader==='staff'?1:0,count($row['dates']),$reader.' shows only host dates the page does not already say');
 }
-$staffPage(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->assertActionHidden('sync_now');
+$viewer=$staffPage(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->assertActionHidden('sync_now');
+same(['view_dns'],domainPage($viewer->html())['dns']['actions'],'Staff with view permission alone can open the saved list');
+$viewer->mountAction(\Filament\Actions\Testing\TestAction::make('view_dns')->schemaComponent('relationManagerTabs.sheet','content'));
+$inventory=storefrontDom($viewer->instance()->getMountedAction()->getModalContent()->render());
+same(1,$inventory->query('//tr[@data-read-only][td[.="CAA"]][td[normalize-space()=\'0 issue "ca.example"\']]')->length,'The read-only list contains the confirmed CAA value');
 expect($failures===[],implode("; ",$failures));
 $nativeSuccessful=true;echo "Demo C record-family UI passed.\n";
