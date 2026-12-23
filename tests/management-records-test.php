@@ -26,9 +26,19 @@ $product->server->settings()->create(['key'=>'domains_dns_tools','value'=>true,'
 $records=[['name'=>'@','type'=>'TXT','address'=>'  exact TXT spaces  ','mx_pref'=>10],['name'=>'mail','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>5]];
 $op=$submit($d,$driver,'dns',['records'=>$records,'preimage_digest'=>I::digest([])]);same('succeeded',$management->run($op->id,$driver)->state,'TXT/MX full replacement readback');same('  exact TXT spaces  ',$op->fresh()->managementAttempt()->reads[0]['facts']['records'][0]['address'],'TXT spaces preserved by parser');
 $write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='SetHosts'))[0][1];same(false,isset($write['MXPref1']),'Non-MX preference omitted');same(5,$write['MXPref2'],'MX exact preference');
-Cache::flush();$rows=[['service'=>'sip','protocol'=>'tcp','target'=>'sip.example.com.','priority'=>0,'weight'=>5,'port'=>5060,'host_id'=>42]];
+Cache::flush();$rows=[['service'=>'sip','protocol'=>'tcp','target'=>'sip.example.com.','priority'=>0,'weight'=>5,'port'=>5060]];
 $op=$submit($d,$driver,'srv',['records'=>$rows,'preimage_digest'=>I::digest([])]);same('succeeded',$management->run($op->id,$driver)->state,'SRV readback ignores provider host ID');
-$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='SetDomainSRVHosts'))[0][1];same('TCP',$write['Protocol1'],'SRV protocol uppercase');same(42,$write['HostID1'],'Existing SRV host ID sent');
+$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='SetDomainSRVHosts'))[0][1];same('TCP',$write['Protocol1'],'SRV protocol uppercase');expect(!isset($write['HostID1']),'A new SRV record has no ID to send');
+// One save changes, adds and deletes, on the ID rules recorded at the TEST registrar. The name below the domain travels in the protocol.
+$srvSave=function(array $want)use(&$d,&$driver,$submit,$management,$state):array{
+    Cache::flush();$op=$submit($d,$driver,'srv',['records'=>$want,'preimage_digest'=>I::digest($state->srv,'srv')]);same('succeeded',$management->run($op->id,$driver)->state,'The whole SRV list reads back as asked');
+    $calls=array_filter($state->calls,fn($v)=>$v[0]==='SetDomainSRVHosts');return end($calls)[1];
+};
+$srvSave([array_replace($rows[0],['priority'=>30])]);same([[30]],[array_column($state->srv,'priority')],'A changed SRV record replaces the old one');
+$office=['service'=>'sip','protocol'=>'tcp','name'=>'office','target'=>'sip.example.com.','priority'=>10,'weight'=>5,'port'=>5060];$xmpp=array_replace($rows[0],['service'=>'xmpp','port'=>5222]);
+same('TCP.office',$srvSave([$state->srv[0],$office])['Protocol2'],'_sip._tcp.office is saved on its own name');
+$srvSave([$office,$xmpp]);same(['office',null],array_map(fn($r)=>$r['name']??null,$state->srv),'One save adds a record and deletes another');
+$srvSave([$xmpp]);same(['xmpp'],array_column($state->srv,'service'),'A record left out is deleted');
 Cache::flush();$op=$submit($d,$driver,'ds_add',['ds'=>$ds]);same('succeeded',$management->run($op->id,$driver)->state,'DS exact tuple added');Cache::flush();$op=$submit($d,$driver,'ds_delete',['ds'=>$ds]);same('succeeded',$management->run($op->id,$driver)->state,'DS verified zero readback delete');
 $parse=static fn($b)=> (new ResponseParser)->parse(ReadCommand::Ds,$xml('GetDnsSec',$b));
 $tuple='<algorithm>13</algorithm><digest>'.str_repeat('a',64).'</digest><digesttype>2</digesttype><keytag>123</keytag>';
@@ -51,7 +61,7 @@ same(I::digest($records),I::digest(array_reverse($records)),'DNS digest ignores 
 $absent='<interface-response><Command>CheckNSStatus</Command><ErrCount>1</ErrCount><Done>true</Done><RRPCode>545</RRPCode><errors><Err1>Error 545 - Name server does not exist</Err1></errors><NsCheckSuccess>1</NsCheckSuccess><CheckNsStatus><IpAddress>8.8.8.8</IpAddress></CheckNsStatus></interface-response>';
 commerceReject(fn()=>ManagementRead::glue((new ResponseParser)->parse(ReadCommand::HostStatus,$absent),'ns1.example.com'));
 foreach(['dns'=>'GetHosts','srv'=>'GetDomainSRVHosts'] as $kind=>$command){foreach(['','<unrelated/>'] as $missing){commerceReject(fn()=>ManagementRead::records((new ResponseParser)->parse(ReadCommand::from($command),$xml($command,$missing)),$kind));}}
-same([],ManagementRead::records((new ResponseParser)->parse(ReadCommand::Hosts,$xml('GetHosts','<DomainServices><HostRecords>true</HostRecords></DomainServices>')),'dns'),'Explicit empty DNS supported');same([],ManagementRead::records((new ResponseParser)->parse(ReadCommand::Srv,$xml('GetDomainSRVHosts','<srv-records/>')),'srv'),'Explicit empty SRV supported');
+same([],ManagementRead::records((new ResponseParser)->parse(ReadCommand::Hosts,$xml('GetHosts','<DomainServices><HostRecords>true</HostRecords></DomainServices>')),'dns'),'Explicit empty DNS supported');same([],ManagementRead::records((new ResponseParser)->parse(ReadCommand::Hosts,$xml('GetHosts','<DomainServices><EmailForwarding/><HostRecords/></DomainServices><HostRecordCount/><MxRecordCount/>')),'dns'),'A blank HostRecords with no host is the recorded empty list too');same([],ManagementRead::records((new ResponseParser)->parse(ReadCommand::Srv,$xml('GetDomainSRVHosts','<srv-records/>')),'srv'),'Explicit empty SRV supported');
 // Provider spellings share one semantic DNS comparison and editor digest; text values remain exact.
 $compressed=[['name'=>'WWW','type'=>'AAAA','address'=>'2001:db8:abcd::1','mx_pref'=>10]];
 $expanded=[['name'=>'www','type'=>'AAAA','address'=>'2001:0DB8:ABCD:0000:0000:0000:0000:0001','mx_pref'=>10]];

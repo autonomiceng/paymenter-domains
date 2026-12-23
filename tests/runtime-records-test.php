@@ -21,10 +21,10 @@ same('record2',$dom->query('//input[@id="dns-1-name"]')->item(0)->getAttribute('
 same('sip10',$dom->query('//input[@id="srv-9-service"]')->item(0)->getAttribute('value'),'Real SRV form uses numeric order');
 $io=count($state->calls);$domainIo=count($observation->calls);$page();same($io,count($state->calls),'Customer GET has no management I/O');same($domainIo,count($observation->calls),'Customer GET has no observation I/O');
 // Retain server-side source identity in exactly the displayed order, including a repeated service.
-$f=ObservationRecords::current($d->fresh())['families'];foreach($f['srv']['records']as&$row){$row['host_id']=(int)substr($row['service'],3)+100;}unset($row);
-$f['srv']['records'][]=['service'=>'sip2','protocol'=>'udp','priority'=>1,'weight'=>5,'port'=>8443,'target'=>'sip.example.com.','host_id'=>202];
+$f=ObservationRecords::current($d->fresh())['families'];foreach($f['srv']['records']as&$row){$row['name']='host'.substr($row['service'],3);}unset($row);
+$f['srv']['records'][]=['service'=>'sip2','protocol'=>'udp','priority'=>1,'weight'=>5,'port'=>8443,'target'=>'sip.example.com.','name'=>'other'];
 ObservationRecords::save($d->fresh(),$f,$clock->now());$rows=OwnerRecords::forDomain($d->fresh())['srv'];
-foreach($rows as$i=>$row){$p=OwnerRecords::restoreSrv($d->fresh(),['records'=>[[...$row,'port'=>9443]],'record_sources'=>[(string)$i],'preimage_digest'=>$owners->present($d->fresh())->management['srv']['digest']]);same($row['protocol']==='udp'?202:(int)substr($row['service'],3)+100,$p['records'][0]['host_id'],'SRV displayed source maps correct provider ID');}
+foreach($rows as$i=>$row){$p=OwnerRecords::restoreSrv($d->fresh(),['records'=>[array_diff_key([...$row,'port'=>9443],['name'=>1])],'record_sources'=>[(string)$i],'preimage_digest'=>$owners->present($d->fresh())->management['srv']['digest']]);same($row['protocol']==='udp'?'other':'host'.substr($row['service'],3),$p['records'][0]['name'],'A saved SRV record keeps the name the form has no field for');}
 expect(!str_contains($page(),'host_id')&&!str_contains($page(),'HostID'),'Source identity remains server-side');
 same(ManagementPayload::digest($f['srv']['records'],'srv'),ManagementPayload::digest($rows,'srv'),'Presentation order preserves canonical digest');
 same($finance,[$original->fresh()->getAttributes(),$d->fresh()->provider_expires_at->format(DATE_ATOM),$d->fresh()->confirmed_revision,$d->fresh()->renewal_policy],'Record presentation never changes financial authority');
