@@ -16,8 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Disposition,DriverResult,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 /** Live name check when a customer starts to pay, before any money moves. Scoped to the native invoice pay call.
  * Local Live acceptance always precedes reads. A read that fails lets payment go: the after-payment preflight still guards the send. */
 class PayCheck
@@ -138,10 +137,9 @@ class PayCheck
     /** A temporary Live opt-out stops payment without cancelling an invoice or a retained attempt. */
     private static function sellingStopped(Operation $op): bool
     {
-        if($op->registrar_key!=='enom'){return false;}
         $account=Account::where('server_id',$op->server_id)->first();
         if($account?->environment!=='live'){return false;}
-        try{$b=AccountBindings::binding($account);return $b->fingerprint!==$op->account_fingerprint||!($op->action==='transfer'?EnomTestTransfer::accepted($b):EnomTestRegistration::sellable($b));}
+        try{$b=AccountBindings::binding($account);return $b->fingerprint!==$op->account_fingerprint||!Offers::salesFeature($b,$op->action,false);}
         catch(\Throwable){return true;}
     }
     /** One read per order per minute. Unknown is cached too, so a registrar outage costs each click nothing. */

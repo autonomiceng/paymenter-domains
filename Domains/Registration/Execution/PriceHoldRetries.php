@@ -19,7 +19,7 @@ final class PriceHoldRetries
     public static function candidate(Operation $op): bool
     {
         return $op->state==='held'&&$op->safe_code==='registrar_price_increased'&&$op->funding_basis==='paid_invoice'
-            &&in_array($op->action,['register','transfer'],true)&&AcquisitionRetryProof::testCallRefusalRetryable($op);
+            &&in_array($op->action,['register','transfer'],true)&&AcquisitionRetryProof::unsentHoldRetryable($op);
     }
     public static function schedule(Operation $op, \DateTimeImmutable $now): bool
     {

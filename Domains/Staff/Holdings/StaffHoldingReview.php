@@ -19,7 +19,6 @@ final class StaffHoldingReview
 {
     public const ACTIONS=['stop'=>'Turn off renewal invoices','resume'=>'Turn on renewal invoices'];
     public const STAFF_REQUIRED='Current staff permissions required. Reload this page.';
-    public const INVALID_KEY='Invalid review key. Reload this page.';
     public const CHANGED='Holding changed. Reload this page and review it again.';
     public const HISTORY_FULL='Holding audit full or unavailable.';
     public const RESUME_UNPROVEN='Review confirmed domain ownership and billing status before resuming this holding.';
@@ -46,6 +45,13 @@ final class StaffHoldingReview
     }
     public static function ticket(int $actor,int $domain,string $action,string $stamp,Clock $clock): string
     {return Crypt::encryptString(json_encode(['actor'=>$actor,'domain'=>$domain,'action'=>$action,'stamp'=>$stamp,'key'=>bin2hex(random_bytes(16)),'until'=>$clock->now()->getTimestamp()+900],JSON_THROW_ON_ERROR));}
+    /** Opens a staff review ticket: its facts, or null unless it is readable, for exactly these facts and within its 15 minutes. */
+    public static function open(?string $ticket,array $for,int $now): ?array
+    {
+        try{$t=json_decode(Crypt::decryptString($ticket??''),true,8,JSON_THROW_ON_ERROR);}catch(\Exception){return null;}
+        return array_map(static fn($k)=>$t[$k]??null,array_keys($for))===array_values($for)&&is_int($t['until']??null)&&$t['until']>$now&&$t['until']<=$now+900
+            &&is_string($t['stamp']??null)&&is_string($t['key']??null)?$t:null;
+    }
     public function run(User $actor,int $domain,string $action,string $ticket,string $reason): void
     {
         OperationClaims::outside();self::permission($action);$seed=Domain::findOrFail($domain);
@@ -75,10 +81,8 @@ final class StaffHoldingReview
     public static function verify(array $l,int $actorId,string $action,string $ticket,Clock $clock): array
     {
         $d=$l['domain'];
-        try{$t=json_decode(Crypt::decryptString($ticket),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException(self::INVALID_KEY);}
-        if(($t['actor']??null)!==$actorId||($t['domain']??null)!==(int)$d->id||($t['action']??null)!==$action
-            ||!is_int($t['until']??null)||$t['until']<=$clock->now()->getTimestamp()||!is_string($t['stamp']??null)
-            ||!is_string($t['key']??null)||!hash_equals($t['stamp'],self::stamp($l))){throw new \DomainException(self::CHANGED);}
+        $t=self::open($ticket,['actor'=>$actorId,'domain'=>(int)$d->id,'action'=>$action,'stamp'=>self::stamp($l)],$clock->now()->getTimestamp())
+            ??throw new \DomainException(self::CHANGED);
         $history=$d->renewal_policy['staff_holdings']??[];
         if(!is_array($history)||!array_is_list($history)||count($history)>=100){throw new \DomainException(self::HISTORY_FULL);}
         if(array_filter($history,fn($r)=>($r['key']??null)===$t['key'])){throw new \DomainException(StaffSettingsReview::KEY_USED);}

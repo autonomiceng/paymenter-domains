@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
-$registration = (object) ['query' => null, 'calls' => [], 'reads' => [], 'purchases' => [], 'mode' => '', 'profile' => [], 'id' => 100];
+$registration = (object) ['query' => null, 'calls' => [], 'reads' => [], 'purchases' => [], 'mode' => '', 'profile' => [], 'id' => 100, 'quote' => null];
 $registry = new RegistrarRegistry;
 $verifier = new class implements AccountVerifier {
     public function verify(Environment $e, #[SensitiveParameter] array $credentials): string { return $credentials['token']; }
@@ -23,7 +23,7 @@ foreach (['enom', 'namesilo'] as $key) {
         same(0, DB::transactionLevel(), 'Read factory outside locks');
         $registration->reads[] = $registration->query->name;
         // Match the commerce fixture's USD 6 annual cost; write-path cases must stay inside the frozen order.
-        $quote = new QuoteEvidence($registration->query, new Money((6 * $registration->query->years).'.00', 'USD'), CostUnit::TermTotal, 'synthetic', $clock->now(), $clock->now()->modify('+120 seconds'));
+        $quote = new QuoteEvidence($registration->query, new Money($registration->quote ?? (6 * $registration->query->years).'.00', 'USD'), CostUnit::TermTotal, 'synthetic', $clock->now(), $clock->now()->modify('+120 seconds'));
         return new FakeRegistrar($b, new Capabilities($b, []), new DriverResult($b, Disposition::Accepted, SendState::Sent,
             ResultReason::Acknowledged, new Evidence(quote: $quote, balance: new Money('100.00', 'USD'), available: true, premium: false)));
     },authenticator:$key==='namesilo'&&($fixtureNameSiloLocal??true)?new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {

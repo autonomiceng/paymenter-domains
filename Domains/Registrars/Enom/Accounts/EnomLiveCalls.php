@@ -12,8 +12,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, L
 final class EnomLiveCalls
 {
     private static function reservations(): LiveReservations {return new LiveReservations(new EnomLiveReservationPolicy);}
-    public static function withCheckoutHeadroom(string $uid,\Closure $read): mixed
-    {return LiveReservations::withCheckoutHeadroom('enom',$uid,$read);}
     public static function reserve(AccountBinding $b,?Money $cost=null): string
     {
         OperationClaims::outside();
@@ -22,8 +20,7 @@ final class EnomLiveCalls
     public static function facts(AccountBinding $b): string
     {
         try {
-            $config=EnomLive::account($b);$row=self::reservations()->usage($b);
-            $micros=$row['spend_micros'];$amount=intdiv($micros,1000000).'.'.str_pad((string)($micros%1000000),6,'0',STR_PAD_LEFT);
+            $config=EnomLive::account($b);$row=self::reservations()->usage($b);$amount=bcdiv((string)$row['spend_micros'],'1000000',6);
             return $row['used'].' / '.($config['daily_call_cap']??0).' calls under our daily call cap; $'.$amount.' / $'.($config['daily_spend_limit_usd']??'0.00').' reserved today (UTC). Failed and unsent reservations remain counted.';
         }catch(\Throwable){return 'Our live account safety limits could not be read; sends are refused.';}
     }

@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use App\Models\User;
-use Illuminate\Support\Facades\{Crypt,DB,Schema};
+use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -42,12 +42,9 @@ final class AcquisitionPaymentReviews
         FreshTransaction::run(function()use($actor,$seed,$ticket,$reason,$confirmed):void {
             $l=$this->snapshot($seed,$actor,false);$d=$l['domain'];StaffReason::require($reason);
             if(!$confirmed){throw new \DomainException('Confirm that you reviewed the invoice, payments and account credit.');}
-            try{$t=json_decode(Crypt::decryptString($ticket),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException(StaffHoldingReview::INVALID_KEY);}
             $now=$this->clock->now()->getTimestamp();
-            if(($t['actor']??null)!==(int)$actor->id||($t['domain']??null)!==(int)$d->id||($t['action']??null)!=='acquisition_payment_review'
-                ||!is_int($t['until']??null)||$t['until']<=$now||$t['until']>$now+900
-                ||!is_string($t['stamp']??null)||!is_string($t['key']??null)||preg_match('/\A[a-f0-9]{32}\z/',$t['key'])!==1
-                ||!hash_equals($t['stamp'],self::stamp($l))){throw new \DomainException('Payment evidence changed. Reload this page and review it again.');}
+            $t=StaffHoldingReview::open($ticket,['actor'=>(int)$actor->id,'domain'=>(int)$d->id,'action'=>'acquisition_payment_review','stamp'=>self::stamp($l)],$now)
+                ??throw new \DomainException('Payment evidence changed. Reload this page and review it again.');
             $ids=$l['alerts']->pluck('id')->map(fn($id)=>(int)$id)->all();
             foreach($l['alerts'] as $alert){
                 $key=self::key($alert->alert_key);

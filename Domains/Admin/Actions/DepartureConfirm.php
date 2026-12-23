@@ -34,7 +34,7 @@ final class DepartureConfirm
         StaffHoldingReview::STAFF_REQUIRED=>"You don't have permission to confirm a departure.",
         StaffReason::REQUIRED=>'Enter a staff note (5 to 500 characters).',
         HoldingDeparture::REASON_MISSING=>'Choose a reason.',
-        StaffHoldingReview::INVALID_KEY=>self::CHANGED,StaffHoldingReview::CHANGED=>self::CHANGED,
+        StaffHoldingReview::CHANGED=>self::CHANGED,
         StaffSettingsReview::KEY_USED=>self::CHANGED,HoldingNativeIdentity::AUTHORITY_CHANGED=>self::CHANGED,
         StaffHoldingReview::HISTORY_FULL=>'History for this domain is full. Ask your site admin.',
         InvoiceMoney::OWNER_CHANGED=>InvoiceMoney::OWNER_CHANGED,

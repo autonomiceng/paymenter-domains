@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use App\Models\{Invoice,InvoiceTransaction,Server,Service,ServiceCancellation,User};
 use App\Enums\InvoiceTransactionStatus as PaymentStatus;
-use Illuminate\Support\Facades\{Crypt,DB,Log,Schema};
+use Illuminate\Support\Facades\{DB,Log,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
@@ -263,10 +263,8 @@ final readonly class AcquisitionRetirement
             ||!$staff->hasPermission(self::PERMISSION)){throw new \DomainException(StaffHoldingReview::STAFF_REQUIRED);}
         if($reason===null){throw new StaffReviewRefused(self::REASON_REQUIRED);}
         StaffReason::require($reason);
-        try{$t=json_decode(Crypt::decryptString($ticket??''),true,8,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException(StaffHoldingReview::INVALID_KEY);}
-        if(($t['actor']??null)!==(int)$actor->id||($t['domain']??null)!==(int)$d->id||($t['action']??null)!=='retire_unpaid'
-            ||!is_int($t['until']??null)||$t['until']<=$this->clock->now()->getTimestamp()||!is_string($t['stamp']??null)
-            ||!hash_equals($t['stamp'],StaffHoldingReview::stamp($l))){throw new \DomainException(self::ORDER_CHANGED);}
+        StaffHoldingReview::open($ticket,['actor'=>(int)$actor->id,'domain'=>(int)$d->id,'action'=>'retire_unpaid','stamp'=>StaffHoldingReview::stamp($l)],
+            $this->clock->now()->getTimestamp())??throw new \DomainException(self::ORDER_CHANGED);
     }
     /** Reads a scan page's financial history once, so each row's inspection shares it.
      * Every alert writer still rereads under its native locks. */

@@ -66,7 +66,7 @@ final readonly class RegistrarBalances
         $available=app(AccountBindings::class)->configurationAvailable((int)$a->server_id);
         $forecast=BalanceForecast::for($a,$now);
         $unknown=!$available||!$row?->read_at||$row->last_error_code!==null||$row->amount===null||$row->currency!==$forecast['currency'];
-        $low=!$unknown&&BalanceForecast::compare($row->amount,$forecast['total'])<0;
+        $low=!$unknown&&WriteMoney::compare($row->amount,$forecast['total'])<0;
         $code=$row?->last_error_code;
         // Missing always carries its cause; a failed check hides the retained amount.
         $cause=match(true){!$available=>"Couldn't load the account's settings. Use Edit API credentials.",
@@ -89,7 +89,7 @@ final readonly class RegistrarBalances
         $forecast=BalanceForecast::for($a,$at);
         $episode=Audit::rows('account',$a->id,null,1,true)->first();
         $active=$episode&&in_array($episode->kind,['notice_open','notice_accepted'],true);
-        if(BalanceForecast::compare($amount,$forecast['total'])<0){
+        if(WriteMoney::compare($amount,$forecast['total'])<0){
             if(!$active){Audit::append($a->id,'notice_open',['at'=>$at],bin2hex(random_bytes(32)),'account');}
             DB::afterCommit(static fn()=>self::alert($a,$at));
         }elseif($active&&$forecast['unknown']===0){Audit::closeNotice($episode->id,'balance_recovered',$at->getTimestamp());}

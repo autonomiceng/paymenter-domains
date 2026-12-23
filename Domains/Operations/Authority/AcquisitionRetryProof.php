@@ -151,7 +151,7 @@ final class AcquisitionRetryProof
 
     public static function accountGuardRetryable(Operation $op): bool
     {
-        if ($op->state !== 'held' || $op->safe_code !== 'namesilo_account_guard' || $op->registrar_key !== 'namesilo'
+        if ($op->state !== 'held' || $op->safe_code !== 'namesilo_account_guard'
             || AcquisitionAttempt::key($op->action) === null || $op->completed_at !== null) {
             return false;
         }
@@ -192,16 +192,15 @@ final class AcquisitionRetryProof
     }
     public const TEST_CAPACITY_CODES = ['enom_test_call_cap', 'enom_test_transfer_call_cap'];
 
-    /** Enom preflight holds that keep their unsent claim for a later release. */
-    public const TEST_CALL_HOLDS=[...self::TEST_CAPACITY_CODES,'pre_send_interrupted','seal_authority_invalid','claim_authority_invalid',
+    /** Preflight holds that keep their unsent claim for a later release. */
+    public const UNSENT_HOLDS=[...self::TEST_CAPACITY_CODES,'pre_send_interrupted','seal_authority_invalid','claim_authority_invalid',
         'nameservers_required','write_acceptance_required','write_rate_limited','registry_details_unsupported','processing','write_disabled',
         'usd_balance_required','enom_test_transfer_usd_balance_required','enom_test_setup_required','enom_test_transfer_setup_required',...WriteHeld::UNSENT_REFUSALS];
 
     public static function currentTestRefusal(Operation $op, bool $lock = false): ?int
     {
         $key = AcquisitionAttempt::key($op->action);
-        if (!$key || $op->registrar_key !== 'enom' || $op->state !== 'held'
-            || $op->completed_at !== null
+        if (!$key || $op->state !== 'held' || $op->completed_at !== null
             || $op->safe_code !== ($op->action === 'transfer' ? 'enom_test_transfer_call_cap' : 'enom_test_call_cap')
             || !RefundProof::registrarUnattempted($op, allowClaim: true)) { return null; }
         $send = OperationAttempts::purchaseSend($op, $lock);
@@ -209,11 +208,11 @@ final class AcquisitionRetryProof
     }
 
     /** Staff may release the present cap refusal or a present, definitely-unsent preflight hold. */
-    public static function testCallRefusalRetryable(Operation $op): bool
+    public static function unsentHoldRetryable(Operation $op): bool
     {
         $lock = DB::transactionLevel() > 0;
         if (in_array($op->safe_code, self::TEST_CAPACITY_CODES, true)) { return self::currentTestRefusal($op, $lock) !== null; }
-        if ($op->state !== 'held' || $op->registrar_key !== 'enom' || !in_array($op->safe_code, self::TEST_CALL_HOLDS, true)
+        if ($op->state !== 'held' || !in_array($op->safe_code, self::UNSENT_HOLDS, true)
             || $op->completed_at !== null
             || !RefundProof::registrarUnattempted($op, allowClaim: true) || !self::unsealed($op)) {
             return false;

@@ -43,9 +43,7 @@ final class WriteMoney
         if ($balance->currency !== 'USD') { throw WriteHeld::readFailed('balance', $read, 'not_usd'); }
         if (!self::sufficient($balance, $cost)) { throw new WriteHeld('registrar_balance_insufficient',$cost); }
     }
-    public static function compare(string $a, string $b): int { return strcmp(self::decimal($a), self::decimal($b)); }
-    private static function decimal(string $amount): string
-    {
-        [$whole, $fraction] = explode('.', $amount); return str_pad($whole, 18, '0', STR_PAD_LEFT).str_pad($fraction, 6, '0');
-    }
+    /** Money refuses anything but an exact amount, which bccomp would read as zero. */
+    public static function compare(string $a, string $b): int
+    { return bccomp((new Money($a, 'USD'))->amount, (new Money($b, 'USD'))->amount, 6); }
 }

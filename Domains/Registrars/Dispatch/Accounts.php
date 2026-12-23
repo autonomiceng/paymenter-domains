@@ -155,8 +155,13 @@ final readonly class Accounts
         });
     }
 
+    /** Once the site names this registrar's environment, an account that can't send renewals gets no new invoice: a paid one
+     * would sit with no renewal behind it. That includes an account from the other environment, which never sends. */
     public static function holdsRenewalInvoices(AccountBinding $binding): bool
-    { return EnomTestRenewal::holdsInvoices($binding); }
+    {
+        $site = config($binding->registrarKey === 'enom' ? 'domains.enom_identity.environment' : 'domains.namesilo_account.environment');
+        return Environment::tryFrom((string) $site) !== null && !(new self($binding))->purchaseAccepted('renewal');
+    }
 
     public function managementAccepted(): bool
     { return EnomTestManagement::accepted($this->binding); }

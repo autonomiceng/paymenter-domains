@@ -3,15 +3,26 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
 
-use Paymenter\Extensions\Servers\Domains\Data\{DriverResult, RejectionBasis, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Evidence, RejectionBasis, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{RefusalKind, RegistrarReply};
 
 final class RegistrationRefusals
 {
     public const CODE = 'registration_provider_rejected';
     private const REPLY = ['disposition' => 'rejected', 'send_state' => 'sent', 'reason' => 'proven_rejected', 'discrepancies' => []];
     private const DECISION = ['disposition' => 'rejected', 'rejection_basis' => 'provider_proof', 'charge_absent' => true];
+
+    /** Only a refusal of the order itself proves no purchase and returns the payment. Every other kind waits for staff. */
+    public static function result(AdmittedOperation $op, RefusalKind $kind, ?RegistrarReply $reply): DriverResult
+    {
+        $evidence = new Evidence(registrarReply: $reply, registrationRefusal: new RegistrationRefusal($op, $kind));
+        return $kind === RefusalKind::Order
+            ? new DriverResult($op->binding, Disposition::Rejected, SendState::Sent, ResultReason::ProvenRejected, $evidence, rejectionBasis: RejectionBasis::ProviderProof)
+            : new DriverResult($op->binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved, $evidence);
+    }
 
     public static function record(Operation $op, Domain $d, DriverResult $result): ?array
     {
@@ -53,12 +64,11 @@ final class RegistrationRefusals
             || ($reply['evidence']['charge'] ?? null) !== null || ($reply['evidence']['order_candidates'] ?? []) !== []
             || ($evidence['domain'] ?? null) !== null || ($evidence['charge'] ?? null) !== null
             || ($evidence['candidates'] ?? []) !== [] || ($evidence['registration'] ?? null) !== null
-            || array_intersect_key($op->cost ?? [], ['actual' => true, 'execution' => true])
-            || !is_array($proof) || RegistrationRefusal::envelope($op->registrar_key, $proof['envelope'] ?? null) === null) { return null; }
+            || array_intersect_key($op->cost ?? [], ['actual' => true, 'execution' => true])) { return null; }
         return $proof === [
             'operation_key' => $op->operation_key, 'claim_key' => $attempt->originClaimKey(), 'generation' => $op->authority_generation,
             'server_id' => $op->server_id, 'account_fingerprint' => $op->account_fingerprint, 'name' => $d->domain,
-            'years' => $op->term, 'envelope' => $proof['envelope'],
+            'years' => $op->term, 'kind' => RefusalKind::Order->value,
         ] ? $proof : null;
     }
 }

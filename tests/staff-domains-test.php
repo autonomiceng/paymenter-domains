@@ -225,8 +225,8 @@ same('Missing ('.str_repeat('a',64).'). Check the request history.',Labels::reas
 $op->safe_code='transfer_provider_rejected'; $op=MoneyFacts::forged($op,'return-marker');
 same('recheck',RequestFacts::notice($op)['action'],'The unknown transfer offers a check of the original attempt');
 expect(!isset(RequestFacts::for($op)['registrar_refund']),'Registrar refund shows only once the request failed or was cancelled');
-$op->state='rejected'; $facts=RequestFacts::for($op);
-same('Ask NameSilo support for a refund',$facts['registrar_refund'],'NameSilo manual refund indicator');
+$op->state='rejected';
+foreach(['enom'=>'Enom','namesilo'=>'NameSilo'] as $key=>$who){$op->registrar_key=$key;$facts=RequestFacts::for($op);expect(str_contains($facts['registrar_refund'],$who),'A failed transfer names who to ask for the registrar refund');}
 same('Refund needs review',$facts['refund'],'An unreadable credit marker requires a payment check');
 expect($facts['refund_sub']!==Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],'Staff never see the customer support text on an unreadable credit marker');
 expect(!str_contains($facts['registrar_refund'],'credit'),'Registrar refund does not duplicate customer-credit wording');

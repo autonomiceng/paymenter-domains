@@ -59,6 +59,7 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
         $ms->fault='';Cache::flush();same('uncertain',$management->reconcile($result->id,$driver)->state,'Readback cannot invent an email acknowledgement');
     }else{same([],$physicalWrites(),'Cap/Off/current authority refuses mutation');expect(!$result->managementAttempt()?->sealed(),'Refusal precedes seal');}
     $physical=$physicalWrites();$management->run($result->id,$driver,RequestOrigin::Background);same($physical,$physicalWrites(),'No duplicate mutation on later run');
+    if($mode==='cap'){config([$GLOBALS['nsAccountKey'].'.daily_call_cap'=>1000]);} // The next transfer check needs its half of the day's calls.
 }
 // A funded acquisition correction receives its own durable operation and own grant.
 [$d,,$original]=$holding('admitted-correction',false);$ms->route='apibatch';$ms->renew=true;$transport=nsWriteTransport($binding,$clock);

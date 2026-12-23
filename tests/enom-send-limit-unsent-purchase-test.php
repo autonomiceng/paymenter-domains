@@ -62,7 +62,7 @@ same([],$GLOBALS['enomWire']['forms'],'Refused Purchase sends nothing');
 same(['held','enom_test_call_cap'],[$result->state,$result->safe_code],'Limit refusal of the sealed Purchase is held, not unknown');
 same('purchase',$result->acquisitionAttempt()?->history()['test_call_refusals'][0]['phase'],'Refusal keeps the sealed unsent proof');
 expect(!array_key_exists('execution',$result->acquisitionAttempt()?->attempt())&&!array_key_exists('dispatch_attempted_at',$result->acquisitionAttempt()?->attempt()),'Refusal keeps no possible-send evidence');
-expect(AcquisitionRetryProof::testCallRefusalRetryable($result),'Proven-unsent refusal can be released');
+expect(AcquisitionRetryProof::unsentHoldRetryable($result),'Proven-unsent refusal can be released');
 require __DIR__.'/Support/staff-panel.php';staffPanel();
 $staff=staffUser(['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('release')]);
 $release=static function($op)use($staff,$clock):void {
@@ -89,7 +89,7 @@ same(1,$purchaseForms(),'The Purchase was handed to cURL');
 expect($result->state!=='held'&&$result->safe_code!=='enom_test_call_cap','A refusal after the Purchase left is not held as unsent');
 same(['sealed','possibly_sent'],[($result->acquisitionAttempt()?->attempt() ?? [])['seal']??null,($result->acquisitionAttempt()?->attempt() ?? [])['send_state']??null],'The sent Purchase stays possibly sent');
 expect(!array_key_exists('test_call_refusals',$result->acquisitionAttempt()?->attempt()),'No unsent refusal is recorded after the send');
-expect(!AcquisitionRetryProof::testCallRefusalRetryable($result),'A possibly sent Purchase cannot be released for resend');
+expect(!AcquisitionRetryProof::unsentHoldRetryable($result),'A possibly sent Purchase cannot be released for resend');
 $state=$result->state;
 try{$release($result->fresh());}catch(\Throwable){}
 same($state,$sent->fresh()->state,'Staff release does not requeue a possibly sent Purchase');

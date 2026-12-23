@@ -42,7 +42,7 @@ $rejectUnchanged=static function(string $ticket,bool $confirmed=true)use($review
     commerceReject(fn()=>$reviews->review($staff,$d->id,$ticket,$confirmed));
     same((array)$before,(array)DB::table(Audit::TABLE)->find($id),'Refusal leaves the claim unchanged');
 };
-$rejectUnchanged($key,false);$other=$newTransfer(placeholderComFixtureName('different-notice-placeholder.com'),1,true,false);
+$rejectUnchanged($key,false);$rejectUnchanged('unreadable');$other=$newTransfer(placeholderComFixtureName('different-notice-placeholder.com'),1,true,false);
 commerceReject(fn()=>$reviews->review($staff,$other->domain_id,$key,true));
 $savedFingerprint=$d->account_fingerprint;DB::table('domains_domains')->where('id',$d->id)->update(['account_fingerprint'=>'mismatched-review-fingerprint']);
 try{same(null,$offer(),'Binding drift hides review');$rejectUnchanged($key);}

@@ -30,9 +30,9 @@ foreach (['under_review'=>[$ops[0]], 'in_progress'=>[], 'failed'=>[$ops[2]], 'co
 $rejection=RequestFacts::notice($ops[2]);
 Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[2]->id])->assertSuccessful()->assertSee('Failed')
     ->assertDontSeeText($rejection['title'])->assertSeeText($rejection['fallback'])
-    ->assertDontSee('Ask NameSilo support for a refund')->assertDontSee('No staff release');
+    ->assertDontSee(RequestFacts::for($ops[2])['registrar_refund'])->assertDontSee('No staff release');
 $costs=staffUser([Staff::VIEW,Staff::COSTS]);
-Livewire::actingAs($costs)->test(ViewOperation::class,['record'=>$ops[2]->id])->assertSee('Ask NameSilo support for a refund');
+Livewire::actingAs($costs)->test(ViewOperation::class,['record'=>$ops[2]->id])->assertSee(RequestFacts::for($ops[2])['registrar_refund']);
 expect(in_array(RequestStatus::UNCONFIRMED, array_column(StaffReviewHistory::timeline($ops[0], []), 'event'), true), 'History records the unconfirmed transfer');
 Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[0]->id])
     ->assertSee(RequestStatus::UNCONFIRMED)->assertDontSee('WHOIS privacy');

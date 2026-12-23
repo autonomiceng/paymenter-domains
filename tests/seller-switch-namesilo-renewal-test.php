@@ -32,7 +32,7 @@ $writer = new RenewalWriter($binding, $features, $accepted, fn () => $engine, st
     return json_encode(['request' => ['operation' => $command], 'reply' => ['code' => 300, 'detail' => 'synthetic', 'domain' => 'native-history-placeholder.com', 'order_amount' => '8.95']]);
 });
 $completion = new RenewalCompletion($renewBindings, $clock);
-$holding->service->product->server->settings()->updateOrCreate(['key' => 'domains_manual_renewals_enabled'], ['value' => true, 'type' => 'boolean']);
+foreach (['domains_billing_enabled', 'domains_manual_renewals_enabled'] as $key) { $holding->service->product->server->settings()->updateOrCreate(['key' => $key], ['value' => true, 'type' => 'boolean']); }
 $observeRenewal = static function () use ($clock,$ports,$binding): void {
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);
     $q=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');
@@ -44,6 +44,12 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
     $year = 2027 + $cycle; $clock->instant = new DateTimeImmutable($year.'-09-27T12:00:00Z');
     $observeRenewal();
     scenarioRetained($holding, static fn () => scenarioSwitch($fixturePorts, $tlds[0]->server_id));
+    if ($case === 'paid') {
+        config(['domains.namesilo_test.renewal' => false]);
+        try { $billing->invoice($holding->id, $user); throw new LogicException('Renewals off must refuse a new invoice'); }
+        catch (Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e) { same(Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff, $e->reason, 'An account that cannot send renewals gets no new invoice'); }
+        config(['domains.namesilo_test.renewal' => true]);
+    }
     $bill = $billing->invoice($holding->id, $user); $op = Operation::where('invoice_id', $bill->id)->sole();
     same($tlds[0]->server_id, SalesPolicy::where('tld', 'com')->sole()->server_id, 'Enom sells while NameSilo renews');
     same($tlds[1]->server_id, $op->server_id, 'Debt binds original NameSilo account');

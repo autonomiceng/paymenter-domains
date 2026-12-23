@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use App\Models\Server;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PriceSource;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, PriceSource};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, Facts, PricedFeed};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
@@ -49,7 +49,7 @@ final class Offers
     /** The scope that books one catalogue read group against our send share for this account. */
     public static function share(AccountBinding $binding, string $identity): \Closure
     {
-        $share = $binding->environment === Environment::Test && $binding->registrarKey === 'enom'
+        $share = self::enomTest($binding)
             ? static fn (\Closure $read) => EnomTestSendLimit::withCatalogueShare($identity, $read)
             : ($binding->environment === Environment::Live
                 ? static fn (\Closure $read) => LiveReservations::withCatalogueShare($binding->registrarKey, $identity, $read, $binding->environment)
@@ -63,7 +63,7 @@ final class Offers
     {
         if ($binding->registrarKey === 'enom' && !Enom\Catalogue::readable($binding)) { return 0; }
         $revision($binding);
-        if ($binding->environment === Environment::Test && $binding->registrarKey === 'enom') {
+        if (self::enomTest($binding)) {
             $account = Account::where('server_id', $binding->serverId)->sole();
             $usage = EnomTestSendLimit::usage($account->stable_identity);
             foreach (['day', 'day_limit', 'minute', 'minute_limit', 'catalogue', 'catalogue_limit'] as $key) { if (!is_int($usage[$key])) { return 0; } }
@@ -110,6 +110,27 @@ final class Offers
         $login = EnomTestSendLimit::login($account);
         return $login === null ? null : array_intersect_key(EnomTestSendLimit::usage($login), array_flip(['day', 'day_limit', 'minute', 'minute_limit']));
     }
+
+    /** Whether a read held to this percentage of the account's daily calls could send now; an unreadable count throws. */
+    public static function headroomOpen(AccountBinding $binding, int $percent): bool
+    {
+        if (!self::enomTest($binding)) { return (new LiveReservations(self::reservations($binding), $binding->environment))->headroomOpen($binding, $percent); }
+        $usage = self::enomTestUsage(Account::where('server_id', $binding->serverId)->sole());
+        if (!isset($usage['day'], $usage['day_limit'])) { throw new LiveReservationLimit; }
+        return $usage['day'] < CatalogueShare::limit($usage['day_limit'], $percent);
+    }
+
+    /** Runs one read with every send it makes held to this percentage of the account's daily calls. */
+    public static function withHeadroom(AccountBinding $binding, int $percent, \Closure $read): mixed
+    {
+        $identity = Account::where('server_id', $binding->serverId)->sole()->stable_identity;
+        return self::enomTest($binding) ? EnomTestSendLimit::withCheckoutHeadroom($identity, $read, $percent)
+            : LiveReservations::withCheckoutHeadroom($binding->registrarKey, $identity, $read, $percent, $binding->environment);
+    }
+
+    /** Enom TEST counts its sends apart from the daily ledger every other account uses. */
+    private static function enomTest(AccountBinding $binding): bool
+    { return $binding->registrarKey === 'enom' && $binding->environment === Environment::Test; }
 
     /** The daily call and spend limits that reserve this account's sends. */
     public static function reservations(AccountBinding $binding): Enom\EnomLiveReservationPolicy|NameSilo\TestReservationPolicy|NameSilo\NameSiloLiveReservationPolicy

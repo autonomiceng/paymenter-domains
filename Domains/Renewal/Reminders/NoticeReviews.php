@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
 
 use App\Models\{Server,User};
-use Illuminate\Support\Facades\{Crypt,DB};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
@@ -44,10 +44,9 @@ final readonly class NoticeReviews
         OperationClaims::outside();$seed=Domain::findOrFail($domain);
         DB::transaction(function()use($actor,$seed,$ticket,$confirmed):void {
             $facts=$this->facts($seed,(int)$actor->id,true);[$identity,$alerts,$notices]=$facts;[$id,$owner,$server]=$identity;
-            $t=json_decode(Crypt::decryptString($ticket),true,8,JSON_THROW_ON_ERROR);$now=$this->clock->now()->getTimestamp();
-            if(!$confirmed||($t['actor']??null)!==(int)$actor->id||($t['domain']??null)!==$id||($t['action']??null)!=='notice_review'
-                ||!is_int($t['until']??null)||$t['until']<=$now||$t['until']>$now+900||($t['stamp']??null)!==self::stamp($facts)
-                ||!is_string($t['key']??null)||!preg_match('/^[a-f0-9]{32}$/D',$t['key'])){throw new \DomainException('Notice evidence changed. Reload this page.');}
+            $now=$this->clock->now()->getTimestamp();
+            $t=StaffHoldingReview::open($ticket,['actor'=>(int)$actor->id,'domain'=>$id,'action'=>'notice_review','stamp'=>self::stamp($facts)],$now);
+            if(!$confirmed||!$t){throw new \DomainException('Notice evidence changed. Reload this page.');}
             foreach(['alert_review'=>$alerts,'delivery_review'=>$notices] as $action=>$rows){foreach($rows as $r){
                 // A ticket reviews each row once, even when a retry restores identical evidence.
                 $key=hash('sha256',"notice_review\0{$t['key']}\0{$action}\0{$r->id}");if(Audit::used($key,true)){throw new \DomainException('Notice evidence changed. Reload this page.');}

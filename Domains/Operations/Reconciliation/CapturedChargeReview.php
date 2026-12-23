@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** Review of an incurred charge. No new send, charge, refund or replacement of the original proof. The proof and the review
  * identity are read through the renewal attempt reader. */
 final class CapturedChargeReview
@@ -21,7 +22,7 @@ final class CapturedChargeReview
     private static ?int $writing=null;
     private const KEYS=['captured_charge_reads','captured_charge_observations','captured_charge_approval'];
     public static function hasProof(Operation $op):bool
-    {try{return $op->action==='renew'&&$op->registrar_key==='enom'&&$op->term>1&&in_array($op->safe_code,['actual_charge_changed','actual_cost_overrun'],true)&&RenewalAttempt::of($op)->readProof()!==null;}catch(\PDOException $e){throw $e;}catch(\Exception){return false;}}
+    {try{return $op->action==='renew'&&RegistrarRegistry::yearlyRateOnly((string)$op->registrar_key)&&$op->term>1&&in_array($op->safe_code,['actual_charge_changed','actual_cost_overrun'],true)&&RenewalAttempt::of($op)->readProof()!==null;}catch(\PDOException $e){throw $e;}catch(\Exception){return false;}}
     public static function guard(Operation $op):void
     {
         $old=$op->getOriginal('policy')??[];$new=$op->policy??[];

@@ -31,10 +31,10 @@ same('domain_not_in_account',(new ResponseParser)->parse(ReadCommand::Info,preg_
 // Absence evidence is a read result only. The recorded purchase refusal keeps its own rules.
 require __DIR__.'/Support/registration-refusal-reply.php';
 $refusal=(new ResponseParser)->parse(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand::Purchase,$purchaseRefusal);
-expect($refusal->status==='rejected'&&$refusal->value('purchase_refusal')!==null,'The recorded purchase refusal still carries refusal proof');
+same('rejected',$refusal->status,'The recorded purchase refusal still carries refusal proof');
 foreach([$counted,$uncounted] as $body){
     $purchase=(new ResponseParser)->parse(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand::Purchase,str_replace('GetDomainInfo','Purchase',$body));
-    expect($purchase->code!=='domain_not_in_account'&&$purchase->value('purchase_refusal')===null,'A not-found reply never becomes purchase refusal proof');
+    expect($purchase->code!=='domain_not_in_account'&&$purchase->status!=='rejected','A not-found reply never becomes purchase refusal proof');
 }
 
 foreach (['Purchase', 'ModifyNS', 'DeleteNameServer', 'UpdateNameServer', 'Extend', 'GetAllDomains'] as $write) {

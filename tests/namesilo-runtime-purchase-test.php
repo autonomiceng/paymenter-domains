@@ -145,5 +145,12 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
     same($physical,$GLOBALS['physical'],'Retained operation cannot repeat a physical send');same($spent,$ledger->usage($binding)['spend_micros'],'Retry cannot reserve the purchase twice');
     config(['domains.namesilo_live.registration'=>true,'domains.provider_send_guard'=>null]);
 }
+// A part payment never authorizes collecting the rest once selling is off, at any registrar.
+$cart=commerceCart($user);commerceAdd($cart,$nsProduct,$partName=placeholderComFixtureName('ns-part-paid-placeholder.com'));commerceCheckout($user,$cart);
+$part=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$partName)->sole()->operations()->sole();
+\App\Models\InvoiceTransaction::create(['invoice_id'=>$part->invoice_id,'amount'=>'0.01','fee'=>'0.00','status'=>'succeeded']);
+$pay=new class($freshBindings,$clock) extends \Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck {use \OfferCommerceRoute;};$pay->fixtureOffers=$offers;
+config(['domains.namesilo_live.registration'=>false]);
+same('unavailable',$pay->stop(\App\Models\Invoice::findOrFail($part->invoice_id))['why']??null,'Selling off stops the rest of a part payment');
 echo "Dormant NameSilo acquisition reserves before seal; local unsent and lost responses retain distinct durable outcomes.\n";
 $nativeSuccessful=true;

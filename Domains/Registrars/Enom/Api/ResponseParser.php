@@ -78,10 +78,8 @@ final class ResponseParser
         #[\SensitiveParameter] array $data): ?ProtocolResult
     {
         if (trim($data['errcount'], '0') !== '') {
-            $refusal=$command===RegistrationCommand::Purchase&&$this->purchaseRefused($data)
-                ? ['err_count'=>(int)$data['errcount'],'rrp_code'=>$data['rrpcode'],
-                    'text'=>$data['errors']['err1']??$data['responses']['response']['responsestring'],'order_id'=>null,'done'=>true]:null;
-            return new ProtocolResult($command instanceof ReadCommand||$command instanceof ManagementCommand&&$this->refused($command,$data)||$refusal ? 'rejected' : 'unknown', $code, purchaseRefusal: $refusal);
+            return new ProtocolResult($command instanceof ReadCommand||$command instanceof ManagementCommand&&$this->refused($command,$data)
+                ||$command===RegistrationCommand::Purchase&&$this->purchaseRefused($data) ? 'rejected' : 'unknown', $code);
         }
         if (isset($data['errors']) && $data['errors'] !== '') { return new ProtocolResult('unknown', 'contradictory_errors'); }
         foreach ($data as $key => $value) {

@@ -94,7 +94,7 @@ final class ResponseParser
         return json_decode($output, true, 24, JSON_THROW_ON_ERROR);
     }
 
-    public static function refusal(string $command, int $code): bool
+    private static function refusal(string $command, int $code): bool
     {
         $common = [101,102,103,104,105,106,107,108,109,110,111,112,113,114,116,117,118,119,120];
         $specific = match ($command) {

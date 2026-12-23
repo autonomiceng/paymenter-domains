@@ -86,7 +86,7 @@ BalanceReads::record($binding,new Money('7.99','USD'),$clock->now(),'renewal');
 same('Low balance',RegistrarBalances::facts($a,$clock->now())['status'],'One cent short is Low balance');
 BalanceReads::record($other,new Money('777.00','USD'),$clock->now(),'manual');
 same('7.99',$row($a)->amount,'Two servers isolated');same('777.00',$row($b)->amount,'Other server unchanged');
-expect(BalanceForecast::compare('999999999999999999.000001','999999999999999999.000002')<0,'Six decimal digits at maximum magnitude stay exact');
+expect(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney::compare('999999999999999999.000001','999999999999999999.000002')<0,'Six decimal digits at maximum magnitude stay exact');
 $foreign=new AccountBinding('enom',$binding->serverId,Environment::Test,'PRIVATE-OTHER-LOGIN');
 BalanceReads::record($foreign,new Money('999.00','USD'),$clock->now(),'manual');
 same('7.99',$row($a)->amount,'Same server account isolation');
