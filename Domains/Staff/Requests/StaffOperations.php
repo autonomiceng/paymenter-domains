@@ -22,7 +22,7 @@ final readonly class StaffOperations
     public function run(User $actor,int $domain,int $operation,string $action,string $ticket,string $reason): void
     {
         // No check is sent while the registrar refuses the login, so this one spends neither its ticket nor a counted read.
-        if($action==='recheck'&&AccountReadBudget::loginRefused((int)\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($operation)->server_id)!==null){throw new LoginRefused;}
+        if(in_array($action,['recheck','resume_reads'],true)&&AccountReadBudget::loginRefused((int)\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($operation)->server_id)!==null){throw new LoginRefused;}
         $r=new StaffOperationReview((int)$actor->id,$domain,$operation,$action,$ticket,$reason,$this->clock);
         switch($action){
             case 'approve_charge': $r->local(fn($op,$l)=>CapturedChargeReview::approve($op,$l,app(AccountBindings::class),$this->clock));break;

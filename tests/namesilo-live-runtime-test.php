@@ -28,7 +28,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 };
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, LoginRefused};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestHoldReasons, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
@@ -46,7 +46,7 @@ function curl_exec($h): bool {
     same('www.namesilo.com',$url['host'],'Live composition uses the fixed Live origin');
     same('/apibatch/',substr($url['path'],0,10),'Daily reads declare background routing');
     $GLOBALS['finishFinalCheck']?->__invoke();
-    if($GLOBALS['liveRefused']??false){return ($o[CURLOPT_WRITEFUNCTION])($h,json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>110,'detail'=>'Invalid API Key']]))>0;}
+    if($code=$GLOBALS['liveRefused']??null){return ($o[CURLOPT_WRITEFUNCTION])($h,json_encode(['request'=>['operation'=>$command,'ip'=>'192.0.2.10'],'reply'=>['code'=>$code,'detail'=>'Synthetic refusal']]))>0;}
     if($GLOBALS['liveFail']??false){throw new \RuntimeException('Synthetic lost reply');}
     if(in_array($command,['contactAdd','contactList'],true)&&isset($GLOBALS['liveProfileReply'])){
         unset($p['key'],$p['version'],$p['type']);
@@ -297,6 +297,13 @@ foreach(['register receipt'=>[['LiveActivation','WriteAcceptance'],null],'regist
     $restore();
 }
 
+// NameSilo refuses this server's address on a write. The pause starts and names the address.
+$op=Operation::findOrFail($orders['register']['allowed']);DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
+$op->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
+$GLOBALS['liveCalls']=[];$GLOBALS['liveRefused']=113;
+for($i=0;$i<2;$i++){$forward(361);(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id))->handle(app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class));}
+same([['contactAdd'],LoginRefused::ADDRESS.' 192.0.2.10'],[$GLOBALS['liveCalls'],AccountReadBudget::loginRefused($server->id)],'A refused write pauses the account after one call');
+$GLOBALS['liveRefused']=null;$restore();
 // A refused key stops a paid registration and a paid renewal. A new key for the account sends each once, and staff approve nothing again.
 $run=static function(string $name)use(&$waiting,$forward):void {$forward(361);(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($waiting[$name]))->handle(app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class));};
 $expires=null;$ordered=null;
@@ -323,9 +330,9 @@ foreach(['domains_billing_enabled','domains_manual_renewals_enabled'] as $key){$
 $bill=(new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($bindings,app(\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class),$clock,catalogue:$GLOBALS['caps']??null))->invoice($held->id,$user);
 $waiting['renewal']=Operation::where('invoice_id',$bill->id)->sole()->id;\App\Helpers\ExtensionHelper::addPayment($bill->id,null,$bill->fresh()->total);
 $approved=$server->settings()->where('key',LiveActivation::KEY)->sole()->value;
-$GLOBALS['liveCalls']=[];$GLOBALS['liveRefused']=true;$run('renewal');$run('registration');
+$GLOBALS['liveCalls']=[];$GLOBALS['liveRefused']=110;$run('renewal');$run('registration');
 same(1,count($GLOBALS['liveCalls']),'After one refused read nothing more is sent');
-$GLOBALS['liveRefused']=false;$GLOBALS['liveExpectedKey']='placeholder-repaired-key';$GLOBALS['liveCalls']=[];
+$GLOBALS['liveRefused']=null;$GLOBALS['liveExpectedKey']='placeholder-repaired-key';$GLOBALS['liveCalls']=[];
 $repair=new RegistrarRegistry;$repair->register('namesilo',['api_key'],new AccountVerifier,static fn()=>throw new \LogicException('Saving a key reads no domain'),
     authenticator:new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {public function authenticate(Environment $environment,#[\SensitiveParameter] array $credentials): void {}});
 (new AccountBindings($repair))->configure($server->id,'namesilo',Environment::Live,['api_key'=>'placeholder-repaired-key'],$review());
