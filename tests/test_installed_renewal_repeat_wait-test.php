@@ -47,7 +47,7 @@ $at = static fn (string $html): bool => str_contains($html, 'datetime="'.$goes->
 $text = static fn (string $html): string => trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(preg_replace('~<(style|script)\b[^>]*>.*?</\1>~si', '', $html)), ENT_QUOTES)));
 $staffWhy = 'Waiting: Enom refuses a second renewal of the same domain within 24 hours';
 // Customers read why it waits, not only when it goes.
-$customer = 'The registrar accepts one renewal of a domain every 24 hours. The renewal goes to the registrar automatically at';
+$customer = \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::GOES;
 
 $check($op->safe_code === 'renewal_repeat_wait', 'reason: its own reason, not renewal_rate_limited (got '.$op->safe_code.')');
 $check(($op->policy['renewal_execution']['eligible_at'] ?? null) !== null
@@ -73,13 +73,12 @@ $check(substr_count($staffText, $staffWhy) === 1, 'staff page: the reason once')
 require __DIR__.'/Support/owner-pages.php'; // Replaces \$ports with the owner page ports.
 $present = $owners->present($d->fresh());
 $summary = (new DomainSummaries)->one($user, $d->id, $clock->now()->getTimestamp());
-$check(str_ends_with(DomainPage::slots($present, $summary, null)['Invoice']['value'] ?? '', '(Paid)'), 'customer page: Paid');
+$check((DomainPage::slots($present, $summary, null)['invoice']['state'] ?? null) === 'paid', 'customer page: Paid');
 app('view')->share('keys', array_fill_keys(['setup', 'recovery', 'code', 'renew', 'auto-renew', ...\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS], str_repeat('a', 64)));
 app('view')->share('errors', new Illuminate\Support\ViewErrorBag);
 $showHtml = view('domains::show', ['domain' => $present, 'summary' => $summary])->render(); $showText = $text($showHtml);
-$dom = new DOMDocument; @$dom->loadHTML($showHtml);
-$card = (new DOMXPath($dom))->query('//div[dt="Invoice"]/dd')->item(0);
-$check($card !== null && str_contains(preg_replace('/\s+/', ' ', $card->textContent), $customer), 'customer page: Paid, goes automatically');
+$card = domainPage($showHtml)['invoice'];
+$check($card['state'] === 'paid' && str_contains($card['text'], $customer), 'customer page: Paid, goes automatically');
 $check($at($showHtml), 'customer page: the fixed time in the viewer\'s zone');
 $check(substr_count($showText, $customer) === 1, 'customer page: said once');
 $row = DomainListRow::renewal($summary);
@@ -124,6 +123,6 @@ $scheduledSecond();same('pending',$second->fresh()->state,'At the stored time th
 (new Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($second->id))->handle($runtimeWork);
 same($writes + 1, $state->writes, 'Exactly one send');
 expect(!str_contains((string) (RequestFacts::notice($second->fresh())['title'] ?? ''), 'Enom refuses'), 'No wait notice once sent');
-same([], array_intersect_key(DomainPage::slots($owners->present($d->fresh()), null, null)['Invoice'] ?? [], ['at' => true]), 'Customer page drops the time once sent');
+same([], array_intersect_key(DomainPage::slots($owners->present($d->fresh()), null, null)['invoice'] ?? [], ['at' => true]), 'Customer page drops the time once sent');
 echo "Paid repeat renewal waits with its own reason and a fixed time on staff and customer pages\n";
 $nativeSuccessful = true;

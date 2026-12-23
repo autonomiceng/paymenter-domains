@@ -2,6 +2,7 @@
 // Native Filament fixture adapted from Enom444f31c tests/enom-admin-panel.php.
 // MIT, Copyright (c) 2026 Autonomic Engineering. Fixture registration only.
 declare(strict_types=1);
+require_once __DIR__.'/domain-page.php';
 require_once __DIR__.'/operation-row.php';
 require_once __DIR__.'/acquisition-evidence-fixture.php';
 require_once __DIR__.'/money-facts.php';

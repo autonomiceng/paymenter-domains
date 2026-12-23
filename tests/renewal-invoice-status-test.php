@@ -29,10 +29,9 @@ $replacementOp=$d->operations()->where('invoice_id',$replacement->id)->sole();
 same($old->base_expires_at->format('Y-m-d'),$replacementOp->base_expires_at->format('Y-m-d'),'Replacement is for the cancelled renewal cycle');
 ObligationAlerts::record($d,'operation_review',$clock->now()->getTimestamp());
 $facts=DomainDecisions::for($d->fresh());
-same([\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id),'Unpaid'],[$facts['Open invoice']['value'],$facts['Open invoice']['sub']],'Billing names the current invoice before another reminder check');
-Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()
-    ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id).' (Unpaid)')->assertDontSee('Unpaid renewal invoice cancelled')
-    ->assertSee('Registrar request needs a check');
+same([\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id),'pending'],[$facts['Open invoice']['value'],$facts['Open invoice']['state']],'Billing names the current invoice before another reminder check');
+$page=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()->assertDontSee('Unpaid renewal invoice cancelled')->assertSee('Registrar request needs a check');
+$shown=domainPage($page->html())['invoice'];same(['pending',array_filter([$facts['Open invoice']['url']])],[$shown['state'],$shown['links']],'The page links the current invoice in its state');
 $reminders->remind($d->id);
 expect(!$openAlert(),'An open replacement resolves the old cancelled-invoice warning');
 $reminders->remind($d->id);
@@ -85,7 +84,7 @@ same($history,RenewalCycles::lateNote($returnedOp->fresh()),'History reads the c
 same(['status'=>'returned','note'=>$history],\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($returnedDomain,\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($returnedDomain),$clock->now())['current']??null,'Next invoice reads the same settled return as History');
 Auth::setUser($staff);same([\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$returnedInvoice->id),\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INVOICE['returned']],array_values(array_intersect_key(DomainDecisions::for($returnedDomain)['Open invoice']??[],['value'=>1,'sub'=>1])),'Staff keep the returned renewal invoice, as the customer does');
 require __DIR__.'/Support/owner-pages.php';$inRedemption($returnedDomain);
-expect(str_contains((string)$redemptionInvoice($returnedDomain,'2027-11-25'),$history),'Redemption keeps the returned payment and its note');
+expect(str_contains($redemptionInvoice($returnedDomain,'2027-11-25')['text']??'',$history),'Redemption keeps the returned payment and its note');
 // Damaged reply evidence on the settled renewal never turns its recorded return back into a review.
 sealRenewal($returnedOp,reply:RenewalReply::unknown(),at:$clock->now());
 DB::table(\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema::EVIDENCE)->where(['operation_id'=>$returnedOp->id,'kind'=>'reply'])->update(['evidence'=>'returned-unreadable-fixture']);

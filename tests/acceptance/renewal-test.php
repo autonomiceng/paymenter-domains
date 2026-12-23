@@ -101,7 +101,7 @@ $scenario('An unpaid scheduled renewal stays payable past due and cancels at exp
     $tick($invoice->due_at->toImmutable()->addDay()->format(DATE_ATOM));
     same(['active', 'pending', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The unpaid debt remains payable after its due date');
     $http->asOwner($user)->get($page)->assertOk()->assertSee(route('invoices.show', $invoice))
-        ->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($invoice->due_at).', Past due');
+        ->assertSeeHtml(['data-domains-state="past_due"', 'datetime="'.$invoice->due_at->format('Y-m-d').'"']);
     // Past due belongs to the renewal invoice's line only: the same domain's registration line carries no due date and no past due.
     $presenter = app(\Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter::class);
     $registration = Invoice::whereBelongsTo($user)->where('id', '!=', $invoice->id)->oldest('id')->firstOrFail();

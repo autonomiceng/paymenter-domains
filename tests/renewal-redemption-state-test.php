@@ -50,7 +50,7 @@ try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RenewalRefused $refus
 same(RenewalCode::Restore,$refused?->reason,'Renew now issues no invoice and refuses with the restore code');
 same(DomainStatus::RESTORE.'.',OwnerRenewalController::refusal($refused),'Renew now gives the restore step, not the expiry-date refusal');
 same($restore,$seen(),'The quote read shows the restore step to the customer and staff');
-same('2 (Cancelled)',$redemptionInvoice($d,'2027-10-25'),'Redemption keeps the cancelled invoice, has no new one and leaves support to its ticket');
+$kept=$redemptionInvoice($d,'2027-10-25');same(['cancelled',true],[$kept['state'],str_contains($kept['text'],(string)App\Models\Invoice::findOrFail(Operation::where('domain_id',$d->id)->where('action','renew')->sole()->invoice_id)->number)],'Redemption keeps the cancelled invoice, has no new one and leaves support to its ticket');
 // A renewable quote clears it and still issues the late renewal invoice.
 $registry=static fn(string $status,\Closure $first)=>new Rdap(static function(string $url)use($status,$first):array{
     if(str_contains($url,'/dns.json')){return ['status'=>200,'body'=>json_encode(['services'=>[[['com'],['https://rdap.example.com/']]]])];}
@@ -83,10 +83,10 @@ same(null,$payCheck->stop($invoice->fresh()),'A deadline that can\'t be read ref
 // While we check whether the domain left, the customer still sees the invoice, with no way to pay it.
 $slots=static fn():array=>DomainPage::slots($owners->present($d->fresh(),false),null,null);
 DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'failed','created_at'=>now(),'updated_at'=>now()]);
-same([route('invoices.show',$invoice),DomainPage::DECLINED],[$slots()['Invoice']['url']??null,$slots()['Invoice']['note']??null],'An open renewal invoice links to its payment and says the last one failed');
+same([route('invoices.show',$invoice),DomainPage::DECLINED],[$slots()['invoice']['url']??null,$slots()['invoice']['note']??null],'An open renewal invoice links to its payment and says the last one failed');
 $d->fresh()->forceFill(['observation'=>[...$renewable,'renewal_ownership'=>['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($d->fresh()),'owned'=>false,'at'=>$clock->now()->format(DATE_ATOM)]]])->saveQuietly();
 $refusesPay('departure_suspected','gateway-1');
-$gone=$slots();same([true,null,null,false],[str_contains($gone['Invoice']['value']??'','(Unpaid)'),$gone['Invoice']['url']??null,$gone['Invoice']['note']??null,isset($gone['Due'])],'A suspected departure keeps the invoice and takes the payment away, after a failed one too');
+$gone=$slots();same(['pending',null,null,false],[$gone['invoice']['state']??null,$gone['invoice']['url']??null,$gone['invoice']['note']??null,isset($gone['due'])],'A suspected departure keeps the invoice and takes the payment away, after a failed one too');
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 $d->fresh()->forceFill(['observation'=>$renewable])->saveQuietly();$inRedemption($d->fresh());
 try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RenewalRefused $refused){}
@@ -94,26 +94,26 @@ try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RenewalRefused $refus
 $line=DB::table('invoice_items')->insertGetId(['invoice_id'=>$invoice->id,'price'=>'7.00','quantity'=>1,'description'=>'Hosting','created_at'=>now(),'updated_at'=>now()]);
 $clock->instant=new DateTimeImmutable('2027-10-25T12:00:00Z');$refusesPay('redemption','01HZZZZZZZZZZZZZZZZZZZZZZZ');$clock->instant=$at;DB::table('invoice_items')->where('id',$line)->delete();
 same(RenewalCode::Restore,$refused?->reason,'An old Renew now form is refused before it reaches the unpaid invoice');
-expect(str_ends_with((string)$redemptionInvoice($d,'2027-10-25'),'(Unpaid)'),'An unpaid one shows its number and state, with no way to pay it');
+same('pending',$redemptionInvoice($d,'2027-10-25')['state'],'An unpaid one shows its number and state, with no way to pay it');
 DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'processing','created_at'=>now(),'updated_at'=>now()]);
-expect(str_ends_with((string)$redemptionInvoice($d,'2027-10-25'),'('.__('invoices.payment_processing').')'),'A payment on its way shows in the invoice slot, with no way to pay again');
-expect(str_contains((string)$redemptionInvoice($d,'2027-11-25'),DomainPage::INVOICE['review']),'Past the invoice deadline it is under review');
+same('processing',$redemptionInvoice($d,'2027-10-25')['state'],'A payment on its way shows in the invoice slot, with no way to pay again');
+same('review',$redemptionInvoice($d,'2027-11-25')['state'],'Past the invoice deadline it is under review');
 $op->fresh()->forceFill(['policy'=>$damaged])->saveQuietly();
-expect(str_contains((string)$redemptionInvoice($d,'2027-10-25'),DomainPage::INVOICE['review']),'A deadline that can\'t be read is under review too, and the page still opens');
+same('review',$redemptionInvoice($d,'2027-10-25')['state'],'A deadline that can\'t be read is under review too, and the page still opens');
 $op->fresh()->forceFill(['policy'=>$policy])->saveQuietly();
 $settings=DB::table($d->getTable())->where('id',$d->id)->value('renewal_policy');DB::table($d->getTable())->where('id',$d->id)->update(['renewal_policy'=>'unreadable']);
 same(null,DomainStates::renewalInvoice($d->fresh(),DomainStateInputs::one($d->fresh()),$clock->now())['status'],'Unreadable renewal settings say nothing about a payment');
 DB::table($d->getTable())->where('id',$d->id)->update(['renewal_policy'=>$settings]);
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 same('review',DomainStates::cycle($d->fresh(),DomainStateInputs::one($d->fresh()),new DateTimeImmutable('2027-11-25'))['current']['status']??null,'Past its deadline an unpaid invoice is under review too');
-expect(str_contains((string)$redemptionInvoice($d,'2027-11-25'),DomainPage::INVOICE['review']),'Which redemption also shows');
+same('review',$redemptionInvoice($d,'2027-11-25')['state'],'Which redemption also shows');
 $d->fresh()->forceFill(['observation'=>$renewable])->saveQuietly();
 $pay('credit');same('paid',$invoice->fresh()->status,'Once it can be renewed, the same invoice takes payment');Cache::flush();[$engine,$writer]=$compose($b);
 $writes=$state->writes;$state->expired='RGP';
 same('held',$engine->run($op->id,$writer)->state,'A redemption read holds the paid late renewal');
 same(['renewal_restore_refused',$writes,'active'],[$op->fresh()->safe_code,$state->writes,$d->fresh()->status],'Nothing is sent and the domain stays active for later reads');
 same($restore,$seen(),'The paid renewal read shows the restore step');
-expect(str_contains((string)$redemptionInvoice($d,'2027-10-25'),DomainPage::INVOICE['review']),'A held payment stays visible in redemption');
+same('review',$redemptionInvoice($d,'2027-10-25')['state'],'A held payment stays visible in redemption');
 // Staff cancel and refund it: the account credit that paid goes back, and every page gives that amount. Reissue then keeps it.
 require_once __DIR__.'/Support/staff-panel.php';
 $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.refund','admin.domains.operations.credit','admin.domains.operations.replacement','admin.invoices.update','admin.domains.holdings.restored','admin.domains.holdings.stop']);Auth::setUser($staff);
@@ -125,7 +125,7 @@ same(true,$listed(),'The Domains list shows the held renewal as under review');
 $amount=MoneyDisplay::charge((string)$op->amount);
 foreach(['refund','replacement'] as $action){
     $act($action);same('account_credit',$op->fresh()->return_to,'The payment went back to account credit');
-    $row=(string)$redemptionInvoice($d,'2027-10-25');
+    $row=$redemptionInvoice($d,'2027-10-25')['text'];
     expect(str_contains($row,DomainPage::INVOICE['returned'])&&str_contains($row,$amount),'After '.$action.' the page shows the renewal cancelled and the amount returned: '.$row);
     $note=Labels::requestStatus($op->fresh())['reason'];
     expect(str_contains($row,$note)&&str_contains($note,$amount),'Staff read the same words');

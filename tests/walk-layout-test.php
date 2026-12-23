@@ -19,16 +19,10 @@ $domain=new OwnedDomain('example.com','Active','ok','2027-03-01','On','$14.00',[
     [['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-20']],[],[],[],false,
     history:[['number'=>'INV-1042','status'=>'Paid','url'=>'/invoices/1042','date'=>'2026-10-21']]);
 $pages['history']='<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div class="domains">'.view('domains::partials.styles')->render().view('domains::partials.activity',['domain'=>$domain])->render().'</div></body></html>';
-$dom=storefrontDom($pages['history']);
 // History is a trace, as in the approved customer domain mock: one step per row, newest first.
-$steps=$dom->query('//ol[contains(@class,"domains-trace")]/li');
-same(2,$steps->length,'Progress and renewal history both render');
-foreach([['Nameservers','Completed'],['INV-1042','Paid']] as $i=>[$change,$word]){
-    $step=$steps->item($i);
-    same($change,trim($dom->query('.//b|.//a',$step)->item(0)->textContent),'History step names its change: '.$change);
-    same($word,trim($dom->query('./span[last()]',$step)->item(0)->textContent),'History step says how it ended: '.$change);
-    same(1,$dom->query('.//span[contains(@class,"domains-sub")]',$step)->length,'History step shows its date: '.$change);
-}
+$steps=domainPage($pages['history'])['history'];
+same([['completed',['2026-10-20T00:00:00+00:00'],[]],['paid',['2026-10-21'],['/invoices/1042']]],array_map(fn($step)=>[$step['state'],$step['dates'],$step['links']],$steps),'Progress and renewal history both render, each with how it ended and its date');
+expect(str_contains($steps[0]['text'],'Nameservers')&&str_contains($steps[1]['text'],'INV-1042'),'Each history step names its change');
 if(isset($argv[1])){
     expect(is_dir($argv[1]),'Existing output directory required');
     $css='*{box-sizing:border-box}body{margin:0;padding:24px;background:#14141b;color:#eee;font:15px/1.5 system-ui}h1,h2,p{margin:0}.domains{--color-base:0 0% 95%;--color-muted:0 0% 60%;--color-neutral:0 0% 22%;--color-background:240 18% 9%;--color-background-secondary:240 13% 11%;--color-primary:229 100% 64%}';

@@ -28,11 +28,11 @@ same(null,$off['request'],'An active domain has no held request');
 same(null,$off['note'],'Orders off disables edit controls without inventing a current hold');
 $blockedRow=$view();
 $blockedRow->assertSee($off['held'])->assertSeeHtml('aria-disabled="true"');
-// Email auth code is a row like the others: under Registration, with its words, and blocked with the reason when changes are on hold.
-$blockedRow->assertSeeInOrder(['Registration','Transfer lock','Email auth code',\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::authCodeRoute($d),'Email code','Registrar auto-renew'])->assertSee($off['held']);
+// Email auth code is a row like the others: it names where the code goes, and is blocked with the reason when changes are on hold.
+$row=domainPage($blockedRow->html())['auth_code_email'];
+expect($row['blocked']&&$row['opens']===null&&str_contains($row['text'],\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::authCodeRoute($d))&&str_contains($blockedRow->html(),e($off['held'])),'The blocked row names the way and the reason');
 $processing(true);
-$view()->assertSeeInOrder(['Transfer lock','Email auth code','Email code','Registrar auto-renew']);
-same('Email code',DomainEditActions::for($d->fresh())['rows']['Email auth code'][0]->getLabel(),'The live button says what the mock says');
+same(['auth_code_email',false],[($row=domainPage($view()->html())['auth_code_email'])['opens'],$row['blocked']],'The live row offers its action');
 $d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'automatic_spend_paused'=>true]]);
 expect(str_contains((string)DomainEditActions::for($d->fresh())['held'],'orders are paused'),'Paused orders say what to do');
 // A note with an apostrophe is escaped once, so it reads as written.

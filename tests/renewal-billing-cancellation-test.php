@@ -27,34 +27,31 @@ $o=$otherSource->domain()->firstOrFail();$cycle=Operation::where('domain_id',$o-
 DB::table('invoices')->where('id',$cycle->invoice_id)->update(['status'=>'cancelled']);
 app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS],str_repeat('a',64)));
 app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
-$text=static fn(string $html):string=>trim(preg_replace('/\s+/',' ',html_entity_decode(strip_tags(preg_replace('~<(style|script)\b[^>]*>.*?</\1>~si','',$html)),ENT_QUOTES)));
-$views=static function()use($owners,$o,$user,$clock,$text):array {
+$views=static function()use($owners,$o,$user,$clock):array {
     $dto=$owners->present($o->fresh());$summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($user,$o->id,$clock->now()->getTimestamp());
-    return [$dto,$summary,DomainListRow::renewal($summary)['note']??null,$text(view('domains::show',['domain'=>$dto,'summary'=>$summary])->render())];
+    return [$dto,$summary,DomainListRow::renewal($summary)['note']??null,domainPage(view('domains::show',['domain'=>$dto,'summary'=>$summary])->render())];
 };
 $ledger=static fn():string=>serialize([DB::table('invoices')->get(),DB::table('invoice_items')->get(),DB::table('invoice_transactions')->get(),DB::table('credits')->get(),Operation::all()->map->getRawOriginal()->all()]);
 [$dto,,$note]=$views();
-same([['status'=>'cancelled'],'Invoice cancelled'],[$dto->renewNow,$note],'Unpaid unsent renewal shows its cancelled invoice on page and list');
+same([['status'=>'cancelled'],DomainPage::INVOICE['cancelled']],[$dto->renewNow,$note],'Unpaid unsent renewal shows its cancelled invoice on page and list');
 $payment=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$cycle->invoice_id,'amount'=>$cycle->amount,'fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 [$dto,,$note]=$views();
-same(['review','Renewal invoice: Under review'],[$dto->renewNow['status']??null,$note],'A cancelled invoice with payment history stays under review');
+same(['review',DomainPage::PAID_LABEL.': '.DomainPage::INVOICE['review']],[$dto->renewNow['status']??null,$note],'A cancelled invoice with payment history stays under review');
 $cycle->update(['state'=>'uncertain','policy'=>[...$cycle->policy,'status_check'=>['outcome'=>'awaiting_answer','answer_after'=>$clock->now()->modify('+1 day')->getTimestamp()]]]);
 $before=$ledger();
 [$dto,$summary,$note,$page]=$views();
-same(['review','Renewal invoice: Under review'],[$dto->renewNow['status']??null,$note],'A sent renewal with a cancelled invoice stays under review on page and list');
-$confirming='We’re confirming this renewal with the registrar.';
-expect(str_contains($page,$confirming)&&str_contains($page,'Under review')&&!str_contains($page,'Invoice cancelled'),'The page keeps the registrar check, not a cancelled invoice');
+same(['review',DomainPage::PAID_LABEL.': '.DomainPage::INVOICE['review']],[$dto->renewNow['status']??null,$note],'A sent renewal with a cancelled invoice stays under review on page and list');
+[$confirming,$wait]=explode('. ',DomainPage::notice($dto,'/support',$summary)['text'],2);
+same(['review',true],[$page['invoice']['state'],str_contains($page['notice']['text'],$confirming)],'The page keeps the registrar check, not a cancelled invoice');
+
 // A nameserver step stays on the page, with its action, beside the renewal check.
 $shown=new ($dto::class)(...array_replace(get_object_vars($dto),['dnsCorrection'=>true]));
-$step='The registered nameservers do not match the registration settings.';
 $notice=DomainPage::notice($shown,'/support',$summary);
-expect(str_starts_with($notice['text'],$step)&&str_contains($notice['text'],$confirming)&&!str_contains($notice['text'],'don’t need to do anything'),'Nameserver correction leads, with the renewal check beside it');
-$action=isset($shown->management['nameservers'])?'Change nameservers':'Contact support';
-same($action,$notice['action']['label']??null,'Nameserver correction keeps its step');
-$html=view('domains::show',['domain'=>$shown,'summary'=>$summary])->render();
-same('Renewal being checked.',DomainPage::slots($shown,$summary,'/support')['Invoice']['note']??null,'Nameserver correction: the renewal row does not say no action is needed');
-$status = storefrontDom($html)->query('//*[@role="status"][.//a[normalize-space(.)="'.$action.'"]]')->item(0);
-expect($status && str_contains($status->textContent,$step) && str_contains($status->textContent,$confirming),'Rendered nameserver correction includes the registrar check and its action');
+expect(strpos($notice['text'],$confirming)>0&&!str_contains($notice['text'],$wait),'Nameserver correction leads, with the renewal check beside it');
+same(isset($shown->management['nameservers'])?$shown->actions['show'].'?edit=nameservers#edit-nameservers':'/support',$notice['action']['url']??null,'Nameserver correction keeps its step');
+$drawn=domainPage(view('domains::show',['domain'=>$shown,'summary'=>$summary])->render());
+expect($drawn['notice']['links']!==[]&&strpos($drawn['notice']['text'],$confirming)>0,'Rendered nameserver correction includes the registrar check and its action');
+expect($drawn['invoice']['state']==='review'&&!str_contains($drawn['invoice']['text'],$wait),'Nameserver correction: the renewal row does not say no action is needed');
 same($before,$ledger(),'Page, list and notices are read-only');
 DB::table('invoice_transactions')->where('id',$payment)->delete();DB::table('domains_operations')->where('id',$cycle->id)->update($raw);
 echo "Native cancellation billing passed\n";$nativeSuccessful=true;

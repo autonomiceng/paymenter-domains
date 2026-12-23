@@ -233,8 +233,8 @@ $outcome = static function (string $name) use (&$customers, $registrar, $ownerUr
     $observedExpiry = null;
     if ($expiry !== null) {
         $page = $ownerPage($user, $ownerUrl($user, $service));
-        $shown = trim((string) $ownerDocument($page->getContent())->query('//div[dt="Expires" or dt="Expired on"]/dd')->item(0)?->firstChild?->textContent);
-        $observedExpiry = $shown === \Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($expiry) ? $expiry : 'shown as '.$shown;
+        $shown = $ownerDocument($page->getContent())->query('//*[@data-domains-key="expires"]//time/@datetime')->item(0)?->value;
+        $observedExpiry = $shown === substr($expiry, 0, 10) ? $expiry : 'shown as '.$shown;
     }
     return [
         $service?->status,

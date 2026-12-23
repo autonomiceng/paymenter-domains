@@ -21,17 +21,17 @@ storefrontViews();
 
 foreach(['Audit\\EventSchema','Management\\Records\\DnsTemplatesSchema','Storefront\\Search\\PublicQuotaSchema','Holding\\Identity\\NativeIntentSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\'.$schema)::install();}
 
-/** The renewal invoice slot on the customer's page in redemption on that day: its text, or null without one. */
-$redemptionInvoice=static function(\Paymenter\Extensions\Servers\Domains\Models\Domain $d,string $day)use($owners,$clock):?string{
+/** The renewal invoice slot on the customer's page in redemption on that day (domainPage), or null without one. */
+$redemptionInvoice=static function(\Paymenter\Extensions\Servers\Domains\Models\Domain $d,string $day)use($owners,$clock):?array{
     app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS],str_repeat('a',64)));
     app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
     $at=$clock->instant;$clock->instant=new DateTimeImmutable($day.'T12:00:00Z');$d=$d->fresh();$page=$owners->present($d);
     $summary=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries)->one($d->service->user,(int)$d->id,$clock->now()->getTimestamp());
-    $dom=storefrontDom(view('domains::show',['domain'=>$page,'summary'=>$summary])->render());$clock->instant=$at;
+    $html=view('domains::show',['domain'=>$page,'summary'=>$summary])->render();$dom=storefrontDom($html);$clock->instant=$at;
     same(true,$page->redemption,'The page is in redemption');
     // Whatever the invoice's state, redemption offers no way to pay it and no change to the domain: only the ticket.
     same([],array_map(static fn($n)=>trim($n->textContent),iterator_to_array($dom->query('//a[starts-with(@href,"/invoices") or contains(@href,"/invoices/")][not(ancestor::section[@id="history"])]|//form[contains(@action,"/domains/")]|//a[@data-dialog-open]'))),'Redemption offers no payment and no change');
-    return ($slot=$dom->query('//div[dt="Invoice"]/dd')->item(0))===null?null:trim(preg_replace('/\s+/',' ',$slot->textContent));
+    return domainPage($html)['invoice']??null;
 };
 /** The registrar's saved answer that this domain is in redemption. */
 $inRedemption=static fn(\Paymenter\Extensions\Servers\Domains\Models\Domain $d)=>$d->forceFill(['observation'=>[...$d->observation??[],'redemption'=>[
