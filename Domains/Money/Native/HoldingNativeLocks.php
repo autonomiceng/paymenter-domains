@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 /** Shared native prefix: owners, then invoices, then sorted orders and services. Payment rows are not in it: see transactions(). */
 final class HoldingNativeLocks
 {
-    public const OPEN_LIMIT='More than 100 requests for this domain are open or were paid. Finish or cancel open ones in History, then reload this page.';
+    public const OPEN_LIMIT='This domain has reached the request limit. Check History for open requests to finish or cancel.';
     public static function take(int $ownerId, int $serviceId, ?int $staffId = null, bool $advisory = false,
         ?Domain $seed = null, ?int $expectedOrderId = null, bool $adoption = false, array $additionalServices = [], bool $completeInvoices = false, ?int $invoice = null): array
     {
