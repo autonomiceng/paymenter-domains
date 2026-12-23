@@ -43,7 +43,12 @@ $cases=[
     'glue_update'=>['host'=>'ns1.record-owner-placeholder.com','ip'=>'8.8.8.8','old_ip'=>'127.0.0.1'],
     'glue_delete'=>['host'=>'ns1.record-owner-placeholder.com'],
 ];
+// The registrar's own DNS is not signed, so there a DS record can be removed but not added, on the page or by an open form.
+$offers=static fn()=>array_keys($owners->present($d->fresh())->management['ds']['actions']??[]);$addsDs=static fn()=>storefrontDom($page())->query('//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]')->length;
+$before=Operation::count();$controller->manage($post('ds_add',$cases['ds_add']),$d->id,'ds_add');same([['ds_delete'],0,$before],[$offers(),$addsDs(),Operation::count()],'No DS record on DNS nobody signs');
+$ours=$state->ns;$answers(['ns1.customer.example','ns2.customer.example']);same(['ds_add','ds_delete'],$offers(),'Another DNS host can sign');
 foreach($cases as$action=>$payload){
+    if($action==='glue_add'){$answers($ours);}
     Cache::flush();$before=Operation::count();$io=count($state->calls);$r=$post($action,$payload);$stale=clone $r;
     $controller->manage($r,$d->id,$action);same($before+1,Operation::count(),$action.' creates one durable operation');same($io,count($state->calls),'POST never dispatches');
     $op=$d->operations()->orderByDesc('id')->firstOrFail();same('queued',$op->state,'Queued is not sent');

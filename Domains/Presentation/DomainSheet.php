@@ -37,6 +37,7 @@ final readonly class DomainSheet
             $row === 'glue' && !empty($have['records']) && array_diff_key($granted, ['glue_add' => 1]) !== [] => 'glue',
             $row === 'glue' => isset($granted['glue_add']) ? 'glue_add' : null,
             $row === 'auto_renew' => array_key_first($granted),
+            $row === 'ds' && !isset($granted['ds_add']) && empty($have['records']) => null,
             $granted !== [] && ($row !== 'dns' || isset($have['records'])) => $row,
             default => isset($have['family']['hosting']) ? 'hosting' : (($have['family']['host'] ?? null) === 'ours' ? 'support' : null),
         };
