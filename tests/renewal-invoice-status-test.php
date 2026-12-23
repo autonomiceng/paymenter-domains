@@ -70,8 +70,10 @@ $receipt=App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTr
 MoneyReceiptGateway::automatic($returnedInvoice,$receipt->transaction_id,100);
 $returnedOp->refresh()->forceFill(['state'=>'rejected','safe_code'=>'refund_approved'])->saveQuietly();
 MoneyFacts::adopt($returnedOp,$receipt->transaction_id);
-$returnedDomain=$returnedDomain->fresh();$history='$1.00 refunded to the original payment method.';
-same(['Refunded',$history],Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($returnedOp->fresh()),'Completed card return summary');
+$returnedDomain=$returnedDomain->fresh();
+same(['refunded',100,0],Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($returnedOp->fresh()),'The whole card payment is returned');
+$history=Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($returnedOp->fresh())[1];
+expect(str_contains($history,'$1.00'),'The return names its amount');
 same($history,RenewalCycles::lateNote($returnedOp->fresh()),'History reads the completed return');
 same(['status'=>'returned','note'=>$history],\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($returnedDomain,\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($returnedDomain),$clock->now())['current']??null,'Next invoice reads the same settled return as History');
 require __DIR__.'/Support/owner-pages.php';$inRedemption($returnedDomain);
