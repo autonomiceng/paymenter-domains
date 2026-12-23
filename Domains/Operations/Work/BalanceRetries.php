@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
-use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\{ObligationAlerts, StaffAlert};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations};
 /** Scheduling and the cheap first read. Readmission itself belongs to OperationClaims' ordered financial locks. */
@@ -92,8 +92,8 @@ final class BalanceRetries
         // The request page carries the next step and its actions.
         $line=\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::action($op->action).' of '.$op->domain->domain.' is waiting for registrar funds.';
         $id=(int)$op->id;
-        DB::afterCommit(static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffAlert::send(
-            'Registrar balance is too low',$line,'filament.admin.resources.registrar-requests.view',deliveryKey:$key,parameters:['record'=>$id]));
+        StaffAlert::afterCommit(static fn()=>StaffAlert::send(
+            'Registrar balance is too low',$line,'filament.admin.resources.registrar-requests.view',deliveryKey:$key,parameters:['record'=>$id]),['operation_id'=>$id]);
         return true;
     }
     /** Our own rate guard proves nothing was sent, so nobody needs to act: it waits on the same timed retry as a balance hold. Called locked. */

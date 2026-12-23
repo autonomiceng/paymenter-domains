@@ -59,4 +59,19 @@ same(1,count($notices($viewer,'Registrar request needs a check',$op)),'A later r
 $state->fault='refused';$refused=$submit($d2,$driver,'lock',['locked'=>false]);
 same('rejected',$management->run($refused->id,$driver)->state,'Fixture: the registrar refuses the change');
 same([['Transfer lock for '.$d2->domain.' failed.',$link($refused)]],$notices($viewer,'Registrar request failed',$refused),'A failed request notifies once with its link');
+// The staff list can't be read while the notice is sent. The saved refusal stands and later work from the same commit still runs.
+[$d3,$driver]=$holding(placeholderComFixtureName('request-alert-unsent-placeholder.com'));
+$state->fault='refused';$unread=true;$later=0;$queued=false;
+Illuminate\Support\Facades\DB::connection()->beforeExecuting(static function(string $query)use(&$unread):void {
+    if($unread&&str_contains($query,'from "users"')&&str_contains($query,'"roles"')){throw new RuntimeException('Synthetic unreadable staff list');}
+});
+$lost=$submit($d3,$driver,'lock',['locked'=>false]);
+\Illuminate\Support\Facades\Event::listen(\Illuminate\Database\Events\TransactionCommitting::class,static function()use($lost,&$later,&$queued):void {
+    if(!$queued&&$lost->fresh()->state==='rejected'){$queued=true;Illuminate\Support\Facades\DB::afterCommit(static function()use(&$later):void {$later++;});}
+});
+try{$result=$management->run($lost->id,$driver)->state;}catch(RuntimeException $e){$result=$e->getMessage();}
+$unread=false;
+same('rejected',$result,'An unsent staff notice does not turn a saved refusal into an error');
+same(1,$later,'Work queued after the staff notice still runs');
+same(0,NativeNotification::where('user_id',$viewer->id)->where('url',$link($lost))->count(),'Fixture: the notice really failed');
 $nativeSuccessful=true;echo "Staff request alert passed.\n";
