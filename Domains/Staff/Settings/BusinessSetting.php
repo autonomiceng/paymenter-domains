@@ -8,6 +8,16 @@ use Illuminate\Support\Facades\DB;
 /** Site-wide choices, such as pricing, DNS and the renewal rules: one owned row, which is also their lock. Values are stored as JSON. */
 final class BusinessSetting
 {
+    private ?array $snapshot = null;
+
+    /** Keep even an absent row for this request or job. Transaction snapshots never enter or reuse the memo. */
+    private static function read(bool $lock): array
+    {
+        if ($lock) { return (array) self::lock(); }
+        $scope = DB::transactionLevel() > 0 ? new self : app(self::class);
+        return $scope->snapshot ??= (array) self::choices()->first(array_keys(SettingsInventory::BUSINESS));
+    }
+
     private static function choices(): \Illuminate\Database\Query\Builder
     { return DB::table('domains_business_choices')->where('id', 1); }
 
@@ -15,6 +25,7 @@ final class BusinessSetting
     public static function lock(): object
     {
         if (DB::transactionLevel() === 0) { throw new \LogicException('Global choices require a transaction.'); }
+        app()->forgetInstance(self::class);
         DB::table('domains_business_choices')->insertOrIgnore(['id' => 1]);
         return self::choices()->lockForUpdate()->sole();
     }
@@ -23,7 +34,7 @@ final class BusinessSetting
     public static function row(string $choice, bool $lock = false): ?object
     {
         if (!isset(SettingsInventory::BUSINESS[$choice])) { throw new \LogicException('Unknown business choice.'); }
-        $raw = $lock ? self::lock()->{$choice} : self::choices()->value($choice);
+        $raw = self::read($lock)[$choice] ?? null;
         return $raw === null ? null : (object) ['value' => json_decode((string) $raw, true)];
     }
 
@@ -43,10 +54,10 @@ final class BusinessSetting
     /** DNS changes do not invalidate a pricing review. */
     public static function stamp(bool $lock = false): array
     {
-        $row = $lock ? self::lock() : self::choices()->first();
-        return $row === null ? [] : [
-            SettingsInventory::PRICING_RULE => $row->{SettingsInventory::PRICING_RULE},
-            SettingsInventory::CARD_FEE => $row->{SettingsInventory::CARD_FEE},
+        $row = self::read($lock);
+        return $row === [] ? [] : [
+            SettingsInventory::PRICING_RULE => $row[SettingsInventory::PRICING_RULE],
+            SettingsInventory::CARD_FEE => $row[SettingsInventory::CARD_FEE],
         ];
     }
 }

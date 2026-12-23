@@ -3,13 +3,17 @@
 declare(strict_types=1);
 require __DIR__.'/Support/nameserver-pages.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 [$d]=$holding(placeholderComFixtureName('default-review-placeholder.com'));
 require __DIR__.'/Support/owner-default-confirm.php';
 $freshFill();
+// The next render is a separate request with a fresh read of the site default.
+app()->forgetScopedInstances();
 // An unexpected database failure is not an unconfigured default and must not disable custom editing.
-$failDefault=true;DB::connection()->beforeExecuting(static function($sql,$bindings)use(&$failDefault):void{
- if($failDefault&&str_starts_with(strtolower($sql),'select')&&str_contains($sql,'"domains_business_choices"') && str_contains($sql,'"'.\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY.'"')){throw new RuntimeException('Synthetic private lookup diagnostic');}
+// Fail the template lookup itself. The shared settings query also serves pricing on this page.
+$failDefault=true;DB::connection()->beforeExecuting(static function($sql)use(&$failDefault):void{
+    if($failDefault&&str_starts_with(strtolower($sql),'select')&&str_contains($sql,'"domains_dns_templates"')){
+        throw new RuntimeException('Synthetic private lookup diagnostic');
+    }
 });
 $dto=$owners->present($d->fresh());$section=$dto->management['nameservers'];
 expect(($section['defaultError']??null)!==null,'Unexpected default lookup has distinct safe presentation');
