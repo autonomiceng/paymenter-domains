@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Offers,Re
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
+use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementEvidence, ManagementNameservers, ManagementPayload, ManagementProgress, OwnerPorts,
 };
@@ -404,9 +405,9 @@ final readonly class OwnedDomains
             $actions,$progress,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, adopted:$adopted, plannedRenewalDue:$plannedDue, history:$history, renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()), originalDoNotRenew:$adopted && RenewalStop::adopted($renewalState),
             renewalSchedule:$schedule, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
-            autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState)]:[],
+            autoRenew:$forms&&$state->status[0]!=='redemption'&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState)]:[],
             dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null, earlyRenewal:$earlyRenewal, demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),
-            departureSuspected:DepartureChecks::suspected($d), dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
+            departureSuspected:DepartureChecks::suspected($d), restoreFee:AfterExpiry::fee($d), redemption:$state->status[0]==='redemption', renewalPaid:isset($renewNow['status'])&&$state->renewalPaid, dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
     }
     private static function contactOperations(Domain $d): \Illuminate\Support\Collection

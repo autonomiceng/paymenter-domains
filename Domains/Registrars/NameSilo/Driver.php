@@ -17,6 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, Purch
 /** Named reads only. Construction/quotes do not prove provider identity, sale eligibility or renewal safety. */
 final class Driver implements RegistrarDriver, AvailabilityList
 {
+    /** The API gives no restore price. NameSilo support, 2026-12-22: these costs, each with one year of renewal. */
+    public const RESTORE = ['default' => '75.00', 'costs' => ['ai' => '119.99', 'co' => '160.00'], 'includes_year' => true];
     private readonly array $annualActions;
     /** Annual catalogue units/currency require independent account acceptance, default none. */
     public function __construct(private readonly Client $client, array $acceptedAnnualActions = [],

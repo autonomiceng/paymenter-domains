@@ -11,12 +11,13 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
  * retained: the status a settled earlier invoice for this expiry keeps when nothing replaces it, or null.
  * due: the current invoice's due date. early: the current invoice is unpaid and its issue date is still ahead.
  * calendar: the saved registrar calendar for the next invoice (expiry, issue, due), or null without one.
+ * renewalPaid: this expiry's renewal invoice is paid, or a payment for it is recorded or on its way, whatever became of the renewal.
  * imported: an imported domain's next invoice is past its due date and was never issued, so we check it. */
 final readonly class DomainState
 {
     public function __construct(public array $status, public array $order, public ?Operation $acquisition, public array $stops,
         public string $renewal, public bool $renewalOff, public ?array $cycle = null, public ?array $retained = null, public ?string $due = null,
-        public bool $early = false, public ?array $calendar = null, public bool $imported = false, public ?int $daysLeft = null) {}
+        public bool $early = false, public ?array $calendar = null, public bool $imported = false, public ?int $daysLeft = null, public bool $renewalPaid = false) {}
     /** The renewal invoice a reader without a Renew now action sees: the current one, a settled one, or an imported domain's missing one. */
     public function invoice(): array
     { return $this->cycle ?? $this->retained ?? ($this->imported ? ['status' => 'review'] : []); }

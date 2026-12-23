@@ -74,10 +74,21 @@ $returnedDomain=$returnedDomain->fresh();$history='$1.00 refunded to the origina
 same(['Refunded',$history],Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($returnedOp->fresh()),'Completed card return summary');
 same($history,RenewalCycles::lateNote($returnedOp->fresh()),'History reads the completed return');
 same(['status'=>'returned','note'=>$history],\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($returnedDomain,\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($returnedDomain),$clock->now())['current']??null,'Next invoice reads the same settled return as History');
+require __DIR__.'/Support/owner-pages.php';$inRedemption($returnedDomain);
+expect(str_contains((string)$redemptionInvoice($returnedDomain,'2027-11-25'),$history),'Redemption keeps the returned payment and its note');
 // Damaged reply evidence on the settled renewal never turns its recorded return back into a review.
 sealRenewal($returnedOp,reply:RenewalReply::unknown(),at:$clock->now());
 DB::table(\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema::EVIDENCE)->where(['operation_id'=>$returnedOp->id,'kind'=>'reply'])->update(['evidence'=>'returned-unreadable-fixture']);
 same(['status'=>'returned','note'=>$history],\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($returnedDomain,\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($returnedDomain),$clock->now())['current']??null,'Unreadable attempt evidence keeps the settled return');
+
+// A card return still on its way: History names it, and the renewal invoice stays under review.
+[$movingDomain,$movingInvoice,$movingOp]=$make(placeholderComFixtureName('renewal-invoice-returning-placeholder.com'));
+$receipt=App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$movingInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_renewal_returning']));
+MoneyReceiptGateway::automatic($movingInvoice,$receipt->transaction_id,100,'pending');
+$movingOp->refresh()->forceFill(['state'=>'rejected','safe_code'=>'refund_approved'])->saveQuietly();
+MoneyFacts::adopt($movingOp,$receipt->transaction_id);$movingDomain=$movingDomain->fresh();
+expect(RenewalCycles::lateNote($movingOp->fresh())!==null,'History names the return on its way');
+same('review',\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($movingDomain,\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($movingDomain),$clock->now())['current']['status']??null,'A return that is not finished keeps the renewal under review');
 
 echo "Current renewal invoice replaces the cancelled-invoice warning without changing history.\n";
 $nativeSuccessful=true;

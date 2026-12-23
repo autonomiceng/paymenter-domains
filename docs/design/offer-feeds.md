@@ -9,7 +9,9 @@ Enom reads the suffix list and four reseller price brackets. The
 describes `PE_GetRetailPricing`, including registration and renewal rates. Years 1, 2, 5 and 10
 supply annual rates for terms 1, 2–4, 5–9 and 10 respectively. Each enabled action uses its own
 rate times the selected years. Transfer uses the annual bracket only. Retail fields are ignored.
-The same bracket's `resellerpricergp` is saved as the TLD's `restore` cost. No offer sells from it; the price list turns it into the restore fee.
+The same bracket's `resellerpricergp` is saved as the TLD's `restore` cost. No offer sells from it; [RestoreCost](../../Domains/Catalogue/Pricing/RestoreCost.php) turns it into the restore fee.
+NameSilo's API gives no restore price, so its driver holds the costs NameSilo support gave. A shown restore fee always
+includes one year of renewal: NameSilo's costs include it, and Enom's fee adds the TLD's renewal price.
 Explicit non-USD currency, a failed bucket or a failed list read invalidates the run.
 Absent currency follows the Enom USD convention.
 

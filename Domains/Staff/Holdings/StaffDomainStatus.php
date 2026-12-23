@@ -33,7 +33,7 @@ final class StaffDomainStatus
     /** Customers read DomainStatus::LATE or RESTORE, which send them to support. Staff are support, so they get this step instead. */
     private const LATE = 'Check renewal options and status at the registrar.';
     /** Redemption has no renewal: the registrar restores it, for a fee, while the window lasts. */
-    private const RESTORE = 'Check at the registrar whether it can still be restored, and the restore fee.';
+    private const RESTORE = 'Check with the registrar whether the domain can still be restored.';
     /** Reasons written for the customer. Staff read their step. */
     private const CUSTOMER_ONLY = [DomainStatus::LATE, DomainStatus::RESTORE];
     /** Departure ends registrar and renewal work. Retained money, loss and delivery alerts still name a staff step. */

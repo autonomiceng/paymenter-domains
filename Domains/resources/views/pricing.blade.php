@@ -12,7 +12,7 @@
     $showTerms = collect($rows)->contains(fn($row) => $termRange($row['terms']) !== '1 year');
     // One restore fee for every TLD is said once, below the table.
     $fees = $afterExpiry['fees'] ?? [];
-    $showRestore = count(array_unique($fees)) > 1;
+    $showRestore = count(array_unique($fees)) > 1 || $fees && count($fees) < count($rows);
     $online = static fn (array $row) => $row['transfer'] !== null;
     $transferHasState = collect($rows)->contains(static fn ($row) => !$online($row));
     // Not for sale is a state with its hollow gray mark, never bare words.
@@ -82,7 +82,7 @@
                 <dl class="domains-facts">
                     <div class="domains-fact"><dt>Late renewal</dt><dd>Normal one-year renewal price</dd></div>
                     @if ($fees)
-                        <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'Varies by TLD' : reset($fees) }}<small>One-time fee plus the one-year renewal.</small></dd></div>
+                        <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'Varies by TLD' : reset($fees) }}<small>{{ \Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry::INCLUDES }} Your fee may differ. Check your domain’s page.</small></dd></div>
                     @endif
                     @if ($afterExpiry['emails'])
                         @php $days = \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::describe(...$afterExpiry['emails']); @endphp

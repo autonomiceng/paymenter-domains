@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
+use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     HoldingReadRetry, ObservationProjection, ObservationWork, ReadProjection, ReadState, ReadStates,
 };
@@ -30,7 +31,7 @@ final class DomainDecisions
 {
     /** The page's sections and their rows, in order. */
     public const SECTIONS=['Registration'=>['Expires','Registrar','In registrar account','Transfer lock','WHOIS privacy','Email auth code','Registrar auto-renew','Last sync','Open alerts'],
-        'Renewal'=>['Renewal','Renewal price','Next invoice','Open invoice'],
+        'Renewal'=>['Renewal','Renewal price','Restore fee','Next invoice','Open invoice'],
         'Contacts and DNS'=>['Contacts','Nameservers','Glue records','DNS records'],
         'Billing'=>['Customer','Service','Invoice to check']];
     /** Rows that open another page, and what their link says. */
@@ -218,6 +219,12 @@ final class DomainDecisions
             }
             elseif (!$fenced&&$renewalInvoice) { $f['Next invoice']=['due'=>$renewalInvoice->due_at,...Facts::row($renewalInvoice->due_at?StaffTime::due($renewalInvoice->due_at,StaffTime::pastDue($renewalInvoice->due_at,app(Clock::class)->now())):'Due')]; }
             elseif (!$fenced&&!$pending&&$d->status==='active'&&!$expired&&$renewal&&!$off&&!$settledRenewal) { $f['Next invoice']=self::nextInvoice($d); }
+            // The customer's page shows the same: a restore fee instead of the renewal rows in redemption, else beside the price.
+            $fee=AfterExpiry::fee($d);
+            if (DomainStates::managed($d,null,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()),false)[0]==='redemption') {
+                unset($f['Renewal'],$f['Renewal price'],$f['Next invoice']);
+                if ($fee!==null) { $f['Restore fee']=Facts::row($fee,sub:AfterExpiry::INCLUDES); }
+            } elseif ($fee!==null) { $f['Renewal price']['help']=AfterExpiry::help($fee); }
         }
         if ($invoice) { $f['Open invoice']=Facts::row(Facts::invoiceName((int)$invoice->id),sub:'Unpaid',url:Facts::invoiceUrl((int)$invoice->id)); }
         if ($registered && ($families['read_failed']??($sync==='failed'))) {

@@ -63,7 +63,8 @@ final class DomainStates
         try { $calendar = $d->provider_expires_at ? BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($in->settings($d))) : null; } catch (\Throwable) { $calendar = null; }
         // Billing stops issuing on the clock's own date, so the projection uses that date too, not UTC.
         $imported = $d->provenance === 'adopted' && $renewal === 'On' && !isset($cycle['current']) && $d->provider_expires_at !== null && ($calendar === null || BillingCalendar::reached($calendar['due'], $now));
-        return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $cycle['early'] ?? false, $calendar, $imported, $daysLeft);
+        $invoice = $in->invoice($in->cycle($d)?->invoice_id, $d); $paid = $invoice !== null && ($invoice->status === 'paid' || in_array((int) $invoice->id, $in->paying(), true));
+        return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $cycle['early'] ?? false, $calendar, $imported, $daysLeft, $paid);
     }
     /** This expiry's renewal invoice as billing sees it: current (its pending invoice link or an owner status), or retained once
      * settled when nothing replaces it, with the current invoice's due date. A renewal without an expiry is ours to check. */
@@ -78,14 +79,12 @@ final class DomainStates
         if (RenewalCycles::replacementCandidate($cycle, $d) && (!$receiptRetired || !$in->unproven($d))) {
             // A retired or refunded invoice permits a replacement only when billing's proof holds.
             if ($in->unproven($d)) { return ['current' => ['status' => 'review']]; }
-            if ($receiptRetired) {
-                $returned = RenewalCycles::lateNote($cycle);
-                return ['retained' => $returned === null ? null : ['status' => 'returned', 'note' => $returned]];
-            }
-            return ['retained' => RenewalCycles::closedEarly($cycle) ? null : ['status' => $cycle->safe_code === 'renewal_cancelled_unpaid' ? 'cancelled' : 'review']];
+            if ($cycle->safe_code === 'renewal_cancelled_unpaid') { return ['retained' => RenewalCycles::closedEarly($cycle) ? null : ['status' => 'cancelled']]; }
+            $returned = RenewalCycles::lateNote($cycle, settled: true);
+            return ['retained' => $returned !== null ? ['status' => 'returned', 'note' => $returned] : ($receiptRetired ? null : ['status' => 'review'])];
         }
         // A cancelled renewal whose payment return is recorded is settled: it reads as History does, never as under review.
-        if (($returned = RenewalCycles::lateNote($cycle)) !== null) { return ['current' => ['status' => 'returned', 'note' => $returned]]; }
+        if (($returned = RenewalCycles::lateNote($cycle, settled: true)) !== null) { return ['current' => ['status' => 'returned', 'note' => $returned]]; }
         $l = $in->ledger($d, collect([$cycle]));
         try { $invoice = DomainBilling::existingInvoice($cycle, $l, allowCancelled: true); } catch (\Throwable) { return ['current' => $review]; }
         $due = $invoice->due_at?->format('Y-m-d');

@@ -46,9 +46,25 @@ $rendered = static function () use ($storefront): DOMXPath {
 };
 $shown = static fn (DOMXPath $dom, string $tld, string $fee) => $dom->query('//tbody/tr[contains(., ".'.$tld.'")]/td[normalize-space(.)="'.$fee.'"]')->length;
 
-// Every TLD has a fee: with nothing saved, the default cost, said once.
-same(['com' => '$279.99', 'net' => '$279.99'], $fees(), 'The default cost applies until the registrar or staff give another');
-same(1, substr_count($rendered()->document->textContent, '$279.99'), 'One fee for every TLD is stated once');
+// Every TLD has a fee: with nothing saved, the account's default cost through Default pricing, with one year of renewal.
+// Enom charges the renewal on top, so its fee adds the TLD's own renewal price. NameSilo's cost includes the year.
+$renews = static fn (string $tld, ?string $price) => DB::table('domains_tlds')->where('tld', $tld)->update(['catalogue_retained_annual_retail' => $price]);
+$enomTotal = static fn (string $cost, array $rule): string => '$'.bcadd(RestoreCost::fee($cost, $rule),
+    OfferState::money(OfferState::query('domains_tlds')->where(['server_id' => $first, 'tld' => 'com'])->sole()->catalogue_retained_annual_retail, 2), 2);
+$nameSilo = (int) DB::table('domains_accounts')->where('registrar_key', 'namesilo')->value('server_id');
+$renews('com', '20.00'); $renews('net', '20.00');
+same(['com' => '$299.99', 'net' => '$299.99'], $fees(), 'The default cost applies until the registrar or staff give another');
+same(1, substr_count($rendered()->document->textContent, '$299.99'), 'One fee for every TLD is stated once');
+$renews('net', '23.50');
+same(['com' => '$299.99', 'net' => '$303.49'], $fees(), "Each TLD's fee includes its own renewal price");
+$renews('net', null);
+same(['com' => '$299.99'], $fees(), 'No renewal price, no fee');
+same(['com' => '83.99', 'net' => '83.99', 'ai' => '134.99', 'co' => '178.99'],
+    RestoreCost::totals(collect(['com' => $nameSilo, 'net' => $nameSilo, 'ai' => $nameSilo, 'co' => $nameSilo])), "NameSilo's own costs already include the year, so no renewal price is needed");
+$renews('net', '20.00');
+$sellCom = static fn (int $server) => DB::table('domains_sales_policies')->where('tld', 'com')->update(['server_id' => $server]);
+$sellCom($nameSilo); same(['com' => '$83.99', 'net' => '$299.99'], $fees(), 'The price list shows the registrar we sell from'); $sellCom($first);
+same(['250.00', '75.00'], [RestoreCost::read($first), RestoreCost::read($nameSilo)], "Each account starts at its registrar's default");
 
 // The account's own cost.
 $enter($first, '321')->assertHasNoActionErrors();
@@ -63,7 +79,7 @@ foreach ($own as $tld => $fee) { same(1, $shown($dom, $tld, $fee), 'Each TLD sho
 expect(!str_contains($dom->document->textContent, '321.00'), 'Customers never see our cost');
 
 // Only staff who can see costs see the amount and its history, and change it.
-foreach ([$first, (int) DB::table('domains_accounts')->where('registrar_key', 'namesilo')->value('server_id')] as $server) {
+foreach ([$first, $nameSilo] as $server) {
     $page($staff, $server)->assertActionVisible(setupAction('restore_cost', $server));
 }
 $page($staff, $first)->assertSee('$321.00'); $page($noCosts, $first)->assertDontSee('$321.00')->assertDontSeeHtml('restore_cost_'.$first);
@@ -85,17 +101,17 @@ $sells = static fn () => [$revision(), array_column($storefront->endings(), null
     OfferState::prices()->where(['server_id' => $first, 'tld' => 'com'])->orderBy('id')->get()->all()];
 $feed('150.00', 3); // The first one also publishes under the Default pricing cleared above.
 $before = $sells(); $feed('160.00', 2);
-same(RestoreCost::fee('160.00', (new PricingRules)->defaultRule()), ltrim($fees()['com'], '$'), "The registrar's own price sets the TLD's fee");
+same($enomTotal('160.00', (new PricingRules)->defaultRule()), $fees()['com'], "The registrar's own price sets the TLD's fee");
 expect($before == $sells(), 'A restore cost changes no register, renew or transfer cost, price or revision');
 $fixed = PricingRule::validate([...PricingRule::DEFAULT, 'mode' => 'fixed', 'fixed' => ['register' => '20.00', 'renew' => '21.00', 'transfer' => '22.00']]);
 $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true), $fixed), $revision());
 $row = array_column($storefront->endings(), null, 'tld')['com'];
 same(['$20.00', '$21.00', '$22.00'], [$row['register'], $row['renew'], $row['transfer']], 'A TLD with its own prices publishes beside a restore cost');
 $feed(null, 1);
-same(RestoreCost::fee('322.00', (new PricingRules)->defaultRule()), ltrim($fees()['com'], '$'), 'A price the registrar withdraws falls back to the account');
+same($enomTotal('322.00', (new PricingRules)->defaultRule()), $fees()['com'], 'A price the registrar withdraws falls back to the account');
 $rules = new PricingRules; $markup = $rules->defaultRule();
 DB::transaction(static fn () => $rules->saveDefaultRuleLocked($fixed));
-same(RestoreCost::fee('322.00', $markup), ltrim($fees()['com'], '$'), 'Fixed default prices leave the restore fee on the new account markup');
+same($enomTotal('322.00', $markup), $fees()['com'], 'Fixed default prices leave the restore fee on the new account markup');
 fixtureClearBusinessChoice(PricingRules::KEY);
 $enter($first, '')->assertHasNoActionErrors();
 same('250.00', RestoreCost::read($first), 'An empty cost returns to the default');
