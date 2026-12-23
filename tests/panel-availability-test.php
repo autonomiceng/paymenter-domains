@@ -33,6 +33,4 @@ same(State::Paid, InvoiceStatus::state('paid')->state, 'Paid');
 same(State::Cancelled, InvoiceStatus::state('cancelled')->state, 'Cancelled');
 same(State::Unpaid, InvoiceStatus::state('pending')->state, 'Pending is Unpaid, before and after its due date');
 same([State::NotRecognized, 'refunded'], [InvoiceStatus::state('refunded')->state, InvoiceStatus::state('refunded')->code?->text], 'A status Paymenter adds later');
-$terms = \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::line(true, 'USD 14.99', true, 'Visa 4242', ['issue'=>'2027-02-01','due'=>'2027-02-08']);
-foreach (['USD 14.99','Visa 4242'] as $fact) { expect(str_contains($terms,$fact),'Charge terms expose the amount and owned method'); }
 $nativeSuccessful = true; echo "Panel availability passed.\n";

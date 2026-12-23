@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\{Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State};
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, DomainDecisions, StaffDomainInputs};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm;
@@ -63,11 +63,12 @@ final class DepartedPage
         $rows[] = Row::make('Service', Value::state(State::Cancelled, Reader::Staff, 'Service #'.$d->service_id.'.'));
         $registrar = ManagementNameservers::registrar($d);
         $product = match ($d->registrar_key) { 'enom' => 'Enom DNS', 'namesilo' => 'NameSilo DNSOwl', default => $registrar.' DNS' };
+        $hosts = DepartureChecks::ourHosts($d);
         $dns = match ($r['dns_case'] ?? null) {
             'registrar' => Value::fact(Fact::entered("Our registrar's DNS"), $product.', from the last registrar read. '.$registrar.' stopped serving it when the transfer completed.'),
-            'other' => Value::fact(Fact::entered('Other nameservers'), 'From the last registrar read. The transfer does not change them.'),
+            'other' => Value::fact($hosts === null ? Fact::entered('Other nameservers') : Fact::lines($hosts), 'From the last registrar read. The transfer does not change them.'),
             default => null };
-        if ($dns !== null) { $rows[] = Row::make('DNS records', $dns); }
+        if ($dns !== null) { $rows[] = Row::make($hosts === null ? 'DNS records' : 'Nameservers', $dns); }
         if ($email = DepartedHistory::email($d, $entry)) {
             $owner = $d->user; $name = $owner ? (trim($owner->first_name.' '.$owner->last_name) ?: (string) $owner->email) : $email['to'];
             $rows[] = Row::make('Email', Value::fact(Fact::entered('Queued for '.$name.', '.StaffTime::at($email['at'])), 'Subject “'.$email['subject'].'”.'));

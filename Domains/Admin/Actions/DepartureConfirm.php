@@ -190,23 +190,25 @@ final class DepartureConfirm
             if(isset($p['credit_minor'][$invoice])){return self::confirming('the invoice',$p['card_minor'][$invoice],$p['credit_minor'][$invoice]);}
             return in_array($invoice,$closed,true)?'Cancelled on confirm.':null;
         };
-        // The row names its invoice first (DomainDecisions); the outcome follows the due date, before the pause sentence.
+        // The row names its invoice first (DomainDecisions); the outcome follows the due date, before the link.
         $next=$facts['Next invoice']['sub']??null;$shown=null;$html=$next instanceof Htmlable?$next->toHtml():e((string)$next);
         foreach([...$closed,...array_keys($p['credit_minor'])] as $invoice){
             if(str_starts_with($html,e(self::invoice($invoice).','))){$shown=$invoice;break;}
         }
         if($shown!==null&&($line=$outcome($shown))!==null){
-            $facts['Next invoice']['sub']=new HtmlString(str_replace(e(DepartureChecks::RENEWAL_WAITS),e($line.' '.DepartureChecks::RENEWAL_WAITS),$html));
+            [$said,$link]=[...explode(' <a ',$html,2),null];
+            $facts['Next invoice']['sub']=new HtmlString($said.' '.e($line).($link===null?'':' <a '.$link));
         }
         // A paid renewal that bought nothing has no open invoice for the row, so the row names it with its outcome.
         foreach($p['credit_minor'] as $invoice=>$minor){
             if($invoice===$shown){continue;}
+            if(($facts['Open invoice']['value']??null)===Facts::invoiceName((int)$invoice)){unset($facts['Open invoice']);}
             $url=Facts::invoiceUrl((int)$invoice);$name=self::invoice((int)$invoice);
             $paid=\App\Models\Invoice::find($invoice);
             $total=$paid ? MoneyDisplay::charge((string)$paid->total, $paid->currency_code) : '';
             $rest=($total!==''?', '.$total:'').', paid renewal, not completed. '.$outcome((int)$invoice);
             $facts['Next invoice']=[...($facts['Next invoice']??Facts::row('Paused')),'value'=>'Paused',
-                'sub'=>new HtmlString(e($name.$rest.' '.DepartureChecks::RENEWAL_WAITS).($url?' <a class="fi-link domains-link" href="'.e($url).'">Open invoice</a>':''))];
+                'sub'=>new HtmlString(e($name.$rest).($url?' <a class="fi-link domains-link" href="'.e($url).'">Open invoice</a>':''))];
             break;
         }
         if(isset($facts['Service'])&&($facts['Service']['value']??null)!==null){$facts['Service']['sub']='Service #'.$d->service_id.'. Cancelled on confirm.';}

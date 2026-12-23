@@ -230,9 +230,8 @@ class WhatYouSell extends Page implements HasTable
         try{$summary=app(StaffSettingsWrites::class)->run(new Review($actor,$server,null,'acceptance',Review::ticket($actor,$server,null,'acceptance',$this->reviewStamp),''),['sell'=>$sell]);}
         catch(\Throwable $error){
             UnexpectedError::log($error,'what you sell save',$server);
-            $stale=$error instanceof \DomainException&&$error->getMessage()===Review::CHANGED;
-            if($stale){$this->reload();}
-            Notification::make()->danger()->title("Couldn't save")->body($stale?'Someone else changed this account. Check the list and try again.':SettingsActions::refusal($error,'acceptance',[],$server))->send();
+            if($error instanceof \DomainException&&$error->getMessage()===Review::CHANGED){$this->reload();}
+            Notification::make()->danger()->title("Couldn't save")->body(SettingsActions::refusal($error,'acceptance',[],$server))->send();
             return;
         }
         $this->reload();

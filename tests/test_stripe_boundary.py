@@ -12,7 +12,7 @@ METHODS = ('autoPayDefault', 'withReceiptScope', 'allocateReceiptReturn',
            'receiptReturnStatus', 'receiptLedger', 'receiptLedgerProjection', 'receiptReversals',
            'receiptPostingFacts', 'receiptPostingFactsFor', 'receiptLedgerProjectionFor',
            'receiptReversalProjection', 'lostDisputes', 'accountDisputes', 'accountDisputesFor', 'cancelInvoicePayments', 'invoicePaymentOpen',
-           'chargeDomainsRenewal', 'autoPayGeneration')
+           'chargeDomainsRenewal', 'autoPayGeneration', 'autoPayCoversInvoice')
 METHOD = '|'.join(METHODS)
 OWNER = re.compile(r'\bAeStripe\b', re.I)
 CALL = re.compile(r'(?:->|::)\s*(?:' + METHOD + r'|hasFunction)\b', re.I)

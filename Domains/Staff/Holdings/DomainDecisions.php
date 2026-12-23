@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     HoldingReadRetry, ObservationProjection, ObservationWork, ReadProjection, ReadState, ReadStates,
 };
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SettingsInventory};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
@@ -16,11 +16,10 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainPage, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -31,10 +30,9 @@ use Paymenter\Extensions\Servers\Domains\Support\{DemoData, UnexpectedError};
 final class DomainDecisions
 {
     /** The page's sections and their rows, in order. */
-    public const SECTIONS=['Registration'=>['Expires','Registrar','In registrar account','Transfer lock','WHOIS privacy','Email auth code','Registrar auto-renew','Last sync','Open alerts'],
-        'Renewal'=>['Renewal','Renewal price','Restore fee','Next invoice','Open invoice'],
-        'Contacts and DNS'=>['Contacts','Nameservers','Glue records','DNS records'],
-        'Billing'=>['Customer','Service','Invoice to check']];
+    public const SECTIONS=['DNS'=>['Nameservers','DNS records','DS records','Glue records'],
+        'Registration'=>['Expires','Renewal','Renewal price','Restore fee','Next invoice','Open invoice','Auto Pay','Contacts','Domain settings','Transfer lock','WHOIS privacy','Email auth code',
+            'Registrar','In registrar account','Registrar auto-renew','Last sync','Customer','Service','Invoice to check','Open alerts']];
     /** Rows that open another page, and what their link says. */
     public const LINKS=['Registrar'=>'Open registrar','Open invoice'=>'Open invoice','Customer'=>'Open customer','Service'=>'Open service','Invoice to check'=>'Open invoice'];
     public static function help(): array
@@ -45,11 +43,12 @@ final class DomainDecisions
             'Renewal'=>($company !== '' ? $company.' sends' : 'We send').' a renewal invoice before this domain expires. Auto Pay is a separate setting.'];
     }
     /** Why the registrar's own auto-renew reads Off. With the account's renewals off nobody renews it, so it says that. */
-    private static function registrarRenewOff(Domain $d): string
+    private static function registrarRenewOff(Domain $d): ?string
     {
         if (self::accountRenewalsOff($d)) { return self::REGISTRAR_RENEW_HELD; }
+        if ($d->price_mode==='complimentary') { return null; }
         $company = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
-        if (\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) { return 'Off on purpose. '.($company !== '' ? $company.' renews' : 'We renew').' after the invoice is paid, not while under review.'; }
+        if (\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) { return ($company !== '' ? $company.' renews' : 'We renew').' after the invoice is paid, not while under review.'; }
         return ($company !== '' ? $company.' renews' : 'We renew').' after payment.';
     }
     /** Open alerts by kind: the row each concerns and its tone. ObligationAlerts::LABELS has the words. The row keeps its value; with no value it is Missing.
@@ -177,22 +176,11 @@ final class DomainDecisions
         $service=\App\Models\Service::find($d->service_id);
         $f['Service']=$service?Facts::row($d->domain.' registration',sub:'Service #'.$service->id,
             url:Facts::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$service->id]))):Facts::row(null,sub:'Service #'.$d->service_id.' not found. Check the Services page.');
-        $invoices=DB::table('domains_operations as o')->join('invoices as i','i.id','=','o.invoice_id')->where('o.domain_id',$d->id)
-            ->where('o.service_id',$d->service_id)->where('i.status','pending')->orderByDesc('i.id');
-        // Reopened native debt does not restore a terminal or superseded renewal's authority.
-        $renewalOperations=$d->operations()->where('action','renew')->get();
-        // Missing expiry cannot establish a current cycle, but open native debt still needs staff review.
-        // This display fallback grants no renewal authority and retains the same binding and terminal exclusions.
-        $currentRenewals=$d->provider_expires_at!==null?RenewalCycles::current($d,$renewalOperations):$renewalOperations->filter(
-            fn(Operation $op)=>$op->authority_generation===$d->authority_generation&&$op->account_fingerprint===$d->account_fingerprint
-                &&(int)$op->server_id===(int)$d->server_id&&$op->registrar_key===$d->registrar_key);
-        $renewals=$currentRenewals->whereNotIn('state',RequestStatus::FINISHED)->pluck('id');
-        $renewalInvoice=(clone $invoices)->whereIn('o.id',$renewals)->first(['i.id','i.due_at']);
-        // Paid current-cycle debt still owns the payment date after its renewal finishes.
-        $settledRenewal=$d->provider_expires_at!==null&&DB::table('invoices')->where('status','paid')
-            ->whereIn('id',$currentRenewals->where('service_id',$d->service_id)->reject(
-                fn(Operation $op)=>$op->safe_code==='renewal_cancelled_unpaid'||\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements::reviewed($op,$d))->pluck('invoice_id'))->exists();
-        $invoice=$renewalInvoice??$invoices->where('o.action','!=','renew')->first(['i.id','i.due_at']);
+        // The customer's page prints the same renewal invoice, due day and Auto Pay answer; staff get their own link. An open, paid or returned renewal stays the invoice shown; any other gives way to another open one. A pending order has no renewal yet.
+        $now=app(Clock::class)->now();$state=str_ends_with($d->status,'_pending')?null:DomainStates::project($d,DomainStateInputs::one($d),$now);$shared=$state?->invoiceLink;$open=$shared['open']??false;
+        $other=isset($shared['status'])&&($open||$shared['paid'])?null:DB::table('domains_operations as o')->join('invoices as i','i.id','=','o.invoice_id')->where('o.domain_id',$d->id)
+            ->where('o.service_id',$d->service_id)->where('i.status','pending')->where(fn($q)=>$q->where('o.action','!=','renew')->when($pending,fn($q)=>$q->orWhereNotIn('o.state',RequestStatus::FINISHED)))->max('i.id');
+        $invoice=$other===null?(isset($shared['status'])?$shared:null):['id'=>(int)$other,'status'=>'pending','action'=>'open'];
         if ($policy!==null&&!self::ended($d)) {
             $unread=self::CHECK_KEY; try { $renewal=RenewalStop::read($d); } catch (\Throwable $error) { $renewal=null; $unread=self::nextStep(self::unreadable($error,(int)$d->id)); }
             $cancel=$renewal&&$renewal['cancel']->contains('service_id',$d->service_id);
@@ -201,12 +189,11 @@ final class DomainDecisions
                 (bool)($policy['renewals_stopped']??false)=>'Stopped by staff',RenewalStop::ownerOff($renewal)=>self::OWNER_OFF,
                 self::accountRenewalsOff($d)=>self::ACCOUNT_RENEWALS_OFF,default=>null};
             $f['Renewal']=$renewal===null?Facts::row(null,sub:$unread,help:self::help()['Renewal']):Facts::row($off?'Off':'On',sub:$off,help:self::help()['Renewal']);
-            [$f['Renewal price'],$amount]=self::price($d,$service,$observation);
+            $f['Renewal price']=self::price($d,$service,$observation);
             if ($renewal !== null) {
-                $calendar = $d->provider_expires_at !== null && !$renewalInvoice && !$settledRenewal ? self::invoiceDates($d) : [];
                 $autoPay = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay::ready($service);
-                // Off: the line gives the reason. On: it says how the renewal is paid.
-                $f['Renewal']['sub'] = $off ?: \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::line(true, $amount, $autoPay, $autoPay ? $service->billingAgreement->name : null, $calendar, $d->price_mode === 'complimentary');
+                // Off: the line gives the reason. On: the customer's words.
+                $f['Renewal']['sub'] = $off ?: (\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting(DomainStates::invoicesScheduled($d), $d->price_mode === 'complimentary', $autoPay ? (string) $service->billingAgreement->name : null) ?: null);
                 $f['Renewal']['help'] = null;
             }
             $expired=BillingCalendar::reached($d->provider_expires_at?->format('Y-m-d'), app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')));
@@ -214,26 +201,30 @@ final class DomainDecisions
             $f['Renewal']['ownerOff']=!$fenced&&$off===self::OWNER_OFF;
             if ($fenced) { $f['Renewal']['sub']=ObligationAlerts::LABELS[RenewalOwnership::REVIEW]; $f['Renewal']['help']=null; }
             // An ownership fence pauses collection too; existing debt stays accessible in Open invoice.
-            if ($fenced&&$renewalInvoice&&\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) {
-                $open=\App\Models\Invoice::findOrFail($renewalInvoice->id);
-                $name=Facts::invoiceName((int)$open->id);$name=ctype_digit($name)?'Invoice #'.$name:$name;
-                $rest=', '.MoneyDisplay::charge((string)$open->total, $open->currency_code).($open->due_at?', due '.StaffTime::day($open->due_at):'').'. '.\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::RENEWAL_WAITS;
+            if ($fenced&&$open&&\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($d)) {
+                $owed=\App\Models\Invoice::findOrFail($shared['id']);
+                $name=Facts::invoiceName((int)$owed->id);$name=ctype_digit($name)?'Invoice #'.$name:$name;
+                $rest=($shared['status']==='processing'?' ('.DomainPage::invoiceWord('processing').')':'').', '.MoneyDisplay::charge((string)$owed->total, $owed->currency_code).($owed->due_at?', due '.StaffTime::day($owed->due_at):'').'.';
                 // This line names the open renewal invoice and links it, so Billing does not list it again. The link
                 // becomes the row's Open invoice action; the name stays in the sentence.
-                $url=Facts::invoiceUrl((int)$open->id);
+                $url=Facts::invoiceUrl((int)$owed->id);
                 $f['Next invoice']=[...Facts::row('Paused'),'sub'=>$url?new \Illuminate\Support\HtmlString(e($name.$rest).' <a class="fi-link domains-link" href="'.e($url).'">Open invoice</a>'):$name.$rest];
                 $invoice=null;
             }
-            elseif (!$fenced&&$renewalInvoice) { $f['Next invoice']=['due'=>$renewalInvoice->due_at,...Facts::row($renewalInvoice->due_at?StaffTime::due($renewalInvoice->due_at,StaffTime::pastDue($renewalInvoice->due_at,app(Clock::class)->now())):'Due')]; }
-            elseif (!$fenced&&!$pending&&$d->status==='active'&&!$expired&&$renewal&&!$off&&!$settledRenewal) { $f['Next invoice']=self::nextInvoice($d); }
-            // The customer's page shows the same: a restore fee instead of the renewal rows in redemption, else beside the price.
-            $fee=AfterExpiry::fee($d);
+            elseif (!$fenced&&($shared['due']??null)!==null) { $f['Next invoice']=['due'=>$shared['due'],...Facts::row(StaffTime::due($shared['due'],StaffTime::pastDue($shared['due'],$now)))]; }
+            // An invoice whose day passed was not issued.
+            elseif (!$fenced&&!$off&&!$expired&&$state?->renewal==='On'&&$state->cycle===null&&BillingCalendar::passed($state->calendar['issue']??null,$now->setTimezone(new \DateTimeZone('UTC')))) { $f['Next invoice']=Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.'); }
+            // The customer's page shows the same: a restore fee instead of the renewal rows in redemption.
             if (DomainStates::managed($d,null,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()),false)[0]==='redemption') {
                 unset($f['Renewal'],$f['Renewal price'],$f['Next invoice']);
-                if ($fee!==null) { $f['Restore fee']=Facts::row($fee,sub:AfterExpiry::INCLUDES); }
-            } elseif ($fee!==null) { $f['Renewal price']['help']=AfterExpiry::help($fee); }
+                if (($fee=AfterExpiry::fee($d))!==null) { $f['Restore fee']=Facts::row($fee); }
+            }
         }
-        if ($invoice) { $f['Open invoice']=Facts::row(Facts::invoiceName((int)$invoice->id),sub:'Unpaid',url:Facts::invoiceUrl((int)$invoice->id)); }
+        if ($invoice) {
+            $covers=$invoice===$shared?DomainStates::autoPay($d,$state,app(Clock::class)):null;
+            $f['Open invoice']=[...Facts::row(Facts::invoiceName($invoice['id']),sub:DomainPage::invoiceWord($invoice['status']),url:Facts::invoiceUrl($invoice['id'])),'action'=>$invoice['action'],'covers'=>$covers];
+            if ($covers!==null) { $f['Auto Pay']=Facts::row(DomainPage::autoPayWord($covers)); }
+        }
         if ($registered && ($families['read_failed']??($sync==='failed'))) {
             foreach (['Expires','In registrar account','Transfer lock','WHOIS privacy','Registrar auto-renew'] as $label) {
                 if (isset($f[$label])&&$f[$label]['value']===null) { $f[$label]['sub']=null; }
@@ -447,8 +438,8 @@ final class DomainDecisions
     /** The annual price row and the amount of one scheduled payment. */
     private static function price(Domain $d, ?\App\Models\Service $service, ?array $observation): array
     {
-        if (!$service) { return [Facts::row(null,sub:'Needs the linked service. Check the Services page.'),null]; }
-        if (!in_array($d->price_mode,['standard','complimentary'],true)) { return [Facts::row(null,sub:'No renewal price set. Check the linked service.'),null]; }
+        if (!$service) { return Facts::row(null,sub:'Needs the linked service. Check the Services page.'); }
+        if (!in_array($d->price_mode,['standard','complimentary'],true)) { return Facts::row(null,sub:'No renewal price set. Check the linked service.'); }
         $code=$observation['adoption_review']['price']??null;
         if ($code==='retained_renewal') { $code=null; }
         $company=\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
@@ -459,22 +450,9 @@ final class DomainDecisions
             try { $amount=MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing::shown($d,$service,app(Clock::class)->now())); } catch (\Throwable) {}
         }
         $annual=MoneyDisplay::perYear($amount);
-        return [Facts::row($d->price_mode==='complimentary'?'Standard renewal price '.$annual.', complimentary':$annual,
-            sub:match(true) {$code==='below_cost'=>'Below cost',$code!==null=>'Cost missing',$d->price_mode==='complimentary'=>\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL.'. '.($company!==''?$company.' covers':'We cover').' registrar costs.',$amount===null=>'No renewal price set. Check the linked service.',default=>null},
-            tone:$code===null?null:'danger'),$amount];
-    }
-    /** The next invoice's dates. None once its issue day passed, or while the account's saved days are ones billing refuses. */
-    private static function invoiceDates(Domain $d): array
-    {
-        $server=\App\Models\Server::with('settings')->find($d->server_id);
-        try { $dates=BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($server?->settings??collect())); } catch (\DomainException) { return []; }
-        return BillingCalendar::passed($dates['issue'], app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))) ? [] : $dates;
-    }
-    private static function nextInvoice(Domain $d): array
-    {
-        if (!$d->provider_expires_at) { return Facts::row(null,sub:Missing::fills('after the expiry date syncs')); }
-        $dates=self::invoiceDates($d);
-        return $dates ? Facts::row(StaffTime::day($dates['issue'])) : Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.');
+        return Facts::row($d->price_mode==='complimentary'?\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL:$annual,
+            sub:match(true) {$code==='below_cost'=>'Below cost',$code!==null=>'Cost missing',$d->price_mode==='complimentary'=>'Standard renewal price '.$annual.'. '.($company!==''?$company.' covers':'We cover').' registrar costs.',$amount===null=>'No renewal price set. Check the linked service.',default=>null},
+            tone:$code===null?null:'danger');
     }
     /** Progress takes its own line under a row's words, so Contacts keeps its email; a Missing cause gives way to it. A settled or replaced result says nothing.
      * A stopped change reads its request's line, never the sentence written for the customer. It names its request only when that is $named, the one the head names (headRequest),
@@ -489,12 +467,10 @@ final class DomainDecisions
         }
         return $facts;
     }
-    /** @return ?array{text:string,request:?int,waiting:bool,tone:?string} A section's change line, or null when its row shows none.
-     * DNS and SRV share one setting, one zone write at a time: a waiting change shows on both rows, since neither can change, and a finished one only on its own row. */
+    /** @return ?array{text:string,request:?int,waiting:bool,tone:?string} A section's newest change, or null when its row shows none. DNS and SRV records share one row. */
     public static function progress(array $progress, string $section, ?int $named=null): ?array
     {
         $row=$progress[\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::setting($section)]??null;
-        if ($row!==null&&!($row['pending']??false)&&($row['section']??$section)!==$section) { $row=$row['sections'][$section]??null; }
         if ($row===null||($row['settled']??false)||($row['replaced']??false)) { return null; }
         $stopped=isset($row['outcome']); $request=$stopped&&$row['id']===$named?$row['id']:null;
         $text=$stopped?StaffDomainStatus::sentence($row['outcome']).($request===null?'':' Check request #'.$request.'.'):str_replace(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::ENTER_CODE,'',$row['text']);

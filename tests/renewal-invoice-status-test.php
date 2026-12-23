@@ -31,7 +31,7 @@ ObligationAlerts::record($d,'operation_review',$clock->now()->getTimestamp());
 $facts=DomainDecisions::for($d->fresh());
 same([\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id),'Unpaid'],[$facts['Open invoice']['value'],$facts['Open invoice']['sub']],'Billing names the current invoice before another reminder check');
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()
-    ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id))->assertDontSee('Unpaid renewal invoice cancelled')
+    ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$replacement->id).' (Unpaid)')->assertDontSee('Unpaid renewal invoice cancelled')
     ->assertSee('Registrar request needs a check');
 $reminders->remind($d->id);
 expect(!$openAlert(),'An open replacement resolves the old cancelled-invoice warning');
@@ -53,7 +53,14 @@ foreach (['failed'=>true,'processing'=>false] as $paymentStatus=>$declined) {
     same($declined,$current['declined']??false,'The newest transaction determines the decline message');
     same([],$reads,'Projecting a batched renewal does not query its transactions again');
 }
+// Staff read a payment on its way in the customer's words, before and after the invoice's deadline, and keep their own link to it.
+$open=static fn()=>DomainDecisions::for($d->fresh())['Open invoice']??null;$at=$clock->instant;
+foreach([$at,new DateTimeImmutable($d->provider_expires_at->format('Y-m-d').'T12:00:00Z')] as $clock->instant){
+    same([__('invoices.payment_processing'),\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceUrl((int)$replacement->id)],[$open()['sub']??null,$open()['url']??null],'Staff see the payment on its way at '.$clock->instant->format('Y-m-d'));
+}
 DB::table('invoice_transactions')->where('invoice_id',$replacement->id)->update(['status'=>'failed']);
+same([\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INVOICE['review'],false],[$open()['sub']??null,isset(DomainDecisions::for($d->fresh())['Next invoice'])],'Past its deadline an unpaid invoice is under review, not due');
+$clock->instant=$at;
 
 // If the replacement is itself cancelled, it becomes the latest unpaid renewal again.
 $cycles->retireUnpaid($replacementOp->id);
@@ -76,6 +83,7 @@ $history=Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summ
 expect(str_contains($history,'$1.00'),'The return names its amount');
 same($history,RenewalCycles::lateNote($returnedOp->fresh()),'History reads the completed return');
 same(['status'=>'returned','note'=>$history],\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::cycle($returnedDomain,\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs::one($returnedDomain),$clock->now())['current']??null,'Next invoice reads the same settled return as History');
+Auth::setUser($staff);same([\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$returnedInvoice->id),\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INVOICE['returned']],array_values(array_intersect_key(DomainDecisions::for($returnedDomain)['Open invoice']??[],['value'=>1,'sub'=>1])),'Staff keep the returned renewal invoice, as the customer does');
 require __DIR__.'/Support/owner-pages.php';$inRedemption($returnedDomain);
 expect(str_contains((string)$redemptionInvoice($returnedDomain,'2027-11-25'),$history),'Redemption keeps the returned payment and its note');
 // Damaged reply evidence on the settled renewal never turns its recorded return back into a review.

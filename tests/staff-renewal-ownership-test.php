@@ -32,7 +32,7 @@ same('On',DomainDecisions::for($d->fresh())['Renewal']['value'],'The saved Auto-
 // Pausing collection keeps the existing debt's identity and amount visible, with or without a due date.
 same($money,$nativeMoney(),'The preceding staff list and detail preserve all native money records');
 $invoice->update(['number'=>'INV-142']);
-foreach ([$invoice->due_at,null] as $due) {
+foreach ([null,$invoice->due_at] as $due) {
     // Synthetic retained-data variant; the normal invoice writer keeps its immutable calendar guard.
     Illuminate\Support\Facades\DB::table('invoices')->where('id',$invoice->id)->update(['due_at'=>$due]);$unchanged=$nativeMoney();
     $paused=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful();
@@ -65,7 +65,7 @@ same('refreshed',$read(),'Positive ownership restores the billing display');
 expect($review->fresh()->read_at!==null,'Resolving the departure review marks Domain under review read');
 expect(DomainDecisions::for($d->fresh())['In registrar account']['value']!==$absentMembership['value'],'Same-provider recovery restores membership');
 $restored=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful();
-expect(($schedule=panelRowText($restored->html(),'Next invoice'))!==null&&!str_contains($schedule,'Paused'),'Positive ownership restores the invoice schedule');
+same($invoice->fresh()->due_at->format('Y-m-d'),DomainDecisions::for($d->fresh())['Next invoice']['due']??null,'Positive ownership restores the invoice schedule');
 // A stale saved row must not revive an alert whose current-state predicate has cleared.
 ObligationAlerts::record($d->fresh(),RenewalOwnership::REVIEW,$clock->now()->getTimestamp());
 same(false,in_array(RenewalOwnership::REVIEW,$live(),true),'Positive current ownership hides even an unresolved stale review');

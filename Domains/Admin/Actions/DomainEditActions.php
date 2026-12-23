@@ -59,14 +59,14 @@ final class DomainEditActions
         }
         return ['rows'=>$rows,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
     }
-    /** @return array{held:string,note:string|HtmlString,request:?int,first:?string} what is really in the way, from the engine's own refusal; a request is named only when one is.
-     * first: the step that comes before any edit, for rows whose own words point at a blocked button. */
+    /** @return array{held:string,note:string|HtmlString|null,request:?int,first:?string,paused?:string} what is really in the way, from the engine's own refusal; a request is named only when one is.
+     * paused: said above the rows when they give the step themselves. first: the step that comes before any edit, for rows whose own words point at a blocked button. */
     public static function held(Domain $d, int|string|null $refused): array
     {
         $plain=static fn(string $held,?int $request=null,?string $first=null)=>['held'=>$held,'note'=>$held,'request'=>$request,'first'=>$first];
         return match(true) {
             \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::policy($d)===null=>$plain(DomainDecisions::UNREADABLE),
-            !is_int($refused)&&!Account::where('server_id',$d->server_id)->value('processing_enabled')=>[...$plain('Orders are off for this registrar account. Turn Orders on in Registrars to make changes.',first:'Orders are off. Turn them on in Registrars'),'note'=>null],
+            !is_int($refused)&&!Account::where('server_id',$d->server_id)->value('processing_enabled')=>[...$plain('Orders are off for this registrar account. Turn Orders on in Registrars to make changes.',first:'Orders are off. Turn them on in Registrars'),'note'=>null,'paused'=>'Requests to the registrar are paused.'],
             (bool)($d->renewal_policy['automatic_spend_paused']??false)=>$plain('Changes are on hold: orders are paused for this domain. Check the alerts on this page.'),
             $refused===DomainManagement::SWITCH_OFF=>self::switchOff($d),
             is_int($refused)=>$plain('On hold until request #'.$refused.' is checked.',$refused,'Wait until request #'.$refused.' is checked'),
