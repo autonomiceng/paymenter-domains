@@ -13,6 +13,8 @@ final readonly class DomainSheet
     /** @param array<string,?string> $slots @param array<string,array<string,?string>> $rows each section's rows @param array<string,?string> $actions every row's, also of one that does not show
      * @param ?string $head the page's one renewal button: pay, renew, support or null @param ?State $status the status word only this page says, null for the domain's own */
     private function __construct(private bool $redemption, public array $slots, public array $rows, private array $actions, public ?string $head, public ?State $status, public array $headReasons) {}
+    public static function order(bool $processing): self
+    { return new self(false,['status'=>null,'invoice'=>$processing?'open':'pay',...($processing?[]:['due'=>null])],[],[],$processing?null:'pay',null,[]); }
     /** @param array<string,array> $records by row, what this reader has: its family (RecordFamilies::read), records, progress, the actions granted, and held while none of them opens
      * @param ?array{action:?string,covers?:?bool} $invoice this expiry's renewal invoice (DomainStates::renewalInvoice), null without one; covers: Auto Pay covers it (DomainStates::autoPay)
      * @param ?array{offered:bool,expired:bool,ending:bool,ended:bool,by:bool,support:bool} $renewal what this customer can do about renewing (DomainPage::sheet); null for staff, who have their own buttons and keep the price beside an invoice */

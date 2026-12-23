@@ -8,10 +8,10 @@ use App\Models\Invoice;
 use Illuminate\Support\Carbon;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainSummary, OwnedDomain, StatusPill};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, DomainSummaryStrings, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaryStrings, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
-require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
+require __DIR__.'/Support/owner-pages.php';
 $norm=static fn(string $html)=>preg_replace('/\s+/',' ',trim(html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5)));
 $d=static fn(array $more=[])=>(new Domain)->forceFill(['status'=>'registration_pending','registrar_key'=>'enom',...$more]);
 $op=static fn(array $more=[])=>(new Operation)->forceFill(['action'=>'register','state'=>'queued','safe_code'=>null,'policy'=>[],'payload'=>[],...$more]);
@@ -91,31 +91,27 @@ storefrontViews();app('view')->getFinder()->flush();
 $summary=static fn(array $order)=>new DomainSummary('order.example',null,'managed','domain.registration.unknown',[],DomainSummaryStrings::all(),...[
     'expiry'=>null,'expiryPrecision'=>null,'expirySource'=>null,'renewalPrice'=>null,'urls'=>['detail'=>'/domains/1','support'=>'/tickets/create'],'order'=>$order,'expiryWaits'=>'registration']);
 $owned=static fn(array $order)=>new OwnedDomain('order.example','Pending registration','warn',null,'',null,['show'=>'/domains/1'],[],[],[],[],false,order:$order);
-$bill=$invoice('pending');
-$bill->number='INV-73';
-$pay=OwnedDomains::order($d(),$waiting,$bill);
 $paid=['state'=>'paid','kind'=>'registration'];
-// A pending invoice needs one action per surface. There is no expiry to read until the order proceeds.
-foreach (['registration','transfer'] as $kind) {
-    $order=[...$pay,'kind'=>$kind];
-    $domain=new OwnedDomain(...[...get_object_vars($owned($order)),'status'=>'Unpaid']);
-    $row=new DomainSummary(...[...get_object_vars($summary($order)),'statusState'=>$unpaidStatus[0],'expiryWaits'=>$kind]);
-    $detail=storefrontDom(view('domains::show',['domain'=>$domain,'summary'=>$row])->render());
-    $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
-    foreach (['detail'=>$detail,'list'=>$list] as $surface=>$dom) {
-        same(1,$dom->query('//a[@href="'.route('invoices.show',$bill).'"]')->length,"One invoice action on the $kind $surface");
-    }
-    expect(str_contains($detail->evaluate('string(//*[@id="domain-order"])'),$bill->number),"The $kind detail names the invoice that pays for the order");
-    same(null,DomainPage::notice($domain,'/tickets/create',$row),'No duplicate warning for ordinary nonpayment');
-    same(0,$detail->query('//*[@data-domains-key="auto_renew"]')->length,"No renewal before $kind");
-    same(null,DomainListRow::cells($row)['expires'],"No expiry read error before $kind");
-}
-// A payment on its way leaves nothing to pay, so a stored order no longer asks for it. A declined one still does.
+$detail=static function(Operation $op)use($owners):array{
+    storefrontViews();app('view')->getFinder()->flush();
+    $domain=$owners->present($op->domain->fresh());
+    return domainPage(view('domains::show',['domain'=>$domain,'keys'=>['cancel-order'=>'key']])->render());
+};
 $ordered=$new('payment-processing-placeholder.com',false);
-$asks=static function()use($ordered,$clock):?string{$now=$ordered->domain->fresh();return DomainPage::orderPayment(DomainStates::project($now,DomainStateInputs::one($now),$clock->now())->order)['label']??null;};
 $pays=static fn(string $status)=>App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$ordered->invoice_id,'amount'=>$ordered->amount,'fee'=>'0.00','status'=>$status]));
-$first=$asks();$pays('failed');$declined=$asks();$pays('processing');
-same([true,$first,true],[$first!==null,$declined,!in_array($asks(),[null,$first],true)],'Only a payment on its way changes what the order offers');
+$payment=$pays('processing');$processing=$detail($ordered);
+same(['processing','processing',[]],[$processing['status']['state'],$processing['invoice']['state']??null,array_intersect(['pay','cancel_order','due'],array_keys($processing))],'Payment in progress leaves no further payment or cancellation step');
+$payment->forceFill(['status'=>'failed'])->saveQuietly();
+foreach ([$ordered,$new('payment-transfer-placeholder.com',false,action:'transfer')] as $purchase) {
+    $bill=Invoice::findOrFail($purchase->invoice_id);$page=$detail($purchase);
+    same(['unpaid','pending',[route('invoices.show',$bill)],[$bill->due_at->format('Y-m-d')]],[$page['status']['state'],$page['invoice']['state'],$page['invoice']['links'],$page['due']['dates']],'The unpaid order names its own invoice and deadline');
+    same([true,[route('invoices.show',['invoice'=>$bill,'pay'=>1])],[]],[isset($page['cancel_order']),$page['pay']['links'],array_intersect(['expires','auto_renew','notice'],array_keys($page))],'Only order actions appear before payment');
+    expect(str_contains($page['pay']['text'],Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge((string)$bill->remaining)),'Pay carries the invoice balance');
+    $row=new DomainSummary(...[...get_object_vars($summary($owners->present($purchase->domain)->order)),'statusState'=>$unpaidStatus[0]]);
+    $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
+    same(1,$list->query('//a[@href="'.route('invoices.show',$bill).'"]')->length,'One invoice action on the list');
+    same(null,DomainListRow::cells($row)['expires'],'No expiry read error before payment');
+}
 $list=DomainListRow::expires($summary($paid));
 same($list,DomainPage::expires($owned($paid),$summary($paid),'/tickets/create'),'List and page share Expires');
 same($list,DomainPage::expires($owned($paid),null,'/tickets/create'),'The page says the same with no summary');

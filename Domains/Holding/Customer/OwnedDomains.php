@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\Offers, Dispatch\RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Renewal\{BillingCalendar, Execution\RenewalRepeatWait};
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
@@ -94,7 +94,7 @@ final readonly class OwnedDomains
         if ($op->state==='rejected') { return RequestStatus::closed($op->state,$op->safe_code)?[]:['state'=>'failed','kind'=>$kind]; }
         // A closed service cancels work nobody has picked up; a worker's claim is still being finished.
         if ($closed && Operations::unclaimed($op)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
-        if (Operations::waitsForPayment($op) && $invoice?->status==='pending') { return ['state'=>'unpaid','kind'=>$kind,'invoice'=>route('invoices.show',$invoice),'invoiceNumber'=>(string)$invoice->getRouteKey()]; }
+        if (Operations::waitsForPayment($op) && $invoice?->status==='pending') { return ['state'=>'unpaid','kind'=>$kind,'invoice'=>route('invoices.show',$invoice)]; }
         if (Operations::waitsForPayment($op) && $invoice?->status==='cancelled') { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
         // A lost reply keeps its answer deadline on the page even while another read is scheduled.
         $retrying=RegistrarCheck::nextAt($op)!==null&&($op->policy['status_check']['outcome']??null)!=='awaiting_answer';
@@ -409,14 +409,19 @@ final readonly class OwnedDomains
         $test=$in->account($d)?->environment==='test';
         // Auto Pay is one account setting on the native Payment methods page.
         if ($service) { $actions['autoPay']=route('account.payment-methods'); }
-        // A cancellation at term end can be undone where it was asked for: the service page. An imported stop has to stay.
-        if ($service?->status==='active' && RenewalStop::offReason($renewalState)==='cancellation' && !RenewalStop::blocksRenewal($renewalState)) { $actions['keep']=route('services.show',$service); }
+        if (OwnerAutoRenew::canKeep($renewalState,$state->calendar,$this->clock->now())) { $actions['keep']=route('domains.domains.keep',$d->id); }
         // Nothing but a restore helps in redemption: every row keeps its value and loses its change and its transfer date.
         if ($redemption=$state->status[0]==='redemption') { foreach ($management as &$section) { $section['actions']=[];unset($section['waiting'],$section['transferFrom']); } unset($section,$actions['keep']); }
         try { $dnsCorrection=RegistrationDns::pending($op,$d); } catch (\Throwable) { $dnsCorrection=false; }
         if($d->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
         $last=$renewal!==''&&BillingCalendar::expiryWarning($state->daysLeft)?BillingCalendar::lastDay($d,$this->clock->now()->getTimezone()):null;
-        $invoiceLink=$state->invoiceLink; if ($forms&&($invoiceLink['action']??null)==='pay') { $invoiceLink['left']=$in->left($in->invoice($invoiceLink['id'],$d)); }
+        $invoiceLink=$state->invoiceLink;
+        if ($forms&&($order['state']??null)==='unpaid') {
+            $invoiceLink=['id'=>$bill->id,'name'=>OwnerEvents::link($bill)[0],'url'=>$order['invoice'],'status'=>$order['processing']?'processing':'pending','action'=>$order['processing']?'open':'pay'];
+            $renewalDue=$bill->due_at?->format('Y-m-d');
+            if (!$order['processing']) { $invoiceLink['left']=$in->left($bill); }
+            if (!in_array($bill->id,$in->paying(),true)) { $actions['cancel']=route('domains.domains.cancel-order',$d->id);$invoiceLink['shared']=AcquisitionRetirement::shared($bill); }
+        } elseif ($forms&&($invoiceLink['action']??null)==='pay') { $invoiceLink['left']=$in->left($in->invoice($invoiceLink['id'],$d)); }
         $rejected=$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null;
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
             $actions,$progress,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$history, events:$forms?[...$events,...OwnerEvents::autoRenew($d)]:$events, renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),

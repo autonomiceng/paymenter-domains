@@ -86,11 +86,11 @@ final class UnpaidAcquisitionProof
     /** A declined card is not money, so it never keeps a name. */
     private static function money(array $l,iterable $invoices): bool
     {return $l['transactions']->whereIn('invoice_id',$invoices)->whereInStrict('status',InvoiceMoney::MOVING)->isNotEmpty();}
-    /** A closed unpaid order: no payment arrived, before or after it closed. */
+    /** A waived line stays unpaid when the customer pays for the rest of the invoice. */
     public static function neverPaid(Operation $op): bool
     {
-        return $op->state==='rejected'&&$op->safe_code===self::CODE&&!InvoiceMoney::succeeded($op->invoice_id)
-            &&InvoiceMoney::status($op->invoice_id)!=='paid';
+        return $op->state==='rejected'&&$op->safe_code===self::CODE
+            &&($op->waiver_note_id!==null&&!$op->moneyRecorded()||!InvoiceMoney::succeeded($op->invoice_id)&&InvoiceMoney::status($op->invoice_id)!=='paid');
     }
     public static function terminal(Operation $op,\Paymenter\Extensions\Servers\Domains\Models\Domain $d): bool
     {

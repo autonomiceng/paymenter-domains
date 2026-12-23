@@ -69,11 +69,12 @@ final class DomainStateInputs
             ->where('action', 'renew')->whereNotNull('invoice_id')->orderByDesc('domains_operations.updated_at')->orderByDesc('domains_operations.id')->groupLimit(100, 'domain_id');
         $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])
             ->orWhereIn('id', DB::query()->fromSub($renewals, 'renewals')->select('invoice_id'))->get()->keyBy('id');
-        $in->items = InvoiceItem::whereIn('invoice_id', $cycleInvoices)->get();
         $in->paid = $in->acquisitions->filter(OwnedDomains::readsOrderMoney(...))->concat($in->cycles->filter->moneyRecorded())->pluck('invoice_id');
         // An unpaid order's payments too: a cancelled order says nothing was charged only when no payment came in or is on its way.
         $ordered = $in->acquisitions->filter(Operations::waitsForPayment(...))->pluck('invoice_id')->filter()->all();
-        $in->transactions = InvoiceTransaction::whereIn('invoice_id', array_values(array_unique([...$cycleInvoices, ...$ordered])))->get();
+        $bills = array_values(array_unique([...$cycleInvoices, ...$ordered]));
+        $in->items = InvoiceItem::whereIn('invoice_id', $bills)->get();
+        $in->transactions = InvoiceTransaction::whereIn('invoice_id', $bills)->get();
         $in->paying = InvoiceMoney::movingInvoices($in->transactions);
         $in->latestAttempts = InvoiceMoney::latestAttempts($in->transactions);
         $serviceIds = array_map(fn ($d) => (int) $d->service_id, array_values($domains));
@@ -131,7 +132,7 @@ final class DomainStateInputs
     /** The same rule on rows the caller read or locked. */
     public static function processing(Collection $transactions, Invoice $invoice): bool
     { return $transactions->where('invoice_id',$invoice->id)->contains('status',\App\Enums\InvoiceTransactionStatus::Processing); }
-    /** What a renewal invoice still asks for, as its own page counts it, from the batch. */
+    /** What an invoice still asks for, as its own page counts it, from the batch. */
     public function left(Invoice $invoice): string
     {
         foreach (['items' => $this->items, 'transactions' => $this->transactions] as $name => $rows) { $invoice->setRelation($name, $rows->where('invoice_id', $invoice->id)->values()); }

@@ -6,8 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use App\Models\{CartItem,Invoice,Service,User};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,NativeIntent,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\InvoiceOutcome, Presentation\OwnedDomain};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{PayCheck, UnpaidAcquisitionProof};
+use Paymenter\Extensions\Servers\Domains\{Money\InvoiceMoney, Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\InvoiceOutcome, Presentation\OwnedDomain};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, PayCheck, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -77,6 +77,7 @@ final readonly class NativePresenter
             $d=$op->domain;$item=$items[$op->invoice_item_id]??null;
             if(!$d||(int)$d->user_id!==(int)$owner->id||(int)$d->service?->user_id!==(int)$owner->id
                 ||(int)$d->service?->order?->user_id!==(int)$owner->id||!$item||!$this->line($item,$op)){continue;}
+            if($op->waiver_note_id!==null && AcquisitionRetirement::paidOtherLines($op,$projection??=InvoiceMoney::project($invoice))){continue;}
             $terminal=$this->closedLine($op,$d,$renewals[$op->id]??null);$native=!$terminal&&$this->nativeAcquisitionClosed($op,$d);
             if(!$terminal&&!$native){continue;}
             $pending=$pending||$native;$closed[]=$op;$lines[]=['kind'=>$native?UnpaidAcquisitionProof::CODE:$op->safe_code,'domain'=>$d->domain];

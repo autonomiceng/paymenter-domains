@@ -106,6 +106,8 @@
 .domains .domains-btn--secondary:hover { border-color: color-mix(in srgb, var(--e-fg) 30%, var(--e-line)); }
 .domains .domains-btn--ghost { background: transparent; color: var(--e-accent); padding-inline: .5rem; }
 .domains .domains-btn--ghost:hover { background: hsl(var(--color-primary) / .08); }
+.domains .domains-btn--outline-danger { background: var(--e-panel); color: var(--e-err); border-color: color-mix(in srgb, var(--e-err) 60%, transparent); }
+.domains .domains-btn--outline-danger:hover { border-color: var(--e-err); }
 .domains .domains-btn--danger { background: var(--e-danger); color: var(--e-on-danger); }
 .domains .domains-btn--danger:hover { background: var(--e-danger-hover); }
 .domains .domains-btn--sm { min-height: 2rem; padding: 0 .75rem; font-size: .8125rem; }
@@ -650,13 +652,8 @@
 @media (max-width: 639px) { .domains .domains-sec-body { padding: .25rem 1rem 1rem; } }
 .domains .domains-rail { min-width: 0; }
 .domains .domains-rail > .domains-panel { background: none; border: 0; border-radius: 0; }
-.domains .domains-sheet #domain-order .domains-panel__h { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding-block: 1rem; }
-.domains #domain-order .domains-hint { grid-column: 1; margin: .125rem 0 0; overflow-wrap: anywhere; }
-.domains #domain-order .domains-btn { grid-column: 2; grid-row: 1 / 3; align-self: center; }
-@media (max-width: 479px) {
-    .domains #domain-order .domains-btn { grid-column: 1 / -1; grid-row: 3; justify-self: start; margin-top: .75rem; }
-    .domains #domain-order .domains-hint { grid-column: 1 / -1; }
-}
+.domains #domain-order .domains-hint { padding: 0 1.5rem 1.25rem; }
+@media (max-width: 639px) { .domains #domain-order .domains-hint { padding-inline: 1rem; } }
 .domains .domains-rail .domains-panel__h { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding: 0; margin-bottom: .75rem; border-bottom: 0; }
 .domains .domains-trace { list-style: none; margin: 0; padding: 0; font-size: .875rem; }
 .domains .domains-trace li { position: relative; display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; column-gap: .875rem; padding-bottom: 1rem; }

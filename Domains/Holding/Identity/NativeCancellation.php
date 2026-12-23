@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 /** Scoped native write guards. No provider calls and no transaction spans two model events. */
 final class NativeCancellation
@@ -44,7 +44,7 @@ final class NativeCancellation
         });
         Service::updating(static function(Service $s):void {
             if($s->isDirty('status')&&$s->status==='active'&&!NativeDomainGuard::identityProjection($s)){
-                foreach(array_unique(array_filter(array_column(NativeIdentity::rows($s),'id'))) as $id){self::guard((int)$id,'reactivation');}
+                foreach(array_unique(array_filter(array_column(NativeIdentity::rows($s),'id'))) as $id){self::guard((int)$id,'reactivation',reactivation:$s);}
             }
             // Active is native paid billing state, regardless of caller or registrar progress.
             $unsafe=['cancelled','suspended'];$attrs=$s->getAttributes();$aliases=$attrs;unset($aliases['status']);
@@ -96,7 +96,7 @@ final class NativeCancellation
             ->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
         return $cancel->toBase()->concat($rows);
     }
-    private static function guard(int $id,string $kind,?ServiceCancellation $cancellation=null,bool $closing=false): void
+    private static function guard(int $id,string $kind,?ServiceCancellation $cancellation=null,bool $closing=false,?Service $reactivation=null): void
     {
         $seed=Service::find($id);if(!$seed||!NativeIdentity::routed($seed)){return;}
         if(!Schema::hasTable('domains_native_intents')){
@@ -104,7 +104,7 @@ final class NativeCancellation
         }
         // Invoice prefix before all orders/services, then owned intents/domains/operations. We
         // never acquire a user lock after a native cron caller already locked its invoices.
-        $write=static function()use($seed,$kind,$cancellation,$closing):void {
+        $write=static function()use($seed,$kind,$cancellation,$closing,$reactivation):void {
             $invoiceIds=InvoiceItem::where('reference_type',$seed->getMorphClass())->where('reference_id',$seed->id)->pluck('invoice_id')
                 ->merge(Operation::where('service_id',$seed->id)->whereNotNull('invoice_id')->pluck('invoice_id'))->unique()->sort()->values();
             $invoices=HoldingNativeLocks::rows(Invoice::whereKey($invoiceIds));
@@ -121,7 +121,9 @@ final class NativeCancellation
                 self::refuse('This domain changed while you were saving. Reload the page and try again.',(int)$seed->id,$kind);
             }
             $acquisitions=$ops->whereIn('action',['register','transfer']);$allTerminal=$acquisitions->isNotEmpty();
-            if($kind==='reactivation'){
+            if($reactivation){
+                // Paying the rest of a shared invoice tries to activate every service on it, even a waived order.
+                if($service->status==='cancelled'&&$acquisitions->where('safe_code',UnpaidAcquisitionProof::CODE)->whereNotNull('waiver_note_id')->isNotEmpty()){$reactivation->status='cancelled';return;}
                 foreach($domains as $d){AcquisitionRetirement::prepareReactivation($d,$acquisitions,$service->status);}
                 return;
             }

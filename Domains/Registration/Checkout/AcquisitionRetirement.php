@@ -39,13 +39,24 @@ final readonly class AcquisitionRetirement
     public const INVOICE_OPEN='The service is cancelled but its invoice is still open. Review the order and invoice; the name stays reserved.';
     public const SHARED_INVOICE='This unpaid invoice also contains other items. Cancel it through the native billing workflow before retiring this order.';
     public function __construct(private Clock $clock){}
-    public function retire(int $id,?User $actor=null,?string $ticket=null,?string $reason=null): void
+    /** Other charges left on the issued invoice, excluding domain lines already credited. */
+    public static function shared(Invoice $invoice): bool
+    {
+        return $invoice->items->count()>1 && $invoice->items->whereNotIn('id',Operation::where('invoice_id',$invoice->id)->whereNotNull('waiver_note_id')->pluck('invoice_item_id'))->count()>1;
+    }
+    public function retire(int $id,?User $actor=null,?string $ticket=null,?string $reason=null,?User $owner=null): void
     {
         OperationClaims::outside();$seed=Domain::findOrFail($id);
-        FreshTransaction::run(function()use($seed,$actor,$ticket,$reason):void {
+        FreshTransaction::run(function()use($seed,$actor,$ticket,$reason,$owner):void {
             $l=HoldingLocks::take($seed,$actor?(int)$actor->id:null,foreignInvoices:true);$d=$l['domain'];$s=$l['service'];
             if($actor){$this->review($l,$actor,$ticket,$reason);}
             $op=UnpaidAcquisitionProof::require($l);$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
+            if($owner){
+                if(!$owner->is($l['user'])||!Operations::waitsForPayment($op)||$invoice->status!=='pending'||$s->status!=='pending'){throw new \DomainException(self::ORDER_CHANGED);}
+                $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
+                $this->closeLocked($l,$op,(int)$owner->id,'Customer cancelled the order',PayCheck::notice('cancelled'),self::shared($invoice));
+                return;
+            }
             if(!$actor&&$invoice->status!=='cancelled'){
                 if($s->status==='cancelled'){throw new \DomainException(self::INVOICE_OPEN);}return;
             }
@@ -157,18 +168,18 @@ final readonly class AcquisitionRetirement
     { $audit['notice'] = $notice; return $audit; }
 
     /** Caller owns full retirement locks and has checked any staff review. */
-    public function closeLocked(array $l,Operation $op,?int $actor,string $reason,array $notice): ?int
+    public function closeLocked(array $l,Operation $op,?int $actor,string $reason,array $notice,bool $shared=false): ?int
     {
         if(DB::transactionLevel()!==1||!DB::connection()->getPdo()->inTransaction()||($l['advisory']??true)){throw new \LogicException('Order closure requires retirement locks.');}
         if(UnpaidAcquisitionProof::require($l)!==$op){throw new \DomainException('Order changed. Review the request before cancelling.');}
         $d=$l['domain'];$s=$l['service'];$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
         $audit=self::withNotice(['actor_id'=>$actor,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
             'before'=>['service'=>$s->status,'invoice'=>$invoice->status,'domain'=>$d->status,'operation'=>$op->state],
-            'after'=>['service'=>'cancelled','invoice'=>'cancelled','domain'=>'cancelled','operation'=>'rejected']], $notice);
-        $audit['reissued_invoice']=self::reissue($invoice,$l);
+            'after'=>['service'=>'cancelled','invoice'=>$shared?'pending':'cancelled','domain'=>'cancelled','operation'=>'rejected']], $notice);
+        if(!$shared){$audit['reissued_invoice']=self::reissue($invoice,$l);}
         $audit['prior_payments']=$l['transactions']->where('invoice_id',$invoice->id)->filter(UnpaidAcquisitionProof::deposit(...))->pluck('id')->all();
         // Freeze the closure before projecting the cancelled service; it must never regain send authority.
-        if($invoice->status!=='cancelled'&&!$invoice->update(['status'=>'cancelled'])){throw new \DomainException('Invoice could not be cancelled. Review the invoice before retrying.');}
+        if(!$shared&&$invoice->status!=='cancelled'&&!$invoice->update(['status'=>'cancelled'])){throw new \DomainException('Invoice could not be cancelled. Review the invoice before retrying.');}
         $op->policy=[...($op->policy??[]),'unpaid_retirement'=>$audit];
         if ((new OperationWriter($this->clock))->recordTerminal((int) $op->id, 'unpaid_closed',
             UnpaidAcquisitionProof::terminalEvidence($op)) !== Transition::Applied) {
@@ -178,13 +189,14 @@ final readonly class AcquisitionRetirement
         if(!Operations::apply($op, OperationEvent::Close, ['safe_code'=>UnpaidAcquisitionProof::CODE,'completed_at'=>$this->clock->now()])){
             throw new \DomainException('Order closure could not be saved. Review the request before retrying.');
         }
+        if($shared){InvoiceMoney::waive($op,$l);}
         if(!$d->update(['status'=>'cancelled'])||($s->status!=='cancelled'&&!$s->update(['status'=>'cancelled']))){
             throw new \DomainException('Order status could not be saved. Review the request before retrying.');
         }
         TransferInputs::clearTerminalCode($op);
         DomainReservations::releaseUnfunded($l);
         $this->resolveReview($d);
-        return $audit['reissued_invoice'];
+        return $audit['reissued_invoice']??null;
     }
     private static function releasedClosure(Domain $d,\Illuminate\Support\Collection $ops): ?Operation
     {
@@ -397,10 +409,14 @@ final readonly class AcquisitionRetirement
     public static function retainClosure(Operation $op, \Illuminate\Support\Collection $transactions, ?string $invoice,
         \DateTimeInterface $at, bool $cancelled = false): void
     { AcquisitionClosure::retain($op, $transactions, $invoice, $at, $cancelled); }
+    /** Only receipts above the remaining charges can be late on a shared invoice. */
+    public static function paidOtherLines(Operation $op,?array $money): bool
+    { return $op->safe_code===UnpaidAcquisitionProof::CODE && isset($money['closedLineShares'][$op->invoice_item_id]) && $money['T']>0 && $money['pool']<=$money['T']; }
     private static function activity($op,?string $service,?string $invoice,\Illuminate\Support\Collection $transactions,?array $money,?\Illuminate\Support\Collection $observedPeers=null): bool
     {
         if($service==='active'&&(isset($op->policy['native_acquisition_cancelled_at'])||$op->returnDecided()||$op->closeAuthority()===null)){return true;}
         try{
+            if(self::paidOtherLines($op,$money)){return false;}
             if(!$money||InvoiceMoney::returnBlocked($money)||$money['pending']){return true;}
             $closure=$op->policy['native_acquisition_closure']??null;
             if(is_array($closure)){

@@ -9,7 +9,7 @@
     $readAt = $recordFamilies['at'] ?? null;
     // While reads fail the notice gives the last good one. Rows leave out a date it already says.
     $shownReads = [$readHeld ? ($recordFamilies['last_complete_at'] ?? null) : $readAt];
-    $orderPayment = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::orderPayment($domain->order);
+    $unpaid = ($domain->order['state'] ?? null) === 'unpaid';
     $authCode = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::authCode($domain, $support);
     $sheet = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($domain, $support);
     $sections = array_map(array_keys(...), $sheet->rows);
@@ -36,9 +36,10 @@
 @else
 <x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')]]">
 <x-slot:slots>@include('domains::management.owner-slots')</x-slot:slots>
-<x-slot:actions>@if ($sheet->offersChanges() && !$domain->departureSuspected && view()->exists('components.domain-actions'))<x-dynamic-component component="domain-actions" :domain="$domain->name" />@endif
+<x-slot:actions>@if (!$unpaid && $sheet->offersChanges() && !$domain->departureSuspected && view()->exists('components.domain-actions'))<x-dynamic-component component="domain-actions" :domain="$domain->name" />@endif
+@isset($domain->actions['cancel'])<button class="domains-btn domains-btn--outline-danger domains-btn--sm" type="submit" form="cancel-order" data-domains-key="cancel_order">Cancel order</button>@endisset
 @if ($domain->departureSuspected && isset($sections['Registration']) && in_array('auto_renew', $sections['Registration'], true))<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" data-domains-key="renew" aria-disabled="true" aria-describedby="departure-pause">Renew now</button>
-@elseif ($sheet->head === 'pay')<a class="domains-btn domains-btn--primary domains-btn--sm" data-domains-key="pay" href="{{ $domain->invoiceLink['url'] }}">Pay {{ $domain->invoiceLink['left'] ?? 'invoice' }}</a>
+@elseif ($sheet->head === 'pay')<a class="domains-btn domains-btn--primary domains-btn--sm" data-domains-key="pay" href="{{ $domain->invoiceLink['url'].($unpaid ? '?pay=1' : '') }}">Pay {{ $domain->invoiceLink['left'] ?? 'invoice' }}</a>
 @elseif ($sheet->head === 'support')<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="renewal_support" href="{{ $support }}">Ask support about renewal</a>
 @elseif ($sheet->head === 'renew')<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="renew" data-dialog-open href="{{ $domain->actions['show'] }}?edit=renew#edit-renew">Renew now</a>@endif</x-slot:actions>
 </x-domains::customer.head>
@@ -46,9 +47,16 @@
 @include('domains::partials.notices', ['fieldKeys'=>['nameservers','contact','dns','srv','ds','glue']])
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']" :state="$notice['state'] ?? null">{{ $notice['text'] }}</x-domains::customer.notice>@endif
 <x-domains::customer.split>
-@if ($orderPayment)
-<x-domains::customer.section id="domain-order" :title="$orderPayment['title']" :note="$orderPayment['note']">
-<x-slot:link><a class="domains-btn domains-btn--primary domains-btn--sm" href="{{ $orderPayment['url'] }}">{{ $orderPayment['label'] }}</a></x-slot:link>
+@if ($unpaid && $sheet->head === 'pay')
+<x-domains::customer.section id="domain-order" :title="$domain->order['kind'] === 'transfer' ? 'Domain transfer' : 'Domain registration'">
+<p class="domains-hint">Starts after payment in full.</p>
+@isset($domain->actions['cancel'])
+<form id="cancel-order" method="POST" action="{{ $domain->actions['cancel'] }}" data-confirm>
+@include('domains::partials.form-key', ['action' => 'cancel-order'])
+@include('domains::management.owner-confirm', ['id' => 'cancel-order', 'open' => session('domains_confirm') === 'cancel-order', 'cancel' => $domain->actions['show'], 'dismiss' => 'Keep order',
+    'title' => 'Cancel the order for '.$domain->name.'?', 'button' => 'Cancel order', 'risk' => ($domain->invoiceLink['shared'] ? 'We’ll remove this domain from ' : 'We’ll cancel ').\Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::invoice($domain->invoiceLink['name']).'.'])
+</form>
+@endisset
 </x-domains::customer.section>
 @endif
 @if ($sections)
