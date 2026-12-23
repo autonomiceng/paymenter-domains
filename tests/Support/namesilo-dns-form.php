@@ -29,6 +29,7 @@ $dnsExchange=static function($origin,$cmd,$p,$timeout)use($wire,$managementExcha
     if(!str_starts_with($cmd,'dns')){return $managementExchange($origin,$cmd,$p,$timeout);}
     $reply=['code'=>300,'detail'=>'synthetic'];
     if($cmd==='dnsListRecords'){
+        if($wire->fault==='down'){throw new RuntimeException('Synthetic unread DNS list');}
         if($wire->fault!=='missing'){$reply['resource_record']=array_map(fn($r)=>['record_id'=>$r['record_id'],'type'=>$r['type'],'host'=>($r['name']==='@'?'':$r['name'].'.').$p['domain'],'value'=>$r['address'],'ttl'=>$r['ttl'],'distance'=>$r['mx_pref']],$wire->records);}
     }elseif($cmd==='dnsSecListRecords'){ // Recorded 2026-12-22: no list without records, and other field names than the documentation's.
         $reply=$wire->ds?$reply+['ds_record'=>$wire->ds]:['code'=>300,'detail'=>'You have not created any DS records for this domain yet.'];

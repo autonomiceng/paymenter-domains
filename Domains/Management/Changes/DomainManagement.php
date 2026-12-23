@@ -208,6 +208,7 @@ final class DomainManagement
             // NameSilo is the only accepted durable profile creator; no generic inventory acknowledgement.
             if($op->action==='contact_profile'&&$op->registrar_key==='namesilo'){$valid=count($facts)===1&&is_string($facts['profile_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['profile_id']);}
             if($op->action==='dns' && ManagementSequence::index($op->policy['management'] ?? null)!==null) { $valid=count($facts)===1 && is_string($facts['record_id']??null) && preg_match('/^[a-zA-Z0-9]{1,128}$/D',$facts['record_id']); }
+            if(in_array($op->action,['dns','ds_add','ds_delete'],true) && ManagementSequence::index($op->policy['management'] ?? null)!==null && $facts===['refused'=>true]) { $valid=true; }
             if(!$valid){throw new \DomainException('Invalid management acknowledgement.');}
             $this->attempts->acknowledge($op, $g->read, $facts);
         }, authorize: false);

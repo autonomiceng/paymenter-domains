@@ -55,8 +55,8 @@ final readonly class DnsPage
     /** How a save ended without being saved, for what was still $asked. Only a recorded refusal is the registrar's. A sequence that ends early without one never sent its rest. */
     private static function ending(Operation $op,?string $outcome,string $asked,bool $partly): string
     {
-        if ($partly) { return $asked.' left'; }
-        return match($outcome) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',default=>ManagementSequence::plan($op->policy['management'])!==null?'unsent':'unconfirmed' };
+        if ($partly&&$outcome!==RequestStatus::NOT_CONFIRMED) { return $asked.' left'; }
+        return match($outcome) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',RequestStatus::NOT_CONFIRMED=>'unconfirmed',default=>ManagementSequence::plan($op->policy['management'])!==null?'unsent':'unconfirmed' };
     }
     private static function saved(Domain $d,OwnedDomain $page,bool $failed): array
     {
