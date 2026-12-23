@@ -7,13 +7,15 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\{Hidden,Textarea};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
+use Illuminate\Support\HtmlString;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalCycles,RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
@@ -32,6 +34,7 @@ final class HoldingActions
         StaffHoldingReview::CHANGED=>self::CHANGED,
         StaffSettingsReview::KEY_USED=>self::CHANGED,HoldingNativeIdentity::AUTHORITY_CHANGED=>self::CHANGED,
         StaffHoldingReview::HISTORY_FULL=>'History for this domain is full. Ask your site admin.',
+        RenewalCycles::OFF_REFUSED=>"The renewal invoice couldn't be cancelled, so nothing changed. Check its payments, then try again.",
         StaffHoldingReview::RESUME_UNPROVEN=>"The service isn't active, the registration isn't confirmed yet, or the service has an immediate cancellation. Check the service, then try again.",
         StaffHoldingReview::RESTORE_OWED=>'A renewal is still open. Resolve the renewal request or invoice, then try again.',
         StaffHoldingReview::RESTORE_UNREAD=>'We couldn’t verify the expiry date with the registrar. Select Sync now and try again.',
@@ -39,18 +42,19 @@ final class HoldingActions
     public static function make(Domain $d): array
     {
         if(!Staff::can('admin.domains.manage')){return [];}
-        try{$l=HoldingLocks::take($d,advisory:true);$stamp=StaffHoldingReview::stamp($l);$stopped=RenewalStop::blocked($l);}catch(\Exception){return [];}
+        try{$l=HoldingLocks::take($d,advisory:true);$stamp=StaffHoldingReview::stamp($l);$stopped=RenewalStop::blocked($l);
+            $renewal=$l['operations']->first(fn($op)=>RenewalCycles::offEffect($op,$l)!==null);$effect=RenewalCycles::offEffect($renewal,$l);}catch(\Exception){return [];}
         try{$restored=StaffHoldingReview::restorable($l,app(Clock::class)->now());}catch(\Exception){$restored=null;}
         $out=[];
         foreach(StaffHoldingReview::ACTIONS as$name=>$unused){
             $block=$name==='stop'&&!$stopped&&RenewalStop::ownerOff($l);
             $label=$block?'Block renewals':(self::LABELS[$name]??StaffHoldingReview::ACTIONS[$name]);
-            $confirm=$block||$name==='restored'?$label:$label.' auto-renew';
-            $out[]=Action::make($name)->label($label)->color('gray')->modalSubmitAction(fn(Action $action)=>$name==='stop'?$action->color('danger'):$action)
+            $confirm=$block||$name==='restored'?$label:$label.' auto-renew';$partial=$name==='stop'&&$effect==='partial';
+            $out[]=Action::make($name)->label($label)->color('gray')->modalSubmitAction(fn(Action $action)=>$partial?false:($name==='stop'?$action->color('danger'):$action))
                 ->visible(fn()=>Staff::can(StaffHoldingReview::permission($name))&&match($name){'stop'=>!$stopped&&DomainDecisions::registered($d),'resume'=>$stopped,'restored'=>$restored!==null})
-                ->requiresConfirmation()->modalHeading($name==='restored'?'Was this domain restored at the registrar?':$confirm.'?')->modalSubmitActionLabel($confirm)
-                ->modalDescription(self::description($name,$block,$restored))->modalWidth('lg')
-                ->schema([Hidden::make('review_key')->default(fn()=>StaffHoldingReview::ticket((int)Auth::id(),(int)$d->id,$name,$stamp,app(Clock::class))),
+                ->requiresConfirmation()->modalHeading($name==='restored'?'Was this domain restored at the registrar?':$confirm.'?')->modalSubmitActionLabel($confirm)->modalCancelActionLabel($partial?'Close':null)
+                ->modalDescription(self::description($name,$block,$effect,$renewal?->invoice_id,$restored))->modalWidth('lg')
+                ->schema($partial?[]:[Hidden::make('review_key')->default(fn()=>StaffHoldingReview::ticket((int)Auth::id(),(int)$d->id,$name,$stamp,app(Clock::class))),
                     // The history keeps who confirmed a restore, when and both dates. A reason would only repeat them.
                     ...($name==='restored'?[]:[Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(3)
                         ->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])])])
@@ -70,13 +74,20 @@ final class HoldingActions
         }
         return $out;
     }
-    public static function description(string $action,bool $block=false,?string $restored=null): string
+    /** What the confirm says: the facts of the customer's dialog (RenewalPayment::offRisk) in staff words. */
+    private static function description(string $action,bool $block,?string $effect,?int $invoice,?string $restored): string|HtmlString
     {
-        return match($action){
-            'stop'=>($block?'The customer won’t be able to renew manually or turn auto-renew back on.':'Stops new renewal invoices.')
-                .' Invoices already sent stay payable, and renewal requests already created may still run.',
-            'resume'=>'Restarts renewal invoices and removes any pending service cancellation.',
-            'restored'=>'This updates the expiry date to '.StaffTime::day($restored).' for reminders and renewal invoices.',
+        if($action==='resume'){return 'Restarts renewal invoices and removes any pending service cancellation.';}
+        if($action==='restored'){return 'This updates the expiry date to '.StaffTime::day($restored).' for reminders and renewal invoices.';}
+        $name=$invoice===null?'':Facts::invoiceName($invoice);
+        if($effect==='partial'){
+            $url=Facts::invoiceUrl($invoice);
+            return new HtmlString(($url?'<a class="fi-link domains-link" href="'.e($url).'">'.e($name).'</a>':e($name)).' is partly paid. Cancel the invoice first, and its payment goes back to the customer.');
+        }
+        return ($block?'The customer won’t be able to renew manually or turn auto-renew back on.':'Stops new renewal invoices.').match($effect){
+            'cancel'=>' Cancels '.$name.', the unpaid renewal invoice.',
+            'keep'=>' The payment for '.$name.' is processing. If it goes through, the domain renews. If not, the invoice is cancelled.',
+            default=>'',
         };
     }
 }

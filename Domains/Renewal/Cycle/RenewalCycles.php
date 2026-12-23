@@ -27,6 +27,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 /** Explicit internal financial transitions. Native UI/scheduling are separate consumers. */
 final readonly class RenewalCycles
 {
@@ -149,64 +150,73 @@ final readonly class RenewalCycles
         return self::retirePicked($seed, static fn (Operation $op): bool => (int) $op->id === $id, 'Unpaid renewal cancelled', $this->clock)[0]
             ?? throw new \DomainException('Unpaid terminal proof unavailable.');
     }
-    /** Retire the full eligible set; one open invoice defers it until the next decision. $within decides more around it, under the same locks.
+    /** Retire the full eligible set; one open invoice defers it until the next decision.
      * @return list<Operation> */
-    private static function retirePicked(Domain $seed, \Closure $pick, string $reason, Clock $clock, ?\Closure $within = null): array
+    private static function retirePicked(Domain $seed, \Closure $pick, string $reason, Clock $clock): array
+    {
+        return self::decide($seed, static fn (array $l): array => self::retireEligible($l, $pick, $reason, $clock)) ?? [];
+    }
+    private static function retireEligible(array $l, \Closure $pick, string $reason, Clock $clock): array
+    {
+        $eligible = $l['operations']->filter(fn ($op) => $pick($op, $l) && self::canRetireUnpaid($op, $l));
+        PaymentClearance::requireClear($l, $eligible->pluck('invoice_id'));
+        return $eligible->map(fn ($op) => self::retireLocked($op, $l, $reason, $clock))->values()->all();
+    }
+    /** One decision under the holding's locks; null while an open payment can't be cancelled, with nothing saved. */
+    private static function decide(Domain $seed, \Closure $decision, ?int $staff = null): ?array
     {
         try {
-            return PaymentClearance::run((int) $seed->user_id, static function () use ($seed, $pick, $reason, $clock, $within): array {
-                $l = HoldingLocks::take($seed);
-                $retire = static function () use ($l, $pick, $reason, $clock): array {
-                    $eligible = $l['operations']->filter(fn ($op) => $pick($op, $l) && self::canRetireUnpaid($op, $l));
-                    PaymentClearance::requireClear($l, $eligible->pluck('invoice_id'));
-                    return $eligible->map(fn ($op) => self::retireLocked($op, $l, $reason, $clock))->values()->all();
-                };
-                return $within ? $within($l, $retire) : $retire();
-            });
+            return PaymentClearance::run((int) $seed->user_id, static fn (): array => $decision(HoldingLocks::take($seed, $staff)));
         } catch (PaymentClearanceFailure $e) {
-            if ($e->openInvoices !== null) { return []; }
+            if ($e->openInvoices !== null) { return null; }
             throw new \DomainException($e->getMessage(), 0, $e);
         }
     }
-    /** Auto-renew turns off and every unpaid renewal closes, or neither. $require checks the actor before any payment is cancelled. */
-    public static function turnOff(Domain $seed, \Closure $require, \Closure $save, Clock $clock): void
+    /** The one way Auto-renew turns off, for the customer, staff, a refund and the daily run: Off is saved and every unpaid renewal closes, or neither.
+     * $check proves the actor before any payment is cancelled and returns the save. Without a save Off already stands, and only renewals issued before it close. */
+    public static function turnOff(Domain $seed, Clock $clock, ?\Closure $check = null, ?int $staff = null): void
     {
-        $decided = false;
-        self::retirePicked($seed, static fn (): bool => true, self::OFF_REASON, $clock, static function (array $l, \Closure $retire) use ($require, $save, &$decided): array {
-            $require($l);
-            // An old form can't cancel what the customer ordered after turning it off.
-            if (RenewalStop::ownerOff($l)) { $decided = true; return []; }
-            $closed = $retire();
+        $save = null;
+        $closed = self::decide($seed, static function (array $l) use ($check, $clock, &$save): array {
+            $save = $check ? $check($l) : null; $off = $save ? null : self::offSince($l['domain']);
+            $closed = self::retireEligible($l, static fn ($op): bool => $save !== null || ($off !== null && $op->created_at < $off), self::OFF_REASON, $clock);
+            if ($save === null) { return $closed; }
             foreach ($l['operations'] as $op) {
                 if (self::payable($op, $l) && self::offEffect($op, $l) !== 'keep') { throw new \DomainException(self::OFF_REFUSED); }
             }
-            $save($l); $decided = true;
+            $save();
             return $closed;
-        });
-        // The payment owner could not cancel an open payment, so nothing was saved.
-        if (!$decided) { throw new \DomainException(self::OFF_REFUSED); }
+        }, $staff);
+        if ($closed === null && $save) { throw new \DomainException(self::OFF_REFUSED); }
+    }
+    /** When the customer or staff last turned Auto-renew off; null while it is on. */
+    private static function offSince(Domain $d): ?\DateTimeInterface
+    {
+        $policy = RenewalStop::policy($d);
+        return max(($policy['owner_auto_renew'] ?? true) === false ? OwnerAutoRenew::changedAt((int) $d->id) : null,
+            ($policy['renewals_stopped'] ?? false) ? StaffHoldingReview::stoppedAt($policy) : null);
     }
     private static function payable(Operation $op, array $l): bool
     {
         return $op->action === 'renew' && $op->funding_basis === 'paid_invoice' && !in_array($op->state, RequestStatus::FINISHED, true)
             && $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'pending';
     }
-    /** What turning Auto-renew off does to an open renewal invoice: cancel it, keep it for the payment being processed, or null when neither is possible. */
+    /** What turning Auto-renew off does to an open renewal invoice: cancel it, keep it for the payment being processed, or refuse while it is partly paid. Null when none of them can be proven. */
     public static function offEffect(?Operation $op, array $l): ?string
     {
         if (!$op || !self::payable($op, $l)) { return null; }
         if (self::canRetireUnpaid($op, $l)) { return 'cancel'; }
         // The same proof must close the invoice if that payment fails.
-        return self::canRetireUnpaid($op, [...$l, 'transactions' => $l['transactions']->where('status', '!=', InvoiceTransactionStatus::Processing)]) ? 'keep' : null;
+        if (self::canRetireUnpaid($op, [...$l, 'transactions' => $l['transactions']->where('status', '!=', InvoiceTransactionStatus::Processing)])) { return 'keep'; }
+        return self::moneyMoved($l, (int) $op->invoice_id) ? 'partial' : null;
     }
     /** An invoice kept for a payment closes once that payment fails. One ordered after Auto-renew was turned off stays. */
     public function closeOffUnpaid(int $domainId): void
     {
         OperationClaims::outside(); $seed = Domain::findOrFail($domainId);
-        if ((RenewalStop::policy($seed)['owner_auto_renew'] ?? true) !== false
-            || !$seed->operations()->where('action', 'renew')->whereIn('state', ['waiting', 'queued', 'held'])->exists()
-            || !($off = OwnerAutoRenew::changedAt($domainId))) { return; }
-        self::retirePicked($seed, static fn ($op, $l) => RenewalStop::ownerOff($l) && $op->created_at < $off, self::OFF_REASON, $this->clock);
+        // Every domain passes here each day; take row locks only when an unpaid renewal may remain.
+        if (!$seed->operations()->where('action', 'renew')->whereIn('state', ['waiting', 'queued', 'held'])->exists() || !self::offSince($seed)) { return; }
+        self::turnOff($seed, $this->clock);
     }
     /** Local expiry cleanup, independent of renewal preferences and billing switches. */
     public function expireUnpaid(int $domainId): void

@@ -15,7 +15,7 @@
 @include('domains::partials.form-key', ['action' => 'auto-renew'])
 <input type="hidden" name="enabled" value="{{ $on ? '0' : '1' }}">
 @if ($on)
-@include('domains::management.owner-confirm', ['id' => 'auto-renew', 'open' => session('domains_confirm') === 'auto-renew', 'cancel' => $domain->actions['show'], 'title' => 'Turn off auto-renew?', 'button' => 'Turn off',
+@include('domains::management.owner-confirm', ['id' => 'auto-renew', 'open' => session('domains_confirm') === 'auto-renew', 'cancel' => $domain->actions['show'], 'title' => 'Turn off auto-renew?', 'button' => ($domain->autoRenew['invoice'] ?? null) === 'partial' ? null : 'Turn off',
     'risk' => \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::offRisk($domain)])
 @endif
 </form>

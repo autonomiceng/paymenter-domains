@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
+use Illuminate\Support\HtmlString;
 /** The Auto-renew row's line: how renewals are set to be paid. It never says what will be charged or when. */
 final class RenewalPayment
 {
@@ -28,13 +29,15 @@ final class RenewalPayment
         };
     }
     /** What turning Auto-renew off does, for its dialog. Empty once this renewal is paid: the switch no longer decides it. */
-    public static function offRisk(OwnedDomain $domain): string
+    public static function offRisk(OwnedDomain $domain): string|HtmlString
     {
         $invoice = $domain->invoiceLink['name'] ?? null; $expires = $domain->name.' expires'.($domain->expiry ? ' on '.StaffTime::day($domain->expiry) : '');
+        $link = static fn (string $text, ?string $url): string => $url === null ? e($text) : '<a class="domains-a" href="'.e($url).'">'.e($text).'</a>';
         return match (true) {
             ($domain->autoRenew['invoice'] ?? null) === 'cancel' => 'We’ll cancel '.$invoice.'. '.$expires.'.',
             ($domain->autoRenew['invoice'] ?? null) === 'keep' => 'Your payment for '.$invoice.' is processing. If it goes through, '.$domain->name.' renews until '
                 .StaffTime::day($domain->invoiceLink['until']).'. If not, it expires on '.StaffTime::day($domain->expiry).'.',
+            ($domain->autoRenew['invoice'] ?? null) === 'partial' => new HtmlString($link((string) $invoice, $domain->invoiceLink['url']).' is partly paid. '.$link('Contact support', Missing::supportUrl()).' to turn off Auto-renew.'),
             ($domain->invoiceLink['status'] ?? null) === 'paid' => '',
             default => $expires.' unless you renew it.',
         };

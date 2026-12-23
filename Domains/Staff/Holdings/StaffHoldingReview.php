@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingAnchor, HoldingLocks};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
-/** Review a single holding. No catalogue publication or issued-debt mutation. */
+/** Review a single holding. No catalogue publication; stop cancels the unpaid renewal invoice as the customer's switch does. */
 final class StaffHoldingReview
 {
     public const ACTIONS=['stop'=>'Turn off renewal invoices','resume'=>'Turn on renewal invoices','restored'=>'Confirm restore'];
@@ -67,8 +67,8 @@ final class StaffHoldingReview
         OperationClaims::outside();self::permission($action);$seed=Domain::findOrFail($domain);
         // No registrar call runs under the locks. The stamp in the ticket proves below that nothing changed since this read began.
         $read=$action==='restored'?$this->read($seed):null;
-        FreshTransaction::run(function()use($actor,$seed,$action,$ticket,$reason,$read):void {
-            $l=HoldingLocks::take($seed,(int)$actor->id);$d=$l['domain'];$s=$l['service'];$staff=$l['staff'];
+        $check=function(array $l)use($actor,$action,$ticket,$reason,$read):\Closure {
+            $d=$l['domain'];$s=$l['service'];$staff=$l['staff'];
             if(!$staff||!$staff->hasPermission('admin.domains.view')||!$staff->hasPermission('admin.domains.manage')
                 ||!$staff->hasPermission(self::permission($action))){throw new \DomainException(self::STAFF_REQUIRED);}
             if($action!=='restored'){StaffReason::require($reason);}
@@ -81,16 +81,26 @@ final class StaffHoldingReview
                     ||$l['cancel']->where('service_id',$s->id)->contains(fn($r)=>!($r instanceof \App\Models\ServiceCancellation)||$r->type!=='end_of_period')){
                     throw new \DomainException(self::RESUME_UNPROVEN);}
             }
-            if($action==='resume'){foreach($l['cancel']->where('service_id',$s->id)as$row){$row->delete();}}
-            $expiry=$d->provider_expires_at;
-            if($action==='restored'){$this->restore($l,$read);}
-            else{$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'renewals_stopped'=>$action==='stop']]);}
-            // No native Service write: retain its paid status and already-null expiry.
-            $history[]=['key'=>$t['key'],'actor_id'=>(int)$staff->id,'action'=>$action,...($action==='restored'?[]:['reason'=>$reason]),'at'=>$this->clock->now()->format(DATE_ATOM),
-                'before'=>$before,'after'=>self::state($l)];
-            $d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'staff_holdings'=>$history]]);
-            if($action==='restored'&&ObservationProjection::renewed($d,$expiry)){HoldingObservationWork::renewed($d,$this->clock->now());}
-        });
+            return function()use($l,$d,$s,$staff,$t,$history,$before,$action,$reason,$read):void {
+                if($action==='resume'){foreach($l['cancel']->where('service_id',$s->id)as$row){$row->delete();}}
+                $expiry=$d->provider_expires_at;
+                if($action==='restored'){$this->restore($l,$read);}
+                else{$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'renewals_stopped'=>$action==='stop']]);}
+                // No native Service write: retain its paid status and already-null expiry.
+                $history[]=['key'=>$t['key'],'actor_id'=>(int)$staff->id,'action'=>$action,...($action==='restored'?[]:['reason'=>$reason]),'at'=>$this->clock->now()->format(DATE_ATOM),
+                    'before'=>$before,'after'=>self::state($l)];
+                $d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'staff_holdings'=>$history]]);
+                if($action==='restored'&&ObservationProjection::renewed($d,$expiry)){HoldingObservationWork::renewed($d,$this->clock->now());}
+            };
+        };
+        if($action==='stop'){RenewalCycles::turnOff($seed,$this->clock,$check,(int)$actor->id);return;}
+        FreshTransaction::run(static fn()=>$check(HoldingLocks::take($seed,(int)$actor->id))());
+    }
+    /** When staff last stopped renewals, from the holding's own history. */
+    public static function stoppedAt(array $policy): ?\DateTimeImmutable
+    {
+        $at=collect($policy['staff_holdings']??[])->where('action','stop')->last()['at']??null;
+        return $at===null?null:new \DateTimeImmutable($at);
     }
     /** The later date to confirm once staff restored this holding at the registrar. An unsettled renewal we sent there owns that date itself. */
     public static function restorable(array $l,\DateTimeImmutable $now): ?string

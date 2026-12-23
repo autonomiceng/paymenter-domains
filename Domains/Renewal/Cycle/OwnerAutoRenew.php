@@ -26,16 +26,17 @@ final readonly class OwnerAutoRenew
     public function set(User $actor,int $id,bool $enabled): void
     {
         OperationClaims::outside();$seed=Domain::findOrFail($id);
-        $require=static function(array $l)use($actor):void {
+        $check=function(array $l)use($actor,$enabled):?\Closure {
             if((int)$actor->id!==(int)$l['user']->id) {
                 throw new \DomainException('Domain renewal is unavailable.');
             }
             if(!self::available($l)){throw new \DomainException('Auto-renew cannot be changed for this domain.');}
+            // Nothing to save, so an old form can't cancel what the customer ordered after turning it off.
+            return $enabled===!RenewalStop::ownerOff($l)?null:fn()=>$this->save($l,$actor,$enabled);
         };
-        if(!$enabled){RenewalCycles::turnOff($seed,$require,fn(array $l)=>$this->save($l,$actor,false),$this->clock);return;}
-        FreshTransaction::run(function()use($actor,$seed,$require):void {
-            $l=HoldingLocks::take($seed);$require($l);
-            $this->save($l,$actor,true);
+        if(!$enabled){RenewalCycles::turnOff($seed,$this->clock,$check);return;}
+        FreshTransaction::run(static function()use($seed,$check):void {
+            if($save=$check(HoldingLocks::take($seed))){$save();}
         });
     }
     /** When the owner's choice last changed, from its audit row. */
@@ -60,7 +61,6 @@ final readonly class OwnerAutoRenew
     private function save(array $l,User $actor,bool $enabled): void
     {
         $d=$l['domain'];
-        if($enabled===!RenewalStop::ownerOff($l)){return;}
         if(!$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'owner_auto_renew'=>$enabled]])){throw new \DomainException('Auto-renew could not be saved.');}
         Audit::append($d->id,'owner_auto_renew',['actor_id'=>(int)$actor->id,
             'before_revision'=>$enabled?'off':'on','after_revision'=>$enabled?'on':'off',

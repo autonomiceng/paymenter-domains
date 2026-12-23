@@ -174,6 +174,6 @@ $payment=$cardFor($purchase->invoice);
 $quote=$review($payment);
 same('keep',$quote['lines'][$purchase->invoice_item_id]['effect'],'An unpaid renewal permits refunding the completed term');
 $decide($payment,$quote,[$purchase->invoice_item_id=>200]);
-same([true,'cancelled','rejected',0],[RenewalStop::ownerOff(RenewalStop::read($domain->fresh())),$unpaid->fresh()->status,$pending->fresh()->state,$unpaid->transactions()->count()],
+same([true,'cancelled','rejected',0,'Auto-renew turned off'],[RenewalStop::ownerOff(RenewalStop::read($domain->fresh())),$unpaid->fresh()->status,$pending->fresh()->state,$unpaid->transactions()->count(),$pending->fresh()->policy['unpaid_retirement']['reason']??null],
     'Turning Auto-renew off cancels the unpaid renewal and moves none of its money');
 $nativeSuccessful=true;
