@@ -75,7 +75,7 @@ FROZEN_WAIT_SITES = {
     'Support/native-paid-hooks-cases.php': {'unchecked operation': 3},
     'Support/operation-fixture.php': {
         'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1, 'unchecked execute': 1,
-        'unchecked submitCode': 1,
+        'unchecked readyCheckout': 1, 'unchecked submitCode': 1,
     },
     'Support/owned-tone-cases.php': {'seed': 2},
     'Support/paired-driver.php': {'unchecked commerceCheckout': 1},
@@ -97,7 +97,7 @@ FROZEN_WAIT_SITES = {
     'Support/transfer-completion-namesilo-fixture.php': {'unchecked execute': 1, 'unchecked run': 1},
     'Support/transfer-dispatch-fixture.php': {'input write': 1, 'unchecked execute': 3},
     'Support/transfer-fixture.php': {
-        'seed': 1, 'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1, 'unchecked submitCode': 1,
+        'seed': 1, 'unchecked commerceLegacyCheckout': 1, 'unchecked readyCheckout': 1, 'unchecked submitCode': 1,
     },
     'Support/transfer-input-evidence-ready.php': {'input write': 1, 'unchecked paymentAccepted': 1},
     'Support/transfer-input-fixture.php': {'unchecked commerceLegacyCheckout': 1},
@@ -440,6 +440,7 @@ class MetricsTest(unittest.TestCase):
                 ("$engine->execute($op->id); StoredWait::unpaid($op)->check('Late');", 'unchecked execute'),
                 ("ExtensionHelper::addPayment($id, null, 10); StoredWait::unpaid($op)->check('Paid');", 'unchecked addPayment'),
                 ("commerceCheckout($user, $cart); StoredWait::unpaid($op)->check('Checkout');", 'unchecked commerceCheckout'),
+                ("readyCheckout($cart, $admission); StoredWait::unpaid($op)->check('Checkout');", 'unchecked readyCheckout'),
                 ("$management->run($op->id, $driver); StoredWait::unpaid($op)->check('Run');", 'unchecked run'),
                 ("$billing->invoice($holding->id, $user); StoredWait::unpaid($op)->check('Bill');", 'unchecked invoice'),
                 # An unused checkpoint is built and never checked.

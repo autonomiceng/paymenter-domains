@@ -74,9 +74,12 @@ Illuminate\Database\Connection::resolverFor('sqlite', static fn ($pdo, $database
         }
     });
 $app = require $fixture.'/bootstrap/app.php';
+require_once __DIR__.'/Support/after-response-jobs.php';
+nativeRunAfterResponseJobsOnce($app);
 // Ordinary fixture cache flushes release synthetic worker slots, not the send allowance.
 $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,
-    static fn()=>config(['cache.limiter'=>'domains-test','cache.stores.domains-test'=>[...config('cache.stores.database'),'table'=>'fixture_limiter_cache']]));
+    // Paymenter ships without this development package's error recorders, which keep every query of the process.
+    static fn()=>config(['ignition.recorders'=>[],'cache.limiter'=>'domains-test','cache.stores.domains-test'=>[...config('cache.stores.database'),'table'=>'fixture_limiter_cache']]));
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 config(['hashing.bcrypt.rounds' => 4, 'audit.enabled' => false, 'settings.mail_disabled' => true,
     'settings.default_currency' => 'USD', 'settings.tax_enabled' => false, 'settings.theme' => 'default']);

@@ -4,7 +4,6 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 // Native invoices, claims and the actual Filament action must agree; reuse the existing offline fixture.
 $fixtureRegistrars = ['enom'];
-$fixtureReadyRegistration = true;
 require_once __DIR__.'/Support/fixture-cases.php';
 require __DIR__.'/Support/staff-operation-fixture.php';
 use Illuminate\Support\Facades\{Auth, DB, Queue};

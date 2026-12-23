@@ -20,7 +20,7 @@ $export((string) getenv('PAYMENTER_TEST_OPERATION_EXPORT'), false);
 
 // Use the same catalogue refresh, native checkout and successful transaction as reconciliation.
 activeCommerceFacts($clock->now(), $clock->now()->modify('+1 day'), $ports);
-$order = $paidRegistration(fundedRegistrationFixtureName());
+$order = $new(fundedRegistrationFixtureName());
 $invoice = App\Models\Invoice::findOrFail($order->invoice_id);
 same('paid', $invoice->status, 'Seed contains a funded native invoice');
 $transaction = $invoice->transactions()->sole();

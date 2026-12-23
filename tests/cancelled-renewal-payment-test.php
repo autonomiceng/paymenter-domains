@@ -2,7 +2,6 @@
 // Native payment on a cancelled renewal is recorded, then returned as account credit; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
-$fixtureReadyRegistration = true;
 $reuseRenewalHolding = true;
 require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{Credit,Gateway,InvoiceTransaction};

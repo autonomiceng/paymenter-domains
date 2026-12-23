@@ -1,7 +1,6 @@
 <?php
 // Enom d1392a8 late retired and unsuitable paid renewal refunds; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-$fixtureReadyRegistration = true;
 $reuseRenewalHolding = true;
 require __DIR__.'/Support/renewal-execution.php';
 require_once __DIR__.'/Support/attempt-phase.php';

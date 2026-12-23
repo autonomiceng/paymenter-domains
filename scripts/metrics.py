@@ -467,7 +467,7 @@ WAIT_STATES = {'waiting', 'awaiting_payment', 'awaiting_code'}
 WAIT_INPUTS = {'epp', 'code_saved_at', 'paid_at', 'code_cleared'}
 # Checkout, bill, payment, code input, worker or engine run, pay check and recovery calls that leave or move a wait.
 WAIT_ACTIONS = (r'(?:->|::)(paymentAccepted|submitCode|execute|run|holdUnclaimed|operation|addPayment|retireUnpaid'
-                r'|creditRetired|stop)\s*\(|->(invoice)\s*\(\s*\$|(?<!function )\b(commerce(?:Legacy)?Checkout)\s*\(')
+                r'|creditRetired|stop)\s*\(|->(invoice)\s*\(\s*\$|(?<!function )\b((?:commerce(?:Legacy)?|ready)Checkout)\s*\(')
 WAIT_SEAMS = ('transfer-fixture.php', 'transfer-input-fixture.php')
 # An attempted action inside one balanced checkedAttempt call is proved by its consumers' observations.
 CHECKED_ATTEMPT = r'(?<!function )\bcheckedAttempt\s*\('

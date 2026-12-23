@@ -8,6 +8,7 @@ require __DIR__.'/commerce.php';
 require_once __DIR__.'/namesilo-account-guard.php';
 require_once __DIR__.'/offline-acquisition.php';
 require __DIR__.'/native-commerce.php';
+require_once __DIR__.'/ready-checkout.php';
 require_once __DIR__.'/native-financial-snapshot.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
@@ -94,7 +95,7 @@ $prepareTransfer = static function (Operation $op, bool $paid = true, bool $code
     $state->query = OperationClaims::query($op,$op->domain); return $op->fresh();
 };
 $startsWithRetainedTransfer = $fixtureRetainedTransfer ?? false;
-$newTransfer = static function ($name, int $i=0, bool $paid=true, bool $code=true) use ($user,$native,$fixturePorts,$tlds,$prepareTransfer,$historicalTransfer,$startsWithRetainedTransfer): Operation {
+$newTransfer = static function ($name, int $i=0, bool $paid=true, bool $code=true) use ($user,$native,$admission,$fixturePorts,$tlds,$prepareTransfer,$historicalTransfer,$startsWithRetainedTransfer): Operation {
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
     $policy = DB::table('domains_sales_policies')->where('tld','com')->first();
     if ((int) $policy->server_id !== $tlds[$i]->server_id) { activeFixtureSeller($fixturePorts,'com',$policy->revision,$tlds[$i]->server_id,true,true); }
@@ -104,7 +105,7 @@ $newTransfer = static function ($name, int $i=0, bool $paid=true, bool $code=tru
         // Synthetic retained transfers can have incomplete contacts from the former checkout.
         try { \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::validate($tlds[$i]->registrar_key, \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($user)); $legacyContacts=false; }
         catch (\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation) { $legacyContacts=true; }
-        $legacyContacts?commerceLegacyCheckout($user,$cart):commerceCheckout($user,$cart);
+        $legacyContacts?commerceLegacyCheckout($user,$cart):readyCheckout($cart,$admission);
         $op = Domain::where('domain',$name)->sole()->operations()->sole();
         // A complimentary account (set by the test) funds checkout at once, so the transfer waits for its code.
         $complimentary=\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::authorization($user->id)!==null;}
