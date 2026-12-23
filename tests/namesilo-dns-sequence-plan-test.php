@@ -20,9 +20,9 @@ same([300,600],array_column(DnsSequence::replacement($original,$payload)['record
 $reject(fn()=>DnsSequence::replacement(['state'=>'complete','records'=>[$otherA,$a]],$payload)); // stale row positions
 $updated=array_replace($a,['address'=>'192.0.2.2']);$added=array_diff_key(array_replace($txt,['name'=>'new','ttl'=>301]),['record_id'=>true]);
 $steps=DnsSequence::plan('example.com',$before,[$updated,$added,$srv]);
-same(['update','delete','add'],array_column($steps,'kind'),'One deterministic delta per writable change; opaque records are preserved');
+same(['update','add','delete'],array_column($steps,'kind'),'One deterministic delta per writable change; opaque records are preserved');
 same($a,$steps[0]['before'],'Update retains original ID and TTL');same($updated,$steps[0]['after'],'Update freezes exact requested content');
-same($txt,$steps[1]['before'],'Deletion names the observed record');
+same($txt,$steps[2]['before'],'Deletion names the observed record');
 $next=['state'=>'complete','records'=>[array_replace($updated,['record_id'=>'newA']),$txt,$caa,$srv]];
 $proof=DnsSequence::confirm($before,$next,$steps[0],null);
 same($next,$proof,'Unique independent readback recovers a lost update response and retains new ID');
@@ -56,6 +56,16 @@ same([['kind'=>'update','before'=>$srv,'after'=>$moved]],DnsSequence::plan('exam
 same([['kind'=>'delete','before'=>$srv]],DnsSequence::plan('example.com',$before,[$a,$txt]),'An SRV record left out is deleted');
 $form=DnsSequence::editor($before);$form=['records'=>$form['records'],'preimage_digest'=>$form['digest'],'record_sources'=>['0','1']];$form['records'][0]['address']='192.0.2.2';
 same(['update'],array_column(DnsSequence::plan('example.com',$before,DnsSequence::replacement($before,$form)['records']),'kind'),'A form save changes its own rows only');
+$off=array_replace($srv,['address'=>'0:0:.','weight'=>0,'port'=>0,'target'=>'.']);
+same([['kind'=>'update','before'=>$off,'after'=>$moved]],DnsSequence::plan('example.com',['state'=>'complete','records'=>[$off]],[$moved]),'A switched-off service gets a real target');
+// A new record goes in before the old one goes, except where the registrar can't hold both.
+$order=static fn(array $saved,array $asked)=>array_column(DnsSequence::plan('example.com',['state'=>'complete','records'=>$saved],$asked),'kind');
+$new=static fn(string $name,string $type,string $address)=>['name'=>$name,'type'=>$type,'address'=>$address,'mx_pref'=>10,'ttl'=>300];
+same(['add','delete'],$order([$otherA],[$new('www','AAAA','2001:db8::1')]),'A changed type is added first');
+same(['add','delete','add','delete'],$order([$a,$otherA],[$new('@','AAAA','2001:db8::1'),$new('www','CNAME','example.net.')]),'Only the record in the way of a CNAME goes first');
+same(['delete','update'],$order([$otherA,$new('blog','CNAME','example.net.')+['record_id'=>'alias']],[array_replace($otherA,['name'=>'blog'])]),'A renamed record waits for the CNAME on its new name');
+$full=array_map(static fn($i)=>array_replace($a,['name'=>'h'.$i,'record_id'=>'h'.$i]),range(1,50));
+same(['delete','add'],$order($full,[...array_slice($full,1),$new('new','A','192.0.2.9')]),'A full list makes room first');
 // A replaced identical request keeps only the exact row its earlier add confirmed.
 $kept=array_replace($txt,['name'=>'new','ttl'=>301,'record_id'=>'made']);$ids=fn($rows)=>array_map(fn($r)=>$r['record_id']??null,$rows);$current=['state'=>'complete','records'=>[$a,$kept]];
 $confirmed=[['input'=>['delta'=>$add],'before'=>['state'=>'complete','records'=>[$a]],'after'=>$current]];

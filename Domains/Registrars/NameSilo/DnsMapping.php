@@ -25,7 +25,7 @@ final class DnsMapping implements \JsonSerializable
     /** Update never changes type. The sequence must express type changes as separately authorized deltas. */
     public static function update(string $domain, #[\SensitiveParameter] array $before, #[\SensitiveParameter] array $after): self
     {
-        self::record($domain, $before);
+        // The saved row only has to be named. One we could not write, such as a service switched off with a target of ".", can still be changed.
         $id = Dns::id($before['record_id'] ?? null);
         if (($before['type'] ?? null) !== ($after['type'] ?? null)
             || (array_key_exists('record_id', $after) && $after['record_id'] !== $id)) {

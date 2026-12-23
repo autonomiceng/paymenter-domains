@@ -31,7 +31,9 @@ in the zone name. A root dot explicitly marks in-zone absolute builder input.
 Provider inventory owners are absolute with or without a root dot and have the
 zone suffix removed exactly once. Apex maps to empty
 `rrhost`. Updates require an observed ID, preserve type and omit undocumented
-`rrtype`. A type change needs separate sequence deltas. IDs are opaque alphanumeric
+`rrtype`. A type change needs separate sequence deltas: the new record is added before the old one is
+deleted, so a refused step leaves the old one working. The delete goes first only for a CNAME on the same
+name, the same record again or a full list. IDs are opaque alphanumeric
 strings, TTL is an unsigned 31-bit value, and MX preference is unsigned 16-bit.
 These are local bounds, not proven provider acceptance limits.
 

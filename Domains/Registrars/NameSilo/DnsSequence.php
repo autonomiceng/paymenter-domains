@@ -58,9 +58,22 @@ final class DnsSequence
         foreach ($before as $id=>$old) {
             if (!isset($seen[$id]) && in_array($old['type'],DnsRecord::SHARED,true)) { $deletes[]=['kind'=>'delete','before'=>$old]; }
         }
-        $steps=[...$updates,...$deletes,...$adds];
-        if (!$steps || count($steps)>50 || count($before)-count($deletes)+count($adds)>50) { throw new \DomainException('No bounded DNS changes to save.'); }
-        return $steps;
+        $size=count($before);$steps=[];
+        if (!$updates&&!$deletes&&!$adds || count($updates)+count($deletes)+count($adds)>50 || $size-count($deletes)+count($adds)>50) { throw new \DomainException('No bounded DNS changes to save.'); }
+        // A failed step stops the rest, so an old record goes last. It goes first only when it is in the way of the next write or the list is full.
+        foreach ([...$updates,...$adds] as $write) {
+            foreach ($deletes as $i=>$delete) {
+                if (self::clash($delete['before'],$write['after']) || $write['kind']==='add'&&$size>=50) { $steps[]=$delete;unset($deletes[$i]);$size--; }
+            }
+            $steps[]=$write;if ($write['kind']==='add') { $size++; }
+        }
+        return [...$steps,...$deletes];
+    }
+    /** Two records that can't both exist: a CNAME beside anything on its name, or the same record twice. */
+    private static function clash(array $a,array $b): bool
+    {
+        $same=static fn(array $row)=>array_diff_key($row,['record_id'=>true,'ttl'=>true]);
+        return $a['name']===$b['name'] && ($a['type']==='CNAME' || $b['type']==='CNAME' || $same($a)===$same($b));
     }
     /**
      * A replaced identical request keeps the rows its earlier changes added. A desired row without an ID takes the ID
