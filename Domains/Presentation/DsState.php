@@ -27,11 +27,17 @@ final class DsState
     public static function nameserversWait(Domain $d): \DateTimeImmutable|bool|null
     {
         $records=ObservationProjection::sections($d)['ds']['facts']['records']??null;
-        // One valid record in a partly read list proves the domain is signed. Only a complete list proves that it isn't.
-        if ($records!==[]) { return $records!==null||!empty(ObservationRecords::current($d)['families']['ds']['records']); }
+        if ($unread=$records===null) {
+            // A DS record we have read stays known until a later whole list shows it is gone. It only blocks a switch and opens no edit.
+            $saved=ObservationRecords::current($d);$ds=$saved['families']['ds']??[];
+            $lists=[$ds['last_good']??[],empty($ds['records'])?[]:$ds+['at'=>$saved['at']]];
+            foreach (ObservationProjection::confirmedReads($d)[0] as $item) { if (in_array($item['op']->action,['ds_add','ds_delete'],true)) { $lists[]=$item['read']['facts']+['at'=>$item['read']['at']]; } }
+            usort($lists,static fn($a,$b)=>($a['at']??'')<=>($b['at']??''));$records=end($lists)['records']??null;
+        }
+        if ($records) { return true; }
         $removed=$d->operations()->where('action','ds_delete')->where('state','succeeded')->where('authority_generation',$d->authority_generation)
             ->where('account_fingerprint',$d->account_fingerprint)->latest('completed_at')->first()?->completed_at?->toImmutable()->modify('+1 day');
-        return $removed>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()?$removed:null;
+        return $removed>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()?$removed:($unread?false:null);
     }
     /** What the customer reads for that wait. $off: this domain's DS changes are off. */
     public static function waitText(\DateTimeImmutable|bool $wait,bool $off=false): string
