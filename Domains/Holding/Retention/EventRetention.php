@@ -21,7 +21,10 @@ final class EventRetention
         OperationClaims::outside();
         if($now<0||$limit<1||$limit>100){throw new \InvalidArgumentException('Invalid retention sweep.');}
         $table=DB::table(Audit::TABLE);
-        foreach(FairDueScan::rows('event_retention',0,(clone $table)->whereNotNull('occurred_at'),$limit) as $hint){
+        // Only rows a step below can move: 13 months for the cold mark, three years for a cold row's payload.
+        $before=static fn(int $months)=>gmdate('Y-m-d H:i:s',self::cutoff($now,$months));
+        $due=(clone $table)->where('occurred_at','<',$before(13))->where(static fn($q)=>$q->where('kind','not like','cold:%')->orWhere('occurred_at','<',$before(36)));
+        foreach(FairDueScan::rows('event_retention',0,$due,$limit) as $hint){
             DB::transaction(static function()use($table,$hint,$now):void {
                 if($hint->owner_id!==null&&!User::whereKey($hint->owner_id)->lockForUpdate()->exists()){return;}
                 if($hint->subject_type==='domain'&&!$hint->owner_id){return;}
