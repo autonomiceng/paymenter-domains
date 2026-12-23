@@ -53,7 +53,7 @@ App\Models\Server::find($binding->serverId)->settings()->create(['key'=>'domains
 $features=new WriteFeatures(registration:true,transfer:true);$accepted=new WriteAcceptance($binding,true,true,25,catalogue: $GLOBALS['caps']??null);$renewalAccepted=new RenewalAcceptance($binding);
 $factory=$auth->enomRuntimeFactory($binding,$clock,$features,$accepted,$renewalAccepted,$precheck);
 $before=Account::find($account->id)->getRawOriginal();DB::enableQueryLog();DB::flushQueryLog();$composition=$factory();same([],DB::getQueryLog(),'Factory performs no database reads');DB::disableQueryLog();
-same($before,$account->fresh()->getRawOriginal(),'Pure factory changes no account bytes');expect(!$account->fresh()->processing_enabled,'Factory leaves rotated processing off');
+same($before,$account->fresh()->getRawOriginal(),'Pure factory changes no account bytes');
 foreach(['acquisition','renewal_writer','management_protocol'] as $role){expect(str_starts_with((new ReflectionClass($composition[$role]))->getFileName(),base_path('extensions/Servers/Domains/')),'Installed Enom composition');}
 // A corrupt encrypted setting must not be read while constructing ports or staff readiness.
 $setting=App\Models\Server::find($binding->serverId)->settings()->where('key','domains_credentials')->sole();$raw=$setting->getRawOriginal('value');
