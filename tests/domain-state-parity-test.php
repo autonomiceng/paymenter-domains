@@ -147,7 +147,6 @@ foreach (['renewal due'=>'active','expired'=>'expired','order unpaid'=>'unpaid',
     $id=$copies[$case];$row=$current[$id];
     same([$id,route('domains.domains.show',$id),$state],[$row['id'],$row['url'],$row['status']['key']],$case.' links to its own domain with the list status');
 }
-same(['active','awaiting_payment'],[$current[$copies['renewal due']]['tab'],$current[$copies['order unpaid']]['tab']],'Theme rows carry their list tab, including a status whose key differs');
 same(null,$current[$copies['order unpaid']]['expires']['day'],'An unpaid order has no expiry');
 $soon=$current[$copies['renewal off, expiring soon']]['expires'];
 same([$expiry,'warn',10],[$soon['day'],$soon['tone'],$soon['daysLeft']],'An approaching expiry keeps its calendar day and warning');

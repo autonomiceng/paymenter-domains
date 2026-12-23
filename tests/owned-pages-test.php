@@ -49,8 +49,9 @@ foreach ([0,1] as $i) {
 $index=$controller->index($request($user))->render();same(2,storefrontDom($index)->query('//tbody/tr')->length,'Only current native and ledger owner records');
 expect(str_contains($index,'data-domains-tone="warn"'),'D3 real summary index actionable status tone');
 $r=$request($user);$r->query->add(['q'=>'other','sort'=>'-name','status'=>'under_review']);$page=$controller->index($r);
-same(1,$page->getData()['domains']->total(),'Owner search and status filter retain the native/ledger predicate');same(2,$page->getData()['filterCounts'][''],'Counts cover only current owner');
-$r->query->set('q','%');same(0,$controller->index($r)->getData()['domains']->total(),'Search wildcard is literal');expect(str_contains($controller->index($r)->render(),'Show all domains'),'Filtered empty state has an escape');
+same(1,$page->getData()['domains']->total(),'Owner search and status filter retain the native/ledger predicate');same(1,$page->getData()['filterCounts'][''],'Current counts only matching owned names');
+$r->query->set('q','%');same(0,$controller->index($r)->getData()['domains']->total(),'Search wildcard is literal');$clear=route('domains.domains.index',['status'=>'under_review','sort'=>'-name']);
+same(1,storefrontDom($controller->index($r)->render())->query('//*[@data-piece="list-empty"]//a[@href="'.$clear.'"]')->length,'Clearing search keeps the selected tab and sort');
 same(0,storefrontDom($controller->index($request($other))->render())->query('//tbody/tr')->length,'Cross-owner index empty');
 // Only visible owned rows determine the index mix, independently of public seller selection.
 foreach ([[$tlds[0]->server_id], []] as $testServers) {

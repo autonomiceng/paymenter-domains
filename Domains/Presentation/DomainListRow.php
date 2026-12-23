@@ -37,14 +37,16 @@ final class DomainListRow
     /** The list tab a row sits under, or null while its status is not resolved. */
     public static function tab(DomainSummary $s): ?string
     { return $s->statusState === null ? null : DomainStatus::tab(StatusPill::key($s->statusState)); }
-    /** The status tabs as [label, count, url, selected]: All, each tab with domains or selected, Inactive last (mock 03).
+    /** The default tab and the dashboard both include pending orders and unresolved statuses. */
+    public static function current(DomainSummary $s): bool { return self::tab($s) !== 'inactive'; }
+    /** The status tabs as [label, count, url, selected]: Current, each tab with domains or selected, Ended last.
      * $url takes the status query value. */
     public static function tabs(array $counts, string $filter, \Closure $url): array
     {
-        $tabs = ['' => ['All domains', $counts[''] ?? 0, $url(null), $filter === '']];
+        $tabs = ['' => ['Current', $counts[''] ?? 0, $url(null), $filter === '']];
         foreach (DomainStatus::SET as $key => [$label]) {
             $tab = DomainStatus::tab($key);
-            if (!isset($tabs[$tab]) && (($counts[$tab] ?? 0) > 0 || $filter === $tab)) { $tabs[$tab] = [$tab === 'inactive' ? 'Inactive' : $label, $counts[$tab] ?? 0, $url($tab), $filter === $tab]; }
+            if (!isset($tabs[$tab]) && (($counts[$tab] ?? 0) > 0 || $filter === $tab)) { $tabs[$tab] = [$tab === 'inactive' ? 'Ended' : $label, $counts[$tab] ?? 0, $url($tab), $filter === $tab]; }
         }
         return array_values($tabs);
     }

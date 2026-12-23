@@ -1,28 +1,34 @@
 @component('layouts.app', ['title' => 'Domains', 'sidebar' => true])
 @php
     $search=$search??''; $filter=$filter??''; $sort=$sort??'expiry'; $perPage=$perPage??25; $filterCounts=$filterCounts??[''=>$domains->total()];
-    $total=array_sum($filterCounts); $params=array_filter(['q'=>$search,'status'=>$filter,'sort'=>$sort==='expiry'?null:$sort,'per_page'=>$perPage===25?null:$perPage],fn($v)=>$v!==null&&$v!=='');
+    $blank??=!array_sum($filterCounts); $params=array_filter(['q'=>$search,'status'=>$filter,'sort'=>$sort==='expiry'?null:$sort,'per_page'=>$perPage===25?null:$perPage],fn($v)=>$v!==null&&$v!=='');
     $url=fn($changes)=>route('domains.domains.index',array_filter([...$params,...$changes],fn($v)=>$v!==null&&$v!==''));
     $order=fn($key)=>$sort===$key?'ascending':($sort==='-'.$key?'descending':'none');
     $sorted=fn($key)=>$url(['sort'=>$sort===$key?'-'.$key:($key==='expiry'?null:$key),'page'=>null]);
     $row=\Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::class;
-    $noMatch='No domains match '.($search!==''?'"'.$search.'"':'this filter').'.';
+    $noMatch=$search!==''?'No domains match "'.$search.'".':($filter===''?'No current domains.':'No domains match this filter.');
     $tabs=$row::tabs($filterCounts,$filter,fn($status)=>$url(['status'=>$status,'page'=>null]));
 @endphp
 <div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 <x-domains::customer.head title="Domains">
-<x-slot:actions>@if ($total > 0 && ($transfersOffered ?? false))<a class="domains-btn domains-btn--secondary" href="{{ route('domains.domains.transfer') }}">Transfer a domain</a>@endif @if ($total > 0)<a class="domains-btn domains-btn--primary" href="{{ route('domains.domains.search') }}">Register a domain</a>@endif</x-slot:actions>
+<x-slot:actions>@if (!$blank && ($transfersOffered ?? false))<a class="domains-btn domains-btn--secondary" href="{{ route('domains.domains.transfer') }}">Transfer a domain</a>@endif @if (!$blank)<a class="domains-btn domains-btn--primary" href="{{ route('domains.domains.search') }}">Register a domain</a>@endif</x-slot:actions>
 </x-domains::customer.head>
 @include('domains::partials.notices')
-@if ($total === 0)
+@if ($blank)
 <x-domains::customer.table label="Your domains"><x-domains::customer.list-empty text="No domains yet."><a class="domains-a" href="{{ route('domains.domains.search') }}">Register a domain</a>@if ($transfersOffered ?? false) or <a class="domains-a" href="{{ route('domains.domains.transfer') }}">transfer one you own</a>@endif</x-domains::customer.list-empty></x-domains::customer.table>
 @else
 <x-domains::customer.table label="Your domains">
 <x-slot:toolbar><x-domains::customer.tabs label="Filter by status" :tabs="$tabs" />
 <form method="GET" action="{{ route('domains.domains.index') }}" class="domains-filter" role="search">@foreach (array_diff_key($params,['q'=>1]) as $name=>$v)<input type="hidden" name="{{ $name }}" value="{{ $v }}">@endforeach
 <label for="domains-q" class="domains-sr">Search your domains</label><input id="domains-q" class="domains-input" type="search" name="q" value="{{ $search }}" placeholder="Search domains" maxlength="253" autocomplete="off"></form></x-slot:toolbar>
-@if ($domains->isEmpty())<x-domains::customer.list-empty :text="$noMatch"><a class="domains-a" href="{{ route('domains.domains.index') }}">Show all domains</a></x-domains::customer.list-empty>@else
+@if ($domains->isEmpty())
+<x-domains::customer.list-empty :text="$noMatch">
+@if ($search!=='')<a class="domains-a" href="{{ $url(['q'=>null]) }}">Clear search</a>
+@elseif ($filter==='')<a class="domains-a" href="{{ $url(['status'=>'inactive']) }}">Show ended domains</a>
+@else<a class="domains-a" href="{{ $url(['status'=>null]) }}">Show current domains</a>@endif
+</x-domains::customer.list-empty>
+@else
 <div class="domains-tablewrap"><table class="domains-tbl domains-stackable domains-list"><thead><tr><th scope="col" aria-sort="{{ $order('name') }}"><a href="{{ $sorted('name') }}">Domain</a></th><th scope="col">Status</th><th scope="col" aria-sort="{{ $order('expiry') }}"><a href="{{ $sorted('expiry') }}">Expires</a></th><th scope="col">Auto-renew</th></tr></thead><tbody>
 @foreach ($domains as $domain)
 @php $c=$row::cells($domain); @endphp
