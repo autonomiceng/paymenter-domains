@@ -163,6 +163,8 @@ final class Labels
             'renewal_cancelled_unpaid'=>'Renewal cancelled: not paid','management_retired'=>'Cancelled','management_staff_failed'=>'Marked as failed by staff',
             'management_preparation_failed'=>RequestStatus::UNSENT.' Preparation failed. The customer can try again.',
             'management_unconfirmed'=>RequestStatus::UNCONFIRMED,'management_provider_refused'=>\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::REFUSED.' The customer can try again.',
+            'glue_host_exists'=>'Nothing changed. This host already exists. The customer can edit the record.',
+            'glue_host_gone'=>'Nothing changed. The registrar no longer lists this host. The customer can add it.',
             'management_deferred'=>null,'readback_confirmed'=>null,
             'auth_email_accepted'=>'Auth code email sent','actual_charge_changed'=>'Registrar charged a different amount',
             'contact_profile_proof_required'=>"Not sent: couldn't confirm the order's contact at NameSilo. The customer's details passed our checks.",'write_disabled'=>self::FEATURE_OFF,
