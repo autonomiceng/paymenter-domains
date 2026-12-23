@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
 use App\Models\Credit;
-use Illuminate\Support\Facades\{Cache, Mail};
+use Illuminate\Support\Facades\{Auth, Cache, Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -22,6 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerRenewalController;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\HoldingActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{Reminders, ReminderSchedules};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffHoldingReview};
@@ -115,7 +116,8 @@ same($restore,$seen(),'The paid renewal read shows the restore step');
 expect(str_contains((string)$redemptionInvoice($d,'2027-10-25'),DomainPage::INVOICE['review']),'A held payment stays visible in redemption');
 // Staff cancel and refund it: the account credit that paid goes back, and every page gives that amount. Reissue then keeps it.
 require_once __DIR__.'/Support/staff-panel.php';
-$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.refund','admin.domains.operations.credit','admin.domains.operations.replacement','admin.invoices.update','admin.domains.holdings.restored']);
+$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.refund','admin.domains.operations.credit','admin.domains.operations.replacement','admin.invoices.update','admin.domains.holdings.restored','admin.domains.holdings.stop']);Auth::setUser($staff);
+same([],array_filter(HoldingActions::make($d->fresh()),static fn($action)=>$action->isVisible()),'In redemption staff can\'t turn Auto-renew off');
 $act=static fn(string $action)=>(new StaffOperations($clock))->run($staff,(int)$d->id,(int)$op->id,$action,
     StaffOperationReview::ticket((int)$staff->id,(int)$d->id,(int)$op->id,$action,StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock),'Registrar reports redemption.');
 $listed=static fn():bool=>(new DomainSummaries)->one($user,(int)$d->id,(new DateTimeImmutable('2027-10-25T12:00:00Z'))->getTimestamp())->renewalInvoiceReview;
@@ -150,7 +152,7 @@ $page()->assertActionVisible('restored')->call('mountAction','restored',[],['rec
 $restored=$d->fresh();$record=last($restored->renewal_policy['staff_holdings']);
 same(['2028-10-18',$prior->confirmed_revision+1,false],[$restored->provider_expires_at->format('Y-m-d'),$restored->confirmed_revision,$restored->observation['drift']],'The confirmed date follows the registrar and sync agrees');
 same(['restored',$staff->id,'2027-10-18','2028-10-18',false],[$record['action'],$record['actor_id'],$record['before']['expiry'],$record['after']['expiry'],isset($record['reason'])],'The history keeps who confirmed which date, with no reason to type');
-$page()->assertActionHidden('restored');same('active',$seen()[0],'The domain is active again');
+$page()->assertActionHidden('restored')->assertActionVisible('stop');same('active',$seen()[0],'The domain is active again');
 // Next year goes on as for any domain: the scheduled invoice, its reminder, and the next renewal's proof.
 $clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'));$observeRenewalCost($b);
 $product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);

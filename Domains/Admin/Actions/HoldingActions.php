@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalCycles,RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalCycles,RenewalRedemption,RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
@@ -51,7 +51,9 @@ final class HoldingActions
             $label=$block?'Block renewals':(self::LABELS[$name]??StaffHoldingReview::ACTIONS[$name]);
             $confirm=$block||$name==='restored'?$label:$label.' auto-renew';$partial=$name==='stop'&&$effect==='partial';
             $out[]=Action::make($name)->label($label)->color('gray')->modalSubmitAction(fn(Action $action)=>$partial?false:($name==='stop'?$action->color('danger'):$action))
-                ->visible(fn()=>Staff::can(StaffHoldingReview::permission($name))&&match($name){'stop'=>!$stopped&&DomainDecisions::registered($d),'resume'=>$stopped,'restored'=>$restored!==null})
+                ->visible(fn()=>Staff::can(StaffHoldingReview::permission($name))&&match(true){$name==='restored'=>$restored!==null,
+                    // Only a restore is possible in redemption, as on the customer's page.
+                    RenewalRedemption::current($d)=>false,$name==='stop'=>!$stopped&&DomainDecisions::registered($d),default=>$stopped})
                 ->requiresConfirmation()->modalHeading($name==='restored'?'Was this domain restored at the registrar?':$confirm.'?')->modalSubmitActionLabel($confirm)->modalCancelActionLabel($partial?'Close':null)
                 ->modalDescription(self::description($name,$effect,$renewal?->invoice_id,$restored))->modalWidth('lg')
                 ->schema($partial?[]:[Hidden::make('review_key')->default(fn()=>StaffHoldingReview::ticket((int)Auth::id(),(int)$d->id,$name,$stamp,app(Clock::class))),
