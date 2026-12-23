@@ -77,21 +77,24 @@ $none=static function()use($customer,$d){
 };
 $none();
 $hosting=$host($d->user_id);
-$linked=static function(string $url)use($customer,$plan){
+$serviceUrl=route('services.show',$hosting->id);
+$linked=static function(string ...$urls)use($customer,$plan){
     $html=$customer();$page=domainPage($html);
-    same(['hosting',[$url],false,true],[$page['dns']['opens'],$page['dns']['links'],isset($page['hosting']),str_contains($page['dns']['value'],$plan->name)],'The hosting product has one action and no editor or offer');
+    same(['hosting',$urls,false,true],[$page['dns']['opens'],$page['dns']['links'],isset($page['hosting']),str_contains($page['dns']['value'],$plan->name)],'The hosting row links to the service once and offers no editor or new plan');
     return storefrontDom($html);
 };
-$link=$linked('/panel/'.$d->domain)->query('//*[@data-domains-key="dns"]//a')->item(0);
+$links=$linked($serviceUrl,'/panel/'.$d->domain)->query('//*[@data-domains-key="dns"]//a');
+same($plan->name,trim($links->item(0)->textContent),'The product name opens the service beside the panel action');
+$link=$links->item(1);
 same([$plan->slug,'_blank'],[trim($link->textContent),$link->getAttribute('target')],'The first URL button keeps its label and target');
 class_alias(App\Classes\Extension\Server::class,'Paymenter\Extensions\Servers\BasicHosting\BasicHosting');
 $plan->server->update(['extension'=>'BasicHosting']);
 $warnings=0;
 Illuminate\Support\Facades\Log::listen(static function($event)use(&$warnings){if($event->level==='warning'){$warnings++;}});
-$linked(route('services.show',$hosting->id));
+$linked($serviceUrl);
 same(0,$warnings,'A server without actions needs no warning');
 $plan->server->update(['extension'=>'HostingFixture']);
-foreach (['function','throw'] as $mode) { HostingFixture::$mode=$mode;$linked(route('services.show',$hosting->id)); }
+foreach (['function','throw'] as $mode) { HostingFixture::$mode=$mode;$linked($serviceUrl); }
 HostingFixture::$mode='link';
 $dnsRow=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'];
 expect(RecordFamilies::value($dnsRow,Reader::Customer)->state===null,'The control panel step is the row\'s value, not a note under Not supported');
@@ -107,9 +110,9 @@ $d->fresh()->update(['observation'=>$saved]);
 Illuminate\Support\Facades\Auth::setUser($user);
 $tools=App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $ds='//*[@data-domains-key="ds"]|//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]';
-expect($linked('/panel/'.$d->domain)->query($ds)->length>0,'Active hosting can enable DNSSEC');
+expect($linked($serviceUrl,'/panel/'.$d->domain)->query($ds)->length>0,'Active hosting can enable DNSSEC');
 $hosting->update(['status'=>'suspended']);
-same(0,$linked(route('services.show',$hosting->id))->query($ds)->length,'Suspended hosting leaves an empty DNSSEC row and its editor hidden');
+same(0,$linked($serviceUrl)->query($ds)->length,'Suspended hosting leaves an empty DNSSEC row and its editor hidden');
 $tools->update(['value'=>'0']);
 $hosting->update(['status'=>'cancelled']);$none();
 $saveTemplate('Other nameservers',['ns1.other.example.net','ns2.other.example.net']);

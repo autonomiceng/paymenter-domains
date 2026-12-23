@@ -66,6 +66,8 @@
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Send code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
 @elseif ($action === 'support' && $prepared === null)
 {{-- No read of ours sees these records, so the row has no value, only the ticket below. --}}
+@elseif ($action === 'hosting' && isset($section['panel']))
+<span class="domains-row__v"><span data-record-family="dns">With <a class="domains-a domains-a--alone" href="{{ route('services.show', $section['family']['hosting']) }}">{{ $section['panel']['product'] }}</a></span></span>
 @elseif (!$display && !$glue && ($section['family_only'] ?? false) && !($section['progress']['pending'] ?? false))
 <span class="domains-row__v">@include('domains::management.record-family-status',['family'=>$section['family'],'asValue'=>true])</span>
 @elseif ($section['progress']['pending'] ?? false)

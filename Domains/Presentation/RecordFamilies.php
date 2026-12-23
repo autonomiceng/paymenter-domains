@@ -140,7 +140,7 @@ final class RecordFamilies
                 if (($action['type']??null)==='button'
                     && is_string($action['url']??null) && trim($action['url'])!==''
                     && is_string($action['label']??null) && trim($action['label'])!=='') {
-                    return array_intersect_key($action,['url'=>true,'label'=>true,'target'=>true]);
+                    return ['product'=>$hosting->product->name]+array_intersect_key($action,['url'=>true,'label'=>true,'target'=>true]);
                 }
             }
         } catch (\Throwable $error) { UnexpectedError::log($error,'hosting actions',$hosting->id); }
