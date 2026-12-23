@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\{Catalogue\OfferState, Presentation\Sta
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
@@ -105,6 +106,8 @@ final class RenewalReminders
                 ||!DomainBilling::issuedLine($op,$item)
                 ||$l['items']->where('invoice_id',$invoice->id)->count()!==1||!$invoice->due_at
                 ||$invoice->due_at->format('Y-m-d')!==($op->policy['calendar']['due']??null)){$alert('invalid_invoice',(int)$op->id);return null;}
+            // Nothing asks for a payment the invoice page refuses now. The notices ICANN requires still go out.
+            if(DomainStates::renewalHold($op,$d,$now)!==null){return null;}
             $data=[...$data,'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>BillingCalendar::passed($invoice->due_at->format('Y-m-d'),$utc),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif($renewOn&&!$complimentary){

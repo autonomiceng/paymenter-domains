@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Dns\CompanyLabels, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalAutoPay, RenewalBillingSettings, RenewalCycles, RenewalRedemption, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
@@ -85,7 +85,10 @@ final class DomainStates
     /** Why this open renewal can't be paid now, or null: departure_suspected, redemption or deadline. The page offers no Pay for any
      * of them. A deadline we can't read refuses nothing: the send checks it again. Reads the given rows only. */
     public static function renewalHold(Operation $op, Domain $d, \DateTimeImmutable $now): ?string
-    { return self::hold($d, $now) ?? (rescue(static fn () => RenewalCycles::expiredInvoice($op, $now), false) ? 'deadline' : null); }
+    { return self::hold($d, $now) ?? (rescue(static fn () => self::tooLate($op, $d, $now), false) ? 'deadline' : null); }
+    /** The registrar takes this renewal no more (RenewalRetries::sendUntil), or its expiry day is here, when unpaid cleanup closes the invoice. */
+    private static function tooLate(Operation $op, Domain $d, \DateTimeImmutable $now): bool
+    { return RenewalCycles::expiredInvoice($op, $now) || RenewalRetries::sendUntil($op, $d) <= $now; }
     private static function hold(Domain $d, \DateTimeImmutable $now): ?string
     {
         $state = self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now), false)[0];
@@ -130,7 +133,7 @@ final class DomainStates
         try { $invoice = DomainBilling::existingInvoice($cycle, $l, allowCancelled: true); } catch (\Throwable) { return ['current' => $review]; }
         $due = $invoice->due_at?->format('Y-m-d');
         // Still pending after its deadline: under review until the writer, once AE has cleared its payments, closes it, also with a payment on its way.
-        if ($invoice->status === 'pending' && RenewalCycles::expiredInvoice($cycle, $now)) { return ['current' => ['status' => 'review'], 'due' => $due]; }
+        if ($invoice->status === 'pending' && self::tooLate($cycle, $d, $now)) { return ['current' => ['status' => 'review'], 'due' => $due]; }
         $current = match (self::issuedState($cycle, $invoice, $d, $l)) {
             // A failed charge (Auto Pay or a card) leaves the invoice open: the page says so instead of only "Invoice ready".
             'pending' => ['invoice' => route('invoices.show', $invoice), ...($in->paymentDeclined($cycle, $invoice) ? ['declined' => true] : [])],
