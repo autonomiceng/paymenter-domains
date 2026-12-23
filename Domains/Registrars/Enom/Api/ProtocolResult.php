@@ -33,12 +33,14 @@ final class ProtocolResult implements \JsonSerializable
     public function failure(): ?ReadFailed
     {
         if ($this->succeeded()) { return null; }
+        $refused = $this->code === 'identity_credentials_refused';
         return new ReadFailed(match (true) {
+            $refused => 'reply_code:304155',
             $this->code === 'transport' => 'transport_unavailable',
             in_array($this->code, ['invalid_response', 'invalid_envelope', 'contradictory_errors'], true) => 'response_unavailable',
             $this->code !== null && preg_match('/^[0-9]+$/D', $this->code) === 1 => 'reply_code:'.$this->code,
             default => null,
-        });
+        }, $refused);
     }
     public function jsonSerialize(): array { return ['status' => $this->status, 'code' => $this->code]; }
     public function __debugInfo(): array { return $this->jsonSerialize(); }

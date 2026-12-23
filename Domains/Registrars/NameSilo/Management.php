@@ -122,7 +122,7 @@ class Management extends ManagementProtocol
         try { $v = json_decode($body, true, 24, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING); }
         catch (\Throwable) { throw new ReadFailed('response_unavailable'); }
         $p = $v['reply'] ?? null; $code = is_array($p) ? ($p['code'] ?? null) : null;
-        if ((is_int($code) || is_string($code)) && !in_array($code, [300,'300'], true)) { throw new ReadFailed('reply_code:'.$code); }
+        if ((is_int($code) || is_string($code)) && !in_array($code, [300,'300'], true)) { throw new ReadFailed('reply_code:'.$code, in_array((int) $code, ResponseParser::ACCOUNT_REFUSALS, true)); }
         if (($v['request']['operation'] ?? null) !== $command || !in_array($code, [300,'300'], true) || !is_string($p['detail'] ?? null)) { throw new ReadFailed('response_unavailable'); }
         // A baseline management response cannot carry purchase/charge evidence.
         foreach (['order_amount','order_number','order_id'] as $key) { if (array_key_exists($key, $p)) { throw new \DomainException('Contradictory management reply.'); } }

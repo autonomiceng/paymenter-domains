@@ -26,7 +26,7 @@ registrars differ, and the live checks with no recorded result. Commands and fie
 | Nameservers | 2 to 12, or a reset to Enom's own DNS. | 2 to 13 and no reset. A registration or transfer sends explicit hosts outside the new domain; a renewal sends none. |
 | Nameservers on transfer in | Kept from the current registrar. | Supplied at checkout. |
 | DNS records | One save replaces the whole list. Edits URL, FRAME, MXE and SRV too. | One write per record, in a [sequence](management-sequence.md). Writes A, AAAA, CNAME, MX, TXT and SRV; CAA is read-only. The form does not offer SRV yet. |
-| DNSSEC DS | Add and delete. | Read only, until a suffix has reviewed facts ([DS evidence](namesilo-ds-evidence.md)). |
+| DNSSEC DS | Add and delete. | Read only, until a suffix has reviewed facts ([DS evidence](namesilo-ds-evidence.md)). Rows carry `keyTag` and `digestType`, not the documented `key_tag` and `digest_type`; without records the reply has no list (OTE, 2026-12-22). |
 | Child nameservers | No provider list, and the installed runtime accepts no writes. | IPv4 only, 1 to 13 addresses. The provider lists hosts. We send the whole address set on each update and require the same set back; that a Live update replaces the old set is unproven (below). |
 | WHOIS privacy | Paid at the provider; the installed runtime accepts no privacy writes. | Free to turn on or off, never for `.us`. No page offers it at either registrar today (`PrivacyVisibility::SHOWN`). |
 | Auth code | Emailed to the registrant. | Emailed to the administrative contact. Neither registrar's code is ever shown. |

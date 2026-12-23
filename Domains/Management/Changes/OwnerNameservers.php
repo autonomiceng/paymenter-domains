@@ -2,7 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 /** Browser input grammar only. Provider and operation validation still apply. */
 final class OwnerNameservers
 {
@@ -36,6 +38,13 @@ final class OwnerNameservers
         }
         return $out;
     }
+    /** The nameservers a form asks for. The registrar's own don't sign, so a DS record that could still break the domain refuses them from every form. */
+    public static function change(Domain $d,#[\SensitiveParameter] array $p): array
+    {
+        $servers=self::parse($p['nameservers']??null,false,$d->registrar_key);
+        if (RegistrarRegistry::registrarDns($d->registrar_key,$servers)&&($wait=DsState::nameserversWait($d))!==null) { throw new OwnerFormValidation(['nameservers'],['kind'=>'ds','wait'=>$wait]); }
+        return ['nameservers'=>$servers];
+    }
     public static function message(array $reason,#[\SensitiveParameter] mixed $text,string $domain): string
     {
         $line=self::lines($text)[$reason['row']??-1]??'';
@@ -47,6 +56,7 @@ final class OwnerNameservers
             'hostname'=>$value." isn't a valid hostname. Use a name like ns1.example.com.",
             'duplicate'=>$duplicate.' is listed more than once.',
             'external'=>'Use nameservers outside '.$domain.', such as ns1.example.com.',
+            'ds'=>DsState::waitText($reason['wait']),
             'format'=>'Enter nameservers as hostnames, one per line.',
             default=>'These nameservers cannot be used for this domain. Contact support.',
         };

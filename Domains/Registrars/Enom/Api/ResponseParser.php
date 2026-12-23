@@ -37,7 +37,7 @@ final class ResponseParser
             || !is_string($data['done'] ?? null) || strtolower($data['done']) !== 'true') {
             return new ProtocolResult('unknown', 'invalid_envelope');
         }
-        if ($command === ReadCommand::Balance && $data['errcount'] === '1'
+        if ($command instanceof ReadCommand && $data['errcount'] === '1'
             && (($data['errors']['err1'] ?? null) === 'Bad User name or Password'
                 || ($data['responses']['response']['responsenumber'] ?? null) === '304155')) {
             return new ProtocolResult('rejected', self::SIGN_IN_REFUSED);

@@ -11,11 +11,29 @@ final class DsState
 {
     public const CUSTOMER='DS changes are not offered for this TLD yet. Contact support if you need DNSSEC.';
     public const STAFF='DS record changes are not supported for this TLD yet, so DNSSEC changes stay off.';
+    /** The switch while nobody has read the domain's DS records: to the customer, and to staff, who can read them. */
+    public const UNREAD='We couldn’t check DNSSEC. Try again, or open a ticket.', UNREAD_STAFF='We couldn’t check DNSSEC. Sync the domain and try again.';
     public static function off(Domain $d): bool
     { return $d->registrar_key==='namesilo'&&(new DsRegistryPolicy)->snapshot($d->domain)===null; }
     /** Why staff can't change DS records on this TLD, naming it; null when they can. */
     public static function refusal(Domain $d): ?string
     { return self::off($d)?($d->tld?str_replace('this TLD','.'.$d->tld,self::STAFF):self::STAFF):null; }
+    /** What keeps a domain from the registrar's own nameservers: a DS record (true), DS records nobody read yet (false), or the day after the last
+     * one went. Others can remember the record that long, and would refuse every answer from servers that don't sign. Null when nothing does. */
+    public static function nameserversWait(Domain $d): \DateTimeImmutable|bool|null
+    {
+        $records=ObservationProjection::sections($d)['ds']['facts']['records']??null;if ($records!==[]) { return $records!==null; }
+        $removed=$d->operations()->where('action','ds_delete')->where('state','succeeded')->where('authority_generation',$d->authority_generation)
+            ->where('account_fingerprint',$d->account_fingerprint)->latest('completed_at')->first()?->completed_at?->toImmutable()->modify('+1 day');
+        return $removed>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()?$removed:null;
+    }
+    public static function waitText(\DateTimeImmutable|bool $wait): string
+    {
+        return match($wait) {
+            true=>'Remove the DS record in DNSSEC before switching nameservers.',false=>self::UNREAD,
+            default=>'You can switch on '.StaffTime::local($wait->getTimestamp())->format('M j, Y \a\t g:i A T').'.',
+        };
+    }
     public static function owner(OwnedDomain $page,Domain $d,bool $eligible=false): OwnedDomain
     {
         if(!$eligible||$d->status!=='active'){return $page;}

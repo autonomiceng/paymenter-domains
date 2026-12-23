@@ -145,5 +145,5 @@ same('refreshed',$refresh->run($d->id),'A refresh with a refused DS read still f
 $batch=$records::current($d->fresh(),$clock->now());
 same(['supported','unknown',true],[$batch['expected_families']['ds'],$batch['families']['ds']['state'],$records::held($d->fresh())],'A refused DS read is a failed read, not an unsupported family');
 same('complete',$batch['families']['dns']['state'],'The DNS read before the refused DS read still completes');
-same(['dnsListRecords','dnsSecListRecords'],$adapterCalls,'A failed DS read stops the refresh before further reads');
+same(['dnsListRecords','dnsSecListRecords','listRegisteredNameServers','contactList'],$adapterCalls,'A failed DS read leaves the other reads');
 $nativeSuccessful=true;echo "Legacy NameSilo holding reads remain independent of closed offer enrollment\n";

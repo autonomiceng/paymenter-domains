@@ -14,7 +14,7 @@ Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clo
 $guard=new NativeDomainGuard(new HolderPricing(),$clock);$guard->boot();Queue::fake();
 $management=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
 $state=(object)['name'=>'','calls'=>[],'ns'=>['ns1.example.com','ns2.example.com'],'locked'=>true,'renew'=>false,'privacy'=>false,'enabled'=>false,'expiry'=>'2027-10-18',
-    'cost'=>'8.00','balance'=>'100.00','dns'=>[],'srv'=>[],'ds'=>[],'glue'=>[],'contacts'=>[],'fault'=>'','afterWrite'=>null,'during'=>null,'apply'=>true,'srvId'=>500];
+    'cost'=>'8.00','balance'=>'100.00','dns'=>[],'srv'=>[],'ds'=>[],'glue'=>[],'contacts'=>[],'fault'=>'','afterWrite'=>null,'during'=>null,'apply'=>true,'srvId'=>500,'hostRecords'=>'true'];
 $xml=static fn(string $cmd,string $body='')=>'<interface-response><Command>'.$cmd.'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$body.'</interface-response>';
 $wrongDomain = reservedFixtureName('example.net');
 $exchange=static function(string $origin,string $command,array $p,int $timeout)use($state,$xml,$clock,$wrongDomain):string{
@@ -60,7 +60,7 @@ $exchange=static function(string $origin,string $command,array $p,int $timeout)u
         'GetBalance'=>'<AvailableBalance>'.$state->balance.'</AvailableBalance>',default=>''};
     if($command==='GetDNS'){foreach($state->ns as $i=>$ns){$body.='<dns>'.$ns.'</dns>';}}
     if($command==='GetContacts'){$body='<GetContacts>';foreach($state->contacts as $role=>$fields){$body.='<'.$role.'>';foreach($fields as $k=>$v){$body.='<'.$k.'>'.htmlspecialchars($v,ENT_XML1).'</'.$k.'>';}$body.='</'.$role.'>';}$body.='</GetContacts>';}
-    if($command==='GetHosts'){$body='<DomainServices><HostRecords>true</HostRecords></DomainServices>';foreach($state->dns as $row){$body.='<host><name>'.$row['name'].'</name><type>'.$row['type'].'</type><address>'.htmlspecialchars($row['address'],ENT_XML1).'</address><mxpref>'.$row['mx_pref'].'</mxpref></host>';}}
+    if($command==='GetHosts'){$body='<DomainServices><HostRecords>'.$state->hostRecords.'</HostRecords></DomainServices>';foreach($state->dns as $row){$body.='<host><name>'.$row['name'].'</name><type>'.$row['type'].'</type><address>'.htmlspecialchars($row['address'],ENT_XML1).'</address><mxpref>'.$row['mx_pref'].'</mxpref></host>';}}
     if($command==='GetDomainSRVHosts'){$body='<srv-records>';foreach($state->srv as $row){$body.='<srv><hostid>'.$row['host_id'].'</hostid><hostname>_'.$row['service'].'</hostname><protocol>_'.strtoupper($row['protocol']).(isset($row['name'])?'.'.$row['name']:'').'</protocol><priority>'.$row['priority'].'</priority><weight>'.$row['weight'].'</weight><port>'.$row['port'].'</port><address>'.$row['target'].'</address></srv>';}$body.='</srv-records>';}
     if($command==='GetDnsSec'){$body='<success>true</success><DnsSecDataCount>'.count($state->ds).'</DnsSecDataCount><DnsSecData><result><ResponseCode>200</ResponseCode></result>';foreach($state->ds as $row){$body.='<KeyData><algorithm>'.$row['algorithm'].'</algorithm><digest>'.$row['digest'].'</digest><digesttype>'.$row['digest_type'].'</digesttype><keytag>'.$row['key_tag'].'</keytag></KeyData>';}$body.='</DnsSecData>';}
     if($command==='CheckNSStatus') {

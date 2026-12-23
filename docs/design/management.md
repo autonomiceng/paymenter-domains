@@ -63,7 +63,7 @@ financial history.
 | SetHosts complete 0–50, all source types, MX-only preference, TXT bytes, stale preimage | `management-records-test`; `ManagementInput` retains A/AAAA/CNAME/URL/FRAME/MX/MXE/TXT; an empty list is a reply with `DomainServices/HostRecords` (True or blank) and no `host` |
 | SetDomainSRVHosts service/protocol/target/uints; a name below the domain sent as `TCP.office`; unordered readback; explicit empty srv-records container | `management-records-test`; each send reuses the HostIDs read just before it (`Enom/SrvRecords`), because Enom keeps a record left out when the same call adds one without an ID |
 | Add/DeleteDnsSec tuples; zero/single/repeated KeyData; count/duplicate/mixed/error refusal | `management-records-test`; accepted source algorithm/digest sets retained; unknown schemas refuse |
-| Glue child-domain validation; public IPv4/IPv6 CIDRs; add/update/delete, fresh old IP, binary IP equality; unknown≠absent | `management-records-test`; only exact known 545 missing-host response proves absence. At both registrars a refused add or delete reads the host: already as asked is done, another address ends the change as `glue_host_exists`. An edit of a missing host ends unsent as `glue_host_gone`. Either way the address read is saved and nothing is tried again |
+| Glue child-domain validation; public IPv4/IPv6 CIDRs; add/update/delete, fresh old IP, binary IP equality; unknown≠absent | `management-records-test`; only exact known 545 missing-host response proves absence. At both registrars a refused add or delete reads the host, and already as asked is done. A refused add that finds another address ends as `glue_host_exists`; any other refusal ends as `management_provider_refused`. An edit of a missing host ends unsent as `glue_host_gone`. Either way the address read is saved and nothing is tried again |
 | Unknown mutations/read-only reconciliation/no refund or replay | All three new suites; missing original paid ID remains unresolved |
 | Snapshot refresh/known-glue merge, safe client DTOs/masked email/CSRF/confirmation fields, staff forms, jobs | Shared refresh and projection come from retained facts; presentation, forms and staff workflows live in the owner and staff pages |
 
@@ -172,6 +172,12 @@ with one public IPv4 address per host and refuses IPv6 input before a write (`Re
 (recorded 2026-12-22), so the shared input takes one address at every registrar. There is no provider
 idempotency key: unknown-after-send stays read-only reconciliation and never replays. NameSilo's stated limits are per-account `/api` concurrency 1 with at least
 1-second spacing and `/apibatch` concurrency 2 to 4.
+
+## The registrar's own nameservers and DNSSEC
+
+The registrar's own nameservers do not sign a zone, so a DS record left at the registry would break the domain there.
+`OwnerNameservers::change` refuses them from the customer and staff forms while a DS record exists, for one day after
+our last DS removal, and when DS was never read. `DsState::nameserversWait` decides, and its words say what to do.
 
 ## Immediate controls
 

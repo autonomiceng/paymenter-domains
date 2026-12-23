@@ -25,8 +25,8 @@ exhausted pending history. Three owned, consistent snapshot observations mark it
 follow-up spacing; ordinary active refresh is daily. This is observation progress, never fulfillment
 acceptance. Healthy exact transfer Pending has a distinct seven-day/28-read window with six-hour cadence,
 conditional on every required pending-domain/history read succeeding. Original operation poll/resume evidence
-remains untouched. Other unresolved facts stop after five reads. Observation contexts stop at the first failed
-wire result, including partial logical reads. Read failures hold immediately. Local admission refusals or
+remains untouched. Other unresolved facts stop after five reads. Domain and history reads stop at the first
+failed wire result, including partial logical reads; record families are read one by one (below). Read failures hold immediately. Local admission refusals or
 discarded stale results defer for 60seconds without spending failure tries or resume budget. Internal explicit
 resumes append a safe reason and allow at most 20 per job, preserving the original pending window.
 
@@ -70,9 +70,12 @@ does not produce a record inventory. Existing account-fair work and 25-wire/250-
 domain and record reads together; the runtime schedule (`Installation/Runtime/Runtime`) runs that work. Enom uses existing GetDomainInfo identity, GetHosts, GetDomainSRVHosts, GetDnsSec and
 CheckNSStatus parsers from frozen 444f31c. NameSilo (`Registrars/NameSilo/ObservationReader::discover`) reads
 nameservers, flags, contacts and its complete registered nameserver list (`listRegisteredNameServers`); it reads
-DNS records (`dnsListRecords`) and DS records (`dnsSecListRecords`) only for a domain on NameSilo's nameservers,
-marks them not applicable for a domain read on other nameservers, and leaves them unknown when the nameserver list is
-missing or unreadable. Glue cannot be enumerated by the Enom
+DNS records (`dnsListRecords`) and DS records (`dnsSecListRecords`) on any nameservers, since NameSilo keeps both
+while others answer (measured on 2026-12-22). At both registrars one family's answer says nothing about another: an
+answer we can't use leaves only that family unread, holds the domain with the first such failure, and the other
+families are still read and kept (`ReadFailure::family`). A lost connection, a refused account or a used up budget
+ends the read. CAA records at Enom keep DNS unread until they are gone, so another family's failure, which is retried,
+explains the hold first. Glue cannot be enumerated by the Enom
 source; at most 13 known hosts are refreshed in rotating order, with confirmed local history retained as
 partial across unrelated or child-host read failures. A failed record/child read sets an identity-bound
 encrypted `observation.record_hold` with reason/time. Later daily ownership/expiry/drift reads continue but

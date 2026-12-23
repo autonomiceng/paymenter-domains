@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementForms, ManagementProgress, OwnerFormStale, OwnerFormValidation,
 };
+use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsReview};
@@ -33,6 +34,7 @@ final class DomainEditActions
         DomainManagement::LIFECYCLE_HELD=>'This domain or its service is not active, or Orders are off. Fix that, then try again.',
         DomainManagement::PERMISSION_REQUIRED=>"You don't have permission to change domains.",
         ManagementForms::RECORDS_REQUIRED=>'This changed after you opened it. Reload the page and try again.',
+        DsState::UNREAD=>DsState::UNREAD_STAFF,
         OwnerFormStale::REFUSAL=>'This changed after you opened it. Reload the page and try again.',
         \Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::DNS_CHANGED=>'The records changed at the registrar, so nothing was sent. Reload the page and try again.',
         DomainManagement::DNS_TOOLS_OFF=>'DNS tools are off for this registrar account. Open the account in Registrars and turn on DNS tools under Domain settings, or ask staff who manage registrar settings to do so. Then try again.',
@@ -159,7 +161,7 @@ final class DomainEditActions
     {
         if ($error instanceof ReadDeferred) { return ManagementForms::REGISTRAR_BUSY; }
         if ($error instanceof ContactValidation) { $error=OwnerFormValidation::contact($error); }
-        if ($error instanceof OwnerFormValidation) { return implode(' ',array_unique($error->messages($d->domain,$p,$d->registrar_key))); }
+        if ($error instanceof OwnerFormValidation) { return implode(' ',array_unique(array_map(fn($text)=>self::FAILURES[$text]??$text,$error->messages($d->domain,$p,$d->registrar_key)))); }
         if ($error instanceof \DomainException&&isset(self::FAILURES[$error->getMessage()])) { return self::FAILURES[$error->getMessage()]; }
         Log::warning('Domains staff edit failed.',['domain_id'=>$d->id,'action'=>$name,'exception_class'=>$error::class]);
         return 'Reload the page and try again. If it keeps happening, check History for this request.';

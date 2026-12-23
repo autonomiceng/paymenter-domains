@@ -28,6 +28,8 @@ function curl_exec($h): bool {
             'contact_ids'=>['registrant'=>'1','administrative'=>'1','technical'=>'1','billing'=>'1']],
         'contactList'=>['contact'=>['contact_id'=>'1','first_name'=>'Synthetic','last_name'=>'Person','company'=>'','address'=>'1 Example Street',
             'address2'=>'','city'=>'Portland','state'=>'OR','zip'=>'97201','country'=>'US','email'=>'synthetic@example.com','phone'=>'+1.5035550123']],
+        'dnsListRecords'=>['resource_record'=>[]],
+        'dnsSecListRecords'=>['ds_record'=>[]],
         default=>[]};
     $body=json_encode(['request'=>['operation'=>$command],'reply'=>$reply]);
     return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
@@ -106,7 +108,8 @@ $turn();
 $clock->instant = $clock->now()->modify('+1 minute');
 $turn();
 same([
-    ['getDomainInfo', 'listRegisteredNameServers', 'contactList', 'getDomainInfo', 'listRegisteredNameServers'], 'Synthetic',
+    ['getDomainInfo', 'dnsListRecords', 'dnsSecListRecords', 'listRegisteredNameServers', 'contactList',
+        'getDomainInfo', 'dnsListRecords', 'dnsSecListRecords', 'listRegisteredNameServers'], 'Synthetic',
 ], [$GLOBALS['shareSent'], $other->fresh()->observation['records']['settings']['contacts']['facts']['contacts']['registrant']['first_name'] ?? null],
     'A second background holding gets the same contact facts without another call');
 $nativeSuccessful=true;
