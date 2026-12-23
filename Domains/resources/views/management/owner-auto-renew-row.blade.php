@@ -6,7 +6,7 @@
     $action = ($sheet ?? \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($domain, $support ?? null))->action('auto_renew');
     $plain = \Paymenter\Extensions\Servers\Domains\Presentation\Plain::class;
 @endphp
-<x-domains::customer.settings-row id="auto-renew" label="Auto-renew">
+<x-domains::customer.settings-row id="auto-renew" label="Auto-renew" :opens="$action">
 <span class="domains-row__v">{{ \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::plain($on ? $plain::On : $plain::Off) }}
 @if ($line['text'] !== '')<span class="domains-sub">{{ $before }}@if ($line['link'] !== null)<a class="domains-a domains-a--alone domains-nowrap" href="{{ $domain->actions['autoPay'] }}">{{ $line['link'] }}</a>@endif{{ $after }}</span>@endif</span>
 <span class="domains-row__a">@if ($domain->departureSuspected)<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ $on ? 'Turn off' : 'Turn on' }}</button>@elseif ($action === 'auto_renew')<button type="submit" form="form-auto-renew" class="domains-a domains-linkbtn">{{ $on ? 'Turn off' : 'Turn on' }}</button>@elseif ($action === 'keep')<a class="domains-a" href="{{ $domain->actions['keep'] }}">Keep service</a>@elseif ($action === 'support')<a class="domains-a" href="{{ $support }}">Contact support</a>@endif</span>

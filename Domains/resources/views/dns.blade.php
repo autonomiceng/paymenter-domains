@@ -18,7 +18,7 @@
 </x-domains::customer.head>
 <div class="domains-sheet" data-piece="sheet">
 <section class="domains-panel" aria-label="DNS records">
-<div class="domains-dns-state">
+<div class="domains-dns-state" data-domains-key="dns" data-domains-state="{{ $moving ? 'moving' : ($state ?? 'in_use') }}">
 @if ($moving)<p>@include('domains::management.pending', ['setting' => 'nameservers', 'progress' => $moving])</p>
 @elseif (!$saved)<p><span class="domains-panel-st" data-domains-tone="ok">In use</span></p>
 @else<p><span class="domains-panel-st" data-domains-tone="muted">Not in use.</span>
@@ -60,7 +60,7 @@
 @foreach ($page->list as $item)
 @if ($form && $form['key'] === $item['key'])<div role="row"><div role="cell">@include('domains::management.dns-form')</div></div>@continue @endif
 @php [$value, $detail] = $page::value($item['row']); $owner = DnsRecord::owner($item['row']); $sending = $item['sending'] ?? false; @endphp
-<div @class(['domains-dns-row', 'domains-dns-row--pending' => $sending]) role="row">
+<div @class(['domains-dns-row', 'domains-dns-row--pending' => $sending]) role="row" data-domains-key="{{ $item['key'] }}">
 <span role="cell">@if ($owner !== ''){{ $owner }}<span class="domains-muted">.{{ $domain->name }}</span>@else{{ $domain->name }}@endif</span>
 <span role="cell">{{ $item['row']['type'] }}</span>
 <span role="cell">{{ $value }}@if ($detail)<span class="domains-sub">{{ $detail }}</span>@endif @if ($sending)<span class="domains-sub">@include('domains::management.pending', ['setting' => 'dns', 'progress' => $page->sending])</span>@endif</span>

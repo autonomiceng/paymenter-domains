@@ -25,6 +25,8 @@ class Row extends Component implements HasEmbeddedView
     private bool $painting = false;
     private bool $target = false;
     private bool $linked = false;
+    private ?string $name = null;
+    private ?string $opens = null;
 
     final public function __construct(protected string $rowLabel, protected Value $rowValue) {}
     public static function make(string $label, Value $value): static
@@ -57,6 +59,8 @@ class Row extends Component implements HasEmbeddedView
     }
     /** The "?" after the label's last word: what the row means, at most a few sentences. Never the only copy of a step. */
     public function help(string $text): static { $this->help = trim($text) === '' ? null : $text; return $this; }
+    /** The row's key on the page, the same as the customer page's, and what it opens now (DomainSheet). */
+    public function named(?string $name, ?string $opens = null): static { $this->name = $name; $this->opens = $opens; return $this; }
     /** The row's native actions, as the page built them. At most two; the rest go in a "..." menu on the page. */
     public function actions(Action ...$actions): static
     {
@@ -133,7 +137,7 @@ class Row extends Component implements HasEmbeddedView
         $tip = $this->tip();
         [$inline, $actions, $count] = $this->placed($shown);
         return view('domains::components.panel.row', [
-            'kind' => $this->kind, 'id' => $this->anchor(), 'linked' => $this->linked, 'label' => $this->rowLabel, 'value' => $this->rowValue,
+            'kind' => $this->kind, 'name' => $this->name, 'opens' => $why === null && $shown !== [] ? $this->opens : null, 'id' => $this->anchor(), 'linked' => $this->linked, 'label' => $this->rowLabel, 'value' => $this->rowValue,
             'help' => $tip === null ? null : HelpHint::make($tip, 'About '.$this->rowLabel)->toHtml(),
             'live' => $this->live, 'result' => $this->result, 'waits' => $this->waits(),
             'blocked' => $this->blocked, 'why' => $this->blocked !== null ? $why : null,

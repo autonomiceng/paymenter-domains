@@ -45,8 +45,8 @@
 @if (!$domain->departureSuspected && view()->exists('components.domain-actions'))<x-dynamic-component component="domain-actions" :domain="$domain->name" />@endif
 @isset($domain->actions['billing'])<a class="domains-a domains-a--alone domains-tap" href="{{ $domain->actions['billing'] }}">Billing and cancellation</a>@endisset
 @endif
-@if ($domain->departureSuspected && isset($sections['Registration']) && in_array('auto_renew', $sections['Registration'], true))<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">Renew now</button>
-@elseif ($renews)<a class="domains-btn domains-btn--secondary domains-btn--sm" data-dialog-open href="{{ $domain->actions['show'] }}?edit=renew#edit-renew">Renew now</a>@endif</x-slot:actions>
+@if ($domain->departureSuspected && isset($sections['Registration']) && in_array('auto_renew', $sections['Registration'], true))<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" data-domains-key="renew" aria-disabled="true" aria-describedby="departure-pause">Renew now</button>
+@elseif ($renews)<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="renew" data-dialog-open href="{{ $domain->actions['show'] }}?edit=renew#edit-renew">Renew now</a>@endif</x-slot:actions>
 </x-domains::customer.head>
 @if ($domain->departureSuspected)<p class="domains-hint" id="departure-pause">Renewal and changes are paused while we check whether this domain moved. @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['nameservers','contact','dns','srv','ds','glue']])

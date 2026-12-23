@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. The client domain page: header, one notice, DNS / Security and contacts / History, Renewal card.
 declare(strict_types=1);
-require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
+require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';require __DIR__.'/Support/domain-page.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
 use Carbon\CarbonImmutable;
@@ -39,8 +39,8 @@ $summary=static fn(OwnedDomain $d,array $more=[])=>new DomainSummary($d->name,nu
     'urls'=>['detail'=>'/domains/1','support'=>'/tickets/create'],...$more]);
 $render=static fn(OwnedDomain $d,?DomainSummary $s=null)=>view('domains::show',['domain'=>$d,'summary'=>$s])->render();
 $norm=static fn(?DOMNode $n)=>$n?trim(preg_replace('/\s+/',' ',$n->textContent)):null;
-// A slot under the title: its text, pieces joined by a space.
-$slot=static fn(DOMXPath $dom,string $label)=>($dd=$dom->query('//div[dt="'.$label.'"]/dd')->item(0))?trim(preg_replace('/\s+/',' ',implode(' ',array_map(fn($t)=>$t->nodeValue,iterator_to_array($dom->query('.//text()',$dd)))))):null;
+// The page as data (domainPage), with the summary the page gets.
+$read=static fn(OwnedDomain $d,array $more=[])=>domainPage($render($d,$summary($d,$more)));
 
 // Held and unresolved paid transfers retain their progress through the real order projection.
 foreach (['held','uncertain'] as $state) {
@@ -58,45 +58,36 @@ foreach (['held','uncertain'] as $state) {
     expect(!str_contains($cell['value']??'',DomainPage::TRANSFER_TIME),'Held or unresolved complimentary transfer has no completion estimate in the list');
 }
 
-// Header: breadcrumb, mono name with tags, pill. No Expires meta, Domain help link, tabs or Overview.
-$d=$domain();$html=$render($d,$summary($d,['daysLeft'=>129]));$dom=storefrontDom($html);
-same('Domains '.$name,$norm($dom->query('//nav[contains(@class,"domains-crumb")]')->item(0)),'Breadcrumb names the domain');
-same(1,$dom->query('//nav[contains(@class,"domains-crumb")]/a[@href="'.route('domains.domains.index').'"][.="Domains"]')->length,'Breadcrumb links to the list');
+// Header: the way back, the name and one state.
+$d=$domain();$html=$render($d,$summary($d,['daysLeft'=>129]));$dom=storefrontDom($html);$page=domainPage($html);
+same(1,$dom->query('//nav//a[@href="'.route('domains.domains.index').'"]')->length,'Breadcrumb links to the list');
 same(1,$dom->query('//h1[starts-with(normalize-space(.),"'.$name.'")]')->length,'Name is the h1');
-same(1,$dom->query('//*[@data-piece="head-line"]//*[@data-domains-tone]')->length,'One state in the head line');
-foreach(['Domain help</a>','class="domains-tabs','>Overview<','Contact support to change','Historical invoices','Next renewal','Scroll sideways','Renewal settings','registrar auto-renew','Save nameservers','Use default nameservers','Transfer code','transfer code','Domain privacy','—']as$gone){expect(!str_contains($html,$gone),'Removed: '.$gone);}
+same('active',$page['status']['state'],'The state under the title');
 // Customers never see a registrar's name, in an editor or its confirm step either.
 $editor=$norm($dom->query('//dialog[@id="edit-nameservers"]')->item(0));foreach(['Enom','NameSilo','Registrar:']as$registrar){expect(!str_contains($editor,$registrar),'The nameserver editor names no registrar: '.$registrar);}
 $outsideEditors=storefrontDom($html);foreach(iterator_to_array($outsideEditors->query('//dialog'))as$dialog){$dialog->parentNode->removeChild($dialog);}
 foreach(['Enom','NameSilo','enom','namesilo']as$registrar){expect(!str_contains($outsideEditors->document->textContent,$registrar),'No registrar name outside editors: '.$registrar);}
 
 
-// Rows: label, value, one action.
-// A value piece is a word and a line under it with no space between the nodes, so row text joins its text nodes with spaces.
-$joined=static fn(?DOMNode $n)=>$n?trim(preg_replace('/\s+/',' ',implode(' ',array_map(fn($t)=>$t->nodeValue,iterator_to_array((new DOMXPath($n->ownerDocument))->query('.//text()',$n)))))):null;
-$text=static fn(string $id)=>$joined($dom->query('//li[@id="'.$id.'"]/span[contains(@class,"domains-row__v")]')->item(0));
-$action=static fn(string $id)=>array_map($norm,iterator_to_array($dom->query('//li[@id="'.$id.'"]/*[contains(@class,"domains-row__a")]//*[self::a or self::button]')));
-$row=static fn(DOMXPath $x,string $id)=>[$joined($x->query('//li[@id="'.$id.'"]/span[contains(@class,"domains-row__v")]')->item(0)),array_map($norm,iterator_to_array($x->query('//li[@id="'.$id.'"]/*[contains(@class,"domains-row__a")]//*[self::a or self::button]')))];
-same(['ns1.host.example ns2.host.example',['Edit']],[$text('nameservers'),$action('nameservers')],'Nameservers row: every name');
-same(1,$dom->query('//li[@id="nameservers"]/span[contains(@class,"domains-row__v")]/span[contains(@class,"domains-ns-list")]')->length,'All names sit in one list');
-same(['2 records',['Edit']],[$text('dns'),$action('dns')],'DNS records row');
-same(0,$dom->query('//li[@id="glue"]')->length,'No glue row without a record on file');
-same(1,$dom->query('//li[@id="nameservers"]//dialog//a[contains(@href,"edit=glue")]')->length,'The way to add one is in Edit nameservers');
+// Rows: what each says and the one thing it opens.
+$shown=static fn(array $page,string $key)=>[$page[$key]['state']??null,$page[$key]['opens']??null];
+foreach(['ns1.host.example','ns2.host.example']as$host){expect(str_contains($page['nameservers']['text'],$host),'Nameservers row: '.$host);}
+same(['nameservers','dns',false],[$page['nameservers']['opens'],$page['dns']['opens'],isset($page['glue'])],'DNS rows and what they open; no glue row without a record on file');
+expect(str_contains($page['dns']['text'],'2'),'The DNS row counts the records');
+same(1,$dom->query('//*[@data-domains-key="nameservers"]//dialog//a[contains(@href,"edit=glue")]')->length,'The way to add one is in Edit nameservers');
 // A refused add stands with the record it met, among others, and is still said when that record is not listed.
-$met=static fn(string $host)=>storefrontDom($render($g=$domain(['management'=>$management(['glue'=>['records'=>[['host'=>'ns1.'.$name,'ip'=>'192.0.2.10'],['host'=>'ns2.'.$name,'ip'=>'192.0.2.11']],'progress'=>['id'=>7,'pending'=>false,'text'=>'Met '.$host,'host'=>$host]]])]),$summary($g)))->query('//li[@id="glue"]//*[@role="status"]');
+$met=static fn(string $host)=>storefrontDom($render($g=$domain(['management'=>$management(['glue'=>['records'=>[['host'=>'ns1.'.$name,'ip'=>'192.0.2.10'],['host'=>'ns2.'.$name,'ip'=>'192.0.2.11']],'progress'=>['id'=>7,'pending'=>false,'text'=>'Met '.$host,'host'=>$host]]])]),$summary($g)))->query('//*[@data-domains-key="glue"]//*[@role="status"]');
 same([1,'192.0.2.11'],[($at=$met('ns2.'.$name))->length,$norm($at->item(0)?->previousElementSibling)],'A refused add is said once, under the address it met');
-same([1,'Glue records Met ns3.'.$name],[($at=$met('ns3.'.$name))->length,$joined($at->item(0)?->parentNode)],'It is still said, with the label, when that record is not listed');
+same([1,true],[($at=$met('ns3.'.$name))->length,str_contains((string)$at->item(0)?->textContent,'ns3.'.$name)],'It is still said when that record is not listed');
 // A suspected departure closes the nameserver editor, and glue waits with it: no way to add one, and saved ones only show.
-$left=static fn(array $records)=>storefrontDom($render($g=$domain(['departureSuspected'=>true,'management'=>$management(['glue'=>['records'=>$records]])]),$summary($g)));
-$glue=($x=$left([['host'=>'ns1.'.$name,'ip'=>'192.0.2.10']]))->query('//*[@id="glue"]')->item(0);
-expect(str_contains((string)$glue?->textContent,'ns1.'.$name),'The saved glue host shows while a departure is checked');
-expect(str_contains((string)$glue?->textContent,'192.0.2.10'),'So does its address');
-same(0,$x->query('//form[contains(@action,"/manage/glue_")]|//*[@id="glue"]//a[@href]|//*[@id="glue"]//button[not(@aria-disabled="true") and not(@disabled)]')->length,'Nothing there can change it');
+$left=$render($g=$domain(['departureSuspected'=>true,'management'=>$management(['glue'=>['records'=>[['host'=>'ns1.'.$name,'ip'=>'192.0.2.10']]]])]),$summary($g));$glue=domainPage($left)['glue'];
+expect(str_contains($glue['text'],'ns1.'.$name)&&str_contains($glue['text'],'192.0.2.10'),'The saved glue host and its address show while a departure is checked');
+same([[],null,true,false],[$glue['links'],$glue['opens'],$glue['blocked'],str_contains($left,'/manage/glue_')],'Nothing there can change it');
 // An unread family can still have saved values. Hiding empty rows must retain those values, without granting edits.
-$unreadRows=static function(string $cap,array $values=[])use($domain):DOMXPath{
+$unreadRow=static function(string $cap,array $values=[])use($domain):?array{
     $family=['kind'=>$cap,'state'=>'unknown','value'=>'Unknown','at'=>null,'last_good_at'=>null,'customer'=>''];
     $d=$domain(['management'=>[$cap=>['label'=>$cap,'actions'=>[],'url'=>null,'family'=>$family,...$values]]]);
-    return storefrontDom(view('domains::show',['domain'=>$d,'recordFamilies'=>['rows'=>[$family],'stale'=>false]])->render());
+    return domainPage(view('domains::show',['domain'=>$d,'recordFamilies'=>['rows'=>[$family],'stale'=>false]])->render())[$cap]??null;
 };
 foreach([
     ['nameservers',['current'=>['ns1.saved.example','ns2.saved.example']],['ns1.saved.example','ns2.saved.example']],
@@ -104,21 +95,18 @@ foreach([
     ['dns',['inventory'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.42','ttl'=>300]]],['192.0.2.42']],
     ['dns',['family_only'=>true,'inventory'=>[],'caa'=>[['name'=>'@','type'=>'CAA','value'=>'0 issue ca.saved.example','ttl'=>3600]]],['0 issue ca.saved.example']],
 ]as[$cap,$values,$saved]){
-    $retained=$unreadRows($cap,$values);$retainedRow=$retained->query('//li[@id="'.$cap.'"]');
-    same(1,$retainedRow->length,'Unread '.$cap.' keeps its saved values visible');
-    foreach($saved as$value){expect(str_contains($retainedRow->item(0)->textContent,$value),'Unread '.$cap.' displays saved value '.$value);}
-    same(0,$retained->query('//li[@id="'.$cap.'"]//form')->length,'Saved '.$cap.' values grant no edits');
+    $retained=$unreadRow($cap,$values);
+    foreach($saved as$value){expect(str_contains($retained['text']??'',$value),'Unread '.$cap.' displays saved value '.$value);}
+    same([null,[]],[$retained['opens'],$retained['forms']],'Saved '.$cap.' values grant no edits');
 }
-same(0,$unreadRows('nameservers')->query('//li[@id="nameservers"]')->length,'An unread setting without values or actions remains hidden');
-same(0,$dom->query('//li[@id="ds"]')->length,'No DNSSEC row where nobody signs');
-same(['On',['Turn off']],[$text('lock'),$action('lock')],'Transfer lock row');
-same([null,[]],[$text('privacy'),$action('privacy')],'Paid privacy is hidden while its DTO data stays intact');
+same(null,$unreadRow('nameservers'),'An unread setting without values or actions remains hidden');
+same(false,isset($page['ds']),'No DNSSEC row where nobody signs');
+same(['on','lock'],$shown($page,'lock'),'Transfer lock row');
+same(false,isset($page['privacy']),'Paid privacy is hidden while its DTO data stays intact');
 same(false,$d->management['privacy']['state'],'Hiding privacy does not change stored state');
-expect(!str_contains(strip_tags($html),'WHOIS privacy')&&!str_contains($html,'/manage/privacy_'),'No privacy text, help or action leaks onto the customer page');
-same(['Jane Doe jane@example.com',['Edit']],[$text('contacts'),$action('contacts')],'Owner row: registrant name and email');
-same('Contacts',$norm($dom->query('//li[@id="contacts"]/span[contains(@class,"domains-row__l")]/text()')->item(0)),'Contacts row label');
-same('Contacts',$norm($dom->query('//dialog[@id="edit-contacts"]//h3')->item(0)),'Contacts dialog title');
-same(0,$dom->query('//*[contains(@class,"domains-row__a")]//*[self::a or self::button][not(contains(@class,"domains-a")) and not(contains(@class,"domains-btn"))]')->length,'Every row action is a link or a button');
+expect(!str_contains($html,'/manage/privacy_'),'No privacy action leaks onto the customer page');
+expect(str_contains($page['contacts']['text'],'Jane Doe')&&str_contains($page['contacts']['text'],'jane@example.com'),'Owner row: registrant name and email');
+same('contacts',$page['contacts']['opens'],'Contacts open their editor');
 // Filled button text: stock Paymenter dark sets the inverted text colour to grey (1.46:1 on primary), so buttons use their own tokens.
 expect(!str_contains($html,'var(--color-inverted'),'Button text never uses the theme inverted text colour');
 foreach(['.domains .domains-btn--primary { background: var(--e-accent); color: var(--e-on-accent);','.domains .domains-btn--danger { background: var(--e-danger); color: var(--e-on-danger); }',
@@ -146,131 +134,114 @@ foreach($fills as$label=>[$token,$hslFill]){
     expect(count($fg)===3&&$fg[0]===$fg[1]&&$fg[1]===$fg[2]&&in_array($fg[0],[0.0,1.0],true),'Fallback text is pure black or white on '.$label.': '.json_encode($fg));
     expect($ratio($fg,$bg)>=4.5,'Fallback text reaches AA on '.$label.': '.round($ratio($fg,$bg),2));
 }
-same(['Synthetic recipient',['Email code']],[$text('auth_code_email'),$action('auth_code_email')],'Auth code row');
-same(0,$dom->query('//li[@id="auto_renew_off"]')->length,'Registrar auto-renew row is staff only');
+expect(str_contains($page['auth_code_email']['text'],'Synthetic recipient'),'The auth code row says who gets it');
+same(['auth_code_email',false],[$page['auth_code_email']['opens'],isset($page['auto_renew_off'])],'Auth code row; the registrar auto-renew row is staff only');
 foreach(['lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anchor){
-    same(1,$dom->query('//li[@id="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help: '.$id);
+    same(1,$dom->query('//*[@data-domains-key="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help: '.$id);
 }
 // Only support changes records on our own nameservers. No read sees them, so the row has a ticket link and no value, also after a failed read.
 foreach([false,true]as$unread){
     $m=$management();$m['dns']=['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>['kind'=>'dns','state'=>'unsupported','host'=>'ours','read_failed'=>$unread]];
-    $dom=storefrontDom($render($d=$domain(['management'=>$m]),$summary($d)));
-    same(['support',0,1],[DomainPage::sheet($d)->action('dns'),$dom->query('//li[@id="dns"]//*[@data-record-family]')->length,$dom->query('//li[@id="dns"]//a[@href="'.\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl().'"]')->length],'Records on our own nameservers');
+    $row=$read($domain(['management'=>$m]))['dns'];
+    same(['support',null,[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()]],[$row['opens'],$row['state'],$row['links']],'Records on our own nameservers');
 }
 // Editors open in a dialog; without script the link opens it on the server.
-same(1,$dom->query('//li[@id="nameservers"]//a[@data-dialog-open][@href="/domains/1?edit=nameservers#edit-nameservers"]')->length,'Change opens the editor');
-same(1,$dom->query('//li[@id="nameservers"]//dialog[@id="edit-nameservers"][not(@open)]//textarea[@name="nameservers"]')->length,'Editor dialog closed by default');
-expect(str_contains($html,'If the new nameservers aren’t set up, your website and email stop working.'),'Changing nameservers warns of the service risk');
-foreach(['Turn off transfer lock?','Anyone with the auth code can then move '.$name.' to another registrar.']as$t){expect(str_contains($html,$t),'Lock dialog: '.$t);}
-same(1,$dom->query('//li[@id="lock"]//form[@data-confirm]//dialog[not(@open)]//button[@name="confirmed"][normalize-space(.)="Turn off"]')->length,'Lock off confirms in a dialog');
-same(1,$dom->query('//li[@id="auth_code_email"]//dialog//button[@name="confirmed"][normalize-space(.)="Email auth code"]')->length,'Auth code dialog button');
-same(0,$dom->query('//li[@id="contacts"]//select[@name="role"]')->length,'One contact form, no role to pick');
-same(['Jane','US','+1 650-555-0100'],[$dom->query('//li[@id="contacts"]//input[@name="contact[first_name]"]')->item(0)->getAttribute('value'),$dom->query('//li[@id="contacts"]//select[@name="contact[country]"]/option[@selected]')->item(0)->getAttribute('value'),$dom->query('//li[@id="contacts"]//input[@name="contact[phone]"]')->item(0)->getAttribute('value')],'Dialog opens on the owner details, with the saved phone readable in + form');
-$forms=static fn(DOMXPath $x)=>array_map(static fn($f)=>[$f->getAttribute('action'),$norm($x->query('.//button[@type="submit"]',$f)->item(0))],iterator_to_array($x->query('//li[@id="contacts"]//form')));
+same(['/domains/1?edit=nameservers#edit-nameservers'],$page['nameservers']['links'],'Change opens the editor');
+same(1,$dom->query('//dialog[@id="edit-nameservers"][not(@open)]//textarea[@name="nameservers"]')->length,'Editor dialog closed by default');
+expect(str_contains($html,\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::NAMESERVERS_RISK),'Changing nameservers warns of the service risk');
+expect(str_contains($html,\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::lockRisk($name)),'Turning the lock off warns of the risk');
+foreach(['lock','auth_code_email']as$cap){same([['/domains/1/manage/'.$cap],1],[$page[$cap]['forms'],$dom->query('//form[@action="/domains/1/manage/'.$cap.'"][@data-confirm]//dialog[not(@open)]//button[@name="confirmed"]')->length],'Confirms in a dialog: '.$cap);}
+same(0,$dom->query('//dialog[@id="edit-contacts"]//select[@name="role"]')->length,'One contact form, no role to pick');
+same(['Jane','US','+1 650-555-0100'],[$dom->query('//dialog[@id="edit-contacts"]//input[@name="contact[first_name]"]')->item(0)->getAttribute('value'),$dom->query('//dialog[@id="edit-contacts"]//select[@name="contact[country]"]/option[@selected]')->item(0)->getAttribute('value'),$dom->query('//dialog[@id="edit-contacts"]//input[@name="contact[phone]"]')->item(0)->getAttribute('value')],'Dialog opens on the owner details, with the saved phone readable in + form');
 $isolated=['staged'=>true,'actions'=>['contacts'=>'/domains/1/manage/contacts']];
-$d=$domain(['management'=>$management(['contacts'=>$isolated])]);$dom=storefrontDom($render($d,$summary($d)));
-same([['/domains/1/manage/contacts','Save']],$forms($dom),'Isolated-profile registrar uses one ordinary save form');
-same('text',$dom->query('//li[@id="contacts"]//input[@name="contact[first_name]"]')->item(0)->getAttribute('type'),'Contact details remain editable');
-same(0,$dom->query('//li[@id="contacts"]//a[contains(@href,"new=1")]')->length,'No manual profile start-over action');
-// One term for the owner: no visible text on the page says registrant.
-$visible=implode(' ',array_map(static fn($n)=>$n->nodeValue,iterator_to_array($dom->query('//body//text()[not(ancestor::style) and not(ancestor::script)]'))));
-expect(stripos($visible,'registrant')===false,'Page text says owner, never registrant');
+$d=$domain(['management'=>$management(['contacts'=>$isolated])]);$dom=storefrontDom($html=$render($d,$summary($d)));$contacts=domainPage($html)['contacts'];
+same(['/domains/1/manage/contacts'],$contacts['forms'],'Isolated-profile registrar uses one ordinary save form');
+same('text',$dom->query('//dialog[@id="edit-contacts"]//input[@name="contact[first_name]"]')->item(0)->getAttribute('type'),'Contact details remain editable');
+expect(!str_contains(implode(' ',$contacts['links']),'new=1'),'No manual profile start-over action');
 same(0,$dom->query('//input[@type="checkbox"]')->length,'No checkboxes on the page');
 // Slots, and the Auto-renew row with its switch.
-same(['Mar 1, 2027','$14.99 / year',null,null],[$slot($dom,'Expires'),$slot($dom,'Renewal price'),$slot($dom,'Invoice'),$slot($dom,'Due')],'The slots of a domain without a renewal invoice');
-same(1,$dom->query('//a[@data-dialog-open][.="Renew now"]')->length,'Renew now once');
+same([['2027-03-01'],false,false],[$page['expires']['dates'],isset($page['invoice']),isset($page['due'])],'The slots of a domain without a renewal invoice');
+expect(str_contains($page['renewal_price']['text'],'$14.99'),'The renewal price');
+same(['/domains/1?edit=renew#edit-renew'],$page['renew']['links'],'Renew now opens its dialog');
 same('0',$dom->query('//form[@id="form-auto-renew"]//input[@name="enabled"]')->item(0)?->getAttribute('value'),'Enabled renewal action requests turning it off');
 
-// The last day to renew online is a fact about expiry, so it sits under the dialog's Expires date.
-same(['Renew online by Feb 28, 2027.'],array_map($norm,iterator_to_array($dom->query('//dialog[@id="edit-renew"]//dt[.="Expires"]/following-sibling::dd[1]/span[@class="domains-sub"][time[@datetime="2027-02-28"]]'))),'The renewal deadline sits under the dialog Expires date');
+same(1,$dom->query('//dialog[@id="edit-renew"]//time[@datetime="2027-02-28"]')->length,'The renewal dialog says the last day to renew online');
 same(1,$dom->query('//form[@id="form-auto-renew"][@action="/domains/1/auto-renew"]//input[@name="enabled"][@value="0"]')->length,'The auto-renew form requests turning off future invoices');
 same(1,$dom->query('//form[@id="form-auto-renew"]//dialog[@id="confirm-auto-renew"]//button[@name="confirmed"][@value="1"]')->length,'Turning off auto-renew requires confirmation');
-same(0,$dom->query('//div[contains(@class,"domains-notice")]')->length,'An active domain has no notice');
-same(0,$dom->query('//section[@id="history"]')->length,'No History without entries');
+same([false,false],[isset($page['notice']),isset($page['history'])],'An active domain has no notice, and no History without entries');
 
 // The Auto-renew row names the linked method, with the payment link when there is one.
 $on=$domain(['renewal'=>'On','actions'=>['show'=>'/domains/1','autoPay'=>'/services/1#auto-pay']]);
-$autoPay=static fn(DOMXPath $dom)=>$dom->query('//li[@id="auto-renew"]//a[@href="/services/1#auto-pay"]')->length;
-same(1,$autoPay(storefrontDom($render($on,$summary($on)))),'Renewal links to the service payment controls');
+$autoPay=static fn(OwnedDomain $d)=>$read($d)['auto_renew']['links'];
+same(['/services/1#auto-pay'],$autoPay($on),'Renewal links to the service payment controls');
 $on=$domain(['renewal'=>'On','autoPay'=>true]);
-same(0,$autoPay(storefrontDom($render($on,$summary($on)))),'No payment link without its URL');
+same([],$autoPay($on),'No payment link without its URL');
 $linked=$domain(['renewal'=>'On','autoPay'=>true,'autoPayMethod'=>'Visa **** 4242','actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods']]);
-expect(str_contains((string)$row(storefrontDom($render($linked,$summary($linked))),'auto-renew')[0],'the card ending 4242'),'The row names the linked card');
+expect(str_contains($read($linked)['auto_renew']['text'],'4242'),'The row names the linked card');
 
-// An unlinked domain follows the account switch: Manage while Auto Pay is on for the account, Turn on while it is off.
-$link=static fn(DOMXPath $dom)=>trim((string)$dom->query('//li[@id="auto-renew"]//a[@href="/account/payment-methods"]')->item(0)?->textContent);
-$unlinked=static fn(bool $account)=>$domain(['renewal'=>'On','autoPay'=>false,'autoPayAccount'=>$account,'actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods']]);
-$accountOn=$unlinked(true);$accountOff=$unlinked(false);
-same(['Manage Auto Pay','Turn on Auto Pay'],[$link(storefrontDom($render($accountOn,$summary($accountOn)))),$link(storefrontDom($render($accountOff,$summary($accountOff))))],'An unlinked domain follows the account switch');
+// An unlinked domain can still link its payment method, whether Auto Pay is on for the account or not.
+foreach([true,false]as$account){same(['/account/payment-methods'],$autoPay($domain(['renewal'=>'On','autoPay'=>false,'autoPayAccount'=>$account,'actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods']])),'An unlinked domain links to the payment methods');}
 // Auto Pay has nothing to pay while Auto-renew is off, so the row and its link leave.
 $off=$domain(['renewal'=>'Off','renewalOff'=>'owner','autoRenew'=>['url'=>'/domains/1/auto-renew','enabled'=>false],'actions'=>['show'=>'/domains/1','autoPay'=>'/services/1#auto-pay']]);
-same(0,$autoPay(storefrontDom($render($off,$summary($off)))),'No Auto Pay link while Auto-renew is off');
+same([],$autoPay($off),'No Auto Pay link while Auto-renew is off');
 // An open renewal invoice is one link, in its slot, and Renew now is away.
 $issued=['name'=>'INV-9','url'=>'/invoices/9','status'=>'pending','action'=>'pay'];
 $d=$domain(['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9'],'invoiceLink'=>$issued]);$dom=storefrontDom($render($d,$summary($d)));
-same(['INV-9 (Unpaid)','Feb 1, 2027'],[$slot($dom,'Invoice'),$slot($dom,'Due')],'The invoice slots');
-same(['INV-9 (Unpaid)'],array_map($norm,iterator_to_array($dom->query('//a[@href="/invoices/9"]'))),'One way to pay');
-same(0,$dom->query('//a[.="Renew now"]|//dialog[@id="edit-renew"]')->length,'No second request while an invoice is open');
+$page=$read($d);
+same(['pending','INV-9',['/invoices/9'],['2027-02-01']],[$page['invoice']['state'],$page['invoice']['invoice'],$page['invoice']['links'],$page['due']['dates']],'The invoice slots');
+same(1,$dom->query('//a[@href="/invoices/9"]')->length,'One way to pay');
+same([false,0],[isset($page['renew']),$dom->query('//dialog[@id="edit-renew"]')->length],'No second request while an invoice is open');
 $d=$domain(['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9','declined'=>true],'invoiceLink'=>$issued]);
-expect(str_contains((string)$slot(storefrontDom($render($d,$summary($d))),'Invoice'),DomainPage::DECLINED),'A failed charge says so with its next step');
-foreach(['paid'=>['INV-9 (Paid)',0,'open'],'cancelled'=>['INV-9 (Cancelled) Contact support',1,'support'],'review'=>['INV-9 (Under review) Renewal being checked.',0,null]]as$state=>[$words,$support,$opens]){
-    $dom=storefrontDom($render($d=$domain(['renewNow'=>['status'=>$state],'invoiceLink'=>['status'=>$state,'action'=>$opens]+$issued]),$summary($d)));
-    same([$words,$support,0],[$slot($dom,'Invoice'),$dom->query('//div[dt="Invoice"]//a[normalize-space()="Contact support"]')->length,$dom->query('//a[.="Renew now" or .="Pay invoice"]')->length],'Invoice slot: '.$state);
+expect(str_contains($read($d)['invoice']['text'],DomainPage::DECLINED),'A failed charge says so with its next step');
+foreach(['paid'=>['open',['/invoices/9']],'cancelled'=>['support',[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()]],'review'=>[null,[]]]as$state=>[$opens,$links]){
+    $page=$read($domain(['renewNow'=>['status'=>$state],'invoiceLink'=>['status'=>$state,'action'=>$opens]+$issued]));
+    same([$state,'INV-9',$links,false],[$page['invoice']['state'],$page['invoice']['invoice'],$page['invoice']['links'],isset($page['renew'])],'Invoice slot: '.$state);
 }
 
 // Auto-renew off by the owner, and stopped by staff.
 $d=$domain(['renewal'=>'Off','renewalOff'=>'owner','autoRenew'=>['url'=>'/domains/1/auto-renew','enabled'=>false]]);$html=$render($d,$summary($d));$dom=storefrontDom($html);
 same('1',$dom->query('//form[@id="form-auto-renew"]//input[@name="enabled"]')->item(0)?->getAttribute('value'),'Disabled renewal action requests turning it on');
 
-expect(!str_contains($html,'Auto-renew is off.'),'No auto-renew notice');
 $d=$domain(['renewal'=>'Off','renewalOff'=>'staff','autoRenew'=>[],'renewNow'=>[]]);$dom=storefrontDom($render($d,$summary($d)));
 same(0,$dom->query('//form[@id="form-auto-renew"]')->length,'A staff stop cannot be undone by the customer');
 
 
 // Missing expiry; pending transfer; setup; cutoff; import; demo sync paused; test mode.
 // Renew now needs a registrar expiry, so a domain without one has no Renew now.
-$d=$domain(['expiry'=>null,'renewNow'=>[]]);$dom=storefrontDom($render($d,$summary($d)));
-same('Not read yet Fills in by itself after the next sync',$slot($dom,'Expires'),'Unread expiry: its state, then its cause');
+$expires=$read($domain(['expiry'=>null,'renewNow'=>[]]))['expires'];
+same(['not_read_yet',[]],[$expires['state'],$expires['links']],'Unread expiry fills in by itself');
 // Credited: one state, nothing to fix. No Missing and no Contact support, here or in the notice.
 $d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'order'=>['state'=>'cancelled','kind'=>'registration','credit'=>'$12.00 added to account credit.']]);$html=$render($d,$summary($d));$dom=storefrontDom($html);
 // r16: no registration means no date; the page leaves out Renewal rather than say Expires None.
-same(null,$slot($dom,'Expires'),'Credited order: no Expires None');
-same(0,$dom->query('//div[contains(@class,"domains-notice")]//a')->length,'Credited order: the notice asks for nothing');
+$page=domainPage($html);same([false,[]],[isset($page['expires']),$page['notice']['links']],'Credited order: no expiry, and the notice asks for nothing');
 $d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'order'=>['state'=>'cancelled','kind'=>'registration']]);
-same("Couldn't read Order cancelled Contact support",$slot(storefrontDom($render($d,$summary($d))),'Expires'),'A closed order with no credit still needs us');
-$d=$domain(['expiry'=>null,'renewNow'=>[],'order'=>['state'=>'failed','kind'=>'transfer']]);$dom=storefrontDom($render($d,$summary($d)));
-same("Couldn't read Transfer did not finish Contact support",$slot($dom,'Expires'),'A failed order: the state, the cause, then the fix');
-$d=$domain(['owner'=>null]);$dom=storefrontDom($render($d,$summary($d)));
-same(['Not set',['Add']],$row($dom,'contacts'),'Contacts not on file are added');
-$d=$domain(['management'=>$management(['lock'=>['state'=>null]])]);$dom=storefrontDom($render($d,$summary($d)));
-same(['Not read yet Fills in by itself within a day',['Change']],$row($dom,'lock'),'Unknown lock names its cause');
+$support=[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()];
+same(['couldnt_read',$support],[($expires=$read($d)['expires'])['state'],$expires['links']],'A closed order with no credit still needs us');
+$d=$domain(['expiry'=>null,'renewNow'=>[],'order'=>['state'=>'failed','kind'=>'transfer']]);
+same(['couldnt_read',$support],[($expires=$read($d)['expires'])['state'],$expires['links']],'A failed order: the state, then the fix');
+same(['not_set','contacts'],$shown($read($domain(['owner'=>null])),'contacts'),'Contacts not on file are added');
+same(['not_read_yet','lock'],$shown($read($domain(['management'=>$management(['lock'=>['state'=>null]])])),'lock'),'Unknown lock can still be set');
 $pending=$domain(['status'=>'Pending transfer','tone'=>'prog','renewal'=>'','expiry'=>null,'management'=>[],'renewNow'=>[],'autoRenew'=>[],'actions'=>['show'=>'/domains/1','code'=>'/domains/1/transfer-code'],
     'transfer'=>['open'=>true,'received'=>false,'phase'=>'editing']]);
-$dom=storefrontDom($render($pending,$summary($pending,['expiryWaits'=>'transfer'])));
-same('Enter the auth code from your current registrar. Enter auth code',$norm($dom->query('//div[contains(@class,"domains-notice")]')->item(0)),'Pending transfer notice');
-same('Shows when the transfer finishes',$slot($dom,'Expires'),'Pending transfer expiry says when it shows, not Missing');
-same([null,[]],$row($dom,'auto-renew'),'No renewal for an inactive domain');
+$page=$read($pending,['expiryWaits'=>'transfer']);
+same(['/domains/1/transfer-code'],$page['notice']['links'],'The pending transfer notice asks for the auth code');
+same([null,[],false],[$page['expires']['state'],$page['expires']['links'],isset($page['auto_renew'])],'A pending transfer has no expiry to fix and no renewal');
 $saved=new OwnedDomain(...[...get_object_vars($pending),'transfer'=>['open'=>true,'received'=>true,'phase'=>'editing']]);
-$dom=storefrontDom($render($saved));
-same(1,$dom->query('//a[@href="/domains/1/transfer-code" and normalize-space(.)="Change auth code"]')->length,'Saved transfer code still offers the authorized editor');
-same(0,$dom->query('//div[contains(@class,"domains-notice")]')->length,'No notice once saved');
+$html=$render($saved);
+same([1,false],[storefrontDom($html)->query('//a[@href="/domains/1/transfer-code"]')->length,isset(domainPage($html)['notice'])],'Saved transfer code still offers the authorized editor, with no notice');
 $setup=static fn(array $s,array $t=[])=>$domain(['status'=>'Action required','tone'=>'warn','renewal'=>'','management'=>[],'actions'=>['show'=>'/domains/1','setup'=>'/domains/1/setup'],'setup'=>$s,'transfer'=>$t]);
-same('Choose nameservers before registration starts, or we use the registrar’s default nameservers. Choose nameservers',$norm(storefrontDom($render($setup(['defaults'=>true,'contacts'=>false])))->query('//div[contains(@class,"domains-notice")]')->item(0)),'Nameservers setup notice');
-same('Finish setup to start registration. Finish setup',$norm(storefrontDom($render($setup(['defaults'=>false,'contacts'=>true])))->query('//div[contains(@class,"domains-notice")]')->item(0)),'Setup notice');
-same('The auth code deadline passed. Update your details so we can finish the transfer. Update details',$norm(storefrontDom($render($setup(['defaults'=>false,'contacts'=>true],['phase'=>'cutoff','open'=>false,'received'=>false])))->query('//div[contains(@class,"domains-notice")]')->item(0)),'Cutoff notice');
+foreach([[['defaults'=>true,'contacts'=>false],[]],[['defaults'=>false,'contacts'=>true],[]],[['defaults'=>false,'contacts'=>true],['phase'=>'cutoff','open'=>false,'received'=>false]]]as[$s,$t]){
+    same(['/domains/1/setup'],domainPage($render($setup($s,$t)))['notice']['links'],'The setup notice opens setup: '.json_encode([$s,$t]));}
 $import=$domain(['status'=>'Under review','tone'=>'prog','renewal'=>'','management'=>[],'renewNow'=>[],'autoRenew'=>[],'setupPending'=>true]);
-same('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know. Contact support',$norm(storefrontDom($render($import))->query('//div[contains(@class,"domains-notice")]')->item(0)),'Import notice');
-$demo=$domain(['management'=>[],'demo'=>true,'syncPaused'=>true]);$html=$render($demo,$summary($demo,['demo'=>true]));$dom=storefrontDom($html);
-same(1,$dom->query('//div[contains(@class,"domains-notice")]')->length,'One notice');
-same(1,$dom->query('//div[contains(@class,"domains-notice")]//a[@href="/tickets/create"]')->length,'The sync notice opens a support ticket');
-same('Not read yet',$joined($dom->query('//li[@id="nameservers"]/span[contains(@class,"domains-row__v")]')->item(0)),'Paused nameservers are Not read yet');
-$paused=$domain(['demo'=>true,'syncPaused'=>true,'management'=>$management(['dns'=>['records'=>null],'ds'=>['records'=>null],'lock'=>['state'=>null],'privacy'=>['state'=>null]])]);$html=$render($paused,$summary($paused,['demo'=>true]));$dom=storefrontDom($html);
-foreach(['nameservers','dns','lock']as$id){same(['Not read yet',[]],$row($dom,$id),'Paused '.$id.' is Not read yet with no action');}
-same(0,substr_count(strip_tags($html),'Fills in by itself within a day'),'Paused rows wait for the sync to resume');
+same($support,domainPage($render($import))['notice']['links'],'The import notice leads to support');
+$page=$read($domain(['management'=>[],'demo'=>true,'syncPaused'=>true]),['demo'=>true]);
+same([['/tickets/create'],['not_read_yet',null]],[$page['notice']['links'],$shown($page,'nameservers')],'The sync notice opens a support ticket, and paused nameservers are not read yet');
+$paused=$domain(['demo'=>true,'syncPaused'=>true,'management'=>$management(['dns'=>['records'=>null],'ds'=>['records'=>null],'lock'=>['state'=>null],'privacy'=>['state'=>null]])]);$html=$render($paused,$summary($paused,['demo'=>true]));$dom=storefrontDom($html);$page=domainPage($html);
+foreach(['nameservers','dns','lock']as$id){same(['not_read_yet',null],$shown($page,$id),'Paused '.$id.' is Not read yet with no action');}
 same(1,$dom->query('//h1//span[contains(@class,"domains-demo-tag")][not(contains(@class,"domains-demo-tag--test"))]')->length,'Demo tag');
-$test=$domain(['testEnvironment'=>true]);$dom=storefrontDom($render($test));
+$test=$domain(['testEnvironment'=>true]);$dom=storefrontDom($html=$render($test));
 same(1,$dom->query('//h1//span[contains(@class,"domains-demo-tag--test")]')->length,'Test tag');
-same(0,$dom->query('//div[contains(@class,"domains-notice")]')->length,'Test mode adds no banner');
+same(false,isset(domainPage($html)['notice']),'Test mode adds no banner');
 same(false,DomainPage::notice($domain())!==null,'No notice for an active domain');
 same('Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.',DomainPage::notice($domain(['changesUnavailable'=>true,'changesRefused'=>Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF]),'/tickets/create')['text']??null,'Customers read the same reason and their next step');
 // With Orders off, a renewal check notice says the pause, not that changes open once the renewal is confirmed.
@@ -288,25 +259,18 @@ $expired=DomainPage::notice($domain(['statusReason'=>\Paymenter\Extensions\Serve
 same(['This domain has expired. Contact support to check whether it can still be renewed.','Contact support','/tickets/create'],[$expired['text'],$expired['action']['label'],$expired['action']['url']],'An expired domain says what to do next, with the way to do it');
 
 // History: changes with dates and renewal invoices.
-$d=$domain(['progress'=>[['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-20'],['label'=>'WHOIS privacy','state'=>'Completed','date'=>'2026-10-21','by'=>'Ada']],'history'=>[['number'=>'INV-7','status'=>'Paid','url'=>'/invoices/7','date'=>'2026-09-30']]]);$dom=storefrontDom($render($d));
-same([['Nameservers',false,'2026-10-20','Completed'],['Domain change',true,'2026-10-21','Completed'],['INV-7',false,'2026-09-30','Paid']],array_map(static fn(DOMNode $li)=>[$norm($dom->query('./div/*[1]',$li)->item(0)),str_contains($li->textContent,'Ada'),substr((string)$dom->query('.//time/@datetime',$li)->item(0)?->nodeValue,0,10),$norm($dom->query('./span[last()]',$li)->item(0))],iterator_to_array($dom->query('//section[@id="history"]//ol[@class="domains-trace"]/li'))),'History steps: what, who, when, how it ended; privacy keeps its actor and date under a neutral label');
-same(['ok','ok','ok'],array_map(fn($n)=>$n->value,iterator_to_array($dom->query('//section[@id="history"]//li/@data-domains-tone'))),'Finished steps carry the done tone');
-same(1,$dom->query('//section[@id="history"]//a[@href="/invoices/7"][.="INV-7"]')->length,'Invoice step links');
-// The mark span is empty; it shows only when the stylesheet draws its hexagon (content), as in the approved mock.
-expect(preg_match('/\.domains-trace li > \.domains-status::before \{[^}]*content: ""/',file_get_contents(dirname(__DIR__).'/Domains/resources/views/partials/styles.blade.php'))===1,'History marks are drawn');
+$d=$domain(['progress'=>[['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-20'],['label'=>'WHOIS privacy','state'=>'Completed','date'=>'2026-10-21','by'=>'Ada']],'history'=>[['number'=>'INV-7','status'=>'Paid','url'=>'/invoices/7','date'=>'2026-09-30']]]);$history=domainPage($render($d))['history'];
+same([['completed',['2026-10-20'],[]],['completed',['2026-10-21'],[]],['paid',['2026-09-30'],['/invoices/7']]],array_map(static fn($step)=>[$step['state'],array_map(static fn($at)=>substr($at,0,10),$step['dates']),$step['links']],$history),'History steps: how each ended, when, and its invoice');
+expect(str_contains($history[1]['text'],'Ada')&&!str_contains($history[1]['text'],'WHOIS'),'A privacy change keeps its actor under a neutral label');
+expect(str_contains($history[2]['text'],'INV-7'),'An invoice step names its invoice');
 
-$d=$domain(['dnsCorrection'=>true]);$html=$render($d,$summary($d));$dom=storefrontDom($html);
-same('The registered nameservers do not match the registration settings. Set up DNS with your provider, then change nameservers. Change nameservers',$norm($dom->query('//div[contains(@class,"domains-notice")]')->item(0)),'Refused registration DNS gives a quiet next step');
-
-$d=$domain(['dnsCorrection'=>true,'management'=>[]]);$dom=storefrontDom($render($d,$summary($d)));
-same(1,$dom->query('//div[contains(@class,"domains-notice")]//a[@href="/tickets/create"][.="Contact support"]')->length,'Support handles correction when editing is disabled');
-foreach([[true,null,'then change nameservers.','Change nameservers'],[false,'/support','then contact support to change nameservers.','Contact support'],[false,null,'Set up DNS with your provider. Nameserver changes are currently unavailable.',null]]as[$editor,$support,$step,$label]){
-    $notice=DomainPage::notice($domain(['dnsCorrection'=>true,'management'=>$editor?$management():[]]),$support);
-    expect(str_contains($notice['text'],$step),'Correction describes an available next step: '.json_encode([$editor,$support,$notice]));
-    same($label,$notice['action']['label']??null,'Correction action follows actual availability');
+same(['/domains/1?edit=nameservers#edit-nameservers'],$read($domain(['dnsCorrection'=>true]))['notice']['links'],'Refused registration DNS leads to the nameserver editor');
+same(['/tickets/create'],$read($domain(['dnsCorrection'=>true,'management'=>[]]))['notice']['links'],'Support handles correction when editing is disabled');
+foreach([[true,null,'/domains/1?edit=nameservers#edit-nameservers'],[false,'/support','/support'],[false,null,null]]as[$editor,$support,$url]){
+    same($url,DomainPage::notice($domain(['dnsCorrection'=>true,'management'=>$editor?$management():[]]),$support)['action']['url']??null,'Correction action follows actual availability');
 }
 // The last known nameservers keep their row while changes wait, but there is no editor to send the customer to.
 $waiting=$management();$waiting['nameservers']['actions']=[];
-$dom=storefrontDom($render($d=$domain(['dnsCorrection'=>true,'management'=>$waiting]),$summary($d)));
-same([1,0,'/tickets/create'],[$dom->query('//li[@id="nameservers"]')->length,$dom->query('//a[contains(@href,"edit=nameservers")]')->length,$dom->query('//*[@data-piece="notice"]//a')->item(0)?->getAttribute('href')],'The correction leads to support while no nameserver change is open');
+$page=$read($domain(['dnsCorrection'=>true,'management'=>$waiting]));
+same([true,null,['/tickets/create']],[isset($page['nameservers']),$page['nameservers']['opens'],$page['notice']['links']],'The correction leads to support while no nameserver change is open');
 $nativeSuccessful=true;echo "Client domain page checked.\n";

@@ -204,20 +204,20 @@ final class DomainPage
             // A row whose family label says Checking counts too, even when it already shows the values we sent at registration.
             || ($family['state'] ?? null) === 'unknown' && empty($family['limited']) && empty($have['family_only']) && (($family['initial_read_pending'] ?? false) || ($family['read_checking'] ?? false));
     }
-    /** The slots under the title after Status, by label. Each has a value or is missing with its cause, and may carry a note, a time in it, a link and Contact support. */
+    /** The slots under the title after Status, by key. Each has a value or is missing with its cause, and may carry its state, its date, a note, a time in it, a link and Contact support. */
     public static function slots(OwnedDomain $d, ?DomainSummary $s, ?string $support): array
     {
         $sheet = self::sheet($d, $support); $expires = self::expires($d, $s, $support); $renews = $d->renewal !== '' && !$d->setupPending;
         $date = $d->expiry === null ? null : StaffTime::day($d->expiry);
         $slots = [
             // A domain that ended without a registration has no date, so its slot goes.
-            'Expires' => $expires['missing'] || $date !== null || isset($expires['value'])
-                ? ['label' => self::expiryLabel($date === null ? null : $d->daysLeft ?? $s?->daysLeft), 'value' => $expires['value'] ?? $date, 'support' => isset($expires['value']) && ($expires['support'] ?? true)] + $expires : null,
-            'Renewal price' => $renews && $d->renewalPrice ? ['value' => $d->renewalPrice === ComplimentaryAccounts::LABEL ? $d->renewalPrice : MoneyDisplay::perYear($d->renewalPrice)] : null,
-            'Restore fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
-            'Invoice' => self::invoice($d, $sheet->slots['Invoice'] ?? null),
-            'Due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'wide' => true],
-            'Auto Pay' => ['value' => self::autoPayWord((bool) $d->autoPayCovers), 'wide' => true],
+            'expires' => $expires['missing'] || $date !== null || isset($expires['value'])
+                ? ['label' => self::expiryLabel($date === null ? null : $d->daysLeft ?? $s?->daysLeft), 'value' => $expires['value'] ?? $date, 'date' => $d->expiry, 'support' => isset($expires['value']) && ($expires['support'] ?? true)] + $expires : null,
+            'renewal_price' => $renews && $d->renewalPrice ? ['value' => $d->renewalPrice === ComplimentaryAccounts::LABEL ? $d->renewalPrice : MoneyDisplay::perYear($d->renewalPrice)] : null,
+            'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
+            'invoice' => self::invoice($d, $sheet->slots['invoice'] ?? null),
+            'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null, 'wide' => true],
+            'auto_pay' => ['value' => self::autoPayWord((bool) $d->autoPayCovers), 'state' => $d->autoPayCovers ? 'on' : 'off', 'wide' => true],
         ];
         return array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));
     }
@@ -231,7 +231,7 @@ final class DomainPage
         $state = self::invoiceState($d);
         if ($state === null) { return null; }
         $goes = $d->renewNow['goes'] ?? $d->renewalInvoice['goes'] ?? null; $word = self::invoiceWord($state); $name = $d->invoiceLink['name'] ?? null;
-        return ['value' => $name === null ? $word : $name.' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support', ...match ($state) {
+        return ['state' => $state, 'value' => $name === null ? $word : $name.' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support', ...match ($state) {
             'pending' => $action === 'pay' && ($d->renewNow['declined'] ?? false) ? ['note' => self::DECLINED] : [],
             'processing', 'closed', 'cancelled' => [],
             'paid' => $goes ? ['note' => RenewalRepeatWait::GOES, 'at' => $goes] : [],

@@ -50,7 +50,7 @@
     $met = !$display && !$paused && isset($glue[$section['progress']['host'] ?? '']) ? [$section['progress']['host'] => $section['progress']['text']] : [];
 @endphp
 @continue($section === null && !($cap === 'nameservers' && $domain->syncPaused))
-<x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::SECTIONS)" :pending="$section['progress']['pending'] ?? false">
+<x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::SECTIONS)" :pending="$section['progress']['pending'] ?? false" :opens="$action">
 <x-slot:status>@if (!$display && $familyLabel && !$departurePaused)@include('domains::management.record-family-status',['family'=>$section['family']])@endif
 @if (!$departurePaused && !$met && ($section['progress'] ?? null) && !$section['progress']['pending'] && !($section['progress']['accepted'] ?? false))<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
 @if ($section['unavailable'] ?? false)
