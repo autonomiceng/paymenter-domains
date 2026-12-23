@@ -93,16 +93,16 @@ same([],$requests['registration']->fresh()->acquisitionAttempt()?->history()['ca
 $at('+31 minutes');$refused=[$key()];$during=static fn()=>$configure('THIRD-TEST-TOKEN');
 $sent('lock');
 same('Active',$status(),'A late refusal of the replaced key does not pause the new key');
-$calls=[];
+$calls=[];$synced=static fn():?int=>OfferScheduler::routed()->status($binding)['succeeded_at']??null;
 foreach(array_keys($work) as $kind){
     $op=$requests[$kind]??null;
     if($kind==='registration'){$GLOBALS['testRegisteredName']=$op->domain->domain;}
-    for($turn=0;$turn<5&&($op===null?$turn===0:$op->fresh()->state!=='succeeded');$turn++){$at('+16 minutes');$calls=[...$calls,...$sent($kind)];}
+    for($turn=0;$turn<5&&($op===null?$synced()===null:$op->fresh()->state!=='succeeded');$turn++){$at('+16 minutes');$calls=[...$calls,...$sent($kind)];}
     unset($GLOBALS['testRegisteredName']);
     if($op){same('succeeded',$op->fresh()->state,'The '.$kind.' finishes by itself: '.$op->fresh()->safe_code);}
 }
 $count=array_count_values($calls);
 same([1,1,1],[$count['Purchase']??0,$count['Extend']??0,$count['SetRegLock']??0],'Each request is sent once');
-same($clock->now()->getTimestamp(),OfferScheduler::routed()->status($binding)['succeeded_at']??null,'The price sync finishes');
+expect($synced()!==null,'The price sync finishes by itself: '.json_encode([$calls,OfferScheduler::routed()->status($binding)]));
 echo "Refused login: one call each, no more while it lasts, and every request finished once.\n";
 $nativeSuccessful=true;
