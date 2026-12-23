@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, E
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
-use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Missing,StaffTime};
+use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Missing,Reader,StaffTime};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalBillingSettings};
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
@@ -57,7 +57,7 @@ final class AccountChecklist
         $check='Checks this site can log in to the registrar with the saved API details.';
         // One connection problem stops every request. The page's notice says it once, so no row repeats it.
         $paused=$status['paused']??false;
-        $connection=$paused?self::row('API connection','Last worked '.StaffTime::at(RegistrarFacts::lastWorked($a)),null,null,'probe',$check):match($status['label']){AccountStatus::SET['connection_failed'][0]=>self::row('API connection','Connection failed','danger',$status['reason'],'probe',$check),
+        $connection=$paused?[...self::row('API connection','Last worked '.StaffTime::at($at=RegistrarFacts::lastWorked($a)),null,null,'probe',$check),'fact'=>Fact::date($at,Reader::Staff,'Last worked')]:match($status['label']){AccountStatus::SET['connection_failed'][0]=>self::row('API connection','Connection failed','danger',$status['reason'],'probe',$check),
             AccountStatus::SET['not_connected'][0]=>self::row('API connection','Not connected','gray',$status['reason'],'configure',$check),
             default=>self::row('API connection','OK','success',null,'probe',$check)};
         try { $binding=AccountBindings::binding($a); } catch (\Throwable) { $binding=null; }

@@ -10,7 +10,7 @@
 .domains-panel-head-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{display:flex;flex-basis:100%}}
 .domains-panel-head-group:has([data-domains-phone]){display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}}
 /* A time stays with its AM or PM and its zone. */
-.domains-panel-sub time{white-space:nowrap}
+.domains-panel-val time{white-space:nowrap}
 .domains-title{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0}
 /* Not read and other calm words: the panel's muted gray, the same tone as a gray fact value. */
 .domains .domains-muted{color:var(--e-muted,var(--gray-400))}

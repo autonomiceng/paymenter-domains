@@ -500,15 +500,15 @@ final class OperationClaims
             $now = $this->clock->now();
             if (AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED
                 || !Operations::claimLive($op, $now)) { return $op; }
-            $release = $deferrals >= 6 || !$counted
+            $release = $deferrals >= 6
                 ? $this->attempts->releasePreSeal($claimed->acquisitionWorker)
-                : $this->attempts->deferClaim($claimed->acquisitionWorker);
+                : $this->attempts->deferClaim($claimed->acquisitionWorker, $counted);
             if ($release !== Transition::Applied) { return $op; }
             $op->reloadAcquisitionAttempt();
             $window = $continuation->window;
             $fits = $window?->fits($now) === true;
             Operations::apply($op, OperationEvent::Defer,
-                ['safe_code' => $window === null ? 'claim_authority_invalid' : ($fits ? 'write_rate_limited' : $window->blockedReason($now))],
+                ['safe_code' => $window === null ? 'claim_authority_invalid' : ($fits ? ($counted ? 'write_rate_limited' : null) : $window->blockedReason($now))],
                 $fits && $deferrals < 5 ? 'queued' : 'held');
             if ($op->state === 'held') {
                 if ($window && !$fits && BalanceRetries::active($op)) {

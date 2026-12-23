@@ -129,14 +129,14 @@ final readonly class OperationWriter
     }
 
     /** Retain a local capacity decision on its worker attempt before dropping the current pointer. */
-    public function deferClaim(AttemptToken $token): Transition
+    public function deferClaim(AttemptToken $token, bool $counted = true): Transition
     {
         self::requireTransaction();
         $facts = OperationAttempts::attempt($token, true);
         $now = $this->clock->now();
         if (!$facts?->claiming($now) || !OperationAttempts::definitelyUnsent($facts)
             || $facts->claimedAt === null || $now < $facts->claimedAt) { return Transition::Stale; }
-        $this->append($token->operationId, $token->attemptId, 'capacity', 'local', 'deferred', [], 'capacity');
+        $this->append($token->operationId, $token->attemptId, 'capacity', 'local', 'deferred', $counted ? [] : ['counted' => false], 'capacity');
         $this->archive($facts, $now);
         return Transition::Applied;
     }

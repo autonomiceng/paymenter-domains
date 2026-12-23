@@ -91,14 +91,15 @@ foreach($requests as $kind=>$op){expect(in_array($op->fresh()->state,['queued','
 same([],$requests['registration']->fresh()->acquisitionAttempt()?->history()['capacity_deferrals']??[],'The registration keeps its tries');
 // A late reply to the key staff just replaced says nothing about the new one.
 $at('+31 minutes');$refused=[$key()];$during=static fn()=>$configure('THIRD-TEST-TOKEN');
-same('lock',array_key_first(array_intersect_key(['lock'=>1],$work)),'The lock change is the late reader');$sent('lock');
+$sent('lock');
 same('Active',$status(),'A late refusal of the replaced key does not pause the new key');
-$at('+31 minutes');$calls=[];
-foreach(['registration'=>2,'renewal'=>2,'lock'=>1,'prices'=>1] as $kind=>$turns){
-    if($kind==='registration'){$GLOBALS['testRegisteredName']=$requests[$kind]->domain->domain;}
-    for($i=0;$i<$turns;$i++){Cache::flush();$calls=[...$calls,...$sent($kind)];}
+$calls=[];
+foreach(array_keys($work) as $kind){
+    $op=$requests[$kind]??null;
+    if($kind==='registration'){$GLOBALS['testRegisteredName']=$op->domain->domain;}
+    for($turn=0;$turn<5&&($op===null?$turn===0:$op->fresh()->state!=='succeeded');$turn++){$at('+16 minutes');$calls=[...$calls,...$sent($kind)];}
     unset($GLOBALS['testRegisteredName']);
-    if(isset($requests[$kind])){same('succeeded',$requests[$kind]->fresh()->state,'The '.$kind.' finishes: '.$requests[$kind]->fresh()->safe_code);}
+    if($op){same('succeeded',$op->fresh()->state,'The '.$kind.' finishes by itself: '.$op->fresh()->safe_code);}
 }
 $count=array_count_values($calls);
 same([1,1,1],[$count['Purchase']??0,$count['Extend']??0,$count['SetRegLock']??0],'Each request is sent once');

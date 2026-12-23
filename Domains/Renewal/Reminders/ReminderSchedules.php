@@ -40,7 +40,7 @@ final class ReminderSchedules
     public static function describe(array $before,array $after):?string
     {
         rsort($before,SORT_NUMERIC);sort($after,SORT_NUMERIC);
-        $list=static fn(array $v,string $side):?string=>$v===[]?null:(count($v)>1?implode(', ',array_slice($v,0,-1)).' and '.end($v):$v[0])."\u{a0}".(end($v)===1?'day':'days')."\u{a0}".$side;
+        $list=static fn(array $v,string $side):?string=>$v===[]?null:(count($v)>1?implode(', ',array_slice($v,0,-1)).' and '.end($v):$v[0]).' '.(end($v)===1?'day':'days').' '.$side;
         return implode(', ',array_filter([$list($before,'before'),$list($after,'after')]))?:null;
     }
     public static function offsets(string $value):array

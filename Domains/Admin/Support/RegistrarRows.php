@@ -15,10 +15,11 @@ final class RegistrarRows
     private const SETTINGS = ['Registrar', 'API user', 'What you sell', 'New domains use', 'Customer pays', 'Card fee'];
     private const NOT_YET = 'Not available yet';
 
-    /** A checklist row's value. 'quiet' drops a state's mark. @param array{label:string,value:?string,tone:?string,cause:mixed,help?:?string,mono?:bool,money?:bool,quiet?:bool} $r */
+    /** A checklist row's value. 'quiet' drops a state's mark; 'fact' is a value with its own format. @param array{label:string,value:?string,tone:?string,cause:mixed,help?:?string,mono?:bool,money?:bool,quiet?:bool} $r */
     public static function value(array $r): Value
     {
         [$sub] = self::line($r['cause'] ?? null);
+        if (($r['fact'] ?? null) instanceof Fact) { return Value::fact($r['fact'], $sub); }
         $value = $r['value'];
         if ($value === null) {
             if (($r['state'] ?? null) instanceof State) { return Value::state($r['state'], Reader::Staff, $sub); }
@@ -89,5 +90,7 @@ final class RegistrarRows
         }
         return $trace;
     }
-    public static function sentence(mixed $text): ?string { return RequestRows::sentence($text); }
+    /** No-break spaces keep a time with its AM or PM and its zone when a phone wraps the line. */
+    public static function sentence(mixed $text): ?string
+    { return ($line = RequestRows::sentence($text)) === null ? null : preg_replace('/(\d) ([AP]M) (?=[A-Z]{3})/', "$1\u{a0}$2\u{a0}", $line); }
 }
