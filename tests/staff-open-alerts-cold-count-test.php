@@ -46,8 +46,10 @@ $eight=$measure();
 echo 'Cold badge reads: '.json_encode([$three,$eight])."\n";
 same(['3','8'],[$three['badge'],$eight['badge']],'Cold badge counts each alerted domain once');
 same($three['queries'],$eight['queries'],'Cold badge reads as many queries for 8 alerted domains as for 3: '.json_encode([$three,$eight]));
-// Since 850aef9d3 the badge shares the Open alerts rule, which reads each candidate's saved requests in PHP, 200 rows per page.
-expect($eight['domainQueries']<=12,'Cold badge uses at most twelve domain SQL queries, actual: '.$eight['domainQueries']);
+// The badge shares the Open alerts rule, which reads each candidate's saved requests in PHP, 500 domains per page. Two of the
+// fourteen pick the candidates: the ids a cause in SQL can flag, then the active domains left over. They keep healthy
+// domains from loading their requests, invoices and alerts (staff-status-batch-cost-test).
+expect($eight['domainQueries']<=14,'Cold badge uses at most fourteen domain SQL queries, actual: '.$eight['domainQueries']);
 same([1,1],[$three['aggregates'],$eight['aggregates']],'Cold badge has one aggregate');
 // Each alerted domain, its latest request, its linked requests and its waiting request load once, never per check or invoice.
 expect($three['hydrated']<=4*3&&$eight['hydrated']<=4*8,'Cold badge loads each alerted domain and its requests once: '.json_encode([$three['hydrated'],$eight['hydrated']]));
