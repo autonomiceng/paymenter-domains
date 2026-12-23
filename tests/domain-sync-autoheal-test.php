@@ -108,5 +108,5 @@ expect(HoldingObservationWork::stopped($d->fresh()),'Unsupported CAA stops immed
 expect(str_contains(DomainNotices::notice($d->fresh())['title'],"CAA records"),'Permanent cause stays explicit');
 same($money,$nativeMoney(),'Read retries make no financial changes');
 same($originalBefore,$original->fresh()->getAttributes(),'Read retries preserve the original registration');
-foreach($state->calls as [$command]){expect(str_starts_with($command,'Get')||$command==='CheckNSStatus','Retries send only reads');}
+foreach($state->calls as [$command]){expect(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::tryFrom($command)!==null,'Retries send only reads');}
 $nativeSuccessful=true;echo "Partial sync scheduling, manual recovery, bounded exhaustion and permanent failure passed.\n";

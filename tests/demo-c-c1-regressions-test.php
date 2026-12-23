@@ -18,7 +18,7 @@ $state->contacts=array_fill_keys(['registrant','admin','tech','auxbilling'],['Fi
 $wired=new DomainObservation($readBindings,$clock,$budget,$ports,null,static fn($binding)=>new ObservationReader($binding,$exchange));
 $hold=static fn()=>[$d->fresh()->observation['record_hold']['reason']??null,$d->fresh()->observation['record_hold']['family']??null];
 $tick=static function()use($clock):void{$clock->instant=$clock->now()->modify('+61 seconds');};
-$writes=static fn()=>array_values(array_filter(array_column($state->calls,0),static fn($c)=>!str_starts_with($c,'Get')&&$c!=='CheckNSStatus'));
+$writes=static fn()=>array_values(array_filter(array_column($state->calls,0),static fn($c)=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::tryFrom($c)===null));
 $state->calls=[];
 // Complete-to-partial refresh retains diagnostic history under a lagging application clock.
 $appClock=app()->bound(Clock::class)?app(Clock::class):$clock;

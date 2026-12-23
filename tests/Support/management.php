@@ -20,7 +20,7 @@ $wrongDomain = reservedFixtureName('example.net');
 $exchange=static function(string $origin,string $command,array $p,int $timeout)use($state,$xml,$clock,$wrongDomain):string{
     same(0,DB::transactionLevel(),'Management network outside transaction');same('https://resellertest.enom.com/interface.asp',$origin,'Fixed test origin');expect($timeout>0&&$timeout<=25000,'Bounded timeout');
     $state->calls[]=[$command,$p];if($state->during){$hook=$state->during;$state->during=null;$hook($command);}
-    $read=str_starts_with($command,'Get')||$command==='CheckNSStatus';
+    $read=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::tryFrom($command)!==null;
     foreach($state->srv as &$row){$row['host_id']??=++$state->srvId;}unset($row);
     if($state->fault===$command){return 'malformed';}
     if(!$read&&$state->fault==='refused'){return '<interface-response><Command>'.$command.'</Command><ErrCount>1</ErrCount><Done>true</Done><RRPCode>524181</RRPCode><errors><Err1>Insufficient balance</Err1></errors></interface-response>';}
