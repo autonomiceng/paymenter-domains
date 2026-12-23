@@ -120,7 +120,10 @@ final class DomainStateInputs
     { return ($this->latestAttempts[$invoice->id]??null)===\App\Enums\InvoiceTransactionStatus::Failed; }
     /** A payment for this invoice is on its way, so there is nothing to pay again. */
     public function paymentProcessing(Invoice $invoice): bool
-    { return $this->transactions->where('invoice_id',$invoice->id)->contains('status',\App\Enums\InvoiceTransactionStatus::Processing); }
+    { return self::processing($this->transactions,$invoice); }
+    /** The same rule on rows the caller read or locked. */
+    public static function processing(Collection $transactions, Invoice $invoice): bool
+    { return $transactions->where('invoice_id',$invoice->id)->contains('status',\App\Enums\InvoiceTransactionStatus::Processing); }
     /** Invoice ids with a payment that succeeded or is processing, for OwnedDomains::order. */
     public function paying(): array { return $this->paying; }
     /** Money of the orders and renewals that recorded a return, and of $more invoices, each read once for the page (InvoiceMoney::reader). */
