@@ -61,12 +61,14 @@ final readonly class StripeGateway
     }
     public function facts($invoice,bool $locked): array { return $this->gateway->receiptPostingFacts($invoice,$locked); }
     public function ledger($invoice,bool $locked): mixed { return $locked?$this->gateway->receiptLedger($invoice):$this->gateway->receiptLedgerProjection($invoice); }
-    /** facts() and ledger() of many invoices, unlocked, by invoice id, in reads that do not grow with the list. Empty when the installed AE Stripe has no list reads. */
-    public static function lists(?Gateway $row,iterable $invoices): array
+    /** facts() and ledger() of many invoices by invoice id and disputes() of many customers by user id, unlocked, in reads that
+     * do not grow with the lists. A list read the installed AE Stripe lacks is left out. */
+    public static function lists(?Gateway $row,iterable $invoices,iterable $owners): array
     {
-        $gateway=$row?self::checked($row)->gateway:null;
-        return $gateway&&method_exists($gateway,'receiptPostingFactsFor')&&method_exists($gateway,'receiptLedgerProjectionFor')
-            ?['facts'=>$gateway->receiptPostingFactsFor($invoices),'ledger'=>$gateway->receiptLedgerProjectionFor($invoices)]:[];
+        $gateway=$row?self::checked($row)->gateway:null;if(!$gateway){return [];}
+        return (method_exists($gateway,'receiptPostingFactsFor')&&method_exists($gateway,'receiptLedgerProjectionFor')
+            ?['facts'=>$gateway->receiptPostingFactsFor($invoices),'ledger'=>$gateway->receiptLedgerProjectionFor($invoices)]:[])
+            +(method_exists($gateway,'accountDisputesFor')?['disputes'=>$gateway->accountDisputesFor($owners)]:[]);
     }
     public function reversals($invoice,$receipt): mixed { return $this->gateway->receiptReversalProjection($invoice,$receipt); }
     /** Null when the installed pair lacks the account dispute read; no gateway means no disputes. */

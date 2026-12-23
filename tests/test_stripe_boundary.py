@@ -11,7 +11,7 @@ ADAPTER = 'Money/StripeGateway.php'
 METHODS = ('autoPayDefault', 'withReceiptScope', 'allocateReceiptReturn',
            'receiptReturnStatus', 'receiptLedger', 'receiptLedgerProjection', 'receiptReversals',
            'receiptPostingFacts', 'receiptPostingFactsFor', 'receiptLedgerProjectionFor',
-           'receiptReversalProjection', 'lostDisputes', 'accountDisputes', 'cancelInvoicePayments', 'invoicePaymentOpen',
+           'receiptReversalProjection', 'lostDisputes', 'accountDisputes', 'accountDisputesFor', 'cancelInvoicePayments', 'invoicePaymentOpen',
            'chargeDomainsRenewal', 'autoPayGeneration')
 METHOD = '|'.join(METHODS)
 OWNER = re.compile(r'\bAeStripe\b', re.I)

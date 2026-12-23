@@ -109,12 +109,12 @@ final class InvoiceProjection
         $users=$invoiceGateways?User::whereIn('id',$invoices->pluck('user_id')->unique())->get()->keyBy('id'):collect();
         if(!$invoiceGateways){try{$receipts=StripeGateway::receiptReader();}catch(\DomainException $refused){$receipts=fn()=>throw $refused;}}
         // One damaged record fails a whole list, so then each invoice asks for itself and only its own answer is unknown.
-        try{$lists=StripeGateway::lists($invoiceGateways[0]??null,$invoices);}catch(\Throwable){$lists=[];}
+        try{$lists=StripeGateway::lists($invoiceGateways[0]??null,$invoices,$users);}catch(\Throwable){$lists=[];}
         foreach($invoices as $invoice){
             $owned=$peers->get($invoice->id,collect());
             try{
                 $decisions=$owned->flatMap(fn($op)=>$decisionRows->get($op->id,collect()))->map(OperationAttempts::decodeMoneyDecision(...))->all();
-                $held[$invoice->user_id]??=($owner=$users->get($invoice->user_id))!==null&&AccountMoneyHolds::open($owner)!==[];
+                $held[$invoice->user_id]??=($owner=$users->get($invoice->user_id))!==null&&AccountMoneyHolds::open($owner,$lists['disputes'][$owner->id]??null)!==[];
                 $out[$invoice->id]=self::readRecord($invoice,$rows->get($invoice->id,collect()),$owned,$held[$invoice->user_id],invoiceGateways:$invoiceGateways,receipts:$receipts,
                 decisions:$decisions,lists:$lists);}
             catch(\Throwable){$out[$invoice->id]=null;}
