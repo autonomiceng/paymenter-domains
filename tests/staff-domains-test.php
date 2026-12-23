@@ -44,7 +44,7 @@ foreach (range(0,15) as $mask) {
     $page->assertCanSeeTableRecords([$held,$active,$long])->assertSeeHtml('domains-name-cell');
     staffTableStandard($page,'Search domain or customer',['domain','customer','note','server_id']);staffRowsStandard($page,['server_id']);
     $page=Livewire::actingAs($user)->test(ViewDomain::class,['record'=>$held->id]);
-    $page->assertSuccessful()->assertSee('Registration')->assertSee('Billing')->assertSet('data',null);
+    $page->assertSuccessful()->assertSee('Registration')->assertSet('data',null);
     $activity=Livewire::actingAs($user)->test(RequestsRelationManager::class,['ownerRecord'=>$held,'pageClass'=>ViewDomain::class]);
     $activity->assertSee('Request #'.$held->operations()->sole()->id);
     $body=$page->html().json_encode($page->snapshot).$activity->html().json_encode($activity->snapshot);
@@ -306,7 +306,7 @@ $excluded=[
     // Reminder retention diagnostics are not operation reason codes.
     // These results have their own owner/money presenters, not operation reason labels.
     'OwnedDomains.php'=>['closed','credited','paid','pending','registration','returned','review','split'], // registration: a word in the transfer-out date line.
-    'DomainStates.php'=>['closed','paid','pending','review'], // Renewal invoice states, shown by DomainPage::nextInvoice.
+    'DomainStates.php'=>['closed','paid','pending','review'], // Renewal invoice states, shown by DomainPage::slots.
     'Storefront.php'=>['ending'],
     'DepartureChecks.php'=>['hosting','other','registrar'], // DNS cases for the departure review, worded by dnsNote and staffDnsCase.
     'ReceiptReturns.php'=>['credit','original','split'],
@@ -345,6 +345,7 @@ $excluded=[
     'AccountComplimentaryRenewals.php'=>['account_complimentary'], // Funding authorization reason, not request safe_code.
     'RegistrarAnswers.php'=>['registrar_not_processed'], // Refund authorization audit reason, not request safe_code.
     'RequestOffers.php'=>['payment','code'], // What the customer still owes, not request safe_code.
+    'DomainSheet.php'=>['glue','glue_add','hosting'], // Row actions, not request safe_code.
     'RegistrarCheck.php'=>['scheduled'], // Booked status check reason, worded by RegistrarCheck::words.
     'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by What you sell.
     'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsActions::testRefusal.

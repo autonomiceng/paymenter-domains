@@ -73,14 +73,13 @@ $check(substr_count($staffText, $staffWhy) === 1, 'staff page: the reason once')
 require __DIR__.'/Support/owner-pages.php'; // Replaces \$ports with the owner page ports.
 $present = $owners->present($d->fresh());
 $summary = (new DomainSummaries)->one($user, $d->id, $clock->now()->getTimestamp());
-$next = DomainPage::nextInvoice($present, $summary, null);
-$check(($next['value'] ?? null) === 'Paid' && !isset($next['tone']), 'customer page: Paid, no tone');
+$check(str_ends_with(DomainPage::slots($present, $summary, null)['Invoice']['value'] ?? '', '(Paid)'), 'customer page: Paid');
 app('view')->share('keys', array_fill_keys(['setup', 'recovery', 'code', 'renew', 'auto-renew', ...\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS], str_repeat('a', 64)));
 app('view')->share('errors', new Illuminate\Support\ViewErrorBag);
 $showHtml = view('domains::show', ['domain' => $present, 'summary' => $summary])->render(); $showText = $text($showHtml);
 $dom = new DOMDocument; @$dom->loadHTML($showHtml);
-$card = (new DOMXPath($dom))->query('//section[@id="renewal"]//dt[normalize-space(text())="Renewal invoice"]/following-sibling::dd[1]')->item(0);
-$check($card !== null && str_starts_with(trim(preg_replace('/\s+/', ' ', $card->textContent)), 'Paid '.$customer), 'customer page: Paid, goes automatically');
+$card = (new DOMXPath($dom))->query('//div[dt="Invoice"]/dd')->item(0);
+$check($card !== null && str_contains(preg_replace('/\s+/', ' ', $card->textContent), $customer), 'customer page: Paid, goes automatically');
 $check($at($showHtml), 'customer page: the fixed time in the viewer\'s zone');
 $check(substr_count($showText, $customer) === 1, 'customer page: said once');
 $row = DomainListRow::renewal($summary);
@@ -125,6 +124,6 @@ $scheduledSecond();same('pending',$second->fresh()->state,'At the stored time th
 (new Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($second->id))->handle($runtimeWork);
 same($writes + 1, $state->writes, 'Exactly one send');
 expect(!str_contains((string) (RequestFacts::notice($second->fresh())['title'] ?? ''), 'Enom refuses'), 'No wait notice once sent');
-same([], array_intersect_key(DomainPage::nextInvoice($owners->present($d->fresh()), null, null) ?? [], ['at' => true]), 'Customer page drops the time once sent');
+same([], array_intersect_key(DomainPage::slots($owners->present($d->fresh()), null, null)['Invoice'] ?? [], ['at' => true]), 'Customer page drops the time once sent');
 echo "Paid repeat renewal waits with its own reason and a fixed time on staff and customer pages\n";
 $nativeSuccessful = true;

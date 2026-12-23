@@ -11,10 +11,10 @@ $owned=static fn(string $reason,string $renewal)=>new OwnedDomain(...['rejected.
 foreach(['Registration did not finish'=>['Not registered',''],'Transfer did not finish'=>['Not transferred','The domain stays at your current registrar. ']] as $reason=>[$value,$note]){
     $note=trim($note);
     same(['missing'=>false,'tone'=>null,'value'=>$value,'note'=>$note],DomainPage::expires($owned($reason,''),null,'/tickets/create'),$reason.': Expires says what happened');
-    $card=$norm(view('domains::management.owner-renew',['domain'=>$owned($reason,''),'support'=>'/tickets/create'])->render());
+    $card=$norm(view('domains::management.owner-slots',['domain'=>$owned($reason,''),'support'=>'/tickets/create'])->render());
     $want=trim($value.' '.$note).(Missing::supportUrl()!==null?' Contact support':'');
-    expect(str_starts_with($card,'Renewal Expires '.$want)&&!str_contains($card,Missing::FILLS)&&!str_contains($card,Missing::LABEL),$reason.': the Renewal card reads '.$want.', got '.$card);
-    same(null,DomainPage::nextInvoice($owned($reason,'On'),null,'/tickets/create'),$reason.': no next invoice is promised');
+    expect(str_starts_with($card,'Expires '.$want)&&!str_contains($card,Missing::FILLS)&&!str_contains($card,Missing::LABEL),$reason.': the slot reads '.$want.', got '.$card);
+    expect(!isset(DomainPage::slots($owned($reason,'On'),null,'/tickets/create')['Invoice']),$reason.': no invoice is promised');
 }
 // A domain still waiting for its first expiry keeps the existing Missing line.
 same(true,DomainPage::expires(new OwnedDomain('waiting.example','Active','ok',null,'',null,['show'=>'/domains/1'],[],[],[],[],false),null,'/tickets/create')['missing'],'Other missing expiries are unchanged');

@@ -33,11 +33,8 @@ final class ManagementProgress
     { return match($action) { 'contact_profile'=>'contacts','srv'=>'dns',
         'privacy_enable','privacy_disable','privacy_purchase','privacy_renew'=>'privacy','ds_add','ds_delete'=>'ds',
         'glue_add','glue_update','glue_delete'=>'glue',default=>$action }; }
-    /** The page section a change belongs to. DNS and SRV share one setting, one zone write at a time, but are separate sections. */
     /** The customer's next step after the registrar accepts the email. Staff rows leave it out. */
     public const ENTER_CODE=' Enter the code at your new registrar to start the transfer.';
-    public static function section(string $action): string
-    { return $action==='srv'?'srv':self::setting($action); }
     /** A change's status key on its domain. Customer History and the staff Activity rail read this one word:
      * a result counts only once the registrar's readback confirms it. Null when the request is not a change. */
     public static function statusKey(Operation $op, Domain $d, bool $ordersOff = false): ?string
@@ -56,7 +53,7 @@ final class ManagementProgress
         || in_array($op->state,['queued','waiting','pending','uncertain'],true) || ManagementEvidence::recoverable($op)); }
     public static function for(Domain $d): array
     {
-        $rows=[];$priorities=[];$finished=[];
+        $rows=[];$priorities=[];
         $scope=$d->operations()->whereIn('action',self::ACTIONS)
             ->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint);
         $latest=(clone $scope)->selectRaw('MAX(id)')->groupBy('action');
@@ -87,13 +84,7 @@ final class ManagementProgress
                 $row=['id'=>(int)$op->id,'pending'=>false,'slow'=>false,'unreadable'=>true,'text'=>self::UNREADABLE];
                 $priority=2;
             }
-            $section=self::section($op->action);
-            if(!isset($priorities[$key]) || $priority>$priorities[$key]){$rows[$key]=[...$row,'section'=>$section];$priorities[$key]=$priority;}
-            if(!$row['pending'] && (!isset($finished[$key][$section]) || $priority>$finished[$key][$section][1])){$finished[$key][$section]=[[...$row,'section'=>$section],$priority];}
-        }
-        // Pending work holds the whole setting. Otherwise each section of a shared setting keeps its own latest result.
-        foreach($rows as $key=>$row){
-            if(!$row['pending'] && count($finished[$key]??[])>1){$rows[$key]['sections']=array_map(fn($entry)=>$entry[0],$finished[$key]);}
+            if(!isset($priorities[$key]) || $priority>$priorities[$key]){$rows[$key]=$row;$priorities[$key]=$priority;}
         }
         return $rows;
     }
@@ -120,7 +111,8 @@ final class ManagementProgress
             $op->safe_code==='management_retired'=>'Replaced by your latest choice.',
             $refused=>self::nameserversRefused($op),
             ManagementEvidence::staffFailed($op)=>$op->action==='auth_code_email'?RequestStatus::EMAIL_NOT_CONFIRMED:RequestStatus::NOT_CONFIRMED.self::CHECK_FIRST,
-            default=>(ManagementEvidence::outcome($op)===RequestStatus::UNSENT?RequestStatus::UNSENT:($op->action==='auth_code_email'?'The auth code email request failed.':'The '.(['lock'=>'transfer lock','nameservers'=>'nameservers','contacts'=>'contacts','dns'=>'DNS records','srv'=>'SRV records','privacy'=>'WHOIS privacy','ds'=>'DNSSEC','glue'=>'glue records'][self::section($op->action)]??'change').' change failed.')).self::TRY_AGAIN,
+            $op->safe_code==='glue_host_exists'=>'This record already exists. Edit it to use '.$op->policy['management']['input']['ip'].'.',
+            default=>(ManagementEvidence::outcome($op)===RequestStatus::UNSENT?RequestStatus::UNSENT:($op->action==='auth_code_email'?'The auth code email request failed.':'The '.(['lock'=>'transfer lock','nameservers'=>'nameservers','contacts'=>'contacts','dns'=>'DNS records','srv'=>'SRV records','privacy'=>'WHOIS privacy','ds'=>'DNSSEC','glue'=>'glue records'][$op->action==='srv'?'srv':self::setting($op->action)]??'change').' change failed.')).self::TRY_AGAIN,
         };
         // A refused nameserver change stays until a later registrar read shows the nameservers in use. History keeps it.
         $settled=$refused?self::readSince($op,$d):$op->state==='succeeded'&&$op->action!=='contact_profile'&&$op->updated_at->getTimestamp()<=now()->getTimestamp()-self::SETTLED_SECONDS;
@@ -130,7 +122,7 @@ final class ManagementProgress
         $row=['id'=>(int)$op->id,'pending'=>$pending,'slow'=>$slow,'text'=>$text,'settled'=>$settled,'outcome'=>$outcome,'replaced'=>$replaced,
             ...($op->action==='auth_code_email'&&$op->state==='succeeded'&&($again=self::emailAgain($op))>now()?['again'=>$again]:[]),
             ...($op->action==='auth_code_email'&&$op->state==='succeeded'?['accepted'=>true]:[]),
-            ...($refused?['tone'=>'err','support'=>true]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
+            ...($refused?['tone'=>'err','support'=>true]:[]),...($op->safe_code==='glue_host_exists'?['host'=>$op->policy['management']['input']['host']]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
         return $row;
     }
 

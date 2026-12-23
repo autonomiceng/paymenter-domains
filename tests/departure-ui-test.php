@@ -38,11 +38,9 @@ foreach($controls as $button){
 }
 // The registry lists another registrar. The owner can copy the old records but can't edit them here.
 $check(str_contains((string)$dom->querySelector('#dns [data-read-only]')?->textContent,'exact  TXT'),'The customer keeps the saved DNS value for copying');
-$check(str_contains((string)$dom->getElementById('srv')?->textContent,'sip.example.com'),'The customer keeps the saved SRV target for copying');
-foreach(['dns','srv'] as $kind){
-    $edit=$dom->querySelector('#'.$kind.' button[aria-disabled="true"][aria-describedby]');
-    $check($edit && $dom->getElementById($edit->getAttribute('aria-describedby')) && !$dom->querySelector('#'.$kind.' form, #'.$kind.' [data-dialog-open]'),'The stopped '.$kind.' editor gives its reason without an active form');
-}
+$check(str_contains((string)$dom->querySelector('#dns .domains-dns-inventory')?->textContent,'sip.example.com'),'The customer keeps the saved SRV target for copying');
+$edit=$dom->querySelector('#dns button[aria-disabled="true"][aria-describedby]');
+$check($edit && $dom->getElementById($edit->getAttribute('aria-describedby')) && !$dom->querySelector('#dns form, #dns [data-dialog-open]'),'The stopped DNS editor gives its reason without an active form');
 // Mail hosts need their priority in the read-only inventory, even when it is zero.
 $mx=$domain->management['dns'];
 $mx['inventory']=[['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>0],['name'=>'@','type'=>'MX','address'=>'backup.example.com.','mx_pref'=>25]];
@@ -52,7 +50,6 @@ foreach($mx['inventory'] as $i=>$record){
     $text=$mxRows->item($i)?->textContent??'';
     $check(str_contains($text,$record['address']) && str_contains($text,(string)$record['mx_pref']),'Saved MX priority accompanies '.$record['address']);
 }
-$check($dom->getElementById('glue')!==null,'The suspected customer page keeps its Glue records row');
 // The staff head says where and when the absence was read; Registration dates the absence read.
 $staffDom=Dom\HTMLDocument::createFromString('<!doctype html><meta charset="utf-8">'.$page->html(),LIBXML_NOERROR);
 $fresh=$d->fresh();$read=\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(strtotime($fresh->observation['renewal_ownership']['at']));
@@ -182,6 +179,9 @@ foreach([$input,$remove] as $i=>$draft){
 }
 Illuminate\Support\Facades\Auth::setUser($actor);
 same($count,$d->operations()->count(),'The stale save queues no registrar request');
+// Glue waits for the check as nameservers do, also from a form left open.
+$refused=null;try{$management->request($user,$d->id,'glue_add',['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8'],hash('sha256','suspected-glue'),$driver);}catch(DomainException $error){$refused=$error->getMessage();}
+same([DepartureChecks::PAUSED,$count],[$refused,$d->operations()->count()],'A glue change is refused while we check the domain, and nothing is queued');
 // Phase B, registrar DNS: when the registry lists another registrar nothing serves the records, so Edit and Edit SRV are
 // muted by the row's own reason. While it lists ours the row has no such reason: Edit stays paused only because the
 // sealed renewal is still open, as every registrar change waits for it. The review itself does not pause DNS.

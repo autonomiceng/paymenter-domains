@@ -215,7 +215,7 @@ $clock->instant=$clock->now()->modify('+1 minute');Carbon\Carbon::setTestNow($cl
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::failPrimary($dnsDomain->fresh(),$clock->now());
 $dnsPage=Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$dnsDomain->id]);
 $confirmed=(string)panelRowText($dnsPage->html(),'DNS records');
-expect(str_contains($confirmed,'1 record')&&str_contains($confirmed,StaffTime::at($confirmedAt)),'DNS keeps its confirmed record and time after a failed read');
+expect(str_contains($confirmed,'2 records')&&str_contains($confirmed,StaffTime::at($confirmedAt)),'DNS keeps its confirmed records, SRV included, and their time after a failed read');
 expect(str_contains($confirmed,'Saved.'),'The saved request remains separate from the failed read');
 $notice=storefrontDom($dnsPage->html())->query('//*[@data-piece="notice"]//button[contains(@*[name()="wire:click"],"sync_now")]');
 same(1,$notice->length,'Staff can retry the failed read from its notice');

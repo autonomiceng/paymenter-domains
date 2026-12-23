@@ -23,7 +23,7 @@ $dom=storefrontDom($pages['history']);
 // History is a trace, as in the approved customer domain mock: one step per row, newest first.
 $steps=$dom->query('//ol[contains(@class,"domains-trace")]/li');
 same(2,$steps->length,'Progress and renewal history both render');
-foreach([['Nameservers','Completed'],['Invoice #INV-1042','Paid']] as $i=>[$change,$word]){
+foreach([['Nameservers','Completed'],['INV-1042','Paid']] as $i=>[$change,$word]){
     $step=$steps->item($i);
     same($change,trim($dom->query('.//b|.//a',$step)->item(0)->textContent),'History step names its change: '.$change);
     same($word,trim($dom->query('./span[last()]',$step)->item(0)->textContent),'History step says how it ended: '.$change);

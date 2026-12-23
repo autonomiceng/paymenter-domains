@@ -103,7 +103,7 @@ foreach(['register','transfer']as$action){
     $dto=$owners->present($op->domain->fresh());$expiry=DomainPage::expires($dto,null,'https://support.example.com');
     $value=$action==='register'?'Not registered':'Not transferred';
     same([false,$value],[$expiry['missing'],$expiry['value']??null],'A closed complimentary '.$action.' keeps its completed expiry wording');
-    expect(str_contains(view('domains::management.owner-renew',['domain'=>$dto,'summary'=>null,'support'=>null])->render(),$value),'The customer page renders the closed complimentary '.$action.' result');
+    expect(str_contains(view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>null])->render(),$value),'The customer page renders the closed complimentary '.$action.' result');
     $closed=[$op->fresh()->getRawOriginal(),$op->domain->fresh()->getRawOriginal(),Service::findOrFail($op->service_id)->getRawOriginal()];
     app(Refunds::class)->retryPending();
     same($closed,[$op->fresh()->getRawOriginal(),$op->domain->fresh()->getRawOriginal(),Service::findOrFail($op->service_id)->getRawOriginal()],'The paid refund sweep leaves a closed complimentary operation, domain and service untouched');

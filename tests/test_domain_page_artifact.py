@@ -50,11 +50,11 @@ def main():
             assert artifact.is_file(), f'{mode}: invoice-due artifact must be generated'
             parser = Actions()
             parser.feed(artifact.read_text())
-            assert ('Pay invoice', '/invoices/1043') in parser.actions, f'{mode}: current invoice is payable'
+            assert ('INV-1043 (Unpaid)', '/invoices/1043') in parser.actions, f'{mode}: the invoice is its own link'
             assert all(label != 'Renew now' for label, _ in parser.actions), f'{mode}: no competing renewal request'
             headings = [' '.join(''.join(heading).split()) for heading in parser.headings]
             assert len(headings) == 1 and 'invoice-due.example' in headings[0], f'{mode}: one heading names the domain: {headings}'
-        print('Invoice-due dark/light artifacts name the domain and show Pay invoice without Renew now.')
+        print('Invoice-due dark/light artifacts name the domain and link the invoice without Renew now.')
 
 
 if __name__ == '__main__':

@@ -38,11 +38,15 @@ final class RecordFamilies
                 $section['fixed']=[...array_values(array_filter($section['fixed']??[],fn($r)=>($r['type']??null)!=='CAA')),...array_map(fn($r)=>['name'=>$r['name'],'type'=>'CAA','address'=>$r['value'],'ttl'=>$r['ttl']],$facts['caa'])];}
             $management[$key]=$section;
         }
-        return new OwnedDomain(...[...get_object_vars($page),'management'=>$management,'recordNotice'=>$facts['notice']?$facts['read_cause'].$facts['customer_scope']:null]);
+        return new OwnedDomain(...[...get_object_vars($page),'management'=>$management,'recordNotice'=>$facts['notice']?DomainPage::READ_HELD.($facts['last_complete_at']?' Last updated '.Fact::date(strtotime($facts['last_complete_at']),Reader::Customer)->text.'.':''):null]);
     }
-    public static function dnsInventory(array $section): array
+    /** Every saved DNS record as one list. SRV records are saved apart at some registrars and read here with the rest. */
+    public static function dnsInventory(array $section, array $srv = []): array
     {
         $records = array_values(array_filter($section['inventory'] ?? [], fn ($record) => ($record['type'] ?? null) !== 'CAA'));
+        foreach ($srv as $record) {
+            $records[] = ['name' => '_'.$record['service'].'._'.$record['protocol'], 'type' => 'SRV', 'address' => implode(' ', [$record['priority'], $record['weight'], $record['port'], $record['target']])];
+        }
         foreach ($section['caa'] ?? [] as $caa) {
             $records[] = ['name' => $caa['name'], 'type' => 'CAA', 'address' => $caa['value'], 'ttl' => $caa['ttl']];
         }
@@ -54,7 +58,7 @@ final class RecordFamilies
     {
         $state=$row['state']; $kind=$row['kind']??null; $day=static fn(string $at)=>Fact::date(strtotime($at),$reader); $own=static fn(?string $at)=>$at&&!in_array($day($at),array_map($day,array_filter($shown)));
         $note=($row[$reader===Reader::Staff?'staff':'customer']??'')?:null;
-        if ($state==='unsupported') { return $reader===Reader::Customer&&($row['our_dns']??false)?Value::fact(Fact::lines([$note])):Value::state(State::NotSupported,$reader,$note); }
+        if ($state==='unsupported') { return ($row['host']??null)==='hosting'||$reader===Reader::Customer&&($row['host']??null)==='ours'?Value::fact(Fact::lines([$note])):Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
             $refusal=$kind==='ds'?$note:null;
@@ -62,7 +66,7 @@ final class RecordFamilies
             $at=$own($proof['at']??null)?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
             if ($kind==='glue') {
                 $groups=[]; $items=[]; $dates=[];
-                foreach ($v as $host=>$entry) { $groups[$entry['at']][]=$reader===Reader::Staff?$host.' '.$entry['ip']:$host; }
+                foreach ($v as $host=>$entry) { $groups[$entry['at']][]=$host.' '.$entry['ip']; }
                 if (!$v&&$proof['removed']) { $groups[$proof['removed']]=['0 records']; }
                 foreach ($groups as $when=>$lines) {
                     array_push($items,...$lines);
@@ -75,7 +79,7 @@ final class RecordFamilies
             if ($kind==='ds'||is_bool($v)) { return Value::plain($v?Plain::On:Plain::Off,$at?trim($refusal.' Last confirmed'):$refusal,$at); }
             $items=match($kind) {
                 'nameservers','contacts'=>array_values($v),
-                default=>[count($v).' '.($kind==='flags'?'setting':'record').(count($v)===1?'':'s')],
+                default=>[($n=count($v)+($row['srv']??0)).' '.($kind==='flags'?'setting':'record').($n===1?'':'s')],
             };
             return Value::fact(Fact::lines($items),$at?'Last confirmed':null,$at);
         }
@@ -83,7 +87,7 @@ final class RecordFamilies
         if ($row['limited']??false) {
             $items=$dates=[];
             foreach ($row['known_glue'] as $host=>$ip) {
-                $items[]=$line=$reader===Reader::Staff?$host.' '.$ip:$host;
+                $items[]=$line=$host.' '.$ip;
                 if ($own($when=$row['confirmed']['value'][$host]['at']??null)) { $dates[$line]=Fact::date(strtotime($when),$reader,'Last confirmed'); }
             }
             return Value::fact(Fact::lines($items?:['No known records'],$dates),$note);
@@ -94,18 +98,17 @@ final class RecordFamilies
         };
         return Value::state($word,$reader,$note);
     }
-    /** Where a customer changes DNS records we host ourselves, or null when the domain is on someone else's nameservers.
-     * Only running hosting for this same domain has a control panel that holds its zone. */
-    private static function ourDns(Domain $d): ?string
+    /** Who answers DNS for this domain: its hosting with us (and that service), ours without hosting, or another host.
+     * Only running hosting for this same domain has a control panel that holds its zone. @return array{string,?int} */
+    public static function dnsHost(Domain $d,array $servers): array
     {
         $set=static fn(array $hosts)=>collect($hosts)->map(fn($host)=>strtolower(rtrim((string)$host,'.')))->sort()->values()->all();
         $ours=$set(SiteDnsDefault::profile()?->nameservers??[]);
-        $current=ObservationProjection::nameservers($d);
-        if(!$ours||$current?->state!=='observed'||$set($current->nameservers)!==$ours){return null;}
-        $hosted=Service::where('user_id',$d->user_id)->where('status','active')
+        if(!$ours||$set($servers)!==$ours){return ['other',null];}
+        $hosting=Service::where('user_id',$d->user_id)->where('status','active')
             ->whereHas('product',fn($q)=>$q->whereNotNull('server_id')->whereNotIn('server_id',Account::select('server_id')))
-            ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$d->domain]))->exists();
-        return $hosted?'Edit DNS records in your hosting control panel.':'To change DNS records, open a ticket.';
+            ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$d->domain]))->value('id');
+        return $hosting===null?['ours',null]:['hosting',(int)$hosting];
     }
     public static function read(Domain $d,\DateTimeImmutable $now): array
     {
@@ -147,11 +150,12 @@ final class RecordFamilies
         $status['switches']=array_intersect_key($confirmed,array_flip(['locked','privacy','auto_renew']));
         // Enom keeps a DNS list for every domain, and a domain can leave its registrar's nameservers before the next read. Nothing on the
         // internet uses that list then, so nobody reads it as the domain's records.
-        $servers=$readable?ObservationProjection::nameservers($d):null;
-        if($servers?->state==='observed'&&!RegistrarRegistry::registrarDns($d->registrar_key,$servers->nameservers)){
+        $servers=$readable?ObservationProjection::nameservers($d):null;$host=$hosting=null;
+        if($servers?->state==='observed'){[$host,$hosting]=RegistrarRegistry::registrarDns($d->registrar_key,$servers->nameservers)?['registrar',null]:self::dnsHost($d,$servers->nameservers);}
+        if($host!==null&&$host!=='registrar'){
             foreach(['dns','srv'] as $kind){$status['families'][$kind]=['expectation'=>'unsupported','state'=>'unknown','records'=>[],'last_good'=>null]+$status['families'][$kind];}
         }
-        $outside=$status['families']['dns']['expectation']==='unsupported';$ourDns=$outside?self::ourDns($d):null;
+        $outside=$status['families']['dns']['expectation']==='unsupported';
         $rows=[];$caa=[];$caaAt=null;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
@@ -159,13 +163,15 @@ final class RecordFamilies
                 if($limited){$f['records']=$sections['known_glue']??$f['records'];}
                 $count=count($f['records']??($f['facts']['nameservers']??$f['facts']['contacts']??$f['facts']??[]));
                 if($kind==='flags'){$count=count(array_filter($f['facts']??[],static fn($value)=>$value!==null));}
+                // One count for every saved DNS record: SRV has no row of its own.
+                if($kind==='dns'){$count+=count($status['families']['srv']['records']??[]);}
                 $unit=match($kind){'nameservers'=>'nameservers','contacts'=>'contacts','flags'=>'settings',default=>'records'};if($count===1){$unit=rtrim($unit,'s');}
                 $counted=$count.' '.$unit;
-                $limit=match(true){$limited=>'The registrar can’t list every glue record.',$kind==='dns'&&$outside=>'Ask your DNS host for these records.',$kind==='srv'&&!$outside=>'We can’t verify SRV priority.',default=>''};
+                $limit=match(true){$kind!=='dns'||!$outside=>'',$host==='hosting'=>'In your hosting control panel',default=>'Ask your DNS host for these records.'};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
-                    'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,'our_dns'=>$kind==='dns'&&$ourDns!==null,
-                    'customer'=>$kind==='dns'&&$ourDns?$ourDns:($kind==='srv'&&$limit?$limit.' Ask support for changes.':$limit),
-                    'staff'=>$limit];
+                    'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,...($kind==='dns'?['host'=>$host,'hosting'=>$hosting,'srv'=>count($confirmed['srv']['value']??[])]:[]),
+                    'customer'=>$kind==='dns'&&$host==='ours'?'To change DNS records, open a ticket.':$limit,
+                    'staff'=>$kind==='dns'&&$host==='ours'?'Change these on our nameservers.':$limit];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}
                 if($kind==='glue'){ $rows[$index]['hosts']=array_keys($f['records']??[]); }
@@ -187,10 +193,7 @@ final class RecordFamilies
             }
         }
         $missing=array_column(array_filter($rows,fn($row)=>$row['kind']===$status['failed_family']||(!in_array($row['state'],['complete','unsupported'],true)&&empty($row['limited']))),'kind');
-        $ownership=array_intersect($missing,['flags','contacts']);
-        $status['staff_scope']=$failed?' This affects Registrar records'.(!$missing||in_array('flags',$missing,true)?' and Registration.':'.'):'';
-        $status['customer_scope']=match(true){!$failed=>'',!$missing||($ownership&&array_diff($missing,$ownership))=>' This affects both DNS and Ownership and transfer.',
-            $ownership!==[]=>' This affects Ownership and transfer.',default=>' This affects DNS.'};
+        $status['staff_scope']=$failed?' This affects DNS'.(!$missing||in_array('flags',$missing,true)?' and Registration.':'.'):'';
         if($cancelled){$status['stale']=false;}
         return [...$status,'read_failed'=>$failed,'read_queued'=>$status['next_read']!==null&&$status['next_read']<=$now->getTimestamp(),'initial_read_pending'=>$initial,'registrar_key'=>$d->registrar_key,'cancelled_without_records'=>$cancelled,'not_at_registrar'=>$notYet,'current_read'=>$currentRead,'rows'=>$rows,'caa'=>$caa,'caa_at'=>$caa ? $caaAt : null,'staff_hold'=>match($hold){'budget_exhausted','call_cap'=>'Account call limit reached.','caa_unsupported'=>'CAA records cannot be read from Enom here. Manage DNS at Enom.',default=>null}];
     }

@@ -22,7 +22,7 @@ $management=static fn(?array $current)=>[
 ];
 $dto=static fn(array $m)=>new OwnedDomain('example.com','Active','ok','2027-01-15','On','$14.00',['show'=>'/domains/1'],[],
     ['contacts'=>false,'required'=>false,'nameservers'=>true,'privacy'=>false,'defaults'=>true,'maxNameservers'=>12],[],$m,false);
-$render=static fn(OwnedDomain $d)=>storefrontDom(view('domains::management.owner-management',['domain'=>$d])->render());
+$render=static fn(OwnedDomain $d)=>storefrontDom(view('domains::show',['domain'=>$d])->render());
 
 // Known nameservers prefill the form; unknown ones leave it empty with a neutral placeholder, never a guess.
 $dom=$render($dto($management(['ns2.host.example','ns1.host.example'])));
@@ -42,7 +42,7 @@ same(0,$dom->query('//input[@name="use_default"]')->length,'No registrar-reset f
 
 // No acknowledgement checkboxes; risky actions get one closed confirm dialog, plain actions none.
 same(0,$dom->query('//input[@type="checkbox"]')->length,'No checkbox inputs in owner management views');
-foreach(['nameservers','lock','glue'] as $cap){same(1,$dom->query('//li[@id="'.$cap.'"]//form[@data-confirm]//dialog[@data-confirm-dialog][not(@open)]//button[@type="submit"][@name="confirmed"][@value="1"]')->length,'Risky action confirms in a dialog: '.$cap);}
+foreach(['nameservers','lock','glue-0'] as $cap){same(1,$dom->query('//form[@data-confirm]//dialog[@id="confirm-'.$cap.'"][not(@open)]//button[@type="submit"][@name="confirmed"][@value="1"]')->length,'Risky action confirms in a dialog: '.$cap);}
 same(1,$dom->query('//li[@id="auth_code_email"]//form[@data-confirm]//dialog[@data-confirm-dialog]')->length,'Auth code email confirms in a dialog');
 same(0,$dom->query('//li[@id="privacy"]')->length,'Privacy controls are hidden for free privacy too');
 same(0,$dom->query('//form[@action="/e" or @action="/x"]')->length,'Hidden privacy has no owner forms');

@@ -17,8 +17,6 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarChec
 final class DomainStateInputs
 {
     private Collection $acquisitions, $cycles, $invoices, $items, $transactions, $cancel, $servers, $accounts;
-    /** Domain ids without an expiry that have a renewal request in their generation. */
-    private array $renewed = [];
     /** Domain ids whose retired renewal cycle fails billing's replacement proof. */
     private array $unproven = [];
     /** Invoice IDs with a recorded or processing payment. */
@@ -46,8 +44,9 @@ final class DomainStateInputs
             ->where(function ($q) use ($keys): void { foreach (array_chunk($keys, 25) as $group) { $q->orWhere(function ($q) use ($group): void {
                 foreach ($group as $key) { $q->orWhereLike('operation_key', $key, caseSensitive: true)->orWhereLike('operation_key', $key.':replacement:%', caseSensitive: true); } }); } })
             ->groupBy('domain_id'))->limit(250)->get()->keyBy('domain_id') : collect();
+        // Without an expiry nothing names the cycle, so its newest request in this generation stands for it.
         $missing = array_keys(array_diff_key($domains, $keys));
-        $in->renewed = $missing ? Operation::select('domain_id')->tap($current)->whereIn('d.id', $missing)->where('action', 'renew')->distinct()->limit(250)->pluck('domain_id')->map(fn ($id) => (int) $id)->all() : [];
+        if ($missing) { $in->cycles = $in->cycles->union(Operation::whereIn('id', Operation::selectRaw('max(domains_operations.id)')->tap($current)->whereIn('d.id', $missing)->where('action', 'renew')->groupBy('domain_id'))->limit(250)->get()->keyBy('domain_id')); }
         $cycleInvoices = $in->cycles->pluck('invoice_id')->filter()->all();
         $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])->get()->keyBy('id');
         $in->items = InvoiceItem::whereIn('invoice_id', $cycleInvoices)->get();
@@ -99,13 +98,15 @@ final class DomainStateInputs
     /** The newest payment attempt, from the same transaction batch as the renewal ledger. */
     public function paymentDeclined(Operation $cycle, Invoice $invoice): bool
     { return ($this->latestAttempts[$invoice->id]??null)===\App\Enums\InvoiceTransactionStatus::Failed; }
+    /** A payment for this invoice is on its way, so there is nothing to pay again. */
+    public function paymentProcessing(Invoice $invoice): bool
+    { return $this->transactions->where('invoice_id',$invoice->id)->contains('status',\App\Enums\InvoiceTransactionStatus::Processing); }
     /** Invoice ids with a payment that succeeded or is processing, for OwnedDomains::order. */
     public function paying(): array { return $this->paying; }
     /** Money of the orders and renewals that recorded a return, read once for the batch (InvoiceMoney::reader). */
     public function money(): \Closure { return $this->money; }
     public function service(Domain $d): ?\App\Models\Service { return $this->services[$d->service_id] ?? null; }
     public function cycle(Domain $d): ?Operation { return $this->cycles->get($d->id); }
-    public function renewed(Domain $d): bool { return in_array((int) $d->id, $this->renewed, true); }
     public function unproven(Domain $d): bool { return isset($this->unproven[$d->id]); }
     /** A cancellation or native intent stops the service. */
     public function stopped(Domain $d): bool { return $this->cancel->contains('service_id', $d->service_id); }

@@ -174,6 +174,25 @@
 .domains .domains-head-main { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; }
 .domains .domains-head-back { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .domains .domains-head-line { margin-top: .375rem; }
+/* The domain page's slots: one strip of facts under the title, a hairline between two on the same line (the clip hides the first one's). */
+.domains .domains-head--slots { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+.domains .domains-head--slots > .domains-crumb { flex: 1 0 100%; }
+.domains .domains-head--slots > .domains-head-main { flex: 1 1 auto; }
+.domains .domains-slots-actions { display: flex; align-items: center; gap: 1rem; font-size: .875rem; }
+.domains .domains-slots { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: .75rem 3rem; margin: .375rem 0 0; clip-path: inset(-4px); font-size: .875rem; }
+.domains .domains-slots > div { position: relative; }
+.domains .domains-slots > div::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: -1.5rem; border-inline-start: 1px solid var(--e-line); }
+.domains .domains-slots dt { color: var(--e-muted); font-size: .8125rem; line-height: 1.25rem; }
+.domains .domains-slots dd { margin: 0; line-height: 1.75rem; }
+.domains .domains-slots .domains-sub { max-width: 17rem; line-height: 1.125rem; }
+@media (max-width: 639px) {
+    .domains .domains-head--slots > .domains-head-main { flex-basis: 100%; }
+    .domains .domains-slots { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; }
+    .domains .domains-slots > div::before { content: none; }
+    .domains .domains-slots > .domains-slots__wide { grid-column: 1 / -1; }
+    .domains .domains-slots-actions { order: 1; flex-wrap: wrap; margin-top: .5rem; }
+    .domains .domains-ns-list .domains-ns-ip { display: block; margin: 0; }
+}
 /* Empty list: one line and the next step, left aligned inside the list's surface. */
 .domains .domains-list-empty { padding: 1rem 1.25rem; color: var(--e-muted); }
 /* Notices */
@@ -247,10 +266,6 @@
 .domains .domains-checkbox input { width: 1.125rem; height: 1.125rem; flex: none; margin-top: .125rem; accent-color: var(--e-accent); }
 .domains input[type="checkbox"] { color-scheme: light; }
 .dark .domains input[type="checkbox"] { color-scheme: dark; }
-.domains details.domains-more > summary { cursor: pointer; font-size: .8125rem; font-weight: 600; color: var(--e-accent); list-style: none; display: inline-flex; align-items: center; gap: .25rem; min-height: 2rem; }
-.domains details.domains-more > summary::-webkit-details-marker { display: none; }
-.domains details.domains-more > summary::before { content: "+"; width: 1rem; text-align: center; }
-.domains details.domains-more[open] > summary::before { content: "−"; }
 
 /* Tables */
 .domains .domains-tablewrap { overflow-x: auto; }
@@ -642,12 +657,9 @@
     .domains .domains-dns-inventory :is(th, td) { padding-inline: .375rem; }
 }
 .domains .domains-tablewrap:has(.domains-dns-inventory):focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
-.domains .domains-disclosure > summary { padding: .5rem 1.5rem; min-height: 2.75rem; border-top: 1px solid var(--e-line); cursor: pointer; }
-.domains .domains-disclosure > summary .domains-sub { margin-inline-start: 1rem; }
 @media (max-width: 639px) {
     .domains .domains-tablewrap:has(.domains-dns-inventory) { margin-inline: -.75rem; }
     .domains .domains-dns-inventory :is(th, td) { padding-inline: .25rem; }
-    .domains .domains-disclosure > summary { padding-inline: 1rem; }
 }
 @media (width < 30rem) {
     .domains .domains-tablewrap:has(.domains-dns-inventory) { margin-inline: 0; }
@@ -675,7 +687,7 @@
 /* Renewal and Settings labels: one size and weight, as in the mock. */
 .domains .domains-sheet .domains-card dt, .domains .domains-sheet .domains-row__l { font-size: inherit; font-weight: 400; }
 .domains .domains-ns-list { display: flex; flex-direction: column; gap: 2px; font-size: .8125rem; overflow-wrap: anywhere; }
-.domains .domains-ns-names { overflow-wrap: anywhere; }
+.domains .domains-ns-ip { margin-inline-start: .75rem; color: var(--e-muted); }
 .domains .domains-sheet .domains-card dd { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; text-align: left; font-weight: 400; }
 .domains .domains-sheet .domains-card dd > * { grid-column: 1; }
 .domains .domains-sheet .domains-card dd > .domains-card__a { grid-column: 2; grid-row: 1 / span 3; margin-top: 0; }
@@ -688,6 +700,16 @@
 .domains .domains-edit { width: min(40rem, calc(100vw - 2rem)); }
 .domains .domains-edit:not(:modal) { max-width: none; }
 .domains .domains-edit__close { display: flex; justify-content: flex-end; margin-top: .75rem; }
+/* A removal sits apart from Cancel and the primary. */
+.domains .domains-edit__remove { margin-inline-end: auto; }
+@media (max-width: 639px) {
+    .domains .domains-edit__buttons:has(.domains-edit__remove) { display: grid; grid-template-columns: 1fr auto auto; }
+    .domains .domains-edit__remove { grid-column: 1 / -1; justify-self: start; }
+    .domains .domains-edit__remove + * { grid-column: 2; }
+}
+.domains .domains-glue { margin-top: 1.25rem; }
+/* With several records each has its own buttons, so only the last row is the dialog's bar. */
+.domains .domains-edit:modal .domains-glue:not(:last-of-type) .domains-edit__buttons { position: static; margin: 0; padding: 0; border-top: 0; }
 /* Cancel and the primary stay in view at the bottom of a scrolling dialog. */
 .domains .domains-edit .domains-edit__buttons { justify-content: flex-end; margin-top: 1.25rem; }
 .domains .domains-edit:modal .domains-edit__buttons { position: sticky; bottom: -1.5rem; z-index: 1; margin: 1.25rem -1.5rem -1.5rem; padding: .875rem 1.5rem; border-top: 1px solid var(--e-line); background: var(--e-panel); }
@@ -704,6 +726,7 @@
     .domains .domains-records.domains-stackable td[data-label]::before { display: block; margin-bottom: .125rem; }
     .domains .domains-records .domains-input { min-width: 0; width: 100%; }
 }
+.domains .domains-cols:not(:has(> .domains-rail)) { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1100px) { .domains .domains-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 639px) {
     .domains .domains-sheet .domains-panel__h { padding-inline: 1rem; }
@@ -716,7 +739,7 @@
     /* Two controls beside a value leave it a sliver on a phone: the value and its line take the full width, the controls follow. */
     .domains .domains-sheet .domains-card dd:has(> .domains-card__a > :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
     .domains .domains-sheet .domains-card dd > .domains-card__a:has(> :nth-child(2)) { grid-column: 1; grid-row: auto; justify-content: flex-start; flex-wrap: wrap; gap: 0 1rem; margin-top: .25rem; }
-    .domains .domains-row__a .domains-a { min-height: 2.75rem; }
+    .domains .domains-row__a .domains-a, .domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn) { min-height: 2.75rem; }
 }
 .domains-total{display:block;font-size:1.5rem;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
 .domains .domains-result__price:empty{display:none}

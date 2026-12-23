@@ -78,10 +78,10 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         same($expected==='credited'?ReceiptReturns::credited($total):null,$dto->order['credit']??null,'Only recorded account credit shows, with its amount: '.($expected??'no payment'));
         $expires=Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::expires($dto,null,null);
         if(($expires['value']??null)!==($action==='transfer'?'Not transferred':'Not registered')){$failures[]=$action.':'.$index.': rejected expiry lost after return';}
-        $html=view('domains::management.owner-renew',['domain'=>$dto,'summary'=>null,'support'=>null])->render();$dom=storefrontDom($html);
+        $html=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>null])->render();$dom=storefrontDom($html);
         if(!str_contains($html,$action==='transfer'?'Not transferred':'Not registered')){$failures[]=$action.':'.$index.': real Blade lacks rejected expiry';}
         if($dom->query('//dd/span[contains(@class,"domains-sub") and not(normalize-space())]')->length){$failures[]=$action.':'.$index.': empty expiry subline';}
-        expect(!str_contains($html,'Renewal price')&&!str_contains($html,'<dt>Auto-renew '),'Rejected acquisitions offer no future renewal');
+        expect(!str_contains($html,'Renewal price'),'Rejected acquisitions offer no future renewal');
         $summaries=new DomainSummaries;$now=$clock->now()->getTimestamp();
         foreach(['single'=>$summaries->one($user,$saved->domain_id,$now),'list'=>$summaries->listed($user,$now)['managed:'.$saved->domain_id]??null] as $kind=>$summary){
             expect($summary!==null,'Rejected acquisition has a '.$kind.' summary');
@@ -94,7 +94,7 @@ foreach(['split','returned','credited',null] as $index=>$expected){
     same($record,MoneyFacts::returnRecords($saved->fresh())['refund']??null,'Rendering never rewrites retained allocation authority');
     if($expected===null){
         if($action==='transfer'){expect(str_contains($html,'The domain stays at your current registrar.'),'Note-only rejected transfer remains visible');}
-        else{config(['domains.support_url'=>'https://support.example.test/domains']);$supportOnly=view('domains::management.owner-renew',['domain'=>$dto,'summary'=>null,'support'=>'https://support.example.test/domains'])->render();expect(str_contains($supportOnly,'Contact support'),'Support-only rejected registration remains visible');config(['domains.support_url'=>null]);}
+        else{config(['domains.support_url'=>'https://support.example.test/domains']);$supportOnly=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>'https://support.example.test/domains'])->render();expect(str_contains($supportOnly,'Contact support'),'Support-only rejected registration remains visible');config(['domains.support_url'=>null]);}
     }
     if(in_array($expected,['split','returned'],true)){
         // A return field no reader accepts; credit rows unlike their shares are covered by money-invariant-test.php.

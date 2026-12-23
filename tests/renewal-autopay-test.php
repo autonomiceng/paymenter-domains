@@ -28,6 +28,10 @@ class DomainRenewalGateway extends MoneyReceiptGateway
     public static int $generation = 0;
     public static bool $generationFails = false;
     public static array $started = [];
+    // Its own answer for an open invoice: false once it stopped its retries, null when it has none.
+    public static ?bool $covers = true;
+    public static ?Throwable $unread = null;
+    public function autoPayCoversInvoice(Invoice $invoice): ?bool { return self::$unread ? throw self::$unread : self::$covers; }
     public function autoPayGeneration(\App\Models\User $user, bool $lock = false): int {
         if (self::$generationFails) { throw new RuntimeException('Synthetic consent read failure'); }
         return self::$generation;
@@ -129,7 +133,31 @@ $unreserved = $invoice;
 // does not charge it: minute work starts it again, below.
 $missed = $holder('missed'); DomainRenewalGateway::$mode='missed'; $count=count(DomainRenewalGateway::$calls);
 $finalized=[]; Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Finalized::class,function($e)use(&$finalized){$finalized[]=(int)$e->invoice->id;});
-$missedInvoice=$billing->invoice($missed->id); DomainRenewalGateway::$mode='paid'; $billing->invoice($missed->id);
+$missedInvoice=$billing->invoice($missed->id);
+require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
+// What the customer's page says about this renewal: its Auto-renew line and its Auto Pay slot.
+$said=static function(\Paymenter\Extensions\Servers\Domains\Models\Domain $of)use($clock,$user):array{
+    $page=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($of->fresh());
+    return [\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::ownerLine($page,true)['text'],\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($page,null,null)['Auto Pay']['value']??null];
+};
+$says=static fn(?string $slot):array=>['Auto Pay is set to use your saved payment method.',$slot];
+same($says('On'),$said($missed),'Auto Pay covers the open invoice');
+// The slots the customer's page draws with each answer: covered, then not covered.
+require_once __DIR__.'/Support/storefront.php';storefrontViews();app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
+app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS],str_repeat('a',64)));
+$drawn=static function(\Paymenter\Extensions\Servers\Domains\Models\Domain $of)use($clock):array{
+    $page=(new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts))->present($of->fresh());$dom=storefrontDom(view('domains::show',['domain'=>$page])->render());
+    return array_map(static fn(bool $covers)=>$dom->query('//div[dt]/dd[normalize-space()="'.\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::autoPayWord($covers).'"]')->length,[true,false]);
+};
+same([1,0],$drawn($missed),'The page draws the covered answer');
+$early=$holder('early');$orders=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$early->server_id);
+same($says(null),$said($early),'Before an invoice the row reads the same');$orders->update(['processing_enabled'=>false]);
+same($says(null),$said($early),'Paused orders change no setting');$orders->update(['processing_enabled'=>true]);
+$server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>false,'type'=>'boolean']);$none='Automatic renewal invoices are off.';
+same([false,null],[\Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates::invoicesScheduled($early->fresh()),$said($early)[1]],'Scheduled renewal invoices are off with a method linked');$early->service->update(['billing_agreement_id'=>null]);
+same([$none,null],$said($early),'Scheduled renewal invoices are off');$server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+same('Auto Pay isn’t set up for this domain.',strtok($said($early)[0],'.').'.','Without a saved method the page names none');
+DomainRenewalGateway::$mode='paid'; $billing->invoice($missed->id);
 $epochResults['missed']=[$missedInvoice->fresh()->status,$missedInvoice->transactions()->count(),count(DomainRenewalGateway::$calls)-$count,$finalized===[(int)$missedInvoice->id]];
 // The invoice is committed before its notice goes out, so a failed notice is reported and the bill still stands.
 $unsent = $holder('notice-fails'); $unsent->service->update(['billing_agreement_id'=>null]);
@@ -150,6 +178,12 @@ $count = count(DomainRenewalGateway::$calls); $notifications = Notification::cou
 $finalized = [];
 $di = $billing->invoice($declined->id); $declinedOp = $operation($di);
 $billing->invoice($declined->id); $billing->invoice($declined->id);
+// The invoice is still payable and Domains still allows the charge, but the gateway stopped its retries.
+DomainRenewalGateway::$covers=false;same($says('Not for this invoice'),$said($declined),'The gateway stopped its retries');same([0,1],$drawn($declined),'The page draws the refusal');
+DomainRenewalGateway::$covers=null;same($says(null),$said($declined),'A gateway without an answer has no slot');DomainRenewalGateway::$covers=true;
+$unread=[];Illuminate\Support\Facades\Event::listen(Illuminate\Log\Events\MessageLogged::class,static function($log)use(&$unread){$unread[]=$log->context['exception_class']??null;});
+DomainRenewalGateway::$unread=new JsonException('Synthetic unreadable gateway answer');same($says(null),$said($declined),'An unreadable gateway answer has no slot');same([0,0],$drawn($declined),'The page draws no slot for an unread answer');DomainRenewalGateway::$unread=null;
+expect(in_array(JsonException::class,$unread,true),'The unreadable answer is logged');
 $epochResults['refusal']=[$di->fresh()->status,count(DomainRenewalGateway::$calls)-$count,Notification::count()-$notifications,$finalized===[(int)$di->id]];
 DomainRenewalGateway::$mode='paid'; $count=count(DomainRenewalGateway::$calls);
 $unsupported=$holder('unsupported'); $otherGateway=Gateway::create(['name'=>'Other','extension'=>'OtherSaved','type'=>'gateway','enabled'=>true]);
@@ -179,7 +213,7 @@ DomainRenewalGateway::$during = static function ($op) use ($billing): void {
 $wire = $observation->calls; $i = $billing->invoice($d->id); $op = $operation($i);
 same([2, $issueCounts[0] + 1, $issueCounts[1] + 1], [$issueAttempts, Invoice::count(), Operation::count()], 'A contended issue rolls back the first debt and retries once');
 same(1, count(DomainRenewalGateway::$calls), 'Issued scheduled invoice charges once');
-same('paid', $i->fresh()->status, 'Successful native payment marks renewal invoice paid');
+same('paid', $i->fresh()->status, 'Successful native payment marks renewal invoice paid'); same($says(null), $said($d), 'Paid, the row still names the method');
 // Auto Pay leaves the renewal paid and unclaimed: no attempt row on any step, no registrar exchange, no terminal record.
 StoredWait::paidUnclaimed($op)->check('Payment alone does not claim, seal or send the registrar renewal');
 same([$wire, true], [$observation->calls, Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op)->untouched()], 'Auto Pay makes no registrar exchange and records no terminal proof');
@@ -264,6 +298,7 @@ $server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=
 $ctxDomain->service->update(['billing_agreement_id'=>null]);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Changed selected method cannot reuse authority');$ctxDomain->service->update(['billing_agreement_id'=>$agreement->id]);
 $contextTime=$clock->instant;$clock->instant=(new DateTimeImmutable('@'.$context['cutoff']));same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Cutoff equality refuses collection');$clock->instant=$contextTime;
 ExtensionHelper::addPayment($ctxInvoice,null,$ctxOp->amount);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Settled invoice withdraws collection authority');
+same($says(null),$said($ctxDomain),'Paid by hand, the row reads the same');
 
 $cycles->retireUnpaid($operation($unreserved)->id);
 same('cancelled',$unreserved->fresh()->status,'No AE reservation permits unpaid retirement');
@@ -368,7 +403,9 @@ $missed->service->update(['billing_agreement_id'=>$agreement->id]); DomainRenewa
 $agreed = $autopay->renewalAutoPayContext($missedInvoice->id); expect($agreed !== null, 'The open renewal can start');
 $note = DB::transaction(fn () => $missedInvoice->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']));
 same(false, DB::transaction(fn () => $autopay->renewalAutoPayStillAllowed($missedInvoice->id, $agreed)), 'A changed total refuses the last check'); $scan($missed, $missedOp->id - 1);
-same($count, count(DomainRenewalGateway::$calls), 'A changed total is never charged'); DB::transaction(fn () => $note->update(['status'=>'voided']));
+same($count, count(DomainRenewalGateway::$calls), 'A changed total is never charged'); same($says('Not for this invoice'), $said($missed), 'A changed total is not covered');
+DB::transaction(fn () => $note->update(['status'=>'voided'])); same($says('On'), $said($missed), 'The right total is covered again');
+DomainRenewalGateway::$generationFails = true; same($says(null), $said($missed), 'A failed read has no slot'); DomainRenewalGateway::$generationFails = false;
 checkedAttempt([8.4], fn () => ExtensionHelper::addPayment($missedInvoice->id, null, '2.00', isCreditTransaction:true), fn () => [round((float) $missedInvoice->fresh()->remaining, 2)], 'A part payment leaves the rest due');
 foreach (range(1,2) as $minute) { $scan($missed, $missedOp->id - 1); same([(int)$missedInvoice->id],array_column(array_slice(DomainRenewalGateway::$calls,$count),0),'Minute '.$minute.': the lost first charge has started once'); }
 same('8.40', DomainRenewalGateway::$calls[$count][1], 'The late charge asks only for the rest');

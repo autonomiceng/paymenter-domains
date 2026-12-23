@@ -21,6 +21,14 @@ same(null,OwnedDomains::transferOutFrom(null,$now),'A domain we did not register
 same('2026-10-18T12:00:00+00:00',$registration->fresh()->completed_at?->format(DATE_ATOM),'Fixture: the registration completed at the fixture clock');
 $page=$owners->present($d->fresh());
 same([true,true],[isset($page->management['lock']),isset($page->management['auth_code_email'])],'Transfer lock and auth-code email actions remain available');
+// Redemption promises no transfer date: the domain can only be restored.
+$date=static fn()=>array_column($owners->present($d->fresh())->management,'transferFrom');$before=$d->fresh()->getRawOriginal('observation');
+expect($date()!==[],'A new domain names the day it can leave');
+$inRedemption($d->fresh());$at=$clock->instant;$clock->instant=$d->fresh()->provider_expires_at->addDays(38)->toDateTimeImmutable();
+$registration->fresh()->forceFill(['completed_at'=>$clock->instant->modify('-10 days')])->saveQuietly();
+same([true,[]],[$owners->present($d->fresh())->redemption,$date()],'Redemption names none');
+Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$d->id)->update(['observation'=>$before]);$clock->instant=$at;
+$registration->fresh()->forceFill(['completed_at'=>$at])->saveQuietly();
 // After an emailed code the row says when it can be emailed again, then offers it again.
 $email=$submit($d->fresh(),$driver,'auth_code_email');
 same('succeeded',$management->run($email->id,$driver)->state,'Fixture: the registrar accepted the email');

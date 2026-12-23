@@ -71,21 +71,18 @@ final readonly class StripeGateway
             +(method_exists($gateway,'accountDisputesFor')?['disputes'=>$gateway->accountDisputesFor($owners)]:[]);
     }
     public function reversals($invoice,$receipt): mixed { return $this->gateway->receiptReversalProjection($invoice,$receipt); }
+    /** The installed gateway, null without one. An older pair may lack one of the reads below. */
+    private static function installed(): ?ReceiptOwner { return ($row=self::discover()[0]??null)?self::checked($row)->gateway:null; }
     /** Null when the installed pair lacks the account dispute read; no gateway means no disputes. */
     public static function disputes(User $owner): ?array
-    {
-        $row=self::discover()[0]??null;
-        if(!$row){return [];}
-        $gateway=self::checked($row)->gateway;
-        return method_exists($gateway,'accountDisputes')?$gateway->accountDisputes($owner):null;
-    }
+    { $gateway=self::installed();return $gateway===null?[]:(method_exists($gateway,'accountDisputes')?$gateway->accountDisputes($owner):null); }
     /** Hosting the account's disputes keep suspended. An older pair without this read names none.
      * @return list<int> service ids */
     public static function heldServices(User $owner): array
-    {
-        $gateway=($row=self::discover()[0]??null)?self::checked($row)->gateway:null;
-        return $gateway&&method_exists($gateway,'heldServiceIds')?$gateway->heldServiceIds($owner):[];
-    }
+    { $gateway=self::installed();return $gateway&&method_exists($gateway,'heldServiceIds')?$gateway->heldServiceIds($owner):[]; }
+    /** Whether the gateway still plans to charge this open invoice: false once it won't, null when it has no answer. */
+    public static function covers(Invoice $invoice): ?bool
+    { $gateway=self::installed();return $gateway&&method_exists($gateway,'autoPayCoversInvoice')?$gateway->autoPayCoversInvoice($invoice):null; }
     public static function disputeReadAvailable(): bool
     {
         try { $row=self::discover()[0]??null;return !$row||method_exists(self::checked($row)->gateway,'accountDisputes'); }

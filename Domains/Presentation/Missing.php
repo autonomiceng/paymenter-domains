@@ -43,6 +43,9 @@ final class Missing
     }
     /** The fix when only people can help. With no way to reach us set up, the step still shows as plain words. */
     public static function support(?string $url): array { return ['label' => 'Contact support', 'url' => $url]; }
+    /** The same link, named for the ticket form when that is what it opens. */
+    public static function ticket(?string $url): ?array
+    { return $url === null ? null : ['label' => config('settings.tickets_disabled', false) ? 'Contact support' : 'Open a ticket', 'url' => $url]; }
     /** Client markup. $fix is ['label' => ..., 'url' => ...] or markup such as a button form. */
     public static function html(?string $cause = null, array|Htmlable|null $fix = null): HtmlString
     {

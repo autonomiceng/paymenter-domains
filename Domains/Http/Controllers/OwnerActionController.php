@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementForms, ManagementProgress, OwnerConfirmRequired, OwnerFormValidation, OwnerNameservers, OwnerPorts,
 };
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalRedemption;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
 final readonly class OwnerActionController
@@ -106,8 +107,10 @@ final readonly class OwnerActionController
         if (in_array($action,['dns','srv'],true) && DepartureChecks::dnsStopped($owned)!==null) {
             return $this->failed($request,$domain,$action,['owner_action'=>DepartureChecks::DNS_SAVE_STOPPED]);
         }
+        // Only a restore is possible in redemption. The page says so with its one step, so an old form lands there.
+        if (RenewalRedemption::current($owned)) { return redirect()->route('domains.domains.show',$domain); }
         // A change says it is sending on its own row, so the page opens there.
-        try { $work($nonce); $page=route('domains.domains.show',$domain); return $message===null?redirect($page.'#'.ManagementProgress::section($action)):redirect($page)->with('domains_status',$message); }
+        try { $work($nonce); $page=route('domains.domains.show',$domain); return $message===null?redirect($page.'#'.ManagementProgress::setting($action)):redirect($page)->with('domains_status',$message); }
         catch (OwnerConfirmRequired|OwnerFormValidation $error) {
             $input=$request->request->all();$confirm=$error instanceof OwnerConfirmRequired;
             if (!$confirm && !in_array($action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true)) {

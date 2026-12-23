@@ -37,7 +37,7 @@ $cases=[
     'cancelled'=>[['domain.cancelled'],[],'cancelled','Cancelled',null],
 ];
 // A status is a pill on the service card, and a State value in the list's Status cell and the detail head line.
-$pills=static fn($dom,$context=null)=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('.//*[contains(concat(" ",normalize-space(@class)," ")," domains-badge ")] | .//td[@data-label="Status"]//*[@data-domains-tone] | .//*[@data-piece="head-line"]//*[@data-domains-tone]',$context??$dom->document->documentElement)));
+$pills=static fn($dom,$context=null)=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('.//*[contains(concat(" ",normalize-space(@class)," ")," domains-badge ")] | .//td[@data-label="Status"]//*[@data-domains-tone] | .//*[@data-piece="head-line"]//div[dt="Status"]//*[@data-domains-tone]',$context??$dom->document->documentElement)));
 $reasons=static fn($dom,$context=null)=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('.//*[contains(concat(" ",normalize-space(@class)," ")," domains-pill-reason ")] | .//td[@data-label="Status"]//*[contains(@class,"domains-panel-sub")]',$context??$dom->document->documentElement)));
 $rows=[];
 foreach ($cases as $state=>[$states,$extra,$resolved,$expected,$reason]) {
@@ -49,8 +49,8 @@ foreach ($cases as $state=>[$states,$extra,$resolved,$expected,$reason]) {
     $owned=new OwnedDomain($state.'.example',$pill['label'],$pill['tone'],$s->expiry,$s->renewalOff?'Off':'On','$14.00',['show'=>'/domains/1'],[],['contacts'=>false,'required'=>false],[],[],true,statusReason:$pill['reason']);
     $detail=storefrontDom(view('domains::show',['domain'=>$owned,'summary'=>$s])->render());
     same([$expected],$pills($detail),'Detail page shows exactly one status pill: '.$state);
-    same([\Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($expected)?->tone?->value],array_map(fn($n)=>$n->value,iterator_to_array($detail->query('//*[@data-piece="head-line"]//@data-domains-tone'))),'Detail state keeps its customer tone: '.$state);
-    same(1,$detail->query('//*[@data-piece="head"]/*[@data-piece="head-line"]//*[@data-domains-tone]')->length,'The state sits in the detail head: '.$state);
+    same([\Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($expected)?->tone?->value],array_map(fn($n)=>$n->value,iterator_to_array($detail->query('//*[@data-piece="head-line"]//div[dt="Status"]//@data-domains-tone'))),'Detail state keeps its customer tone: '.$state);
+    same(1,$detail->query('//*[@data-piece="head"]/*[@data-piece="head-line"]//div[dt="Status"]//*[@data-domains-tone]')->length,'The state sits in the detail head: '.$state);
 }
 $list=storefrontDom(view('domains::index',['domains'=>new LengthAwarePaginator($rows,count($rows),25)])->render());
 same(count($rows),count($pills($list)),'The full list shows one pill per domain and nothing else');
