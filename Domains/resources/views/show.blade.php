@@ -14,17 +14,18 @@
     if ($pill && $notice && filled($pill['reason'] ?? null) && ($domain->redemption || str_contains(strtolower($notice['text']), strtolower(rtrim($pill['reason'], '.'))))) { $pill['reason'] = null; }
     // Work that is ours (a cyan or green head) is said once, by the notice; an amber or red head keeps its reason.
     if ($pill && $notice && !in_array($pill['tone'] ?? null, ['warn', 'err'], true)) { $pill['reason'] = null; }
-    $state = $pill ? \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($pill['label'], $pill['reason'] ?? null) : null;
     $orderPayment = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::orderPayment($domain->order);
     $authCode = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::authCode($domain, $support);
     $sheet = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($domain, $support);
     $sections = array_map(array_keys(...), $sheet->rows);
-    $renews = isset($domain->renewNow['url']) && $sheet->offersRenewal();
+    // Each head button names its own next step, so the late reason has nothing to add.
+    if ($pill && $sheet->head !== null && ($pill['reason'] ?? null) === \Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE) { $pill['reason'] = null; }
+    $state = $pill ? \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($sheet->status ?? $pill['label'], $pill['reason'] ?? null) : null;
     if ($authCode) { $sections += ['Registration' => []]; }
 @endphp
 @if ($departed ?? null)
 {{-- A confirmed departure (mocks 02, 02b, 02c): read-only, with the way back as the one action. --}}
-<x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, null]]" :state="$state">
+<x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')]]" :state="$state">
 <x-slot:actions><a class="domains-btn domains-btn--secondary" href="{{ $departed['back'][1] }}">{{ $departed['back'][0] }}</a></x-slot:actions>
 </x-domains::customer.head>
 @if (\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl())<p class="domains-hint">@include('domains::partials.contact-support', ['before' => $departed['support'], 'after' => '.'])</p>@endif
@@ -39,14 +40,13 @@
 </x-domains::customer.split>
 @include('domains::partials.client-script')
 @else
-<x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, null]]">
+<x-domains::customer.head :title="$domain->name" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode ?? false" :crumbs="[['Domains', route('domains.domains.index')]]">
 <x-slot:slots>@include('domains::management.owner-slots')</x-slot:slots>
-<x-slot:actions>@if ($sheet->offersChanges())
-@if (!$domain->departureSuspected && view()->exists('components.domain-actions'))<x-dynamic-component component="domain-actions" :domain="$domain->name" />@endif
-@isset($domain->actions['billing'])<a class="domains-a domains-a--alone domains-tap" href="{{ $domain->actions['billing'] }}">Billing and cancellation</a>@endisset
-@endif
+<x-slot:actions>@if ($sheet->offersChanges() && !$domain->departureSuspected && view()->exists('components.domain-actions'))<x-dynamic-component component="domain-actions" :domain="$domain->name" />@endif
 @if ($domain->departureSuspected && isset($sections['Registration']) && in_array('auto_renew', $sections['Registration'], true))<button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" data-domains-key="renew" aria-disabled="true" aria-describedby="departure-pause">Renew now</button>
-@elseif ($renews)<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="renew" data-dialog-open href="{{ $domain->actions['show'] }}?edit=renew#edit-renew">Renew now</a>@endif</x-slot:actions>
+@elseif ($sheet->head === 'pay')<a class="domains-btn domains-btn--primary domains-btn--sm" data-domains-key="pay" href="{{ $domain->invoiceLink['url'] }}">Pay {{ $domain->invoiceLink['left'] ?? 'invoice' }}</a>
+@elseif ($sheet->head === 'support')<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="renewal_support" href="{{ $support }}">Ask support about renewal</a>
+@elseif ($sheet->head === 'renew')<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="renew" data-dialog-open href="{{ $domain->actions['show'] }}?edit=renew#edit-renew">Renew now</a>@endif</x-slot:actions>
 </x-domains::customer.head>
 @if ($domain->departureSuspected)<p class="domains-hint" id="departure-pause">Renewal and changes are paused while we check whether this domain moved. @include('domains::partials.contact-support')</p>@endif
 @include('domains::partials.notices', ['fieldKeys'=>['nameservers','contact','dns','srv','ds','glue']])
@@ -60,7 +60,7 @@
 @if ($sections)
 @php
     $caps = array_merge(...array_values($sections));
-    $records = array_diff($caps, ['auto_renew']);
+    $records = array_diff($caps, ['registrar', 'auto_renew']);
     $unreadRows = ($recordFamilies ?? null) && collect($recordFamilies['rows'] ?? [])->contains('state', 'unknown');
     // If every record is waiting on its first read, the first section's note gives that state once.
     $allUnread = !$readHeld && ($recordFamilies ?? null) && $records && collect($records)->every(function ($cap) use ($domain) {
@@ -72,7 +72,7 @@
     });
 @endphp
 @foreach ($sections as $title => $caps)
-@php($caps = $allUnread ? array_intersect($caps, ['auto_renew']) : $caps)
+@php($caps = $allUnread ? array_intersect($caps, ['registrar', 'auto_renew']) : $caps)
 @continue($allUnread && !$loop->first && !$caps && !$authCode)
 <x-domains::customer.section :id="'section-'.strtolower($title)" :title="$title">
 <x-slot:head>
@@ -90,8 +90,9 @@
 @endif
 @if ($caps)
 <ul class="domains-rows">
+@if (in_array('registrar', $caps, true))<x-domains::customer.settings-row id="registrar" label="Registrar"><span class="domains-row__v">{{ $domain->registrar }}</span></x-domains::customer.settings-row>@endif
 @if (in_array('auto_renew', $caps, true))@include('domains::management.owner-auto-renew-row')@endif
-@include('domains::management.owner-management', ['caps' => array_diff($caps, ['auto_renew'])])
+@include('domains::management.owner-management', ['caps' => array_diff($caps, ['registrar', 'auto_renew'])])
 </ul>
 @endif
 </x-domains::customer.section>
@@ -99,7 +100,7 @@
 @endif
 <x-slot:rail>@unless ($domain->setupPending)@include('domains::partials.activity')@endunless</x-slot:rail>
 </x-domains::customer.split>
-@if ($renews)@include('domains::management.owner-renew')@endif
+@if ($sheet->head === 'renew')@include('domains::management.owner-renew')@endif
 @include('domains::management.owner-glue', ['action' => $sheet->action('glue'), 'section' => $domain->management['glue'] ?? [], 'show' => $domain->actions['show']])
 @include('domains::partials.client-script')
 @include('domains::management.management-poll')

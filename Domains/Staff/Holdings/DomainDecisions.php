@@ -144,7 +144,7 @@ final class DomainDecisions
                 $count=count($records['dns'])+($enomDns?0:count($records['dns_fixed']));
                 $srv=$enomDns?count($records['srv']??[]):0;
                 $partial=RecordFamilies::srvUnread($d->registrar_key,$records['srv']??null);$services=$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null;$saved=RegistrationDns::registrarDns($d)===false?$count+$srv:null;
-                $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved):$count.' '.($count===1?'record':'records')),sub:$saved!==null?'Not in use.':$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved];
+                $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved,Accounts::displayName($d->registrar_key)):$count.' '.($count===1?'record':'records')),sub:$saved!==null?'Not in use.':$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved];
             } elseif ($enomDns) {
                 $limit=ObservationRecords::limitNotice($d);
                 $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
@@ -217,7 +217,7 @@ final class DomainDecisions
             // An invoice whose day passed was not issued.
             elseif (!$fenced&&!$off&&!$expired&&$state?->renewal==='On'&&$state->cycle===null&&BillingCalendar::passed($state->calendar['issue']??null,$now->setTimezone(new \DateTimeZone('UTC')))) { $f['Next invoice']=Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.'); }
             // The customer's page shows the same: a restore fee instead of the renewal rows in redemption.
-            if (DomainStates::managed($d,null,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()),false)[0]==='redemption') {
+            if (DomainStates::managed($d,null,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()))[0]==='redemption') {
                 unset($f['Renewal'],$f['Renewal price'],$f['Next invoice']);
                 if (($fee=AfterExpiry::fee($d))!==null) { $f['Restore fee']=Facts::row($fee); }
             }
@@ -299,7 +299,7 @@ final class DomainDecisions
         // so staff drop the unpaid mark and skip its payment read.
         try { $order=OwnedDomains::order($d,$op,$inputs['invoice'],$inputs['closed'],[],$inputs['order_money']); } catch (\Throwable) { $order=[]; }
         unset($order['unpaid']);
-        [$state,$reason]=OwnedDomains::orderStatus(DomainStates::managed($d,$op,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()),(bool)$inputs['off']),$d,$order);
+        [$state,$reason]=OwnedDomains::orderStatus(DomainStates::managed($d,$op,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now())),$d,$order);
         $shared=['key'=>DomainStatus::key($state),...DomainStatus::for($state,$reason)];
         if ($inputs['late']) { return StaffDomainStatus::late($shared); }
         return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null);

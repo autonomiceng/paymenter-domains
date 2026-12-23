@@ -299,10 +299,6 @@ $link=OperationResource::getUrl('view',['record'=>$unfixedOriginal->id]);
 same($link,$columns['note']->record($records[$unfixed->id])->getUrl(),'The note opens the request that needs the work');
 expect(in_array($link,array_merge(...array_column(domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$unfixed->id])->html())['notices'],'links')),true),'The status notice links to the request that needs the work');
 same(null,$columns['note']->record($records[$one->id])->getUrl(),'No request link when there is nothing to open');
-// Auto-renew off near expiry reads as the customer sees it, and the filter finds it.
-$soon=$row('active','transfer','succeeded',null,10); $soon->forceFill(['renewal_policy'=>['owner_auto_renew'=>false]])->saveQuietly();
-same(['Action required','Auto-renew off'],array_values(array_intersect_key(DomainDecisions::status($soon->fresh()),['label'=>1,'reason'=>1])),'Auto-renew off near expiry');
-expect(in_array($soon->id,$ids('action_required'),true),'The status filter reads auto-renew off');
 // A list row is amber when its sync stopped, so its note says so too. The same request on a healthy domain stays as it is.
 $job=['reason'=>null,'step'=>'Registrar request needs a check. Check request #9.','act'=>true,'request'=>9];
 $stoppedNote=DomainDecisions::note($job,'failed');$healthyNote=DomainDecisions::note($job,null);

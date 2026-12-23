@@ -47,9 +47,8 @@ require_once __DIR__.'/stored-waits.php';
     // Adoption expiry is a warning at the boundary, without asserting the registrar's outcome.
     \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->delete();
     $instant = $clock->now(); $expiry = $instant->setTime(0, 0)->modify('+1 day');
-    // An adoption without a record keeps renewal off, so the day before expiry asks the customer to act.
     // The expiry date itself reads Expires today; the next UTC date reads Expired.
-    foreach (['-1 second' => ['Action required', 'warn'], 'now' => ['Expires today', 'warn'], '+1 second' => ['Expires today', 'warn'], '+1 day' => ['Expired', 'err']] as $offset => $expected) {
+    foreach (['-1 second' => ['Active', 'ok'], 'now' => ['Expires today', 'warn'], '+1 second' => ['Expires today', 'warn'], '+1 day' => ['Expired', 'err']] as $offset => $expected) {
         $clock->instant = $expiry->modify($offset);
         $d = $base->fresh(); $d->status = 'active'; $d->provenance = 'adopted'; $d->provider_expires_at = $expiry;
         $dto = $quiet->present($d, false);

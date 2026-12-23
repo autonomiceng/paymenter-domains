@@ -187,9 +187,9 @@
 .domains .domains-slots .domains-sub { max-width: 17rem; line-height: 1.125rem; }
 @media (max-width: 639px) {
     .domains .domains-head--slots > .domains-head-main { flex-basis: 100%; }
-    .domains .domains-slots { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; }
+    /* A long line wraps in its own half, so it never squeezes the slot beside it. */
+    .domains .domains-slots { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); column-gap: 1rem; }
     .domains .domains-slots > div::before { content: none; }
-    .domains .domains-slots > .domains-slots__wide { grid-column: 1 / -1; }
     .domains .domains-slots-actions { order: 1; flex-wrap: wrap; margin-top: .5rem; }
     .domains .domains-ns-list .domains-ns-ip { display: block; margin: 0; }
 }
@@ -595,7 +595,7 @@
   .domains .domains-help-btn:focus-visible { outline-offset: -8px; } /* Around the drawn circle, not the touch area. */
   .domains .domains-help-btn:hover, .domains .domains-help-btn[aria-expanded="true"] { border-color: transparent; background: radial-gradient(circle, transparent 11px, var(--e-accent) 11px, var(--e-accent) 12px, transparent 12.5px); } }
 .domains .domains-help-pop { white-space: normal; display: none; box-sizing: border-box; position: absolute; z-index: 20; top: 100%; left: 0; margin-top: .375rem; inline-size: max-content; max-inline-size: min(22rem, 100%); padding: .625rem .75rem; border: 1px solid var(--e-line); border-radius: .5rem; background: var(--e-panel); color: var(--e-fg); box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / .25); font-size: .875rem; font-weight: 400; line-height: 1.375rem; }
-.domains .domains-row__a .domains-help-pop { left: auto; right: 0; }
+.domains .domains-row__a .domains-help-pop { top: calc(100% - .25rem); left: auto; right: 1.5rem; max-inline-size: min(20rem, 100% - 2rem); }
 .domains .domains-help[data-open] .domains-help-pop, .domains .domains-help:not([data-ready]):is(:hover, :focus-within) .domains-help-pop { display: block; }
 @media (prefers-reduced-motion: no-preference) { .domains .domains-help[data-open] .domains-help-pop { animation: domains-confirm-in .12s ease-out; } }
 .domains .domains-help-toc { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-top: .5rem; }
@@ -710,7 +710,7 @@
 .domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn) { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 .75rem; border: 1px solid var(--e-line); border-radius: .375rem; color: var(--e-fg); white-space: nowrap; }
 .domains .domains-sub { display: block; margin-top: .1875rem; font-size: .75rem; font-weight: 400; color: var(--e-muted); }
 .domains .domains-linkbtn { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
-.domains .domains-linkbtn:disabled { opacity: .5; cursor: not-allowed; }
+.domains .domains-linkbtn:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; }
 .domains .domains-inline { display: inline; margin: 0; }
 .domains .domains-card > div { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; padding: .5rem 0; border-bottom: 1px solid var(--e-line); }
 .domains .domains-card > div:last-child { border-bottom: 0; }

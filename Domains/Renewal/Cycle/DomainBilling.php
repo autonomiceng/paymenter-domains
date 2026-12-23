@@ -263,7 +263,7 @@ final class DomainBilling
             $lines[$years] = TermSupport::lines($rate, $rate, $years) + ['expiry' => $support[$years]['expiry']];
         }
         return ['terms' => $terms, 'order_by' => BillingCalendar::lastDay($l['domain'], $this->clock->now()->getTimezone()),
-            'lines' => $lines, 'next_annual' => $annual];
+            'lines' => $lines];
     }
 
     /** Renewal years for the locked holding, none after its last day unless the caller holds a late quote. Without a catalogue offer, only annual renewal is supported. */

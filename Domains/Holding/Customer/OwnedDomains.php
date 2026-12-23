@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\Retu
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\Offers, Dispatch\RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
+use Paymenter\Extensions\Servers\Domains\Renewal\{BillingCalendar, Execution\RenewalRepeatWait};
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
@@ -157,13 +157,7 @@ final readonly class OwnedDomains
         if (!filled($address)) { return $admin?'the admin contact’s email address':'the domain owner’s email address'; }
         return $address.($whose?($admin?', the domain’s admin contact':', the domain owner’s address'):'');
     }
-    /** The auth code row: where the code goes. */
-    public static function authCodeRow(Domain $d): string
-    {
-        $address=self::authCodeRecipient($d);
-        return str_contains($address,'@')?$address:ucfirst($address);
-    }
-    /** The one line that names the registrar to customers (docs/wording.md): its own mail brings the code, and none from us follows. */
+    /** The staff line: the registrar's own mail brings the code, and none from us follows. */
     public static function authCodeRoute(Domain $d): string
     { return self::authCodeSender($d).' emails the auth code to '.self::authCodeRecipient($d,true).'.'; }
     /** The line under Transfer lock or Auth code while a completed acquisition is in the 60-day window. */
@@ -328,7 +322,7 @@ final readonly class OwnedDomains
                     // Only a confirmed readback supplies current nameservers; otherwise the form starts empty.
                     $management['nameservers']['current']=self::storedNameservers($d); }
                 if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>self::contactsFormDigest($d,$contactOperations)]; }
-                if (isset($management['auth_code_email'])) { $management['auth_code_email']['route']=self::authCodeRoute($d); $management['auth_code_email']['recipient']=self::authCodeRow($d); }
+                if (isset($management['auth_code_email'])) { $to=self::authCodeRecipient($d); $management['auth_code_email']['route']=self::authCodeSender($d).' emails it to '.$to.'.'; $management['auth_code_email']['recipient']='By email to '.$to; }
                 if ($window = self::transferOutWindow($op, $this->clock->now())) {
                     // Show the notice in the first available row.
                     foreach (['lock', 'auth_code_email'] as $cap) {
@@ -415,21 +409,23 @@ final readonly class OwnedDomains
                     'date' => substr((string) ($i->status === 'paid' && $i->succeeded_at ? $i->succeeded_at : $i->created_at), 0, 10)])->all();
         }
         $test=$in->account($d)?->environment==='test';
-        // Auto Pay is one account setting on the native Payment methods page. Billing and cancellation are on the service page.
-        if ($service) { $actions['autoPay']=route('account.payment-methods');$actions['billing']=route('services.show',$service); }
+        // Auto Pay is one account setting on the native Payment methods page.
+        if ($service) { $actions['autoPay']=route('account.payment-methods'); }
         // A cancellation at term end can be undone where it was asked for: the service page. An imported stop has to stay.
         if ($service?->status==='active' && RenewalStop::offReason($renewalState)==='cancellation' && !RenewalStop::blocksRenewal($renewalState)) { $actions['keep']=route('services.show',$service); }
         // Nothing but a restore helps in redemption: every row keeps its value and loses its change and its transfer date.
         if ($redemption=$state->status[0]==='redemption') { foreach ($management as &$section) { $section['actions']=[];unset($section['waiting'],$section['transferFrom']); } unset($section,$actions['keep']); }
         try { $dnsCorrection=RegistrationDns::pending($op,$d); } catch (\Throwable) { $dnsCorrection=false; }
         if($d->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
+        $last=$renewal!==''&&BillingCalendar::expiryWarning($state->daysLeft)?BillingCalendar::lastDay($d,$this->clock->now()->getTimezone()):null;
+        $invoiceLink=$state->invoiceLink; if ($forms&&($invoiceLink['action']??null)==='pay') { $invoiceLink['left']=$in->left($in->invoice($invoiceLink['id'],$d)); }
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
             $actions,$progress,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$history, renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
             invoicesScheduled:DomainStates::invoicesScheduled($d), autoPayCovers:$forms?DomainStates::autoPay($d,$state,$this->clock):null, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState),'invoice'=>($state->invoiceLink['open']??false)?rescue(fn()=>RenewalCycles::offEffect($in->cycle($d),$in->ledger($d,collect([$in->cycle($d)]))),null,false):null]:[],
             dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null, demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),
-            departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$state->invoiceLink, complimentary:$d->price_mode==='complimentary', dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
+            departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$invoiceLink, registrar:$renewal===''?null:Accounts::displayName($d->registrar_key), renewBy:BillingCalendar::passed($last,$this->clock->now())?null:$last, complimentary:$d->price_mode==='complimentary', dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
     }
     /** The requests contacts() reads, and how many of them: the newest by id. */

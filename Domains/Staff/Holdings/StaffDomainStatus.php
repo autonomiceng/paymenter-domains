@@ -57,7 +57,7 @@ final class StaffDomainStatus
         $named = null;
         if (!$specific) {
             if ($alerts) { $top = self::topAlert($alerts, $departed); [$step, $request] = self::alert($top, $d); $act = true; $named = $top['code']; }
-            elseif ($renewal && in_array($state, ['active', 'renewal_off_expiring', 'expires_today'], true)) { [$step, $request, $act] = self::renewal($renewal, $accounts, $release); }
+            elseif ($renewal && in_array($state, ['active', 'expires_today'], true)) { [$step, $request, $act] = self::renewal($renewal, $accounts, $release); }
         }
         // An automatic registrar check owns the request: staff read what it waits for, and the list adds when it runs (DomainDecisions::note).
         $next = $op && $request === (int) $op->id && in_array($d->status, self::ACQUIRING, true) ? self::nextCheck($op) : null;
@@ -137,7 +137,7 @@ final class StaffDomainStatus
         return [...match ($state) {
             'registration_pending' => [self::REGISTERING, false],
             'transfer_pending' => [self::TRANSFERRING, false],
-            'active', 'renewal_off_expiring', 'expires_today' => [null, false],
+            'active', 'expires_today' => [null, false],
             'needs_review' => ['Check the domain and its requests.', false],
             'expired', 'grace' => [self::LATE, true],
             'redemption' => [self::RESTORE, true],

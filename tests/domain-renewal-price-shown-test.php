@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaries;
 
 [$d]=$make(placeholderComFixtureName('shown-renewal-placeholder.com'),false);
 $user=$d->service->user;
-$renewNow=\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($ownerBilling->renewalChoices($d->fresh())['next_annual']);
+$renewNow=\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($ownerBilling->renewalChoices($d->fresh())['lines'][1]['total']);
 // The service keeps the price from when the domain was last billed; prices changed since.
 DB::table('services')->where('id',$d->service_id)->update(['price'=>'10.99']);
 $saved=DB::table('services')->where('id',$d->service_id)->value('price');

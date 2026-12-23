@@ -21,7 +21,6 @@ foreach ([
     'transfer_pending'=>$pill('Pending transfer','info'),
     'awaiting_payment'=>$pill('Unpaid','info','Invoice not paid'),
     'awaiting_code'=>$pill('Action required','warning','Auth code needed'),
-    'renewal_off_expiring'=>$pill('Action required','warning','Auto-renew off'),
     'needs_review'=>$pill('Under review','warning'),
     'adoption_pending'=>$pill('Under review','warning','Import not confirmed'),
     'held'=>$pill('Under review','warning'),

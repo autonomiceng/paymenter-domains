@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenc
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 /** Stored state only. Shared by both controls and the owner status endpoint. */
 final class ManagementProgress
 {
@@ -52,6 +53,8 @@ final class ManagementProgress
     { return $op->managementAttempt()?->terminal===null && (!ManagementEvidence::resolved($op,$d)
         || in_array($op->state,['queued','waiting','pending','uncertain'],true) || ManagementEvidence::recoverable($op)); }
     public static function for(Domain $d): array
+    { return AccountPageReads::get(__METHOD__,$d->id.'|'.$d->authority_generation.'|'.$d->account_fingerprint,static fn()=>self::read($d)); }
+    private static function read(Domain $d): array
     {
         $rows=[];$priorities=[];
         $scope=$d->operations()->whereIn('action',self::ACTIONS)

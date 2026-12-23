@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
-use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 /** What DomainStates::project and OwnedDomains::pages read for a set of owned domains, in a fixed number of queries for up to 250 domains.
  * The Domains list loads a batch; the domain page loads its one domain and shares this reader between its parts, staff pages included.
@@ -124,6 +124,12 @@ final class DomainStateInputs
     /** The same rule on rows the caller read or locked. */
     public static function processing(Collection $transactions, Invoice $invoice): bool
     { return $transactions->where('invoice_id',$invoice->id)->contains('status',\App\Enums\InvoiceTransactionStatus::Processing); }
+    /** What a renewal invoice still asks for, as its own page counts it, from the batch. */
+    public function left(Invoice $invoice): string
+    {
+        foreach (['items' => $this->items, 'transactions' => $this->transactions] as $name => $rows) { $invoice->setRelation($name, $rows->where('invoice_id', $invoice->id)->values()); }
+        return MoneyDisplay::charge((string) $invoice->remaining, $invoice->currency_code);
+    }
     /** Invoice ids with a payment that succeeded or is processing, for OwnedDomains::order. */
     public function paying(): array { return $this->paying; }
     /** Money of the orders and renewals that recorded a return, and of $more invoices, each read once for the page (InvoiceMoney::reader). */

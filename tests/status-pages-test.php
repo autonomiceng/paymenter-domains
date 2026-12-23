@@ -30,7 +30,7 @@ $cases=[
     'active'=>[['status'=>'active','provider_expires_at'=>$day(200)],['state'=>'succeeded'],'Active',null],
     'auto-renew-on-soon'=>[['status'=>'active','provider_expires_at'=>$day(10)],['state'=>'succeeded'],'Active',null],
     'renewal-off-later'=>[['status'=>'active','provider_expires_at'=>$day(200),'renewal_policy'=>$off],['state'=>'succeeded'],'Active',null],
-    'renewal-off-soon'=>[['status'=>'active','provider_expires_at'=>$day(10),'renewal_policy'=>$off],['state'=>'succeeded'],'Action required','Auto-renew off'],
+    'renewal-off-soon'=>[['status'=>'active','provider_expires_at'=>$day(10),'renewal_policy'=>$off],['state'=>'succeeded'],'Active',null],
     'no-expiry'=>[['status'=>'active','provider_expires_at'=>null],['state'=>'succeeded'],'Under review','Expiry missing'],
     'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],'Expired',Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE],
     'expired'=>[['status'=>'expired','provider_expires_at'=>$day(-5)],['state'=>'succeeded'],'Expired',Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE],
@@ -97,7 +97,7 @@ config(['settings.tickets_disabled'=>true]);
 same(['expired',[],[]],$expired(),'Tickets off: the same state, with no link to a 404');
 config(['settings.tickets_disabled'=>false]);
 // Redemption has no renewal route, so its next step is restoration through support, not a renewal check.
-same(['expired'],array_keys(array_filter(Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::PAST_EXPIRY,static fn(string $says)=>str_contains($says,Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE))),'Only a late domain is told it may still be renewed');
+same([],array_keys(array_filter(Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::PAST_EXPIRY,static fn(string $says)=>str_contains($says,Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE))),'A restoration notice never suggests a late renewal');
 DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'redemption','provider_expires_at'=>$day(-40)]);
 same(['redemption',[route('tickets.create')],[route('tickets.create')]],$expired(),'Redemption is its own state and asks support for the restoration');
 // Saving a paid transfer code updates every customer status before a worker picks up the request.

@@ -12,7 +12,7 @@ $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');
 // Signed C2 offers annual renewal until an exact longer-term quote is reviewed.
 $response=$controller->renew($req($d,['years'=>'1']),$d->id);
 $op=Operation::where('domain_id',$d->id)->where('action','renew')->sole();$invoice=Invoice::findOrFail($op->invoice_id);
-same(route('invoices.show',$invoice),$response->getTargetUrl(),'Retained-cycle fixture starts with an issued owner invoice');
+same(route('invoices.show',['invoice'=>$invoice,'pay'=>1]),$response->getTargetUrl(),'Retained-cycle fixture starts with an issued owner invoice');
 // Retained cycles remain visible under every gate that prevents creating a new invoice.
 $cycleStates=['pending'=>['state'=>'waiting','result'=>['invoice'=>route('invoices.show',$invoice)]],
     'paid'=>['state'=>'pending','result'=>['status'=>'paid']],

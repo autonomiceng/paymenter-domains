@@ -92,7 +92,6 @@ final class DomainPage
                 'tone' => 'prog',
                 'text' => ($d->recordNotice ?? self::READ_HELD).($d->changesUnavailable && $changeReason ? ' '.$changeReason : ''),
                 'action' => $contact, 'readHeld' => true],
-            $d->statusReason === DomainStatus::LATE => self::pastExpiry(State::Expired, $contact),
             $d->dnsCorrection => $nameservers,
             self::initialRead($d) => ['tone'=>'prog','text'=>self::INITIAL_READ,'action'=>null],
             $d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF => ['tone' => 'prog', 'text' => 'Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.', 'action' => $contact],
@@ -106,7 +105,7 @@ final class DomainPage
         return $notice;
     }
     /** What the notice says of a domain past its expiry, by its state. */
-    public const PAST_EXPIRY = ['expired' => 'This domain has expired. '.DomainStatus::LATE.'.', 'redemption' => 'This domain will be deleted unless we restore it.'];
+    public const PAST_EXPIRY = ['redemption' => 'This domain will be deleted unless we restore it.'];
     /** One state picks the notice's key and its sentence, so they always agree. */
     private static function pastExpiry(State $state, ?array $action, string $more = ''): array
     { return ['state' => $state, 'tone' => 'err', 'text' => self::PAST_EXPIRY[$state->value].$more, 'action' => $action]; }
@@ -151,7 +150,6 @@ final class DomainPage
         }
         $note = match (true) {
             ($d->renewNow['status'] ?? $d->renewalInvoice['state'] ?? null) === 'paid' => self::EXPIRY_PENDING,
-            $d->renewalOff === 'cancellation' => 'Cancels at expiry',
             default => null,
         };
         return ['missing' => false, 'tone' => null, 'note' => $note];
@@ -187,10 +185,14 @@ final class DomainPage
         // On our nameservers only a switch or support changes the live records. A suspected departure pauses both, and Contact support is already beside the slots.
         if ($d->departureSuspected && ($records['dns']['family']['host'] ?? null) === 'ours') { unset($records['dns']); }
         if ($d->renewal !== '' && !$d->setupPending) {
-            $records['auto_renew'] = ['held' => $d->departureSuspected, 'actions' => array_filter(['auto_renew' => $d->autoRenew !== [],
+            $records['auto_renew'] = ['held' => $d->departureSuspected || RenewalPayment::turnOnPaused($d), 'actions' => array_filter(['auto_renew' => $d->autoRenew !== [],
                 'keep' => isset($d->actions['keep']) && view()->exists('services.cancellation-actions'), 'support' => $d->renewal === 'Off' && $support !== null])];
         }
-        return DomainSheet::of($d->redemption, $records, self::invoiceState($d) === null ? null : ['action' => $d->invoiceLink['action'] ?? null, 'covers' => $d->autoPayCovers]);
+        if ($d->registrar !== null && !$d->setupPending) { $records['registrar'] = []; }
+        return DomainSheet::of($d->redemption, $records, self::invoiceState($d) === null ? null : ['action' => $d->invoiceLink['action'] ?? null, 'covers' => $d->autoPayCovers], [
+            'offered' => isset($d->renewNow['url']) && !$d->departureSuspected, 'expired' => $d->status === State::Expired->label(), 'by' => $d->renewBy !== null, 'support' => $support !== null,
+            // Cancelled at the end of its term: a status that says more keeps its own word.
+            'ending' => $d->renewalOff === 'cancellation' && in_array($d->status, [State::Active->label(), State::ExpiresToday->label()], true)]);
     }
     /** Rows a suspected departure pauses, and rows whose values wait for the demo registrar. */
     public const DEPARTURE_PAUSED = ['lock', 'auth_code_email', 'contacts', 'nameservers', 'ds', 'glue'], SYNC_PAUSED = ['nameservers', 'dns', 'glue', 'ds', 'lock', 'privacy'];
@@ -218,11 +220,12 @@ final class DomainPage
             // A domain that ended without a registration has no date, so its slot goes.
             'expires' => $expires['missing'] || $date !== null || isset($expires['value'])
                 ? ['label' => self::expiryLabel($date === null ? null : $d->daysLeft ?? $s?->daysLeft), 'value' => $expires['value'] ?? $date, 'date' => $d->expiry, 'support' => isset($expires['value']) && ($expires['support'] ?? true)] + $expires : null,
+            'renew_by' => $d->renewBy === null ? null : ['value' => StaffTime::day($d->renewBy), 'date' => $d->renewBy],
             'renewal_price' => $renews && $d->renewalPrice ? ['value' => $d->complimentary ? $d->renewalPrice : MoneyDisplay::perYear($d->renewalPrice)] : null,
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
             'invoice' => self::invoice($d, $sheet->slots['invoice'] ?? null),
-            'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null, 'wide' => true],
-            'auto_pay' => ['value' => self::autoPayWord((bool) $d->autoPayCovers), 'state' => $d->autoPayCovers ? 'on' : 'off', 'wide' => true],
+            'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
+            'auto_pay' => ['value' => self::autoPayWord((bool) $d->autoPayCovers), 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
         ];
         return array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));
     }
