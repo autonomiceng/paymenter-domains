@@ -23,6 +23,7 @@ final class EventSchema extends TableSchema
             $t->index(['subject_type','subject_id','kind','id']);
             $t->index(['subject_type','subject_id','id']);
             $t->index(['owner_id','id']);
+            $t->index(['occurred_at','kind']);
         }];
     }
 }

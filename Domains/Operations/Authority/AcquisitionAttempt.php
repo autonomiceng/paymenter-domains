@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Acquisition evidence as seen by checkout, staff, profile and refund readers. */
 final readonly class AcquisitionAttempt
 {
-    private const KINDS = ['claim', 'admission', 'reply', 'decision', 'test_capacity', 'capacity', 'answer', 'settlement'];
+    private const KINDS = ['claim', 'admission', 'reply', 'decision', 'test_capacity', 'capacity', 'answer', 'settlement', 'found_reply'];
     private const HISTORY_KINDS = ['claim' => true, 'capacity' => true, 'test_capacity' => true];
 
     private function __construct(public AttemptFacts $facts, private string $action, private array $rows, private array $origin, private array $history) {}
@@ -131,7 +131,8 @@ final readonly class AcquisitionAttempt
 
     public function history(): array { return $this->history; }
 
-    public function reply(): ?array { return $this->rows['reply'] ?? null; }
+    /** A found reply stands in for the lost one. attempt() keeps the original, so finding it leaves the attempt's identity alone. */
+    public function reply(): ?array { return $this->rows['found_reply'] ?? $this->rows['reply'] ?? null; }
 
     public function decision(): ?array { return $this->rows['decision'] ?? null; }
 

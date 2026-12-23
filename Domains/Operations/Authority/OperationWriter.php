@@ -190,6 +190,10 @@ final readonly class OperationWriter
         return Transition::Applied;
     }
 
+    /** The reply a lost send would have had, proved by a later read. Written once beside the unknown reply. */
+    public function recordFoundReply(AttemptToken $token, array $evidence): void
+    { self::requireTransaction(); $this->append($token->operationId, $token->attemptId, 'found_reply', 'registrar_read', 'pending', $evidence, 'found_reply'); }
+
     /** A registrar's immediate acquisition outcome after it has been correlated to the holding. */
     public function recordAcquisitionDecision(AttemptToken $token, string $state, array $proof): Transition
     {

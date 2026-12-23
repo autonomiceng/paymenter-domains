@@ -27,6 +27,7 @@ foreach(['example','test','invalid'] as $ending){
 }
 $page->call('$refresh')->assertCountTableRecords(4);$many=tldGrantQueries($page);
 same($one,$many,'TLD permission queries do not grow with ending or price count');
+expect($one[0]<=10,'Every check of one page draw shares the staff read: '.json_encode($one));
 echo 'TLD 1 vs 4 rows: '.json_encode($one).' / '.json_encode($many)." user/role queries\n";
 // Measure complete renders at both staff page sizes, then vary price rows independently.
 function tldListCost($page,int $size): array

@@ -24,6 +24,7 @@ enum ReadCommand: string
     case Expired = 'GetExpiredDomains';
     case Order = 'GetOrderDetail';
     case Transfer = 'TP_GetOrder';
+    case TransferOrders = 'TP_GetOrdersByDomain';
     case Orders = 'GetOrderList';
     case Transactions = 'GetTransHistory';
     case Nameservers = 'GetDNS'; case Hosts = 'GetHosts'; case Srv = 'GetDomainSRVHosts';

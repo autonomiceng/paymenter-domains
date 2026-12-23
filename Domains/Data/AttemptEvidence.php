@@ -10,6 +10,10 @@ final readonly class AttemptEvidence
 {
     /** No usable original order identity was retained, so only accepted history can place the order. */
     public function replyLost(): bool { return !$this->executionFacts || $this->providerReference === null; }
+    /** An Enom transfer that was let out and whose order number never came back. One that never left has no order to find. */
+    public function transferNumberLost(): bool
+    { return $this->query->action === Action::Transfer && $this->binding->registrarKey === 'enom' && $this->transferReference === null && $this->grantConsumedAt !== null; }
+    public function withTransferReference(string $reference): self { return new self(...[...get_object_vars($this), 'transferReference' => $reference]); }
     /** Allow a delayed NameSilo renewal only within the accepted listing lag and at most two minutes. */
     public function latestOrder(?\DateTimeImmutable $observed, int $settledLag = 0): \DateTimeImmutable
     {
@@ -28,7 +32,7 @@ final readonly class AttemptEvidence
         public ?DateEvidence $beforeExpiry = null, public ?Money $expectedCharge = null, public DispatchSeal $seal = DispatchSeal::Unknown,
         public ?string $providerReference = null, public ?DateEvidence $expectedExpiry = null, public ?PersistedExecution $executionFacts = null,
         public ?HistoryAcceptance $historyAcceptance = null, public ?string $transferReference = null, public ?bool $expectedPrivacy = null, public ?DateEvidence $supportedOrderDate = null,
-        public ?HistoryScan $historyScan = null, public ?string $billZone = null, public bool $expiryUnread = false)
+        public ?HistoryScan $historyScan = null, public ?string $billZone = null, public bool $expiryUnread = false, public ?\DateTimeImmutable $grantConsumedAt = null)
     {
         if (!preg_match('/^[A-Za-z0-9_.:-]{1,128}$/D', $operationKey) || $authorityGeneration < 1 || $windowEnd < $windowStart
             || ($providerReference !== null && !preg_match('/^[A-Za-z0-9_.:-]{1,128}$/D', $providerReference))

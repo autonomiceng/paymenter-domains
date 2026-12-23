@@ -47,12 +47,12 @@ final readonly class CataloguePreview implements \Paymenter\Extensions\Servers\D
     public function reconcile(AttemptEvidence $attempt, RequestContext $context, StatusRead $mode = StatusRead::Full): ReconciliationResult
     {
         if (!$this->allowsReconciliation) { throw new \DomainException('Reconciliation reads require separate deployment composition.'); }
-        $renewal=$attempt->query->action===Action::Renew&&TestCatalogue::enabled($this->binding());
-        $transfer=$attempt->query->action===Action::Transfer&&(EnomTestTransfer::enabled($this->binding())||EnomLive::enabled($this->binding(),'catalogue'))&&TransferState::validReference($attempt->transferReference);
-        $captured = TransferState::validReference($attempt->providerReference) && $attempt->executionFacts;
-        $history=($attempt->query->action===Action::Register||$renewal)&&$attempt->historyAcceptance?->covers($attempt,$context->now());
         // A sealed attempt that may have been sent can read its domain facts. Reads never settle the charge or result.
         $observation=$attempt->seal===DispatchSeal::Sealed&&$attempt->sendState!==SendState::DefinitelyUnsent;
+        $renewal=$attempt->query->action===Action::Renew&&TestCatalogue::enabled($this->binding());
+        $transfer=$attempt->query->action===Action::Transfer&&(EnomTestTransfer::enabled($this->binding())||EnomLive::enabled($this->binding(),'catalogue'))&&(TransferState::validReference($attempt->transferReference)||$observation&&$attempt->transferNumberLost());
+        $captured = TransferState::validReference($attempt->providerReference) && $attempt->executionFacts;
+        $history=($attempt->query->action===Action::Register||$renewal)&&$attempt->historyAcceptance?->covers($attempt,$context->now());
         if($attempt->binding->registrarKey!=='enom'||($attempt->binding->environment!==Environment::Test&&!EnomLive::enabled($this->binding(),'catalogue'))
             ||!($attempt->query->action===Action::Register||$renewal||$transfer)||!($captured||$history||$transfer||$observation)){
             throw new \DomainException($renewal?'Captured TEST order or accepted renewal history is required.':'Captured TEST Purchase OrderID is required.');

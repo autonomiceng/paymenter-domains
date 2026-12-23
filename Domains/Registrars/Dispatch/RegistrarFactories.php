@@ -134,8 +134,7 @@ final class RegistrarFactories
         if ($namesilo) {
             $registry->register('namesilo', RegistrarRegistry::CREDENTIAL_KEYS['namesilo'], $namesilo, static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials): NameSilo\Driver {
                 if ($caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed()) {
-                    $actions=array_values(array_filter(['register','renew','transfer'],static fn($action)=>$caps->endings($binding,$action)!==[]));
-                    return new NameSilo\Driver(new NameSilo\Client($binding,$credentials['api_key']),$actions);
+                    return new NameSilo\Driver(new NameSilo\Client($binding,$credentials['api_key']),$caps->actions($binding));
                 }
                 throw new \DomainException(FreshInstallation::MESSAGE);
             });

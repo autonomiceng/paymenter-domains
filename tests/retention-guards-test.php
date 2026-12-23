@@ -64,6 +64,11 @@ DB::transaction(fn()=>Audit::append($server->id,'staff_settings',$old,$key));
 same(1,DB::table(Audit::TABLE)->where('notice_key',$key)->count(),'Original identity cannot replay after cold expiry');
 try{DB::transaction(fn()=>Audit::append($server->id,'staff_settings',[...$old,'key'=>'changed'],$key));expect(false,'Changed event identity accepted');}
 catch(DomainException $e){same('Audit event identity changed.',$e->getMessage(),'Changed event identity still refuses after cold expiry');}
+// Young history costs the pass nothing: a hundred more entries add no queries.
+$pass=static function()use($expiry):int{$n=0;$on=true;DB::listen(static function()use(&$n,&$on):void{$n+=(int)$on;});EventRetention::tick($expiry+1);$on=false;return $n;};
+$pass();$quiet=$pass();
+DB::transaction(static function()use($server,$old,$expiry):void{foreach(range(1,100) as $i){Audit::append($server->id,'catalogue_sync',[...$old,'key'=>'daily-'.$i,'action'=>'catalogue_feed','at'=>gmdate(DATE_ATOM,$expiry)]);}});
+same($quiet,$pass(),'Entries too young to move are never read');
 };
 
 // Audit retention uses proven epochs, keeps ambiguous times and lists unreadable events.

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
@@ -57,9 +57,9 @@ $paid=static function(Operation $op): void {
 };
 // A stopped sync: a failed read or timeout past the quick retries reads again daily by itself; read_unavailable needs staff.
 $due=Carbon\CarbonImmutable::now()->getTimestamp()+86400;
-$stopped=static function(Domain $d, string $code) use ($due): void {
+$stopped=static function(Domain $d, string $code, array $extra=[]) use ($due): void {
     DB::table('domains_observation_work')->insert(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'domain_id'=>$d->id,
-        'generation'=>$d->authority_generation,'due_at'=>$due,'safe_code'=>$code,'tries'=>HoldingReadRetry::LIMIT]);
+        'generation'=>$d->authority_generation,'due_at'=>$due,'safe_code'=>$code,'tries'=>HoldingReadRetry::LIMIT,...$extra]);
 };
 
 // Requests with history: paid registrations queued again after released tries, held ones staff must check, renewals.
@@ -157,5 +157,43 @@ foreach ($requests as $op) {
     $paged=OperationAttempts::purchaseSend($op); $own=OperationAttempts::purchaseSend(Operation::withAcquisitionStep()->findOrFail($op->id));
     expect($own->state===$paged->state&&$own->latest?->token==$paged->latest?->token,'Request #'.$op->id.' reads the same send decision from the page ledger');
 }
+// The count asks SQL which domains can need staff. One domain per cause: it must name exactly those each domain's own rule does.
+$raw=static fn(Domain $d, array $values)=>DB::table('domains_domains')->where('id',$d->id)->update($values);
+$observed=static fn(Domain $d, array $facts)=>$d->fresh()->update(['observation'=>[...$d->observation,...$facts]]);
+$held=static fn(Domain $d)=>['record_hold'=>['identity'=>ObservationRecords::identity($d),'reason'=>'caa_unsupported','at'=>$instant->format(DATE_ATOM)]];
+$causes=[]; $cause=static function(string $name, string $status='active', ?string $action=null, ?string $state=null, ?string $code=null) use (&$causes,$domain): Domain
+    { return $causes[$name]=$domain('cause',$status,$action,$state,$code); };
+foreach (['needs_review','grace','expired','redemption','not_a_status'] as $status) { $cause('status '.$status,$status); }
+$cause('held order','registration_pending','register','held','staff_review_required');
+$raw($cause('import'),['provenance'=>'adoption_pending']);
+$raw($cause('past expiry'),['provider_expires_at'=>now()->subDays(2)->format('Y-m-d')]);
+$raw($cause('no expiry'),['provider_expires_at'=>null]);
+ObligationAlerts::record($cause('open alert'),'unknown_price',$instant->getTimestamp());
+$raw($cause('no account','cancelled'),['account_fingerprint'=>str_repeat('0',64)]);
+$stopped($cause('stopped sync'),'read_unavailable');
+$observed($d=$cause('held records'),$held($d));
+$observed($d=$cause('not in the account'),['renewal_ownership'=>['identity'=>ObservationRecords::identity($d),'owned'=>false,'at'=>$instant->format(DATE_ATOM)]]);
+$raw($cause('unreadable'),['observation'=>'not-encrypted']);
+foreach (['held','uncertain'] as $state) { $d=$cause('renewal '.$state); $request($d,'renew',$state,extra:['base_expires_at'=>$d->provider_expires_at->format('Y-m-d')]); }
+$cause('refused order','registration_rejected','register','rejected','refund_approved');
+$d=$cause('closed order with money','cancelled'); $request($d,'register','rejected','acquisition_cancelled_unpaid',['return_to'=>'late']);
+$request($queued=$domain('quiet','active'),'renew','queued',extra:['base_expires_at'=>$queued->provider_expires_at->format('Y-m-d')]);
+$quiet=[$queued,$domain('quiet','cancelled'),$domain('quiet','transfer_rejected','transfer','rejected'),$domain('quiet','registration_rejected','register','rejected','registration_provider_rejected')];
+$expected=[];
+foreach (Domain::orderBy('id')->get() as $d) {
+    if (DomainDecisions::act(DomainDecisions::status($d),DomainDecisions::sync($d),DomainDecisions::account($d)===null,$d)) { $expected[]=$d->id; }
+}
+same([],array_keys(array_filter($causes,fn(Domain $d)=>!in_array($d->id,$expected,true))),'Fixture: every cause needs staff');
+same([],array_intersect($ids($quiet),$expected),'Fixture: a closed order without money needs no one');
+same($expected,DomainQueries::alerting(Domain::query())->orderBy('id')->pluck('id')->all(),'The count names the domains each one\'s own rule names');
+// Two hundred more healthy domains, each with replaced sync work of an earlier phase, get one more page of reads and none of their requests is loaded.
+$loaded=0; app('events')->listen('eloquent.retrieved: '.Operation::class,static function() use (&$loaded): void { $loaded++; });
+$alerts=static function() use ($count,&$loaded): array { $loaded=0; [$queries,$found]=$count(static fn()=>DomainQueries::openAlertCount(Domain::query())); return [$queries,$found,$loaded]; };
+$before=$alerts();
+for ($i=0;$i<200;$i++) { $healthy=$domain('z','active','transfer','succeeded'); $stopped($healthy,'superseded',['phase'=>'earlier']); }
+$after=$alerts();
+same([$before[1],$before[2]],[$after[1],$after[2]],'Healthy domains load no requests for the count: '.json_encode([$before,$after]));
+expect($after[0]-$before[0]<=3,'Healthy domains add one page of reads: '.json_encode([$before,$after]));
+echo 'Alert count queries, alerts and loaded requests: '.json_encode([$before,$after])."\n";
 echo "Staff status batch: a fixed query count per 200 domains, the same words as each domain's own read.\n";
 $nativeSuccessful=true;

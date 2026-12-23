@@ -65,7 +65,21 @@ $unsupported=$check();$assertRefusal($unsupported, 'We don’t offer transfers f
 expect(str_contains($unsupported['html'],'href="https://support.example.test/domains"')&&str_contains($unsupported['html'],'Contact support'),'Unsupported ending offers the configured safe support link');
 expect(!str_contains($unsupported['html'],'Register this domain'),'An unsupported ending does not imply registration is available');
 expect(!str_contains($check(false)['html'],'Transfer it here'),'An ending we do not transfer has no transfer link on Register');
-$setting->update(['value' => 'com']);
+// Without a saved list the catalogue answers. One that can't be read says nothing about the ending.
+$setting->delete();
+config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.transfer'=>true]);
+$enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
+$transfers=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class;
+$switch=$server->settings()->create(['key'=>$transfers::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$enom->fingerprint,...$transfers::protocol($enom)])]);
+same('transferable',$store->check('transfer-placeholder.com',true)['status'],'The catalogue offers the ending');
+$routing=\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::class;$caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::class;
+$routed=new ReflectionProperty($routing,'active');
+$routed->setValue(null,[...$routed->getValue(),$caps=>new $caps($ports,$clock,static fn()=>throw new DomainException('Catalogue active generation changed.'))]);
+$unread=$store->check('transfer-placeholder.com',true);$routing::reset();
+same('transfer_unconfirmed',$unread['status'],'A catalogue that cannot be read is no refusal: '.$unread['message']);
+$switch->delete();
+same('transfer_refused',$store->check('transfer-placeholder.com',true)['status'],'Transfers switched off are refused');
+$setting=$server->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']);
 $state->transferable='unknown';
 $flags=$store->check('transfer-placeholder.com',true);same(['transfer_unconfirmed',false,true],[$flags['status'],$flags['register'],$flags['support']],'Unknown registrar eligibility stays unconfirmed with support and no registration offer');
 $unknown=$check();$assertRefusal($unknown,'Try again in a few minutes.');

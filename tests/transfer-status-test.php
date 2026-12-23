@@ -18,8 +18,26 @@ $parse=static function($h,$d,$id='7001',$name='example',$errors='0',$extra=''){
 same(TransferStatus::Completed,TransferState::read($a,$parse('3','5')),'Exact paired completion');
 foreach (['2','4','6','7','8','15','16','17','18','19','20','21','22','23','24','25','26','27','30','31','32','33','34','36','37','45','101'] as $d) { same(TransferStatus::Rejected,TransferState::read($a,$parse('2',$d)),'Terminal failed detail'); }
 foreach (['0','1','4','5'] as $h) { foreach (['0','1','3','9','10','11','12','13','14','28','29','35','100'] as $d) { same(TransferStatus::Pending,TransferState::read($a,$parse($h,$d)),'Pending pair including draft/100'); } }
-foreach ([['3','32'],['2','5'],['1','32'],['3','100'],['999','5'],['3','999']] as [$h,$d]) { same(TransferStatus::Unknown,TransferState::read($a,$parse($h,$d)),'Contradictory/unknown pair unresolved'); }
+foreach (['2','4','27','32','101'] as $d) { same(TransferStatus::Rejected,TransferState::read($a,$parse('3',$d)),'A failed domain line under a complete order is rejected'); }
+foreach ([['2','5'],['1','32'],['3','100'],['999','5'],['3','999']] as [$h,$d]) { same(TransferStatus::Unknown,TransferState::read($a,$parse($h,$d)),'Contradictory/unknown pair unresolved'); }
 foreach ([$parse('3','5','7002'),$parse('3','5','7001','other'),$parse('3','5','7001','example','1'),$parse('3','5','7001','example','0','<TransferOrderDetail><SLD>example</SLD><TLD>com</TLD><StatusID>5</StatusID></TransferOrderDetail>')] as $reply) { same(TransferStatus::Unknown,TransferState::read($a,$reply),'Wrong ID/name/error/multiple unresolved'); }
+// The lookup by name takes one domain and keeps every order row, as measured on Enom TEST.
+foreach ([ReadCommand::TransferOrders] as $lookup) {
+    $lookup->validate(['SLD'=>'example', 'TLD'=>'co.uk']);
+    foreach ([[], ['SLD'=>'example'], ['TransferOrderID'=>'7001'], ['SLD'=>'example,other', 'TLD'=>'com'], ['SLD'=>['example', 'other'], 'TLD'=>'com'],
+        ['SLD'=>'www.example', 'TLD'=>'com'], ['SLD'=>'example', 'TLD'=>''], ['SLD'=>'example', 'TLD'=>'com', 'SLD2'=>'other'], ['SLD'=>'example', 'TLD'=>'com', 'UID'=>'x']] as $wrong) {
+        try { $lookup->validate($wrong); } catch (InvalidArgumentException) { continue; }
+        throw new RuntimeException($lookup->value.' accepted '.json_encode($wrong));
+    }
+    $row = static fn(string $id): array => ['transferorderid'=>$id, 'loginid'=>'synthetic',
+        'orderdate'=>'10/18/2026 5:06:00 AM', 'statusid'=>'4'];
+    foreach ([[], ['7001'], ['7002', '7001']] as $ids) {
+        $rows = array_map($row, $ids);
+        $xml = implode('', array_map(static fn($r) => '<TransferOrder>'.implode('', array_map(static fn($k, $v) => "<$k>$v</$k>", array_keys($r), $r)).'</TransferOrder>', $rows));
+        $reply = (new ResponseParser)->parse($lookup, '<interface-response>'.$xml.'<ordercount>'.count($ids).'</ordercount><Command>'.strtoupper($lookup->value).'</Command><ErrCount>0</ErrCount><Done>true</Done></interface-response>');
+        same(['success', (string)count($ids), $rows ? (count($rows) === 1 ? $rows[0] : $rows) : null], [$reply->status, $reply->value('ordercount'), $reply->value('transferorder')], $lookup->value.' keeps all '.count($ids).' orders');
+    }
+}
 // NameSilo vendor facts use exact strings. Owned Active is never transfer status.
 $state=(object)['status'=>'Pending at Registry'];
 $wire=new class($state) implements Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DeadlineTransport {

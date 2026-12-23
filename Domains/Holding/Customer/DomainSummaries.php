@@ -40,8 +40,8 @@ final class DomainSummaries
         if (!$domainIds) { return []; }
         $now??=app(Clock::class)->now()->getTimestamp();
         $domains=Domain::where('user_id',$owner->id)->whereIn('id',$domainIds)->nativeOwner($owner->id)->get()->keyBy('id')->all();
-        $services=Service::whereIn('id',array_map(fn($d)=>$d->service_id,$domains))->where('user_id',$owner->id)->get()->keyBy('id')->all();
-        $renewals=[];
+        $services=Service::with('user')->whereIn('id',array_map(fn($d)=>$d->service_id,$domains))->where('user_id',$owner->id)->get()->keyBy('id')->all();
+        $renewals=HolderPricing::memo($domains);
         // Status, order and renewal: the same projection the domain page reads, loaded once for the batch.
         // Billing issues renewals on the clock's own date, so the projection and the billing dates below use the clock's time zone, as the domain page does.
         $inputs=DomainStateInputs::load($domains,$services);$at=(new \DateTimeImmutable('@'.$now))->setTimezone(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimezone());

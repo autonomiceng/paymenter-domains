@@ -168,7 +168,7 @@ final class ResponseParser
     private function noPurchaseFacts(#[\SensitiveParameter] array $data): bool
     {
         foreach($data as $key=>$value){
-            if(preg_match('/order|domainid|domainnameid|expir|expdate|charge|amount|owned|belong|processing|pending|queued/i',(string)$key)
+            if(preg_match('/order|domainid|domainnameid|reactivatedomainname|expir|expdate|charge|amount|owned|belong|processing|pending|queued/i',(string)$key)
                 ||preg_match('/^err[0-9]+$/D',(string)$key)&&!in_array($value,['Validation error. Failed to create order.','Validation error; failed to add; order(s)'],true)) {return false;}
             if(is_string($value)&&preg_match('/^(?:rrptext|responsestring|err[0-9]+)$/D',(string)$key)
                 &&preg_match('/\b(?:success|successful|successfully|pending|processing|queued)\b/i',$value)){return false;}

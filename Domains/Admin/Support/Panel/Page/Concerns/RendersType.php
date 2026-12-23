@@ -9,6 +9,7 @@ use Illuminate\Contracts\View\View;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 /** The part every page type shares: the head, the header actions and the frame. All of it is final, so a page can't
  * draw its own head, header, footer, widgets or view; it only answers head(), actions() and poll() with data. */
 trait RendersType
@@ -24,6 +25,10 @@ trait RendersType
     protected function poll(): ?array { return null; }
     /** The browser title when it must say more than the head, such as the record's account. Null uses the head. */
     protected function browserTitle(): ?string { return null; }
+    /** Account and staff checks are read once while the page is drawn. A page's own rendering() calls this one first. */
+    public function rendering(): void { AccountPageReads::begin(); }
+    public function rendered(): void { AccountPageReads::end(); }
+    public function exception(): void { AccountPageReads::end(); }
 
     final public function getTitle(): string|Htmlable
     {
