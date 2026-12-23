@@ -7,8 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 
 /**
  * The one writer of a holding's confirmed status, expiry and billing anchor. Callers hold the holding lock and pass a
- * verified completion readback (with its operation key) or a committed adoption (null key). The operation keeps its
- * own outcome and order id; observations record drift beside the confirmed expiry and never call this.
+ * verified completion readback (with its operation key), a committed adoption (null key) or a restore staff confirmed
+ * (the key the holding had). The operation keeps its own outcome and order id; observations record drift beside the confirmed expiry and never call this.
  */
 final class HoldingWriter
 {

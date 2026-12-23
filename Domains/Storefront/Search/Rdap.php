@@ -18,6 +18,8 @@ final class Rdap
     /** Shown with a transfer offer when the public lookup gave no usable answer. */
     public const UNCHECKED = 'The public registry lookup is unavailable; transfer eligibility remains unverified.';
     private ?array $bootstrap = null;
+    /** What this reader last failed to read: the registry 'list' or an 'answer'. A sweep then stops asking. */
+    public ?string $failed = null;
     private ?\Paymenter\Extensions\Servers\Domains\Data\RequestContext $context = null;
 
     /** Transport receives URL and remaining milliseconds; returns status/body without redirects. */
@@ -94,7 +96,7 @@ final class Rdap
                 return array_replace($result, ['allowed' => false, 'code' => 'transfer_maximum_term']);
             }
             return $result;
-        } catch (Throwable) { return $unknown; }
+        } catch (Throwable) { $this->failed = $this->bootstrap === null ? 'list' : 'answer'; return $unknown; }
     }
 
     private static function date(mixed $value): ?DateTimeImmutable

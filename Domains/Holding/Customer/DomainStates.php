@@ -70,7 +70,7 @@ final class DomainStates
     /** The renewal invoice customers and staff both show: which one, its payment status, and what a customer can do with it now.
      * status: pending, processing, paid, review, closed, cancelled or returned, null once settled and replaceable. open: it is still owed.
      * action: pay, open (nothing to pay), support, or null while it is under review, in redemption or in a suspected departure.
-     * due: the day a payable one is due. */
+     * due: the day a payable one is due. until: the expiry it renews to. */
     public static function renewalInvoice(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now, ?array $cycle = null): array
     {
         $op = $in->cycle($d); $invoice = $in->invoice($op?->invoice_id, $d);
@@ -80,7 +80,7 @@ final class DomainStates
         $action = self::hold($d, $now) !== null ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
         return ['id' => (int) $invoice->id, 'name' => $invoice->number ?: 'Proforma #'.$invoice->id, 'url' => route('invoices.show', $invoice), 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
-            'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null];
+            'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null, 'until' => $op->expected_expires_at?->format('Y-m-d')];
     }
     /** Why this open renewal can't be paid now, or null: departure_suspected, redemption or deadline. The page offers no Pay for any
      * of them. A deadline we can't read refuses nothing: the send checks it again. Reads the given rows only. */

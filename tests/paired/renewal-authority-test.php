@@ -66,8 +66,8 @@ $owner = new OwnerAutoRenew($clock);
 // The binding Domains publishes at registration is the authority AE resolves; without it AE starts nothing.
 expect(app()->bound(RenewalAuthority::class) && app(RenewalAuthority::class) instanceof AutoPayAuthorization, 'Domains binds its renewal authority');
 $invoice = $billing->invoice($domain->id);
-$schedule = static fn (): array => array_intersect_key((array) Attempt::schedule($user, $invoice),
-    array_flip(['state', 'retries', 'cutoff', 'due_at', 'agreement_id', 'authority']));
+$schedule = static function () use ($user, &$invoice): array { return array_intersect_key((array) Attempt::schedule($user, $invoice),
+    array_flip(['state', 'retries', 'cutoff', 'due_at', 'agreement_id', 'authority'])); };
 $context = app(RenewalAuthority::class)->renewalAutoPayContext($invoice->id);
 expect(is_array($context), 'The issued renewal is eligible for Auto Pay');
 // AE reads the fixture clock (ae-pair-clock.php), so the cutoff is compared at the fixture's time on every run date.
@@ -77,7 +77,7 @@ same([['create', 'confirm'], 'pending', RenewalState::Waiting, 0], [$sent, $invo
     'The locked recheck allowed exactly one confirm; its decline waits for a retry');
 same([], $reports->reported(), 'The first charge reports nothing');
 // A page or mail asks for the next try with no transaction open.
-$nextTry = static fn (): ?int => $gateway->autoPayRetryAt($invoice->fresh());
+$nextTry = static function () use ($gateway, &$invoice): ?int { return $gateway->autoPayRetryAt($invoice->fresh()); };
 same($schedule()['due_at'], $nextTry(), 'A declined domain renewal publishes its next try');
 
 // Each retry scan below runs with the waiting retry due.
@@ -86,11 +86,12 @@ $scan = static function () use ($clock, $schedule, $gateway, &$sent): array {
     $clock->instant = $clock->now()->setTimestamp((int) $due['due_at']);
     $sent = []; $gateway->retryChargeAttempts(); return $due;
 };
-$owner->set($user, $domain->id, false);
-same(null, $nextTry(), 'Auto-renew Off: no next try is published');
-$due = $scan();
-same([[], $due, []], [$sent, $schedule(), $reports->reported()], 'Auto-renew Off: the due retry sends nothing and keeps the waiting attempt');
-$owner->set($user, $domain->id, true);
+$sent = []; $owner->set($user, $domain->id, false); $gateway->retryChargeAttempts();
+same([[], 'cancelled', [], null, []], [$sent, $invoice->fresh()->status, $schedule(), $nextTry(), $reports->reported()],
+    'Auto-renew Off ends the waiting retry with its invoice, and nothing is sent');
+$owner->set($user, $domain->id, true); $invoice = $billing->invoice($domain->id);
+same([['create', 'confirm'], 'pending', RenewalState::Waiting, 0], [$sent, $invoice->fresh()->status, $schedule()['state'], $schedule()['retries']],
+    'Auto-renew On: the new invoice gets its own first charge');
 
 app()->offsetUnset(RenewalAuthority::class);
 $due = $scan();
@@ -101,12 +102,11 @@ app()->bind(RenewalAuthority::class, AutoPayAuthorization::class);
 $scan();
 same([['create', 'confirm'], 1, RenewalState::Waiting, 1], [$sent, $schedule()['retries'], $schedule()['state'], count($reports->reported())],
     'Rebound authority: the due retry confirms once');
-// Auto-renew turned Off after AE reserves the retry: its recheck under the payment lock refuses the confirm.
+// Auto-renew turned Off while AE creates the retry: creation never charges, and the cancelled invoice refuses the confirm.
 $onCreate = static fn () => $owner->set($user, $domain->id, false);
 $scan();
-// A stop is final and AE reads no retry count on a stopped schedule, so the count is not pinned; no debit is kept.
-same([['create', 'cancel'], RenewalState::Stopped, null, 1], [$sent, $schedule()['state'] ?? null,
-    Attempt::find($user, $invoice), count($reports->reported())],
-    'A revocation before confirm cancels the reserved retry without a confirm');
+same([['create'], [], null, 'cancelled', false, 1], [$sent, $schedule(), Attempt::find($user, $invoice), $invoice->fresh()->status,
+    $domain->fresh()->renewal_policy['owner_auto_renew'], count($reports->reported())],
+    'A revocation before confirm ends the retry with its invoice');
 echo "paired case: renewal authority context, recheck, calendar, Auto-renew Off and unbound\n";
 $nativeSuccessful = true;

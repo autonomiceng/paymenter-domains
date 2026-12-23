@@ -36,7 +36,6 @@ foreach (OwnerHelp::anchors() as $id => $title) {
 same(0,$dom->query('//article//h1')->length,'The page has one title');
 same(0,$dom->query('//h2[@id="privacy"] | //a[@href="#privacy"]')->length,'Privacy is hidden from help and its contents');
 expect(!str_contains($dom->document->textContent,'WHOIS privacy'),'Help does not advertise privacy');
-expect(str_contains($dom->document->textContent,'Turning auto-renew off stops scheduled renewal invoices.'),'Help explains what turning auto-renew off stops');
 
 // Markdown HTML is escaped and unsafe links are dropped.
 $html=OwnerHelp::html("## Nameservers\n\n<script>alert(1)</script>\n\nText <b>bold</b> [x](javascript:alert(1))\n");

@@ -27,11 +27,14 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 /** Explicit internal financial transitions. Native UI/scheduling are separate consumers. */
 final readonly class RenewalCycles
 {
     private const EARLY_DAYS = 7;
     private const EARLY_REASON = 'Early renewal not paid';
+    private const OFF_REASON = 'Auto-renew turned off';
+    public const OFF_REFUSED = 'We couldn’t cancel the renewal invoice. Auto-renew is still on. Try again or contact support.';
     public function __construct(private AccountBindings $bindings, private Clock $clock) {}
     public static function key(Domain $d): string { return 'renew:'.$d->id.':g'.$d->authority_generation.':'.$d->provider_expires_at->format('Y-m-d'); }
     /** Current-cycle presentation evidence, oldest first. Does not grant renewal authority. */
@@ -144,24 +147,76 @@ final readonly class RenewalCycles
     public function retireUnpaid(int $id): Operation
     {
         OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
-        return $this->retirePicked($seed, static fn (Operation $op): bool => (int) $op->id === $id, 'Unpaid renewal cancelled')[0]
+        return self::retirePicked($seed, static fn (Operation $op): bool => (int) $op->id === $id, 'Unpaid renewal cancelled', $this->clock)[0]
             ?? throw new \DomainException('Unpaid terminal proof unavailable.');
     }
     /** Retire the full eligible set; one open invoice defers it until the next decision.
      * @return list<Operation> */
-    private function retirePicked(Domain $seed, \Closure $pick, string $reason): array
+    private static function retirePicked(Domain $seed, \Closure $pick, string $reason, Clock $clock): array
+    {
+        return self::decide($seed, static fn (array $l): array => self::retireEligible($l, $pick, $reason, $clock)) ?? [];
+    }
+    private static function retireEligible(array $l, \Closure $pick, string $reason, Clock $clock): array
+    {
+        $eligible = $l['operations']->filter(fn ($op) => $pick($op, $l) && self::canRetireUnpaid($op, $l));
+        PaymentClearance::requireClear($l, $eligible->pluck('invoice_id'));
+        return $eligible->map(fn ($op) => self::retireLocked($op, $l, $reason, $clock))->values()->all();
+    }
+    /** One decision under the holding's locks; null while an open payment can't be cancelled, with nothing saved. */
+    private static function decide(Domain $seed, \Closure $decision, ?int $staff = null): ?array
     {
         try {
-            return PaymentClearance::run((int) $seed->user_id, function () use ($seed, $pick, $reason): array {
-                $l = HoldingLocks::take($seed);
-                $eligible = $l['operations']->filter(fn ($op) => $pick($op, $l) && self::canRetireUnpaid($op, $l));
-                PaymentClearance::requireClear($l, $eligible->pluck('invoice_id'));
-                return $eligible->map(fn ($op) => self::retireLocked($op, $l, $reason, $this->clock))->values()->all();
-            });
+            return PaymentClearance::run((int) $seed->user_id, static fn (): array => $decision(HoldingLocks::take($seed, $staff)));
         } catch (PaymentClearanceFailure $e) {
-            if ($e->openInvoices !== null) { return []; }
+            if ($e->openInvoices !== null) { return null; }
             throw new \DomainException($e->getMessage(), 0, $e);
         }
+    }
+    /** The one way Auto-renew turns off, for the customer, staff, a refund and the daily run: Off is saved and every unpaid renewal closes, or neither.
+     * $check proves the actor before any payment is cancelled and returns the save. Without a save Off already stands, and only renewals issued before it close. */
+    public static function turnOff(Domain $seed, Clock $clock, ?\Closure $check = null, ?int $staff = null): void
+    {
+        $save = null;
+        $closed = self::decide($seed, static function (array $l) use ($check, $clock, &$save): array {
+            $save = $check ? $check($l) : null; $off = $save ? null : self::offSince($l['domain']);
+            $closed = self::retireEligible($l, static fn ($op): bool => $save !== null || ($off !== null && $op->created_at < $off), self::OFF_REASON, $clock);
+            if ($save === null) { return $closed; }
+            foreach ($l['operations'] as $op) {
+                if (self::payable($op, $l) && self::offEffect($op, $l) !== 'keep') { throw new \DomainException(self::OFF_REFUSED); }
+            }
+            $save();
+            return $closed;
+        }, $staff);
+        if ($closed === null && $save) { throw new \DomainException(self::OFF_REFUSED); }
+    }
+    /** When the customer or staff last turned Auto-renew off; null while it is on. */
+    private static function offSince(Domain $d): ?\DateTimeInterface
+    {
+        $policy = RenewalStop::policy($d);
+        return max(($policy['owner_auto_renew'] ?? true) === false ? OwnerAutoRenew::changedAt((int) $d->id) : null,
+            ($policy['renewals_stopped'] ?? false) ? StaffHoldingReview::stoppedAt($policy) : null);
+    }
+    private static function payable(Operation $op, array $l): bool
+    {
+        return $op->action === 'renew' && $op->funding_basis === 'paid_invoice' && !in_array($op->state, RequestStatus::FINISHED, true)
+            && $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'pending';
+    }
+    /** What turning Auto-renew off does to an open renewal invoice: cancel it, keep it for the payment being processed, or refuse while it is partly paid. Null when none of them can be proven. */
+    public static function offEffect(?Operation $op, array $l): ?string
+    {
+        if (!$op || !self::payable($op, $l)) { return null; }
+        if (self::canRetireUnpaid($op, $l)) { return 'cancel'; }
+        // The same proof must close the invoice if that payment fails.
+        if (self::canRetireUnpaid($op, [...$l, 'transactions' => $l['transactions']->where('status', '!=', InvoiceTransactionStatus::Processing)])) { return 'keep'; }
+        return self::moneyMoved($l, (int) $op->invoice_id) ? 'partial' : null;
+    }
+    /** An invoice kept for a payment closes once that payment fails. One ordered after Auto-renew was turned off stays. */
+    public function closeOffUnpaid(int $domainId): void
+    {
+        OperationClaims::outside(); $seed = Domain::findOrFail($domainId);
+        // Every domain passes here each day; take row locks only when an unpaid renewal may remain.
+        if (!$seed->operations()->where('action', 'renew')->whereIn('state', ['waiting', 'queued', 'held'])->exists() || !self::offSince($seed)) { return; }
+        self::turnOff($seed, $this->clock);
     }
     /** Local expiry cleanup, independent of renewal preferences and billing switches. */
     public function expireUnpaid(int $domainId): void
@@ -170,7 +225,7 @@ final readonly class RenewalCycles
         if (!DomainBilling::expired($seed, $now)) { return; }
         // Expired holdings stay in the cursor; take row locks only when an unpaid renewal may remain.
         if (!$seed->operations()->where('action', 'renew')->whereIn('state', ['waiting', 'queued', 'held'])->exists()) { return; }
-        $this->retirePicked($seed, static fn ($op, $l) => DomainBilling::expired($l['domain'], $now) && self::expiredInvoice($op, $now), 'Domain expired');
+        self::retirePicked($seed, static fn ($op, $l) => DomainBilling::expired($l['domain'], $now) && self::expiredInvoice($op, $now), 'Domain expired', $this->clock);
     }
     /** Late invoices keep their own precise deadline, rather than immediately closing at the old expiry. */
     public static function expiredInvoice(Operation $op, \DateTimeImmutable $now): bool
@@ -184,8 +239,8 @@ final readonly class RenewalCycles
         // Every domain passes here each sweep; take row locks only when an old unpaid renewal exists.
         $closable = fn ($q) => $q->where('created_at', '<=', $cutoff)->orWhereIn('invoice_id', Invoice::where('status', 'cancelled')->select('id'));
         if (!$seed->operations()->where('action', 'renew')->where('state', 'waiting')->where($closable)->exists()) { return; }
-        $this->retirePicked($seed, static fn ($op, $l) => ($op->created_at <= $cutoff || $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'cancelled')
-            && self::early($op, $now) !== null, self::EARLY_REASON);
+        self::retirePicked($seed, static fn ($op, $l) => ($op->created_at <= $cutoff || $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'cancelled')
+            && self::early($op, $now) !== null, self::EARLY_REASON, $this->clock);
     }
     /** Due date of a renewal invoice nobody has paid while its issue date is still ahead. */
     public static function early(Operation $op, ?\DateTimeImmutable $now = null): ?string
@@ -195,10 +250,11 @@ final readonly class RenewalCycles
         $issue = $calendar['issue'] ?? null; $due = $calendar['due'] ?? null;
         return is_string($issue) && is_string($due) && !BillingCalendar::reached($issue, $now ?? app(Clock::class)->now()) ? $due : null;
     }
+    /** Closed before anything was owed: nobody paid an early renewal, or Auto-renew was turned off. */
     public static function closedEarly(Operation $op): bool
     {
         if ($op->safe_code !== 'renewal_cancelled_unpaid') { return false; }
-        try { return ($op->policy['unpaid_retirement']['reason'] ?? null) === self::EARLY_REASON; } catch (\Exception) { return false; }
+        try { return in_array($op->policy['unpaid_retirement']['reason'] ?? null, [self::EARLY_REASON, self::OFF_REASON], true); } catch (\Exception) { return false; }
     }
     /** Where a renewal's returned money went: the original payment, account credit or both. $settled leaves out a return that isn't finished or can't be read. */
     public static function lateNote(Operation $op, bool $settled = false, ?\Closure $moneyFor = null): ?string

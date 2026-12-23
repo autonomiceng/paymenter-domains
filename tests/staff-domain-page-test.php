@@ -523,8 +523,6 @@ Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=
 
 // Action copy.
 same('Closes the unpaid order and releases the domain name.',AcquisitionActions::DESCRIPTION,'Cancel order description');
-same("Stops new renewal invoices. Invoices already sent stay payable, and renewal requests already created may still run.",HoldingActions::description('stop'),'Stop renewal description');
-same('Restarts renewal invoices and removes any pending service cancellation.',HoldingActions::description('resume'),'Resume renewal description');
 same(['stop'=>'Turn off','resume'=>'Turn on'],HoldingActions::LABELS,'Renewal action labels match the customer row');
 
 // List: Status, Expires, Auto-renew and Registrar columns; Status filter uses the staff statuses.

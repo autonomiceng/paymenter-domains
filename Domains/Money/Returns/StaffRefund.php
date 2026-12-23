@@ -16,10 +16,11 @@ use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions, St
 use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyRequest};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationWriter, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalCycles, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffFinancialRights};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffOperationReview, StaffReason, StaffReviewRefused};
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 
 /** One reviewed payment, including non-domain lines. Only the gateway owns the outcome. */
 final class StaffRefund
@@ -63,8 +64,8 @@ final class StaffRefund
         if (!$t || DB::transactionLevel()!==0) { throw new StaffReviewRefused(self::CHANGED); }
         ksort($lines,SORT_NUMERIC);
         $anchor = self::anchor(InvoiceMoney::peers([$invoiceId]));
-        $request = new MoneyRequest($anchor->domain??throw new StaffReviewRefused(self::CHANGED),$actor->id);
-        $result = ReceiptReturns::close($anchor,$request,static function(array $l,array $prepared) use ($t,$lines,$reason,$anchor): array {
+        $request = new MoneyRequest($anchor->domain??throw new StaffReviewRefused(self::CHANGED),$actor->id); $off = [];
+        $result = ReceiptReturns::close($anchor,$request,static function(array $l,array $prepared) use ($t,$lines,$reason,$anchor,&$off): array {
             self::authorize($l['staff'],$t['actor']);
             StaffFinancialRights::require($l,OperationWriter::STAFF_REFUND);
             [$invoice,$payment] = self::payment($l,$t['invoice'],$t['payment']);
@@ -101,7 +102,7 @@ final class StaffRefund
                 $decision['operations'][$id] = $line['operation_id'];
                 if (!isset($bound[$id])) { continue; }
                 [$op,$holding] = $bound[$id];
-                app(OwnerAutoRenew::class)->offForStaffLocked($holding);
+                app(OwnerAutoRenew::class)->offForStaffLocked($holding); $off[$op->domain_id] = $op->domain_id;
                 $decision['auto_renew_off'][] = $id;
                 if ($line['effect']==='close_unsent') {
                     Refunds::closeUnsentLocked($holding,$op,OperationWriter::STAFF_REFUND,$now);
@@ -123,6 +124,8 @@ final class StaffRefund
             throw $result->error;
         }
         if ($result->error) { throw new StaffReviewRefused(self::FUNDS,0,$result->error); }
+        // The refund stands. A renewal invoice that can't close now closes in the daily run.
+        foreach ($off as $domain) { rescue(static fn () => app(RenewalCycles::class)->closeOffUnpaid($domain), static fn (\Throwable $e) => UnexpectedError::log($e,'renewal invoice cancellation',$domain), false); }
         return $result->value;
     }
 

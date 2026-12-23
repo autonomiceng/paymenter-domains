@@ -45,7 +45,13 @@ Cancellation/refund GracePeriod is never a post-expiry renewal window. The reade
 uses fresh GetTLDDetails Renewal DeleteDay only with supported reactivation flags;
 its expiry offset and fee semantics require confirmation before Live enablement.
 `RGP` and `Extended RGP` remain distinct redemption states for support. Neither
-ordinary nor late renewal admits them. There is no restore writer.
+ordinary nor late renewal admits them. NameSilo reports no redemption, so the scheduled
+sweep reads the registry's status once a day for each expired domain, unless a late
+invoice still waits for payment. These reads follow every bill and correction, share 20
+seconds and stop at the first failed one.
+There is no restore writer. After staff restore a domain at the registrar and sync shows
+the later date, **Confirm restore** beside the expiry on the domain page moves the
+confirmed expiry. An open renewal refuses it. A renewal refunded in full does not.
 
 ## TLD prices
 

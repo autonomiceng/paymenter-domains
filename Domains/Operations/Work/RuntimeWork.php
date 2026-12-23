@@ -17,10 +17,11 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, Refun
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies;
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 /** Sole scheduler authority. Bounded durable account turns; each financial authority rechecks its own locks. */
 final readonly class RuntimeWork
@@ -78,6 +79,7 @@ final readonly class RuntimeWork
         $this->attempt('renewal_replacement',fn()=>RenewalReplacements::recoverDomain($d,$this->clock),(int)$d->id);
         $this->attempt('renewal_expiry',fn()=>app(RenewalCycles::class)->expireUnpaid((int)$d->id),(int)$d->id);
         $this->attempt('renewal_early',fn()=>app(RenewalCycles::class)->closeEarlyUnpaid((int)$d->id),(int)$d->id);
+        $this->attempt('renewal_off',fn()=>app(RenewalCycles::class)->closeOffUnpaid((int)$d->id),(int)$d->id);
         $this->attempt('billing',function()use($d):void {
             if($reason=RuntimeCandidates::billingReason($d)){throw new RuntimeIneligible($reason);}
             app(DomainBilling::class)->invoice((int)$d->id);
@@ -113,7 +115,7 @@ final readonly class RuntimeWork
         }
         if(FairDueScan::room()){FairDueScan::save('operation',0,['finished_at'=>$this->clock->now()->getTimestamp()]);}
     }
-    private function domains(Account $a): void
+    private function domains(Account $a,array &$held): void
     {
         $page=static function($rows)use(&$observed):void{$observed=AcquisitionRetirement::observe($rows->pluck('id')->all());};
         foreach(FairDueScan::rows('domain',(int)$a->server_id,Domain::where('server_id',$a->server_id),25,null,$page) as $d){
@@ -121,7 +123,18 @@ final readonly class RuntimeWork
             $this->attempt('native_identity',fn()=>NativeIdentityDiscrepancies::inspect($d,$this->clock->now()->getTimestamp()),(int)$d->id);
             // A released name has no holding left to bill or correct; the checks above still watch its order for late money.
             if($d->reservation_name===null){continue;}
-            $this->bill($d);$this->attempt('corrections',fn()=>$this->ports->corrections($d),(int)$d->id);
+            $this->bill($d);$this->attempt('corrections',fn()=>$this->ports->corrections($d),(int)$d->id);$held[]=$d;
+        }
+    }
+    /** After the bills and corrections of every account. The registry reads share 20 seconds and one reader, and end at the first
+     * failed request, so a slow registry holds up nobody. A domain not asked is asked when the sweep next comes to it.
+     * @param list<Domain> $held */
+    private function registryStatus(array $held): void
+    {
+        $rdap=app(Rdap::class);$until=$this->clock->now()->modify('+20 seconds');
+        foreach($held as $d){
+            if($rdap->failed!==null||$this->clock->now()>=$until){return;}
+            $this->attempt('registry_status',fn()=>RenewalRedemption::registry($d,$rdap,$this->clock->now()),(int)$d->id);
         }
     }
     private function lateReceipts(Account $a,bool $renewals): void
@@ -148,7 +161,7 @@ final readonly class RuntimeWork
             'timeout'=>fn()=>$this->accounts('timeout',function($a){foreach(RuntimeCandidates::timeoutPage($a) as $id){$this->attempt('timeout',fn()=>app(TransferInputs::class)->expireMissingCode($id),$id);}},0),
             'reminder_policy'=>fn()=>$this->accounts('reminder_policy',fn($a)=>ReminderSchedules::read((int)$a->server_id)??ReminderSchedules::enroll((int)$a->server_id),300),
             'reminders'=>fn()=>app(Reminders::class)->sweep(),
-            'domain'=>fn()=>$this->accounts('domain',$this->domains(...)),
+            'domain'=>function():void{$held=[];$this->accounts('domain',function($a)use(&$held):void{$this->domains($a,$held);});$this->registryStatus($held);},
             'dispute_retry'=>fn()=>app(DisputeRecoveries::class)->retry(),
             'dispute_recovery'=>fn()=>app(DisputeRecoveries::class)->discover(),
             'event_retention'=>fn()=>EventRetention::tick($this->clock->now()->getTimestamp()),

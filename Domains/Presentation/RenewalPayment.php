@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
+use Illuminate\Support\HtmlString;
 /** The Auto-renew row's line: how renewals are set to be paid. It never says what will be charged or when. */
 final class RenewalPayment
 {
@@ -25,6 +26,20 @@ final class RenewalPayment
             $complimentary => '',
             $method === null => 'Auto Pay isn’t set up for this domain.',
             default => 'Auto Pay is set to use '.self::method(trim($method), $whose).'.',
+        };
+    }
+    /** What turning Auto-renew off does, for its dialog. After expiry it says when the domain expired and no longer asks to renew it. */
+    public static function offRisk(OwnedDomain $domain): string|HtmlString
+    {
+        $invoice = $domain->invoiceLink['name'] ?? null; $past = $domain->daysLeft < 0; $expires = $domain->name.($past ? ' expired' : ' expires').($domain->expiry ? ' on '.StaffTime::day($domain->expiry) : '');
+        $link = static fn (string $text, ?string $url): string => $url === null ? e($text) : '<a class="domains-a" href="'.e($url).'">'.e($text).'</a>';
+        return match (true) {
+            ($domain->autoRenew['invoice'] ?? null) === 'cancel' => $past ? $expires.'. We’ll cancel '.$invoice.'.' : 'We’ll cancel '.$invoice.'. '.$expires.'.',
+            ($domain->autoRenew['invoice'] ?? null) === 'keep' => ($past ? $expires.'. ' : '').'Your payment for '.$invoice.' is processing. If it goes through, '.$domain->name.' renews until '
+                .StaffTime::day($domain->invoiceLink['until']).'. If it fails, we’ll cancel the invoice.',
+            ($domain->autoRenew['invoice'] ?? null) === 'partial' => new HtmlString($link((string) $invoice, $domain->invoiceLink['url']).' is partly paid. '.$link('Contact support', Missing::supportUrl()).' to turn off Auto-renew.'),
+            ($domain->invoiceLink['status'] ?? null) === 'paid' => 'Your paid renewal will still go ahead.',
+            default => $expires.($past ? '.' : ' unless you renew it.'),
         };
     }
     /** Only a card gives its last four digits. */

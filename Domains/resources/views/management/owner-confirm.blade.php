@@ -1,4 +1,4 @@
-{{-- Confirm step for actions that can take a site offline or move the domain. Script opens it as a modal; without script the server renders it open after the first submit. --}}
+{{-- Confirm step for actions that can take a site offline or move the domain. Script opens it as a modal; without script the server renders it open after the first submit. Without a button it only explains. --}}
 @php($confirmId = 'confirm-'.$id)
 <dialog class="domains-confirm" id="{{ $confirmId }}" aria-labelledby="{{ $confirmId }}-title" aria-describedby="{{ $confirmId }}-risk" data-confirm-dialog @if ($open ?? false) open @endif>
 <h3 id="{{ $confirmId }}-title" class="domains-h3">{{ $title }}</h3>
@@ -13,7 +13,9 @@
 <p id="{{ $confirmId }}-risk">{{ $risk }}</p>
 {{-- Cancel, then the action, as in every edit dialog. --}}
 <div class="domains-buttons">
-@if ($open ?? false)<a class="domains-btn domains-btn--secondary" href="{{ $cancel }}">Cancel</a>@else<button type="button" class="domains-btn domains-btn--secondary" data-confirm-cancel autofocus>Cancel</button>@endif
+@if ($open ?? false)<a class="domains-btn domains-btn--secondary" href="{{ $cancel }}">{{ $button === null ? 'Close' : 'Cancel' }}</a>@else<button type="button" class="domains-btn domains-btn--secondary" data-confirm-cancel autofocus>{{ $button === null ? 'Close' : 'Cancel' }}</button>@endif
+@if ($button !== null)
 <button type="submit" name="confirmed" value="1" class="domains-btn domains-btn--{{ $tone ?? 'danger' }}">{{ $button }}</button>
+@endif
 </div>
 </dialog>

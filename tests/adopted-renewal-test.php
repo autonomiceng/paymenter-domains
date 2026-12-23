@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/adopted-renewal.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
@@ -11,6 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 // Every case starts from the same committed live adoption with no acquisition history. The retained-history mode
 // stays in adopted-renewal-history-test.php: its proved-unsent row must exist before the adoption preview reads it.
@@ -60,6 +63,28 @@ $cases['renewal']=static function()use($fixed):void {extract($fixed);
     expect(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomBillZones::measured($binding) !== null, 'Live renewals measure the account bill zone');
     same(2, $state->writes, 'Exactly two synthetic renewal writes');
     same(0, $domain->operations()->whereIn('action', ['register', 'transfer'])->count(), 'No acquisition operation synthesized');
+};
+
+// Confirmed restores before and after a paid renewal are steps of the imported domain's chain.
+$cases['restored']=static function()use($fixed):void {extract($fixed);
+    $pin(); app()->instance(AccountBindings::class, $renewBindings);
+    $staff->update(['role_id' => App\Models\Role::create(['name' => 'Restores', 'permissions' => ['admin.domains.view', 'admin.domains.manage', 'admin.domains.holdings.restored']])->id]);
+    $restore = static function (int $year) use ($clock, $renewBindings, $domain, $state, $staff): array {
+        $clock->time = new DateTimeImmutable($year.'-12-01T12:00:00Z'); $state->expiry = ($year + 1).'-10-20';
+        (new DomainObservation($renewBindings, $clock, new AccountReadBudget($clock)))->run($domain->id);
+        same(null, restoreRefusal($domain, $staff->fresh(), $clock), 'Staff confirm the restore of '.$year); $domain->refresh();
+        return [$domain->provider_expires_at->format('Y-m-d'), $domain->confirmed_revision, DB::transaction(fn () => HoldingAnchor::resolve(HoldingLocks::take($domain)))->kind];
+    };
+    same(['2028-10-20', 2, 'adoption'], $restore(2027), 'A restore before any renewal keeps the import as the anchor');
+    $clock->time = new DateTimeImmutable('2028-09-29T12:00:00Z'); $observeRenewal();
+    $op = Operation::where('invoice_id', $billing->invoice($domain->id, $owner)->id)->sole(); \App\Helpers\ExtensionHelper::addPayment($op->invoice, null, $op->amount);
+    $state->expiry = '10/20/2028 5:00:00 AM'; $state->day = '10/20/2028'; $state->after = '2029-10-20'; $state->orderYear = '2028'; $state->charge = '8.00';
+    $clock->time = new DateTimeImmutable('2028-10-20T11:59:00Z'); Cache::flush(); [$engine, $writer, $completion] = $compose($binding);
+    same('pending', $engine->run($op->id, $writer)->state, 'The restored domain renews'); $state->expiry = $state->after;
+    same('succeeded', $completion->run($op->id)->state, 'Its renewal completes');
+    same(['2030-10-20', 4, 'completed_operation'], $restore(2029), 'A restore after a renewal keeps that renewal as the anchor');
+    $clock->time = new DateTimeImmutable('2030-09-29T12:00:00Z'); $observeRenewal();
+    same('pending', $billing->invoice($domain->id, $owner)?->status, 'The next renewal is billed from the restored date');
 };
 
 // Audited complimentary funding uses the original and completed union branches and refuses broken revisions.

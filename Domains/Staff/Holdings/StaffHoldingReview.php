@@ -5,23 +5,31 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
+use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork,ObservationProjection};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt,RenewalAuthority,RenewalReplacements};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings,LiveReservations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingAnchor, HoldingLocks};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
-/** Review a single holding. No catalogue publication or issued-debt mutation. */
+/** Review a single holding. No catalogue publication; stop cancels the unpaid renewal invoice as the customer's switch does. */
 final class StaffHoldingReview
 {
-    public const ACTIONS=['stop'=>'Turn off renewal invoices','resume'=>'Turn on renewal invoices'];
+    public const ACTIONS=['stop'=>'Turn off renewal invoices','resume'=>'Turn on renewal invoices','restored'=>'Confirm restore'];
     public const STAFF_REQUIRED='Current staff permissions required. Reload this page.';
     public const CHANGED='Holding changed. Reload this page and review it again.';
     public const HISTORY_FULL='Holding audit full or unavailable.';
     public const RESUME_UNPROVEN='Review confirmed domain ownership and billing status before resuming this holding.';
+    public const RESTORE_OWED='A renewal of this holding is still open.';
+    public const RESTORE_UNREAD='The registrar did not confirm the restored expiry.';
     public function __construct(private readonly Clock $clock){}
     public static function permission(string $action): string
     {if(!isset(self::ACTIONS[$action])){throw new \DomainException('Unknown holding action.');}return 'admin.domains.holdings.'.$action;}
@@ -57,11 +65,13 @@ final class StaffHoldingReview
     public function run(User $actor,int $domain,string $action,string $ticket,string $reason): void
     {
         OperationClaims::outside();self::permission($action);$seed=Domain::findOrFail($domain);
-        FreshTransaction::run(function()use($actor,$seed,$action,$ticket,$reason):void {
-            $l=HoldingLocks::take($seed,(int)$actor->id);$d=$l['domain'];$s=$l['service'];$staff=$l['staff'];
+        // No registrar call runs under the locks. The stamp in the ticket proves below that nothing changed since this read began.
+        $read=$action==='restored'?$this->read($seed):null;
+        $check=function(array $l)use($actor,$action,$ticket,$reason,$read):\Closure {
+            $d=$l['domain'];$s=$l['service'];$staff=$l['staff'];
             if(!$staff||!$staff->hasPermission('admin.domains.view')||!$staff->hasPermission('admin.domains.manage')
                 ||!$staff->hasPermission(self::permission($action))){throw new \DomainException(self::STAFF_REQUIRED);}
-            StaffReason::require($reason);
+            if($action!=='restored'){StaffReason::require($reason);}
             [$t,$history]=self::verify($l,(int)$actor->id,$action,$ticket,$this->clock);
             $before=self::state($l);
             if($action!=='stop'){
@@ -71,13 +81,49 @@ final class StaffHoldingReview
                     ||$l['cancel']->where('service_id',$s->id)->contains(fn($r)=>!($r instanceof \App\Models\ServiceCancellation)||$r->type!=='end_of_period')){
                     throw new \DomainException(self::RESUME_UNPROVEN);}
             }
-            if($action==='resume'){foreach($l['cancel']->where('service_id',$s->id)as$row){$row->delete();}}
-            $d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'renewals_stopped'=>$action==='stop']]);
-            // No native Service write: retain its paid status and already-null expiry.
-            $history[]=['key'=>$t['key'],'actor_id'=>(int)$staff->id,'action'=>$action,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
-                'before'=>$before,'after'=>self::state($l)];
-            $d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'staff_holdings'=>$history]]);
-        });
+            return function()use($l,$d,$s,$staff,$t,$history,$before,$action,$reason,$read):void {
+                if($action==='resume'){foreach($l['cancel']->where('service_id',$s->id)as$row){$row->delete();}}
+                $expiry=$d->provider_expires_at;
+                if($action==='restored'){$this->restore($l,$read);}
+                else{$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'renewals_stopped'=>$action==='stop']]);}
+                // No native Service write: retain its paid status and already-null expiry.
+                $history[]=['key'=>$t['key'],'actor_id'=>(int)$staff->id,'action'=>$action,...($action==='restored'?[]:['reason'=>$reason]),'at'=>$this->clock->now()->format(DATE_ATOM),
+                    'before'=>$before,'after'=>self::state($l)];
+                $d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'staff_holdings'=>$history]]);
+                if($action==='restored'&&ObservationProjection::renewed($d,$expiry)){HoldingObservationWork::renewed($d,$this->clock->now());}
+            };
+        };
+        if($action==='stop'){RenewalCycles::turnOff($seed,$this->clock,$check,(int)$actor->id);return;}
+        FreshTransaction::run(static fn()=>$check(HoldingLocks::take($seed,(int)$actor->id))());
+    }
+    /** When staff last stopped renewals, from the holding's own history. */
+    public static function stoppedAt(array $policy): ?\DateTimeImmutable
+    {
+        $at=collect($policy['staff_holdings']??[])->where('action','stop')->last()['at']??null;
+        return $at===null?null:new \DateTimeImmutable($at);
+    }
+    /** The later date to confirm once staff restored this holding at the registrar. An unsettled renewal we sent there owns that date itself. */
+    public static function restorable(array $l,\DateTimeImmutable $now): ?string
+    {
+        return $l['operations']->contains(fn($op)=>$op->action==='renew'&&in_array($op->state,['pending','uncertain','held'],true)&&RenewalAttempt::of($op)->sealed())?null:ObservationProjection::restored($l['domain'],$now);
+    }
+    private function read(Domain $d): ?DomainSnapshot
+    {
+        try{
+            $binding=AccountBindings::binding(Account::where('server_id',$d->server_id)->sole());
+            $context=new RequestContext($binding,RequestOrigin::Interactive,$this->clock->now()->modify('+25 seconds'),new RequestBudget(5),$this->clock,Runtime::limiter());
+            return LiveReservations::forConsumer(CallConsumer::Staff,fn()=>app(AccountBindings::class)->reader($binding->serverId)->readDomain($d->domain,$context))->evidence()->domain;
+        }catch(\Exception){return null;}
+    }
+    /** Moves the confirmed date to the one staff reviewed, when the fresh read gives it for the same name and account and no renewal is open. */
+    private function restore(array $l,?DomainSnapshot $read): void
+    {
+        $d=$l['domain'];$date=self::restorable($l,$this->clock->now())??throw new \DomainException(self::CHANGED);
+        RenewalReplacements::restored($l,(int)$l['staff']->id,$this->clock);
+        try{RenewalCycles::next($l);}catch(\DomainException){throw new \DomainException(self::RESTORE_OWED);}
+        if($read?->owned!==true||$read->name!==$d->domain||$read->providerReference!==$d->provider_domain_id||substr((string)$read->expiry?->value,0,10)!==$date
+            ||!hash_equals(AccountBindings::binding($l['account'])->fingerprint,$read->binding->fingerprint)){throw new \DomainException(self::RESTORE_UNREAD);}
+        HoldingWriter::confirm($d,$date,$d->renewal_policy['billing_anchor']['operation_key']??null);
     }
     /** The 15-minute review key for this actor, holding and action, against the current locked rows. @return array{0:array,1:list<array>} */
     public static function verify(array $l,int $actorId,string $action,string $ticket,Clock $clock): array
@@ -92,7 +138,7 @@ final class StaffHoldingReview
     }
     private static function state(array $l): array
     {
-        $d=$l['domain'];$s=$l['service'];return ['annual_gross'=>RetailLine::decimal($s->price),'currency'=>$s->currency_code,
+        $d=$l['domain'];$s=$l['service'];return ['annual_gross'=>RetailLine::decimal($s->price),'currency'=>$s->currency_code,'expiry'=>$d->provider_expires_at?->format('Y-m-d'),
             'renewals_stopped'=>(bool)($d->renewal_policy['renewals_stopped']??false),
             'native_end_of_period'=>$s->cancellation()->where('type','end_of_period')->exists()];
     }

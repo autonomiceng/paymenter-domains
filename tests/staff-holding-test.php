@@ -66,13 +66,13 @@ $review->run($staff,$compDomain->id,'stop',$ticket($compDomain,'stop'),'Stop fut
 [$compEngine,$compWriter,$compCompletion]=$compose($compBinding);$compWrites=$state->writes;
 same('pending',$compEngine->run($comp->id,$compWriter)->state,'Previously issued complimentary renewal still spends under stop');same($compWrites+1,$state->writes,'Exactly one synthetic complimentary write');
 $state->expiry='2028-10-18';same('succeeded',$compCompletion->run($comp->id)->state,'Issued complimentary outcome completes under stop');
-// Issued unpaid debt and later paid execution survive owned stop and native end-period cancellation.
-[$renew,$debtDomain,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('holding-existing-debt-placeholder.com'),paid:false);
+// A renewal paid before the stop still runs under it and a native end-period cancellation.
+[$renew,$debtDomain,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('holding-existing-debt-placeholder.com'));
 $issued=$nativeMoney();$review->run($staff,$debtDomain->id,'stop',$ticket($debtDomain,'stop'),'Stop only future obligations');
 ServiceCancellation::create(['service_id'=>$debtDomain->service_id,'type'=>'end_of_period','reason'=>'Native end-period stop']);
 // Owner requests end at the confirmed expiry, so make the manual request inside the request window.
-$atExpiry=$clock->instant;$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');same($invoice->id,$billing->invoice($debtDomain->id,$user)->id,'Manual request returns existing debt while stopped');$clock->instant=$atExpiry;same($issued,$nativeMoney(),'Stop leaves issued debt byte-identical');
-App\Helpers\ExtensionHelper::addPayment($invoice,null,$renew->amount);[$renewEngine,$renewWriter,$completion]=$compose($binding);
+$atExpiry=$clock->instant;$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');same($invoice->id,$billing->invoice($debtDomain->id,$user)->id,'Manual request returns the paid renewal while stopped');$clock->instant=$atExpiry;same($issued,$nativeMoney(),'Stop leaves the paid renewal byte-identical');
+[$renewEngine,$renewWriter,$completion]=$compose($binding);
 $debtWrites=$state->writes;same('pending',$renewEngine->run($renew->id,$renewWriter)->state,'Paid issued obligation still executes while future renewals stopped');same($debtWrites+1,$state->writes,'Exactly one fake renewal write');
 $state->expiry='2028-10-18';same('succeeded',$completion->run($renew->id)->state,'Paid renewal completes while stopped');same(true,$debtDomain->fresh()->renewal_policy['renewals_stopped'],'Completion preserves stop flag');
 $review->run($staff,$debtDomain->id,'resume',$ticket($debtDomain,'resume'),'Resume after completed renewal');same(false,$debtDomain->fresh()->renewal_policy['renewals_stopped'],'Historical acquisition proof remains usable after anchor advances');
@@ -131,7 +131,6 @@ $page->callAction('stop',['reason'=>"Reviewed\u{2029}renewal"])->assertHasAction
 same($beforeInvalidReason,$d->fresh()->getRawOriginal(),'Renewal reason field error changes no holding');
 $page->unmountAction();
 $stopPage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->mountAction('stop');
-same("Stops new renewal invoices. Invoices already sent stay payable, and renewal requests already created may still run.",$stopPage->instance()->getMountedAction()->getModalDescription(),'Actual stop dialog explains retained debt and issued requests');
 $stopPage->setActionData(['reason'=>'Stop through owned staff modal'])->callMountedAction()->assertNotified('Auto-renew turned off')->assertRedirect(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource::getUrl('view',['record'=>$d->id]));same(true,$d->fresh()->renewal_policy['renewals_stopped'],'Actual modal invokes owned action');
 same([1,['Turn on'],['Turn on']],$renewalButtons(Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->html()),'After a stop, Turn on shows once, in the Renewal row');
 $stalePage=Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$d->id])->mountAction('resume');

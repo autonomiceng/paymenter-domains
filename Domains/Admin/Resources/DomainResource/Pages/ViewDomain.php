@@ -103,7 +103,7 @@ class ViewDomain extends RecordDetailPage
         // A confirmed departure names its saved reason and who confirmed it (mock 07).
         if (($r=DepartedPage::record($d))!==null) { [$note,$confirmed]=DepartedPage::head($d,$r); $head->note($note); return $confirmed===null?$head:$head->detail($confirmed); }
         if (!$this->departureSuspected()) {
-            foreach ($this->slots() as $slot=>$fact) { if ($slot==='Invoice'&&$fact['url']) { $head->link($fact['value'],$fact['url']); } else { $head->fact($fact['label'],$fact['value']===Plain::On->label()?Plain::On:Fact::names([$fact['value']]),$slot==='Due'); } }
+            foreach ($this->slots() as $slot=>$fact) { if ($slot==='Invoice'&&$fact['url']) { $head->link($fact['value'],$fact['url']); } else { $head->fact($fact['label'],$fact['value']===Plain::On->label()?Plain::On:Fact::names([$fact['value']]),$slot==='Due'); if ($slot==='Expires'&&($restored=$this->getAction('restored',false))?->isVisible()) { $head->action($restored); } } }
             return $head;
         }
         return $head->note('Not in our registrar account.');
@@ -241,7 +241,7 @@ class ViewDomain extends RecordDetailPage
             ->visible(fn()=>$user&&(int)$user->id!==(int)Auth::id()&&Auth::user()?->hasPermission('admin.users.impersonate'))
             ->action(function()use($user,$d):void { session()->put('impersonating',$user->id); $this->redirect(route('domains.domains.show',$d->id)); });
     }
-    /** Stop and Resume sit on the Renewal row, and stay page actions so their dialogs need no row. */
+    /** Stop and Resume sit on the Renewal row and Confirm restore beside the expiry in the head. They stay page actions so their dialogs need no row. */
     public function cacheInteractsWithHeaderActions(): void
     {
         parent::cacheInteractsWithHeaderActions();

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Terminal and payable native receipts beside another customer's decision and the same customer's checkout.
-The terminal receipt takes no Domains locks; the pending receipt takes only the invoice status lock."""
+The terminal receipt takes no Domains locks; the pending receipt takes only the invoice status lock.
+A customer who turns Auto-renew off beside a partial payment waits for it, and it stays on the open invoice."""
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 import json
 from pathlib import Path
@@ -20,7 +21,7 @@ def exercise(command, php_args, env, scratch):
     script = str(ROOT/'tests/Support/mariadb-receipt-lock-order.php')
     command('receipt-seed', php_args+[script], env=dict(env, RECEIPT_PHASE='seed'), timeout=180)
     proofs = []
-    for case in ('gate-checkout', 'other', 'checkout', 'closure'):
+    for case in ('gate-checkout', 'other', 'checkout', 'closure', 'off'):
         cell = dict(env, RECEIPT_CASE=case, RECEIPT_NAME=case)
         with (logs/(case+'.stdout')).open('xb') as stdout, (logs/(case+'.stderr')).open('xb') as stderr:
             receipt = subprocess.Popen(php_args+[script], cwd=ROOT, env=dict(cell, RECEIPT_PHASE='receipt'), stdout=stdout, stderr=stderr)
