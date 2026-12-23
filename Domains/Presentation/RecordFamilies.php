@@ -70,7 +70,8 @@ final class RecordFamilies
         if ($state==='unsupported') { return ($row['host']??null)==='hosting'?Value::fact(Fact::lines([$note])):Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
-            if (!$proof) { return Value::state(State::CouldntRead,$reader); }
+            // The owner can still copy the confirmed ordinary records, but without the SRV list nobody can count them all.
+            if (!$proof||($row['partial']??false)) { return Value::state(State::CouldntRead,$reader); }
             $at=$own($proof['at']??null)?Fact::date(strtotime($proof['at']),$reader):null; $v=$proof['value'];
             if ($kind==='glue') {
                 $groups=[]; $items=[]; $dates=[];
@@ -165,8 +166,6 @@ final class RecordFamilies
         }
         $outside=$status['families']['dns']['expectation']==='unsupported';
         $rows=[];$caa=[];$caaAt=null;
-        // Ordinary records alone are no list while SRV, read apart, has no answer.
-        $whole=self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)?['dns'=>null]+$confirmed:$confirmed;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
                 $limited=$kind==='glue'&&$state==='partial'&&empty($f['read_failed'])&&RegistrarRegistry::namedGlue($d->registrar_key);
@@ -179,7 +178,8 @@ final class RecordFamilies
                 $counted=$count.' '.$unit;
                 $limit=match(true){$kind!=='dns'||!$outside||$host==='ours'=>'',$host==='hosting'=>'In your hosting control panel',default=>'Ask your DNS host for these records.'};
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
-                    'confirmed'=>$whole[$kind]??null,'counted'=>$counted,...($kind==='dns'?['host'=>$host,'hosting'=>$hosting,'srv'=>count($confirmed['srv']['value']??[])]:[]),
+                    'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
+                    ...($kind==='dns'?['host'=>$host,'hosting'=>$hosting,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),
                     'customer'=>$limit,
                     'staff'=>$kind==='dns'&&$host==='ours'?'Change these on our nameservers.':$limit];
                 $index=array_key_last($rows);

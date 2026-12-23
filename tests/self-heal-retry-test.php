@@ -77,6 +77,8 @@ for($try=1;$try<=5;$try++){
 expect(HoldingObservationWork::stopped($d->fresh()),'Five failures stop with their exact cause');
 same([$streakStart,5],$streak(),'The streak starts at its first failure and counts each one');
 $assertFamily(State::CouldntRead); // Ordinary records alone are not the whole list.
+$rows=collect(\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now())['rows']);
+expect($rows->firstWhere('kind','dns')['confirmed']!==null&&$rows->firstWhere('kind','srv')['confirmed']===null,'The confirmed ordinary records stay for the owner to copy');
 $known=$d->fresh()->observation;$read=$known;$read['records']['families']['srv']['state']='complete';$d->fresh()->update(['observation'=>$read]);$assertFamily(null);$d->fresh()->update(['observation'=>$known]);
 same('srv',\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now())['failed_family'],'Exhaustion identifies the failed family');
 // A read changes nothing at the registrar, so stopped transient work tries again once a day on its own and asks nothing of staff.
