@@ -623,7 +623,8 @@ final class RequestFacts
             }
             if ($legacy=BalanceRetries::legacyHold($op)) { $fix=null; $recovery['link']=null; }
             $approval=$owes===null&&ComplimentaryCosts::awaitingApproval($op);
-            $final=($facts['contact_refund']??false)||in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true);
+            $final=($facts['contact_refund']??false)||in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true)
+                || ($op->safe_code === ResultReason::RestorationRefused->value && RenewalAttempt::of($op)->sealedRefusal());
             $notice=['tone'=>'warning','action'=>$final&&RequestOffers::relevant('refund',$op)?'refund':($releasable?'release':null),
                 'link'=>$approval?'domain':$recovery['link'],'link_label'=>$fix,'next_try'=>$nextTry];
             if (($message=self::heldCause($op))!==null&&$contact===null&&$owes===null&&$recovery['blocked']===null) {

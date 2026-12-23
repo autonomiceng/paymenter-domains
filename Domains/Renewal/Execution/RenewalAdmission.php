@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalDecision, RenewalRequest};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{LateRenewal, Profiles};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{LateRenewal, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** Prospective admission only: no obligation, invoice, claim, seal, funding grant or provider write. */
 final readonly class RenewalAdmission
@@ -66,7 +66,7 @@ final readonly class RenewalAdmission
                     || ($cutoff && $facts->renewalUntil != $cutoff)) { throw new RenewalRefused(RenewalCode::Grace); }
             }
             $this->owned($facts->domain, $request, $binding, $name);
-            if ($profile->renewalByName ? !$nonpremium : $facts->premium !== false) { throw new RenewalRefused(RenewalCode::Cost); }
+            if (RegistrarRegistry::pricesImports($binding->registrarKey) ? $facts->premium !== false : !$nonpremium) { throw new RenewalRefused(RenewalCode::Cost); }
             $cost = WriteMoney::cost($facts->quote, $query, $started, $this->clock->now());
             if (!$cost) { throw new RenewalRefused(RenewalCode::Cost); }
             // For date-only grace the last read before sealing must still confirm the exact status.

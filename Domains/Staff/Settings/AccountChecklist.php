@@ -85,7 +85,10 @@ final class AccountChecklist
     {
         if(!SiteRules::on('late_renewal')){return null;}
         if(!RegistrarRegistry::lateRenewal($a->registrar_key)){return self::row('Late renewal','Not supported by this registrar');}
-        if(LateRenewal::accepted($binding)){return null;}
+        if(LateRenewal::chargeChanged($binding->registrarKey,$binding->fingerprint)){
+            return self::row('Late renewal','Paused',null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('actual_charge_changed'));
+        }
+        if(RegistrarRegistry::settings($binding)->lateRenewalAvailable()){return null;}
         return self::row('Late renewal','Paused',null,RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?'Ask your site admin to record this registrar’s late renewal evidence.':'Turn on Renewals first.');
     }
     /** Live stays off until activation; sent transfers keep reconciling after revocation. */

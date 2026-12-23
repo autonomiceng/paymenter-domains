@@ -34,6 +34,7 @@ final class Profile
             dnsTypes: Dns::TYPES, separateSrv: false,
             dsTypes: ['algorithm'=>[...RegistrarProfile::COMMON_DS['algorithm'],15,16], 'digest_type'=>[...RegistrarProfile::COMMON_DS['digest_type'],4]],
             renewalByName: true, lateEndings: ['com'], lateLastDay: 25,
+            pauseLateOnDifference: true, staffReturnAtCutoff: true,
             basicFamilies: ['glue'], glueByHost: false, ipv4GlueOnly: true,
         );
     }

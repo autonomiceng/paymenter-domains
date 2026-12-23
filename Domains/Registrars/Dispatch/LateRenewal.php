@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomTestRenewal};
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 
@@ -17,21 +17,19 @@ final class LateRenewal
 
     public static function admission(AccountBinding $b): RenewalAcceptance
     {
-        return $b->registrarKey === 'enom' ? EnomTestRenewal::acceptance($b)
-            : new RenewalAcceptance($b, true, true, 25, localCheck: self::accepted(...));
+        return new RenewalAcceptance($b, true, true, RunOperation::REQUEST_SECONDS, localCheck: self::accepted(...));
     }
 
     public static function accepted(AccountBinding $b): bool
     {
-        if (!SiteRules::on('late_renewal')) { return false; }
-        if ($b->registrarKey === 'enom') { return EnomLateRenewal::available($b); }
-        return RegistrarRegistry::lateRenewal($b->registrarKey) && (new Accounts($b))->purchaseAccepted('renewal')
-            && !self::chargeChanged($b->fingerprint);
+        return SiteRules::on('late_renewal') && (new Accounts($b))->lateRenewalAvailable()
+            && !self::chargeChanged($b->registrarKey, $b->fingerprint);
     }
 
     /** A charge difference on a late order stops the account. The sealed order and staff alert stay intact. */
-    public static function chargeChanged(string $fingerprint): bool
+    public static function chargeChanged(string $registrar, string $fingerprint): bool
     {
+        if (!Profiles::of($registrar)?->pauseLateOnDifference) { return false; }
         return Operation::where('account_fingerprint', $fingerprint)->where('action', 'renew')
             ->where('safe_code', 'actual_charge_changed')->get(['policy'])
             ->contains(static fn(Operation $op) => isset($op->policy['renewal']['late']));

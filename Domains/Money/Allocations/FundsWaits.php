@@ -18,7 +18,6 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyReques
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Renewal\{PaymentClearance,PaymentClearanceFailure,RenewalCode};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, LateRenewalQuote, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalDecision, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
@@ -160,8 +159,7 @@ final class FundsWaits
                         // A free one has nothing to return. Its latest attempt must itself prove that nothing was bought.
                         RefundProof::requireUnsent($current,$l['domain']);OperationWriter::at($now)->releaseCurrent((int)$current->id,StepKey::renew());
                     }
-                    if ($current->funding_basis === 'paid_invoice' && isset($current->policy['renewal']['late'])
-                        && Profiles::of($current->registrar_key)?->lateLastDay !== null
+                    if (RenewalRetries::staffReturnAtCutoff($current)
                         && $l['invoices']->firstWhere('id', $current->invoice_id)?->status === 'paid') {
                         if ($current->state !== 'held') { self::holdRefused($current, $l, RenewalCode::Grace->value, $now); }
                         return null;

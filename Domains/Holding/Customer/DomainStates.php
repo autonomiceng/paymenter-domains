@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Dns\CompanyLabels, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\LateRenewal};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalRepeatWait, RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalAutoPay, RenewalBillingSettings, RenewalCycles, RenewalRedemption, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
@@ -95,7 +95,7 @@ final class DomainStates
     }
     /** A paid late renewal keeps its frozen deadline. An unpaid one waits for the site to resume. */
     private static function latePaused(Operation $op): bool
-    { return isset($op->policy['renewal']['late']) && !SiteRules::on('late_renewal'); }
+    { return isset($op->policy['renewal']['late']) && (!SiteRules::on('late_renewal') || LateRenewal::chargeChanged($op->registrar_key, $op->account_fingerprint)); }
 
     /** Why this open renewal can't be paid now. The send checks the deadline again. */
     public static function renewalHold(Operation $op, Domain $d, \DateTimeImmutable $now): ?string

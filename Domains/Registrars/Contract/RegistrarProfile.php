@@ -23,6 +23,7 @@ final readonly class RegistrarProfile
         public string $nameserverSource, public PrivacyMode $privacy, public bool $privacyIncluded, public array $privacyClosed,
         public array $dnsTypes, public array $dsTypes, public bool $separateSrv,
         public bool $renewalByName, public ?array $lateEndings, public ?int $lateLastDay,
+        public bool $pauseLateOnDifference, public bool $staffReturnAtCutoff,
         public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly,
     ) {}
 

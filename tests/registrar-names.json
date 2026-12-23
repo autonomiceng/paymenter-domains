@@ -31,7 +31,6 @@
  "Registration/Execution/ContactProfileHold.php": 3,
  "Registration/Execution/DomainOperations.php": 2,
  "Registration/Execution/ProfileContactOperations.php": 4,
- "Renewal/Execution/RenewalAdmission.php": 4,
  "Renewal/Execution/RenewalCompletion.php": 3,
  "Renewal/Execution/RenewalDecision.php": 1,
  "Renewal/Execution/RenewalExecution.php": 1,

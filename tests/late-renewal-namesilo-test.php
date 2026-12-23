@@ -2,6 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\Cache;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{LateRenewal, Profiles};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 
 require __DIR__.'/Support/namesilo-renewal-fixture.php';
@@ -19,6 +24,8 @@ commerceReject($invoice);
 fixtureRules($server,['late_renewal'=>true]);
 commerceReject(fn()=>$invoice(2));
 same([],$wire->commands,'A disabled or multi-year late renewal makes no reads');
+$profile=Profiles::of($binding->registrarKey);
+foreach(['net','us','co.uk'] as $extension){same(false,$profile->allowsLate($extension,$wire->expiry,$today),'Only .com opens late renewal');}
 same([1],$lateBilling->renewalChoices($holding->fresh())['terms'],'Only one year is offered on the last day');
 foreach(['Expired (restore period)','Expired (pending delete)','Expired (grace period) ','Active'] as $status){
     $wire->status=$status;Cache::flush();commerceReject($invoice);
@@ -34,6 +41,8 @@ $late=Operation::where('invoice_id',$bill->id)->sole();
 same(['expiry'=>'2027-10-18','deadline'=>'2027-11-13T00:00:00+00:00'],$late->policy['renewal']['late'],'Day 25 is the final UTC day');
 same(0,Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney::compare($late->policy['renewal']['cost_cap']['amount'],'9.25'),'Invoice freezes the new price');
 $unpaid=nativeFixtureCheckpoint();$cutoff=new DateTimeImmutable($late->policy['renewal']['late']['deadline']);
+$clock->instant=$cutoff->modify('-10 seconds');$cycles->expireUnpaid($holding->id);
+same('pending',$bill->fresh()->status,'The unpaid invoice keeps the full last day');
 $clock->instant=$cutoff;$cycles->expireUnpaid($holding->id);
 same(['cancelled','renewal_cancelled_unpaid'],[$bill->fresh()->status,$late->fresh()->safe_code],'Unpaid late invoice closes at the frozen cutoff');
 $unpaid();$clock->instant=$today;
@@ -45,6 +54,8 @@ $engine->run($late->id,$writer);
 $refunds=new Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
 $refunds->closeRefused($account);$refunds->retryPending();
 same(['held','paid',0],[$late->fresh()->state,$bill->fresh()->status,$writes],'Paid unsent renewal waits for staff at the cutoff');
+Illuminate\Support\Facades\Auth::login($staff);
+same('refund',RequestFacts::notice($late->fresh())['action']??null,'After cutoff the request offers Cancel and refund');
 $cancel=static fn()=>same(['rejected',Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($late->amount)],$cancelAndRefund($staff,$late,$clock),'Staff return the whole payment');
 $cancel();
 $paid();$clock->instant=$today;
@@ -63,19 +74,33 @@ $refusal=$reply($blocked);
 $held=$engine->run($late->id,$writer);
 same(['held','renewal_restore_refused',true,false,1],[$held->state,$held->safe_code,renewalAttempt($held)?->sealedRefusal(),
     Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($held,$clock->now()),$writes],'A blocked restoration is final and bought nothing');
+same('refund',RequestFacts::notice($held)['action']??null,'A blocked restoration offers Cancel and refund');
 $cancel();
+$paid();
+$refusal=json_encode(['request'=>['operation'=>'renewDomain'],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>$holding->domain,'order_amount'=>'75.00']]);
+$over=$engine->run($late->id,$writer);
+same(['pending','actual_charge_changed',false],[$over->state,$over->safe_code,LateRenewal::accepted($binding)],'A changed reply amount stops new late orders while proof is pending');
 foreach([$reply($blocked,['order_amount'=>'9.25']),$reply($blocked.' ')] as $refusal){
     $paid();$count=$writes;$unknown=$engine->run($late->id,$writer);$engine->run($late->id,$writer);
     same(['uncertain','grace',1],[$unknown->state,renewalAttempt($unknown)?->mode(),$writes-$count],'Other replies leave one uncertain sealed send');
     commerceReject(fn()=>Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($unknown,$holding->fresh()));
 }
-$wire->status='Active';$observeCompletedRenewal(2027,'904');$wire->historyTotal='9.25';
+$wire->status='Active';$observeCompletedRenewal(2027,'904');
 $sent=nativeFixtureCheckpoint();
 $wire->historyTotal='9.50';$different=$completeRenewal($late);
 same(['actual_charge_changed',true,false],[$different->safe_code,$different->policy['renewal_execution']['staff_alert'],
-    Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal::accepted($binding)],'A different charge alerts staff and stops late renewals on this account');
-$sent();$wire->historyTotal='9.25';
+    LateRenewal::accepted($binding)],'A different charge alerts staff and stops late renewals on this account');
+same(ObligationAlerts::ACTIVE,ObligationAlerts::review($different,$holding->operations()->get(),$holding->fresh(),$clock->now()->getTimestamp()),'The charge needs staff review');
+same(false,LateRenewal::chargeChanged($binding->registrarKey,str_repeat('a',64)),'Other accounts keep their late renewal permission');
+$sent();
+HistoryAcceptances::save(new HistoryAcceptance($binding,'UTC',120,86400,'namesilo_renewal_v1'));
+$window=renewalAttempt($late)->windowEnd();$clock->instant=$window->modify('+121 seconds');
+$wire->historyDate=$window->modify('+3 seconds')->format('Y-m-d H:i:s');
+$lagged=nativeFixtureCheckpoint();
+$unproven=$completion->run($late->id);
+same(['uncertain','actual_charge_changed',false],[$unproven->state,$unproven->safe_code,LateRenewal::accepted($binding)],'A delayed listing for a different charge stops spending without settling the renewal');
+$lagged();$wire->historyTotal='9.25';
 $completed=$completeRenewal($late);
 same(['904','2028-10-18',true],[$completed->provider_order_id,$holding->fresh()->provider_expires_at->format('Y-m-d'),
-    Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal::accepted($binding)],'One matching order and full expiry prove the uncertain renewal');
-echo "NameSilo renewal history, repeat anchors and final status recheck passed\n"; $nativeSuccessful=true;
+    LateRenewal::accepted($binding)],'One matching order and full expiry prove the uncertain renewal');
+echo "NameSilo late renewal, final refusal and charge checks passed\n"; $nativeSuccessful=true;
