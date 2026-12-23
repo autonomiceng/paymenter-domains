@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Registra
 /** Browser input grammar only. Provider and operation validation still apply. */
 final class OwnerNameservers
 {
-    public const KEEP='Keep your current nameservers during this transfer. You can change them after the transfer finishes.';
+    public const KEEP='Keep your current nameservers during this transfer.';
     public static function lines(#[\SensitiveParameter] mixed $text): array
     {
         return is_string($text)?array_values(array_filter(array_map('trim',preg_split('/\r\n|\n|\r/',$text)),static fn($v)=>$v!=='')):[];
@@ -49,7 +49,7 @@ final class OwnerNameservers
         if (!array_diff($now,$servers)&&!array_diff($servers,$now)) { return null; }
         if ($signed!==null) { return ['kind'=>'transfer','now'=>$signed]; }
         $wait=DsState::nameserversWait($d);
-        return $wait===null||$wait===false&&!RegistrarRegistry::registrarDns($d->registrar_key,$servers)?null:['kind'=>'ds','wait'=>$wait];
+        return $wait===null||$wait===false&&!RegistrarRegistry::registrarDns($d->registrar_key,$servers)?null:['kind'=>'ds','wait'=>$wait,'off'=>DsState::off($d)];
     }
     /** The nameservers a form asks for: the typed ones, or the registrar's own. */
     public static function change(Domain $d,#[\SensitiveParameter] array $p): array
@@ -69,8 +69,8 @@ final class OwnerNameservers
             'hostname'=>$value." isn't a valid hostname. Use a name like ns1.example.com.",
             'duplicate'=>$duplicate.' is listed more than once.',
             'external'=>'Use nameservers outside '.$domain.', such as ns1.example.com.',
-            'ds'=>DsState::waitText($reason['wait']),
-            'transfer'=>self::KEEP.' They are '.implode(', ',$reason['now']).'.',
+            'ds'=>DsState::waitText($reason['wait'],$reason['off']),
+            'transfer'=>'Enter your current nameservers for this transfer ('.implode(', ',$reason['now']).').',
             'format'=>'Enter nameservers as hostnames, one per line.',
             default=>'These nameservers cannot be used for this domain. Contact support.',
         };

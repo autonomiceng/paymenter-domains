@@ -14,6 +14,9 @@ final class DsState
     /** The switch while nobody has read the domain's DS records: to the customer, and to staff, who can read them. */
     public const UNREAD='We couldn’t check DNSSEC. Try again, or open a ticket.', UNREAD_STAFF='We couldn’t check DNSSEC. Sync the domain and try again.',
         UNSIGNED='These nameservers don’t support DNSSEC. To use DNSSEC, choose nameservers that do.';
+    /** A DS record blocks a switch, and our pages can't remove it (off): to the customer, and to staff. */
+    public const REMOVE='Open a ticket to have the DS record removed before switching nameservers.',
+        REMOVE_STAFF='Remove the DS record in the registrar account, then select Sync now before switching nameservers.';
     public static function off(Domain $d): bool
     { return $d->registrar_key==='namesilo'&&(new DsRegistryPolicy)->snapshot($d->domain)===null; }
     /** Why staff can't change DS records on this TLD, naming it; null when they can. */
@@ -28,10 +31,11 @@ final class DsState
             ->where('account_fingerprint',$d->account_fingerprint)->latest('completed_at')->first()?->completed_at?->toImmutable()->modify('+1 day');
         return $removed>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()?$removed:null;
     }
-    public static function waitText(\DateTimeImmutable|bool $wait): string
+    /** What the customer reads for that wait. $off: this domain's DS changes are off. */
+    public static function waitText(\DateTimeImmutable|bool $wait,bool $off=false): string
     {
         return match($wait) {
-            true=>'Remove the DS record in DNSSEC before switching nameservers.',false=>self::UNREAD,
+            true=>$off?self::REMOVE:'Remove the DS record in DNSSEC before switching nameservers.',false=>self::UNREAD,
             default=>'You can switch on '.StaffTime::local($wait->getTimestamp())->format('M j, Y \a\t g:i A T').'.',
         };
     }

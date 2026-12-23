@@ -41,6 +41,7 @@ final class Labels
         if ($op->action==='nameservers'&&$op->safe_code==='management_provider_refused') {
             return RequestStatus::NAMESERVERS_REFUSED;
         }
+        if ($op->safe_code==='nameservers_ds'&&DsState::off($op->domain)) { return RequestStatus::UNSENT.' '.DsState::REMOVE_STAFF; }
         if ($op->safe_code==='management_retired') {
             $actor=$op->managementAttempt()?->terminal['actor_id']??null;
             return $actor===null ? 'Cancelled' : 'Cancelled by '.((int)$actor===(int)$op->domain->user_id?'customer':'staff');

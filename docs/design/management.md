@@ -182,6 +182,8 @@ our last DS removal. While nobody has read the DS records, it refuses only the r
 sign. `DsState::nameserversWait` says what to wait for. The customer form, the staff form and the DNS records page ask
 when they save. `DomainManagement` asks again under the lock before the send and ends the request unsent as
 `nameservers_ds`. A correction after an order brings back the order's own nameservers and is not a switch.
+Where our pages can't change DS records (`DsState::off`), `DsState::REMOVE` sends the customer to a ticket and
+`DsState::REMOVE_STAFF` sends staff to the registrar account and then Sync now.
 
 Before a transfer there is no DS list. `OwnerSetup` asks the registry's public RDAP answer instead, and a signed domain
 takes only its present nameservers. No answer refuses nothing.

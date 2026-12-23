@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
 foreach([0,1]as$i){
     $op=$newTransfer('owner-code-'.$i.'-placeholder.com',$i,true,false);$d=$op->domain;$exact='  Synthetic:Case-Sensitive + % é雪  ';
     foreach(['',"bad\nvalue",str_repeat('x',513),['private']]as$bad){
@@ -86,8 +86,9 @@ foreach([['signed',1,true,$chosen,$present],['unsigned',1,false,$chosen,null],['
     $action->setup($req($d,'setup',['nameservers'=>$asked]),$d->id);
     same($allowed===null,isset($op->fresh()->policy['owner_setup']),'Other nameservers before a transfer: '.$case);
     if($allowed===null){continue;}
-    expect(str_starts_with($session->get('errors')->first('nameservers'),'Keep your current nameservers during this transfer. You can change them after the transfer finishes.'),'The refusal says how to go on');
-    if($i){expect(str_contains($session->get('errors')->first('nameservers'),'ns1.signed.example'),'It names the nameservers to keep');}
+    $said=$session->get('errors')->first('nameservers');
+    if($i){foreach(explode("\n",$present)as$host){expect(str_contains($said,$host),'It names the nameservers to keep');}}
+    else{same(OwnerNameservers::KEEP,$said,'With no list it says to keep them');}
     $r=$req($d,'setup',['nameservers'=>$allowed]);nativeNormalizeInput($r);$action->setup($r,$d->id);
     expect(isset($op->fresh()->policy['owner_setup']),'The present nameservers are taken');
 }

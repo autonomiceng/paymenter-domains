@@ -108,7 +108,7 @@ final class InvoiceTotals
     public static function noteRefusal(Invoice $invoice): ?string
     {
         return $invoice->status!=='cancelled' && Operation::where('invoice_id',$invoice->id)->whereNotIn('state',RequestStatus::FINISHED)->exists()
-            ? 'No credit or debit note can be added while a domain request on this invoice is open. To give a discount, add account credit. For new charges, issue a new invoice.' : null;
+            ? 'An open domain request prevents credit and debit notes on this invoice. Add account credit for a discount or issue a new invoice for extra charges.' : null;
     }
 
     /** Where staff write notes. Notes the system writes for a refund, plan change or closed domain line come from elsewhere. */
