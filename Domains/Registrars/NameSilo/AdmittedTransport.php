@@ -102,12 +102,12 @@ final class AdmittedTransport implements DeadlineTransport
             if (!$write) { [$day, $return] = (new LiveReservations($this->policy, $this->binding->environment))->reserveCall($this->binding, $command); }
             ProviderSendGuard::beforeSend('namesilo',$this->binding->environment->value,$command);
             $this->policy->requireFeature($this->binding,$feature);
-            $prepareDeadline=static function()use($handle,$deadline):void {
+            $prepareDeadline=static function()use($handle,$deadline,&$timeoutMs):void {
                 $now=app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'));
                 $midnight=$now->modify('+1 day')->setTime(0,0);
                 $dayMs=intdiv(($midnight->getTimestamp()-$now->getTimestamp())*1000000-(int)$now->format('u'),1000);
-                $remaining=min($dayMs,intdiv($deadline-hrtime(true),1000000));if($remaining<1){throw new LiveReservationLimit;}
-                if(!curl_setopt_array($handle,[CURLOPT_CONNECTTIMEOUT_MS=>min(8000,$remaining),CURLOPT_TIMEOUT_MS=>$remaining])){throw new \RuntimeException;}
+                $timeoutMs=min($dayMs,intdiv($deadline-hrtime(true),1000000));if($timeoutMs<1){throw new LiveReservationLimit;}
+                if(!curl_setopt_array($handle,[CURLOPT_CONNECTTIMEOUT_MS=>min(8000,$timeoutMs),CURLOPT_TIMEOUT_MS=>$timeoutMs])){throw new \RuntimeException;}
                 if(hrtime(true)>=$deadline){throw new LiveReservationLimit;}
             };
             if($write){$this->reservation->consume($command,$parameters,$prepareDeadline);}

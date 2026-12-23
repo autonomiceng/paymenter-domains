@@ -234,6 +234,9 @@ $grant->run('management',49,function()use($grant,$exchange,$origin):void {
     same(876,$GLOBALS['wire']['options'][CURLOPT_TIMEOUT_MS],'Mutation timeout stays within its reserved UTC day');
     expect(!$grant->unconsumed(49),'Day-bounded physical mutation consumes the original grant');
 });
+$bounded=$kind('registration',58,['errno'=>28]);
+same([876,['category'=>'timeout','timeout_ms'=>876]],[$GLOBALS['wire']['options'][CURLOPT_TIMEOUT_MS],$bounded],'A failed purchase names the time limit that applied');
+resetWire();
 $clock->instant=new \DateTimeImmutable('2026-11-02T23:59:59.999500Z');$before=$used();$deny($read);
 same($before,$used(),'A pre-send deadline refusal returns its reservation');
 $grant->run('management',50,function()use($grant,$exchange,$origin,$deny):void {
