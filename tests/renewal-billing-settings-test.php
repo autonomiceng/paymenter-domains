@@ -71,7 +71,7 @@ same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'U
 // Calendar and input bounds: each mutation of a valid submission refuses exactly and leaves rows and audit untouched.
 $bounds=[
     [['issue_days'=>10,'due_days'=>10],'Valid billing calendar required.'],[['issue_days'=>9,'due_days'=>10],'Valid billing calendar required.'],
-    [['issue_days'=>366],'Valid billing calendar required.'],[['due_days'=>0],'Valid billing calendar required.'],[['issue_days'=>-21],'Valid billing calendar required.'],
+    [['issue_days'=>366],'Valid billing calendar required.'],[['due_days'=>BillingCalendar::MIN_DUE-1],'Valid billing calendar required.'],[['issue_days'=>-21],'Valid billing calendar required.'],
     [['issue_days'=>'21.5'],'Invalid renewal timing.'],[['due_days'=>'seven'],'Invalid renewal timing.'],[['issue_days'=>null],'Invalid renewal timing.'],[['due_days'=>[7]],'Invalid renewal timing.'],
     [['scheduled'=>'1'],'Invalid renewal billing input.'],[['manual'=>null],'Invalid renewal billing input.'],[['scheduled'=>1],'Invalid renewal billing input.'],
     [['confirmed'=>false],'Explicit renewal billing confirmation required.'],[['confirmed'=>'1'],'Explicit renewal billing confirmation required.'],
@@ -79,7 +79,7 @@ $bounds=[
 foreach($bounds as [$change,$message]){tldRefusal(fn()=>$writer->run($review(),[...$valid,'scheduled'=>false,...$change]),$message);}
 foreach(array_keys($valid) as $key){$missing=$valid;unset($missing[$key]);commerceReject(fn()=>$writer->run($review(),$missing));}
 same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Refused bounds write nothing');
-foreach([[365,364],[2,1]] as [$issue,$due]){$writer->run($review(),[...$valid,'issue_days'=>$issue,'due_days'=>$due]);same(['issue'=>$issue,'due'=>$due],BillingCalendar::timing($server->settings()->get()),'Calendar edge '.$issue.'/'.$due.' saves');}
+foreach([[365,364],[BillingCalendar::MIN_DUE+1,BillingCalendar::MIN_DUE]] as [$issue,$due]){$writer->run($review(),[...$valid,'issue_days'=>$issue,'due_days'=>$due]);same(['issue'=>$issue,'due'=>$due],BillingCalendar::timing($server->settings()->get()),'Calendar edge '.$issue.'/'.$due.' saves');}
 $saved=$rows();$history=count(Review::historyRows($server->fresh()));
 
 // Invalid timing stays in the dialog with a field error; stale pages refuse after another change.
@@ -88,15 +88,15 @@ $invalid=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->se
 same('Must be more than the due days (7).',$invalid->errors()->first('mountedActions.0.data.issue_days'),'Equal issue and due days have a precise field error');
 same(['7','7','Refuse an equal issue and due day'],[(string)$invalid->get('mountedActions.0.data.issue_days'),(string)$invalid->get('mountedActions.0.data.due_days'),$invalid->get('mountedActions.0.data.reason')],'Invalid timing preserves the submitted values');
 same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Invalid timing writes nothing');
-$stale=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($name);$writer->run($review(),[...$valid,'manual'=>false,'issue_days'=>2,'due_days'=>1]);$saved=$rows();$history=count(Review::historyRows($server->fresh()));
+$stale=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($name);$writer->run($review(),[...$valid,'manual'=>false,'issue_days'=>BillingCalendar::MIN_DUE+1,'due_days'=>BillingCalendar::MIN_DUE]);$saved=$rows();$history=count(Review::historyRows($server->fresh()));
 $stale->setActionData([...$valid,'issue_days'=>'40','reason'=>'Stale page must refuse'])->callMountedAction()->assertNotified(Notification::make()->danger()->title("Couldn't save")->body(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException(Review::CHANGED),'renewal_billing')));
 same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Refused native submissions write nothing');
 
 // An invalid saved calendar is reported, never silently repaired.
-DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$t->server_id)->where('key',Billing::DUE)->update(['value'=>'2']);
+DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$t->server_id)->where('key',Billing::DUE)->update(['value'=>(string)(BillingCalendar::MIN_DUE-1)]);
 same('Saved calendar invalid, new renewal invoices refused',Billing::facts($t->server_id)['Renewal invoice calendar'],'Invalid saved calendar shown as invalid');
 same([null,null],[Billing::read($t->server_id)['issue_days'],Billing::read($t->server_id)['due_days']],'Invalid saved calendar has no effective days');
-DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$t->server_id)->where('key',Billing::DUE)->update(['value'=>'1']);same($saved,$rows(),'Calendar restored');
+DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$t->server_id)->where('key',Billing::DUE)->update(['value'=>(string)BillingCalendar::MIN_DUE]);same($saved,$rows(),'Calendar restored');
 
 // Permission: hidden without the action permission or policy, and the writer refuses a minted ticket.
 foreach([[Staff::VIEW,Staff::POLICY],[Staff::VIEW,Review::permission('renewal_billing')]] as $reduced){

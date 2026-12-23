@@ -309,8 +309,8 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
                 commerceReject(fn () => $cycles->complimentary($d->id, $staff, 3, new Money('24.00','USD'), 'staff_reviewed'));
                 same($before, $snapshot(), 'Refused longer terms leave authority and debt intact');
             } finally { $capabilitiesRoute->setValue(null, $routes); }
-            $clock->instant = $at('2027-10-18T11:59:00Z');
         } else { $cycles->retireUnpaid($unpaid->id); }
+        $clock->instant = $at('2027-10-17T11:59:00Z'); // The last day staff can give one.
         commerceReject(fn () => $cycles->complimentary($d->id, $user, $years, new Money('8.00','USD'), 'staff_reviewed'));
         $nativePrice = $d->service->fresh()->price; $nativeMode = $d->fresh()->price_mode;
         $comp = $cycles->complimentary($d->id, $staff, $years, new Money('8.00','USD'), 'staff_reviewed');
@@ -319,6 +319,7 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
         same($nativeMode,$d->fresh()->price_mode,'One-cycle gift preserves future paid mode');
         same($comp->id, $cycles->complimentary($d->id, $staff, $years, new Money('8.00','USD'), 'staff_reviewed')->id, 'Cycle idempotent');
         commerceReject(fn () => $cycles->complimentary($d->id, $staff, 2, new Money('16.00','USD'), 'staff_reviewed'));
+        $clock->instant = $at('2027-10-18T11:59:00Z');
         commerceReject(fn () => operationWrite($comp->fresh(), ['authorized_by'=>$user->id])); commerceReject(fn () => operationWrite($comp->fresh(), ['funding_reason'=>'other']));
         [$engine,$writer,$completion] = $compose($b); $writes = $state->writes;
         $revoke = $case === 'revoked' ? AttemptPhase::arm($comp->id, \Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(), 'seal',

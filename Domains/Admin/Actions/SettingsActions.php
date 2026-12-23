@@ -744,7 +744,7 @@ final class SettingsActions
                 RenewalBillingSettings::CONFIRM_REQUIRED=>'Tick the box to continue. Nothing was saved.',
                 RenewalBillingSettings::INVALID_INPUT=>'Check the fields and try again. Nothing was saved.',
                 BillingCalendar::INVALID_TIMING=>'Enter whole numbers of days. Nothing was saved.',
-                BillingCalendar::INVALID=>'Issue days must be more than due days. Issue days can be at most 365 and due days at least 1. Nothing was saved.',
+                BillingCalendar::INVALID=>'Issue days must be more than due days. Issue days can be at most 365 and due days at least '.BillingCalendar::MIN_DUE.'. Nothing was saved.',
                 RenewalBillingSettings::UNCHANGED=>'Renewal billing is unchanged. Nothing was saved.',
                 Accounts::RENEWAL_UNAVAILABLE['Live']=>'Live renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
                 Accounts::MANAGEMENT_UNAVAILABLE['Live']=>'Live changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
