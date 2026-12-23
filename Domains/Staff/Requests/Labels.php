@@ -24,10 +24,9 @@ final class Labels
     }
     public static function action(?string $value): string
     {
-        if (!\Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN&&in_array($value,['privacy_purchase','privacy_renew','privacy_enable','privacy_disable'],true)) { return 'Domain change'; }
         return ['register'=>'Registration','transfer'=>'Transfer','renew'=>'Renewal','nameservers'=>'Nameservers',
             'contacts'=>'Contacts','contact_profile'=>'Contacts','lock'=>'Transfer lock','auto_renew_off'=>'Turn off registrar auto-renew',
-            'auth_code_email'=>'Auth code email','privacy_purchase'=>'WHOIS privacy purchase','privacy_renew'=>'WHOIS privacy renewal',
+            'auth_code_email'=>'Auth code email',
             'privacy_enable'=>'WHOIS privacy on','privacy_disable'=>'WHOIS privacy off','dns'=>'DNS records','srv'=>'SRV record',
             'ds_add'=>'Add DNSSEC record','ds_delete'=>'Remove DNSSEC record','glue_add'=>'Add glue record',
             'glue_update'=>'Change glue record','glue_delete'=>'Remove glue record'][$value] ?? 'Other';
@@ -110,7 +109,6 @@ final class Labels
         try { $kinds=[...RegistrationDns::corrections($op),...($op->policy['reconciliation']['observed_corrections']??[])]; }
         catch (\Throwable) { $kinds=[]; }
         $names=['nameservers'=>'nameservers','contacts'=>'contact details','auto_renew'=>'auto-renew','privacy'=>'WHOIS privacy'];
-        if (!\Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN) { $names['privacy']='registrar details'; }
         return implode(', ',array_values(array_unique(array_filter(array_map(fn($kind)=>is_string($kind)?($names[$kind]??null):null,$kinds))))) ?: 'registrar details';
     }
     public const NOT_SENT_TO_ENOM='Not sent to Enom';

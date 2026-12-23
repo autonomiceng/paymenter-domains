@@ -35,7 +35,8 @@ final readonly class DomainSheet
             'ds' => self::known($records[$row]) || !$redemption && in_array($records['dns']['family']['host'] ?? null, ['hosting', 'other'], true),
             // Without a host the way to add one is in the nameserver editor, so the row shows only when that is closed.
             'glue' => self::known($records[$row]) || $actions['glue'] !== null && $actions['nameservers'] === null,
-            'privacy' => PrivacyVisibility::SHOWN,
+            // No privacy control until it comes with the domain.
+            'privacy' => false,
             default => true,
         };
         return new self($redemption, ['status' => null, ($renewal['ended'] ?? false) ? 'returned' : 'expires' => null, ...(($renewal['by'] ?? false) && $head !== null && $head !== 'keep_support' ? ['renew_by' => null] : []), ...($redemption ? ['restore_fee' => null] : ($priced ? ['renewal_price' => null] : [])),

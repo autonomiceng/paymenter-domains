@@ -20,7 +20,7 @@ final class StaffOperationWrites
     public static function holdable(Operation $op): bool
     {
         return in_array($op->state,['queued','waiting'],true)
-            &&in_array($op->action,['register','transfer','renew','privacy_purchase','privacy_renew'],true);
+            &&in_array($op->action,['register','transfer','renew'],true);
     }
     /** Read-only offer; the writer repeats the same attempt proof under its locks. */
     public static function canHold(Operation $op): bool

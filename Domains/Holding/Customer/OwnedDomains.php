@@ -2,14 +2,13 @@
 // Enom 444f31c DomainController/DomainManager owner projection; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, Operations};
 use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
+use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Support};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Contract\RegistrarProfile, Dispatch\Accounts, Dispatch\Profiles};
@@ -21,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementEvidence, ManagementNameservers, ManagementProgress, ManagementSequence, OwnerPorts,
 };
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PricingRule, RetailLine};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
@@ -42,7 +41,7 @@ final readonly class OwnedDomains
 {
     /** History change label for each management request action. */
     private const CHANGES = ['nameservers'=>'Nameservers','contacts'=>'Contacts','contact_profile'=>'Contacts','lock'=>'Transfer lock',
-        'privacy_enable'=>'WHOIS privacy','privacy_disable'=>'WHOIS privacy','privacy_purchase'=>'WHOIS privacy','privacy_renew'=>'WHOIS privacy',
+        'privacy_enable'=>'WHOIS privacy','privacy_disable'=>'WHOIS privacy',
         'auto_renew_off'=>'Auto-renew','auth_code_email'=>'Auth code','dns'=>'DNS records','srv'=>'DNS records',
         'ds_add'=>'DNSSEC','ds_delete'=>'DNSSEC','glue_add'=>'Glue records','glue_update'=>'Glue records','glue_delete'=>'Glue records'];
     /** Holds only the owner can clear. */
@@ -214,7 +213,7 @@ final readonly class OwnedDomains
         $actions=['show'=>route('domains.domains.show',$d->id),'setupSave'=>route('domains.domains.setup-save',$d->id),'contactsSave'=>route('domains.domains.contacts-save',$d->id),'codeSave'=>route('domains.domains.code-save',$d->id)]; $management=[]; $caps=null;
         try { $caps=$this->ports->forDomain($d)->capabilities(); } catch (\Throwable) {}
         $profile=Profiles::of($d->registrar_key);
-        $setup=['contacts'=>false,'required'=>false,'nameservers'=>false,'privacy'=>false,'defaults'=>$profile?->implicitNameservers??false,'defaultNameservers'=>[]];
+        $setup=['contacts'=>false,'required'=>false,'nameservers'=>false,'defaults'=>$profile?->implicitNameservers??false,'defaultNameservers'=>[]];
         if ($caps && $op && ($op->state!=='held'||in_array($op->safe_code,['contact_details_required','transfer_setup_review_required','nameservers_required'],true))
             && in_array($op->state,['waiting','queued','held'],true) && AcquisitionRetryProof::virgin($op)
             && $op->completed_at===null
@@ -223,8 +222,7 @@ final readonly class OwnedDomains
             try { $defaults=NewDomainDns::forOperation($op); } catch (\Throwable) { $defaults=[]; }
             $setup['defaults']=AcquisitionSetup::ownerDefaults($d,$op,$defaults);$setup['defaultNameservers']=$defaults;
             $setup['nameservers']=$op->action==='register'||$profile?->transferCustomNameservers;
-            $setup['privacy']=$caps?->privacy===PrivacyMode::Free;
-            $setup['required']=!isset($op->policy['owner_setup']) && ($setup['nameservers'] || $setup['privacy']);
+            $setup['required']=!isset($op->policy['owner_setup']) && $setup['nameservers'];
         }
         if ($caps && $op?->state==='held' && $op->safe_code==='contact_details_required' && ContactRecovery::provenUnsent($op)
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
@@ -312,9 +310,6 @@ final readonly class OwnedDomains
                 $supported=self::supported($d,$caps,$cap);
                 if ($policy!==null && ($cap!=='contacts'||$contacts!==null) && $supported && !RenewalStop::blocksExisting($renewalState) && !($policy['automatic_spend_paused']??false)) { $management[$cap]=['label'=>$label]; }
             }
-            if (isset($management['privacy'])) { $management['privacy']['free']=$caps->privacy===PrivacyMode::Free;
-                $retail=\App\Models\Server::find($d->server_id)?->settings()->where('key',SettingsInventory::PRIVACY_PRICE)->value('value');
-                try { $management['privacy']['price']=PricingRule::minor($retail)>0?MoneyDisplay::charge(RetailLine::decimal($retail)):null; } catch(\Throwable) { $management['privacy']['price']=null; } }
             if ($caps) {
                 if (isset($management['nameservers'])) { $management['nameservers']['max']=$setup['maxNameservers']; $management['nameservers']['letterEnding']=$profile?->letterEnding??false; $choice=ManagementNameservers::choice($d,$this->ports);$management['nameservers']['defaultServers']=$choice['servers'];$management['nameservers']['defaultError']=$choice['error'];
                     $management['nameservers']['defaults']=$management['nameservers']['defaultServers']!==[];
@@ -362,7 +357,7 @@ final readonly class OwnedDomains
             if (!empty($section['unavailable'])) { continue; }
             $intents=match($key) { 'contacts'=>['contacts'],
                 'ds'=>['ds_add','ds_delete'],'glue'=>['glue_add','glue_update','glue_delete'],
-                'privacy'=>['privacy_enable','privacy_disable',...(!$section['free']&&$section['price']?['privacy_purchase','privacy_renew']:[])],default=>[$key] };
+                'privacy'=>['privacy_enable','privacy_disable'],default=>[$key] };
             foreach ($intents as $form) { $section['actions'][$form]=$url($form); }
         } unset($section);
         $progressBySetting=$forms?ManagementProgress::for($d):[];

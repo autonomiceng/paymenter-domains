@@ -159,7 +159,7 @@ final readonly class NativePresenter
     private function line(\App\Models\InvoiceItem $item,Operation $op): bool
     {
         $service=$item->reference_type===(new Service)->getMorphClass()&&(int)$item->reference_id===(int)$op->service_id;
-        $retained=in_array($op->action,['renew','privacy_purchase','privacy_renew'],true)&&$item->reference_type===null&&$item->reference_id===null;
+        $retained=$op->action==='renew'&&$item->reference_type===null&&$item->reference_id===null;
         if($op->funding_basis==='complimentary'){return ($service||$retained)&&ComplimentaryInvoices::receipt($op,$item->invoice,$item,$item->invoice->items,$item->invoice->transactions);}
         try{return ($service||$retained)&&(string)$item->quantity==='1'&&PricingRule::minor($op->amount)>0;}catch(\Exception){return false;}
     }

@@ -29,14 +29,6 @@ final class InvoiceDescription
         return self::line('Domain renewal: ', $name, self::term($years).', '.self::period($expiry, $years));
     }
 
-    public static function privacy(string $name, ?string $base, \DateTimeImmutable $issued): string
-    {
-        // Privacy is an independent annual subscription. Renewal starts at its frozen expiry;
-        // purchase dates are expected from invoice day, while dispatch establishes actual cover.
-        $start = $base === null ? $issued : new \DateTimeImmutable($base);
-        return self::line('WHOIS privacy: ', $name, self::term(1).', '.self::period($start, 1));
-    }
-
     public static function complimentary(string $name,string $action,int $years):string
     {return str_replace([' (',')'],[', ',''],self::line('', $name.' '.(['register'=>'registration','renew'=>'renewal','transfer'=>'transfer'][$action]), self::term($years)));}
 

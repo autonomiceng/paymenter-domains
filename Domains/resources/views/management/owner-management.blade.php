@@ -1,4 +1,3 @@
-@use('Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay')
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Settings rows for $caps (customer.settings-row): label with help, current value as a State or On/Off, one action. Editors open in a dialog; risky toggles confirm in one. --}}
 @php $show = $domain->actions['show']; $sheet ??= \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($domain, $support ?? null); $initial = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::initialRead($domain); @endphp
 @php $fills = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::fills(...); $value = \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::class; $st = \Paymenter\Extensions\Servers\Domains\Presentation\State::class; $plain = \Paymenter\Extensions\Servers\Domains\Presentation\Plain::class; $customer = \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer; @endphp
@@ -36,14 +35,7 @@
     $action = $sheet->action($cap);
     $checking = !empty($section['actions']) && \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::checking($domain, $cap);
     if ($cap === 'privacy' && $section !== null) {
-        $annual = MoneyDisplay::perYear($section['price']);
-        $labels = ['privacy_enable' => 'Turn on', 'privacy_disable' => 'Turn off', 'privacy_purchase' => $section['free'] ? 'Turn on' : 'Add for '.$annual, 'privacy_renew' => 'Renew for '.$annual];
-        $pick = static fn (array $keys) => array_intersect_key($section['actions'], array_flip(array_slice(array_values(array_filter($keys, fn ($key) => isset($section['actions'][$key]))), 0, 1)));
-        $privacyActions = match (true) {
-            $state === true => $pick(['privacy_disable', 'privacy_renew']),
-            $state === false => $pick($section['free'] ? ['privacy_enable', 'privacy_purchase'] : ['privacy_purchase', 'privacy_enable']),
-            default => $section['actions'],
-        };
+        $toggle = $state ? 'privacy_disable' : 'privacy_enable';
     }
     $display = !$paused && !$departurePaused && $prepared === null && !empty($section['family']['read_failed']) ? $section['family'] : null;
     if (!$paused && !$departurePaused && ($recordFamilies['read_failed'] ?? false) && in_array($cap,['lock','privacy'],true)) {
@@ -107,7 +99,7 @@
 <span class="domains-row__v"><span class="domains-card__v">{{ $section['recipient'] }}</span>@if ($section['progress']['accepted'] ?? false) <span class="domains-sub" role="status">{{ $section['progress']['text'] }}</span>@endif @if (isset($section['progress']['again'])) <span class="domains-sub">{{ \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::EMAIL_AGAIN }}@include('domains::partials.moment', ['at' => $section['progress']['again']]).</span>@endif @if (isset($section['transferFrom'])) <span class="domains-sub">{{ $section['transferFrom'] }}</span>@endif</span>
 @endif
 @if (!$paused)
-@if ($checking && $wait = ['nameservers' => 'Edit', 'contacts' => 'Edit', 'ds' => 'Add DS record', 'lock' => 'Change', 'privacy' => ($section['free'] ?? false) ? 'Turn on' : 'Add'][$cap] ?? null)
+@if ($checking && $wait = ['nameservers' => 'Edit', 'contacts' => 'Edit', 'ds' => 'Add DS record', 'lock' => 'Change', 'privacy' => 'Change'][$cap] ?? null)
 <span class="domains-row__a"><button class="domains-a domains-linkbtn" type="button" aria-disabled="true" disabled>{{ $wait }}</button></span>
 @elseif ($action === 'nameservers')
 <span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="Edit nameservers">Edit</a></span>
@@ -161,7 +153,7 @@
 </form>
 @endif
 @elseif ($action === 'privacy')
-<span class="domains-row__a">@foreach ($privacyActions as $action => $url)<form method="POST" action="{{ $url }}" class="domains-owner-form domains-inline">@include('domains::partials.form-key')<button class="domains-a domains-linkbtn" type="submit">{{ $labels[$action] }}</button></form>@endforeach</span>
+<span class="domains-row__a">@if (is_bool($state) && isset($section['actions'][$toggle]))<form method="POST" action="{{ $section['actions'][$toggle] }}" class="domains-owner-form domains-inline">@include('domains::partials.form-key')<button class="domains-a domains-linkbtn" type="submit">{{ $state ? 'Turn off' : 'Turn on' }}</button></form>@endif</span>
 @elseif ($action === 'contacts')
 <span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="{{ $domain->owner ? 'Edit' : 'Add' }} contacts">{{ $domain->owner ? 'Edit' : 'Add' }}</a></span>
 @component('domains::management.owner-edit', ['id' => $cap, 'title' => $label, 'open' => $editOpen, 'cancel' => $show, 'buttons' => true])

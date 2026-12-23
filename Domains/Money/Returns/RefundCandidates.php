@@ -21,7 +21,7 @@ final class RefundCandidates
     private const PURCHASES = ['register', 'transfer'];
     private const SENT_REFUSALS = [RegistrationRefusals::CODE, TransferRejections::CODE];
     private const STAFF_CREDIT_CODES = [...self::SENT_REFUSALS, 'refund_approved'];
-    private const ACTIONS = ['register','renew','transfer','privacy_purchase','privacy_renew'];
+    private const ACTIONS = ['register','renew','transfer'];
     /** Closed unpaid orders have freed their name, so only Refunds::creditRetired can credit them. */
     private const SKIPPED = ['transfer_provider_rejected',UnpaidAcquisitionProof::CODE];
     public static function query(Builder $q): Builder

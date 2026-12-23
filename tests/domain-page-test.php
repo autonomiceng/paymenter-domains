@@ -27,7 +27,7 @@ $management=static function(array $more=[]):array {
     $m['glue']+=['records'=>[],'recordCheckHeld'=>false];$m['glue']['actions']=['glue_add'=>'/domains/1/manage/glue_add'];
     $m['ds']+=['records'=>[],'recordCheckHeld'=>false];$m['ds']['actions']=['ds_add'=>'/domains/1/manage/ds_add','ds_delete'=>'/domains/1/manage/ds_delete'];
     $m['lock']['state']=true;
-    $m['privacy']+=['free'=>false,'price'=>'$8.00','state'=>false];$m['privacy']['actions']=['privacy_enable'=>'/domains/1/manage/privacy_enable','privacy_disable'=>'/domains/1/manage/privacy_disable','privacy_purchase'=>'/domains/1/manage/privacy_purchase'];
+    $m['privacy']+=['state'=>false];$m['privacy']['actions']=['privacy_enable'=>'/domains/1/manage/privacy_enable','privacy_disable'=>'/domains/1/manage/privacy_disable'];
     $m['contacts']+=['staged'=>false,'limits'=>\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits('enom'),'saved'=>['first_name'=>'Jane','country'=>'US','phone'=>'+1.6505550100'],'role'=>'registrant','approved'=>null];
     $m['auth_code_email']['route']='Synthetic route.';$m['auth_code_email']['recipient']='Synthetic recipient';
     return array_replace_recursive($m,$more);
@@ -103,8 +103,7 @@ foreach([
 same(null,$unreadRow('nameservers'),'An unread setting without values or actions remains hidden');
 same(false,isset($page['ds']),'No DNSSEC row where nobody signs');
 same(['on','lock'],$shown($page,'lock'),'Transfer lock row');
-same(false,isset($page['privacy']),'Paid privacy is hidden while its DTO data stays intact');
-same(false,$d->management['privacy']['state'],'Hiding privacy does not change stored state');
+same(false,isset($page['privacy']),'Privacy stays hidden until it comes with the domain');
 expect(!str_contains($html,'/manage/privacy_'),'No privacy action leaks onto the customer page');
 expect(str_contains($page['contacts']['text'],'Jane Doe')&&str_contains($page['contacts']['text'],'jane@example.com'),'Owner row: registrant name and email');
 same('contacts',$page['contacts']['opens'],'Contacts open their editor');
@@ -350,7 +349,7 @@ foreach(['redemption'=>['redemption'=>true,'management'=>$management(['auth_code
 // History: changes with dates and renewal invoices.
 $d=$domain(['progress'=>[['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-20'],['label'=>'WHOIS privacy','state'=>'Completed','date'=>'2026-10-21','by'=>'Ada']],'history'=>[['number'=>'INV-7','status'=>'Paid','url'=>'/invoices/7','date'=>'2026-09-30']]]);$history=domainPage($render($d))['history'];
 same([['completed',['2026-10-21'],[]],['completed',['2026-10-20'],[]],['paid',['2026-09-30'],['/invoices/7']]],array_map(static fn($step)=>[$step['state'],array_map(static fn($at)=>substr($at,0,10),$step['dates']),$step['links']],$history),'History steps, newest first: how each ended, when, and its invoice');
-expect(str_contains($history[0]['text'],'Ada')&&!str_contains($history[0]['text'],'WHOIS'),'A privacy change keeps its actor under a neutral label');
+expect(str_contains($history[0]['text'],'Ada'),'A privacy change keeps its actor');
 expect(str_contains($history[2]['text'],'INV-7'),'An invoice step names its invoice');
 
 same(['/domains/1?edit=nameservers#edit-nameservers'],$read($domain(['dnsCorrection'=>true]))['notice']['links'],'Refused registration DNS leads to the nameserver editor');

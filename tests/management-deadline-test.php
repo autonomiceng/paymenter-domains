@@ -98,33 +98,5 @@ $state->during = static fn () => $clock->instant = $clock->now()->modify('+271 s
 $noSend($management->run($op->id, $driver, RequestOrigin::Background), $money);
 same(['GetDomainInfo'], array_column($state->calls, 0), 'Second preparation wire is stopped by shared cap');
 
-// Paid privacy retains a timely response ID even if its second physical readback is too late.
-[$d, $driver] = $holding(placeholderComFixtureName('management-late-readback-placeholder.com')); $state->privacy = false;
-$product->server->settings()->updateOrCreate(['key'=>'domains_privacy_price'], ['value'=>'5.00','type'=>'string']);
-$op = $submit($d, $driver, 'privacy_purchase');
-\App\Helpers\ExtensionHelper::addPayment(Invoice::findOrFail($op->invoice_id), null, $op->amount);
-$money = $nativeMoney(); $state->calls = [];
-$state->during = static fn () => $clock->instant = $clock->now()->modify('+245 seconds');
-$state->afterWrite = static function () use ($clock, $state): void {
-    $clock->instant = $clock->now()->modify('+24 seconds');
-    $state->during = static fn () => $clock->instant = $clock->now()->modify('+2 seconds');
-};
-$result = $management->run($op->id, $driver, RequestOrigin::Background);
-same('uncertain', $result->state, 'Incomplete late readback never confirms purchase');
-same('7001', $result->managementAttempt()?->ack['order_id'], 'Timely final write response ID retained');
-same(['GetDomainInfo','GetWPPSInfo','GetBalance','PurchaseServices','GetDomainInfo'], array_column($state->calls, 0), 'Second physical readback blocked after shared cap');
-same($money, $nativeMoney(), 'Paid readback does not change native finance');
-
-// Explicit reconciliation and interactive billing include their own initial lock waits.
-$state->calls = []; $wait = 251; $waiting = true;
-same('uncertain', $management->reconcile($op->id, $driver)->state, 'Expired reconciliation remains unresolved'); $waiting = false;
-same([], $state->calls, 'Reconciliation capture wait exhausts explicit request budget');
-[$d, $driver] = $holding(placeholderComFixtureName('management-billing-wait-placeholder.com')); $state->privacy = false;
-$money = $nativeMoney(); $waiting = true;
-try { $submit($d, $driver, 'privacy_purchase'); expect(false, 'Expired billing must refuse'); }
-catch (RuntimeException $error) { same('Registrar request deadline reached.', $error->getMessage(), 'Billing deadline refusal'); }
-$waiting = false;
-same([], $state->calls, 'Interactive billing capture wait exhausts explicit request budget');
-same($money, $nativeMoney(), 'Expired billing request creates no native debt');
 $nativeSuccessful = true;
 echo "Management entry deadlines passed\n";

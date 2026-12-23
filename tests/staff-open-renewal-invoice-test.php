@@ -20,9 +20,9 @@ $renewal=Operation::create(['domain_id'=>$d->id,'service_id'=>$d->service_id,'se
     'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::key($d),
     'invoice_id'=>$invoice->id,'action'=>'renew','term'=>1,...StoredWait::seed('payment'),
     'base_expires_at'=>$d->provider_expires_at,'policy'=>['calendar'=>['due'=>$due->format('Y-m-d')]]]);
-// A later privacy bill must not replace the outstanding domain renewal facts.
-$privacy=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$d->user_id,'currency_code'=>'USD','status'=>'pending','due_at'=>$due->copy()->addDay()]));
-$privacyOp=$renewal->replicate();$privacyOp->fill(['operation_key'=>'staff-open-privacy','invoice_id'=>$privacy->id,'action'=>'privacy_renew']);$privacyOp->save();
+// A later order must not replace the outstanding domain renewal facts.
+$order=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$d->user_id,'currency_code'=>'USD','status'=>'pending','due_at'=>$due->copy()->addDay()]));
+$orderOp=$renewal->replicate();$orderOp->fill(['operation_key'=>'staff-open-order','invoice_id'=>$order->id,'action'=>'register']);$orderOp->save();
 $name=static fn(Invoice $of):string=>\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$of->id);
 $shown=static fn()=>[isset(($facts=DomainDecisions::for($d->fresh()))['Next invoice']),$facts['Open invoice']['value']??null];
 same([false,$name($invoice)],$shown(),'An issued renewal invoice is shown, and one that does not match its renewal is not due');
@@ -38,10 +38,10 @@ foreach(['queued','succeeded'] as $state){
 $expiry=$d->provider_expires_at;
 $nextExpiry=$expiry->copy()->addYearNoOverflow();
 $renewal->update(['confirmed_expires_at'=>$nextExpiry]);$d->update(['provider_expires_at'=>$nextExpiry]);
-same([false,$name($privacy)],$shown(),'After a confirmed later expiry the paid invoice belongs to the past cycle');
+same([false,$name($order)],$shown(),'After a confirmed later expiry the paid invoice belongs to the past cycle');
 // Reopening native debt does not restore the closed operation's renewal authority.
 $d->update(['provider_expires_at'=>$expiry]);
 $renewal->update(['state'=>'rejected','safe_code'=>'renewal_cancelled_unpaid']);
 $invoice->update(['status'=>'cancelled']);$invoice->update(['status'=>'pending']);
-same([false,$name($privacy)],$shown(),'Reopened debt for a closed renewal is not due and cannot displace another open invoice');
+same([false,$name($order)],$shown(),'Reopened debt for a closed renewal is not due and cannot displace another open invoice');
 $nativeSuccessful=true;echo "Staff Next invoice reflects the open renewal invoice.\n";

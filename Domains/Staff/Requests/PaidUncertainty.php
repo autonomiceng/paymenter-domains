@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarChec
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountSpendingHolds, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
-use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility, State};
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
@@ -57,25 +57,10 @@ final class PaidUncertainty
         return $notice+['title'=>self::holdSummary($op)??$facts['outcome'],'unconfirmed'=>true,
             'fallback'=>'Ask staff to check status with '.self::registrar($op).' for this unconfirmed request.'];
     }
-    /** The notice line for the account-wide spending hold. The hold stops only paid management orders (WHOIS privacy), never
-     * registrations, renewals or transfers, so the line says that once. Its time is the account hold's: the oldest request holding it.
-     * While WHOIS privacy is not sold the hold stops nothing a customer can order, so there is no line. */
     public static function holdSummary(Operation $op, ?StaffGrants $grants = null): ?string
     {
         $grants ??= Staff::requireView();
-        if (!PrivacyVisibility::SHOWN || !AccountSpendingHolds::matches($op)) { return null; }
-        return 'Until it is settled, only paid WHOIS privacy orders on this '.self::registrar($op).' account wait'.self::since($op).'.';
-    }
-    /** When the account hold began: the oldest request on this account that holds it. Every request on the account shows this one time. */
-    private static function since(Operation $op): string
-    {
-        $at = AccountSpendingHolds::query(Operation::where('account_fingerprint', $op->account_fingerprint))
-            ->select(['id', 'action', 'transition_revision', 'created_at'])->lazyById()
-            ->map(static fn (Operation $order) => StaffReviewHistory::startedAt($order) ?? $order->created_at)->filter()->min()
-            ?? StaffReviewHistory::startedAt($op) ?? $op->created_at;
-        if ($at===null) { return ''; }
-        $time=$at instanceof \DateTimeInterface?$at->getTimestamp():\Illuminate\Support\Carbon::parse((string)$at)->getTimestamp();
-        return ' (on hold since '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($time).')';
+        return null;
     }
     /** The account-wide hold, said where staff look first: the Domains list and the registrar account page. Only a hold staff must clear shows:
      * a request still with the registrar clears by itself. One line per account: the job first, as on a held domain's head, then what it holds.
@@ -97,13 +82,12 @@ final class PaidUncertainty
         $h=collect($holds)->firstWhere('server_id',$server);
         // A server beyond the bounded snapshot still gets its own checked result.
         if($h===null&&count($holds)===100){$h=self::holds($server)[0]??null;}
-        return $h?$h['label'].(PrivacyVisibility::SHOWN?'. Paid WHOIS privacy orders wait.':'. No registrar result yet.'):null;
+        return $h?$h['label'].'. No registrar result yet.':null;
     }
     /** What a held account's paid orders wait for, as one sentence. @param array{name:string,until:string,count:int} $h */
     public static function line(array $h): string
     {
-        return PrivacyVisibility::SHOWN ? 'Paid WHOIS privacy orders on '.$h['name'].' wait until '.$h['until'].'.'
-            : ($h['count']===1?'A paid order on '.$h['name'].' has':'Paid orders on '.$h['name'].' have').' no registrar result yet.';
+        return ($h['count']===1?'A paid order on '.$h['name'].' has':'Paid orders on '.$h['name'].' have').' no registrar result yet.';
     }
     /** @return list<array{server_id:int,label:string,url:?string,until:string,name:string,count:int,state:State}> State is Checking, or Delayed once the oldest held request is past its normal time. */
     public static function holds(?int $server=null, ?array $off=null): array

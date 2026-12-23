@@ -135,7 +135,6 @@ FROZEN_WAIT_SITES = {
     'late-renewal-deadline-test.php': {
         'unchecked addPayment': 3, 'unchecked invoice': 5, 'unchecked run': 7,
     },
-    'management-privacy-test.php': {'unchecked run': 14},
     'management-progress-test.php': {'ledger read': 1},
     'management-send-recovery-test.php': {'ledger read': 1},
     'missing-next-step-test.php': {'wait literal': 2},

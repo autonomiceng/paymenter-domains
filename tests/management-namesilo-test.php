@@ -15,10 +15,6 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 [$d,$driver,$original]=$holding('baseline');
 staffPanel(); $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 same(PrivacyMode::Free,$driver->capabilities()->privacy,'Free privacy declared');
-$forms=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms($management,new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts(fn()=>$driver));
-$before=[$d->operations()->count(),$ms->calls];
-commerceReject(fn()=>$forms->submit($user,$d,'privacy_enable',['privacy'=>'1'],$key()));
-same($before,[$d->operations()->count(),$ms->calls],'Hidden free privacy cannot be enabled by posting the old form');
 foreach (['dns','ds'] as $cap) { same(Support::Supported,$driver->capabilities()->get($cap)->support,'NameSilo takes record changes: '.$cap); }
 same(Support::Unsupported,$driver->capabilities()->get('auth_code_display')->support,'Showing the code is unsupported');
 foreach ([['nameservers',['nameservers'=>['NS3.EXAMPLE.NET.','ns4.example.net']],'changeNameServers'],['lock',['locked'=>false],'domainUnlock'],

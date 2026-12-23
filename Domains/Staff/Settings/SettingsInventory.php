@@ -35,7 +35,6 @@ final class SettingsInventory
     public const LIVE_ACTIVATION = 'domains_live_activation';
     public const BILL_ZONE = 'domains_enom_bill_zone';
     public const BILLING_ENABLED = 'domains_billing_enabled';
-    public const PRIVACY_PRICE = 'domains_privacy_price';
     public const RESTORE_COST = 'domains_restore_cost';
 
     public const HISTORY = 'domains_history_acceptance';
@@ -85,7 +84,6 @@ final class SettingsInventory
         self::LIVE_ACTIVATION => ['owner'=>'LiveActivation', 'type'=>'encrypted-json', 'default'=>null],
         self::BILL_ZONE => ['owner'=>'EnomBillZones', 'type'=>'encrypted-json', 'default'=>['counts'=>[], 'orders'=>[]]],
         self::BILLING_ENABLED => ['owner'=>'RenewalBillingSettings', 'type'=>'boolean', 'default'=>false],
-        self::PRIVACY_PRICE => ['owner'=>'ManagementPrivacy', 'type'=>'decimal-string', 'default'=>null],
         self::RESTORE_COST => ['owner'=>'RestoreCost', 'type'=>'decimal-string', 'default'=>null],
     ];
     private const PRODUCT = [

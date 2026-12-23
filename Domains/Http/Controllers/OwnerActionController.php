@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
-use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,PrivacyVisibility,StaffTime,TransferNotice};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,StaffTime,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 final readonly class OwnerActionController
 {
     public const CODE_SAVED=TransferNotice::CODE_SAVED;
-    public const ACTIONS=['nameservers','contacts','contact_profile','lock','privacy_enable','privacy_disable','privacy_purchase','privacy_renew','auto_renew_off','auth_code_email','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
+    public const ACTIONS=['nameservers','contacts','contact_profile','lock','privacy_enable','privacy_disable','auto_renew_off','auth_code_email','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     public function __construct(private OwnedDomains $owners, private OwnerSetup $setup, private TransferInputs $inputs,
         private DomainManagement $management, private OwnerPorts $ports) {}
     public function code(#[\SensitiveParameter] Request $request,int $domain)
@@ -50,13 +50,10 @@ final readonly class OwnerActionController
     {
         return $this->submit($request,$domain,'setup',function()use($request,$domain):void {
             $d=$this->owners->owned($request->user(),$domain);
-            $privacy=$request->request->get('privacy','0');
-            if (!PrivacyVisibility::SHOWN && $privacy==='1') { throw new OwnerFormValidation(['privacy']); }
-            if (!in_array($privacy,['0','1'],true)) { throw new \Paymenter\Extensions\Servers\Domains\Registration\Execution\SetupValidation(['privacy']); }
             $op=$this->owners->operation($d);
             $defaults=$op ? AcquisitionSetup::ownerDefaults($d,$op,NewDomainDns::forOperation($op)) : (Profiles::of($d->registrar_key)?->implicitNameservers??false);
             $servers=OwnerNameservers::parse(($request->request->all()['nameservers']??null),$defaults,$d->registrar_key,$d->domain);
-            $this->setup->save($request->user(),$domain,['nameservers'=>$servers,'privacy'=>$privacy==='1']);
+            $this->setup->save($request->user(),$domain,['nameservers'=>$servers]);
         },'Setup saved.');
     }
     public function contacts(Request $request,int $domain)
@@ -149,7 +146,7 @@ final readonly class OwnerActionController
             if (is_string($p['role']??null) && in_array($p['role'],['all',...ContactDetails::ROLES],true)) { $input['role']=$p['role']; }
         }
         if (in_array($action,['nameservers','setup'],true) && is_string($p['nameservers']??null) && strlen($p['nameservers'])<=4096) { $input['nameservers']=$p['nameservers']; }
-        if ($action==='setup' && in_array($p['privacy']??null,['0','1'],true)) { $input['privacy']=$p['privacy']; }
+
         if ($action==='lock' && in_array($p['locked']??null,['0','1'],true)) { $input['locked']=$p['locked']; }
         $form=route($action==='setup'?'domains.domains.setup-save':'domains.domains.manage',$action==='setup'?[$domain]:[$domain,$action]);
         return redirect()->route($action==='setup'?'domains.domains.setup':'domains.domains.show',$domain)

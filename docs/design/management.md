@@ -18,8 +18,7 @@ One bounded preparation window runs outside locks. Current owner, staff permissi
 funding, lifecycle, configuration and all original desired inputs are checked again before a
 single seal. The exact live request/context/driver grant is consumed once immediately before
 one write. A descriptor cannot authorize itself. The account slot is shared with acquisition
-and renewal. Paid privacy refuses unresolved account spending instead of assuming an in-flight
-charge is zero. Unknown cost/balance refuses sending; no retail/cost floor exists.
+and renewal.
 
 Every write obtains fresh owned readback for its named section. Email acceptance means only
 that the provider accepted an email request, never delivery or a displayed code. A ten-minute
@@ -34,19 +33,7 @@ use the normal account read allowance. The first twenty completed reads stay app
 a monotonic recovery number and latest result retain bounded recovery evidence. Crashes
 and failed reads spend the interval without reopening dispatch. Expired sealed workers become uncertain; expired unsealed workers become held and definitely unsent, even with writes disabled.
 
-Paid privacy creates one positive USD native null-reference invoice line using locked `domains_privacy_price`
-and native exclusive tax once. It is independent of domain renewal and cannot activate or annualize a Service.
-Issued routing/price/membership is immutable. Sending requires the entire native invoice's current net
-succeeded funding. Purchase expects one year from dispatch day (source ±one-day date tolerance); renewal
-requires the originally observed privacy base plus exactly one year. A captured original order ID and
-full-year readback are both required. Fresh GetOrderDetail must match that captured ID, one domain/item,
-successful/closed status and exactly one year before confirmation. Acknowledgements are retained before
-readback; missing original acknowledgement cannot be invented by observation. Read-only resolution requires
-current readable binding, independently of write gates, staff rights or lifecycle pauses. Staff can return the
-payment of a paid, held, definitely-unsent request once (`Refunds::refundHeld`, then `creditRejected`): a card
-share goes back to its original card payment and any other share becomes account credit (`ReceiptReturns::reserve`).
-A sealed or unknown request cannot be returned this way. The return keeps the acquired domain and native
-financial history.
+Privacy changes use the existing domain and have no separate invoice. Enom requires an existing service.
 
 ## Source scenario inventory
 
@@ -58,7 +45,6 @@ financial history.
 | Contacts one role/all four in one request; optional fields; collected roles; malformed/conflicting aliases | `management-test`; the owner form always sends all four, so a NotCollected role is skipped; a one-role request read back NotCollected can never confirm and ends `rejected`, not uncertain, because Enom accepts writes to roles it no longer keeps; `Contacts::read` and existing `enom-read-test` retain attributed fields/NotCollected/conflicting aliases; no account profile mutation |
 | SetRegLock/GetRegLock and provider renewal-off | `management-test`; nullable flags never fabricate desired state; customer provider-renewal enable remains unsupported |
 | epp_email success/unknown/cooldown; epp_sync acknowledgement | Email action tested with cooldown; acknowledgement-only sync has no retrieval result and is explicitly unsupported. No plaintext auth-code capability |
-| billPrivacy/purchase/renew/full-term expiry/unknown/unsent refund | `management-privacy-test`; source invoice retail semantics retained; provider spending uses fresh known cost/balance |
 | EnableServices/DisableServices existing subscription | `management-privacy-test`; toggles have no invoice; free privacy ports use the same actions without paid assumptions |
 | SetHosts complete 0–50, all source types, MX-only preference, TXT bytes, stale preimage | `management-records-test`; `ManagementInput` retains A/AAAA/CNAME/URL/FRAME/MX/MXE/TXT; an empty list is a reply with `DomainServices/HostRecords` (True or blank) and no `host` |
 | SetDomainSRVHosts service/protocol/target/uints; a name below the domain sent as `TCP.office`; unordered readback; explicit empty srv-records container | `management-records-test`; each send reuses the HostIDs read just before it (`Enom/SrvRecords`), because Enom keeps a record left out when the same call adds one without an ID |
@@ -88,10 +74,7 @@ payload/readback vocabulary and price units still need controlled provider accep
 The seal, current funding check and atomic account slot are committed together by `consume`, immediately
 before the single exchange. Preparation failures and rejected consume remain unsealed. Queued, held and unpaid
 definitely-unsent management requests do not block renewal. `retire` requires current owner/staff permission,
-matching frozen identity and no seal; unpaid privacy is owner-only, requires an untouched native
-pending/cancelled invoice, and cancels that invoice. Paid or financially touched requests cannot retire.
-Paid privacy requests require enabled management gates
-and the owner before any provider read/invoice.
+matching frozen identity and no seal.
 
 Neutral inputs: nameservers list; contacts role/contact using the contact field schema; lock boolean;
 privacy/email/renewal-off empty input; DNS/SRV records plus preimage_digest; DS tuple;
@@ -101,18 +84,11 @@ Result facts: nameservers, locked, contacts/collected, auto_renew, privacy allow
 auto_renew/expiry/cost, records (DNS/SRV/DS), or glue host/IP. Facts stay encrypted and are not DTOs.
 Acknowledgement IDs are retained only through the live sent grant, never from observation facts.
 
-Late native payments on proven unsent privacy retirements are returned once (`Refunds::creditLate`): a card
-receipt goes back to its original card payment, or a return the gateway already made is adopted
-(`ReceiptReturns::adoptClosed`); other receipts become account credit. Staff can retry a failed return. Older or
-unresolved evidence stays in review, with no new purchase or history deletion.
-
 Documented Enom validation/policy/glue refusals are normalized separately from unknown errors. A documented
 nonfinancial refusal is terminal rejected when readback does not confirm or is unavailable; it retains sealed
 provider-refusal evidence and releases peer/renewal blocking. Any sealed uncertain operation, including
 nonfinancial actions and auto-renewal-off, still blocks its own domain until resolved; it never blocks
-spending on another domain merely because it is nonfinancial. Paid privacy refusals remain financially
-uncertain: no sent or possibly-sent request is credited. No refusal label creates unsent proof. Account
-spending checks include paid invoices/acquisition/renewal spending only. Slot availability is checked before
+spending on another domain merely because it is nonfinancial. Slot availability is checked before
 claim and acquired at consume. A temporary postclaim slot/spending conflict or our own call limit leaves the
 request queued and uses no try. A failed preparation is held and queued again after 15 minutes, up to five
 times. Both may be claimed again only before any seal; old contexts fail changed-stamp validation, and the
@@ -215,7 +191,7 @@ Nameservers, transfer lock, contacts, DNS/SRV and auth-code email save one durab
 then enter the interactive engine after the response, after commit. This path has our 75-second
 execution budget and needs no permanent worker. The existing minute scheduler/worker remains
 recovery if the response process dies or cannot start. Claims and send seals are unchanged;
-a sealed unclear reply can only be read back. Privacy keeps its existing payment and queue path.
+a sealed unclear reply can only be read back.
 
 Under the domain lock, new nonces for the same unfinished setting return its operation. A new
 choice retires an older definitely-unsent, unsealed request; claimed or sealed work finishes
