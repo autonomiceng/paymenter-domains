@@ -64,7 +64,7 @@ final class RegistrarFacts
             return AccountStatus::for($configuration,true,AccountStatus::TEST_MODE_OFF);
         }
         if ($configuration==='configuration_unavailable'&&$account&&!app(AccountBindings::class)->hasRegistrar($account->registrar_key)) {
-            return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is off in this site’s configuration.','Your site admin can turn it on.', false);
+            return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is off in this site’s configuration.','Your site admin can turn it on.','Off in site settings', false);
         }
         if ($configuration!=='matched'||!$account) { return AccountStatus::for($configuration); }
         $refusal=array_key_exists('login_refused',$account->getAttributes())?$account->login_refused:AccountReadBudget::loginRefused((int)$server->id);
@@ -73,12 +73,12 @@ final class RegistrarFacts
         if ($account->processing_enabled&&($why=self::notSelling($account, $sales))!==null) { return AccountStatus::notSelling($why); }
         return AccountStatus::for($configuration,(bool)$account->processing_enabled);
     }
-    /** What the registrar refused, then the step when the fix is in its own account. @return array{string,?string} */
+    /** What the registrar refused, the step when the fix is in its own account, and the refusal in a few words. @return array{string,?string,string} */
     public static function refusedLogin(string $registrar, ?string $refusal): array
     {
         $name=TldFacts::registrar($registrar);[$what,$ip]=[...explode(' ',(string)$refusal),null];
-        return $what===LoginRefused::ADDRESS?[$name.' rejected this server’s IP address.','Allow this server’s address '.($ip===null?'':'('.$ip.') ').'in your '.$name.' account.']
-            :[$name.' rejected the '.($registrar==='enom'?'user ID or API token':'API key').'.',null];
+        return $what===LoginRefused::ADDRESS?[$name.' rejected this server’s IP address.','Allow '.($ip??'this server’s IP address').' in your '.$name.' account.','Server IP rejected']
+            :[$name.' rejected the '.($registrar==='enom'?'user ID or API token':'API key').'.',null,$registrar==='enom'?'ID or token rejected':'API key rejected'];
     }
     /** Staff words for something they tried while the login is refused, linked to the account, which says what to fix. HTML. */
     public static function refusedLoginHelp(int $server): string

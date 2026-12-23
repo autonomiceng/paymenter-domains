@@ -715,7 +715,7 @@ final class SettingsActions
                     .($error instanceof \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\CatalogueImportFailure?' '.TldFacts::syncCause($error->failureCode).'.':''),
                 StaffSettingsWrites::CHECKS_OFF=>'Connection checks are off on this site. '.self::NOT_SENT,
                 IdentityRefused::CREDENTIALS_REFUSED=>'Enom refused the user ID or API token. Check both for this account type.',
-                LoginRefused::MESSAGE=>trim(implode(' ',RegistrarFacts::refusedLogin((string)Account::where('server_id',$server)->value('registrar_key'),AccountReadBudget::loginRefused($server)))),
+                LoginRefused::MESSAGE=>trim(implode(' ',array_slice(RegistrarFacts::refusedLogin((string)Account::where('server_id',$server)->value('registrar_key'),AccountReadBudget::loginRefused($server)),0,2))),
                 IdentityRefused::UNAVAILABLE=>'Enom did not confirm this account. Nothing was saved. Try again later.',
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNCONFIRMED=>'Registrar key could not be confirmed. Nothing was saved. Check the API details and try again.',
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNANSWERED=>self::registrarName($data)." didn't answer. Nothing was saved. Try again in a few minutes.",

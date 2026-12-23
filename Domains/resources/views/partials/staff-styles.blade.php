@@ -8,7 +8,7 @@
 .domains-mono,.domains-wrap,.domains-panel-head-title,.domains-row .fi-in-entry-content-col{overflow-wrap:anywhere}
 /* The invoice keeps its due date beside it; on a phone what follows the head's link has its own line. */
 .domains-panel-head-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{display:flex;flex-basis:100%}}
-.domains-panel-head-group:has([data-domains-phone]){display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}}
+.domains-panel-head-group:has([data-domains-phone]),[data-domains-wide]+[data-domains-phone]{display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}[data-domains-wide]{display:none}[data-domains-wide]+[data-domains-phone]{display:inline}}
 /* A time stays with its AM or PM and its zone. */
 .domains-panel-val time{white-space:nowrap}
 .domains-title{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0}

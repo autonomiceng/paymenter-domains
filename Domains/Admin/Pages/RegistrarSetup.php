@@ -88,7 +88,7 @@ class RegistrarSetup extends QueryListPage
             Column::text('registrar','Registrar',fn(Server $s): ?string=>$row($s)['account']?TldFacts::registrar($row($s)['account']->registrar_key):null),
             Column::text('mode','Mode',fn(Server $s): ?string=>$row($s)['connected']?RegistrarFacts::mode($row($s)['account']):null),
             Column::value('status','Account status',fn(Server $s): Value=>Value::state(RegistrarFacts::state($row($s)['status']),Reader::Staff,null,'registrar-'.$s->id)),
-            Column::note('note','Note',fn(Server $s): ?string=>$row($s)['note']['text'])->actWhen(fn(Server $s): bool=>$row($s)['note']['act']),
+            Column::note('note','Note',fn(Server $s): ?string=>$row($s)['note']['text'])->actWhen(fn(Server $s): bool=>$row($s)['note']['act'])->phone(fn(Server $s): ?string=>$row($s)['status']['short']??null),
             Column::value('balance','Balance',fn(Server $s): ?Value=>self::balance($row($s),(int)$s->id))->end(),
             Column::value('due','Due in 30 days',fn(Server $s): ?Value=>($due=$row($s)['balance']['due']??null)===null?null:Value::fact(Fact::moneyText($due)))->end(),
             Column::value('checked','Balance checked',fn(Server $s): ?Value=>($at=$row($s)['balance']['checked']??null)===null?null:Value::fact(Fact::date($at,Reader::Staff)))->optional(),
