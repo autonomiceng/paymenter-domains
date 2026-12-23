@@ -23,6 +23,8 @@ class Management extends ManagementProtocol
 {
     /** NameSilo's "already set, no update made" reply per command (recorded 2026-12-22). */
     private const ALREADY=['removeAutoRenewal'=>'reply_code:251','domainLock'=>'reply_code:252','removePrivacy'=>'reply_code:256'];
+    /** Codes that say a record command was not done: the documented refusals, and the two NameSilo gives a refused record (measured 2026-12-23). */
+    private const NOT_DONE=[...ResponseParser::REFUSALS,200,210,280];
     private readonly \SensitiveParameterValue $wire;
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange,
         private readonly array $dsFacts = DsRegistryPolicy::DEPLOYMENT_FACTS, private readonly Clock $clock = new SystemClock)
@@ -171,8 +173,8 @@ class Management extends ManagementProtocol
         if ($r->action === 'dns') { return $this->applyDns($r, $c); }
         if (self::dsAction($r->action)) {
             // The inherited one-use engine grant remains the only path to a physical mutation.
-            $mapping = $this->dsMapping($r, true); $this->write($r, $c, $mapping->command, $mapping->parameters());
-            return $this->observe($r, $c);
+            $mapping = $this->dsMapping($r, true);
+            return $this->settle($r, $c, $mapping->command, $this->write($r, $c, $mapping->command, $mapping->parameters()));
         }
         $p = $r->payload(); $args = ['domain' => $r->name];
         if ($r->action === 'nameservers') { foreach ($p['nameservers'] as $i => $ns) { $args['ns'.($i + 1)] = $ns; } }
@@ -271,12 +273,20 @@ class Management extends ManagementProtocol
     private function applyDns(ManagementRequest $r, RequestContext $c): ManagementResult
     {
         $mapping = DnsSequence::mapping($r->name, $r->payload()['delta']);
-        $ack = Dns::acknowledgement($this->write($r, $c, $mapping->command, $mapping->parameters()), $mapping);
+        $body = $this->write($r, $c, $mapping->command, $mapping->parameters()); $ack = Dns::acknowledgement($body, $mapping);
         if ($ack->outcome === Outcome::Success && is_string($ack->value('record_id'))) {
             $facts = ['record_id'=>$ack->value('record_id')]; $this->acknowledge($r, $c, $facts);
             $r = new ManagementRequest($r->binding, $r->key, $r->name, $r->action, $r->payload(), $r->providerId, domainId: $r->domainId, sequence: [...$r->sequence(), 'ack'=>$facts]);
         }
-        return $this->observe($r, $c);
+        return $this->settle($r, $c, $mapping->command, $body);
+    }
+    /** A DNS or DS step is refused when NameSilo says so and the complete list read right after is still the one the step started from. */
+    private function settle(ManagementRequest $r, RequestContext $c, string $command, #[\SensitiveParameter] string $body): ManagementResult
+    {
+        $read = $this->observe($r, $c); $after = $read->facts()['sequence_preimage']; $reply = json_decode($body, true, 24);
+        if (($reply['request']['operation'] ?? null) !== $command || !in_array((int) ($reply['reply']['code'] ?? 0), self::NOT_DONE, true) || $after['state'] !== 'complete') { return $read; }
+        $records = $r->action === 'dns' ? DnsSequence::records(...) : Ds::records(...);
+        return $records($after) === $records($r->sequence()['preimage']) ? new ManagementResult(false, false, $read->facts(), true) : $read;
     }
     private function observeDns(ManagementRequest $r, RequestContext $c): ManagementResult
     {

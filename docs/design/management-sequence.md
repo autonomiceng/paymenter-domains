@@ -13,6 +13,10 @@ Each entry advances at most one delta. Claims and consumption require unchanged 
 authority and configuration plus verified predecessor evidence. The next preimage comes
 only from that predecessor's retained, independent readback.
 
+A delta the registrar refused ends the whole request (`ManagementSequence::refuse`): confirmed deltas stay, the rest is
+closed unsent, and a new save is accepted at once. NameSilo's rule for a refusal is under
+[refused records](api-contract.md#refused-records).
+
 Unknown or possibly sent deltas are reconciled by reads and never replayed. A failed
 unsealed preparation or retained, exact unconsumed-reservation proof permits the existing
 save/retirement boundary to close remaining unsent work. So does a changed configuration once the next delta

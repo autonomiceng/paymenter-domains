@@ -52,11 +52,11 @@ final readonly class DnsPage
         return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&isset($dns['actions']['dns']),$sending,$full,$failed,
             $dns['saved']?self::saved($d,$page,$undone==='nameservers'):null,$moving,$partial);
     }
-    /** How a save ended without being saved, for what was still $asked. Only a recorded refusal is the registrar's. A sequence ends early only when its rest was never sent. */
+    /** How a save ended without being saved, for what was still $asked. Only a recorded refusal is the registrar's. A sequence that ends early without one never sent its rest. */
     private static function ending(Operation $op,string $asked,bool $partly): string
     {
-        if (ManagementSequence::plan($op->policy['management'])!==null) { return $partly?$asked.' left':'unsent'; }
-        return match(ManagementEvidence::outcome($op)) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',default=>'unconfirmed' };
+        if ($partly) { return $asked.' left'; }
+        return match(ManagementEvidence::outcome($op)) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',default=>ManagementSequence::plan($op->policy['management'])!==null?'unsent':'unconfirmed' };
     }
     private static function saved(Domain $d,OwnedDomain $page,bool $failed): array
     {

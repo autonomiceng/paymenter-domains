@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 staffPanel();storefrontViews();
-$wire=(object)['records'=>[],'writes'=>[],'fault'=>'','next'=>0,'ds'=>[]];
+$wire=(object)['records'=>[],'writes'=>[],'fault'=>'','next'=>0,'ds'=>[],'answer'=>null];
 $dnsExchange=static function($origin,$cmd,$p,$timeout)use($wire,$managementExchange):string {
     if(!str_starts_with($cmd,'dns')){return $managementExchange($origin,$cmd,$p,$timeout);}
     $reply=['code'=>300,'detail'=>'synthetic'];
@@ -34,6 +34,7 @@ $dnsExchange=static function($origin,$cmd,$p,$timeout)use($wire,$managementExcha
         $reply=$wire->ds?$reply+['ds_record'=>$wire->ds]:['code'=>300,'detail'=>'You have not created any DS records for this domain yet.'];
     }else{
         $wire->writes[]=$cmd;$old=null;
+        if($answer=$wire->answer?->__invoke($cmd)){return json_encode(['request'=>['operation'=>$cmd],'reply'=>$answer],JSON_THROW_ON_ERROR);}
         foreach($wire->records as $i=>$r){if($r['record_id']===($p['rrid']??null)){$old=$r;unset($wire->records[$i]);}}
         if($cmd!=='dnsDeleteRecord'){$id='made'.(++$wire->next);$reply['record_id']=$id;
             $wire->records[]=['name'=>$p['rrhost']===''?'@':$p['rrhost'],'type'=>$p['rrtype']??$old['type'],'address'=>$p['rrvalue'],'mx_pref'=>$p['rrdistance']??10,'record_id'=>$id,'ttl'=>$p['rrttl']];}
@@ -63,7 +64,7 @@ $post=function(array $rows)use(&$d,$management,$ports,$user,$section){return (ne
 $setup=function(string $label,array $rows,array $nameservers=['NS1.DNSOWL.COM.','ns2.dnsowl.com','ns3.dnsowl.com'])use($holding,&$binding,$wire,$dnsExchange,&$driver,&$d,$ms,$clock) {
     [$d]=$holding($label);\App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
     $ms->ns=$nameservers;$d->observation=ObservationProjection::recordNameservers($d,NameserverEvidence::observed($nameservers,'namesilo_domain_info',$clock->now()));$d->save();
-    $wire->records=$rows;$wire->writes=[];$wire->fault='';$driver=new Management($binding,$dnsExchange);
+    $wire->records=$rows;$wire->writes=[];$wire->fault='';$wire->answer=null;$driver=new Management($binding,$dnsExchange);
 };
 $staffPage=function()use(&$d,$staff){return Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);};
 $progress=function(string $want,bool $warning=false)use(&$d,$owners,$request,$page,$text,$staffPage):void {

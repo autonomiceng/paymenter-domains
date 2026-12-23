@@ -117,7 +117,7 @@ trait ManagementReadback
             Operations::apply($op, OperationEvent::Reply, [
                 'safe_code' => $email ? 'auth_email_accepted' : ($ok ? 'readback_confirmed' : ($refused?$result->reason??'management_provider_refused':'management_unconfirmed')),
                 'completed_at' => ($ok||$terminal) ? $this->clock->now() : null], $ok ? 'succeeded' : ($terminal ? 'rejected' : 'uncertain'));
-            if ($terminal) { ManagementSequence::refuseParent($op, $l['operations'], $this->clock->now()); }
+            if ($terminal) { ManagementSequence::refuse($op, $l['operations'], $this->clock->now()); }
             $known = $ok && $confirmed && ManagementEvidence::resolved($op,$l['domain']);
             if ($known) {
                 $section = ManagementProgress::setting($op->action);
