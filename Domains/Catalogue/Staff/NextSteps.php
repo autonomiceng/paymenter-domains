@@ -147,7 +147,7 @@ final class NextSteps
         $cause=OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld);
         if($cause===TldFacts::UNSUPPORTED[0]){return 'Checkout can’t collect the required details. Another registrar is needed.';}
         $reason=TldFacts::unmet($cause);
-        return $reason.' for .'.$t->tld.'. '.TldFacts::fixText($reason);
+        return $reason.' for .'.$t->tld.'. '.TldFacts::fixText($reason,tld: $t);
     }
     /** When the queued read runs, in the viewer's time zone like the other staff times. */
     private static function nextCheck(int $at): HtmlString

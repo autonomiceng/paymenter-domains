@@ -192,9 +192,11 @@ final class TldFacts
     /** Change registrar needs both rights, so registrar hints name it only to staff who can use it. */
     public static function canChangeSeller(): bool
     {return Staff::can(Staff::POLICY)&&Staff::can(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::permission('seller'));}
-    public static function fixText(string $reason,?bool $changeSeller=null):string
+    /** With $tld, Change registrar is the fix only where another account can sell it. */
+    public static function fixText(string $reason,?bool $changeSeller=null,?Tld $tld=null):string
     {
         if(self::needsNameservers($reason)){return \Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::fix(Staff::canEditDefaultDns());}
+        if($tld!==null&&self::unsupported($reason)&&!TldRegistrar::alternative($tld,$seller=self::sellerId($tld->tld))){return TldRegistrar::none($seller!==null);}
         if(self::unsupported($reason)){return ($changeSeller??self::canChangeSeller())?self::SELL_ELSEWHERE:self::ASK_SELLER;}
         return $reason===self::NO_SELLER&&!($changeSeller??self::canChangeSeller())?self::ASK_SELLER:(self::FIXES[$reason]??'');
     }

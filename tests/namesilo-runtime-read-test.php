@@ -140,6 +140,15 @@ $deny(fn()=>$reader->balance($context()));$store($credentials,$facts);
 $beforeUsage=$usage();config(['domains.namesilo_live.accounts.'.$identity.'.daily_call_cap'=>$beforeUsage['used']]);
 $deny(fn()=>$reader->balance($context()));same($beforeUsage,$usage(),'Cap refusal cannot consume another call');
 config(['domains.namesilo_live.accounts.'.$identity.'.daily_call_cap'=>100]);
+// NameSilo answers a refused key with its own code. After one such reply every read stops before it is sent, except one balance read a day.
+$balanceReply=$GLOBALS['runtimeWire']['fixtures']['getAccountBalance']['reply'];$GLOBALS['runtimeWire']['fixtures']['getAccountBalance']['reply']=['code'=>110,'detail'=>'Invalid API Key'];
+$limited=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+240 seconds'),new RequestBudget(10),$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock),stopOnReadFailure:true);
+$sent=static function(callable $work):int {$before=count($GLOBALS['runtimeWire']['calls']);try{$work();}catch(\Throwable){}return count($GLOBALS['runtimeWire']['calls'])-$before;};
+same([1,0,0],[$sent(fn()=>$reader->balance($limited())),$sent(fn()=>$reader->balance($limited())),$sent(fn()=>$reader->readDomain('example.com',$limited()))],'A refused key stops the next reads');
+$clock->instant=$clock->instant->modify('+1 day');
+same([1,0],[$sent(fn()=>$balances->daily($account)),$sent(fn()=>$balances->daily($account))],'One balance read a day tries the key again');
+$clock->instant=$clock->instant->modify('+1 day');$GLOBALS['runtimeWire']['fixtures']['getAccountBalance']['reply']=$balanceReply;
+same([1,1],[$sent(fn()=>$balances->daily($account)),$sent(fn()=>$reader->readDomain('example.com',$limited()))],'A daily read the registrar accepts ends the pause');
 // A transport timeout remains unresolved and counted, without fallback or a retry.
 $GLOBALS['runtimeWire']['fail']=true;$before=count($GLOBALS['runtimeWire']['calls']);$beforeUsage=$usage();
 $denyTimeout=false;try{$reader->balance($context());}catch(\Throwable $e){$denyTimeout=true;expect(!str_contains($e->getMessage().$e->getTraceAsString(),'placeholder-rotated-key'),'Timeout redacts rotated key');}

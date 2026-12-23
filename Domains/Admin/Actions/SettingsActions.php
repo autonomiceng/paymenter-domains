@@ -538,11 +538,7 @@ final class SettingsActions
     private static function previewRegistrarRequirement(Tld $t): string
     {
         $reason=TldFacts::unmet(OfferTerms::unsupportedCause(OfferState::facts($t->catalogue_facts),(string)$t->registrar_key,(string)$t->tld));
-        $seller=TldFacts::sellerId($t->tld);
-        if(!TldFacts::needsNameservers($reason)&&!TldRegistrar::selectable(TldRegistrar::choices((int)$t->id),$seller)){
-            return $reason.'. '.TldRegistrar::none($seller!==null);
-        }
-        return $reason.'. '.TldFacts::fixText($reason);
+        return $reason.'. '.TldFacts::fixText($reason,tld: $t);
     }
     /** What saving Default pricing publishes: TLDs on enabled accounts, and who waits for a price sync. */
     private static function reach(): array

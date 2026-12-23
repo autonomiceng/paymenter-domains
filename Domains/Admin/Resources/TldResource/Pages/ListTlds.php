@@ -92,7 +92,7 @@ class ListTlds extends RecordListPage
             Column::value('cost','Cost',fn(Tld $t): Value=>$this->price($t,'cost'))->end()->visibleWhen(fn()=>$this->grants()->costs),
             Column::value('holders','Domains',fn(Tld $t): Value=>Value::fact(Fact::count((int)$this->fact($t)['holders']))),
             Column::value('status','Status',fn(Tld $t): Value=>Value::state($this->fact($t)['sales']['label']==='For sale'?State::ForSale:State::NotForSale,Reader::Staff,null,'tld-'.$t->id)),
-            Column::note('note','Note',fn(Tld $t): ?string=>($reason=$this->fact($t)['sales']['reason'])?trim($reason.'. '.TldFacts::fixText($reason,$changeSeller)):null),
+            Column::note('note','Note',fn(Tld $t): ?string=>($reason=$this->fact($t)['sales']['reason'])?trim($reason.'. '.TldFacts::fixText($reason,$changeSeller,$t)):null),
         ];
     }
     protected function filters(): array
