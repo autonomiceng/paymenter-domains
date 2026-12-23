@@ -22,7 +22,7 @@ final class OwnerRecords
             && count(array_unique(array_column($pair,'address')))===1 ? reset($pair)['address'] : null;
     }
     /** False is off. True is on without a confirmed address. Null leaves individual redirects in DNS. */
-    public static function forwarding(Domain $d,array $records): ?array
+    public static function forwarding(Domain $d,array $records,bool $stopped=false): ?array
     {
         $profile=Profiles::of($d->registrar_key);
         if (!$profile || RegistrationDns::registrarDns($d)!==true) { return null; }
@@ -31,11 +31,12 @@ final class OwnerRecords
         $blocked=$native && (bool)$state;
         $spare=$state===false && isset($records['dns']) && (!$profile->separateSrv || ($records['srv']??null)===[])
             && $profile->spare([...$records['dns'],...($records['dns_fixed']??[])]);
-        $show=$profile->forwarding && ($state || $spare || !$native && $state===null);
+        $show=$profile->forwarding && ($state || $spare || !$native && $state===null || $stopped && $state===false && isset($records['dns']));
+        $unavailable=!$state && !$spare;
         if (!$show && !$blocked) { return null; }
         $value=match($state) { true=>'On · Destination unknown',false=>'Off',null=>'In DNS records',default=>$state };
         $risk=$blocked?'This stops forwarding and may interrupt your website and email.':($state?'Forwarding won’t apply on the new nameservers. '.ManagementForms::NAMESERVERS_RISK:ManagementForms::NAMESERVERS_RISK);
-        return compact('state','value','blocked','show','risk')+['digest'=>hash('sha256',serialize($state))];
+        return compact('state','value','blocked','show','risk','unavailable')+['digest'=>hash('sha256',serialize($state))];
     }
     /** Records a registrar takes for one domain, over all its lists. */
     public const LIMIT=50;

@@ -27,6 +27,8 @@ foreach ([[$first,'','succeeded'],[false,'refused','rejected'],[$next,'','succee
     $input=['digest'=>$row['digest']]+($target?['target'=>$target]:['stop'=>'1']);
     $controller->manage($post('forwarding',$input),$d->id,'forwarding');
     $op=$d->operations()->where('action','forwarding')->latest('id')->firstOrFail();
+    $queued=$owners->present($d->fresh())->management;
+    same([[],[]],[$queued['dns']['actions'],$queued['nameservers']['actions']],'A queued forward withholds competing editors');
     same($expected,$management->run($op->id,$driver)->state,'Forwarding outcome');
     $management->run($op->id,$driver);
     same(1,count(array_filter($state->calls,fn($call)=>$call[0]==='SetHosts')),'A forward uses one host save');
@@ -40,6 +42,8 @@ foreach ([[$first,'','succeeded'],[false,'refused','rejected'],[$next,'','succee
     }
     if (!$target && !$fault) {
         same([$other],$state->dns,'Stop keeps other records');
+        $stopped=$forward();
+        same([false,[]],[$stopped['state']??null,$stopped['actions']??null],'Stop stays visible without setup when another record remains');
         $state->dns=[];$readZone();
     }
 }

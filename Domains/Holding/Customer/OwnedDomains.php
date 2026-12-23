@@ -298,6 +298,7 @@ final readonly class OwnedDomains
         }
         if ($caps) { $setup['maxNameservers']=$profile?->maxNameservers??Profiles::MAX_NAMESERVERS; }
         try { $contactOperations=$forms?self::pageContactOperations($d,$entries):collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
+        $progressBySetting=$forms?ManagementProgress::for($d):[];
         if ($forms) {
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
             $labels+=['dns'=>'DNS records',...(($profile?->separateSrv??true)?['srv'=>'SRV records']:[]),'ds'=>'DNSSEC'];
@@ -354,7 +355,7 @@ final readonly class OwnedDomains
             }
             // The types the page offers, and the rows we can only show.
             if (isset($management['dns'])) { $management['dns']+=['fixed'=>$records['dns_fixed']??[],'types'=>$profile?->dnsTypes??array_keys(DnsRecord::TYPES)]; }
-            $forward=OwnerRecords::forwarding($d,$records);
+            $forward=OwnerRecords::forwarding($d,$records,$progressBySetting['forwarding']['stopped']??false);
             if ($forward && isset($management['dns'])) {
                 $management['dns']['blocked']=$forward['blocked'];
                 if (isset($management['nameservers'])) { $management['nameservers']['risk']=$forward['risk']; }
@@ -368,26 +369,27 @@ final readonly class OwnedDomains
             // DNS records have a page of their own for every type.
             $url=static fn(string $form)=>in_array($form,['dns','srv'],true)?route('domains.domains.dns',$d->id):route('domains.domains.manage',[$d->id,$form]);
             $section['url']=$url($key); $section['actions']=[];
-            if (!empty($section['unavailable']) || ($key==='forwarding' && $section['state']===null)) { continue; }
+            if (!empty($section['unavailable'])) { continue; }
             $intents=match($key) { 'contacts'=>['contacts'],
                 'ds'=>['ds_add','ds_delete'],'glue'=>['glue_add','glue_update','glue_delete'],
                 'privacy'=>['privacy_enable','privacy_disable'],default=>[$key] };
             foreach ($intents as $form) { $section['actions'][$form]=$url($form); }
         } unset($section);
-        $progressBySetting=$forms?ManagementProgress::for($d):[];
         $unavailable=$forms && $d->status==='active' && $service?->status==='active'; $refused=null;
         if ($management && $forms) {
             $all=array_merge(...array_values(array_map(fn($section)=>array_keys($section['actions']),$management)));
             try { $allowed=Runtime::management($d,$this->engine)?->available($d->service->user,$d,$this->ports->forDomain($d),$all,$refused)??[]; } catch (\Throwable) { $allowed=[]; }
             // While one change runs the registrar takes no other (DomainManagement::available refuses with its id), so the rows
             // the registrar supports keep their values and say when they open.
+            $forwardPending=$progressBySetting['forwarding']['pending']??false;
+            if ($forwardPending) { $allowed=array_diff($allowed,['nameservers','dns','srv','forwarding']); }
             $busy=is_int($refused)?array_key_first(array_filter($progressBySetting,fn($row)=>$row['pending'])):null;
             $busyLabel=$busy===null?null:self::lowerKeepingAcronyms(collect($management)->first(fn($section,$key)=>ManagementProgress::setting($key)===$busy)['label']??str_replace('_',' ',$busy));
             foreach ($management as $key=>&$section) {
                 $wanted=array_keys($section['actions']);
                 $section['actions']=array_intersect_key($section['actions'],array_flip($allowed));
                 if (DepartureChecks::suspected($d)&&in_array($key,['ds','glue',...DepartureChecks::REGISTRAR],true)) { $section['departurePaused']=true;continue; }
-                if ($key==='forwarding' || !empty($section['unavailable']) || $section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
+                if ($key==='forwarding' || $forwardPending || !empty($section['unavailable']) || $section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
                 $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);
                 if ($busyLabel!==null && $supported) { $section['waiting']='Available when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' is complete.'; } else { unset($management[$key]); }
             } unset($section);

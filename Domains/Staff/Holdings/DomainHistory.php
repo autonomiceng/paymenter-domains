@@ -139,6 +139,7 @@ final class DomainHistory
         }
         $status=RequestFacts::status($entry,$ordersOff,$domain);
         $reason=$status['reason'];
+        if ($entry->action==='forwarding' && $reason===StaffReviewHistory::sendEvent($entry)) { $reason=null; }
         if ($entry->state==='queued'&&$ordersOff&&$reason!==null&&Operations::worker($entry)===null) { $reason=StaffDomainStatus::sentence($reason).RequestFacts::ordersStep($reason); }
         // Keep an evidence warning when the separate terminal event does not express it.
         if($entry->completed_at!==null&&in_array($entry->state,['succeeded','rejected'],true)

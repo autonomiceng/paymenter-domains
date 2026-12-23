@@ -59,9 +59,9 @@
     $ticket = ($unknown || ($p['refused'] ?? false)) ? \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() : null;
 @endphp
 <span class="domains-row__v">
-@if ($unknown && $state !== true)<span class="domains-panel-st" data-domains-tone="warn">Status unknown</span>
+@if ($unknown && $state !== true)<span class="domains-panel-st" data-domains-tone="warn">Status unknown</span><span class="domains-sub">Domain changes are paused while we check forwarding.</span>
 @elseif ($state === null)<a class="domains-a" href="{{ $domain->management['dns']['url'] }}">{{ $section['value'] }}</a>
-@else{{ $waiting ? 'Last confirmed ' : '' }}{{ $section['value'] }}@endif
+@else{{ $waiting ? 'Last confirmed · ' : '' }}{{ $section['value'] }}@endif
 @if ($p['refused'] ?? false)<span class="domains-sub"><span class="domains-tone-text-err">The registrar refused the change.</span>@if ($ticket) <a class="domains-a domains-nowrap" href="{{ $ticket }}">Open a ticket</a>@endif</span>
 @elseif (!$unknown && !$waiting && $p)<span class="domains-sub">{{ $p['text'] }}</span>@endif
 </span>
@@ -136,7 +136,7 @@
 <span class="domains-row__v">{{ $elsewhere ? 'Live records at your DNS host' : $sheet::saved($prepared, $domain->registrar) }}@if (!$elsewhere)<span class="domains-sub">These nameservers don’t use the saved records.</span>@elseif ($prepared && !$partial)<span class="domains-sub">{{ $sheet::saved($prepared, $domain->registrar) }}</span>@endif</span>
 @elseif ($cap === 'dns')
 @php $total = isset($section['inventory']) ? count($inventory) : ($records === null ? 0 : count($records) + count($section['fixed'] ?? []) + count($inventory)); @endphp
-<span class="domains-row__v">@if ($records === null && $familyState === 'unknown')@elseif ($records === null && ($section['family']['state'] ?? null) === 'unknown'){{ $value::state($st::Checking, $customer) }}@elseif ($records === null || $partial)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@endif@else{{ $total }} {{ $total === 1 ? 'record' : 'records' }}@endif @if ($records !== null && !$section['actions'] && !$inventory)<span class="domains-sub">You can’t change DNS records here yet.@include('domains::partials.contact-support', ['before' => ' ', 'after' => ' for a change.'])</span>@endif</span>{{-- Read but not changeable here: why, once, with the next step. --}}
+<span class="domains-row__v">@if ($records === null && $familyState === 'unknown')@elseif ($records === null && ($section['family']['state'] ?? null) === 'unknown'){{ $value::state($st::Checking, $customer) }}@elseif ($records === null || $partial)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@endif@else{{ $total }} {{ $total === 1 ? 'record' : 'records' }}@endif @if ($records !== null && !$section['actions'] && !$inventory && empty($domain->management['forwarding']['progress']['pending']))<span class="domains-sub">You can’t change DNS records here yet.@include('domains::partials.contact-support', ['before' => ' ', 'after' => ' for a change.'])</span>@endif</span>{{-- Read but not changeable here: why, once, with the next step. --}}
 @elseif ($cap === 'glue')
 <span class="domains-row__v">@if ($glue)@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue, 'notes' => $met])@elseif ($records === []){{ $value::plain($plain::None) }}@endif@foreach ($section['warnings'] ?? [] as $warning)<span class="domains-sub domains-tone-warn">{{ $warning }}</span>@endforeach</span>
 @elseif ($cap === 'ds')
