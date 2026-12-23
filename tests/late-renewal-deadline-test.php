@@ -27,7 +27,9 @@ $retained=static fn(Operation $op):array=>[retainedLedger((int)$op->id),get_obje
 $pe->run($pop->id,$pw);$observed['off']=[$pop->fresh()->state,$pop->fresh()->safe_code,$state->writes-$before];$expected['off']=['queued','late_renewal_paused',0];
 $toggle(true);Cache::flush();$state->calls=[];$pe->run($pop->id,$pw);
 $observed['resumed']=[$pop->fresh()->state,$state->writes-$before,count($state->calls)>0];$expected['resumed']=['pending',1,true];
-foreach(['on','off','unknown'] as $case){
+require __DIR__.'/Support/registration-refusal-reply.php';
+$late=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.domains.operations.refund','admin.invoices.update']);
+foreach(['on','off','unknown','refused'] as $case){
     // Settle older due fixtures before measuring this receipt's once-only return.
     $clock->instant=new DateTimeImmutable('2028-01-01T00:00:00Z');$refunds->closeRefused($account);$toggle(true);
     [$dead,$dbind]=$holder('review-deadline-'.$case);Cache::flush();$dinv=$lateBilling->invoice($dead->id,$user,1);$dop=Operation::where('invoice_id',$dinv->id)->sole();
@@ -42,6 +44,22 @@ foreach(['on','off','unknown'] as $case){
             'The renewal is sent once on its sealed attempt and its reply is lost');}
         finally{$state->lost=false;$state->afterWrite=null;}
         $history=$retained($dop);
+    }
+    if($case==='refused'){
+        // Enom refused our account. Until the cutoff staff can send the renewal again. After it a Release could only end in a refund
+        // nobody chose, so it is refused, the refused attempt stays, and Cancel and refund is what is left.
+        $cutoffAt=new DateTimeImmutable($dop->policy['renewal']['late']['deadline']);$sends=$state->writes;$cashBefore=$cash();
+        $state->writeReply=$accountRefusal('UpdateExpiredDomains');Cache::flush();
+        checkedAttempt(['held','registrar_refused_account',1],fn()=>$de->run($dop->id,$dw),fn():array=>[$dop->fresh()->state,$dop->fresh()->safe_code,$state->writes-$sends],'The refused late renewal waits for staff');
+        $state->writeReply=null;$history=$retained($dop);$clock->instant=$cutoffAt->modify('-1 minute');
+        same([false,false],$releaseTwice($late,$dop,$clock,static function()use($clock,$cutoffAt):void{$clock->instant=$cutoffAt;}),'Release pressed after the cutoff on an open page is refused');
+        same([false,true],array_map(fn(string $action):bool=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::relevant($action,$dop->fresh()),['release','refund']),'After the cutoff only Cancel and refund is offered');
+        $notice=\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($dop->fresh());
+        same(['refund',1],[$notice['action']??null,preg_match('/deadline passed/i',$notice['title']??'')],'The notice names the refund and says why');
+        checkedAttempt([$history,'held',0,1],fn()=>[$de->run($dop->id,$dw),$refunds->closeRefused($account),$refunds->retryPending()],
+            fn():array=>[$retained($dop),$dop->fresh()->state,$cash()-$cashBefore,$state->writes-$sends],'The refused attempt stays, and nothing is refunded or sent');
+        same(['rejected',PricingRule::minor($dop->amount)],$cancelAndRefund($late,$dop,$clock),'Cancel and refund returns the payment once');
+        continue;
     }
     // Expiry may add its own operation-level outcome, but no step, attempt or attempt evidence row changes.
     $attemptRows=static fn():array=>[...($rows=retainedLedger((int)$dop->id)),'evidence'=>array_values(array_filter($rows['evidence'],static fn(array $e):bool=>$e['attempt_id']!==null))];

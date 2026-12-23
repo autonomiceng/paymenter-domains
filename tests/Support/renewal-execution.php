@@ -82,7 +82,7 @@ $makeRenewal = static function (string $name, bool $paid = true, int $years = 1,
     [$original, $binding] = $acquireRenewalHolding($name);
     $d = $original->domain()->firstOrFail(); $state->name = $name; $state->expiry = '10/18/2027 5:00:00 AM'; $state->day = '10/18/2027';
     $state->years = $years; $state->after = (2027 + $years).'-10-18'; $state->orderYear = '2027'; $state->billTime = '6:00:01 AM'; $state->billDate = null; $state->charge = '8.95'; $state->price = '8.00'; $state->auto = '0';
-    $state->owner = 'account-enom'; $state->id = '456'; $state->during = null; $state->calls = []; $state->lost = false; $state->afterWrite = $state->refusal = null;
+    $state->owner = 'account-enom'; $state->id = '456'; $state->during = null; $state->calls = []; $state->lost = false; $state->afterWrite = $state->writeReply = null;
     $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
     if($caps!==null){activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);$observeRenewalCost($binding);}
     $product->server->settings()->updateOrCreate(['key' => 'domains_manual_renewals_enabled'], ['value' => true, 'type' => 'boolean']);
@@ -106,7 +106,7 @@ $compose = static function ($binding, bool $enabled = true, bool $grace = true) 
         // As the installed exchange does right before the send: an armed reservation is used up.
         if (($day = EnomTestWriteReservation::prepare($binding, 'renewal')) !== null) { EnomTestWriteReservation::consume($binding, 'renewal', $day); }
         if ($state->lost) { throw $state->lost instanceof Throwable ? $state->lost : new RuntimeException('Synthetic lost response'); }
-        if ($state->refusal) { return $state->refusal; }
+        if ($state->writeReply ?? null) { return $state->writeReply; }
         if ($command === 'UpdateExpiredDomains') { return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done><ReactivateDomainName><Status>true</Status><OrderID>'.$state->order.'</OrderID></ReactivateDomainName></interface-response>'; }
         return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>'.$state->order.'</OrderID></interface-response>';
     });

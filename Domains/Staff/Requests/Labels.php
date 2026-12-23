@@ -87,7 +87,7 @@ final class Labels
             if($cache->get($key)==='live'){
                 try{$cause=$op->policy['renewal_execution']['send_refusal']??$op->policy['send_refusal']??null;}
                 catch(\Illuminate\Contracts\Encryption\DecryptException){return DomainDecisions::UNREADABLE;}
-                return $cause==='over_limit'?'Not sent: our daily call cap reached':'Not sent: stopped by our send check';
+                return $cause==='over_limit'?'Not sent: our daily call cap reached':self::NOT_SENT_TO_ENOM;
             }
         }
         return $reason===RequestStatus::UNCONFIRMED?(ManagementEvidence::outcome($op)??$reason):$reason;
@@ -114,6 +114,7 @@ final class Labels
         if (!\Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN) { $names['privacy']='registrar details'; }
         return implode(', ',array_values(array_unique(array_filter(array_map(fn($kind)=>is_string($kind)?($names[$kind]??null):null,$kinds))))) ?: 'registrar details';
     }
+    public const NOT_SENT_TO_ENOM='Not sent to Enom';
     private const FEATURE_OFF='Not sent: feature off for this account';
     /** One short reason line: the cause, then the next step when staff have one. Held requests start "Not sent:". Null means an internal code with no line.
      * Unknown codes read Missing (see unknownReason). */
@@ -137,7 +138,7 @@ final class Labels
             'read_unavailable'=>'Status check failed','budget_exhausted'=>'Status check failed','superseded'=>'Replaced by a newer request',
             'healthy_pending'=>'Waiting for old registrar','refreshed'=>null,'unresolved'=>'Status check failed',
             'acquisition_definitely_unsent'=>RequestStatus::UNSENT,'management_definitely_unsent'=>RequestStatus::UNSENT,
-            'registrar_refused_account'=>'Not ordered: the registrar refused our account','registrar_refused_funds'=>'Not ordered: our registrar balance is too low',
+            'registrar_refused_account'=>'Registrar refused the order: account or API key problem','registrar_refused_funds'=>'Registrar refused the order: low registrar balance',
             'renewal_definitely_unsent'=>'Renewal not sent','renewal_confirmation_required'=>RequestStatus::UNCONFIRMED,
             'captured_charge_approved'=>'Captured registrar charge approved by staff',
             'awaiting_unique_charge'=>'Registrar has not confirmed the charge','refund_approved'=>'Refund approved',

@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 app()->instance(Clock::class,$clock);
-$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release']);Auth::setUser($staff);
+$staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.domains.operations.refund','admin.invoices.update']);Auth::setUser($staff);
 $release=static function($op)use($staff,$clock):void {
     $op=$op->fresh();$domain=$op->domain()->firstOrFail();
     $ticket=StaffOperationReview::ticket($staff->id,$domain->id,$op->id,'release',StaffOperationReview::stamp($op,$domain),$clock);
@@ -103,15 +103,21 @@ same([...$admissionReads,...$admissionReads],$state->calls,'Both complete admiss
 same($money,[DB::table('invoices')->count(),DB::table('invoice_transactions')->count(),$op->fresh()->invoice_id],'No new invoice or payment required');
 // Enom refused our sign-in: the renewal waits for staff, never for the automatic retry, and Release sends it once more. Any other error stays unconfirmed.
 require __DIR__.'/Support/registration-refusal-reply.php';
-foreach(['refused'=>$accountRefusal('Extend'),'other'=>str_replace('Bad User name or Password','Domain is locked',$accountRefusal('Extend'))] as $kind=>$reply){
-    [$op,$d,$b]=$makeRenewal(placeholderComFixtureName('release-'.$kind.'-placeholder.com'));$state->hold='False';$state->refusal=$reply;$writes=$state->writes;$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
+// Staff are offered Release only while the account renews. The fixture engine sends through its own transport.
+$renewals=static fn(bool $on)=>config(['domains.enom_identity.environment'=>$on?'test':null,'domains.enom_catalogue.enabled'=>$on,'domains.enom_writes.renewal'=>$on]);
+$protocol=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
+$product->server->settings()->updateOrCreate(['key'=>$protocol::KEY],['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,...$protocol::protocol($b)])]);
+foreach(['refused'=>$accountRefusal('Extend'),'refunded'=>$accountRefusal('Extend'),'other'=>str_replace('Bad User name or Password','Domain is locked',$accountRefusal('Extend'))] as $kind=>$reply){
+    [$op,$d,$b]=$makeRenewal(placeholderComFixtureName('release-'.$kind.'-placeholder.com'));$state->hold='False';$state->writeReply=$reply;$writes=$state->writes;$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
     $runRenewal($op,$b);$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();
     $held=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRetries::recover($op->id,$clock);$runRenewal($op,$b);
-    same([...$kind==='refused'?['held','registrar_refused_account']:['uncertain','renewal_confirmation_required'],1],[$held->state,$held->safe_code,$state->writes-$writes],'An answered renewal is not sent again by itself: '.$kind);
+    same([...$kind!=='other'?['held','registrar_refused_account']:['uncertain','renewal_confirmation_required'],1],[$held->state,$held->safe_code,$state->writes-$writes],'An answered renewal is not sent again by itself: '.$kind);
     if($kind==='other'){commerceReject(static fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($held,$held->domain));continue;}
     \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($held,$held->domain);
-    same([true,false],$releaseTwice($staff,$held,$clock),'The second press changes nothing');same(1,$state->writes-$writes,'Release itself sends nothing');
-    $state->refusal=null;Cache::flush();$runRenewal($op,$b);$runRenewal($op,$b);
+    if($kind==='refunded'){same(['rejected',Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($held->amount)],$cancelAndRefund($staff,$held,$clock),'Cancel and refund returns the payment once');continue;}
+    same(false,Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($held,$clock->now()),'Release waits until Renewals are on again');
+    $renewals(true);same([true,false],$releaseTwice($staff,$held,$clock),'The second press changes nothing');$renewals(false);same(1,$state->writes-$writes,'Release itself sends nothing');
+    $state->writeReply=null;Cache::flush();$runRenewal($op,$b);$runRenewal($op,$b);
     same(['pending',2],[$op->fresh()->state,$state->writes-$writes],'The released renewal is sent once');
 }
 echo "Unsent renewal admission release and runtime readmission passed\n";$nativeSuccessful=true;

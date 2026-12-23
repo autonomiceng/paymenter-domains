@@ -50,7 +50,12 @@ $assertTransferRefused = static function (int $i) use ($state, $newTransfer, $ma
             [$held->state, $held->safe_code, $held->domain->status, $sends()], 'The answered transfer waits, is not returned and is not sent again: '.$kind);
         if ($kind === 'order') { commerceReject(static fn () => RefundProof::requireUnsent($held, $held->domain)); continue; }
         RefundProof::requireUnsent($held, $held->domain);
-        same([true, false], $releaseTwice($staff, $held, $clock), 'The second press changes nothing'); same(1, $sends(), 'Release itself sends nothing');
+        // Past the auth code deadline a released transfer could not be sent, so the notice names Cancel and refund.
+        $now = $clock->instant; app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock); Illuminate\Support\Facades\Auth::setUser($staff);
+        $clock->instant = Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs::deadline($held, $now);
+        same('refund', Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($held->fresh())['action'] ?? null, 'A refused transfer past its deadline can only be cancelled'); $clock->instant = $now;
+        $was = config('domains'); config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.transfer' => true]);
+        same([true, false], $releaseTwice($staff, $held, $clock), 'The second press changes nothing'); config(['domains' => $was]); same(1, $sends(), 'Release itself sends nothing');
         $state->mode = ''; $run(2); $sent = $run(2);
         same(['pending', 2], [$sent->state, $sends()], 'The released transfer is sent once: '.$kind);
     }

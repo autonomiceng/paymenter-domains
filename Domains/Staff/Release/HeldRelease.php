@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{ContactSetup, NewAccountLimits};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\{FundsWaits, RenewalFunding};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
@@ -15,9 +15,9 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
     ContactProfileHold, ContactRecovery, ContactStepRetries,
 };
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationWrites;
@@ -25,7 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalEligibility, RenewalPhase};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationWriter, PurchaseSendState, StepKey, OperationEvent, Operations, Transition};
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalRetries, RenewalStanding};
 /** Releases a held request back to the queue. The offer and the locked writer run the same check over complete native facts. */
 final class HeldRelease
 {
@@ -82,15 +82,28 @@ final class HeldRelease
             return true;
         }catch(\Exception){return false;}
     }
+    /** Why the next worker could not send a refused order again, as a hold code, or null. A paid renewal released too late to send would be refunded instead. */
+    public static function stopped(Operation $op,?Account $account,?\DateTimeImmutable $now=null): ?string
+    {
+        if($op->state!=='held'||!in_array($op->safe_code,ResultReason::REFUSED_HOLDS,true)){return null;}
+        $renew=$op->action==='renew';$send=($now??app(Clock::class)->now())->modify('+25 seconds');
+        return match(true){
+            $renew&&$op->funding_basis==='paid_invoice'&&(RenewalRetries::sendUntil($op,$op->domain)<=$send||FundsWaits::elapsed($op,$send))=>FundsWaits::RENEWAL_CLOSED,
+            !$account?->processing_enabled=>'processing',
+            !Offers::salesFeature($binding=AccountBindings::binding($account),$op->action,!$renew)=>'write_disabled',
+            default=>$renew?RenewalStanding::paused($op,$op->domain,$binding):null,
+        };
+    }
     /** Refuses unless the decision allows release and its unsent proof, the service, the money and the saved inputs still hold. */
     /** $automatic: the contact step's own retry (ContactStepRetries), which an unanswered contactAdd allows once and staff never. */
     public static function require(Operation $op,array $l,\DateTimeImmutable $now,bool $automatic=false): void
     {
         if ($op->safe_code===NewAccountLimits::CODE && NewAccountLimits::read()===null) {
-            throw new \Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused(NewAccountLimits::UNREADABLE);
+            throw new StaffReviewRefused(NewAccountLimits::UNREADABLE);
         }
         $facts=self::facts($op,$l,$now,$automatic);$proof=ReleaseDecision::decide($facts);
         if($proof instanceof ReleaseRefusal){throw new \DomainException($proof->message($facts));}
+        if(self::stopped($op,$l['account'],$now)!==null){throw new StaffReviewRefused("This order can't be sent now. Reload the page to see why.");}
         if ($proof === ReleaseProof::Unsent) {
             $prior = RefundProof::requireUnsent($op, $l['domain'], at: $now);
             if (AcquisitionAttempt::key($op->action)

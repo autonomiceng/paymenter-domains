@@ -32,7 +32,7 @@ StoredWait::paidUnclaimed($paid)->check('The shared order is paid and has no att
 $paid = $paid->id;
 // One table for both registrars: the kind of refusal alone decides the payment, the order and the retry.
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true);
-$staff = commerceUser(); $staff->update(['role_id' => App\Models\Role::create(['name' => 'Release', 'permissions' => ['admin.domains.view', 'admin.domains.manage', 'admin.domains.fund', 'admin.invoices.update', 'admin.domains.operations.release']])->id]);
+$staff = commerceUser(); $staff->update(['role_id' => App\Models\Role::create(['name' => 'Release', 'permissions' => ['admin.domains.view', 'admin.domains.manage', 'admin.domains.fund', 'admin.invoices.update', 'admin.domains.operations.release', 'admin.domains.operations.refund']])->id]);
 $orders = ['enom' => [$bindingFor(0), $new(placeholderComFixtureName('enom-registration-placeholder.com'))->id], 'namesilo' => [$binding, $paid]];
 require __DIR__.'/Support/registration-refusal-reply.php';
 $enomError = static fn (string $code, string $text): string => '<interface-response><Command>Purchase</Command><ErrCount>1</ErrCount><Done>true</Done><RRPCode>'.$code.'</RRPCode><errors><Err1>'.$text.'</Err1></errors></interface-response>';
@@ -40,7 +40,7 @@ $nameSiloCodes = static fn (int ...$codes): array => array_map(static fn (int $c
 $refusals = [
     'order' => ['enom' => [$purchaseRefusal], 'namesilo' => $nameSiloCodes(114, 263, 267)],
     'account' => ['enom' => [$accountRefusal('Purchase'), $enomError('500', 'Bad User name or Password')], 'namesilo' => $nameSiloCodes(...range(109, 113), ...[116, 117, 118, 120])],
-    'funds' => ['namesilo' => $nameSiloCodes(119)],
+    'funds' => ['namesilo' => $nameSiloCodes(119, 119)],
     'no_answer' => ['enom' => ['', null], 'namesilo' => ['', null]],
     // No reply that Enom sends for low funds is recorded, and a sign-in error beside an order contradicts itself.
     'unknown' => ['enom' => [$enomError('545', 'Error 545 - Name server does not exist'), $enomError('500', 'Insufficient funds'),
@@ -56,7 +56,7 @@ $wait = static function (int $seconds) use ($clock): void {
     $clock->instant = $clock->now()->modify('+'.$seconds.' seconds'); Carbon\Carbon::setTestNow($clock->now()); Carbon\CarbonImmutable::setTestNow($clock->now());
 };
 foreach ($refusals as $kind => $registrars) { foreach ($registrars as $registrar => $replies) { foreach ($replies as $index => $body) {
-    $cases['refused '.$kind.' '.$registrar.' '.$index] = static function () use ($pin, $registration, $makeEngine, $orders, $registrar, $kind, $index, $body, $exchange, $runRegistration, $clock, $user, $on, $wait, $staff, $releaseTwice, &$engine): void {
+    $cases['refused '.$kind.' '.$registrar.' '.$index] = static function () use ($pin, $registration, $makeEngine, $orders, $registrar, $kind, $index, $body, $exchange, $runRegistration, $clock, $user, $on, $wait, $staff, $releaseTwice, $cancelAndRefund, &$engine): void {
         $pin(); [$account, $id] = $orders[$registrar]; $sends = 0; $fixed = false;
         $makeEngine($account, static function ($origin, $command, $parameters, $timeout) use ($exchange, $body, &$sends, &$fixed): string {
             if (!in_array($command, ['Purchase', 'registerDomain'], true)) { return $exchange($origin, $command, $parameters, $timeout); }
@@ -76,6 +76,7 @@ foreach ($refusals as $kind => $registrars) { foreach ($registrars as $registrar
         same($body === null ? null : $kind, $result->acquisitionAttempt()->reply()['evidence']['evidence']['registrationRefusal']['record']['kind'] ?? null, 'The driver sorts its own reply');
         Illuminate\Support\Facades\Auth::setUser($staff);
         same($ours, $on(static fn () => HeldRelease::offered($result, $clock->now())), 'Staff can release only an order the registrar proved it did not place');
+        if ($ours && $index === 1) { same(['rejected', PricingRule::minor($result->amount), 1], [...$cancelAndRefund($staff, $result, $clock), $sends], 'Cancel and refund returns the payment once'); }
         if (!$ours || $index > 0) { return; }
         // Staff fixed the account. Release pressed twice, and two workers, still buy the domain once.
         $fixed = true; same([true, false], $on(static fn () => $releaseTwice($staff, $result, $clock)), 'The second press changes nothing');

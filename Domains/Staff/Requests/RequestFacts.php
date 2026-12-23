@@ -129,6 +129,7 @@ final class RequestFacts
                 $out['invoice_sub']=$op->invoice_id ? null : Missing::NO_INVOICE;
             }
             if (self::pastCutoff($op,$blockedCode)) { $out['cutoff']='Auth code deadline passed.'; }
+            elseif (HeldRelease::stopped($op,RequestReads::account($op)['account'])===\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::RENEWAL_CLOSED) { $out['cutoff']='Renewal deadline passed.'; }
             $admissionHold=$op->state==='held'&&RenewalCycles::registrarVirgin($op)&&ReleaseDecision::renewalAdmission((string)$op->action,$op->safe_code);
             if ($op->registrar_key==='namesilo' && $op->action==='renew' && ($admissionHold || !$r->untouched())
                 && (($p['renewal_execution']['reason']??null)==='provider_auto_renew_unconfirmed'
@@ -267,7 +268,7 @@ final class RequestFacts
      * nothing more, and a list passes its invoice statuses ($invoices, as StaffDomainInputs::invoiceStatuses). */
     private static function pastCutoff(Operation $op, bool $blockedCode=false, ?array $invoices=null): bool
     {
-        if ($op->state!=='held' || !OperationActions::transferCutoff($op) || !($op->safe_code==='transfer_setup_review_required'||$blockedCode
+        if ($op->state!=='held' || !OperationActions::transferCutoff($op) || !(in_array($op->safe_code,['transfer_setup_review_required',...ResultReason::REFUSED_HOLDS],true)||$blockedCode
             ||$op->safe_code==='staff_review_required'&&OperationActions::customerOwes($op,$invoices)==='code')) { return false; }
         try { \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof::requireUnsent($op,$op->domain); return true; } catch (\DomainException) { return false; }
     }
@@ -575,7 +576,7 @@ final class RequestFacts
         }
         // TransferInputs::expireMissingCode closes a complimentary one by itself: it has nothing to return.
         if (isset($facts['cutoff'])) { return $op->funding_basis==='complimentary'?['title'=>$facts['cutoff'].' The order closes automatically.','tone'=>'warning']
-            :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
+            :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>'The '.lcfirst(rtrim($facts['cutoff'],'.')).', so ask billing staff to cancel and refund the order.']; }
         if ($op->action==='transfer' && TransferPolling::applies($op)) {
             $r=$op->policy['reconciliation']??[]; $delayed=self::delayedTransfer($op);
             $expected=TransferPolling::expected($op); $alert=($r['staff_alert']??false)&&!$expected;

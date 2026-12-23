@@ -46,7 +46,7 @@ for ($cycle=0;$cycle<2;$cycle++) {
         same(['2027-10-17T00:00:00+00:00',null],[$wait('2027-10-16T23:50:00Z'),$wait('2027-10-17T00:00:00Z')],'Unread tries end at the NameSilo safety margin'); }
     if($cycle===0){
         require_once __DIR__.'/Support/staff-panel.php';
-        $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release']);
+        $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.domains.operations.refund','admin.invoices.update']);
         Illuminate\Support\Facades\Auth::login($staff);$wire->auto='Yes';Cache::flush();
         same('held',$engine->run($renewal->id,$writer)->state,'NameSilo auto-renew refusal is held before dispatch');
         same('provider_auto_renew_unconfirmed',$renewal->fresh()->safe_code,'NameSilo included admission code');
@@ -70,10 +70,11 @@ for ($cycle=0;$cycle<2;$cycle++) {
     if($cycle===0){require __DIR__.'/Support/namesilo-account-guard-renewal.php';}
     if($cycle===1){
         // The registrar refused our balance: the renewal waits for staff, never for the automatic retry, and Release sends it once more.
-        require __DIR__.'/Support/registration-refusal-reply.php';
+        require __DIR__.'/Support/registration-refusal-reply.php';require_once __DIR__.'/Support/fixture-checkpoint.php';
         $refusal=$codeReply('renewDomain',119);$paid=$writes;$engine->run($renewal->id,$writer);$clock->instant=$clock->now()->modify('+16 minutes');
         $held=RenewalRetries::recover($renewal->id,$clock);$engine->run($renewal->id,$writer);
         same(['held','registrar_refused_funds',1],[$held->state,$held->safe_code,$writes-$paid],'A refused renewal is not sent again by itself');
+        $restore=nativeFixtureCheckpoint();same(['rejected',Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($held->amount)],$cancelAndRefund($staff,$held,$clock),'Cancel and refund returns the payment once');$restore();
         same([true,false],$releaseTwice($staff,$held,$clock),'The second press changes nothing');same(1,$writes-$paid,'Release itself sends nothing');
         $refusal=null;$wire->commands=[];Cache::flush();Illuminate\Support\Facades\Auth::login($user);
     }
