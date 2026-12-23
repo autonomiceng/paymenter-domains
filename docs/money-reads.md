@@ -34,7 +34,9 @@ completion is still being checked. This read does not advance that check.
 Through `Money/StripeGateway.php`, following the AE Stripe
 [Caller contract](https://github.com/autonomiceng/paymenter-stripe/blob/main/docs/receipt-returns.md#caller-contract),
 invoice money projections use `receiptLedgerProjection` and `receiptReversalProjection` for advisory reads;
-locked writers use `receiptLedger`. A known AE Stripe row with an incomplete contract does not prove zero
+locked writers use `receiptLedger`. Pages and the minute job read many invoices at once with
+`receiptPostingFactsFor` and `receiptLedgerProjectionFor`; without those, or when one damaged record stops
+the list, each invoice is read alone. A known AE Stripe row with an incomplete contract does not prove zero
 or authorize money. Display paths remain advisory even inside an enclosing transaction.
 
 ## Renewal payment clearance

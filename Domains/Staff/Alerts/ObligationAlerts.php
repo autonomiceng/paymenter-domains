@@ -220,25 +220,25 @@ final class ObligationAlerts
     }
     /** Existing detail-only cleanups that need additional encrypted evidence. Releases are already removed by open().
      * Anything we can't read stays live. $reads: as observation(). */
-    public static function outdated(object $alert,?Operation $op,Collection $operations,Domain $d,?ReadStates $reads=null):bool
+    public static function outdated(object $alert,?Operation $op,Collection $operations,Domain $d,?ReadStates $reads=null,?\Closure $moneyFor=null):bool
     {
         if($alert->code===RenewalOwnership::REVIEW){try{return !HoldingReadRetry::absent($d);}catch(\Exception){return false;}}
         if($alert->code==='observation_review'){return self::observation($d,$reads)===self::CLEAR;}
         if(!$op){return false;}
         if(in_array($alert->code,self::PRICE,true)){return self::price($op,$d,$alert->code)===self::CLEAR;}
-        if(in_array($alert->code,self::REVIEW,true)&&self::settledRenewal($op,$d)&&!self::flagged($op,$operations,$d)){return true;}
+        if(in_array($alert->code,self::REVIEW,true)&&self::settledRenewal($op,$d,$moneyFor)&&!self::flagged($op,$operations,$d,$moneyFor)){return true;}
         // A wait the system clears by itself is clear in review() too, so the next inspection resolves this row.
         if(in_array($alert->code,self::REVIEW,true)){try{if(self::waiting($op,$d,app(Clock::class)->now()->getTimestamp())){return true;}}catch(\Throwable){}}
         // A sent transfer's alert stays while review() raises it.
         if(in_array($alert->code,self::REVIEW,true)&&self::sentTransfer($op)){return self::review($op,$operations,$d,app(Clock::class)->now()->getTimestamp())===self::CLEAR;}
         // A refusal before sending (dispatch, balance or claim checks) records a review alert. Once the request is sent and inside the registrar's
         // normal wait it is In progress, so that alert is outdated; an unconfirmed result records a fresh one (retained()).
-        if(in_array($alert->code,self::REVIEW,true)&&($op->state==='pending'||Operations::worker($op)!==null)){try{if(!self::flagged($op,$operations,$d)){return true;}}catch(\Throwable){}}
+        if(in_array($alert->code,self::REVIEW,true)&&($op->state==='pending'||Operations::worker($op)!==null)){try{if(!self::flagged($op,$operations,$d,$moneyFor)){return true;}}catch(\Throwable){}}
         // An ended domain whose request provably never went out and whose money is settled has nothing left to check: the order is over.
         if(in_array($alert->code,self::REVIEW,true)&&in_array($d->status,['cancelled','registration_rejected','transfer_rejected'],true)){
             try{if(($op->returnMarked()||$op->funding_basis!=='paid_invoice')&&OperationTerminalProof::safe($op,$d)){return true;}}catch(\Throwable){}
         }
-        try{return in_array($alert->code,self::REVIEW,true)&&($op->state==='succeeded'&&!self::flagged($op,$operations,$d)||ManagementEvidence::recoverable($op));}
+        try{return in_array($alert->code,self::REVIEW,true)&&($op->state==='succeeded'&&!self::flagged($op,$operations,$d,$moneyFor)||ManagementEvidence::recoverable($op));}
         catch(\Exception){return false;}
     }
     /** A request that succeeds, or that staff mark as failed, closes its own alert now: a paused sync runs no inspection, and the Open alerts filter reads the row.
@@ -251,11 +251,11 @@ final class ObligationAlerts
         $open->update(['resolved_at'=>app(Clock::class)->now()->getTimestamp()]);
     }
     /** The saved result still needs a person: a charge difference, a low margin or a registration correction with no confirmed fix. */
-    private static function flagged(Operation $op,Collection $operations,Domain $d):bool
+    private static function flagged(Operation $op,Collection $operations,Domain $d,?\Closure $moneyFor=null):bool
     {
         try {
             $p=$op->policy??[];
-            return ($p['reconciliation']['staff_alert']??false)&&!self::corrected($op,$operations,$d)||($p['renewal_execution']['staff_alert']??false)&&!self::settledRenewal($op,$d);
+            return ($p['reconciliation']['staff_alert']??false)&&!self::corrected($op,$operations,$d)||($p['renewal_execution']['staff_alert']??false)&&!self::settledRenewal($op,$d,$moneyFor);
         } catch (\Illuminate\Contracts\Encryption\DecryptException) { return true; }
     }
     /** A saved result whose charge still needs a person after a departure: the registrar charged more than the authorized
@@ -279,10 +279,10 @@ final class ObligationAlerts
         } catch (\Throwable) { return true; }
     }
     /** Historical renewal uncertainty clears only with current terminal proof and a settled invoice. */
-    public static function settledRenewal(Operation $op,Domain $d): bool
+    public static function settledRenewal(Operation $op,Domain $d,?\Closure $moneyFor=null): bool
     {
         try{return $op->action==='renew'&&OperationTerminalProof::safe($op,$d)&&$op->invoice_id!==null
-            &&InvoiceMoney::settled(InvoiceMoney::project((int)$op->invoice_id));}
+            &&InvoiceMoney::settled(($moneyFor??InvoiceMoney::project(...))((int)$op->invoice_id));}
         catch(\Exception){return false;}
     }
     /** Every section the registration flagged was fixed by a successful, confirmed request. The saved flag itself never changes. */

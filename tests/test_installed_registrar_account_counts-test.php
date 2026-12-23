@@ -212,12 +212,12 @@ DB::flushQueryLog();
 DB::enableQueryLog();
 try {
     $inputs = StaffDomainInputs::for($holdings, release: true);
+    $keys = $holdings->map(fn (Domain $d) => DomainDecisions::status($d, $inputs[$d->id])['key'])->all();
     $decisionQueries = count(array_filter(DB::getQueryLog(), fn (array $query) => in_array(OperationWriter::DISPUTE_ASSESSMENT, $query['bindings'], true)));
 } finally {
     DB::disableQueryLog();
 }
 same(1, $decisionQueries, 'All invoice money decisions are loaded in one query');
-same(['cancelled', 'under_review', 'cancelled'], $holdings->map(fn (Domain $d) => DomainDecisions::status($d, $inputs[$d->id])['key'])->all(),
-    'Only the order with unreadable money evidence needs review');
+same(['cancelled', 'under_review', 'cancelled'], $keys, 'Only the order with unreadable money evidence needs review');
 
 echo "Registrar account counts and links agree.\n";$nativeSuccessful=true;

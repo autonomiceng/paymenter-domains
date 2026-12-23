@@ -75,6 +75,7 @@ final class DomainHistory
         $departed=DepartedHistory::closed($domain);
         // One read of the renewals' attempt facts serves every Sent row.
         $renewals=RenewalAttempt::loaded(array_filter($rows,fn($op)=>$op->action==='renew'));
+        $moneyFor=InvoiceMoney::reader(collect($rows)->filter->returnDecided()->pluck('invoice_id'));
         foreach ($rows as $op) {
             if(is_array($op)){continue;}
             $renewal=$renewals[$op->id]??null;
@@ -99,9 +100,9 @@ final class DomainHistory
             }
             try {
                 if($op->returnDecided()){
-                    $original=ReceiptReturns::firstOnly($op,InvoiceMoney::project((int)$op->invoice_id));
+                    $money=$moneyFor((int)$op->invoice_id);$original=ReceiptReturns::firstOnly($op,$money);
                     if(ReceiptReturns::settled($op,$original)){
-                        $summary=ReceiptReturns::summary($op,$original);$limit=RequestFacts::refundLimit($op,false);
+                        $summary=ReceiptReturns::summary($op,$original);$limit=RequestFacts::refundLimit($op,false,$money);
                         // The return is timed when its money moved, automatic returns included.
                         $moved=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($op,$original)->movedAt();
                         $rows[]=['__key'=>'refund-'.$op->id,'__request'=>$op->id,'__order'=>103,'time'=>$moved===null?null:(new \DateTimeImmutable())->setTimestamp($moved),

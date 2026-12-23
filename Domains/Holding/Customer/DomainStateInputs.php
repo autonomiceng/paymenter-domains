@@ -25,6 +25,7 @@ final class DomainStateInputs
     private array $paying = [], $latestAttempts = [];
     /** @var array<int,RenewalAttempt> The current cycles' attempt facts by operation id, read once. */
     private array $renewals = [];
+    private \Closure $money;
     /** @param array<int,Domain> $domains id => domain; @param array<int,\App\Models\Service> $services id => service */
     private function __construct(private array $domains, private array $services) {}
     public static function one(Domain $d): self
@@ -50,6 +51,7 @@ final class DomainStateInputs
         $cycleInvoices = $in->cycles->pluck('invoice_id')->filter()->all();
         $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])->get()->keyBy('id');
         $in->items = InvoiceItem::whereIn('invoice_id', $cycleInvoices)->get();
+        $in->money = InvoiceMoney::reader($in->acquisitions->filter(OwnedDomains::readsOrderMoney(...))->concat($in->cycles->filter->moneyRecorded())->pluck('invoice_id'));
         // An unpaid order's payments too: a cancelled order says nothing was charged only when no payment came in or is on its way.
         $ordered = $in->acquisitions->filter(Operations::waitsForPayment(...))->pluck('invoice_id')->filter()->all();
         $in->transactions = InvoiceTransaction::whereIn('invoice_id', array_values(array_unique([...$cycleInvoices, ...$ordered])))->get();
@@ -99,6 +101,8 @@ final class DomainStateInputs
     { return ($this->latestAttempts[$invoice->id]??null)===\App\Enums\InvoiceTransactionStatus::Failed; }
     /** Invoice ids with a payment that succeeded or is processing, for OwnedDomains::order. */
     public function paying(): array { return $this->paying; }
+    /** Money of the orders and renewals that recorded a return, read once for the batch (InvoiceMoney::reader). */
+    public function money(): \Closure { return $this->money; }
     public function service(Domain $d): ?\App\Models\Service { return $this->services[$d->service_id] ?? null; }
     public function cycle(Domain $d): ?Operation { return $this->cycles->get($d->id); }
     public function renewed(Domain $d): bool { return in_array((int) $d->id, $this->renewed, true); }

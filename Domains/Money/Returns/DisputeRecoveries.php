@@ -27,10 +27,11 @@ final readonly class DisputeRecoveries
     {
         OperationClaims::outside();
         $q=DB::table('domains_obligation_alerts')->where('code','dispute_recovery')->whereNull('resolved_at');
-        foreach(FairDueScan::rows('dispute_retry',0,$q,25) as $alert){
+        $page=static function($rows)use(&$moneyFor):void{$moneyFor=InvoiceMoney::reader(Operation::whereIn('id',$rows->pluck('operation_id'))->pluck('invoice_id'));};
+        foreach(FairDueScan::rows('dispute_retry',0,$q,25,null,$page) as $alert){
             try{
                 $op=Operation::findOrFail($alert->operation_id);
-                $record=InvoiceMoney::project((int)$op->invoice_id);
+                $record=$moneyFor((int)$op->invoice_id);
                 foreach($record['ledger'] as $entry){
                     $id=self::dispute($entry);
                     if($id!==null&&hash_equals($alert->alert_key,self::key('dispute_recovery',$id))){$this->recover($entry);break;}

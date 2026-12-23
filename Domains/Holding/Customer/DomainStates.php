@@ -55,7 +55,7 @@ final class DomainStates
         $daysLeft = BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now); $stops = $in->stops($d);
         if ($d->adoptionPending()) { return new DomainState(['adoption_pending', null], [], null, $stops, '', true, daysLeft: $daysLeft); }
         $op = $in->acquisition($d); $policy = $stops['policy']; $off = RenewalStop::stopped($stops);
-        $order = $op ? OwnedDomains::order($d, $op, $in->invoice($op->invoice_id, $d), OwnedDomains::closed($in->service($d)?->status, $in->stopped($d)), $in->paying()) : [];
+        $order = $op ? OwnedDomains::order($d, $op, $in->invoice($op->invoice_id, $d), OwnedDomains::closed($in->service($d)?->status, $in->stopped($d)), $in->paying(), $in->money()) : [];
         $status = $policy === null ? ['needs_review', null] : OwnedDomains::orderStatus(self::managed($d, $op, $daysLeft, $off), $d, $order);
         $renewal = $policy !== null && $d->status === 'active' ? ($off ? 'Off' : 'On') : '';
         // Unreadable renewal settings show no renewal invoice: the status already says we are checking the domain.
@@ -80,11 +80,11 @@ final class DomainStates
             // A retired or refunded invoice permits a replacement only when billing's proof holds.
             if ($in->unproven($d)) { return ['current' => ['status' => 'review']]; }
             if ($cycle->safe_code === 'renewal_cancelled_unpaid') { return ['retained' => RenewalCycles::closedEarly($cycle) ? null : ['status' => 'cancelled']]; }
-            $returned = RenewalCycles::lateNote($cycle, settled: true);
+            $returned = RenewalCycles::lateNote($cycle, settled: true, moneyFor: $in->money());
             return ['retained' => $returned !== null ? ['status' => 'returned', 'note' => $returned] : ($receiptRetired ? null : ['status' => 'review'])];
         }
         // A cancelled renewal whose payment return is recorded is settled: it reads as History does, never as under review.
-        if (($returned = RenewalCycles::lateNote($cycle, settled: true)) !== null) { return ['current' => ['status' => 'returned', 'note' => $returned]]; }
+        if (($returned = RenewalCycles::lateNote($cycle, settled: true, moneyFor: $in->money())) !== null) { return ['current' => ['status' => 'returned', 'note' => $returned]]; }
         $l = $in->ledger($d, collect([$cycle]));
         try { $invoice = DomainBilling::existingInvoice($cycle, $l, allowCancelled: true); } catch (\Throwable) { return ['current' => $review]; }
         $due = $invoice->due_at?->format('Y-m-d');

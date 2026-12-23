@@ -201,12 +201,12 @@ final readonly class RenewalCycles
         try { return ($op->policy['unpaid_retirement']['reason'] ?? null) === self::EARLY_REASON; } catch (\Exception) { return false; }
     }
     /** Where a renewal's returned money went: the original payment, account credit or both. $settled leaves out a return that isn't finished or can't be read. */
-    public static function lateNote(Operation $op, bool $settled = false): ?string
+    public static function lateNote(Operation $op, bool $settled = false, ?\Closure $moneyFor = null): ?string
     {
         if($op->action!=='renew'||!$op->moneyRecorded()){return null;}
         $review=$settled?null:ReceiptReturns::REVIEW[1];
         // Account credit alone has no original-payment plan for status(); unreadable money still reads as a check.
-        try{$money=InvoiceMoney::project((int)$op->invoice_id);
+        try{$money=($moneyFor??InvoiceMoney::project(...))((int)$op->invoice_id);
             if($status=ReceiptReturns::status($op,$money)){return $settled&&in_array($status[0],['review','pending','sent'],true)?null:(ReceiptReturns::customerSummary($op,$money)[1]??null);}
             if(InvoiceMoney::returnBlocked($money)||DisputeRecoveries::creditRemoved($op,$money)){return $review;}
             $minor=ReturnOutcome::of($op,$money)->amount();}catch(\Throwable){return $review;}
