@@ -80,7 +80,7 @@ class RegistrarSetup extends QueryListPage
     {
         $row=fn(Server $s)=>$this->row($s);
         // The account link stays in view when the balance and note scroll off a phone.
-        $review=fn(Server $s): bool=>($row($s)['balance']['missing']??null)===State::CouldntRead;
+        $review=fn(Server $s): bool=>!($row($s)['status']['paused']??false)&&($row($s)['balance']['missing']??null)===State::CouldntRead;
         return [
             Column::value('name','Account',fn(Server $s): Value=>Value::fact(Fact::names([(string)$s->name]),$review($s)?'Review balance':null))
                 ->link(fn(Server $s): ?string=>$review($s)?RegistrarAccount::getUrl(['account'=>$s->id,'review'=>'balance']).'#balance':null)
@@ -89,7 +89,7 @@ class RegistrarSetup extends QueryListPage
             Column::text('mode','Mode',fn(Server $s): ?string=>$row($s)['connected']?RegistrarFacts::mode($row($s)['account']):null),
             Column::value('status','Account status',fn(Server $s): Value=>Value::state(RegistrarFacts::state($row($s)['status']),Reader::Staff,null,'registrar-'.$s->id)),
             Column::note('note','Note',fn(Server $s): ?string=>$row($s)['note']['text'])->actWhen(fn(Server $s): bool=>$row($s)['note']['act']),
-            Column::value('balance','Balance',fn(Server $s): ?Value=>($b=$row($s)['balance'])===null?null:($b['value']===null?Value::state($b['missing']??State::CouldntRead,Reader::Staff,null,'balance-'.$s->id):Value::fact(Fact::moneyText($b['value']))))->end(),
+            Column::value('balance','Balance',fn(Server $s): ?Value=>self::balance($row($s),(int)$s->id))->end(),
             Column::value('due','Due in 30 days',fn(Server $s): ?Value=>($due=$row($s)['balance']['due']??null)===null?null:Value::fact(Fact::moneyText($due)))->end(),
             Column::value('checked','Balance checked',fn(Server $s): ?Value=>($at=$row($s)['balance']['checked']??null)===null?null:Value::fact(Fact::date($at,Reader::Staff)))->optional(),
             Column::value('domains','Domains',fn(Server $s): Value=>Value::fact(Fact::count((int)$row($s)['domains'])))->end()->optional(),
@@ -117,6 +117,14 @@ class RegistrarSetup extends QueryListPage
             Action::make('connect')->label('Connect')->link()->visible(fn(Server $record)=>$row($record)['account']===null)
                 ->url(fn(Server $record)=>RegistrarAccount::getUrl(['account'=>$record->id])),
         ];
+    }
+    /** A missing balance has no mark of its own while the account's connection problem already shows in the row. */
+    private static function balance(array $row,int $server): ?Value
+    {
+        $b=$row['balance'];
+        if($b===null||$b['value']!==null){return $b===null?null:Value::fact(Fact::moneyText($b['value']));}
+        $missing=Value::state($b['missing']??State::CouldntRead,Reader::Staff,null,'balance-'.$server);
+        return ($row['status']['paused']??false)?$missing->quiet():$missing;
     }
     /** @return array{account:?Account,status:array,connected:bool,domains:int,demo:bool,balance:?array,note:array{text:?string,act:bool}} */
     private function row(Server $s): array
