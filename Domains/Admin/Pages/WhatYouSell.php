@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
 use Filament\Actions\{Action,BulkAction};
-use Filament\Forms\Components\{Radio,Select,TagsInput,TextInput,Toggle};
+use Filament\Forms\Components\{Radio,Select,TextInput,Toggle};
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\{Schema,Components\Callout,Components\EmbeddedTable,Components\Html};
@@ -23,7 +23,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{PriceList, SellTable, TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\SetUpSales;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
@@ -35,7 +34,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Offers};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{EndingChoices, OfferTerms};
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Both catalogue views use the same account price table and saved settings. */
@@ -85,7 +83,7 @@ class WhatYouSell extends Page implements HasTable
     private ?array $accountNames=null;
     private array $rights=[];
     public static function canAccess(): bool {return Staff::can();}
-    public static function getNavigationLabel(): string {return 'What you sell';}
+    public static function getNavigationLabel(): string {return 'For sale';}
     public static function salesUrl(array $parameters = []): string
     {
         if (blank($parameters['tld'] ?? null)) {
@@ -144,7 +142,7 @@ class WhatYouSell extends Page implements HasTable
     public function canSeeCosts(): bool {return $this->may(Staff::COSTS);}
     /** Rights behind Edit terms; the page and refusals elsewhere ask the same list. */
     private static function editRights(): array {return [Staff::POLICY,Review::permission('acceptance')];}
-    public static function editStep(string $action='Tick the ending in What you sell and use Edit selected.',string ...$extra): string
+    public static function editStep(string $action='Tick the TLD in TLDs & pricing and use Edit selected.',string ...$extra): string
     {return StaffGrants::step($action,Staff::VIEW,...self::editRights(),...$extra);}
     private function mayEdit(): bool {return collect(self::editRights())->every(fn($p)=>$this->may($p));}
     public function canEdit(): bool {return $this->account!==self::ALL&&$this->mayEdit();}
@@ -233,7 +231,7 @@ class WhatYouSell extends Page implements HasTable
         $server=(int)$this->account;$actor=(int)Auth::id();
         try{$summary=app(StaffSettingsWrites::class)->run(new Review($actor,$server,null,'acceptance',Review::ticket($actor,$server,null,'acceptance',$this->reviewStamp),''),['sell'=>$sell]);}
         catch(\Throwable $error){
-            UnexpectedError::log($error,'what you sell save',$server);
+            UnexpectedError::log($error,'TLDs for sale save',$server);
             if($error instanceof \DomainException&&$error->getMessage()===Review::CHANGED){$this->reload();}
             Notification::make()->danger()->title("Couldn't save")->body(SettingsActions::refusal($error,'acceptance',[],$server))->send();
             return;
@@ -266,7 +264,7 @@ class WhatYouSell extends Page implements HasTable
         return match($choice){
             'sell'=>$names.' go'.(count($saved)===1?'es':'').' on sale once '.(count($saved)===1?'its':'their').' registrar terms and prices are checked and orders are on.',
             'skip'=>$names.(count($saved)===1?' is':' are').' no longer for sale.',
-            'rule'=>$names.' now follow'.(count($saved)===1?'s':'').' Default for new TLDs.',
+            'rule'=>$names.' now follow'.(count($saved)===1?'s':'').' TLD defaults.',
             default=>'Saved the choices for '.$names.'.',
         };
     }
@@ -281,7 +279,7 @@ class WhatYouSell extends Page implements HasTable
         }
     }
     private static function tooMany(): string
-    {return 'Edit selected saves '.self::MOST.' or fewer at a time. To sell every TLD you have not set yourself, use Default for new TLDs.';}
+    {return 'Edit selected saves '.self::MOST.' or fewer at a time. To sell every TLD you have not set yourself, use TLD defaults.';}
     /** The dialog names the TLDs it saves, so a selection the filter hides can't change unseen. */
     private static function selection(\Illuminate\Support\Collection $records): ?string
     {
@@ -301,13 +299,11 @@ class WhatYouSell extends Page implements HasTable
         $bindings=$this->bindings();
         if($bindings===[]){return [];}
         $all=fn()=>$this->account===self::ALL;$blocked=fn()=>$all()?['aria-disabled'=>'true','aria-description'=>'Choose one account to edit.']:[];
-        // The head holds Sync prices and More; the store-wide settings live in More.
+        // The head holds Sync prices and More; the rules for the whole store are in Domains > Settings.
         $sync=$all()?SettingsActions::syncMenu(array_keys($bindings))
             :[Action::make('sync_now')->label('Sync prices')->color('gray')->visible(fn()=>$this->canSync())->action(fn()=>$this->syncNow())];
         return [...$sync,Sheet::more([
-            SettingsActions::defaultPricing(),
-            SettingsActions::newAccountLimits(),
-            Action::make('rule')->label('Default for new TLDs')->color('gray')->visible(fn()=>$this->mayEdit()&&($all()||$this->binding()!==null))->disabled($all)->tooltip(fn()=>$blocked()['aria-description']??null)->extraAttributes($blocked)->modalSubmitActionLabel('Save terms')->modalFooterActions(self::cancelFirst())
+            Action::make('rule')->label('TLD defaults')->color('gray')->visible(fn()=>$this->mayEdit()&&($all()||$this->binding()!==null))->disabled($all)->tooltip(fn()=>$blocked()['aria-description']??null)->extraAttributes($blocked)->modalSubmitActionLabel('Save terms')->modalFooterActions(self::cancelFirst())
                 // A saved default that can't be read opens empty, and the readable ones stay; saving replaces them whole.
                 ->fillForm(function():array {try{$rule=$this->catalogue()->ruleFields((int)$this->account);}catch(\DomainException){return [];}return [...$rule,...(isset($rule['mode'])?['sell_new'=>$rule['mode']==='only'?'no':'yes']:[])];})->schema(fn()=>[
                     Radio::make('sell_new')->label('Sell new TLDs')->required()->inline()->options(['yes'=>'Yes','no'=>'No'])
@@ -320,17 +316,8 @@ class WhatYouSell extends Page implements HasTable
                 ])->action(function(array $data):void {
                     $this->write(['rule'=>['mode'=>$data['sell_new']==='yes'?'except':'only','max_cost'=>$data['max_cost']??null,'years'=>(int)($data['years']??1),'transfers'=>(bool)$data['transfers']]]);
                 }),
-            // One list for the whole store: the TLDs Register a domain checks after the typed name, in this order.
-            Action::make('suggested_endings')->label('Search suggestions')->color('gray')->visible(fn()=>$this->mayEdit())->modalSubmitActionLabel('Save')->modalFooterActions(self::cancelFirst())
-                ->fillForm(fn():array=>['endings'=>array_map(static fn(string $ending)=>'.'.$ending,SuggestedEndings::saved())])
-                ->schema(fn()=>[TagsInput::make('endings')->label('TLDs')->reorderable()->placeholder('.net')
-                    ->suggestions(fn()=>array_map(static fn(array $row)=>'.'.$row['tld'],array_filter(rescue(fn()=>app(Storefront::class)->endings(),[],false),static fn(array $row)=>$row['terms']!==[])))])
-                ->action(function(array $data,Action $action):void{
-                    try{SuggestedEndings::save($data['endings']??[]);}
-                    catch(\InvalidArgumentException $error){Notification::make()->danger()->title("Couldn't save")->body($error->getMessage())->send();$action->halt();}
-                    Notification::make()->success()->title('Saved')->send();
-                }),
             Action::make('csv')->label('Download CSV')->color('gray')->visible(fn()=>$this->canSeeCosts())->action(fn()=>$this->downloadCsv()),
+            Action::make('domain_settings')->label('Domain settings')->color('gray')->visible(fn()=>DomainSettings::canAccess())->url(fn()=>DomainSettings::getUrl()),
         ])];
     }
     /** Export every account offer in the selected years, search, filters and exact focus. */
@@ -380,13 +367,16 @@ class WhatYouSell extends Page implements HasTable
         }
         // Account notices are available before Filament boots the table. Row notices need its columns and records.
         if(!isset($this->table)){return $schema->components($components);}
-        $saved=$this->savedPrices();
+        $saved=$this->savedPrices();$pricing=DomainSettings::at(DomainSettings::PRICING);
         foreach($saved['warnings'] as $warning){
             $one=$warning['cause']==='custom_rule'&&count($warning['tlds'])===1?collect($saved['skipped'])->first(fn($row)=>$row['server_id']===$warning['server_id']&&$row['tld']===$warning['tlds'][0]):null;
             $tlds=$warning['tlds'];
-            $components[]=Callout::make(count($tlds)===1?'Prices left out for '.$tlds[0]:'Prices left out for '.count($tlds).' TLDs')->warning()->columnSpanFull()
+            $heading=$warning['cause']==='default_rule'?'Default pricing can’t be read'
+                :(count($tlds)===1?'Prices left out for '.$tlds[0]:'Prices left out for '.count($tlds).' TLDs');
+            $components[]=Callout::make($heading)->warning()->columnSpanFull()
                 ->description(new HtmlString(view('domains::admin.sell-note',['warning'=>$warning])->render()))
-                ->footer($one===null?null:$button('Open '.$one['tld'],TldResource::getUrl('view',['record'=>$one['id']])));
+                ->footer($one!==null?$button('Open '.$one['tld'],TldResource::getUrl('view',['record'=>$one['id']]))
+                    :(SellTable::sharedCause([$warning['cause']])!==null&&$pricing!==null?$button('Edit default pricing',$pricing):null));
         }
         // An empty Show filter's own message already names the left-out TLDs and their fix.
         $explained=$this->show()!==null&&$this->getTableRecords()->isEmpty()&&$this->emptyHeading()===self::LEFT_OUT;
@@ -395,12 +385,12 @@ class WhatYouSell extends Page implements HasTable
             $said=$shared!==null&&array_diff($hidden['causes'],array_column($saved['warnings'],'cause'))===[];
             // With For sale or Show on, a left-out TLD may be off this list as well as on another page.
             $where=($one?'It is':'They are').($this->switchedOn('for_sale')||$this->show()!==null?' not shown on this page.':' on another page of this list.');
-            $fix=$shared===null?'Open '.($one?'it':'each one').' to fix the pricing.':($said?'':$shared.' Fix it in Default pricing at the top of this page.');
+            $fix=$shared===null?'Open '.($one?'it':'each one').' to fix the pricing.':($said?'':$shared.' Edit default pricing in Domains > Settings.');
             $more=$count-count($hidden['rows']);
             $heading=$one?'Prices left out for '.$hidden['rows'][0]['tld']:'Prices left out for '.number_format($count).($saved['warnings']===[]?'':' more').' TLDs';
             $open=static fn(array $row)=>Sheet::link('open-omitted-'.$row['id'],'Open '.$row['tld'],TldResource::getUrl('view',['record'=>$row['id']]));
             $reason=trim($where.' '.$fix);
-            $rows=[Row::notice('hidden-prices',Value::state(State::NeedsReview,Reader::Staff,$reason),$shared===null&&$one?$open($hidden['rows'][0]):null)];
+            $rows=[Row::notice('hidden-prices',Value::state(State::NeedsReview,Reader::Staff,$reason),$shared===null?($one?$open($hidden['rows'][0]):null):($pricing===null||$said?null:Sheet::link('open-default-pricing','Edit default pricing',$pricing)))];
             if($shared===null&&!$one){
                 foreach($hidden['rows'] as $row){$rows[]=Row::make('TLD',Value::fact(Fact::names([$row['tld']])))->key('omitted-'.$row['id'])->actions($open($row));}
                 if($more>0){$rows[]=Row::make('More TLDs',Value::fact(Fact::count($more)));}
@@ -441,7 +431,7 @@ class WhatYouSell extends Page implements HasTable
             $repairable=array_values(array_diff($causes,['unreadable']));
             if($restore!==''&&$repairable===[]){return $restore;}
             $shared=SellTable::sharedCause($repairable);
-            return ($restore!==''?$restore.' ':'').($shared===null?($restore!==''?"For the other TLDs, clear filters, then open each one and use Edit prices.":"Their pricing can't be read. Clear filters, then open each one and use Edit prices."):$shared.' Fix it in Default pricing at the top of this page.');
+            return ($restore!==''?$restore.' ':'').($shared===null?($restore!==''?"For the other TLDs, clear filters, then open each one and use Edit prices.":"Their pricing can't be read. Clear filters, then open each one and use Edit prices."):$shared.' Edit default pricing in Domains > Settings.');
         }
         if($this->emptyHeading()===self::NOT_FOR_SALE){return 'Matching TLDs are not for sale. Turn off For sale to see them.';}
         if($this->otherNarrowing()){return null;}

@@ -32,7 +32,7 @@ translate:
 | operation, attempt, intent (`Operation`, `domains_operations`) | Request |
 | adoption (`Holding/Adoption`, `domains.adoption.enabled`) | Import |
 | processing (`processing_enabled`) | Orders (on, off) |
-| catalogue, offer (`Catalogue/`, `domains_tlds`) | What you sell, For sale |
+| catalogue, offer (`Catalogue/`, `domains_tlds`) | TLDs & pricing, For sale |
 | holding (`Domain`, `domains_domains`) | domain |
 | reconcile, readback | Check at the registrar |
 | `provider_expires_at`, billing anchor | Expires |

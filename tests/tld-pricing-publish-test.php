@@ -186,8 +186,7 @@ same("No prices changed. Nothing was undone: your change and any prices publishe
 // The real staff action sends a warning, with the committed publication count, instead of claiming refusal.
 // The real page keeps the installed adapter contract; direct projection cases above use their explicit fixture ports.
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings,true));pinStaffClock($now);$auditWrites=0;$failAudit=true;
-Livewire\Livewire::actingAs($u)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::class)
-    ->mountAction('default_pricing')->assertActionMounted('default_pricing')
+openDefaultPricing($u)
     ->setActionData(['mode'=>'markup_percent','markup'=>'35','round_up'=>'none','reason'=>'Record a synthetic publication audit failure'])
     ->callMountedAction()->assertHasNoActionErrors()->assertNotified(\Filament\Notifications\Notification::make()->warning()
         ->title("Saved, but the result wasn't recorded")
@@ -206,9 +205,8 @@ same(['published'=>1,'failed'=>[],'skipped'=>[]],$writer->run(pricingReview($u->
 same($before,$revisions($other),'An account already on the rule is left alone');
 same('8.70',$prices->current($t->server_id,$t->account_fingerprint,'com','register',1,'USD',$now)->retail,'Saving again repaired the failed account');
 // A disabled account reads the same rule, so publish skips it. Its history still records the save, and the dialog says so.
-$otherServer->update(['enabled'=>false]);$reach=new ReflectionMethod(SettingsActions::class,'reach');$reachDefault=new ReflectionMethod(SettingsActions::class,'reachDefault');
-same(['default'=>1,'own'=>0,'waiting'=>[],'off'=>['Second account']],$reach->invoke(null),'Dialog counts enabled accounts and names the one that is off');
-same('1 TLD uses Default pricing.',$reachDefault->invoke(null,$reach->invoke(null)),'Dialog count reads plainly');
+$otherServer->update(['enabled'=>false]);$reach=new ReflectionMethod(SettingsActions::class,'reach');
+same(['default'=>0,'own'=>0,'waiting'=>[],'off'=>['Second account']],$reach->invoke(null),'The disabled seller has no TLD for sale and is named separately');
 $before=$revisions($other);
 same(['published'=>1,'failed'=>[],'skipped'=>['Second account']],$writer->run(pricingReview($u->id),pricingForm(['markup'=>'46']),$now),'A disabled account is skipped');
 same($before,$revisions($other),'Disabled account prices wait');same('46.00',(new PricingRules)->rule($other->fresh())['markup'],'A disabled account reads the same rule');

@@ -2,18 +2,16 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages;
-use Filament\Actions\Action;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DefaultNameservers, StaffTabs};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DnsTemplateActions;
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column,RecordListPage,Section};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Value};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column,RecordListPage};
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-/** Domains > DNS templates, a List page: the default nameservers for new domains on top, the templates they come from below. */
+/** Domains > DNS templates, a List page. Domains > Settings chooses the one new domains use. */
 class ListConfiguration extends RecordListPage
 {
     protected const PAGE_CLASSES = [...parent::PAGE_CLASSES, 'domains-template-list'];
@@ -24,30 +22,6 @@ class ListConfiguration extends RecordListPage
     public function getBreadcrumbs(): array{return [];}
     protected function head(): Head{return Head::make('Domains',Reader::Staff);}
     protected function actions(): array{return [DnsTemplateActions::addTemplate()];}
-    public function refreshTemplate(): void
-    {
-        $this->marks = null;
-        unset($this->cachedSchemas['content']);
-    }
-    public function siteDefaultAction(): Action{return DefaultNameservers::choose(fn()=>$this->refreshTemplate());}
-    protected function summary(): array
-    {
-        $default = SiteDnsDefault::profile();
-        $canEdit = Staff::canEditDefaultDns();
-        $problem = SiteDnsDefault::refusal($canEdit) ?? ($default ? null : ($canEdit ? SiteDnsDefault::MISSING : SiteDnsDefault::ASK));
-        $value = $default ? Value::fact(Fact::names([$default->name]))
-            : Value::state(State::NotSet, Reader::Staff, $problem);
-        return [Section::make('New registrations', [
-            ...($default && $problem ? [Row::notice('default-nameservers', Value::state(State::NotSet, Reader::Staff, $problem))] : []),
-            Row::make('New domains use', $value)->actions($this->siteDefaultAction()),
-        ])];
-    }
-
-    private static function nameservers(array $names): string
-    {
-        return $names[0].(count($names) > 1 ? ' and '.(count($names) - 1).' more' : '');
-    }
-
     private function mark(int $id): ?string{$this->marks??=SiteDnsDefault::marks();return $this->marks[$id]??null;}
     protected function columns(): array
     {
@@ -55,7 +29,7 @@ class ListConfiguration extends RecordListPage
         return [
             Column::value('name','Template',fn(DnsTemplate $p): Value=>Value::fact(Fact::names([$p->name]),$this->mark((int)$p->id))),
             // A retained template the editor would refuse reads Couldn't read, the same check as its detail page.
-            Column::value('nameservers','Nameservers',fn(DnsTemplate $p): Value=>($r=$p->readProfile())?Value::fact(Fact::names([self::nameservers($r->nameservers)])):Value::state(State::CouldntRead,Reader::Staff))->fill(),
+            Column::value('nameservers','Nameservers',fn(DnsTemplate $p): Value=>($r=$p->readProfile())?Value::fact(Fact::names([DefaultNameservers::summary($r->nameservers)])):Value::state(State::CouldntRead,Reader::Staff))->fill(),
             Column::value('enabled','Enabled',fn(DnsTemplate $p): Value=>Value::plain($p->enabled?Plain::On:Plain::Off)),
         ];
     }

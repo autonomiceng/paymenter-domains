@@ -217,10 +217,11 @@ same(!(bool)$saved->enabled,(bool)$schedule()->enabled,'Confirming flips reminde
 $stale->callAction($switch)->assertNotified("Couldn't save reminders");same(!(bool)$saved->enabled,(bool)$schedule()->enabled,'A stale switch changes nothing');
 fixtureReminders($enom->server_id,(array)$saved);
 unset($stale);gc_collect_cycles();gc_mem_caches();
-foreach(['Account','API connection','OK','Test connection','Sales','What you sell','.com','TLD prices','Registrations','Transfers (Experimental)','Renewals','Domain settings','DNS, nameservers and contacts',
+foreach(['Account','API connection','OK','Test connection','Sales','TLDs for sale','TLD prices','Registrations','Transfers (Experimental)','Renewals','DNS, nameservers and contacts',
     'Orders','Invoice issued','Invoice due','Reminder emails','Reminder schedule',
     'Customer can renew early','API user','History',
     'System checks','Background worker','Payment events'] as $needle){$page->assertSee($needle);}
+$page->assertSeeHtml('href="'.e(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::getUrl()).'"');
 foreach(['Connected','Working','View price history'] as $needle){$page->assertDontSee($needle);}
 $html=$page->html();
 foreach(['Catalogue acceptance','Account binding','Worker cadence','Native server settings','Registrar setup','(defaults)','Read capacity','Runtime account','Notification safety',
@@ -516,7 +517,6 @@ DB::table('domains_accounts')->where('server_id',$siloLive->id)->update(['live_s
 same('matched',$bindings->configurationStatus((int)$siloLive->id),'Live NameSilo credentials and saved site match');
 $siloLiveRows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup(Account::where('server_id',$siloLive->id)->sole(),['label'=>'Active','reason'=>null]),null,'label');
 same('Use Activate to check setup and turn on Orders.',$siloLiveRows['Orders']['cause'],'Live NameSilo uses the shared Activate review');
-foreach($siloLiveRows as$row){expect($row['label']==='Reminder schedule'||trim((string)($row['help']??''))!=='','NameSilo row retains independent help: '.$row['label']);}
 foreach(['invoices','customer credit','Auto Pay','paid renewals'] as $effect){expect(str_contains($offRows['Renewals']['help'],$effect),'Renewals explains '.$effect);}
 $testBinding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id));
 $review=new StaffSettingsReview($admin->id,(int)$enom->server_id,null,'test_renewal',StaffSettingsReview::ticket($admin->id,(int)$enom->server_id,null,'test_renewal',StaffSettingsReview::stamp((int)$enom->server_id,null)),'Approve test renewal setup');

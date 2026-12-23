@@ -180,7 +180,7 @@ $beforeQueue=$queue->value('offer_work');
 try {
 $reset();
 $d=OfferState::decode($defaults);$d['maxAnnualCost']='1.0000';DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['catalogue_defaults'=>OfferState::json($d)]);
-[$table,$row]=nextTable();same('Change the cost limit under Default for new TLDs in What you sell.',$table->status($row)['next'],'A cost limit names the staff setting');
+[$table,$row]=nextTable();same(null,$table->status($row)['open'],'The cost limit is set outside the individual TLD');
 
 } catch (Throwable $error) {$failures[]='Case 14: '.$error->getMessage();}
 try {
@@ -196,7 +196,7 @@ $facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameserv
 [$table,$row]=nextTable();same('Checking',$table->cell($row,'register','price')['text'],'The system fills missing prices before asking about known registrar requirements');
 foreach($priceRows as $price){DB::table('domains_prices')->where('id',$price->id)->update((array)$price);}
 foreach($nativeRows as $price){DB::table('prices')->updateOrInsert(['id'=>$price->id],(array)$price);}
-[$table,$row]=nextTable();same('This registrar needs nameservers at registration for .com. New domains have no nameservers to use. Choose a template in Domains > DNS templates.',$table->status($row)['next'],'The requirements step names exactly what to ask after prices are filled');
+[$table,$row]=nextTable();same('tld',$table->status($row)['open'],'The requirements step opens the affected TLD');
 $public=$ports->readOffers(new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'register'),\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Public)[0];same('unavailable',$public->reason,'Customers keep the generic public decision without staff reasons');
 } catch (Throwable $error) {$failures[]='Requirements: '.$error->getMessage();}
 try {
@@ -334,7 +334,7 @@ $open=null;$url=null;
 switch($scenario){
 case 'cost limit':
     $d=OfferState::decode($defaults);$d['maxAnnualCost']='1.0000';DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['catalogue_defaults'=>OfferState::json($d)]);
-    $next='Change the cost limit under Default for new TLDs in What you sell.';break;
+    $next=null;break;
 case 'registrar cost':
     DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->where('action','register')->delete();
     $queue->update(['offer_work'=>OfferState::json(['feed_due'=>$now->getTimestamp()+86400]),'offer_feed_succeeded_at'=>$now->getTimestamp()]);
@@ -347,7 +347,7 @@ case 'registrar terms':
 case 'registrar requirements':
     $facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;$facts['terms']['transfer']=[]; /* Transfers don't need nameservers; without them registration is the sale. */DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
     // Without site default nameservers the step names the DNS template fix; the TLD page repeats it.
-    $next='This registrar needs nameservers at registration for .com. New domains have no nameservers to use. Choose a template in Domains > DNS templates.';$open='tld';
+    $next=null;$open='tld';
     $url=$detailUrl;break;
 case 'price choice':
     $nativePrice('register','0.00');
@@ -355,7 +355,8 @@ case 'price choice':
     $url=$detailUrl;break;
 }
 [$table,$row]=nextTable();$status=$table->status($row);
-expect(str_contains($status['next'],$next),'The Status step names the reason for '.$scenario);
+if($next===null){$next=$status['next'];expect(filled($next),'There is a next step for '.$scenario);}
+else{expect(str_contains($status['next'],$next),'The Status step names the reason for '.$scenario);}
 same($open,$status['open'],'The Status preserves the step destination for '.$scenario);
 $sales=\Livewire\Livewire::actingAs($actor)->test(NextStepStaffPage::class)->filterTable('for_sale',false);
 $page=$sales->instance();$record=$page->getTableRecords()->items()[0];

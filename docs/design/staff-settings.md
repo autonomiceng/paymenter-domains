@@ -56,7 +56,7 @@ confirmed expiry. An open renewal refuses it. A renewal refunded in full does no
 ## TLD prices
 
 **Edit prices** is the blue button at the top of the TLD page. Its **More** menu holds **Change registrar**,
-**Open in What you sell**, where terms are bulk edited, and **Restore sales** when a sale is turned off. **Edit prices**
+**Open in TLDs & pricing**, where terms are bulk edited, and **Restore sales** when a sale is turned off. **Edit prices**
 offers Default pricing or prices for that TLD only, shows the formula in words
 
 and previews register, renew and transfer for each sold term (cost, current price,
@@ -65,8 +65,7 @@ same publish path and price revisions: below-cost registration and transfer term
 are held, below-cost renewals are still billed, both alert staff, and issued invoices
 keep their prices. Missing or stale costs refuse the save and change nothing.
 
-**Default pricing** sits on the What you sell header, the same in All and one-account
-views, and holds the one default rule and card fee for the whole business. Saving writes
+**Default pricing** is in Domains > Settings. It holds the one default rule and card fee for the whole business. Saving writes
 both in one transaction, then publishes account by account, each on its own: the result
 names any account that failed and saving again republishes it. TLDs already on the rule
 stay as they are. A disabled account reads the same rule, so publish skips it, the dialog
@@ -90,7 +89,7 @@ plus the markup, then rounds up as selected. It rounds each year's price before
 multiplying by the years. Impossible percentages and overflow refuse the change.
 Below-cost sales rules still compare with registrar cost alone.
 
-**What you sell** shows costs, the years choice, the pricing panel and the CSV only with
+**TLDs & pricing** shows costs, the years choice, the pricing panel and the CSV only with
 the costs permission; without it staff get the page without them. Past 1-year Register
 it shows saved exact-term prices, never a recalculated or invented multi-year price,
 with registrar costs and estimated profit after the account's current card fee. Gray

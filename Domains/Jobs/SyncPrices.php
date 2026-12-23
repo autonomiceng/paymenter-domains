@@ -47,7 +47,7 @@ final class SyncPrices implements ShouldQueue,ShouldBeUnique
                 // Reviewed imports continue through StaffSettingsWrites, preserving their current ticket.
                 if($this->reviewKey!==null){app(StaffSettingsWrites::class)->run(new Review($this->actor,$this->server,null,'import',$this->reviewKey,''),[]);}
                 else{$scheduler->sync(AccountBindings::binding($account), expectedGeneration:$this->catalogueGeneration);}
-                $this->notice('Price sync queued','The account worker will refresh prices. Check sync progress on What you sell.');return;
+                $this->notice('Price sync queued','The account worker will refresh prices. Check sync progress in TLDs & pricing.');return;
             }
             throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE);
         }catch(\Throwable $error){

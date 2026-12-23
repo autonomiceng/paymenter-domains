@@ -107,7 +107,7 @@ foreach([null,'live'] as $environment){config(['domains.enom_identity.environmen
 config(['domains.enom_writes.registration'=>true,'domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>false]);expect(!$ports->accepted($a),'Catalogue opt-in mandatory');
 same('TEST registration refused: the deployment TEST catalogue is off.',EnomTestRegistration::reason(),'Staff can identify a disabled TEST catalogue');config(['domains.enom_catalogue.enabled'=>true]);
 config(['domains.enom_identity.environment'=>null]);same('TEST registration refused: the deployment identity environment is not test. Live and unset environments cannot use TEST registration.',EnomTestRegistration::reason(),'Staff can identify a missing TEST identity environment');config(['domains.enom_identity.environment'=>'test']);
-same('Deployment allows TEST registration. The account needs at least one TLD saved under What you sell, processing on, and enough registrar funds. The worker checks the balance before sending.',EnomTestRegistration::reason(),'Staff copy describes deployment and evidence prerequisites');
+same('Deployment allows TEST registration. The account needs at least one TLD for sale, processing on, and enough registrar funds. The worker checks the balance before sending.',EnomTestRegistration::reason(),'Staff copy describes deployment and evidence prerequisites');
 same('Not sent: Orders off for this account',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('processing'),'Processing-off hold directs staff recovery');
 same('Not sent: registrar account not set up',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('enom_test_setup_required'),'Setup hold directs staff to actionable checks');
 expect(!EnomTestRegistration::enabled(new AccountBinding('enom',999,Environment::Live,'test-uid')),'LIVE fingerprint refuses');
@@ -155,7 +155,7 @@ $forged=['phase'=>'preflight','refused_at'=>$clock->now()->format(DATE_ATOM),'di
 expect(!isset(($unpaidOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']),'Unpaid operation retains no forged cap history');Cache::flush();
 DB::table('services')->where('id',$unpaidOp->service_id)->update(['status'=>'cancelled']);DB::table('invoices')->where('id',$unpaidOp->invoice_id)->update(['status'=>'cancelled']);
 fixtureScan('operation',(int)$server->id);fixtureScan('domain',(int)$server->id,$unpaidDomain->id-1);
-// Daily price sync and What you sell fills are covered separately; keep both not due during local retirement.
+// Daily price sync and TLDs for sale fills are covered separately; keep both not due during local retirement.
 $offerQueue=DB::table('domains_accounts')->where('server_id',$server->id);$work=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($offerQueue->value('offer_work'));$work['feed_due']=$clock->now()->getTimestamp()+86400;$work['facts']=[];$work['credential_revision']=$bindings->offerCredentialRevision($binding);$work['catalogue_generation']=\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation();
 $offerQueue->update(['offer_work'=>json_encode($work,JSON_THROW_ON_ERROR)]);
 $before=count($GLOBALS['enomWire']['forms']);$usedBefore=enomTestSendCount();Cache::flush();Queue::fake();$worker->tick();

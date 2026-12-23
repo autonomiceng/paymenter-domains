@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-// Native fixture: What you sell must show the rows Select all picks, say what a bulk save will change and did change,
+// Native fixture: TLDs for sale must show the rows Select all picks, say what a bulk save will change and did change,
 // and refuse a Sell that no registrar would act on.
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';require __DIR__.'/Support/offer-commerce.php';
 use Illuminate\Support\Facades\{Auth,DB};

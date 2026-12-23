@@ -85,8 +85,8 @@ final class TldFacts
         return match($fact['invalid_rule_kind']??'pricing'){
             'fixed'=>'Invalid fixed price rule. Use Edit prices to enter all three positive prices.',
             'markup'=>'Invalid markup rule. Use Edit prices to enter a valid markup and rounding rule.',
-            'default'=>'Invalid default pricing rule. Open Default pricing in What you sell to repair it.',
-            'account_defaults'=>"This account's default for new TLDs is invalid. Open Default for new TLDs in What you sell and save it.",
+            'default'=>'Invalid default pricing rule. Edit default pricing in Domains > Settings.',
+            'account_defaults'=>"This account's TLD defaults are invalid. Open TLD defaults in TLDs & pricing and save them.",
             'unreadable'=>self::UNREADABLE_SETTINGS,
             default=>'Invalid pricing rule. Use Edit prices to repair it.',
         };
@@ -161,7 +161,7 @@ final class TldFacts
             if($gap&&!$own&&!($fact['invalid_rule']??false)){$note=trim($note.' '.self::refreshText($fact['refresh']??[]));}
             $fix=null;
             if(($fact['invalid_rule']??false)&&($fact['invalid_rule_kind']??null)!=='unreadable'){
-                try{$kind=$fact['invalid_rule_kind']??null;$label=match($kind){'default'=>'Edit default pricing','account_defaults'=>'Edit default for new TLDs',default=>'Edit prices'};
+                try{$kind=$fact['invalid_rule_kind']??null;$label=match($kind){'default'=>'Edit default pricing','account_defaults'=>'Edit TLD defaults',default=>'Edit prices'};
                     $url=match($kind){'default'=>\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::salesUrl(),'account_defaults'=>\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::salesUrl(['account'=>(int)$row->server_id]),default=>\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::getUrl('view',['record'=>$row])};
                     $fix=['label'=>$label,'url'=>$url];}catch(\Throwable){}
             }
@@ -203,7 +203,7 @@ final class TldFacts
     }
 
     /** Stored history labels, which are the action names staff saw, mapped to what changed. */
-    private const CHANGES=['Edit card fee'=>'Card fee changed','Edit restore cost'=>'Restore cost changed','Edit default rule'=>'Default pricing changed','Edit default pricing'=>'Default pricing changed','Save TLD override'=>'Prices changed','Use default rule'=>'Switched to Default pricing',
+    private const CHANGES=['Edit order review'=>'Order review changed','Edit card fee'=>'Card fee changed','Edit restore cost'=>'Restore cost changed','Edit default rule'=>'Default pricing changed','Edit default pricing'=>'Default pricing changed','Save TLD override'=>'Prices changed','Use default rule'=>'Switched to Default pricing',
         'Select seller'=>'Registrar for new orders changed','Change registrar for new orders'=>'Registrar for new orders changed','Publish prices'=>'Prices published','Review TLD availability'=>'Terms changed',
         'Review lifecycle facts'=>'Grace and redemption changed','Sync TLD prices'=>'Prices synced',
         'catalogue_republish'=>'Prices published','catalogue_feed'=>'Prices synced','catalogue_facts'=>'Terms checked',
@@ -226,7 +226,7 @@ final class TldFacts
                     if(isset($r['tld'])){return $r['tld']===$ending;}
                     if($r['action']==='Sync TLD prices'){return is_string($ending)&&(($r['input']['ending']??null)===$ending||in_array($ending,(array)($r['input']['endings']??[]),true));}
                     if($r['action']==='Set up TLD sales'){return isset($r['input']['rows'][$ending]);}
-                    if($r['action']==='Edit what you sell'){return is_string($ending)&&(self::unknownSalesScope($r['input'])||isset($r['input']['rows'][$ending])||array_key_exists($ending,(array)($r['input']['changes']??[]))||($r['input']['rule_changed']??false));}
+                    if($r['action']==='Edit TLDs for sale'){return is_string($ending)&&(self::unknownSalesScope($r['input'])||isset($r['input']['rows'][$ending])||array_key_exists($ending,(array)($r['input']['changes']??[]))||($r['input']['rule_changed']??false));}
                     return in_array($r['action'],['Edit card fee','Edit default rule','Edit default pricing','Publish prices'],true);
                 });
             }
@@ -252,7 +252,7 @@ final class TldFacts
                 if($r['action']==='Edit restore cost'){
                     $detail[]=implode(' → ',array_map(static fn($state)=>MoneyDisplay::charge($state['restore_cost']),[$r['before'],$r['after']]));
                 }
-                if($r['action']==='Edit what you sell'){
+                if($r['action']==='Edit TLDs for sale'){
                     $change='Sales settings changed';$input=$r['input'];
                     $edited=$tldId?array_intersect_key((array)($input['rows']??[]),[$ending=>true]):(array)($input['rows']??[]);
                     foreach(array_slice($edited,0,5,true) as $name=>$row){
@@ -354,7 +354,7 @@ final class TldFacts
         'configuration_unverified'=>"Couldn't verify the registrar account settings",
         'encryption_unavailable'=>"Can't read saved credentials. Ask your site admin",'storage_unavailable'=>'Database error',
         'catalogue_reader_unavailable'=>"Couldn't load the registrar account's settings",
-        'catalogue_acceptance_unavailable'=>'What you sell not saved for this account','catalogue_acceptance_changed'=>'What you sell changed during the sync',
+        'catalogue_acceptance_unavailable'=>'TLDs for sale not saved for this account','catalogue_acceptance_changed'=>'TLDs for sale changed during the sync',
         'catalogue_evidence_missing'=>'Registrar returned no prices for this TLD',
         'catalogue_evidence_invalid'=>'Registrar returned prices for terms this account does not support',
         'catalogue_call_capacity'=>"Our call limit cannot cover the price sync",
@@ -363,8 +363,8 @@ final class TldFacts
     public const SYNC_STEPS=['account_unavailable'=>'Check this registrar account on Registrars.',
         'binding_mismatch'=>'','configuration_unverified'=>'','catalogue_reader_unavailable'=>'',
         'encryption_unavailable'=>'Ask your site admin to check the encryption key.',
-        'catalogue_acceptance_unavailable'=>'Open What you sell and save it for this account.',
-        'catalogue_evidence_invalid'=>'Open What you sell and check the terms for this account.',
+        'catalogue_acceptance_unavailable'=>'Open TLDs & pricing and save the TLDs for sale for this account.',
+        'catalogue_evidence_invalid'=>'Open TLDs & pricing and check the terms for this account.',
         'catalogue_call_capacity'=>'Ask your site admin to raise our call limit using Edit on API calls.'];
     public static function syncStep(?string $code): ?string { return self::SYNC_STEPS[$code]??null; }
     public static function syncCause(?string $code): string { return self::CAUSES[$code]??self::CAUSES['read_exception']; }

@@ -20,7 +20,9 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Filament\Actions\{Action,ActionGroup};
 use Filament\Forms\Components\{Checkbox,Hidden,Radio,Select,Textarea,TextInput};
 use Filament\Schemas\Components\{Text,View};
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
+use Filament\Support\Enums\Width;
 use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
@@ -87,7 +89,6 @@ final class SettingsActions
     public static function description(string $name): ?string
     {
         return match($name){
-            'default_pricing'=>'Saving publishes new prices at once. Issued invoices keep their prices.',
             'override'=>'Issued invoices keep their prices.',
             'seller'=>'Existing domains stay with their registrar.',
             'import'=>'Gets current costs from the registrar for the TLDs this account sells.',
@@ -195,7 +196,7 @@ final class SettingsActions
         $fields[]=TextInput::make('markup')->label(fn($get)=>$get('mode')==='markup_amount'?'Amount to add (USD)':'Percentage to add')->default(fn()=>$rule()['markup']??null)->required()->maxLength(12)->live(debounce:500)
             ->rule(static fn($get):\Closure=>static function(string $attribute,mixed $value,\Closure $fail)use($rule,$get):void{if(($error=self::margin($value,$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null){$fail($error);}})
             ->visible(fn($get)=>$own($get)&&$get('mode')!=='fixed');
-        $fields[]=Select::make('round_up')->label('Round up')->options(PricingRule::ROUNDING_LABELS)->default(fn()=>$rule()['round_up']??null)->required()->live()
+        $fields[]=Select::make('round_up')->label('Rounding')->options(PricingRule::ROUNDING_LABELS)->default(fn()=>$rule()['round_up']??null)->required()->live()
             ->visible(fn($get)=>$own($get)&&$get('mode')!=='fixed');
         foreach(['register'=>'Register','renew'=>'Renew','transfer'=>'Transfer'] as $key=>$label){$fields[]=TextInput::make('fixed_'.$key)->label($key==='register'?'First registration year (USD)':$label.' price per year (USD)')->default(fn()=>$rule()['fixed'][$key]??null)->maxLength(14)->required($requireFixed)->live(debounce:500)
             ->visible(fn($get)=>$own($get)&&$get('mode')==='fixed');}
@@ -204,32 +205,6 @@ final class SettingsActions
     /** One account setup action, keyed by its name (e.g. "processing"). */
     public static function setup(int $server,string $stamp,string $name): Action
     { return self::make($server,null,$stamp,true,[$name])[0]; }
-    /** Business-wide limits for paid domain orders from new accounts; What you sell shows it beside Default pricing. */
-    public static function newAccountLimits(): Action
-    {
-        return Action::make('new_account_limits')->label('New account limits')->color('gray')
-            ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('new_account_limits')))
-            ->modalHeading('New account limits')->modalSubmitActionLabel('Save')->schema([
-                Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),Review::ALL_ACCOUNTS,null,'new_account_limits',
-                    \Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::stamp())),
-                TextInput::make('age_days')->label('Established account payment age (days)')->integer()->minValue(1)->maxValue(36500)->required()
-                    ->default(fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read()['age_days']??null),
-                TextInput::make('limit')->label('New account order limit (USD)')->numeric()->minValue(0.01)->required()
-                    ->default(fn()=>($v=\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read())===null?null:PricingRule::decimal($v['limit_minor'])),
-                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])->helperText('Do not include credentials.'),
-            ])->action(function(array $data):void {
-                try {
-                    $minor=PricingRule::minor((string)$data['limit']);$days=(int)$data['age_days'];
-                    $review=new Review((int)Auth::id(),Review::ALL_ACCOUNTS,null,'new_account_limits',(string)$data['review_key'],(string)$data['reason']);
-                    $review->input(['age_days'=>$days,'limit_minor'=>$minor]);
-                    $review->local(fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::saveLocked($days,$minor));
-                    Notification::make()->success()->title('New account limits saved')->send();
-                }catch(\Throwable $error){
-                    Notification::make()->danger()->persistent()->title("Couldn't save new account limits")
-                        ->body(UnexpectedError::explain($error,'new account limits save',null,'Reload the page and enter a positive USD amount and a whole number of days. Ask an administrator if saving still fails.'))->send();
-                }
-            });
-    }
     /** Default pricing and the card fee, shared by every account. Its stamp reads every account, so it is taken when the dialog opens. */
     public static function defaultPricing(): Action
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
@@ -269,8 +244,8 @@ final class SettingsActions
                 $saved=self::cached(static function():?array{try{return CardFee::read();}catch(\Exception){return null;}});
                 if($name==='default_pricing'){
                     $fields[]=TextInput::make('fee_percent')->label('Card fee (%)')->default(fn()=>$saved()['percent']??null)->required()->maxLength(6)->live(debounce:500);
-                    $fields[]=TextInput::make('fee_fixed')->label('Plus a fixed amount (USD)')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500);
-                    $fields[]=\Filament\Schemas\Components\Text::make('An estimate per payment. International cards and refunds can cost more.')->key('fee_note');
+                    $fields[]=TextInput::make('fee_fixed')->label('Fixed fee per payment (USD)')->default(fn()=>$saved()['fixed']??null)->required()->maxLength(12)->live(debounce:500)
+                        ->helperText('Estimated per payment. International cards and refunds can cost more.');
                 }
                 $newFee=static fn($get)=>CardFee::validate(['percent'=>$get('fee_percent'),'fixed'=>$get('fee_fixed')]);
                 $entered=static function($get)use($name,$default,$saved,$newFee,$rule):?array{
@@ -281,13 +256,13 @@ final class SettingsActions
                         ...($get('mode')==='markup_fee_percent'?['card_fee'=>$name==='override'?$saved():$newFee($get)]:[])]);}
                     catch(\Exception){return null;}
                 };
-                $fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>($r=$entered($get))!==null?'Customer pays: '.PricingRule::describe($r)
-                    :($get('mode')!=='fixed'&&($bad=self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null?$bad:'Enter prices to see what customers pay.'))->key('formula');
-                if($name==='override'){$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
+                $pays=fn($get,string $before='')=>($r=$entered($get))!==null?$before.PricingRule::describe($r)
+                    :($get('mode')!=='fixed'&&($bad=self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null?$bad:'Enter prices to see what customers pay.');
+                if($name==='override'){$fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>$pays($get,'Customer pays: '))->key('formula');$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
                 else{
                     $reach=self::cached(static fn()=>self::reach());
                     $feeMoves=static function($get)use($saved,$newFee):bool{try{return $newFee($get)!==$saved();}catch(\Exception){return false;}};
-                    $fields[]=\Filament\Schemas\Components\Text::make(fn()=>self::reachDefault($reach()))->key('reach');
+                    $fields[]=TextEntry::make('customer_pays')->label('Customer pays')->state(fn($get)=>$pays($get))->helperText(fn()=>self::reachDefault($reach()));
                     $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$reach()['own'].' '.($reach()['own']===1?'TLD':'TLDs').' with '.($reach()['own']===1?'its':'their').' own pricing '.($reach()['own']===1?'counts':'count').' the card fee and also '.($reach()['own']===1?'changes':'change').'.')->key('reach_own')->visible(fn($get)=>$reach()['own']>0&&$feeMoves($get));
                     $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Off in Paymenter, so skipped: '.implode(', ',$reach()['off']).'. Prices there catch up once it is back on.')->key('reach_off')->visible(fn()=>$reach()['off']!==[]);
                 }
@@ -295,7 +270,7 @@ final class SettingsActions
                 if($name==='tld_settings'){
                 // Offer only what the saved account terms allow; the writer still checks every change.
                 $allowed=self::cached(static fn()=>self::allowedTerms($server,$tld));
-                $fields[]=\Filament\Schemas\Components\Text::make(fn()=>($a=$allowed())===null?'':($a['register']===[]?'This account is not set up to sell new .'.$a['ending'].' registrations. Change sales under What you sell.':'This account is set up to sell .'.$a['ending'].' for '.self::years($a['register']).'. Change years under What you sell.'))->key('allowed')->visible(fn()=>$allowed()!==null);
+                $fields[]=\Filament\Schemas\Components\Text::make(fn()=>($a=$allowed())===null?'':($a['register']===[]?'This account is not set up to sell new .'.$a['ending'].' registrations. Change sales in TLDs & pricing.':'This account is set up to sell .'.$a['ending'].' for '.self::years($a['register']).'. Change years in TLDs & pricing.'))->key('allowed')->visible(fn()=>$allowed()!==null);
                 foreach(['min_years'=>'Minimum registration years','max_years'=>'Maximum registration years'] as $key=>$label){
                     $max=fn()=>$key==='min_years'?TermSupport::MIN_YEARS:($allowed()['max']??TermSupport::MAX_YEARS);
                     $fields[]=TextInput::make($key)->label($label)->integer()->minValue(TermSupport::MIN_YEARS)->maxValue($max)->required()->default(fn()=>SettingsCatalogue::setting($tld,$key))
@@ -306,7 +281,7 @@ final class SettingsActions
                     $field=Checkbox::make($key)->label($label)->default(fn()=>SettingsCatalogue::setting($tld,$key));
                     if(in_array($key,['register','transfer'],true)){
                         $refused=static fn()=>($a=$allowed())!==null&&!$a[$key.'_allowed']&&!Tld::findOrFail($tld)->$column;
-                        $field->disabled($refused)->helperText(fn()=>$refused()?($key==='register'?'Registrations':'Transfers').' are not set up for .'.$allowed()['ending'].' on this account. Change sales under What you sell.':null);
+                        $field->disabled($refused)->helperText(fn()=>$refused()?($key==='register'?'Registrations':'Transfers').' are not set up for .'.$allowed()['ending'].' on this account. Change sales in TLDs & pricing.':null);
                     }
                     $fields[]=$field;
                 }
@@ -381,7 +356,7 @@ final class SettingsActions
                 $fields[]=TextInput::make('minute')->label('Calls per minute')->default($limits['minute']??null)->visible($test)->required($test)->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
                     ->dehydrateStateUsing(static fn($state):int=>(int)$state);
             }
-            if(!in_array($name,Review::NO_REASON,true)){$fields[]=Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])->helperText('Do not include credentials.')->visible($sellerSubmit);}
+            if(!in_array($name,Review::NO_REASON,true)){$fields[]=FieldRules::reason()->visible($sellerSubmit);}
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
             $processing=fn()=>(bool)Account::where('server_id',$server)->value('processing_enabled');
@@ -394,7 +369,7 @@ final class SettingsActions
             $label=$setup?fn()=>self::setupLabel($name,$registrar()!==null):Review::ACTIONS[$name];
             // Filament adds its own sentence to a confirmation with no description, so those dialogs open as plain forms.
             $confirm=match(true){$name==='call_limits'=>false,$switch=>$popup,$name==='probe'=>fn()=>$registrar()==='namesilo',default=>self::description($name)!==null};
-            $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()?'danger':'gray')->modalWidth($name==='call_limits'?null:'lg')
+            $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()?'danger':'gray')->modalWidth(match($name){'call_limits'=>null,'default_pricing'=>Width::Screen,default=>'lg'})
                 ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override'))))&&self::featureSwitch($server,$name,visibility:true))
                 ->requiresConfirmation($confirm)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
                 ->modalDescription($popup?fn()=>self::switchWarning($id,$server):($switch?null:($name==='probe'?fn()=>$registrar()==='namesilo'?self::details($name):null:($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name))))))
@@ -518,7 +493,7 @@ final class SettingsActions
         return match($row['hold']){
             'below_cost'=>TldFacts::BELOW_COST.': not sold. '.TldFacts::FIXES[TldFacts::BELOW_COST],
             'staff_stopped'=>'Sales are off.',
-            'staff_term_stopped'=>$steps['terms']??=State::NotForSale->label().'. '.WhatYouSell::editStep('Select the TLD in What you sell and use Edit selected.'),
+            'staff_term_stopped'=>$steps['terms']??=State::NotForSale->label().'. '.WhatYouSell::editStep('Select the TLD in TLDs & pricing and use Edit selected.'),
             'renewal_stopped'=>'Renewals are off for this TLD. Check its sales settings.',
             'seller_changed'=>'This account is not set to sell this action.',
             'account_unavailable'=>'Check setup on Registrar account.',
@@ -528,7 +503,7 @@ final class SettingsActions
             'unsupported_term','provider_disabled'=>'A required term is not offered by this registrar. Check the TLD terms.',
             'unknown_price'=>'A required cost is missing from the registrar price feed.',
             'unpublished_price'=>'A required price is missing. Check the prices for this term and annual renewal.',
-            'cost_limit'=>'Over the cost limit. '.($steps['limit']??=WhatYouSell::editStep('Check the cost limit under Default for new TLDs in What you sell.',Staff::COSTS)),
+            'cost_limit'=>'Over the cost limit. '.($steps['limit']??=WhatYouSell::editStep('Check the cost limit under TLD defaults in TLDs & pricing.',Staff::COSTS)),
             null=>$row['new']===null?'Price missing. Check the costs and pricing for this term.':null,
             default=>'Check why sales are off on the TLD page.',
         };
@@ -562,14 +537,14 @@ final class SettingsActions
             try{return !Pricing::currentCosts($t,$rows,$freshness[$t->server_id],$clock);}
             catch(\Throwable){return true;}
         });
-        return ['default'=>$followers->count(),'own'=>$tlds->count()-$followers->count(),'waiting'=>$waiting->pluck('tld')->unique()->values()->all(),'off'=>$off->values()->all()];
+        return ['default'=>SettingsCatalogue::followers(),'own'=>$tlds->count()-$followers->count(),'waiting'=>$waiting->pluck('tld')->unique()->values()->all(),'off'=>$off->values()->all()];
     }
     private static function reachDefault(array $reach): string
     {
-        $count=$reach['default'];$waiting=$reach['waiting'];
-        if($count===0){return 'No TLDs use Default pricing yet.';}
-        return $count.' '.($count===1?'TLD uses':'TLDs use').' Default pricing.'.($waiting===[]?'':' Costs are missing for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($waiting).'. '.(count($waiting)===1?'Its prices stay':'Their prices stay').' the same until current costs are available.');
+        return self::usedBy($reach['default']).' Issued invoices keep their prices.'.($reach['waiting']===[]?'':' Prices stay unchanged for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($reach['waiting']).' until costs are available.');
     }
+    /** One count of the TLDs on Default pricing, in the Settings row and its form. */
+    public static function usedBy(int $count): string { return 'Used by '.number_format($count).' '.($count===1?'TLD':'TLDs').'.'; }
     /** Notification text after changing price freshness: the TLDs whose prices are not published yet. Publishing a
      * price does not take orders while Orders are paused, so the text speaks of prices, not sales. */
     public static function republished(?array $summary): ?string
@@ -639,7 +614,7 @@ final class SettingsActions
     /** Dialog title: what the button does, as a question. */
     private static function setupHeading(string $name,bool $connected): string
     {
-        return match(true){$name==='renewal_billing'=>'Edit renewal schedule?',$name==='default_pricing'=>'Edit default pricing?',$name==='call_limits'=>'Edit our call limits',
+        return match(true){$name==='renewal_billing'=>'Edit renewal schedule?',$name==='default_pricing'=>'Edit default pricing',$name==='call_limits'=>'Edit our call limits',
             default=>self::setupLabel($name,$connected).'?'};
     }
     private static function submitLabel(string $name,bool $connected): string
@@ -663,9 +638,9 @@ final class SettingsActions
         // Pick the words first, so a refusal that is not about terms never reads the catalogue.
         $text=match($message){
             OfferTerms::WIDENING_REQUIRED=>fn(?array $a,string $ending)=>match(true){
-                $a!==null&&$a['register']===[]=>'This account is not set up to sell new '.$ending.' registrations. Change this under What you sell.',
-                $a!==null&&(!in_array($min,$a['register'],true)||!in_array($max,$a['register'],true))=>'This account is set up to sell '.$ending.' for '.self::years($a['register']).'. '.(count($a['register'])===max($a['register'])-min($a['register'])+1?'Pick from '.min($a['register']).' to '.max($a['register']).', or change What you sell.':'Pick only those, or change What you sell.'),
-                default=>'To add years, tick the box to confirm they match this account’s setup. Check What you sell.'},
+                $a!==null&&$a['register']===[]=>'This account is not set up to sell new '.$ending.' registrations. Change this in TLDs & pricing.',
+                $a!==null&&(!in_array($min,$a['register'],true)||!in_array($max,$a['register'],true))=>'This account is set up to sell '.$ending.' for '.self::years($a['register']).'. '.(count($a['register'])===max($a['register'])-min($a['register'])+1?'Pick from '.min($a['register']).' to '.max($a['register']).', or change its terms in TLDs & pricing.':'Pick only those, or change its terms in TLDs & pricing.'),
+                default=>'To add years, tick the box to confirm they match this account’s setup. Check TLDs & pricing.'},
             ReviewedPublication::HOLDERS_NEED_RENEWAL=>fn(?array $a,string $ending)=>'Customers still own '.$ending.' domains here, so renewals must stay on.',
             default=>null};
         if($text===null){return null;}
@@ -708,7 +683,7 @@ final class SettingsActions
                 Review::STAFF_REQUIRED=>$name==='enroll_sandbox'?'Your permissions changed. '.self::NO_KEY_CHECK:'Your permissions changed. Nothing was saved.',
                 StaffSettingsWrites::WORKERS_REQUIRED=>($account=Account::where('server_id',$server)->first())?StaffSettingsWrites::processingBlocker($account)??'Orders setup changed. Reopen Orders and try again.':'This registrar account was removed. Choose another registrar.',
                 RegistrarFactories::TEST_CATALOGUE_OFF=>'Sync prices is off for this account on this site. '.self::NOT_SENT,
-                CatalogueImportFailure::MESSAGE=>'Sync did not finish. Check saved prices and what is for sale. Some registrar reads may have been sent. Check What you sell, then try again.'
+                CatalogueImportFailure::MESSAGE=>'Sync did not finish. Check saved prices and what is for sale. Some registrar reads may have been sent. Check TLDs & pricing, then try again.'
                     .($error instanceof \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\CatalogueImportFailure?' '.TldFacts::syncCause($error->failureCode).'.':''),
                 StaffSettingsWrites::CHECKS_OFF=>'Connection checks are off on this site. '.self::NOT_SENT,
                 IdentityRefused::CREDENTIALS_REFUSED=>'Enom refused the user ID or API token. Check both for this account type.',

@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-// Native fixture: What you sell runs the reviewed staff command, and the storefront reads the published offer.
+// Native fixture: TLDs for sale runs the reviewed staff command, and the storefront reads the published offer.
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';require __DIR__.'/Support/native-commerce.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
@@ -21,7 +21,7 @@ $hint=static function()use($ports,$clock,$binding,$tlds):string{
     $source=new StaffCatalogue($ports,$clock);$t=Tld::findOrFail($tlds[0]->id);$key=$binding->serverId.':com';
     return $source->nextSteps(collect([$t]),[$key=>$source->page(collect([$t]))[$t->id]],'transfer',1)[$key]['next'];
 };
-// R5 state: Enom sells .com registrations, its seller row has transfers off and What you sell has them off.
+// R5 state: Enom sells .com registrations, its seller row has transfers off and TLDs for sale has them off.
 $ports->apply(Edit::seller($binding,'com',['register']),$revision());
 $run('acceptance',['sell'=>['terms'=>['com'=>['transfer'=>false]]]]);
 commerceReject(fn()=>$storefront->offer('com','transfer',1));
@@ -79,7 +79,7 @@ $run('seller',['seller'=>$binding->serverId,'register'=>true,'transfer'=>true],$
 same([1,1],[(int)$policy()->register_enabled,(int)$policy()->transfer_enabled],'Supported terms let the registrar allow transfers');
 $run('acceptance',['sell'=>['terms'=>['com'=>['transfer'=>false]]]]);
 same(0,(int)$policy()->transfer_enabled,'Transfers Off resets the seller row for the next steps');
-// Transfers On in What you sell is the one switch: the chosen registrar's seller row now allows them too.
+// Transfers On in TLDs & pricing is the one switch: the chosen registrar's seller row now allows them too.
 $run('acceptance',['sell'=>['terms'=>['com'=>['transfer'=>true]]]]);
 same([1,1,(int)$binding->serverId],[(int)$policy()->register_enabled,(int)$policy()->transfer_enabled,(int)$policy()->server_id],'Transfers On allows transfers on the seller row and keeps registrations');
 expect($storefront->offer('com','transfer',1)!==null,'Transfers On makes a sold transfer purchasable');

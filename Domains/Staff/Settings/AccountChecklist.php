@@ -15,7 +15,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{
 };
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{NativeEditorNotice, PricingEditorNotice, Sheet};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{NativeServerGuard, RuntimePorts};
@@ -30,7 +29,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** Rows for a registrar account's sections and System checks.
  * A row is {label, value (null = Missing), tone, cause, help, action}; a cause shows under its value.
- * action names a SettingsActions setup action. A value of On or Off shows as a switch. Every row says what it is in help. */
+ * action names a SettingsActions setup action. A value of On or Off shows as a switch. */
 final class AccountChecklist
 {
     /** The worker runs every minute; no run for this long means it stopped. */
@@ -42,7 +41,7 @@ final class AccountChecklist
     private const WORKER='Runs background work every minute: sending orders, retries and domain checks. If it stops, start the scheduler and the queue worker.';
     private const NOT_YET='Not available yet';
     private const REGISTRATIONS_OFF='Registrations are off for this site.';
-    private const TRANSFERS='Lets customers move a domain here with an auth code, for TLDs with Transfers on in What you sell. Orders must be on too.';
+    private const TRANSFERS='Lets customers move a domain here with an auth code, for TLDs with Transfers on in TLDs & pricing. Orders must be on too.';
     private const RENEWALS='Can issue renewal invoices, use customer credit, try saved Auto Pay and send paid renewals. Off: no new invoices. Issued invoices stay payable, and paid renewals wait.';
     private const MANAGEMENT='Sends changes to DNS records, nameservers and contact details to the registrar. Off: those changes are not sent.';
     private static function row(string $label,?string $value,?string $tone=null,string|Htmlable|null $cause=null,?string $action=null,?string $help=null): array
@@ -62,7 +61,7 @@ final class AccountChecklist
             default=>self::row('API connection','OK','success',null,'probe',$check)};
         try { $binding=AccountBindings::binding($a); } catch (\Throwable) { $binding=null; }
         $tlds=self::tlds($a,$binding,$offers,$sales,$paused);
-        $rows=[$connection,$tlds,...self::pricing($a,$offers,$tlds['using_default']),self::prices($a,$binding),self::orders($a,$paused)];
+        $rows=[$connection,$tlds,self::prices($a,$binding),self::orders($a,$paused)];
         $gates=app(RuntimePorts::class)->acquisitionGates($a);
         $off=fn(?bool $gate)=>match(true){$gate===null=>'Not set up on this site yet. See System checks.',default=>self::siteOff($a)};
         $rows[]=$gates['register']===true||$paused&&$gates['register']===null?[...self::row('Registrations',match(true){$paused=>'Paused',(bool)$a->processing_enabled=>'On',default=>'Off'},null,null,null,
@@ -95,7 +94,7 @@ final class AccountChecklist
         $switch=$binding===null?null:RegistrarRegistry::settings($binding)->switch('transfer');
         if($a->environment==='live'){
             if(!$switch['available']){return self::unavailable(self::TRANSFER_LABEL,self::siteOff($a));}
-            return self::writeSwitch($a,self::TRANSFER_LABEL,'transfer',$switch['on'],'Lets customers move a domain here with an auth code, for TLDs with Transfers on in What you sell. Orders must be on too.');
+            return self::writeSwitch($a,self::TRANSFER_LABEL,'transfer',$switch['on'],'Lets customers move a domain here with an auth code, for TLDs with Transfers on in TLDs & pricing. Orders must be on too.');
         }
         if($switch!==null&&$switch['available']){$on=$switch['on'];return self::row(self::TRANSFER_LABEL,$on?'On':'Off',$on?'success':null,self::transferCause($on),'test_transfer',self::TRANSFERS);}
         $help=match(true){$a->registrar_key!=='enom'=>self::siteOff($a),$binding===null=>'Restore the API connection first.',
@@ -192,38 +191,24 @@ final class AccountChecklist
     {
         $failed=null;
         try {
-            $offers??=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed();$endings=[];$chosen=[];$defaults=0;
+            $offers??=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed();$endings=[];$chosen=[];
             if($offers){
                 $snapshot=$sales?->__invoke();
                 \Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)
-                    ->orderBy('id')->chunkById(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::ACCOUNT_BATCH,function($rows)use($offers,$snapshot,&$endings,&$chosen,&$defaults):void {
+                    ->orderBy('id')->chunkById(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::ACCOUNT_BATCH,function($rows)use($offers,$snapshot,&$endings,&$chosen):void {
                         $page=$snapshot??$offers->accountSales($rows);
-                        foreach($rows as $t){$sales=$page[$t->id]['acquisition'];if($page[$t->id]['selected']){$chosen[]=$t->tld;}if($sales['register']||$sales['transfer']){$endings[]=$t->tld;if(!$page[$t->id]['own']){$defaults++;}}}
+                        foreach($rows as $t){$sales=$page[$t->id]['acquisition'];if($page[$t->id]['selected']){$chosen[]=$t->tld;}if($sales['register']||$sales['transfer']){$endings[]=$t->tld;}}
                     });
             }
-        } catch (\Throwable $error) { $endings=[];$chosen=[];$defaults=0;$failed=DomainDecisions::unreadable($error,(int)$a->server_id); }
-        sort($endings);sort($chosen);
+        } catch (\Throwable $error) { $endings=[];$chosen=[];$failed=DomainDecisions::unreadable($error,(int)$a->server_id); }
         try { $url=WhatYouSell::salesUrl(['account'=>$a->server_id]); } catch (\Throwable) { $url=null; }
-        // Orders off or a connection problem pauses sales but keeps the saved choices, so the row shows them, not missing.
-        $paused=!$endings&&$chosen&&(!$a->processing_enabled||$connectionPaused);$shown=$paused?$chosen:$endings;$count=count($shown);
-        $cause=match(true){$failed!==null=>$failed,$paused&&$connectionPaused=>null,$paused=>$count.' '.($count===1?'TLD is':'TLDs are').' chosen. Sales are paused while Orders is off.',(bool)$endings=>null,default=>'Choose the TLDs you sell.'};
-        return [...self::row('What you sell',$shown?self::sample($shown):null,null,$cause,null,'The TLDs customers can buy from this account.'),
-            'using_default'=>$paused?null:$defaults,'buttons'=>[Action::make('what_you_sell_'.$a->server_id)->label($shown||$failed!==null?'Change':'Choose what you sell')->link()->size('sm')->url($url)->visible($url!==null)]];
+        // Orders off or a connection problem pauses sales but keeps the saved choices, so the row counts both.
+        $paused=!$endings&&$chosen&&(!$a->processing_enabled||$connectionPaused);
+        $cause=match(true){$failed!==null=>$failed,$paused=>number_format(count($chosen)).' selected',(bool)$endings=>null,default=>'Choose the TLDs you sell.'};
+        return [...self::row('TLDs for sale',$endings?number_format(count($endings)):($paused?'None':null),null,$cause),
+            'buttons'=>[Action::make('what_you_sell_'.$a->server_id)->label($endings||$paused||$failed!==null?'Change':'Choose')->link()->size('sm')->url($url)->visible($url!==null)]];
     }
-    /** Use the installed catalogue's pricing reader and its TLD override decisions. $defaults counts TLDs on sale, so it is null while sales are paused. */
-    private static function pricing(Account $a,?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue $offers,?int $defaults): array
-    {
-        $offers??=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed();
-        try{$rule=$offers?->pricing((int)$a->server_id)??(new PricingRules)->defaultRule();$value=ucfirst(PricingRule::describe($rule));}catch(\Throwable){$value=null;}
-        try{$fee=CardFee::describe($offers?->fee((int)$a->server_id)??CardFee::read()).' per payment';}catch(\Throwable){$fee=null;}
-        return [
-            [...self::row('Customer pays',$value,null,match(true){$value===null=>'Default pricing could not be read.',$defaults===null=>null,default=>'Used by '.$defaults.' '.($defaults===1?'TLD':'TLDs')},null,'The default pricing rule. A TLD can use its own rule instead.'),
-                'edit'=>true,'buttons'=>[SettingsActions::defaultPricing()->name('default_pricing_customer_pays')]],
-            [...self::row('Card fee',$fee,null,$fee===null?'The card fee could not be read.':null,null,'The estimated fee per payment used by pricing rules that include the card fee.'),
-                'edit'=>true,'buttons'=>[SettingsActions::defaultPricing()->name('default_pricing_card_fee')]],
-        ];
-    }
-    /** The TLDs people know first, then a count. The full list is on What you sell. */
+    /** The TLDs people know first, then a count. The full list is in TLDs & pricing. */
     private static function sample(array $endings): string
     {
         $first=array_values(array_unique([...array_intersect(['com','net','org'],$endings),...$endings]));
@@ -283,7 +268,7 @@ final class AccountChecklist
         $rows[]=self::row('Unpaid hold',UnpaidHoldSetting::minutes($server).' minutes',null,null,'unpaid_hold',SettingsActions::details('unpaid_hold'));
         $rows[]=self::renewEarly($server);
         try{$a=Account::where('server_id',$server)->sole();$binding=AccountBindings::binding($a);
-            // Use the same effective sales projection as What you sell; don't fill the preview with unsold catalogue entries.
+            // Use the same effective sales projection as TLDs & pricing; don't fill the preview with unsold catalogue entries.
             $sold=[];$defaultSell=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($a->catalogue_defaults)['defaultSell']??true;$offers=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed();
             $query=\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$server)->where('account_fingerprint',$binding->fingerprint)->orderBy('tld');
             $fallback=(clone $query)->limit(10)->get();
@@ -381,12 +366,12 @@ final class AccountChecklist
         return [...self::row('Domain alerts',(string)$count,'warning',null,null,$help),
             'buttons'=>[Action::make('domain_alerts')->label('View domains')->link()->size('sm')->url($url)->visible($url!==null)]];
     }
-    /** The System checks row for an account with Orders on that sells no TLD: the cause and fix, and a link to What you sell. */
+    /** The System checks row for an account with Orders on that sells no TLD: the cause and fix, and a link to TLDs & pricing. */
     public static function notSelling(Account $a,string $reason): array
     {
         try { $url=WhatYouSell::salesUrl(['account'=>$a->server_id]); } catch (\Throwable) { $url=null; }
         return [...self::row('Sales',AccountStatus::SET['not_selling'][0],'warning',$reason,null,'Whether customers can buy any TLD from this account while Orders is on.'),
-            'buttons'=>[Action::make('not_selling_'.$a->server_id)->label('Open What you sell')->link()->size('sm')->url($url)->visible($url!==null)]];
+            'buttons'=>[Action::make('not_selling_'.$a->server_id)->label('Open TLDs & pricing')->link()->size('sm')->url($url)->visible($url!==null)]];
     }
     private static function worker(): array
     {

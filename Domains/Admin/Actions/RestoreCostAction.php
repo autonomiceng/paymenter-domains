@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Actions;
 use Filament\Actions\Action;
-use Filament\Forms\Components\{Hidden,Textarea,TextInput};
+use Filament\Forms\Components\{Hidden,TextInput};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\FieldRules;
@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 
@@ -34,7 +33,7 @@ final class RestoreCostAction
                     ->helperText(static function($state)use($default,$year):?string {
                         try{return self::effect(RestoreCost::validate($state,$default)??$default,$year);}catch(\DomainException){return null;}
                     }),
-                Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])->helperText('Do not include credentials.')])
+                FieldRules::reason()])
             ->action(static function(array $data)use($server):void {
                 try{
                     $r=new Review((int)Auth::id(),$server,null,'restore_cost',(string)($data['review_key']??''),trim((string)($data['reason']??'')));

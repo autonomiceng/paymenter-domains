@@ -131,7 +131,7 @@ $balanceService=new RegistrarBalances($bindings,$balanceClock,app(Paymenter\Exte
 $GLOBALS['enrollmentExpectedContext']='apibatch';
 $GLOBALS['enrollmentExpectedTimeout']=25000;
 Log::shouldNotHaveReceived('warning');Log::shouldNotHaveReceived('error');
-// The price fill for What you sell has its own daily turn, so mark it done to watch only the balance read.
+// The price fill for TLDs for sale has its own daily turn, so mark it done to watch only the balance read.
 DB::table('domains_accounts')->where(['server_id'=>$s->id])->update(['offer_feed_tried_at'=>$balanceClock->now()->getTimestamp(),'offer_work'=>json_encode(['feed_due'=>$balanceClock->now()->getTimestamp()+86400])]);
 $n=$GLOBALS['enrollmentCalls'];app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class)->tick();same($n+1,$GLOBALS['enrollmentCalls'],'First runtime tick sends one scheduled OTE balance read');
 same('/apibatch/getAccountBalance',$GLOBALS['enrollmentLastRead']['path']??null,'Scheduled runtime read uses the OTE batch balance route');

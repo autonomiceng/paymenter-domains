@@ -6,24 +6,20 @@ require __DIR__.'/Support/staff-panel.php';
 use App\Models\{Server,Setting};
 use Illuminate\Support\Facades\{DB,Route};
 use Livewire\Livewire;
-use Filament\Infolists\Components\TextEntry;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarSetup,RegistrarAccount,RegistrarHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{RoutingProfileResource};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-// The installed fixture exercises native pages, encrypted account/domain rows and the real settings action.
+// The installed fixture exercises native pages, encrypted account/domain rows and the real Settings page.
 // Synthetic verified bindings replace only external authentication; no provider call or credential is used.
 config(['domains.site_dns_default.nameservers'=>['ns01.connection.test']]);
 $entry=new \Paymenter\Extensions\Servers\Domains\Domains([]);$entry->installed();
 $staff=staffUser(array_keys(Staff::permissions()));
 staffPanel();$panel=\Filament\Facades\Filament::getCurrentPanel();$panel->resources([RoutingProfileResource::class]);
-$pages=[RegistrarSetup::class,RegistrarAccount::class,RegistrarHistory::class];$panel->pages($pages);
-Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel,$pages):void {
-    RoutingProfileResource::registerRoutes($panel);foreach($pages as$page){$page::registerRoutes($panel);}
-});app('router')->getRoutes()->refreshNameLookups();
+Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>RoutingProfileResource::registerRoutes($panel));
+app('router')->getRoutes()->refreshNameLookups();
 $names=static fn(int $n)=>array_map(fn($i)=>sprintf('ns%02d.connection.test',$i),range(1,$n));
 $make=static fn(int $n)=>DB::transaction(fn()=>DnsTemplate::create(['name'=>'Connection template '.$n,'nameservers'=>$names($n),
     'enabled'=>true,'edited_by'=>$staff->id,'reason'=>'Synthetic connection limit']));
@@ -38,89 +34,45 @@ $connect=static function(string $registrar)use($snapshot):Account {
     same($saved,fixtureBusinessRaw(SiteDnsDefault::KEY),'Connection preserves the exact saved default');
     return $account;
 };
-$row=static fn($page)=>$page->instance()->getSchema('content')->getComponent(fn($c)=>$c instanceof TextEntry&&in_array($c->getLabel(),['Default nameservers','New domains use'],true));
-// The rendered New domains use row: its text and its links by label.
-$dnsRow=static function(string $html):array {
-    $rows=array_values(array_filter(iterator_to_array(Dom\HTMLDocument::createFromString($html,LIBXML_NOERROR)->querySelectorAll('[data-domains-row]')),fn($node)=>str_contains($node->textContent,'New domains use')));
-    same(1,count($rows),'The page has one New domains use row');$links=[];
-    foreach($rows[0]->querySelectorAll('a[href]') as $a){$links[trim(preg_replace('/\s+/',' ',$a->textContent))]=$a->getAttribute('href');}
-    return ['text'=>trim(preg_replace('/\s+/',' ',$rows[0]->textContent)),'links'=>$links];
+$row=static fn(?\App\Models\User $user=null):array=>settingsRowValue(Livewire::actingAs($user??$staff)->test(DomainSettings::class)->html(),'Nameservers for new domains');
+$assertMissing=static function(string $rule)use($row):void {
+    // Settings shows the problem straight after the connection and keeps the saved template's name.
+    $dns=$row();same(State::NeedsReview->label(),$dns['word'],'A newly incompatible default needs review');expect(str_contains($dns['text'],$rule),'The row names the rule: '.$dns['text']);
 };
-$assertMissing=static function(Account $account,string $rule)use($staff,$row,$dnsRow):void {
-    // Account first: it must show the problem immediately after connect, without revisiting settings or upgrading.
-    // DNS templates keeps the saved template's name and says above it, in a Not set notice, why new domains can't use it.
-    $notice=panelNoticeText(Livewire::actingAs($staff)->test(ListConfiguration::class)->assertSee($rule)->html());
-    expect(str_contains($notice,State::NotSet->label())&&str_contains($notice,$rule),'DNS templates says the newly incompatible default is not set');
-    foreach([[RegistrarAccount::class,['account'=>$account->server_id]]]as[$class,$params]){
-        $page=Livewire::actingAs($staff)->test($class,$params)->assertSee($rule);
-        if($class===RegistrarAccount::class){
-            // The account page's row keeps the saved template and asks staff to review it.
-            expect(str_contains($dnsRow($page->html())['text'],State::NeedsReview->label()),'Newly incompatible default needs review on the account page');
-            unset($page);gc_collect_cycles();gc_mem_caches();continue;
-        }
-        $entry=$row($page);expect($entry!==null,'Native page has a Site DNS default row');
-        same('Missing',$entry->getState(),'Newly incompatible default is Missing');
-        same('danger',$entry->getColor($entry->getState()),'Newly incompatible default is red');
-        unset($entry,$page);gc_collect_cycles();gc_mem_caches();
-    }
-};
-$select=static function(DnsTemplate $profile,array $accounts,string $oldRule)use($staff,$row,$dnsRow):void {
+$select=static function(DnsTemplate $profile,string $oldRule)use($staff,$row):void {
     $domains=Domain::orderBy('id')->get()->toJson();
-    Livewire::actingAs($staff)->test(ListConfiguration::class)->callAction('siteDefault',['profile'=>$profile->id])->assertHasNoActionErrors();
+    Livewire::actingAs($staff)->test(DomainSettings::class)->callAction(siteAction('siteDefault'),['profile'=>$profile->id])->assertHasNoActionErrors();
     same($profile->id,SiteDnsDefault::profile()?->id,'Staff selection is the only default change');
     same($domains,Domain::orderBy('id')->get()->toJson(),'Selecting a default never changes existing domain nameservers');
-    foreach([[ListConfiguration::class,[]],...array_map(fn($a)=>[RegistrarAccount::class,['account'=>$a->server_id]],$accounts)]as[$class,$params]){
-        $page=Livewire::actingAs($staff)->test($class,$params)->assertDontSee($oldRule);
-        // DNS templates draws it as a panel row; the account page keeps its entry.
-        if($class===ListConfiguration::class){same($profile->name,panelRowValue($page->html(),'New domains use'),'Valid staff choice is the DNS templates default');continue;}
-        // The account page names what new domains get, with its nameservers and Change, as in the approved mock.
-        if($class===RegistrarAccount::class){
-            $dns=$dnsRow($page->html());
-            expect(str_contains($dns['text'],$profile->name)&&!str_contains($dns['text'],State::NeedsReview->label()),'Valid staff choice clears the review on the account page');
-            expect(str_contains($dns['text'],$profile->nameservers[0]),'The account names the first nameserver from the chosen template');
-            same(['Change'=>RoutingProfileResource::getUrl()],$dns['links'],'The DNS row links Change to DNS templates');
-            unset($page);gc_collect_cycles();gc_mem_caches();continue;}
-        $entry=$row($page);same($profile->name,$entry?->getState(),'Valid staff choice clears Missing on each native page');
-        expect($entry->getColor($entry->getState())!=='danger','Valid default is no longer red');
-        unset($entry,$page);gc_collect_cycles();gc_mem_caches();
-    }
+    $dns=$row();same($profile->name,$dns['word'],'The valid choice shows by name');
+    expect(str_contains($dns['text'],$profile->nameservers[0])&&!str_contains($dns['text'],$oldRule),'With its nameservers and no old rule: '.$dns['text']);
 };
 $initial=SiteDnsDefault::profile()->id;
 $silo=$connect('namesilo');$siloRule='NameSilo takes 2 to 13 nameservers. Update this DNS template or choose another one.';
-$assertMissing($silo,$siloRule);same($initial,SiteDnsDefault::profile()->id,'Incompatible reference remains saved');
+$assertMissing($siloRule);same($initial,SiteDnsDefault::profile()->id,'Incompatible reference remains saved');
 $domain=Domain::create(['server_id'=>$silo->server_id,'registrar_key'=>'namesilo','account_fingerprint'=>$silo->account_fingerprint,
     'domain'=>'example.com','sld'=>'example','tld'=>'com','user_id'=>$staff->id,'service_id'=>401,'status'=>'active',
     'observation'=>['facts'=>['nameservers'=>['ns1.customer.test','ns2.customer.test']]]]);
-$thirteen=$make(13);$select($thirteen,[$silo],$siloRule);
+$thirteen=$make(13);$select($thirteen,$siloRule);
 $enom=$connect('enom');$enomRule='Enom takes 2 to 12 nameservers. Update this DNS template or choose another one.';
-$assertMissing($enom,$enomRule);$assertMissing($silo,$enomRule);
+$assertMissing($enomRule);
 same($thirteen->id,SiteDnsDefault::profile()->id,'Later Enom connection never replaces NameSilo-compatible default');
-$twelve=$make(12);$select($twelve,[$silo,$enom],$enomRule);
-// Change needs both DNS templates and the right to change the default there; the writer still refuses the rest.
+$twelve=$make(12);$select($twelve,$enomRule);
+// Change needs the policy right and the right to change the default; the writer refuses the rest too.
 $all=array_keys(Staff::permissions());
-foreach(['view only'=>[Staff::VIEW],'no settings page'=>array_values(array_diff($all,[\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::VIEW])),
-    'no domain policy'=>array_values(array_diff($all,[Staff::POLICY])),'no site DNS default'=>array_values(array_diff($all,[SiteDnsDefault::MANAGE])),'full'=>$all] as $case=>$grants){
-    $user=staffUser($grants);$full=$case==='full';
-    $dns=$dnsRow(Livewire::actingAs($user)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful()->html());
+foreach(['view only'=>[Staff::VIEW],'no domain policy'=>array_values(array_diff($all,[Staff::POLICY])),'no site DNS default'=>array_values(array_diff($all,[SiteDnsDefault::MANAGE])),'full'=>$all] as $case=>$grants){
+    $user=staffUser($grants);$dns=$row($user);
     expect(str_contains($dns['text'],$twelve->name),'Every staff member sees the default: '.$case);
-    same($full?['Change'=>RoutingProfileResource::getUrl()]:[],$dns['links'],'The DNS row offers Change only with full rights: '.$case);
-    if($full||$case==='no settings page'){continue;}
+    same($case==='full',str_contains($dns['text'],'Change'),'The row offers Change only with full rights: '.$case);
+    if($case==='full'){continue;}
     try{SiteDnsDefault::save($user,$thirteen->id);expect(false,'The writer refuses without edit rights: '.$case);}
     catch(Symfony\Component\HttpKernel\Exception\HttpException $error){same(403,$error->getStatusCode(),'The writer refuses without edit rights: '.$case);}
     same($twelve->id,SiteDnsDefault::profile()?->id,'A refused change keeps the default: '.$case);
-    unset($dns);gc_collect_cycles();gc_mem_caches();
 }
-// Staff who cannot change the site default see the cause on the registrar page and are sent to staff who can.
-$viewer=staffUser(array_values(array_diff(array_keys(Staff::permissions()),[SiteDnsDefault::MANAGE])));
-$readOnly=static function(Account $account,string $detail,string $hidden,\Paymenter\Extensions\Servers\Domains\Presentation\State $word)use($viewer,$dnsRow):void {
-    $page=Livewire::actingAs($viewer)->test(RegistrarAccount::class,['account'=>$account->server_id])->assertSee($detail)->assertDontSee($hidden);
-    $dns=$dnsRow($page->html());expect(str_contains($dns['text'],$word->label()),'A read-only New domains use row reads '.$word->label());
-    same([],$dns['links'],'A read-only New domains use row offers no Change');
-    unset($dns,$page);gc_collect_cycles();gc_mem_caches();
-};
-fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$thirteen->id);
-$readOnly($enom,'Enom takes 2 to 12 nameservers. '.SiteDnsDefault::ASK,'Update this DNS template or choose another one.',\Paymenter\Extensions\Servers\Domains\Presentation\State::NeedsReview);
-config(['domains.site_dns_default.nameservers'=>[]]);fixtureBusinessChoice(SiteDnsDefault::KEY,'');
-$readOnly($silo,'New registrations have no site-default nameservers. NameSilo needs explicit nameservers before an order can be sent. '.SiteDnsDefault::ASK,'Choose one in Domains > DNS templates.',\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet);
-$readOnly($enom,'New registrations have no site-default nameservers. '.SiteDnsDefault::ASK,'NameSilo needs explicit nameservers',\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet);
+// Staff who cannot change the default see the cause and are sent to staff who can.
+$viewer=staffUser(array_values(array_diff($all,[SiteDnsDefault::MANAGE])));
+fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$thirteen->id);$dns=$row($viewer);
+expect(str_contains($dns['text'],SiteDnsDefault::ASK)&&!str_contains($dns['text'],$enomRule),'Read-only staff get the cause: '.$dns['text']);
+config(['domains.site_dns_default.nameservers'=>[]]);fixtureBusinessChoice(SiteDnsDefault::KEY,'');$dns=$row($viewer);
+same(State::NotSet->label(),$dns['word'],'No default reads Not set');expect(str_contains($dns['text'],SiteDnsDefault::ASK),'And names who can choose one');
 $nativeSuccessful=true;echo "DNS default compatibility after registrar connection passed.\n";

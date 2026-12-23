@@ -55,7 +55,7 @@ final class EnomTestRegistration
         return config('domains.enom_writes.registration')!==true?'TEST registration is off in deployment configuration.'
             :(config('domains.enom_identity.environment')!=='test'?'TEST registration refused: the deployment identity environment is not test. Live and unset environments cannot use TEST registration.'
                 :(config('domains.enom_catalogue.enabled')!==true?'TEST registration refused: the deployment TEST catalogue is off.'
-                    :'Deployment allows TEST registration. The account needs at least one TLD saved under What you sell, processing on, and enough registrar funds. The worker checks the balance before sending.'));
+                    :'Deployment allows TEST registration. The account needs at least one TLD for sale, processing on, and enough registrar funds. The worker checks the balance before sending.'));
     }
     /** Local predicates are checked before the worker claim; provider availability still uses the normal preflight. */
     public static function localHoldReason(AccountBinding $binding, Operation $op): ?string

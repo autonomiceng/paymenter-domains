@@ -3,9 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Filament\Navigation\NavigationItem;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarSetup,WhatYouSell};
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\{DomainSettings,RegistrarSetup,WhatYouSell};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource,RoutingProfileResource,TldResource};
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\DnsResolver;
 /** The tabs under each of the three menu items. Explicit, because generateNavigationItems() skips pages left out of the menu. */
 final class StaffTabs
 {
@@ -14,14 +13,14 @@ final class StaffTabs
     {
         return self::items($active,['All domains'=>[DomainResource::canViewAny(),fn()=>DomainResource::getUrl('index')],
             'DNS templates'=>[RoutingProfileResource::canViewAny(),fn()=>RoutingProfileResource::getUrl('index')],
-            'Settings'=>[DnsResolver::canAccess(),fn()=>DnsResolver::getUrl()]]);
+            'Settings'=>[DomainSettings::canAccess(),fn()=>DomainSettings::getUrl()]]);
     }
     /** @return list<NavigationItem> */
     public static function registrars(string $active): array
     { return self::items($active,['All accounts'=>[RegistrarSetup::canAccess(),fn()=>RegistrarSetup::getUrl()],'Registrar requests'=>[OperationResource::canViewAny(),fn()=>OperationResource::getUrl('index')]]); }
     /** @return list<NavigationItem> */
     public static function tlds(string $active): array
-    { return self::items($active,['All TLDs'=>[TldResource::canViewAny(),fn()=>TldResource::getUrl('index')],'What you sell'=>[WhatYouSell::canAccess(),fn()=>WhatYouSell::salesUrl()]]); }
+    { return self::items($active,['All TLDs'=>[TldResource::canViewAny(),fn()=>TldResource::getUrl('index')],'For sale'=>[WhatYouSell::canAccess(),fn()=>WhatYouSell::salesUrl()]]); }
     /** @return list<NavigationItem> */
     public static function tldCatalogue(string $active,array $scope): array
     {
