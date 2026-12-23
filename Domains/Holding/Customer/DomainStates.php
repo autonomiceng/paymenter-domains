@@ -75,11 +75,19 @@ final class DomainStates
         if (!$invoice || !self::current($op, $d)) { return []; }
         $cycle ??= self::readCycle($d, $in, $now); $read = $cycle['current'] ?? $cycle['retained'] ?? null;
         $status = $read ? $read['status'] ?? ($in->paymentProcessing($invoice) ? 'processing' : 'pending') : null;
-        $held = in_array(self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now), false)[0], ['redemption', 'departure_suspected'], true);
-        $action = $held ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
+        $action = self::hold($d, $now) !== null ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
         return ['id' => (int) $invoice->id, 'name' => $invoice->number ?: 'Proforma #'.$invoice->id, 'url' => route('invoices.show', $invoice), 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
             'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null];
+    }
+    /** Why this open renewal can't be paid now, or null: departure_suspected, redemption or deadline. The page offers no Pay for any
+     * of them. A deadline we can't read refuses nothing: the send checks it again. Reads the given rows only. */
+    public static function renewalHold(Operation $op, Domain $d, \DateTimeImmutable $now): ?string
+    { return self::hold($d, $now) ?? (rescue(static fn () => RenewalCycles::expiredInvoice($op, $now), false) ? 'deadline' : null); }
+    private static function hold(Domain $d, \DateTimeImmutable $now): ?string
+    {
+        $state = self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now), false)[0];
+        return in_array($state, ['redemption', 'departure_suspected'], true) ? $state : null;
     }
     /** Whether renewal invoices go out by themselves on this registrar account. */
     public static function invoicesScheduled(Domain $d): bool

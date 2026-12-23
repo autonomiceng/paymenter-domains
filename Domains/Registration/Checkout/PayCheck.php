@@ -14,10 +14,12 @@ use Illuminate\Support\Facades\{Auth,Cache,Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStates;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Disposition,DriverResult,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-/** Live name check when a customer starts to pay, before any money moves. Scoped to the native invoice pay call.
+/** The check when a customer starts to pay, before any money moves: a live name check for new orders, our own records for
+ * renewals. Scoped to the native invoice pay call.
  * Local Live acceptance always precedes reads. A read that fails lets payment go: the after-payment preflight still guards the send. */
 class PayCheck
 {
@@ -64,11 +66,28 @@ class PayCheck
             'paid_late'=>['text'=>'This order was cancelled. Check your payment return on the Domains page, or contact support.','link'=>'Search again'],
         }];
     }
-    /** Stops payment for a temporary Live opt-out; closes an unavailable name. Null lets payment go. */
+    /** Why a renewal on this open invoice can't be paid now, for its page and for stop(): the first held domain's reason, name and
+     * sentence, or null. Reads our own records only: no registrar call, and it closes nothing. */
+    public function held(Invoice $invoice): ?array
+    {
+        if ($invoice->status !== 'pending') { return null; }
+        foreach (Operation::with('domain')->where(['invoice_id' => $invoice->id, 'action' => 'renew', 'state' => 'waiting'])->orderBy('id')->get() as $op) {
+            $name = $op->domain->domain;
+            $why = DomainStates::renewalHold($op, $op->domain, $this->clock->now());
+            if ($why !== null) { return ['why' => $why, 'name' => $name, 'text' => match ($why) {
+                'departure_suspected' => "Renewal is paused while we check whether {$name} moved. Open a ticket for help.",
+                'redemption' => "{$name} can’t be renewed. Open a ticket to ask if we can restore it.",
+                'deadline' => "The renewal deadline for {$name} has passed. Open a ticket.",
+            }]; }
+        }
+        return null;
+    }
+    /** Stops payment for a held renewal or a temporary Live opt-out; closes an unavailable name. Null lets payment go. */
     public function stop(Invoice $invoice): ?array
     {
         try {
             if ($invoice->status !== 'pending' || InvoiceMoney::status((int)$invoice->id) !== 'pending') { return null; }
+            if ($held = $this->held($invoice)) { self::refused($invoice, $held['why']); return $held; }
             $ops = $this->orders($invoice);
             $checkouts = [];
             // Check every open purchase before attempt filtering or the shortcut for partial payment.
@@ -195,7 +214,8 @@ class PayCheck
     }
     private static function send($component,array $closed): void
     {
-        if($closed['why']==='unavailable'){$component->notify($closed['text'],'error');return;}
+        // Only a closed order has a link to search again. Any other refusal leaves the invoice open and says why here.
+        if(!isset($closed['link'])){$component->notify($closed['text'],'error');return;}
         session()->flash('domains.closed',$closed);
         $component->redirect(route('domains.domains.search',['name'=>$closed['name']]));
     }

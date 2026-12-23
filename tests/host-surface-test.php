@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\StaffRefund;
 use Paymenter\Extensions\Servers\Domains\Presentation\TermChoice;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, PayCheck};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
@@ -130,6 +130,7 @@ DB::table('domains_domains')->where('id', $domain->id)->update(['provenance' => 
 same('pending', $read($renewal)->renewalInvoice['state'], 'An imported domain names its renewal invoice state');
 $clock->instant = new DateTimeImmutable('2027-10-18T11:59:00Z');
 $has('service() renewal', $read($renewal)->renewNow, 'status');
+$has('held()', (new PayCheck($bindings, $clock))->held($bill->fresh()), 'text', 'name');
 
 // CartNotice: a host hides its totals without a price and clears the notice when it changes a line.
 $cart = commerceCart($user);
