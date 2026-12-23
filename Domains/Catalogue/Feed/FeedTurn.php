@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, A
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure, ReadRefusal};
@@ -141,10 +140,11 @@ final class FeedTurn
             }, $guard);
             // Only a complete account read can withdraw omitted terms, including a whole missing ending, but never one it could not read.
             $byEnding = $unread = [];
-            foreach ($rows as $row) { if ($row->unread) { $unread[$row->tld()] = true; } else { $byEnding[$row->tld()] = $row->costs; } }
+            // An unread ending has no costs, so its row changes no saved price and still lists an ending never seen before.
+            foreach ($rows as $row) { $byEnding[$row->tld()] = $row->costs; if ($row->unread) { $unread[$row->tld()] = true; } }
             if ($unread !== []) {
                 Log::warning('Registrar prices could not be read. The saved prices stay.', ['server_id' => $b->serverId, 'count' => count($unread), 'tlds' => array_slice(array_keys($unread), 0, 20)]);
-                if (array_filter($byEnding) === []) { throw new \DomainException(DomainObservation::UNAVAILABLE); }
+                if (array_filter($byEnding) === []) { throw new \DomainException(RequestContext::READ_FAILED); }
             }
             $previous = DB::table('domains_prices')->where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)
                 ->where('currency', 'USD')->where('cost_enabled', true)->select('tld', 'action', 'term', 'source');

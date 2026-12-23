@@ -54,11 +54,8 @@ final class RenewalOwnership
     {
         if (!Schema::hasTable('domains_obligation_alerts')) { return null; }
         if (HoldingReadRetry::absent($d) && $d->status !== 'departed') {
-            $open=DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',self::REVIEW)->whereNull('resolved_at'); $since=$open->min('first_seen');
-            $key=ObligationAlerts::record($d,self::REVIEW,$now); $id=(int)$d->id; $body=$d->domain.' is not in our registrar account.';
-            // A review that opens again is a new one: its first sight names the notice.
-            if ($since===null) { $since=$now; $open->update(['first_seen'=>$now]); }
-            // Each staff member's receipt keeps a delivered notice silent, so every look at an open review sends only what failed before.
+            [$key,$since]=ObligationAlerts::recordOpening($d,self::REVIEW,$now); $id=(int)$d->id; $body=$d->domain.' is not in our registrar account.';
+            // A review that opens again is a new one, so its opening names the notice. Each staff member's receipt keeps a delivered notice silent, so every look at an open review sends only what failed before.
             StaffAlert::afterCommit(static fn()=>StaffAlert::send(ReadNotices::REVIEW,$body,'filament.admin.resources.domains.view',Staff::VIEW,'departure:'.$id.':'.$since,['record'=>$id]),['domain_id'=>$id]);
             return $key;
         }

@@ -15,9 +15,13 @@ same([['domain' => 'example.com', 'price' => '8.95', 'premium' => false, 'durati
 $upper = $singleton($wrap(array_replace($singletonRow, ['domain' => 'EXAMPLE.COM'])));
 same('example.com', $upper->value('available')[0]['domain'] ?? null, 'Singleton case-normalized exact identity');
 same(SingletonOutcome::Unknown, $singleton($wrap(array_replace($singletonRow, ['domain' => 'other-placeholder.com'])))->outcome, 'Singleton wrong name unknown');
-// Covering the other name separately must not make a multi-name nested wrapper acceptable.
-same(SingletonOutcome::Unknown, $singleton($wrap($singletonRow) + ['unavailable' => [['domain' => 'example.net']]],
-    ['example.com', 'example.net'])->outcome, 'Singleton wrapper with two requested names unknown');
+// Recorded on TEST 2026-12-22: the only free name of several comes wrapped like a one-name answer.
+$two = $singleton($wrap($singletonRow) + ['unavailable' => ['example.net']], ['example.com', 'example.net']);
+same([SingletonOutcome::Success, ['example.com'], ['example.net']], [$two->outcome, array_column($two->value('available') ?? [], 'domain'), array_column($two->value('unavailable') ?? [], 'domain')],
+    'A wrapped row among several names answers only its own name');
+// A requested name in no list stays unanswered: neither free nor taken.
+$gap = $singleton($wrap($singletonRow), ['example.com', 'example.net']);
+same(['example.com'], array_column([...($gap->value('available') ?? []), ...($gap->value('unavailable') ?? []), ...($gap->value('invalid') ?? [])], 'domain'), 'A name the answer leaves out is in no list');
 foreach (['price', 'premium'] as $field) {
     foreach ([false, [], new stdClass, 'mistyped'] as $bad) {
         same(SingletonOutcome::Unknown, $singleton($wrap(array_replace($singletonRow, [$field => $bad])))->outcome, 'Singleton mistyped '.$field.' unknown');
@@ -45,7 +49,9 @@ same(null, $singleton($wrap($transferRow), ['example.com'], true)->value('availa
 same(SingletonOutcome::Unknown, $singleton($wrap($transferRow), ['example.net'], true)->outcome, 'Another name cannot authorize the requested transfer');
 foreach (['unavailable', 'invalid'] as $sibling) {
     same(SingletonOutcome::Success, $singleton([$sibling => ['domain' => 'example.com']])->outcome, 'Documented direct sibling retained');
-    same(SingletonOutcome::Unknown, $singleton([$sibling => ['domain' => $singletonRow]])->outcome, 'Undocumented nested sibling unknown');
+    // Recorded for one refused transfer: the row of any list can come wrapped. It never moves to another list.
+    $nested = $singleton([$sibling => ['domain' => $singletonRow]]);
+    same([['example.com'], null], [array_column($nested->value($sibling) ?? [], 'domain'), $nested->value('available')], 'A wrapped row answers in its own list');
 }
 // Duplicate names differing only in case cannot evade exact single-occurrence correlation.
 same(SingletonOutcome::Unknown, $singleton(['available' => [$singletonRow, array_replace($singletonRow, ['domain' => 'EXAMPLE.COM'])]])->outcome, 'Case-normalized duplicate unknown');
