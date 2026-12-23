@@ -130,7 +130,9 @@ DB::table('domains_domains')->where('id', $domain->id)->update(['provenance' => 
 same('pending', $read($renewal)->renewalInvoice['state'], 'An imported domain names its renewal invoice state');
 $clock->instant = new DateTimeImmutable('2027-10-18T11:59:00Z');
 $has('service() renewal', $read($renewal)->renewNow, 'status');
-$has('held()', (new PayCheck($bindings, $clock))->held($bill->fresh()), 'text', 'name');
+$payCheck = new PayCheck($bindings, $clock);
+$has('held()', $payCheck->held($bill->fresh()), 'text', 'name', 'short', 'reason');
+same([$bill->id => $payCheck->held($bill->fresh())], $payCheck->heldAmong(App\Models\Invoice::all()), 'heldAmong() gives the held invoices of a list by their id');
 
 // CartNotice: a host hides its totals without a price and clears the notice when it changes a line.
 $cart = commerceCart($user);

@@ -66,21 +66,27 @@ class PayCheck
             'paid_late'=>['text'=>'This order was cancelled. Check your payment return on the Domains page, or contact support.','link'=>'Search again'],
         }];
     }
-    /** Why a renewal on this open invoice can't be paid now, for its page and for stop(): the first held domain's reason, name and
-     * sentence, or null. Reads our own records only: no registrar call, and it closes nothing. */
+    /** Why a renewal on this open invoice can't be paid now, for its page and for stop(). */
     public function held(Invoice $invoice): ?array
+    { return $this->heldAmong([$invoice])[$invoice->id] ?? null; }
+    /** The same for a list, by invoice: the first held domain's answer. A list shows `short`, staff read `reason`, the customer
+     * `text`. Reads our own records only: no registrar call, and it closes nothing. */
+    public function heldAmong(iterable $invoices): array
     {
-        if ($invoice->status !== 'pending') { return null; }
-        foreach (Operation::with('domain')->where(['invoice_id' => $invoice->id, 'action' => 'renew', 'state' => 'waiting'])->orderBy('id')->get() as $op) {
+        $open = collect($invoices)->where('status', 'pending')->pluck('id'); $held = [];
+        if ($open->isEmpty()) { return []; }
+        foreach (Operation::with('domain')->whereIn('invoice_id', $open)->where(['action' => 'renew', 'state' => 'waiting'])->orderBy('id')->get() as $op) {
+            $why = isset($held[$op->invoice_id]) ? null : DomainStates::renewalHold($op, $op->domain, $this->clock->now());
+            if ($why === null) { continue; }
             $name = $op->domain->domain;
-            $why = DomainStates::renewalHold($op, $op->domain, $this->clock->now());
-            if ($why !== null) { return ['why' => $why, 'name' => $name, 'text' => match ($why) {
-                'departure_suspected' => "Renewal is paused while we check whether {$name} moved. Open a ticket for help.",
-                'redemption' => "{$name} can’t be renewed. Open a ticket to ask if we can restore it.",
-                'deadline' => "The renewal deadline for {$name} has passed. Open a ticket.",
-            }]; }
+            [$short, $reason, $ask] = match ($why) {
+                'departure_suspected' => ['Renewal paused', "Renewal is paused while we check whether {$name} moved.", 'Open a ticket for help.'],
+                'redemption' => ['Redemption', "{$name} can’t be renewed.", 'Open a ticket to ask if we can restore it.'],
+                'deadline' => ['Renewal deadline passed', "The renewal deadline for {$name} has passed.", 'Open a ticket.'],
+            };
+            $held[$op->invoice_id] = ['why' => $why, 'name' => $name, 'short' => $short, 'reason' => $reason, 'text' => "{$reason} {$ask}"];
         }
-        return null;
+        return $held;
     }
     /** Stops payment for a held renewal or a temporary Live opt-out; closes an unavailable name. Null lets payment go. */
     public function stop(Invoice $invoice): ?array

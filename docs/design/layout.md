@@ -47,7 +47,7 @@ its callers, and keep this list and that test together.
 | `Presentation/TermChoice` | `years`, `cartTotal`, `cartSaving`, `renewal` |
 | `Presentation/TermFacts` | `registrationSaving` |
 | `Holding/Customer/NativePresenter` | `service`, `services`, `invoice`, `invoiceServices`, `closedOrder`, `invoiceOutcome` |
-| `Registration/Checkout/PayCheck` | `stop` (at Pay), `held` (for the page: reads our own records, closes nothing) |
+| `Registration/Checkout/PayCheck` | `stop` (at Pay), `held`, `heldAmong` (for a page or a list: read our own records, close nothing) |
 | `Money/Returns/StaffRefund` | `quote`, `decide` |
 | `Storefront/Checkout/CartNotice` | `priceMissing`, `clear` |
 | `Catalogue/Publication/PolicyEndings` | `parse` |

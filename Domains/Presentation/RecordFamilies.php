@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use App\Models\Service;
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
@@ -49,7 +49,7 @@ final class RecordFamilies
     {
         $records = array_values(array_filter($section['inventory'] ?? [], fn ($record) => ($record['type'] ?? null) !== 'CAA'));
         foreach ($srv as $record) {
-            $records[] = ['name' => '_'.$record['service'].'._'.$record['protocol'], 'type' => 'SRV', 'address' => implode(' ', [$record['priority'], $record['weight'], $record['port'], $record['target']])];
+            $records[] = ['name' => DnsRecord::owner(['type' => 'SRV'] + $record + ['name' => '']), 'type' => 'SRV', 'address' => implode(' ', [$record['priority'], $record['weight'], $record['port'], $record['target']])];
         }
         foreach ($section['caa'] ?? [] as $caa) {
             $records[] = ['name' => $caa['name'], 'type' => 'CAA', 'address' => $caa['value'], 'ttl' => $caa['ttl']];
