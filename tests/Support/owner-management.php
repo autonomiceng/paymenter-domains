@@ -19,7 +19,8 @@ same(['name'=>'Jane Doe','email'=>'jane@example.com'],$owners->present($d->fresh
 $saved=OwnedDomains::contacts($d->fresh());same(['Jane',$registrant['first_name']],[$saved['registrant']['first_name'],$saved['admin']['first_name']],'A one-role change leaves the other roles');
 Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$changed->id)->delete();
 $html=(new OwnedDomainController($owners))->show($r,$d->id)->render();$dom=storefrontDom($html);
-$forms=$dom->query('//form[@method="POST"]');same(5,$forms->length,'Supported current management and renewal preference forms are offered');
+$forms=$dom->query('//form[@method="POST"]');same(6,$forms->length,'Management and Keep service forms are offered');
+same(1,$dom->query('//li[@id="auto-renew"]//form[@method="POST" and @action="'.route('domains.domains.keep',$d->id).'"]')->length,'One form withdraws the scheduled cancellation');
 foreach(['nameservers','contacts','lock','auth_code_email'] as $action){same(1,$dom->query('//form[@action="'.route('domains.domains.manage',[$d->id,$action]).'"]')->length,'Exactly one supported management form: '.$action);}
 same(0,$dom->query('//li[@id="privacy"]|//form[contains(@action,"/manage/privacy_")]')->length,'MAIN hides new privacy choices while retaining existing engine state');
 same($forms->length,$dom->query('//form/input[@name="_token"]')->length,'Every form has native CSRF');
