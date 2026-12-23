@@ -4,10 +4,14 @@ declare(strict_types=1);
 $fixtureTransferRegistrars=['namesilo'];
 require __DIR__.'/Support/management-namesilo.php';
 require_once __DIR__.'/Support/fixture-cases.php';
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\{Cache, DB};
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileContactOperations;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 // Each case starts from the one prepared NameSilo fixture with its own completed holding: profile staging and
 // association, delayed association, lost write and lost email acknowledgements, and a write-slot race retry.
 $cases['contacts']=static function()use($holding,$submit,$management,$ms,$writes,$clock,$user,&$binding):void {
@@ -89,6 +93,56 @@ $cases['slot-race']=static function()use($holding,$submit,$management,$ms,$write
     same('management_deferred',$op->fresh()->safe_code,'Bounded retryable deferral'); same(false,$op->fresh()->managementAttempt()->sealed(),'Deferred operation never sealed'); same([],$writes(),'Consume race emits no write');
     Cache::flush(); same('succeeded',$management->run($op->id,$driver)->state,'Unsent deferral retries safely');
     same(['removeAutoRenewal'],array_column($writes(),0),'Retry spends only one actual write grant');
+};
+// The contactAdd reply is lost. The owner's request and its profile step, after the worker's one try.
+$lost=static function(string $label,string $fault='lost')use($holding,$submit,$management,$ms,$clock):array {
+    [$d,$driver,$original]=$holding($label); $contact=[...$original->payload['contacts']['registrant'],'email_address'=>'moved@example.com'];
+    $ms->profiles['700001']=array_combine(['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'],array_values($original->payload['contacts']['registrant']));
+    $ms->fault=$fault; $parent=$submit($d,$driver,'contacts',['role'=>'tech','contact'=>$contact]); $management->run($parent->id,$driver);
+    $step=Operation::where('operation_key',$parent->operation_key.':prerequisite')->sole();
+    same(['queued','uncertain'],[$parent->fresh()->state,$step->state],'A lost reply leaves the contact unconfirmed and the change waiting');
+    $ms->fault=''; $ms->route='apibatch'; Cache::flush(); $clock->instant=$clock->now()->modify('+10 minutes');
+    return [$d,$driver,$parent,$step,['role'=>'tech','contact'=>$contact]];
+};
+$cases['lost-created']=static function()use($lost,$management,$ms,$writes):void {
+    [$d,$driver,$parent,$step]=$lost('lost-created');
+    same('succeeded',$management->reconcile($step->id,$driver)->state,'The contact in the account list settles the lost reply');
+    same('900001',$step->fresh()->managementAttempt()->ack['profile_id'],'The exact match is adopted, not the older contact');
+    $ms->route='api'; Cache::flush();
+    same('succeeded',$management->run($parent->id,$driver)->state,'The change goes on with the adopted contact');
+    same([['contactAdd'],['contactDomainAssociate',['domain'=>$d->domain,'technical'=>'900001']]],[[$writes()[0][0]],$writes()[1]],'One contact was made and this domain got it');
+};
+$cases['lost-not-created']=static function()use($lost,$submit,$management,$ms,$writes):void {
+    [$d,$driver,$parent,$step,$input]=$lost('lost-not-created','contactAdd');
+    $role=App\Models\Role::create(['name'=>'Synthetic viewer','permissions'=>[Staff::VIEW]]);
+    $staff=App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Staff','email'=>'viewer@example.test','password'=>'synthetic-password','role_id'=>$role->id]);
+    $management->reconcile($step->id,$driver);
+    same(array_fill(0,2,['rejected','management_provider_refused']),array_map(static fn($op)=>[$op->fresh()->state,$op->fresh()->safe_code],[$step,$parent]),'Nothing was made, so the step and its change end as failed');
+    $told=static fn($op)=>Audit::used(hash('sha256','request:'.$op->id.':failed|'.$staff->id));
+    same([true,false],[$told($step),$told($parent)],'Staff hear of the failure once');
+    $ms->route='api'; Cache::flush(); $again=$submit($d,$driver,'contacts',$input);
+    expect($again->id!==$parent->id,'The owner can save the same details again');
+    $management->run($again->id,$driver); Cache::flush();
+    same('succeeded',$management->run($again->id,$driver)->state,'The second save goes through');
+    same(['contactAdd','contactAdd','contactDomainAssociate'],array_column($writes(),0),'Only the new save sends another contactAdd');
+};
+$cases['lost-unproven']=static function()use($lost,$management,$ms,$writes,$clock):void {
+    [$d,$driver,$parent,$step]=$lost('lost-unproven','contactAdd');
+    foreach ([['','1 to 1 of 2 contacts'],['contactList',null]] as [$fault,$note]) {
+        $ms->fault=$fault; $ms->note=$note;
+        same('uncertain',$management->reconcile($step->id,$driver)->state,'An incomplete or failed list proves nothing');
+        same('queued',$parent->fresh()->state,'The change keeps waiting'); Cache::flush(); $clock->instant=$clock->now()->modify('+10 minutes');
+    }
+    same(['contactAdd'],array_column($writes(),0),'No second contact is made');
+};
+$cases['lost-other-owner']=static function()use($lost,$holding,$management,&$binding):void {
+    [$theirs,,$order]=$holding('other-owner'); // Another customer's domain already holds the matching contact.
+    [$d,$driver,$parent,$step]=$lost('lost-other-owner');
+    $stranger=App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Stranger','email'=>'stranger@example.test','password'=>'synthetic-password']);
+    DB::table('domains_domains')->where('id',$theirs->id)->update(['user_id'=>$stranger->id]);
+    DB::table('domains_operations')->where('id',$order->id)->update(['profile_fingerprint'=>ProfileContactOperations::fingerprint($binding,'900001')]);
+    same('rejected',$management->reconcile($step->id,$driver)->state,"Another owner's contact is never adopted");
+    same(null,$step->fresh()->profile_fingerprint,'It stays theirs');
 };
 // The RDAP reader caches the registry bootstrap; restoring it makes every case read it as a fresh process does.
 nativeFixtureCases($cases,compact('clock','ms','observe','state','rdap','management','user','engine','claims'));

@@ -144,7 +144,10 @@ that stage once, internally freezing its operation key; callers cannot supply a 
 Association requires durable creation proof plus fresh named non-default field readback,
 then spends its own single grant on `contactDomainAssociate`. Delayed association confirmation
 uses read-only reconciliation without reusing either write grant. Profiles are never updated,
-shared or selected by caller ID; lost creation acknowledgement cannot be reconstructed.
+shared or selected by caller ID. When the creation reply is lost, the next read looks in the complete
+`contactList` for an owned contact with exactly the request's details, by the rule orders use
+(`ProfileContactOperations::created`). A match becomes the stage's profile. None ends the stage and its
+waiting `contacts` request as refused, so the owner can save again. An incomplete or failed list proves nothing.
 
 An explicit `correction` acquisition key authorizes only separately requested NameSilo
 nameserver/contact/privacy/auto-renewal corrections matching the sealed original input. Current

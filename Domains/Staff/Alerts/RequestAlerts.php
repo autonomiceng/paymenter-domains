@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
 use Illuminate\Support\Facades\Log;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementReadRecovery};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementReadRecovery, ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -39,6 +39,8 @@ final class RequestAlerts
             if(!isset(self::WORDS[$status])){return;}
             // Automatic checks and retries are still working on these, so staff have nothing to do yet.
             if($status==='under_review'&&($op->state==='uncertain'?ManagementReadRecovery::latest($op)===[]:ManagementEvidence::recoverable($op))){return;}
+            // A change that ended with its refused first step sent nothing itself: the step's notice tells it.
+            if($status==='failed'&&ManagementSequence::prerequisite($op->policy['management'])&&!$op->managementAttempt()?->recorded()){return;}
             $id=(int)$op->id;
             StaffAlert::afterCommit(static fn()=>self::send($op,$status,'request:'.$id.':'.$status),['operation_id'=>$id]);
         }catch(\Throwable){Log::warning('Registrar request notice could not be prepared.',['operation_id'=>$op->id]);}

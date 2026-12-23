@@ -110,25 +110,29 @@ final class ProfileContactOperations
         $sent=false;
         try{$body=$ctx->withinRead($this->binding,function(int $remaining)use(&$sent):string {$sent=true;return $this->exchange('contactList',[],$remaining);});}
         catch(\Throwable $e){if(!$sent||$e instanceof ReadRefusal||$e instanceof \PDOException){throw $e;}throw WriteHeld::checkFailed('contact','no_reply');}
-        try{$reply=self::reply($body,'contactList');$rows=$reply['contact']??null;}catch(\Throwable){throw WriteHeld::checkFailed('contact','error_reply');}
-        if(!is_array($rows)){throw WriteHeld::checkFailed('contact','error_reply');} // A malformed list proves nothing, so it never leads to a second contactAdd.
-        $rows=array_is_list($rows)?$rows:[$rows];
-        $owner=$op->fresh();$id=null;
-        foreach($rows as $row){
-            $candidate=is_array($row)?(string)($row['contact_id']??''):'';
-            try{RegistrationProfiles::requireReadback(['contact'=>$row],$parameters,$candidate);}catch(WriteHeld){continue;}
-            if(self::ownsFingerprint($owner,self::fingerprint($this->binding,$candidate))!==false){$id=$candidate;break;}
-        }
-        if($id===null){
-            // The note counts every contact, so a total above the rows means this answer left some out.
-            if(is_string($note=$reply['note']??null)&&preg_match('/ of ([0-9]+) contacts?$/D',$note,$m)&&(int)$m[1]>count($rows)){throw WriteHeld::checkFailed('contact','error_reply');}
-            return false;
-        }
+        try{$reply=self::reply($body,'contactList');}catch(\Throwable){throw WriteHeld::checkFailed('contact','error_reply');}
+        $id=self::created($this->binding,$op->fresh(),$reply,$parameters);
+        if($id===null){return false;}
         $worker=$this->seal($op,$ctx,reserved:false);$this->consume($op,$worker);
         if(!$this->retain($op,$worker,fn()=>WireOutcome::reply(SendState::Sent,'created',['contact_id'=>$id,'adopted'=>true]))){
             throw new \DomainException('Profile response authority changed.');
         }
         return true;
+    }
+    /** The contact with these exact details that this owner may use, from the account's contact list. Null: the complete list has none. */
+    public static function created(AccountBinding $binding,Operation $owner,#[\SensitiveParameter] array $reply,#[\SensitiveParameter] array $parameters): ?string
+    {
+        $rows=$reply['contact']??null;
+        if(!is_array($rows)){throw WriteHeld::checkFailed('contact','error_reply');} // A malformed list proves nothing, so it never leads to a second contactAdd.
+        $rows=array_is_list($rows)?$rows:[$rows];
+        foreach($rows as $row){
+            $candidate=is_array($row)?(string)($row['contact_id']??''):'';
+            try{RegistrationProfiles::requireReadback(['contact'=>$row],$parameters,$candidate);}catch(WriteHeld){continue;}
+            if(self::ownsFingerprint($owner,self::fingerprint($binding,$candidate))!==false){return $candidate;}
+        }
+        // The note counts every contact, so a total above the rows means this answer left some out.
+        if(is_string($note=$reply['note']??null)&&preg_match('/ of ([0-9]+) contacts?$/D',$note,$m)&&(int)$m[1]>count($rows)){throw WriteHeld::checkFailed('contact','error_reply');}
+        return null;
     }
     private function seal(Operation $op,RequestContext $ctx,bool $reserved): AttemptToken
     {

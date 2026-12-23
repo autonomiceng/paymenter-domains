@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileContactOperations;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ProfileContactOperations, RegistrationProfiles};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     ManagementEvidence, ManagementReadRecovery, ManagementRequest, ManagementSequence,
@@ -40,6 +40,12 @@ final class ManagementProfiles
     {
         return !$ops->contains(fn ($peer) => $peer->operation_key !== $key && self::profileKey($peer->policy['management']['input'] ?? null) === $op->operation_key)
             && ManagementEvidence::resolved($op, $d) && $op->state === 'succeeded';
+    }
+    /** The contact a lost contactAdd reply left in the account, null when none was made. */
+    public static function created(ManagementRequest $r, #[\SensitiveParameter] array $list): ?string
+    {
+        return ProfileContactOperations::created($r->binding, Operation::where('operation_key', $r->key)->sole(), $list,
+            RegistrationProfiles::parameters($r->payload()['contact']));
     }
     public static function resolve(ManagementRequest $r, \DateTimeImmutable $now): string
     {
