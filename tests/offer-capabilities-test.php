@@ -72,6 +72,20 @@ $rows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::set
 $row=collect($rows)->firstWhere('label','What you sell');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary(['net']),$row['value'],'What you sell excludes a stopped deselected ending beside an available sibling');
 same(['com','net'],$caps->endings($binding),'Independent execution support still includes the stopped ending');
+same(['register','renew','transfer'],$caps->actions($binding),'One pass answers all three actions');
+// Two hundred more endings add their two pages of rows and no read of their own.
+$cost=static function(\Closure $read) use (&$listen,&$n): int { $n=0;$listen=true;$read();$listen=false;return $n; };
+$listen=false;$n=0;DB::listen(static function() use (&$listen,&$n): void { if($listen){$n++;} });
+$noTransfer=static fn()=>$caps->actions($binding);
+DB::table('domains_tlds')->update(['catalogue_facts'=>OfferState::encodeFacts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(
+    ['register'=>[1],'renew'=>[1],'transfer'=>[]],[],true,false,false,'synthetic',$now,$now->modify('+1 day')))]);
+$few=[$cost($noTransfer),$cost(fn()=>$caps->endings($binding,'renew'))];
+$row=(array)DB::table('domains_tlds')->where('tld','net')->first();unset($row['id']);
+DB::table('domains_tlds')->insert(array_map(static fn(int $i)=>[...$row,'tld'=>'x'.$i],range(1,200)));
+same([$few[0]+2,$few[1]+2],[$cost($noTransfer),$cost(fn()=>$caps->endings($binding,'renew'))],'Two hundred more endings add two reads');
+same(['register','renew'],$caps->actions($binding),'An action no ending supports is left out');
+DB::table('domains_tlds')->where('tld','x7')->update(['catalogue_facts'=>null]);
+$renewable=$caps->endings($binding,'renew');same([201,false],[count($renewable),in_array('x7',$renewable,true)],'An ending without facts hides only itself');
 $allowed = false; commerceReject(fn () => $caps->holder($binding, 'com'));
 commerceReject(fn () => $caps->identities($binding));
 same(0, $reads->calls, 'Capabilities and holders never read a provider');

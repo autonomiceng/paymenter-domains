@@ -28,8 +28,7 @@ final class ReadRuntime
                 };
                 $key=$current(false)['api_key'];
                 if($caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed()){
-                    $actions=array_values(array_filter(['register','renew','transfer'],static fn($action)=>$caps->endings($binding,$action)!==[]));
-                    return new Driver(new Client($binding,$key,new AdmittedTransport($binding,$current)),$actions,$clock);
+                    return new Driver(new Client($binding,$key,new AdmittedTransport($binding,$current)),$caps->actions($binding),$clock);
                 }
                 throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE);
             }catch(\PDOException $error){throw $error;}catch(\Throwable){throw new \DomainException('NameSilo runtime reader unavailable.');}

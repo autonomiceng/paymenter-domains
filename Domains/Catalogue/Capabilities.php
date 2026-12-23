@@ -52,14 +52,25 @@ final class Capabilities
     public function endings(AccountBinding $b, ?string $action = null): array
     {
         $out = [];
-        Tld::where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)
-            ->orderBy('id')->chunkById(100, function ($rows) use ($b, $action, &$out): void {
-                foreach ($rows as $t) {
-                    try { $f = $this->facts($b, $t->tld); if ($action === null || ($f->terms[$action] ?? []) !== []) { $out[] = $t->tld; } }
-                    catch (\DomainException|\InvalidArgumentException) { /* Unknown support stays unavailable. */ }
-                }
-            });
+        foreach ($this->supported($b) as $tld => $f) { if ($action === null || ($f->terms[$action] ?? []) !== []) { $out[] = $tld; } }
         sort($out, SORT_STRING); return $out;
+    }
+    /** The actions at least one ending supports: one scan answers all three, and stops once it has. */
+    public function actions(AccountBinding $b): array
+    {
+        $terms = [];
+        foreach ($this->supported($b) as $f) { $terms += array_filter($f->terms); if (count($terms) === 3) { break; } }
+        return array_values(array_intersect(['register', 'renew', 'transfer'], array_keys($terms)));
+    }
+    /** Every ending with current provider facts, each row read once. @return \Generator<string, Facts> */
+    private function supported(AccountBinding $b): \Generator
+    {
+        ($this->authorize)(new Query($b, ['com'], 'renew'), Context::Holder); // The catalogue's own check, the same for any ending.
+        foreach (Tld::where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)->lazyById(100) as $t) {
+            try { $this->identity($b, $t->tld, $t); $f = $this->currentFacts($t); }
+            catch (\DomainException|\InvalidArgumentException) { continue; /* Unknown support stays unavailable. */ }
+            yield $t->tld => $f;
+        }
     }
     /** Enom's read parser needs retained identities even when spending support is unknown.
      * This list grants no action, term or send authority and never copies accepted capabilities. */
