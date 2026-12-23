@@ -24,17 +24,25 @@ $save('list',Livewire::actingAs($staff)->test(RegistrarSetup::class));
 // Accounts render for staff with every setup permission, so all buttons show.
 Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class),true));
-$full=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
+$full=staffUser([Staff::VIEW,Staff::POLICY,Staff::COSTS,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 \Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::registerRoutes(Filament::getCurrentPanel());app('router')->getRoutes()->refreshNameLookups();
+// Healthy accounts: the site offers everything, prices were read an hour ago and Enom's login is saved.
+config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_writes.management'=>true]);
+$at=$clock->now()->getTimestamp();$generation=\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation();
+Illuminate\Support\Facades\DB::table('domains_accounts')->whereIn('id',[$enom->id,$silo->id])->update(['offer_work'=>json_encode(['pending'=>[],'feed_due'=>$at+82800,'catalogue_generation'=>$generation]),
+    'offer_feed_tried_at'=>$at-3600,'offer_feed_succeeded_at'=>$at-3600,'offer_feed_failure'=>null]);
 foreach(['account-enom-test'=>$enom->server_id,'account-namesilo-test'=>$silo->server_id,'account-not-connected'=>$empty->id] as $name=>$id){$save($name,Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$id]));}
 // One connection problem: a refused login on each registrar, then the registrar off in the site's configuration.
 foreach(['enom'=>$enom,'namesilo'=>$silo] as $key=>$a){
     $b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
     (new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock))->acquire($b,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);
-    \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget::saveLoginRefused($b,\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused::KEY);
-    $save('account-'.$key.'-login-refused',Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$a->server_id]));
+    foreach(['address-refused'=>\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused::ADDRESS.' 192.0.2.10','login-refused'=>\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused::KEY] as $state=>$refusal){
+        \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget::saveLoginRefused($b,$refusal);
+        $save('account-'.$key.'-'.$state,Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$a->server_id]));
+    }
 }
 $save('list-login-refused',Livewire::actingAs($full)->test(RegistrarSetup::class));
+config(['domains.enom_identity.environment'=>null,'domains.enom_catalogue.enabled'=>false]);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings(new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry));
 $save('account-enom-off-on-site',Livewire::actingAs($full)->test(RegistrarAccount::class,['account'=>$enom->server_id]));
 $save('list-off-on-site',Livewire::actingAs($full)->test(RegistrarSetup::class));
