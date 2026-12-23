@@ -40,7 +40,6 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalAutoPay, RenewalC
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 final readonly class OwnedDomains
 {
-    /** Owner and staff see the same reason and next step while records can't be changed here. */
     /** History change label for each management request action. */
     private const CHANGES = ['nameservers'=>'Nameservers','contacts'=>'Contacts','contact_profile'=>'Contacts','lock'=>'Transfer lock',
         'privacy_enable'=>'WHOIS privacy','privacy_disable'=>'WHOIS privacy','privacy_purchase'=>'WHOIS privacy','privacy_renew'=>'WHOIS privacy',
@@ -206,7 +205,7 @@ final readonly class OwnedDomains
             $pill=StatusPill::of('adoption_pending');
             return new OwnedDomain($d->domain, $pill['label'], $pill['tone'], null, 'Paused during setup', null,
                 ['show'=>route('domains.domains.show',$d->id)], [], ['required'=>false,'contacts'=>false], [], [],
-                $in->account($d)?->environment==='test', setupPending:true, statusReason:$pill['reason'], demo:DemoData::is($d));
+                $in->account($d)?->environment==='test', setupPending:true, statusReasonKey:'adoption_pending', statusReason:$pill['reason'], demo:DemoData::is($d));
         }
         // Status, order and renewal come from the projection the Domains list also reads.
         $entries=$in->requests($d);$state=DomainStates::project($d,$in,$this->clock->now());
@@ -418,12 +417,13 @@ final readonly class OwnedDomains
         if($d->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
         $last=$renewal!==''&&BillingCalendar::expiryWarning($state->daysLeft)?BillingCalendar::lastDay($d,$this->clock->now()->getTimezone()):null;
         $invoiceLink=$state->invoiceLink; if ($forms&&($invoiceLink['action']??null)==='pay') { $invoiceLink['left']=$in->left($in->invoice($invoiceLink['id'],$d)); }
+        $rejected=$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null;
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,
             $actions,$progress,$setup,$transfer,$management,$test,$unavailable,$renewalDue, changesRefused:$unavailable?$refused:null, history:$history, events:$forms?[...$events,...OwnerEvents::autoRenew($d)]:$events, renewalInvoice:$renewalInvoice, renewalPastDue:StaffTime::pastDue($renewalDue,$this->clock->now()),
             invoicesScheduled:DomainStates::invoicesScheduled($d), autoPayCovers:$forms?DomainStates::autoPay($d,$state,$this->clock):null, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState),'invoice'=>($state->invoiceLink['open']??false)?rescue(fn()=>RenewalCycles::offEffect($in->cycle($d),$in->ledger($d,collect([$in->cycle($d)]))),null,false):null]:[],
-            dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null, demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),
+            dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$rejected, statusReasonKey:DomainStates::reasonKey($state->status[0],$order,$rejected), demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),
             departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$invoiceLink, registrar:$renewal===''?null:Accounts::displayName($d->registrar_key), renewBy:BillingCalendar::passed($last,$this->clock->now())?null:$last, complimentary:$d->price_mode==='complimentary', dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
     }

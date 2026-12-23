@@ -50,6 +50,12 @@ final class DomainStates
             default => ['active', null],
         };
     }
+    /** A transfer that did not go through leaves the domain where it was, even when the order status now describes a refund. */
+    public static function reasonKey(string $state, array $order, ?string $rejected = null): string
+    {
+        if ($state === 'transfer_rejected' || $rejected === 'transfer') { return 'transfer_stays'; }
+        return ($order['state'] ?? null) === 'cancelled' ? 'order_cancelled' : ($state === 'grace' ? 'expired' : $state);
+    }
     /** One owned domain's customer state from batch-loaded inputs. The Domains list and the domain page both call this. */
     public static function project(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): DomainState
     {

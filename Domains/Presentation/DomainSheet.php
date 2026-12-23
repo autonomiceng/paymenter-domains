@@ -12,7 +12,7 @@ final readonly class DomainSheet
     public const SLOTS = ['status' => 'Status', 'expires' => 'Expires', 'returned' => 'Refunded', 'renew_by' => 'Renew online by', 'renewal_price' => 'Renewal price', 'restore_fee' => 'Restore fee', 'invoice' => 'Renewal invoice', 'due' => 'Due', 'auto_pay' => 'Auto Pay'];
     /** @param array<string,?string> $slots @param array<string,array<string,?string>> $rows each section's rows @param array<string,?string> $actions every row's, also of one that does not show
      * @param ?string $head the page's one renewal button: pay, renew, support or null @param ?State $status the status word only this page says, null for the domain's own */
-    private function __construct(private bool $redemption, public array $slots, public array $rows, private array $actions, public ?string $head, public ?State $status) {}
+    private function __construct(private bool $redemption, public array $slots, public array $rows, private array $actions, public ?string $head, public ?State $status, public array $headReasons) {}
     /** @param array<string,array> $records by row, what this reader has: its family (RecordFamilies::read), records, progress, the actions granted, and held while none of them opens
      * @param ?array{action:?string,covers?:?bool} $invoice this expiry's renewal invoice (DomainStates::renewalInvoice), null without one; covers: Auto Pay covers it (DomainStates::autoPay)
      * @param ?array{offered:bool,expired:bool,ending:bool,ended:bool,by:bool,support:bool} $renewal what this customer can do about renewing (DomainPage::sheet); null for staff, who have their own buttons and keep the price beside an invoice */
@@ -37,7 +37,7 @@ final readonly class DomainSheet
         };
         return new self($redemption, ['status' => null, ($renewal['ended'] ?? false) ? 'returned' : 'expires' => null, ...(($renewal['by'] ?? false) && $head !== null ? ['renew_by' => null] : []), ...($redemption ? ['restore_fee' => null] : ($priced ? ['renewal_price' => null] : [])),
             ...($invoice === null ? [] : ['invoice' => $invoice['action']]), ...(($invoice['action'] ?? null) === 'pay' ? ['due' => null] : []), ...(isset($invoice['covers']) ? ['auto_pay' => null] : [])],
-            array_filter(array_map(fn (array $rows) => array_intersect_key($actions, array_flip(array_filter($rows, $shows))), self::SECTIONS)), $actions, $head, ($renewal['ending'] ?? false) ? State::Ending : null);
+            array_filter(array_map(fn (array $rows) => array_intersect_key($actions, array_flip(array_filter($rows, $shows))), self::SECTIONS)), $actions, $head, ($renewal['ending'] ?? false) ? State::Ending : null, $head && $renewal['expired'] ? ['expired'] : []);
     }
     /** The editor a row opens, else the hosting panel that holds its records, else support for records on our own nameservers. */
     private static function opens(string $row, array $have): ?string

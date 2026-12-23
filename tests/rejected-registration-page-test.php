@@ -5,8 +5,8 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, Missing, OwnedDomain};
 
 storefrontViews();
-$owned=static fn(string $reason,string $renewal)=>new OwnedDomain(...['rejected.example','Failed','bad',null,$renewal,null,['show'=>'/domains/1'],[],[],[],[],false,'statusReason'=>$reason]);
-foreach(['Registration did not finish'=>false,'Transfer did not finish'=>true] as $reason=>$stays){
+$owned=static fn(string $reason,string $renewal)=>new OwnedDomain(...['rejected.example','Failed','bad',null,$renewal,null,['show'=>'/domains/1'],[],[],[],[],false,'statusReasonKey'=>$reason]);
+foreach(['registration_rejected'=>false,'transfer_stays'=>true] as $reason=>$stays){
     $slots=domainPage(view('domains::management.owner-slots',['domain'=>$owned($reason,'On'),'support'=>'/tickets/create'])->render());
     same([],array_keys($slots),$reason.': no expiry, no invoice and nothing to fill in');
     $notice=DomainPage::notice($owned($reason,''),'/tickets/create');

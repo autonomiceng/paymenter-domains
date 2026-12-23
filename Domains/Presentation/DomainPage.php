@@ -43,7 +43,7 @@ final class DomainPage
             // A payment on its way leaves nothing to pay, as on a renewal invoice (DomainStates::renewalInvoice).
             'url' => $order['invoice'], 'label' => $order['processing'] ?? false ? 'Open invoice' : 'Pay invoice'];
     }
-    /** The one notice at the top of the page: text, tone, its one action and the state of a domain or order that ended, or null when nothing needs doing.
+    /** The one notice at the top of the page: text, tone, the reason keys it covers, its one action and the state of a domain or order that ended, or null when nothing needs doing.
      * Amber (warn) means the customer has a step. Work that is ours reads blue (ours()), as Under review does. */
     public static function notice(OwnedDomain $d, ?string $support = null, ?DomainSummary $s = null): ?array
     {
@@ -58,33 +58,33 @@ final class DomainPage
             : (self::HELD[$d->changesRefused] ?? null);
         $notice = match (true) {
             // A nameserver step restores service, so it stays with its action and the renewal check is said beside it.
-            $renewalCheck!==null && $nameservers!==null => [...$nameservers, 'text' => $nameservers['text'].' '.($renewalCheck['brief'] ?? $renewalCheck['body']).($d->changesUnavailable && $d->changesRefused===RuntimeIneligible::PROCESSING_DISABLED ? ' '.self::PAUSED : '')],
+            $renewalCheck!==null && $nameservers!==null => [...$nameservers, 'covers' => ['expired'], 'text' => $nameservers['text'].' '.($renewalCheck['brief'] ?? $renewalCheck['body']).($d->changesUnavailable && $d->changesRefused===RuntimeIneligible::PROCESSING_DISABLED ? ' '.self::PAUSED : '')],
             // The rows lose their Edit while changes wait, so the one notice says why.
             // Confirming the renewal does not reopen changes the account switched Off, an earlier request holds or Orders off pauses, so those cases say what does.
-            $renewalCheck!==null => ['tone'=>'prog','text'=>$renewalCheck['body'].(!$d->changesUnavailable ? '' : ($d->changesRefused === DomainManagement::SWITCH_OFF ? ' '.self::SWITCH_OFF_AFTER : (is_int($d->changesRefused) ? ' '.self::EARLIER_AFTER : (($d->changesRefused === RuntimeIneligible::PROCESSING_DISABLED) ? ' '.self::PAUSED : ' '.self::CHANGES_AFTER)))),'action'=>$contact,'asks'=>$renewalCheck['asks']??false],
+            $renewalCheck!==null => ['covers'=>['expired'],'tone'=>'prog','text'=>$renewalCheck['body'].(!$d->changesUnavailable ? '' : ($d->changesRefused === DomainManagement::SWITCH_OFF ? ' '.self::SWITCH_OFF_AFTER : (is_int($d->changesRefused) ? ' '.self::EARLIER_AFTER : (($d->changesRefused === RuntimeIneligible::PROCESSING_DISABLED) ? ' '.self::PAUSED : ' '.self::CHANGES_AFTER)))),'action'=>$contact,'asks'=>$renewalCheck['asks']??false],
             $d->syncPaused => self::ours('Sync paused: the demo registrar is off.', $contact),
-            $d->setupPending => self::ours('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know.', $contact),
+            $d->setupPending => self::ours('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know.', $contact) + ['covers' => ['adoption_pending']],
             $order === 'unpaid' => null, // The order section has the one payment action.
             // The slots say where the money went, so only an order with a step left has a notice.
             $order === 'cancelled' && ($money !== null && $money !== 'review' || ($d->order['unpaid'] ?? false)) => null,
-            $order === 'cancelled' => ['state' => State::Cancelled, 'tone' => 'warn', 'action' => $contact,
+            $order === 'cancelled' => ['state' => State::Cancelled, 'covers' => ['order_cancelled'], 'tone' => 'warn', 'action' => $contact,
                 'text' => 'This order was cancelled. '.($money === 'review' ? 'We’re checking your refund.' : 'Ask us to check your payment before you order again.')],
-            $order === 'failed' || $order === null && self::rejected($d) => ['state' => State::Failed, 'tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
-            $setup && $phase === 'cutoff' && ($d->setup['contacts'] ?? false) => ['tone' => 'warn', 'text' => 'The auth code deadline passed. Update your details so we can finish the transfer.', 'action' => ['label' => 'Update details', 'url' => $setup]],
-            $setup && self::optionalSetup($d) => ['tone' => 'prog', 'text' => 'Choose nameservers before registration starts, or we use '.(implode(', ', $d->setup['defaultNameservers'] ?? []) ?: 'the registrar’s default nameservers').'.', 'action' => ['label' => 'Choose nameservers', 'url' => $setup]],
-            (bool) $setup => ['tone' => 'warn', 'text' => 'Finish setup to start registration.', 'action' => ['label' => 'Finish setup', 'url' => $setup]],
-            isset($d->actions['code']) && ($d->transfer['open'] ?? false) && !($d->transfer['received'] ?? false) => ['tone' => 'warn', 'text' => 'Enter the auth code from your current registrar.', 'action' => ['label' => 'Enter auth code', 'url' => $d->actions['code']]],
+            $order === 'failed' || $order === null && self::rejected($d) => ['state' => State::Failed, 'covers' => [$word.'_rejected'], 'tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
+            $setup && $phase === 'cutoff' && ($d->setup['contacts'] ?? false) => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => 'The auth code deadline passed. Update your details so we can finish the transfer.', 'action' => ['label' => 'Update details', 'url' => $setup]],
+            $setup && self::optionalSetup($d) => ['covers' => ['setup_optional'], 'tone' => 'prog', 'text' => 'Choose nameservers before '.$word.' starts, or we use '.(implode(', ', $d->setup['defaultNameservers'] ?? []) ?: 'the registrar’s default nameservers').'.', 'action' => ['label' => 'Choose nameservers', 'url' => $setup]],
+            (bool) $setup => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => 'Finish setup to start '.$word.'.', 'action' => ['label' => 'Finish setup', 'url' => $setup]],
+            isset($d->actions['code']) && ($d->transfer['open'] ?? false) && !($d->transfer['received'] ?? false) => ['covers' => ['awaiting_code'], 'tone' => 'warn', 'text' => 'Enter the auth code from your current registrar.', 'action' => ['label' => 'Enter auth code', 'url' => $d->actions['code']]],
             ($d->transfer['notice']['tone'] ?? null) === 'warning' => ['tone' => 'warn', 'text' => $d->transfer['notice']['title'].' '.$d->transfer['notice']['body'],
                 'action' => ($d->transfer['notice']['contact'] ?? true) ? $contact : null],
             // A pending check's title ("Registration pending") repeats the head's state, so the notice is its sentence alone.
-            $order === 'paid' && isset($d->order['check']) => ['tone' => $d->order['check']['tone'] ?? 'warn', 'text' => (str_ends_with($d->order['check']['title'], ' pending') ? '' : $d->order['check']['title'].'. ').$d->order['check']['body'], 'action' => $contact],
+            $order === 'paid' && isset($d->order['check']) => ['covers' => ['held', 'uncertain'], 'tone' => $d->order['check']['tone'] ?? 'warn', 'text' => (str_ends_with($d->order['check']['title'], ' pending') ? '' : $d->order['check']['title'].'. ').$d->order['check']['body'], 'action' => $contact],
             $order === 'paid' && ($d->order['confirmation']??false) => self::ours('Payment received. Your domain order is waiting for staff confirmation.', $contact),
-            $order === 'paid' && self::orderHeld($d->order) => self::ours('This '.$word.' is under review. We’ll check it and update you.', $contact),
+            $order === 'paid' && self::orderHeld($d->order) => self::ours('This '.$word.' is under review. We’ll check it and update you.', $contact) + ['covers' => ['held', 'uncertain']],
             // A complimentary order has nothing paid, so it says what it is, as its receipt does.
             $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word), $contact),
             // An Off switch is why changes stop, so its own notice below wins over a stopped read, which the rows already say.
             // In redemption nothing else can be done, so this step comes before anything about records or changes.
-            $d->redemption => ['state' => State::Redemption, 'tone' => 'err', 'action' => Missing::ticket($support),
+            $d->redemption => ['state' => State::Redemption, 'covers' => ['redemption'], 'tone' => 'err', 'action' => Missing::ticket($support),
                 'text' => 'This domain will be deleted unless we restore it.'.($d->restoreFee === null ? '' : ' '.AfterExpiry::RESTORES)],
             ($d->recordNotice || self::checkHeld($d)) && !($d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF) => [
                 'tone' => 'prog',
@@ -132,10 +132,7 @@ final class DomainPage
             if (isset($list['value'])) { return $list; }
             return ['missing' => true, 'cause' => $list['cause'] ?? Missing::fills('after the next sync'), 'fix' => isset($list['cause']) ? $list['fix'] : null];
         }
-        $note = match (true) {
-            ($d->renewNow['status'] ?? $d->renewalInvoice['state'] ?? null) === 'paid' => self::EXPIRY_PENDING,
-            default => null,
-        };
+        $note = ($d->renewNow['status'] ?? $d->renewalInvoice['state'] ?? null) === 'paid' ? self::EXPIRY_PENDING : null;
         return ['missing' => false, 'tone' => null, 'note' => $note];
     }
     /** Beside the current expiry while a paid renewal is under way, so it never reads as the new date. */
@@ -152,24 +149,19 @@ final class DomainPage
     public const SWITCH_OFF_AFTER = 'DNS, nameservers and contacts are Off. Contact us to turn them on.';
     /** The renewal invoice's state in words, the same on the domain page and the Domains list (DomainStates::cycle). */
     public const INVOICE = ['paid' => 'Paid', 'review' => 'Under review', 'cancelled' => 'Invoice cancelled', 'closed' => 'Renewal did not finish', 'returned' => 'Renewal cancelled'];
-    /** The registrar rejected the registration or transfer, so no expiry will ever fill in. */
     private static function rejected(OwnedDomain $d): bool
-    { return in_array($d->rejectedAcquisition, ['register', 'transfer'], true) || in_array($d->statusReason, [DomainStatus::STATES['registration_rejected'][1], DomainStatus::STATES['transfer_rejected'][1]], true); }
+    { return in_array($d->rejectedAcquisition, ['register', 'transfer'], true) || in_array($d->statusReasonKey, ['registration_rejected', 'transfer_stays'], true); }
     /** The order ended without a domain here: there is no expiry, and its money has the slot. */
     private static function ended(OwnedDomain $d): bool
     { return $d->expiry === null && (in_array($d->order['state'] ?? null, ['cancelled', 'failed'], true) || self::rejected($d)); }
     private static function transfers(OwnedDomain $d): bool
-    { return in_array('transfer', [$d->order['kind'] ?? null, $d->rejectedAcquisition], true) || $d->statusReason === DomainStatus::STATES['transfer_rejected'][1]; }
+    { return in_array('transfer', [$d->order['kind'] ?? null, $d->rejectedAcquisition], true) || $d->statusReasonKey === 'transfer_stays'; }
     /** Under the status of a transfer that did not go through: what that leaves. Null for any other domain. */
     public static function stays(OwnedDomain $d): ?string
-    { return self::ended($d) && self::transfers($d) && (self::rejected($d) || $d->order['state'] === 'failed') ? 'The domain stays at your current registrar.' : null; }
+    { return $d->statusReasonKey === 'transfer_stays' ? 'The domain stays at your current registrar.' : null; }
+    /** A reason stays unless the visible notice or head button gives that same step. */
     public static function statusReason(OwnedDomain $d, ?array $notice, DomainSheet $sheet): ?string
-    {
-        if ($stays = self::stays($d)) { return $stays; }
-        if (in_array($notice['state'] ?? null, [State::Cancelled, State::Failed, State::Redemption], true)) { return null; }
-        if ($notice && ($d->redemption || isset($d->actions['setup']) || !in_array($d->tone, ['warn', 'err'], true))) { return null; }
-        return $d->statusReason === DomainStatus::LATE && ($sheet->head || isset($d->renewNow['check']) || isset($d->renewalInvoice['check'])) ? null : $d->statusReason;
-    }
+    { return in_array($d->statusReasonKey, [...($notice['covers'] ?? []), ...$sheet->headReasons], true) ? null : (self::stays($d) ?? $d->statusReason); }
     /** Where an ended order's payment went, said once: what happened, how much and to where. Null when nothing was paid or our team is checking it.
      * @param ?array $money OwnedDomains::order */
     private static function returned(?array $money): ?array

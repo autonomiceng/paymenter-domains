@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Presentation\{
     DomainPage, DomainStatus, DomainSummary, OwnedDomain, OwnerHelp, RenewalPayment,
 };
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStates, DomainSummaryStrings, OwnedDomains};
 
 config(['settings.company_name'=>'Example Hosting']);
 storefrontViews();CarbonImmutable::setTestNow('2026-10-23 12:00:00');\Carbon\Carbon::setTestNow('2026-10-23 12:00:00');
@@ -222,13 +222,12 @@ foreach([
     'failed'=>['Failed',['state'=>'failed'],['status'],'failed'],
 ]as$state=>[$status,$order,$slots,$says]){
     $order+=['state'=>'cancelled','kind'=>'registration'];
-    [, $reason]=\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::orderStatus([],new \Paymenter\Extensions\Servers\Domains\Models\Domain,$order);
-    $page=domainPage($html=$render($d=$domain(['status'=>$status,'tone'=>'warn','statusReason'=>$reason,'order'=>$order]+$gone),$summary($d)));expect(!str_contains($html,'data-piece="sheet"'),'An ended order has no empty panel: '.$state);
+    [$key, $reason]=OwnedDomains::orderStatus([],new \Paymenter\Extensions\Servers\Domains\Models\Domain,$order);
+    $page=domainPage($html=$render($d=$domain(['status'=>$status,'tone'=>'warn','statusReason'=>$reason,'statusReasonKey'=>DomainStates::reasonKey($key,$order),'order'=>$order]+$gone),$summary($d)));expect(!str_contains($html,'data-piece="sheet"'),'An ended order has no empty panel: '.$state);
     same([$slots,$says,$says===null?[]:$support],[array_keys(array_diff_key($page,['notice'=>1,'notices'=>1,'history'=>1])),$page['notice']['state']??null,$page['notice']['links']??[]],'An ended order: '.$state);
     if($reason!==null){same($says===null,str_contains($page['status']['text'],$reason),'Only a return without a notice keeps the cancellation reason: '.$state);}
     foreach(array_filter($order['money']??[],static fn($part)=>is_int($part)&&$part>0)as$part){same(1,substr_count($page['returned']['text'],\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($part)),'Each amount once: '.$state);}
 }
-foreach(['transfer'=>true,'registration'=>false]as$kind=>$stays){same($stays,DomainPage::stays($domain(['status'=>'Failed','order'=>['state'=>'failed','kind'=>$kind]]+$gone))!==null,'Only a transfer that did not go through stays where it is: '.$kind);}
 same(['not_set','contacts'],$shown($read($domain(['owner'=>null])),'contacts'),'Contacts not on file are added');
 same(['not_read_yet','lock'],$shown($read($domain(['management'=>$management(['lock'=>['state'=>null]])])),'lock'),'Unknown lock can still be set');
 $pending=$domain(['status'=>'Pending transfer','tone'=>'prog','renewal'=>'','expiry'=>null,'management'=>[],'renewNow'=>[],'autoRenew'=>[],'actions'=>['show'=>'/domains/1','code'=>'/domains/1/transfer-code'],
@@ -262,7 +261,7 @@ $nameserverNotice=DomainPage::notice($domain(['dnsCorrection'=>true,'management'
 foreach([false,true] as $ordersOff){
     $combined=DomainPage::notice($domain(['dnsCorrection'=>true,'management'=>[],'changesUnavailable'=>$ordersOff,
         'changesRefused'=>$ordersOff?'Registrar processing is disabled.':null,'renewNow'=>['status'=>'review','check'=>$combinedCheck]]),'/tickets/create');
-    same([...$nameserverNotice,'text'=>$nameserverNotice['text'].' '.$combinedCheck['brief'].($ordersOff?' '.DomainPage::PAUSED:'')],$combined,
+    same([...$nameserverNotice,'covers'=>['expired'],'text'=>$nameserverNotice['text'].' '.$combinedCheck['brief'].($ordersOff?' '.DomainPage::PAUSED:'')],$combined,
         'Combined nameserver and renewal notice retains the customer step and names the Orders pause when present');
 }
 
@@ -272,12 +271,49 @@ $auto=static fn(bool $on)=>['autoRenew'=>['url'=>'/domains/1/auto-renew','enable
 $pays=['actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods'],'registrar'=>'Enom'];
 $open=$pays+['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9'],'invoiceLink'=>['left'=>'$14.99']+$issued,'autoPay'=>false,'autoPayCovers'=>null];
 $sending=$pays+['renewNow'=>['status'=>'processing'],'invoiceLink'=>['status'=>'processing','action'=>'open']+$issued];
-$expired=$pays+['status'=>'Expired','tone'=>'err','statusReason'=>DomainStatus::LATE,'daysLeft'=>-3,'expiry'=>'2026-10-20'];
-$required=$domain(['status'=>'Action required','tone'=>'warn','statusReason'=>DomainStatus::STATES['setup_required'][1],'actions'=>['show'=>'/domains/1','setup'=>'/domains/1/setup']]+$gone);
-$confirming=$domain($expired+['renewNow'=>['status'=>'review','check'=>$renewalCheck]]);
-$refused=$domain(['status'=>'Under review','rejectedAcquisition'=>'transfer','order'=>['state'=>'cancelled','kind'=>'transfer','money'=>['review',0,0,0]]]+$gone);
-$reasonFor=static fn(OwnedDomain $d)=>DomainPage::statusReason($d,DomainPage::notice($d),DomainPage::sheet($d));
-same([null,null,DomainPage::stays($refused)],array_map($reasonFor,[$required,$confirming,$refused]),'Setup and renewal checks give one instruction, a refused transfer still says where the domain stays');
+$expired=$pays+['status'=>'Expired','tone'=>'err','statusReason'=>DomainStatus::LATE,'statusReasonKey'=>'expired','daysLeft'=>-3,'expiry'=>'2026-10-20'];
+// The selected notice and head button can only replace the exact step they cover.
+$needsSetup=['actions'=>['show'=>'/domains/1','setup'=>'/domains/1/setup'],'setup'=>['required'=>true]];
+$needsCode=['actions'=>['show'=>'/domains/1','code'=>'/domains/1/code'],'transfer'=>['open'=>true,'received'=>false],'order'=>['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code']];
+$checking=['renewNow'=>['status'=>'review','check'=>$renewalCheck]]+$expired;
+$cancelled=['state'=>'cancelled','kind'=>'registration'];
+foreach([
+    'setup hold'=>['setup_required',$needsSetup+['order'=>['state'=>'paid','kind'=>'registration','next'=>'setup_required']],['setup_required'],null],
+    'setup plus missing auth code'=>['awaiting_code',['actions'=>$needsSetup['actions']+$needsCode['actions']]+$needsSetup+$needsCode,['setup_required'],'awaiting_code'],
+    'auth code alone'=>['awaiting_code',$needsCode,['awaiting_code'],null],
+    'contact setup after cutoff'=>['setup_required',['setup'=>['contacts'=>true],'transfer'=>['phase'=>'cutoff']]+$needsSetup,['setup_required'],null],
+    'optional setup'=>['awaiting_code',['setup'=>['defaults'=>true]]+$needsSetup+$needsCode,['setup_optional'],'awaiting_code'],
+    'renewal being checked after expiry'=>['expired',$checking,['expired'],null],
+    'renewal and nameservers'=>['grace',['dnsCorrection'=>true]+$checking,['expired'],null],
+    'rejected transfer with refund notice'=>['needs_review',['order'=>['kind'=>'transfer','money'=>['review',0,0,0]]+$cancelled,'rejectedAcquisition'=>'transfer'],['order_cancelled'],'transfer_stays'],
+    'cancelled order with notice'=>['needs_review',['order'=>$cancelled],['order_cancelled'],null],
+    'cancelled order without notice'=>['needs_review',['order'=>['money'=>['pending',0,0,1099]]+$cancelled],[],'order_cancelled'],
+    'ordinary redemption'=>['redemption',['redemption'=>true],['redemption'],null],
+    'late renewal'=>['expired',['renewNow'=>['url'=>'/renew','late'=>true]]+$expired,[],null],
+    'no renewal or support'=>['expired',['renewNow'=>[]]+$expired,[],'expired'],
+    'failed transfer'=>['transfer_rejected',['order'=>['kind'=>'transfer','state'=>'failed']],['transfer_rejected'],'transfer_stays'],
+    'failed registration'=>['registration_rejected',['order'=>['kind'=>'registration','state'=>'failed']],['registration_rejected'],null],
+    'import confirmation'=>['adoption_pending',['setupPending'=>true],['adoption_pending'],null],
+    'held transfer'=>['held',['order'=>['kind'=>'transfer','state'=>'paid','progress'=>'held']],['held','uncertain'],null],
+    'unconfirmed transfer'=>['uncertain',['order'=>['kind'=>'transfer','state'=>'paid','check'=>['title'=>'Wait','body'=>'Checking']]],['held','uncertain'],null],
+    'warning about a transfer'=>['uncertain',['transfer'=>['notice'=>['tone'=>'warning','title'=>'Wait','body'=>'Checking']]],[],'uncertain'],
+    'staff confirmation'=>['held',['order'=>['kind'=>'transfer','state'=>'paid','confirmation'=>true]],[],'held'],
+    'normal paid order'=>['uncertain',['order'=>['kind'=>'transfer','state'=>'paid','progress'=>'uncertain','retrying'=>true]],[],'uncertain'],
+    'unpaid order'=>['awaiting_payment',['order'=>['state'=>'unpaid']],[],'awaiting_payment'],
+    'suspected departure'=>['departure_suspected',['departureSuspected'=>true],[],'departure_suspected'],
+    'paused sync'=>['active_no_expiry',['syncPaused'=>true],[],'active_no_expiry'],
+    'unrelated nameserver correction'=>['active_no_expiry',['dnsCorrection'=>true],[],'active_no_expiry'],
+    'first read'=>['active_no_expiry',['management'=>['dns'=>['family'=>['initial_read_pending'=>true]]]],[],'active_no_expiry'],
+    'changes off'=>['active_no_expiry',['changesUnavailable'=>true,'changesRefused'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF],[],'active_no_expiry'],
+    'unrelated changes hold'=>['active_no_expiry',['changesUnavailable'=>true],[],'active_no_expiry'],
+    'unrelated read notice'=>['active_no_expiry',['recordNotice'=>DomainPage::READ_HELD],[],'active_no_expiry'],
+]as$case=>[$state,$facts,$covers,$remaining]){
+    $key=DomainStates::reasonKey($state,$facts['order']??[],$facts['rejectedAcquisition']??null);
+    $d=$domain(['statusReasonKey'=>$key,'statusReason'=>$key]+$facts+$gone);
+    $notice=DomainPage::notice($d);$sheet=DomainPage::sheet($d);
+    if($case==='setup hold'){expect(str_contains($read($d)['expires']['text'],DomainPage::INVOICE['paid']),'The paid order confirms payment while setup is open');}
+    same([$covers,$remaining],[$notice['covers']??[],DomainPage::statusReason($d,$notice,$sheet)===null?null:$key],'Reason under the status: '.$case);
+}
 $usual=['nameservers','dns','registrar','auto_renew','contacts','lock','auth_code_email'];$late=array_values(array_diff($usual,['auto_renew']));
 $buttons=['renew','pay','renewal_support'];
 foreach([
