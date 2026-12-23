@@ -62,10 +62,10 @@ final class DnsSequence
         if (!$updates&&!$deletes&&!$adds || count($updates)+count($deletes)+count($adds)>50 || $size-count($deletes)+count($adds)>50) { throw new \DomainException('No bounded DNS changes to save.'); }
         // A failed step stops the rest, so an old record goes last. It goes first only when it is in the way of the next write or the list is full.
         foreach ([...$updates,...$adds] as $write) {
-            foreach ($deletes as $i=>$delete) {
-                if (self::clash($delete['before'],$write['after']) || $write['kind']==='add'&&$size>=50) { $steps[]=$delete;unset($deletes[$i]);$size--; }
-            }
-            $steps[]=$write;if ($write['kind']==='add') { $size++; }
+            $first=array_filter($deletes,fn($delete)=>self::clash($delete['before'],$write['after']));
+            if (!$first && $write['kind']==='add' && $size>=50) { $first=array_slice($deletes,0,1,true); }
+            $deletes=array_diff_key($deletes,$first);$size+=($write['kind']==='add')-count($first);
+            $steps=[...$steps,...$first,$write];
         }
         return [...$steps,...$deletes];
     }

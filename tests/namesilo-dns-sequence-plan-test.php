@@ -66,6 +66,7 @@ same(['add','delete','add','delete'],$order([$a,$otherA],[$new('@','AAAA','2001:
 same(['delete','update'],$order([$otherA,$new('blog','CNAME','example.net.')+['record_id'=>'alias']],[array_replace($otherA,['name'=>'blog'])]),'A renamed record waits for the CNAME on its new name');
 $full=array_map(static fn($i)=>array_replace($a,['name'=>'h'.$i,'record_id'=>'h'.$i]),range(1,50));
 same(['delete','add'],$order($full,[...array_slice($full,1),$new('new','A','192.0.2.9')]),'A full list makes room first');
+same(['delete','add','delete','add'],$order([$a,$otherA,...array_slice($full,2)],[...array_slice($full,2),$new('www','CNAME','example.net.'),$new('@','AAAA','2001:db8::1')]),'The record in the way makes the room when the list is full');
 // A replaced identical request keeps only the exact row its earlier add confirmed.
 $kept=array_replace($txt,['name'=>'new','ttl'=>301,'record_id'=>'made']);$ids=fn($rows)=>array_map(fn($r)=>$r['record_id']??null,$rows);$current=['state'=>'complete','records'=>[$a,$kept]];
 $confirmed=[['input'=>['delta'=>$add],'before'=>['state'=>'complete','records'=>[$a]],'after'=>$current]];
