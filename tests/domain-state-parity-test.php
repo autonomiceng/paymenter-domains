@@ -114,9 +114,8 @@ $presenter=app()->makeWith(NativePresenter::class,['owned'=>$owners]);$copies=$a
 foreach ([null=>['action_required','warn'],'email'=>['suspended','err'],'contacts'=>['suspended','err']] as $cause=>[$key,$tone]) {
     $domain=$d->fresh();
     $v=['required'=>$cause!=='contacts','suspension'=>$cause?:null,'email'=>$cause==='contacts'?null:'owner@example.test','due'=>$cause?null:'2027-01-04'];
-    $record=['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($domain),
-        'at'=>$clock->now()->format(DATE_ATOM),'sequence'=>0,'families'=>[],'verification'=>$v];
-    $domain->update(['observation'=>['records'=>$record]]);
+    $facts=['name'=>$domain->domain,'generation'=>$domain->authority_generation,'account_fingerprint'=>$domain->account_fingerprint,'owned'=>true,'verification'=>$v];
+    $domain->update(['observation'=>['facts'=>$facts]]);
     $page=$owners->present($domain->fresh());$row=(new DomainSummaries)->one($user,(int)$d->id,$clock->now()->getTimestamp());
     $card=$presenter->listed($user)[$d->id]['status'];
     same([$key,$key,$tone,$v['email'],$v['due']],[DomainListRow::tab($row),$card['key'],$card['tone'],$page->verification['email']??null,DomainPage::slots($page,$row,null)['verify_by']['date']??null],'Same current contact check for each reader');

@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic native record-reader witness.
 declare(strict_types=1);
 require __DIR__.'/Support/management-namesilo.php';
-use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
+use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot,RequestBudget,RequestContext,RequestOrigin,TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection,ObservationRecords};
 // NS15 native encrypted round-trip, owner projection and sequence planning with opaque CAA/SRV siblings.
 [$d,$driver,$original]=$holding('ns15');$ms->route='apibatch';
 // DNS and DS records are read for a domain on NameSilo's nameservers.
@@ -97,8 +98,23 @@ foreach ([
     $ms->info=['status'=>$status,'email_verification_required'=>$flag];
     $batch=$ns15->discover($request,$ctx());
     \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($d->fresh(),$batch,$clock->now(),$ns15->observationCapabilities());
-    $v=$d->fresh()->observation['records']['verification']??[];
+    ObservationProjection::save($d->fresh(),new DomainSnapshot($binding,$d->domain,true),TransferStatus::Unknown,$clock->now(),$batch['verification']);
+    $v=ObservationRecords::verification($d->fresh());
     same([$required,$required?'synthetic@example.com':null,null,$suspension],
         [$v['required']??null,$v['email']??null,$v['due']??null,$v['suspension']??null],$status);
+}
+// Editing the owner at the registrar can leave every profile ID unchanged.
+$retain=ObservationRecords::weekly($d->fresh(),$clock->now());
+$other=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest($binding,'other',$d->domain,'discovery',[],domainId:$d->id+1);
+$shared=fn(array $keep)=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget(25),$clock,retainDiscovery:$keep,observationCredential:'fixture');
+$ms->info=['status'=>'Active','email_verification_required'=>'No'];
+$ns15->discover($other,$shared([]));
+$ms->info=['status'=>'Suspended (no email verification)','email_verification_required'=>'Yes'];
+foreach (['changed@example.com',null] as $email) {
+    $ms->profiles['900001']['email']=$email;$nsCalls=[];
+    $batch=$ns15->discover($request,$shared($retain));
+    ObservationProjection::save($d->fresh(),new DomainSnapshot($binding,$d->domain,true),TransferStatus::Unknown,$clock->now(),$batch['verification']);
+    $v=ObservationRecords::verification($d->fresh());
+    same([true,1,true,'email',$email],[in_array('contacts',$batch['retained_discovery'],true),count(array_keys($nsCalls,'contactList')),$v['required'],$v['suspension'],$v['email']??null],'Only a fresh profile supplies the verification address');
 }
 $nativeSuccessful=true;echo "NameSilo fair pending window and durable follow-up passed\n";

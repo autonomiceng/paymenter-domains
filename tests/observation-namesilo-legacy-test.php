@@ -44,7 +44,7 @@ $wire=new class($state) implements DeadlineTransport {
     public function sendWithin($e,$c,$r,#[SensitiveParameter]string $key,int $timeout):TransportResponse{
         same(0,DB::transactionLevel(),'Legacy holding reads outside locks');same('getDomainInfo',$r->command,'Scheduled legacy read has no offer or write command');
         expect($timeout>0&&$timeout<=25000,'Legacy read deadline bounded');$this->state->calls[]=$r->command;
-        return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>['code'=>300,'detail'=>'synthetic','created'=>'2020-01-01','expires'=>'2028-01-01','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes','contact_ids'=>array_fill_keys(['registrant','administrative','technical','billing'],$this->state->contact),'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']]]]));
+        return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>['code'=>300,'detail'=>'synthetic','created'=>'2020-01-01','expires'=>'2028-01-01','status'=>$this->state->status??'Active','email_verification_required'=>$this->state->required??'No','auto_renew'=>'No','private'=>'No','locked'=>'Yes','contact_ids'=>array_fill_keys(['registrant','administrative','technical','billing'],$this->state->contact),'nameservers'=>[['nameserver'=>'ns1.dnsowl.com'],['nameserver'=>'ns2.dnsowl.com']]]]));
     }
 };
 $registry=new RegistrarRegistry;$registry->register('namesilo',['token'],new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier{
@@ -62,6 +62,13 @@ same([$expiry->format('Y-m-d'),$anchor,$revision],[$d->fresh()->provider_expires
 same(true,$d->fresh()->observation['facts']['owned'],'Verified legacy read stores ownership facts');
 // A confirmed DNS readback starts a row when none is saved; families it did not read stay unknown.
 $records=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::class;
+foreach (['Suspended (no email verification)'=>'email','Active'=>null] as $status=>$cause) {
+    $state->status=$status;$state->required=$cause?'Yes':'No';
+    $clock->instant=$clock->now()->modify('+61 seconds');
+    $observer->run($d->id,readRecords:false);
+    $v=$records::verification($d->fresh());
+    same([$cause,$cause!==null,null,null],[$v['suspension']??null,$v['required']??null,$v['email']??null,$v['due']??null],'Core refresh tracks suspension without contact discovery');
+}
 $noWire=static fn()=>throw new LogicException('No wire');
 // What a NameSilo row saved before DNS support expects: glue only.
 $installed=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::observationCapabilities('namesilo');

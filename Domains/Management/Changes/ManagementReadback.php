@@ -124,8 +124,8 @@ trait ManagementReadback
             $known = $ok && $confirmed && ManagementEvidence::resolved($op,$l['domain']);
             if ($known) {
                 // Changing contacts invalidates the destination, but only a fresh registrar check can lift a suspension.
-                if (isset($projection['records']['verification']) && in_array($op->action,['contacts','privacy_enable','privacy_disable'],true)) {
-                    $projection['records']['verification']=['required'=>null,'suspension'=>$projection['records']['verification']['suspension']??null];
+                if (isset($projection['facts']['verification']) && in_array($op->action,['contacts','privacy_enable','privacy_disable'],true)) {
+                    $projection['facts']['verification']=['required'=>null,'suspension'=>$projection['facts']['verification']['suspension']??null];
                 }
                 $section = ManagementProgress::setting($op->action);
                 if (in_array($section, ['nameservers','lock','privacy'], true)) { $projection['sections'][$section]=ObservationProjection::section($l['domain'],$entry); }

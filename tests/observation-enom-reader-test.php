@@ -5,7 +5,7 @@ $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/observation-records.php';
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
+    AccountBinding, DomainSnapshot, Environment, RequestBudget, RequestContext, RequestOrigin, TransferStatus,
 };
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
@@ -44,7 +44,8 @@ foreach (['Pending Suspension'=>'2027-01-04','Unverified'=>null,'Suspended'=>nul
     $state->calls=[];$context=$ctx(); $batch=$reader->discover($request,$context);
     same(count($state->calls)+1,$context->exchanges(),'The verification read consumes a call');
     ObservationRecords::save($d->fresh(),$batch,$clock->now(),$reader->observationCapabilities());
-    $verification=$d->fresh()->observation['records']['verification']??[];
+    ObservationProjection::save($d->fresh(),new DomainSnapshot($b,$d->domain,true),TransferStatus::Unknown,$clock->now(),$batch['verification']??null);
+    $verification=ObservationRecords::verification($d->fresh());
     $required=match($status){'Verified'=>false,'unread'=>null,default=>true};
     same([$required,$required?'synthetic@example.com':null,$due,$status==='Suspended'? 'email':null],
         [$verification['required']??null,$verification['email']??null,$verification['due']??null,$verification['suspension']??null],$status);
@@ -68,6 +69,18 @@ $ends=static function(\Closure $srv,int $calls=25)use($b,$exchange,$clock,$reque
 same(['GetDomainSRVHosts','srv','complete','unknown'],$ends(static fn()=>throw new RuntimeException('Synthetic lost connection')),'No connection ends the read');
 same(['GetDomainSRVHosts','srv','complete','unknown'],$ends(static fn($origin,$command)=>'<interface-response><Command>'.$command.'</Command><ErrCount>1</ErrCount><errors><Err1>Bad User name or Password</Err1></errors><Done>true</Done></interface-response>'),'A refused account ends the read');
 same(['GetDomainSRVHosts','ds','complete','unknown'],$ends($exchange,3),'A used up budget ends the read');
+// Only the optional last read is deferred. The new inventory still replaces the prior refresh.
+$observation->nameservers=$state->ns;
+$deferred=false;
+ObservationProjection::save($d->fresh(),new DomainSnapshot($b,$d->domain,true),TransferStatus::Unknown,$clock->now(),
+    ['required'=>true,'suspension'=>null,'email'=>'prior@example.com','due'=>'2027-01-04']);
+$optional=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($b,static function($origin,$cmd,$p,$timeout)use($exchange,&$deferred){
+    if ($cmd==='RAA_GetInfo') { $deferred=true; throw new ReadDeferred(); }
+    return $exchange($origin,$cmd,$p,$timeout);
+});
+$clock->instant=$clock->now()->modify('+61 seconds');
+$code=(new DomainObservation($readBindings,$clock,$budget,observationReader:fn()=>$optional))->run($d->id);
+same([true,'refreshed',$clock->now()->format(DATE_ATOM),[]],[$deferred,$code,$d->fresh()->observation['records']['last_complete_at'],ObservationRecords::verification($d->fresh())],'Deferring verification preserves the finished refresh');
 $future=$d->fresh()->observation;$future['records']['at']=$clock->now()->modify('+1 hour')->format(DATE_ATOM);$d->update(['observation'=>$future]);
 same(null,ObservationRecords::current($d->fresh(),$clock->now()),'Future inventory grants no current authority');
 

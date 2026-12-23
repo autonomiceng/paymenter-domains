@@ -43,13 +43,13 @@ $cases['suspended']=static function()use($holding,$submit,$management,$ms,$write
     [$d,$driver,$original]=$holding('suspended');
     $ms->info=['status'=>'Suspended (default contact values)'];
     $projection=$d->observation;
-    $projection['records']['verification']=['required'=>true,'email'=>'old@example.com','suspension'=>'contacts'];
+    $projection['facts']['verification']=['required'=>true,'email'=>'old@example.com','suspension'=>'contacts'];
     $d->update(['observation'=>$projection]);
     $op=$submit($d,$driver,'contacts',['role'=>'all','contact'=>$original->payload['contacts']['registrant']]);
     same('queued',$management->run($op->id,$driver)->state,'A suspension still permits contact creation');
     Cache::flush();
     same('succeeded',$management->run($op->id,$driver)->state,'Suspended owner can replace the contact');
-    same(['required'=>null,'suspension'=>'contacts'],$d->fresh()->observation['records']['verification'],'The old address expires before the suspension');
+    same(['required'=>null,'suspension'=>'contacts'],$d->fresh()->observation['facts']['verification'],'The old address expires before the suspension');
     Cache::flush();
     $lock=$submit($d,$driver,'lock',['locked'=>false]);$management->run($lock->id,$driver);
     same(['contactAdd','contactDomainAssociate'],array_column($writes(),0),'No unrelated write is admitted while suspended');

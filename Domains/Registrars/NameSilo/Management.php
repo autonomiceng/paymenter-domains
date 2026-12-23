@@ -131,12 +131,11 @@ class Management extends ManagementProtocol
         $request = RegistrarRequest::domainInfo($r->name);
         $info ??= (new ResponseParser)->parse($this->read($r, $c, 'getDomainInfo', $request->parameters()), $request, '');
         $status=$info->value('status');
-        $suspension=Profile::SUSPENSIONS[$status]??null;
-        if ($info->outcome !== Outcome::Success || ($status!=='Active' && (!$suspension || !in_array($r->action,Profile::WHILE_SUSPENDED,true)))) {
+        $verification=Profile::verification($info);
+        if ($info->outcome !== Outcome::Success || ($status!=='Active' && (!$verification['suspension'] || !in_array($r->action,Profile::WHILE_SUSPENDED,true)))) {
             throw new \DomainException('Owned active domain required.');
         }
-        $required=$info->value('private')==='No' ? self::flag($info->value('email_verification_required')) : false;
-        return ['verification'=>compact('required','suspension'), 'locked' => self::flag($info->value('locked')), 'privacy' => self::flag($info->value('private')),
+        return ['verification'=>$verification, 'locked' => self::flag($info->value('locked')), 'privacy' => self::flag($info->value('private')),
             'auto_renew' => self::flag($info->value('auto_renew')), 'nameservers' => $info->value('nameservers'), 'contact_ids' => $info->value('contact_ids')];
     }
     private static function flag(mixed $v): ?bool { return match ($v) { 'Yes' => true, 'No' => false, default => null }; }
