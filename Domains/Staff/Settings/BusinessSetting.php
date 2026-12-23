@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Settings;
 
 use Illuminate\Support\Facades\DB;
 
-/** Site-wide pricing, card fee and DNS choices: one owned row, which is also their lock. Values are stored as JSON. */
+/** Site-wide choices, such as pricing, DNS and the renewal rules: one owned row, which is also their lock. Values are stored as JSON. */
 final class BusinessSetting
 {
     private static function choices(): \Illuminate\Database\Query\Builder
@@ -27,7 +27,14 @@ final class BusinessSetting
         return $raw === null ? null : (object) ['value' => json_decode((string) $raw, true)];
     }
 
-    public static function saveLocked(string $choice, array|string $value): void
+    /** The saved choice, its default when unset, or null when the saved bytes cannot be read. */
+    public static function value(string $choice, bool $lock = false): mixed
+    {
+        $row = self::row($choice, $lock);
+        return $row === null ? SettingsInventory::BUSINESS[$choice]['default'] : $row->value;
+    }
+
+    public static function saveLocked(string $choice, mixed $value): void
     {
         self::row($choice, true);
         self::choices()->update([$choice => json_encode($value, JSON_THROW_ON_ERROR)]);

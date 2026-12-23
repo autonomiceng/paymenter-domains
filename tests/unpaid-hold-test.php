@@ -11,7 +11,7 @@ use App\Admin\Resources\InvoiceResource\Pages\EditInvoice;
 use App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager;
 use App\Helpers\ExtensionHelper;
 use App\Livewire\Invoices\Show;
-use App\Models\{Credit,Invoice,InvoiceTransaction,Server,Service};
+use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Filament\Notifications\Notification;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\{DB,Event,Mail,Queue};
@@ -70,11 +70,11 @@ same('expired',PayCheck::closedOrder($user,Invoice::findOrFail($old->invoice_id)
 Livewire::withQueryParams(['pay'=>1])->actingAs($user)->test(Show::class,['invoice'=>Invoice::findOrFail($old->invoice_id)])->assertRedirect(route('domains.domains.search',['name'=>$old->domain->domain]));
 same('expired',session('domains.closed.why'),'The search page says the order expired');
 // Staff shorten the hold; a bad saved value never holds a name forever.
-same(UnpaidHoldSetting::DEFAULT,UnpaidHoldSetting::minutes($serverId),'Sixty minutes by default');
-$row=Server::findOrFail($serverId)->settings()->create(['key'=>UnpaidHoldSetting::KEY,'value'=>'5','type'=>'integer']);
+same(UnpaidHoldSetting::DEFAULT,UnpaidHoldSetting::minutes(),'Sixty minutes by default');
+fixtureRules($serverId, ['unpaid_minutes'=>5]);
 $short=$new(placeholderComFixtureName('hold-short-placeholder.com'),paid:false);$later(6);$tick();
 same('cancelled',Invoice::whereKey($short->invoice_id)->value('status'),'The saved hold applies');
-$row->update(['value'=>'0']);same(UnpaidHoldSetting::DEFAULT,UnpaidHoldSetting::minutes($serverId),'A bad saved value uses the default');
+fixtureRules($serverId, ['unpaid_minutes'=>0]);same(UnpaidHoldSetting::DEFAULT,UnpaidHoldSetting::minutes(),'A bad saved value uses the default');
 
 // Only a taken name closes automatically after payment.
 $refused=$new(placeholderComFixtureName('refused-placeholder.com'));$before=$cash();

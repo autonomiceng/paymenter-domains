@@ -76,20 +76,17 @@ $missing = array_map(static fn ($letter) => $letter.$letter.'.test', range('a','
 $names = ['com','net','co.test', ...$missing];
 $state = static fn () => array_map(static fn ($table) => DB::table($table)->orderBy('id')->get()->toJson(),
     ['domains_tlds','domains_prices','domains_sales_policies','products','plans','prices']);
-// Only the alternate registrar has this suffix. Its unreadable settings cannot prevent a .net review.
+// Only the alternate registrar has this suffix.
 $absent = $other->replicate();
 $absent->tld = 'co.test';
 $absent->save();
+// The price age is one rule for the site, so an unreadable one stops every account.
 $alternate = Server::findOrFail($other->server_id);
-$freshness = $alternate->settings()->create(['key'=>CatalogueFreshness::KEY, 'type'=>'integer', 'value'=>48, 'encrypted'=>false]);
-DB::table('settings')->where('id', $freshness->id)->update(['value'=>'48broken']);
+fixtureRules($alternate, ['price_hours'=>'48broken']);
 $catalogue = StaffCatalogue::routed()->page(collect([$absent, $net]));
-same([], $catalogue[$absent->id]['offers'], 'An unreadable age policy suppresses that account’s offers');
-expect(isset($catalogue[$net->id]['offers']['register:1']), 'The other account retains its registration offer');
-$isolated = $setup->preview($id, ['co.test','net'], $custom);
-same(['blocked','ready'], array_column($isolated['rows'], 'status'), 'Invalid freshness is isolated to the unused account');
-same(null, $setup->preview($other->server_id, ['com'], $custom)['review_key'], 'Unreadable freshness cannot publish a target');
-$freshness->delete();
+same([[], []], [$catalogue[$absent->id]['offers'], $catalogue[$net->id]['offers']], 'An unreadable price age suppresses every offer');
+same(null, $setup->preview($id, ['net'], $custom)['review_key'], 'An unreadable price age cannot publish');
+fixtureRules($alternate, ['price_hours'=>null]);
 $alternateAccount = DB::table('domains_accounts')->where('server_id', $other->server_id);
 $identity = $alternateAccount->value('stable_identity');
 $alternateAccount->update(['stable_identity'=>'different-test-identity']);

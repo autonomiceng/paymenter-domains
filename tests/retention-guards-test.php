@@ -26,20 +26,19 @@ $cases['active-audits']=static function()use($fixed):void {extract($fixed);
 $now=1800000000;$at=Carbon\CarbonImmutable::createFromTimestampUTC($now)->addMonthsNoOverflow(13)->getTimestamp()+1;
 $old=['key'=>'old','phase'=>'completed','action'=>StaffSettingsReview::ACTIONS['price_freshness'],'at'=>gmdate(DATE_ATOM,$now)];
 $young=[...$old,'key'=>'young','at'=>gmdate(DATE_ATOM,$at-1)];$unknown=[...$old,'key'=>'unknown','action'=>'Unknown retained event'];
-$entry=['actor_id'=>$owner->id,'at'=>gmdate(DATE_ATOM,$now),'revision'=>2,'reason'=>'Synthetic saved reminder policy','before'=>['enabled'=>false],'after'=>['enabled'=>true]];
+$entry=[...$old,'key'=>'schedule','action'=>StaffSettingsReview::ACTIONS['reminders'],'actor_id'=>$owner->id,
+    'reason'=>'Synthetic saved reminder policy','before'=>['reminders'=>['enabled'=>false]],'after'=>['reminders'=>['enabled'=>true]]];
 $key=hash('sha256','synthetic-retained-settings');
-DB::transaction(static function()use($server,$old,$young,$unknown,$entry,$key):void {
+[$unknownId,$scheduleId]=DB::transaction(static function()use($server,$old,$young,$unknown,$entry,$key):array {
     Audit::append($server->id,'staff_settings',$old,$key);
     Audit::append($server->id,'staff_settings',$young);
-    Audit::append($server->id,'staff_settings',$unknown);
-    Audit::append($server->id,'reminders',$entry);
+    return [Audit::append($server->id,'staff_settings',$unknown),Audit::append($server->id,'staff_settings',$entry)];
 });
-$unknownId=DB::table(Audit::TABLE)->where('subject_type','server')->where('subject_id',$server->id)->where('kind','staff_settings')->max('id');
 $oldId=DB::table(Audit::TABLE)->where('notice_key',$key)->value('id');
 EventRetention::tick($at);
 same(['young','unknown'],array_column(Audit::recent($server->id,'staff_settings'),'key'),'Expired completed events leave current event history');
-same([],Audit::recent($server->id,'reminders'),'Expired reminder policy history leaves the active event rows');
-same(2,DB::table(Audit::TABLE)->where('subject_type','server')->where('kind','like','cold:%')->count(),'Both event families move cold');
+same('cold:staff_settings',DB::table(Audit::TABLE)->find($scheduleId)->kind,'Expired schedule edits leave active history');
+same(2,DB::table(Audit::TABLE)->where('subject_type','server')->where('kind','like','cold:%')->count(),'Price and reminder changes both move cold');
 $cold=DB::table(Audit::TABLE)->find($oldId);
 same($old,Audit::details($cold),'Cold copy retains the exact encrypted entry');
 same('staff_settings',DB::table(Audit::TABLE)->find($unknownId)->kind,'Unclassified events stay active');

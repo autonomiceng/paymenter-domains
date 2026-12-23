@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
-/** RuntimeWork runs this worker. No provider calls or financial mutation; enrollment turns a customer schedule on. */
+/** RuntimeWork runs this worker. No provider calls or financial mutation. */
 final readonly class Reminders
 {
     public function __construct(private Clock $clock,private AccountBindings $bindings) {}
@@ -39,17 +39,17 @@ final readonly class Reminders
         if(!$seed->billing_managed||$seed->adoptionPending()){return false;}
         $claim=FreshTransaction::run(function()use($seed,$now):?array {
             $l=HoldingLocks::take($seed,released:$seed->reservation_name===null);$d=$l['domain'];
-            $schedule=ReminderSchedules::read((int)$d->server_id,true);
-            $deliver=$schedule&&$l['server']->enabled;
-            $schedule??=(object)['enabled'=>false,'before_days'=>'[]','after_days'=>'[]'];
+            $schedule=ReminderSchedules::read();
             $alerts=ObligationAlerts::retained($l,$now->getTimestamp());
-            $candidates=[RenewalReminders::plan($l,$schedule,$now,$alerts,$this->bindings),TransferNotifications::plan($l,$now,$alerts),self::recovery($l,$now,$alerts),self::refund($l,$now,$alerts)];$notice=null;
-            foreach($candidates as $candidate){if($candidate&&($schedule->enabled||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed','domains_dispute_credit_applied'],true))&&!Audit::used(hash('sha256',$d->id.':'.$candidate['identity']))){$notice=$candidate;break;}}
+            if($schedule===null){$alerts[]=ObligationAlerts::record($d,'reminder_failed',$now->getTimestamp());}
+            $renewal=$schedule===null?null:RenewalReminders::plan($l,$schedule,$now,$alerts,$this->bindings);
+            $candidates=[$renewal,TransferNotifications::plan($l,$now,$alerts),self::recovery($l,$now,$alerts),self::refund($l,$now,$alerts)];$notice=null;
+            foreach($candidates as $candidate){if($candidate&&(($schedule['enabled']??false)||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed','domains_dispute_credit_applied'],true))&&!Audit::used(hash('sha256',$d->id.':'.$candidate['identity']))){$notice=$candidate;break;}}
             if(Audit::openNotices((int)$d->id,(int)$d->user_id)->exists()){
                 $alerts[]=ObligationAlerts::record($d,'delivery_uncertain',$now->getTimestamp());
             }
             ObligationAlerts::finish($d,$alerts,$now->getTimestamp());
-            if(!$notice||!$deliver){return null;}
+            if(!$notice||!$l['server']->enabled){return null;}
             try{$claim=ReminderDelivery::reserve((int)$d->id,$notice['identity'],$notice['template'],$notice['data'],$l['user'],$now->getTimestamp());
                 return $claim?[...$claim,'failure_key'=>ObligationAlerts::key($d,'template_failed',null,$notice['identity'])]:null;}
             catch(\Throwable){ObligationAlerts::record($d,'template_failed',$now->getTimestamp(),null,$notice['identity']);return null;}

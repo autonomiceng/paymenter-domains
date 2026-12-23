@@ -1,5 +1,5 @@
 <?php
-// Registrars list and account page: status, balance, Due in 30 days and Add funds; MIT, Copyright (c) 2026 Autonomic Engineering.
+// Registrars list and account page: status, balance, Renewal costs and Add funds; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
 require dirname(__DIR__).'/native-app.php';
@@ -59,8 +59,8 @@ $domain=Domain::where('service_id',$service->id)->sole();
 DB::table('domains_domains')->where('id',$domain->id)->update(['status'=>'active','provider_expires_at'=>'2026-11-10']);
 BalanceReads::record(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($enom),new Money('7.99','USD'),$clock->now(),'manual');
 $facts=RegistrarBalances::facts($enom,$clock->now());
-same('$7.99',$facts['balance'],'Staff money reads $7.99');same('Low balance',$facts['status'],'Balance below Due in 30 days is Low balance');
-same('$8.00',$facts['total'],'Due in 30 days');same(strtotime('2026-10-18T12:00:00Z'),$facts['checked'],'Balance check retains its instant');same(null,$facts['cause'],'A read balance has no cause');
+same('$7.99',$facts['balance'],'Staff money reads $7.99');same('Low balance',$facts['status'],'A balance below the renewal costs is Low balance');
+same('$8.00',$facts['total'],'Renewal costs');same(strtotime('2026-10-18T12:00:00Z'),$facts['checked'],'Balance check retains its instant');same(null,$facts['cause'],'A read balance has no cause');
 $siloFacts=RegistrarBalances::facts($silo,$clock->now());same(null,$siloFacts['balance'],'Unread balance is Missing');same(null,$siloFacts['cause'],'A balance never checked needs no cause');same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet,$siloFacts['missing'],'A balance never checked reads Not read yet');
 same('https://ote.namesilo.com/cart/add-funds',RegistrarBalances::fundsUrl('namesilo','test'),'NameSilo Test funds the sandbox account');
 same('https://www.namesilo.com/cart/add-funds',RegistrarBalances::fundsUrl('namesilo','live'),'NameSilo Live funds the live account');
@@ -89,7 +89,6 @@ same(null,$credits(),'Warning clears when customers can see account credit');
 
 
 if ($registrarsPart !== 'list') {
-fixtureReminders((int)$enom->server_id,[]);
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 // Setup buttons show only when they can run: bind a writer that can reach the registrar.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class),true));
@@ -123,7 +122,7 @@ expect(str_contains((string)$cell('checked',$enom->server_id)->formatState($cell
 // This keeps filters independent and tests every real request without remounting an unchanged list.
 // A search that hides every account says so.
 (clone $list)->searchTable('no-such-account')->assertSee('No accounts match')->assertSee('Clear filters');
-foreach(['Account','Registrar','Mode','Status','Note','Balance','Due in 30 days','Enom test account','Test','Not for sale','$7.99','$8.00',
+foreach(['Account','Registrar','Mode','Status','Note','Balance','Enom test account','Test','Not for sale','$7.99','$8.00',
     'Not read yet','Add funds','Not connected','Connect','Off in Paymenter','Demo NameSilo','Demo'] as $needle){$list->assertSee($needle);}
 $html=$list->html();
 foreach(['https://ote.namesilo.com/cart/add-funds','https://cp.enom.com/','noopener noreferrer',RegistrarAccount::getUrl(['account'=>$enom->server_id]),RegistrarAccount::getUrl(['account'=>$silo->server_id])] as $needle){
@@ -161,13 +160,12 @@ unset($list,$rows,$cell);gc_collect_cycles();gc_mem_caches();
 if ($registrarsPart === 'account') {
 // Account page.
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful();
-foreach(['Enom test account','Not for sale','Check balance','Account','Registrar','Enom','Mode','Test','Balance','$7.99','Low balance','Add funds','Due in 30 days','$8.00',
+foreach(['Enom test account','Not for sale','Check balance','Account','Registrar','Enom','Mode','Test','Balance','$7.99','Low balance','Add funds','$8.00',
     'Domains','0 of 1,000'] as $needle){$page->assertSee($needle);}
 $html=$page->html();
 foreach(['https://cp.enom.com/','Registrars'] as $needle){expect(str_contains($html,$needle),'Account page: '.$needle);}
 foreach(['Server #','Unknown','Enom TEST daily calls','Verified user ID','Retained domains','Environment',"\u{2014}"] as $needle){expect(!str_contains($html,$needle),'Account page never shows: '.$needle);}
 // System checks, renewal section and header actions for staff who can change settings.
-fixtureReminders((int)$enom->server_id,[]);
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 // Setup buttons show only when they can run: bind a writer that can reach the registrar.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class),true));
@@ -198,31 +196,15 @@ expect(filled($help?->getAttribute('x-tooltip')),'Dialog help renders as a butto
 expect(!$help->hasAttribute('wire:click'),'Help button runs nothing');
 unset($dialog,$html,$help);gc_collect_cycles();gc_mem_caches();
 
-$reminderAction=TestAction::make('reminders_'.$enom->server_id)->schemaComponent('sheet','content');
-$beforeInvalidReason=(array)fixtureReminders($enom->server_id);
-$page->callAction($reminderAction,['reason'=>"Reviewed\u{2029}reminders"])->assertHasActionErrors(['reason'=>'regex']);
-same($beforeInvalidReason,(array)fixtureReminders($enom->server_id),'Reminder reason field error changes no schedule');
-$page->unmountAction();
-// The switch keeps the reminder revision check: a page left open can't undo a newer change.
-$schedule=static fn()=>fixtureReminders($enom->server_id);$saved=$schedule();
-$switch=TestAction::make('reminders_switch_'.$enom->server_id)->schemaComponent('sheet','content')->arguments(['revision'=>(int)$saved->revision]);
-$stale=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSeeHtml('role="switch"')->assertSeeHtml('aria-label="Reminder emails"');
-// The switch reaches customers, so it asks first and says who it reaches; opening the question changes nothing.
-$asked=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->mountAction($switch)->assertActionMounted($switch);
-same($saved->enabled?['Turn off reminder emails?','Customers stop getting renewal reminder emails for this account’s domains until you turn this back on.']:'Turn on reminder emails?',
-    $saved->enabled?[$asked->instance()->getMountedAction()->getModalHeading(),$asked->instance()->getMountedAction()->getModalDescription()]:$asked->instance()->getMountedAction()->getModalHeading(),'The Reminder emails switch asks first');
-same((bool)$saved->enabled,(bool)$schedule()->enabled,'Opening the question changes nothing');
-$asked->callMountedAction()->assertNotified('Reminders saved');unset($asked);
-same(!(bool)$saved->enabled,(bool)$schedule()->enabled,'Confirming flips reminders');
-$stale->callAction($switch)->assertNotified("Couldn't save reminders");same(!(bool)$saved->enabled,(bool)$schedule()->enabled,'A stale switch changes nothing');
-fixtureReminders($enom->server_id,(array)$saved);
-unset($stale);gc_collect_cycles();gc_mem_caches();
 foreach(['Account','API connection','OK','Test connection','Sales','TLDs for sale','TLD prices','Registrations','Transfers (Experimental)','Renewals','DNS, nameservers and contacts',
-    'Orders','Invoice issued','Invoice due','Reminder emails','Reminder schedule',
-    'Customer can renew early','API user','History',
+    'Orders','Invoice issued','Invoice due','Customer can renew early','API user','History',
     'System checks','Background worker','Payment events'] as $needle){$page->assertSee($needle);}
+// Rules every account follows are on Domains > Settings only.
 $page->assertSeeHtml('href="'.e(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::getUrl()).'"');
 foreach(['Connected','Working','View price history'] as $needle){$page->assertDontSee($needle);}
+foreach(['reminders','reminders_switch','unpaid_hold'] as $action){
+    $page->assertActionDoesNotExist(setupAction($action,(int)$enom->server_id));
+}
 $html=$page->html();
 foreach(['Catalogue acceptance','Account binding','Worker cadence','Native server settings','Registrar setup','(defaults)','Read capacity','Runtime account','Notification safety',
     'Verify identity','Read balance','Enable processing','Pause processing','Missing Paymenter records','Start after payment','Change recorded','Confirm'] as $needle){
@@ -239,18 +221,10 @@ foreach(['test','live'] as $mode){
     same(['Not available yet',null],[$rows['DNS, nameservers and contacts']['value'],$rows['DNS, nameservers and contacts']['action']],$mode.' without admitted runtime stays closed');
     same(['Not available yet',null],[$rows['Renewals']['value'],$rows['Renewals']['action']],$mode.' without sending cannot enable billing');
     same(['Not supported',null],[$rows['Late renewal']['value'],$rows['Late renewal']['action']],'NameSilo late renewal cannot be turned on in '.$mode);
-    Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('Free when supported by the TLD.');
 }
 DB::table('domains_accounts')->where('id',$siloAccount->id)->update(['environment'=>'test','account_fingerprint'=>$silo->account_fingerprint,'identity_fingerprint'=>$silo->identity_fingerprint]);
 
-$reminderQuery=static fn(?array $changes=null)=>fixtureReminders($enom->server_id,$changes);$savedReminder=(array)$reminderQuery();$reminderQuery(['enabled'=>true]);
-foreach([[[1],'1 day before, 1 day after'],[[0],'0 days before, 0 days after'],[[2],'2 days before, 2 days after'],[[1,2],'2 and 1 day before, 1 and 2 days after'],[[],null]] as [$days,$expected]){
-    $reminderQuery(['before_days'=>json_encode($days),'after_days'=>json_encode($days)]);
-    same($expected??'No days set',\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::scheduleRow((int)$enom->server_id)['value'],'Reminder day grammar: '.json_encode($days));
-}
-$reminderQuery(['before_days'=>'{']);
-same("Saved reminder days can't be read. Restore them from a backup.",\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::emails((int)$enom->server_id)['cause'],'Unreadable reminders retain their cause');
-$reminderQuery($savedReminder);Auth::setUser($admin);
+Auth::setUser($admin);
 
 // A cause shows under a value only when there is a problem: a valid invoice day has none.
 $enomAccount=Account::where('server_id',$enom->server_id)->sole();
@@ -301,7 +275,8 @@ $capKey='domains.enom_test.'.EnomTestSendLimit::account((string)$capAccount->sta
 config(['domains.enom_test_sends_per_day'=>50]);
 $capPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee('50 of 50')->assertSee('Limit reached. Try again later.');
 same('50 of 50',$capFacts::calls($capAccount)['value'],'Window sends fill the limit');
-$capPage->assertSeeInOrder(['API calls, this 24-hour window',\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused->label(),'50 of 50']);
+same(\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused,$capFacts::calls($capAccount)['state'],'Enom calls pause at the limit');
+$capPage->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused->label());
 config(['domains.enom_test_sends_per_day'=>0]);same('50 of 0',$capFacts::calls($capAccount)['value'],'Zero explicitly refuses all test calls');
 foreach([[0,60],[50,0]] as [$dayLimit,$minuteLimit]){
     config(['domains.enom_test_sends_per_day'=>$dayLimit,'domains.enom_test_sends_per_minute'=>$minuteLimit]);

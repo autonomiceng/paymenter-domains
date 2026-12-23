@@ -24,8 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Facts shared by the Registrars list and the registrar account page. Values are null when Missing; 'cause' says why. */
 final class RegistrarFacts
 {
-    public const DUE_HELP='Registrar cost of renewals due in the next 30 days, plus open renewal requests not sent yet, whatever their date.';
-    public const MODE_HELP="Test and Live are separate registrar accounts. Each has its own login, domains and money, so a Test account can't become Live. To go live, connect a Live account.";
+    public const MODE_HELP='Test and Live have separate logins, domains and balances. To go live, connect a Live account.';
     /** Rows a link can land on: each switch's anchor name and row on the account page. */
     public const SWITCHES=['orders'=>'Orders','dns'=>'DNS, nameservers and contacts'];
     /** The account's own page, or the Registrars list when the account is gone. Null without access. $switch lands on that switch (SWITCHES). */
@@ -118,7 +117,7 @@ final class RegistrarFacts
         } catch (\Exception) { return null; }
         if ($selling) { return null; }
         // A standby account that takes orders has a second fix: turn its Orders off.
-        if ($reasons===[]) { return 'No TLDs are for sale. Choose what you sell, or turn Orders off.'; }
+        if ($reasons===[]) { return 'No TLDs are for sale. Choose the TLDs you sell, or turn Orders off.'; }
         uasort($reasons,static fn(array $x,array $y)=>count($y)<=>count($x));
         $label=(string)array_key_first($reasons);
         return 'No TLDs are for sale. '.$label.' for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($reasons[$label]).'. '.(TldFacts::FIXES[$label]??'Open the TLD to see what it needs.');
@@ -165,7 +164,7 @@ final class RegistrarFacts
         return ['value'=>$f['balance'],'checked'=>$f['checked'],'attempted'=>$f['attempted'],'low'=>$f['low'],'missing'=>$f['missing'],'cause'=>$f['cause'],'due'=>$f['total'],'without_cost'=>$f['unknown'],'unreadable'=>$f['unreadable'],'unpriced'=>$f['unpriced'],'unobserved'=>$f['unobserved'],
             'funds'=>RegistrarBalances::fundsUrl($account->registrar_key,$account->environment)];
     }
-    /** Why Due in 30 days leaves renewals out, and who fills them. Only a gap staff must fix acts (amber).
+    /** Why Renewal costs leaves renewals out, and who fills them. Only a gap staff must fix acts (amber).
      * A renewal waiting on the daily price read fills in by itself; 'at' is when that read is next due.
      * @return ?array{text:string,act:bool,at:?int} */
     public static function dueGap(Account $account,array $b): ?array
@@ -225,7 +224,7 @@ final class RegistrarFacts
                 'sub'=>'NameSilo requests are off. Ask your site admin to set a positive daily call limit in the site configuration.', 'help'=>null]; }
             $full = $counts['used'] >= $counts['limit'];
             return ['value'=>number_format($counts['used']).' of '.number_format($counts['limit']), 'tone'=>null, 'state'=>$full ? \Paymenter\Extensions\Servers\Domains\Presentation\State::Paused : null,
-                'sub'=>$full ? 'Limit reached. Resets at midnight UTC.' : null, 'help'=>null];
+                'sub'=>($full ? 'Limit reached. ' : '').'Resets at midnight UTC', 'help'=>null];
         }
         if ($account->registrar_key!=='enom') { return null; }
         if ($account->environment==='live') {
@@ -235,15 +234,14 @@ final class RegistrarFacts
             } catch (\Throwable) { $u=null; }
             if ($u===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>"Couldn't read our call count or limit. Check the API credentials and Live account setup.",'help'=>null]; }
             $full=$u['used']>=$u['limit'];$off=$u['limit']===0;
-            return ['value'=>$u['used'].' of '.$u['limit'],'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?'Our saved daily call limit is missing or 0. Ask your site admin to set a limit above 0 using Edit on API calls.':($full?'Limit reached. Further calls wait until the count resets.':null),
-                'help'=>'Daily limit on registrar calls. Resets at midnight UTC. Failed and unsent reservations count too.'];
+            return ['value'=>$u['used'].' of '.$u['limit'],'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?'Our saved daily call limit is missing or 0. Ask your site admin to set a limit above 0 using Edit on API calls.':($full?'Limit reached. ':'').'Resets at midnight UTC','help'=>'Failed and unsent calls count.'];
         }
         $uid=EnomTestSendLimit::login($account);$u=EnomTestSendLimit::usage((string)$uid);
         if ($uid===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>EnomTestSendLimit::facts($uid),'help'=>null]; }
         $full=$u['day']>=$u['day_limit']||$u['minute']>=$u['minute_limit'];
         $off=$u['day_limit']===0||$u['minute_limit']===0;
-        return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']),'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?EnomTestSendLimit::facts($uid):($full?'Limit reached. Try again later.':null),
-            'help'=>'Our test send limit allows '.$u['day_limit'].' requests per login per 24-hour window and '.$u['minute_limit'].' per minute. Failed requests count too. Transfer checks stop at '.intdiv($u['day_limit'],2).' total requests to leave room for checkout and other work.'];
+        return ['value'=>number_format($u['day']).' of '.number_format($u['day_limit']),'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?EnomTestSendLimit::facts($uid):($full?'Limit reached. Try again later.':'Current 24-hour window'),
+            'help'=>'We also limit this login to '.$u['minute_limit'].' calls per minute. Failed calls count.'];
     }
     public static function nameSiloCalls(Account $account): ?array
     {

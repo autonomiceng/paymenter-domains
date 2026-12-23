@@ -18,7 +18,6 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles, RenewalRedemption};
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
@@ -70,7 +69,7 @@ final readonly class RuntimeWork
             $op=Operation::withCloseAuthority()->find($id);
             if($op&&RefundCandidates::automatic($op,$moneyFor)&&app(Refunds::class)->creditRejected($op)!==null&&$operationsOnly){
                 app(AcquisitionRetirement::class)->inspect((int)$op->domain_id);
-                ReminderSchedules::enroll((int)$account->server_id);$this->notice((int)$op->domain_id);
+                $this->notice((int)$op->domain_id);
             }
         },$id);}
     }
@@ -140,7 +139,7 @@ final readonly class RuntimeWork
     private function lateReceipts(Account $a,bool $renewals): void
     {
         foreach($renewals?app(Refunds::class)->creditRenewalSweep($a):app(Refunds::class)->creditRetired($a,false) as $id){
-            ReminderSchedules::enroll((int)$a->server_id);$this->notice($id);
+            $this->notice($id);
         }
     }
     private function turn(bool $operationsOnly): void
@@ -159,7 +158,6 @@ final readonly class RuntimeWork
         ];
         $optional=[
             'timeout'=>fn()=>$this->accounts('timeout',function($a){foreach(RuntimeCandidates::timeoutPage($a) as $id){$this->attempt('timeout',fn()=>app(TransferInputs::class)->expireMissingCode($id),$id);}},0),
-            'reminder_policy'=>fn()=>$this->accounts('reminder_policy',fn($a)=>ReminderSchedules::read((int)$a->server_id)??ReminderSchedules::enroll((int)$a->server_id),300),
             'reminders'=>fn()=>app(Reminders::class)->sweep(),
             'domain'=>function():void{$held=[];$this->accounts('domain',function($a)use(&$held):void{$this->domains($a,$held);});$this->registryStatus($held);},
             'dispute_retry'=>fn()=>app(DisputeRecoveries::class)->retry(),

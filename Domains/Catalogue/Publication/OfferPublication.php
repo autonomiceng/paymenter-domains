@@ -53,7 +53,7 @@ final class OfferPublication
         $targetPrices = $rows->where('server_id', $binding->serverId); $offerPrices = $targetPrices->whereIn('action', Tld::ACTIONS);
         if ($command instanceof Edit && $command->expectedPricing !== null) {
             if (!Pricing::matchesPublication($target, $command->expectedPricing)) { throw new \DomainException('TLD pricing changed during publication.'); }
-            $freshness = CatalogueFreshness::forAccount($binding->serverId);
+            $freshness = CatalogueFreshness::current();
             if (!Pricing::currentCosts($target, $offerPrices->where('currency', 'USD'), $freshness, $this->clock)) {
                 throw new \DomainException('Current costs required.');
             }
@@ -155,7 +155,7 @@ final class OfferPublication
     private function publish(Command $command, Tld $offer, array $servers, array $accounts, ?object $policy, ?array $native, bool $preserveRetained, \DateTimeImmutable $now, ?array $basis): bool
     {
         $id = (int) $offer->server_id; $account = $accounts[$id]; $b = AccountBindings::binding($account);
-        $defaults = OfferState::decode($account->catalogue_defaults); $freshness = CatalogueFreshness::forAccount($id);
+        $defaults = OfferState::decode($account->catalogue_defaults); $freshness = CatalogueFreshness::current();
         // A damaged saved cost stays out of the quotes and the snapshot, so only its own offer stays closed until a price sync replaces it.
         $prices = OfferState::prices()->where('server_id', $id)->where('tld', $command->tld())->orderBy('id')->get()
             ->filter(static fn ($p) => OfferState::savedCost($p) !== null);

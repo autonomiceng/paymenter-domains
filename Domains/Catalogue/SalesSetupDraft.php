@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
-use App\Models\{Server, Setting};
+use App\Models\Server;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -17,7 +17,6 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication, OfferReader, OfferTerms, SellerAvailability};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, NativeCatalogue, PricingRules};
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 /** A normalized selection. Both the preview and the locked writer rebuild its local evidence. */
 final readonly class SalesSetupDraft
@@ -100,9 +99,7 @@ final readonly class SalesSetupDraft
         $rows = $entries = $readiness = [];
         $accounts = Account::whereIn('server_id', $groups->pluck('server_id')->push($this->serverId))->get()->keyBy('server_id');
         $servers = Server::whereIn('id', $accounts->keys())->get()->keyBy('id');
-        $freshness = CatalogueFreshness::forAccounts($accounts->keys()->all(), omitInvalid: true);
-        $endings = Setting::where('settingable_type', $server->getMorphClass())->whereIn('settingable_id', $accounts->keys())
-            ->where('key', TransferPrecheck::ENDINGS_KEY)->get()->keyBy('settingable_id');
+        $freshness = CatalogueFreshness::readable();
         $bindings = $accountErrors = [];
         foreach ($accounts as $id => $a) {
             try {
@@ -111,7 +108,7 @@ final readonly class SalesSetupDraft
                 $accountErrors[$id] = self::IDENTITY_UNREADABLE;
                 continue;
             }
-            if (!isset($freshness[$id])) {
+            if ($freshness === null) {
                 $accountErrors[$id] = self::FRESHNESS_UNREADABLE;
                 continue;
             }
@@ -124,8 +121,7 @@ final readonly class SalesSetupDraft
             foreach (['register','renew','transfer'] as $action) {
                 $readiness[$id][$action] = $ready && ($this->feature)($b, $action);
             }
-            $evidence[] = [$id, $b->fingerprint, $credential, $readiness[$id], $freshness[$id]->hours];
-            $readiness[$id]['transfer_endings'] = $endings->get($id)?->value;
+            $evidence[] = [$id, $b->fingerprint, $credential, $readiness[$id], $freshness->hours];
         }
         $binding = $bindings[$this->serverId] ?? null;
         $dns = [];
@@ -147,7 +143,7 @@ final readonly class SalesSetupDraft
             if ($old && isset($readiness[$oldId])) {
                 try {
                     $oldSnapshot = $this->snapshot($bindings[$oldId], $old, $accounts[$oldId], $policy,
-                        $prices[$oldId.':'.$name] ?? collect(), $retail[$old->id], $freshness[$oldId], $dns[$bindings[$oldId]->registrarKey]);
+                        $prices[$oldId.':'.$name] ?? collect(), $retail[$old->id], $freshness, $dns[$bindings[$oldId]->registrarKey]);
                     foreach ($this->terms($oldSnapshot, $readiness[$oldId], $now, $native[$old->id] ?? []) as $key => $term) {
                         if ($key !== 'renew:1' && $term['available']) { $row['previous_sales'][$key] = $term['retail']; }
                     }
@@ -166,7 +162,7 @@ final readonly class SalesSetupDraft
                     throw new \DomainException($availability === SellerAvailability::UNREADABLE ? StaffCommands::PRICE_UNREADABLE : StaffCommands::PRICE_MISSING);
                 }
                 $source = $prices[$this->serverId.':'.$name] ?? collect();
-                $before = $this->snapshot($binding, $t, $account, $policy, $source, $retail[$t->id], $freshness[$this->serverId], $dns[$binding->registrarKey]);
+                $before = $this->snapshot($binding, $t, $account, $policy, $source, $retail[$t->id], $freshness, $dns[$binding->registrarKey]);
                 $evidence[] = [$name, $before->facts?->fresh($now), array_map(static fn ($c) => $c->fresh($now), $before->costs)];
                 if ($before->hidden) { throw new \DomainException(OfferTerms::HIDDEN); }
                 $intent = $before->intent->forSeller($this->actions, get_object_vars($before->intent));
@@ -195,7 +191,7 @@ final readonly class SalesSetupDraft
                         $publishes = $row['prices'];
                         if ($id !== $this->serverId) {
                             $publishes = $this->outgoingPrices($offer, $accounts[$id], $source, $policy,
-                                $freshness[$id], $defaultRule, $fee, $now);
+                                $freshness, $defaultRule, $fee, $now);
                         }
                         $evidence[] = Projection::publicationEvidence($offer, $native[$offer->id] ?? null, $publishes);
                         unset($row['problem_account']);
@@ -352,7 +348,7 @@ final readonly class SalesSetupDraft
                     }
                 }
                 if ($action === 'transfer' && $reason === null
-                    && !Offers::transferEnding($q->binding->registrarKey, $s->feed->tld(), $ready['transfer_endings'])) {
+                    && !Offers::transferEnding($q->binding->registrarKey, $s->feed->tld())) {
                     $reason = 'staff_term_stopped';
                 }
                 $terms[$key] = ['retail' => $retail, 'available' => $reason === null, 'reason' => $reason];

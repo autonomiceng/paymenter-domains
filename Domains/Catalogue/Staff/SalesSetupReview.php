@@ -22,7 +22,7 @@ final class SalesSetupReview
         }
         return match ($reason) {
             OfferPublication::ACCOUNT_OFF => 'This registrar account is off. Turn it on in Servers or choose another account.',
-            SalesSetupDraft::FRESHNESS_UNREADABLE => 'Check the price freshness setting on '.$account.'.',
+            SalesSetupDraft::FRESHNESS_UNREADABLE => 'Check the maximum price age in Domains > Settings.',
             SalesSetupDraft::IDENTITY_UNREADABLE => 'Ask a site admin to check the registrar identity on '.$account.'.',
             SalesSetupDraft::SETTINGS_UNREADABLE => 'Check the saved sales settings for this TLD on '.$account.'.',
             NativeCatalogue::PRODUCT_MAPPING_INVALID, Projection::PLAN_INVALID, Projection::DUPLICATE_PRICE, Projection::PRICE_INVALID =>

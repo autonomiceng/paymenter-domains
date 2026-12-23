@@ -41,7 +41,7 @@ python3 scripts/test.py --jobs 1 --only \
   tests/namesilo-enrollment-test.php tests/native-identity-readiness-test.php \
   tests/native-paid-baseline-test.php tests/native-server-settings-test.php \
   tests/registrar-balances-test.php \
-  tests/registrars-page-test.php tests/reminder-form-test.php \
+  tests/registrars-page-test.php \
   tests/renewal-autopay-adopted-test.php tests/renewal-billing-settings-test.php \
   tests/staff-adopt-commit-test.php \
   tests/staff-domains-test.php tests/staff-navigation-test.php \

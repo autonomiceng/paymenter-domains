@@ -52,13 +52,13 @@ foreach($siblings as $sibling){$sibling->update(['body'=>'Custom sibling email',
 $before=$siblings->map(fn($row)=>$row->fresh()->getAttributes())->all();ReminderTemplates::ensure();
 same($before,$siblings->map(fn($row)=>$row->fresh()->getAttributes())->all(),'Other managed templates retain custom content and settings');
 
-$row=ReminderSchedules::read($d->server_id);ReminderSchedules::enroll((int)$d->server_id);
-same((array)$row,(array)ReminderSchedules::read($d->server_id),'Custom schedule survives upgrade');
-same(1,count(\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($d->server_id,'reminders')),'Schedule change has retained actor/reason/before/after audit');
-commerceReject(fn()=>ReminderSchedules::save($staff,(int)$d->server_id,1,true,'7','3','test_stale'));
-foreach([str_repeat('é',4),str_repeat('é',501),"valid\xff"] as $bad){commerceReject(fn()=>ReminderSchedules::save($staff,(int)$d->server_id,$row->revision,true,'7','3',$bad));}
-ReminderSchedules::save($staff,(int)$d->server_id,$row->revision,true,'7','3',str_repeat('🦦',500));
-$unicodeRow=ReminderSchedules::read($d->server_id);$unicodeAudit=\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($d->server_id,'reminders');same(str_repeat('🦦',500),end($unicodeAudit)['reason'],'Schedule accepts 500 Unicode characters');
+$row=fixtureReminders($d->server_id);
+$saves=static fn()=>array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($d->server_id,'staff_settings'),static fn($entry)=>isset($entry['after']['reminders'])));
+same(1,count($saves()),'Schedule change has retained actor/reason/before/after audit');
+commerceReject(fn()=>fixtureSaveReminders($staff, (int)$d->server_id, true, '7', '3', 'test_stale', 'older revision'));
+foreach([str_repeat('é',4),str_repeat('é',501),"valid\xff"] as $bad){commerceReject(fn()=>fixtureSaveReminders($staff, (int)$d->server_id, true, '7', '3', $bad, $row->revision));}
+fixtureSaveReminders($staff, (int)$d->server_id, true, '7', '3', str_repeat('🦦',500), $row->revision);
+$audit=$saves();same(str_repeat('🦦',500),end($audit)['reason'],'Schedule accepts 500 Unicode characters');
 commerceReject(fn()=>ReminderSchedules::offsets('bogus,7'));
 // Unknowns and missing/held obligations create staff alerts without a customer guess.
 foreach(['expiry','cost','price','held','missing'] as $case){

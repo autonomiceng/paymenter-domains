@@ -3,20 +3,12 @@
 declare(strict_types=1);
 require __DIR__.'/Support/reminders.php';
 use App\Models\{NotificationTemplate,ServiceCancellation};
-use Illuminate\Support\Facades\{Auth,DB,Mail};
+use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules,ReminderSchema};
-// Expiry-day zero and an empty schedule have distinct staff-facing labels.
-Auth::login($staff);$enable(0,'0','');
-$facts=\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::schedule($tlds[0]->server_id);
-same('0',$facts['Days before expiry'],'Expiry-day schedule displays zero');
-same('None',$facts['Days after expiry'],'Empty schedule displays None');
-$enable(0,'','0');$facts=\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::schedule($tlds[0]->server_id);
-same('None',$facts['Days before expiry'],'Empty before schedule displays None');
-same('0',$facts['Days after expiry'],'Expiry-day after schedule displays zero');
-Auth::logout();$enable();
+$enable();
 [$d,$invoice,$op]=$make(placeholderComFixtureName('changed-invoice-placeholder.com'));DB::table('invoice_items')->where('id',$invoice->items()->sole()->id)->update(['price'=>'99.00']);
 expect($reminders->remind($d->id),'The required notice still goes out');same(null,Mail::queued(DomainNotice::class)->last()->data['invoice'],'Changed invoice is never a payment instruction');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','invalid_invoice')->exists(),'Invalid invoice staff alert');
@@ -24,7 +16,7 @@ expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where(
 same(false,$reminders->remind($d->id),'Paid queued renewal needs no reminder');
 [$d]=$make(placeholderComFixtureName('planned-invoice-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
 \Paymenter\Extensions\Servers\Domains\Models\Price::where('action','renew')->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s')]);
-$d->service->product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($d->service->product->server, ['scheduled_invoices'=>true]);
 expect($reminders->remind($d->id),'Source month-out scheduled invoice reminder');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-09-27'),Mail::queued(DomainNotice::class)->last()->data['invoice_on'],'Known saved issue date');
 [$d]=$make(placeholderComFixtureName('renewal-off-placeholder.com'),false);ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Synthetic request']);
@@ -65,9 +57,9 @@ same([$mails+2,$notices+1],$sent(),'Both channels delivered');
 // Customized schedules survive uninstall and schema reinstallation.
 (new Domains([]))->uninstalled();
 ReminderSchema::install();
-$row=ReminderSchedules::read($d->server_id);same(true,(bool)$row->enabled,'Reinstall retains customized schedule');
-$enable(1);$staff->role->update(['permissions'=>[\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]]);
-commerceReject(fn()=>ReminderSchedules::save($staff,$d->server_id,$row->revision,true,'1','3','revoked_role'));
+$row=fixtureReminders();same(true,(bool)$row->enabled,'Reinstall retains customized schedule');
+$staff->role->update(['permissions'=>[\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]]);
+commerceReject(fn()=>fixtureSaveRule($staff, 'reminders', ['on'=>true, 'before'=>'1', 'after'=>'3'], 'revoked_role', $row->revision));
 // A durable bounded cursor progresses; repeated fixed-time invocation cannot storm an account.
 $batch=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),2),false);same(2,count($batch),'Per-account limit');
 $next=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),2),false);expect(!array_intersect($batch,$next),'Other account turn is independent');

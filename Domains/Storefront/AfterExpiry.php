@@ -34,23 +34,15 @@ final class AfterExpiry
     {
         $sellers = SalesPolicy::whereIn('tld', $endings)->pluck('server_id', 'tld')->filter();
         return ['fees' => array_map(MoneyDisplay::charge(...), RestoreCost::totals($sellers)),
-            'emails' => ReminderDelivery::emailsEveryone() ? self::days($sellers->unique()->values()->all()) : null];
+            'emails' => ReminderDelivery::emailsEveryone() ? self::days($sellers->isNotEmpty()) : null];
     }
 
-    /** The days before and after expiry that every account sends on, so they are true for each TLD. Two empty lists when
-     * all send before and after but share no days on a side, null when one of them doesn't. */
-    private static function days(array $servers): ?array
+    /** The days before and after expiry the site sends on. Null while no reminder goes out, or nothing here is for sale. */
+    private static function days(bool $sells): ?array
     {
-        $before = $after = [];
-        foreach ($servers as $server) {
-            $schedule = ReminderSchedules::read($server);
-            // Day 0 sends on the expiry day itself, neither before nor after it.
-            $sent = static fn (string $days) => $schedule->enabled ? array_filter(ReminderSchedules::storedDays($days) ?? []) : [];
-            $before[] = $schedule ? $sent($schedule->before_days) : []; $after[] = $schedule ? $sent($schedule->after_days) : [];
-        }
-        $shared = array_map(static fn (array $days) => $days ? array_values(array_intersect(...$days)) : [], [$before, $after]);
-        if (!in_array([], $shared, true)) { return $shared; }
-        if ($servers && !in_array([], [...$before, ...$after], true)) { return [[], []]; }
-        return $shared === [[], []] ? null : $shared;
+        $saved = $sells ? ReminderSchedules::read() : null;
+        // Day 0 sends on the expiry day itself, neither before nor after it.
+        $days = $saved !== null && $saved['enabled'] ? [array_values(array_filter($saved['before'])), array_values(array_filter($saved['after']))] : [[], []];
+        return $days === [[], []] ? null : $days;
     }
 }

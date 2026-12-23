@@ -6,27 +6,51 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\{Hidden, TagsInput, TextInput};
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Text;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\FieldRules;
+use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{NewAccountLimits, UnpaidHoldSetting};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SiteRules, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Storefront\{Search\SuggestedEndings, Storefront};
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
-/** The forms of Domains > Settings. Each saves one rule for every registrar account, and a page that showed an older value is refused. */
+/** The forms and switches of Domains > Settings. Each saves one rule for every registrar account, and a page that showed an older value is refused. */
 final class SiteRuleActions
 {
     /** Shown once in a form whose rule covers every registrar account. */
     public static function scope(): TextEntry
     { return TextEntry::make('applies_to')->label('Applies to')->state('All registrar accounts'); }
+    public static function priceAge(): Action
+    {
+        return self::form('price_freshness',[self::number('hours','Hours',CatalogueFreshness::MIN,CatalogueFreshness::MAX,fn()=>SiteRules::read('price_freshness'))
+            ->helperText('Older registrar prices block new orders at every registrar.')]);
+    }
+    public static function unpaidOrders(): Action
+    {
+        [$min,$max]=[UnpaidHoldSetting::MIN,UnpaidHoldSetting::MAX];
+        return self::form('unpaid_hold',[self::scope(),self::number('minutes','Close after (minutes)',$min,$max,fn()=>SiteRules::read('unpaid_hold'))
+            ->helperText($min.' to '.number_format($max).' minutes. Default '.UnpaidHoldSetting::DEFAULT.'.')],'This also applies to open unpaid orders.');
+    }
+    public static function reminders(): Action
+    {
+        $days=fn(string $side,string $label)=>TextInput::make($side)->label($label)->required()->maxLength(80)->rule(self::days())
+            ->default(fn()=>($saved=ReminderSchedules::read())===null?null:implode(', ',$side==='before'?array_reverse($saved[$side]):$saved[$side]));
+        return self::form('reminders',[self::scope(),$days('before','Days before expiry'),$days('after','Days after expiry'),
+            Text::make('Enter days from 0 to 365, separated by commas. Use 0 for the expiry date.')->key('days_help')],
+            fn()=>SiteRules::on('reminders')?null:'Reminder emails will stay off.');
+    }
     public static function orderReview(): Action
     {
         return self::form('new_account_limits',[self::scope(),
             TextInput::make('limit')->label('Review orders over (USD)')->numeric()->minValue(0.01)->required()
                 ->default(fn()=>($saved=NewAccountLimits::read())===null?null:PricingRule::decimal($saved['limit_minor'])),
             self::number('age_days','Payment age (days)',1,36500,fn()=>NewAccountLimits::read()['age_days']??null)
-                ->helperText('Skip review if the customer has a payment older than this.')],
+                ->helperText('Skip review if the customer has a payment older than this.')],null,
             static function(Review $review,array $data):void {
                 $minor=PricingRule::minor((string)$data['limit']);$days=(int)$data['age_days'];
                 $review->input(['age_days'=>$days,'limit_minor'=>$minor]);
@@ -48,18 +72,31 @@ final class SiteRuleActions
                 Notification::make()->success()->title('Saved')->send();
             });
     }
-    /** @param \Closure(Review,array):void $write */
-    private static function form(string $name,array $fields,\Closure $write): Action
+    /** The switch asks first, both ways. */
+    public static function toggle(string $rule): Action
     {
-        return Action::make($name)->visible(fn()=>self::can($name))->modalHeading(Review::ACTIONS[$name])->modalSubmitActionLabel('Save')->modalWidth('lg')
+        $turn=fn()=>SiteRules::on($rule)?'Turn off':'Turn on';
+        return Action::make($rule.'_switch')->visible(fn()=>self::can($rule))->modalWidth('lg')->modalSubmitActionLabel($turn)
+            ->modalHeading(fn()=>$turn().' reminder emails for all registrars?')
+            ->schema([self::ticket($rule)])
+            ->action(static function(array $data)use($rule):void {
+                $on=!SiteRules::on($rule);self::save($rule,[...$data,'on'=>$on,'reason'=>$on?'Turned on':'Turned off']);
+            });
+    }
+    /** @param ?\Closure(Review,array):void $write a writer of its own; the site rules share theirs */
+    private static function form(string $name,array $fields,string|\Closure|null $note=null,?\Closure $write=null): Action
+    {
+        return Action::make($name)->visible(fn()=>self::can($name))->modalHeading(Review::ACTIONS[$name])->modalDescription($note)->modalSubmitActionLabel('Save')->modalWidth('lg')
             ->schema([self::ticket($name),...$fields,FieldRules::reason()])
             ->action(static fn(array $data)=>self::save($name,$data,$write));
     }
-    private static function save(string $name,array $data,\Closure $write): void
+    private static function save(string $name,array $data,?\Closure $write=null): void
     {
         try{
             $review=new Review((int)Auth::id(),Review::ALL_ACCOUNTS,null,$name,(string)($data['review_key']??''),trim((string)($data['reason']??'')));
-            $write($review,$data);Notification::make()->success()->title('Saved')->send();
+            $summary=$write===null?app(StaffSettingsWrites::class)->run($review,$data):$write($review,$data);
+            $body=SettingsActions::republished($summary);
+            Notification::make()->status($body===null?'success':'warning')->title('Saved')->body($body)->send();
         }catch(\Throwable $error){
             UnexpectedError::log($error,$name.' setting');SettingsActions::refused($error,$name,$data,Review::ALL_ACCOUNTS,null)->send();
         }
@@ -70,4 +107,13 @@ final class SiteRuleActions
     { return Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),Review::ALL_ACCOUNTS,null,$name,(string)Review::ruleStamp($name))); }
     private static function number(string $field,string $label,int $min,int $max,\Closure $saved): TextInput
     { return TextInput::make($field)->label($label)->integer()->minValue($min)->maxValue($max)->required()->default($saved); }
+    /** Names the first day the save would refuse, under the field. */
+    private static function days(): ValidationRule
+    {
+        return FieldRules::rule(static function(mixed $value,\Closure $fail):void {
+            foreach(preg_split('/[\s,]+/',trim((string)$value),-1,PREG_SPLIT_NO_EMPTY)?:[] as $part){
+                if(!ctype_digit($part)||(int)$part>365){$fail('"'.mb_strimwidth($part,0,20,'...').'" is not a day from 0 to 365.');return;}
+            }
+        });
+    }
 }

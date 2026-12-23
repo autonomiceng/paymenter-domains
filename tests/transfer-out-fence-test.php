@@ -27,7 +27,7 @@ $billing=new DomainBilling($bindings,$guard,$clock,$caps??null); $auto=new \Paym
 $observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock));
 $gateway=Gateway::create(['name'=>'Synthetic','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
 $agreement=BillingAgreement::create(['user_id'=>$user->id,'gateway_id'=>$gateway->id,'name'=>'Synthetic','external_reference'=>'synthetic']);
-foreach(['domains_billing_enabled','domains_manual_renewals_enabled'] as $key){$product->server->settings()->updateOrCreate(['key'=>$key],['value'=>true,'type'=>'boolean']);}
+fixtureRules($product->server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 $holder=static function(string $suffix)use($prepare,$reconcile,$agreement,$clock):Domain{
     [$op]=$prepare(placeholderComFixtureName('transfer-fence-'.$suffix.'-placeholder.com'));
     same('succeeded',$reconcile->run($op->id)->state,'Real paid acquisition supplies the holding anchor');
@@ -56,7 +56,7 @@ $read($gone,'owner'); $check(1,$alerts($gone)->count(),'Repeated absence dedupli
 // A complete sweep must retain this alert even without observation work rows.
 $locked=DB::transaction(fn()=>HoldingLocks::take($gone));
 $keys=ObligationAlerts::retained($locked,$clock->now()->getTimestamp());
-$noticeAlerts=[]; \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders::plan($locked,(object)['before_days'=>'[]','after_days'=>'[]'],$clock->now(),$noticeAlerts,$bindings);
+$noticeAlerts=[]; \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders::plan($locked,['before'=>[],'after'=>[]],$clock->now(),$noticeAlerts,$bindings);
 $check([],$noticeAlerts,'Paused billing must not raise a missing-invoice incident');
 ObligationAlerts::finish($gone->fresh(),$keys,$clock->now()->getTimestamp());
 $check(1,$alerts($gone)->count(),'Successful reminder inspection retains current absence');

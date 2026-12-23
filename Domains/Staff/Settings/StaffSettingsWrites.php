@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnsw
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, AccountReadBudget, BalanceReads, EnomLiveActivation, HistoryAcceptances,
 };
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
 use Paymenter\Extensions\Servers\Domains\Support\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
@@ -71,10 +70,9 @@ class StaffSettingsWrites
             RegistrarRegistry::settings($binding)->review($switch[1],$r,$data);return null;
         }
         if($r->action==='renewal_billing'){RenewalBillingSettings::save($r,$data);return null;}
-        if($r->action==='price_freshness'){return \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::save($r,$data)?$this->republishSold($r->serverId):null;}
+        if(isset(SiteRules::CHOICES[$r->action])){SiteRules::save($r,$data);return $r->action==='price_freshness'?$this->republishSold():null;}
         if($r->action==='call_limits'){ApiCallLimits::save($r,$data);return null;}
         if($r->action==='restore_cost'){\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost::save($r,$data);return null;}
-        if($r->action==='unpaid_hold'){UnpaidHoldSetting::save($r,$data);return null;}
         if($r->action==='enroll_sandbox'){
             if(($data['confirmed']??false)!==true){throw new \DomainException(self::SANDBOX_CONFIRM);}
             if(!is_string($data['label']??null)||array_diff(array_keys($data),['environment','label','api_key','confirmed','reason','review_key'])){throw new \DomainException(SandboxEnrollment::INVALID_INPUT);}
@@ -144,20 +142,22 @@ class StaffSettingsWrites
         return null;
     }
 
-    /** Republish the TLDs the account sells after an account-wide change. Without the installed catalogue the
-     * background turn republishes them. @return array{failed:list<string>,pending:bool,left?:int} */
-    private function republishSold(int $server): array
+    /** Republish the TLDs every account sells after a site-wide change. The background turn republishes what is left,
+     * and everything without the installed catalogue. @return array{failed:list<string>,pending:bool,left:int} */
+    private function republishSold(): array
     {
-        try{
-            $catalogue=$this->catalogue();
-            if($catalogue===null){return ['failed'=>[],'pending'=>true];}
-            $done=$catalogue->republishSold($server);return ['failed'=>$done['failed'],'pending'=>false,'left'=>$done['left']];
+        $out=['failed'=>[],'pending'=>false,'left'=>0];
+        foreach(Account::whereIn('server_id',Server::where('extension','Domains')->where('enabled',true)->select('id'))->orderBy('server_id')->pluck('server_id') as $server){
+            try{
+                $done=$this->catalogue()?->republishSold((int)$server);
+                if($done===null){$out['pending']=true;continue;}
+                $out['failed']=[...$out['failed'],...$done['failed']];$out['left']+=$done['left'];
+            }catch(\Throwable $error){
+                // The setting is saved, and one account that can't publish must not stop the others.
+                UnexpectedError::log($error,'account republish',(int)$server);$out['pending']=true;
+            }
         }
-        catch(\Throwable $error){
-            // The setting is saved. The background turn retries every pending offer.
-            UnexpectedError::log($error,'account republish',$server);
-            return ['failed'=>[],'pending'=>true];
-        }
+        return $out;
     }
     /** Rule and fee save together. Then each account publishes on its own, and saving again retries what failed. */
 

@@ -68,8 +68,8 @@ $failure=(string)SettingsActions::republished(['failed'=>['com'],'pending'=>fals
 expect(str_contains($failure,'.com')&&str_contains($failure,'Save and publish'),'The failure names the TLD and the action that publishes it');
 // A saved setting without the installed catalogue must say publication is still pending.
 $unavailable=new class($bindings) extends StaffSettingsWrites {protected function catalogue():?StaffCommands{return null;}};
-$result=$unavailable->run($review('price_freshness'),['hours'=>72],$now);
-same(['failed'=>[],'pending'=>true],$result,'Missing catalogue leaves publication pending');
+$result=$unavailable->run(fixtureRuleReview($actor,'price_freshness'),['hours'=>72],$now);
+same([[],true],[$result['failed'],$result['pending']],'Missing catalogue leaves publication pending');
 expect(SettingsActions::republished($result)!==null,'The save explains that prices are not published yet');
 $nativeSuccessful=true;
 echo "Account republish limit: ok\n";

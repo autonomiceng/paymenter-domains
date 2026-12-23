@@ -96,8 +96,7 @@ same(['used'=>2,'spend_micros'=>0],(new LiveReservations(new NameSiloLiveReserva
 same($a->evidence['settings'],$d->snapshot['holding']['settings'],'Commit retains observed flags/NS evidence');
 same($d->id,$commit->confirm($a->ticket(), $staff)->id,'Replay returns same adopted holding');same(2,$GLOBALS['importCalls'],'Confirm reads again; replay is local');
 // Even an enabled annual catalogue price is insufficient non-premium/domain renewal evidence.
-$server->settings()->create(['key'=>'domains_manual_renewals_enabled','type'=>'boolean','value'=>true]);
-$server->settings()->create(['key'=>'domains_billing_enabled','type'=>'boolean','value'=>true]);
+fixtureRules($server, ['early_renewal'=>true, 'scheduled_invoices'=>true]);
 $billing=new DomainBilling($bindings,new NativeDomainGuard(new HolderPricing(),$clock),$clock,catalogue: $GLOBALS['caps']??null);
 foreach([$owner,null] as $actor){
     $clock->time=new \DateTimeImmutable('2027-10-15T12:00:00Z');
@@ -107,7 +106,7 @@ foreach([$owner,null] as $actor){
 same(['eligible'=>false,'reason'=>'imported_renewal_unproven'],$review->details['renewal_eligibility']??null,'Ready import does not promise a renewal');
 // Past the invoice date no renewal invoice appears, by design: the staff alert says why with the import words, not "Renewal invoice missing".
 $alerts=[];$locks=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d->fresh()));
-same(null,\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders::plan($locks,(object)['before_days'=>'[30]','after_days'=>'[1]'],$clock->now(),$alerts,$bindings),'No reminder for a renewal we do not bill');
+same(null,\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders::plan($locks,['before'=>[30],'after'=>[1]],$clock->now(),$alerts,$bindings),'No reminder for a renewal we do not bill');
 $codes=DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->pluck('code')->all();
 same([true,false],[in_array('imported_renewal_unproven',$codes,true),in_array('missing_obligation',$codes,true)],'Unproven import alert replaces the missing invoice alert: '.implode(',',$codes));
 same(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility::STAFF,\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::LABELS['imported_renewal_unproven'],'The alert uses the import label staff see on the review');

@@ -16,7 +16,6 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\DomainOperations
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAcceptance};
@@ -120,10 +119,10 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>'registration_correction_required']);
     checkedAttempt(['registration_correction_required'],fn()=>(new RuntimeWork($clock,$notReady))->operation($op->id),fn()=>[$op->fresh()->safe_code],'Its correction waits for the account');
     DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>$code]);
-    ReminderSchedules::enroll($a->server_id);$schedule=ReminderSchedules::read($a->server_id);ReminderSchedules::save($staff,$a->server_id,$schedule->revision,true,'60,30,7,1','3','Review installed reminders');
-    App\Models\Server::find($a->server_id)->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['type'=>'boolean','value'=>true]);$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
+    fixtureReminders(changes: ['enabled'=>true]);
+    fixtureRules($a->server_id, ['early_renewal'=>true]);$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$offerPorts);
-    $d->service->product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['type'=>'boolean','value'=>true]);
+    fixtureRules($d->service->product->server, ['scheduled_invoices'=>true]);
     $invoice=app(DomainBilling::class)->invoice($d->id,$i===0?$user:null);$expiryDebts[]=[$d,$invoice];$renew=Operation::where('invoice_id',$invoice->id)->sole();
     $dto=$presenter->service($user,$d->service_id);same('2027-10-11',$dto->renewalDue,'Renewal payment date separate from expiry');same('2027-10-18',$dto->expiry,'Confirmed expiry unchanged');expect(isset($presenter->invoice($user,$invoice->id)[$renew->invoice_item_id]),'Retained renewal line uses invoice binding');
     $invoiceLine=static fn($debt,$itemId)=>$presenter->invoice($user,$debt->id)[$itemId]??throw new RuntimeException('Expected bound invoice line');

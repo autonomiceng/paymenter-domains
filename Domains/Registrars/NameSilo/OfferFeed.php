@@ -23,7 +23,7 @@ final class OfferFeed implements PricedFeed
     public function prices(RequestContext $context): iterable
     {
         $this->reader->binding()->requireMatch($context->binding);
-        $at = $context->now(); $until = $at->modify('+'.($this->freshness ?? CatalogueFreshness::forAccount($context->binding->serverId))->maxAge().' seconds'); $commands = [];
+        $at = $context->now(); $until = $at->modify('+'.($this->freshness ?? CatalogueFreshness::current())->maxAge().' seconds'); $commands = [];
         foreach ($this->reader->prices($context) as $tld => $row) {
             CanonicalName::parse('example.'.$tld, [$tld]);
             $costs = [];
@@ -45,7 +45,7 @@ final class OfferFeed implements PricedFeed
         CanonicalName::parse('example.'.$tld, [$tld]);
         if (!isset($this->reader->prices($context)[$tld])) { throw new \DomainException('NameSilo ending unavailable.'); }
         $at = $context->now();
-        $until = $at->modify('+'.($this->freshness ?? CatalogueFreshness::forAccount($context->binding->serverId))->maxAge().' seconds');
+        $until = $at->modify('+'.($this->freshness ?? CatalogueFreshness::current())->maxAge().' seconds');
         return new FactsObserved($context->binding, $tld, self::metadata($tld, $at, $until));
     }
 
