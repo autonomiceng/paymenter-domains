@@ -23,6 +23,8 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     writePanelPage($argv[1].'/settings.html',$settings);
     $settings->mountAction(siteAction('late_renewal_switch'))->call('$refresh');
     $dialog=$settings->effects['partials']['action-modals.0']??'';
+    // Show the mounted dialog in the static capture without waiting for scripts.
+    $dialog=preg_replace('/x-cloak\s+(?=x-show="isOpen")/','',$dialog);
     writePanelPage($argv[1].'/turn-on.html',$settings,str_replace('fi-modal fi-absolute-positioning-context','fi-modal fi-absolute-positioning-context fi-modal-open',$dialog));
 }
 foreach(['reminders','early_renewal','late_renewal'] as $rule){
