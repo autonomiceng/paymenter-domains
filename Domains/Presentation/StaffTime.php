@@ -18,11 +18,11 @@ final class StaffTime
     public static function due(string|DateTimeInterface $due, bool $pastDue): string
     { return 'Due '.self::day($due).($pastDue ? ', past due' : ''); }
 
-    /** The one past-due rule for customers and staff: the due calendar day is before today in the application time zone. */
+    /** The one past-due rule for customers and staff: the due calendar day is before today in zone(). */
     public static function pastDue(string|DateTimeInterface|null $due, DateTimeImmutable $now): bool
     {
         $day = self::calendarDay($due)?->format('Y-m-d');
-        return $day !== null && $day < $now->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d');
+        return $day !== null && $day < $now->setTimezone(self::zone())->format('Y-m-d');
     }
 
     public static function calendarDay(string|DateTimeInterface|null $date, ?DateTimeZone $zone = null): ?DateTimeInterface

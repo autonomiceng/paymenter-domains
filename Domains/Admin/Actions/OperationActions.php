@@ -22,6 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffSyncReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Renewal\{Cycle\RenewalStop, Execution\RenewalReplacements};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ObservationWork};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
@@ -54,7 +55,9 @@ final class OperationActions
                 ->visible(fn()=>Staff::can(StaffOperationReview::permission($name))&&RequestOffers::relevant($name,$op));
             if(in_array($name,[...self::REASON,'disposition'],true)){
                 $action->requiresConfirmation()->modalHeading($name==='disposition'?$label:$label.'?')->modalSubmitActionLabel($label)->modalWidth('lg')
-                    ->modalDescription($complimentaryClosure?'Closes this complimentary order and its service. Nothing is charged or credited.':($name==='refund'?fn()=>self::refundWords($op):self::description($name)));
+                    ->modalDescription($complimentaryClosure?'Closes this complimentary order and its service. Nothing is charged or credited.':match($name){
+                        'refund'=>fn()=>self::refundWords($op),'replacement'=>fn()=>trim(self::description($name).' '.RenewalReplacements::next(RenewalStop::offReason(RenewalStop::read($op->domain)))),
+                        default=>self::description($name)});
                 // A destructive confirm is red wherever the action is shown, including as a notice button. Filament passes the
                 // confirm button only as $action; any other name gets this action itself, whose button reopens the dialog.
                 if($name==='refund'){$action->modalCancelActionLabel('Keep order')->modalSubmitAction(fn(Action $action)=>$action->color('danger'));}
@@ -88,7 +91,7 @@ final class OperationActions
                     // The toast says the saved action as History and the bell say it.
                     $entry=rescue(fn()=>collect($saved->policy['staff_actions']??[])->last(fn($e)=>is_array($e)&&($e['action']??null)===$name),null,false);
                     $notification->title($check['title']??($entry?StaffReviewHistory::event($saved,$entry):self::DONE[$name]))
-                        ->body($check['body']??null)->send();
+                        ->body($check['body']??RenewalReplacements::next($entry['auto_renew_off']??null))->send();
                 }catch(StaffReviewRefused $error){
                     ($error->getMessage()===StaffOperationReview::CHANGED?self::stale($name,$op->fresh()):Notification::make()->danger()->persistent()->title(self::FAILED)->body($error->getMessage()))->send();
                 }catch(\Throwable $error){
@@ -200,7 +203,7 @@ final class OperationActions
             'disposition'=>'Records the final result. Nothing is sent or credited.',
             'mark_failed'=>'This closes the request without sending anything to the registrar. The change may already have taken effect.',
             'credit'=>'Checks the payment return again using the same refund request.',
-            'replacement'=>'Creates a new renewal invoice for this cycle.',
+            'replacement'=>RenewalReplacements::CONFIRM,
             default=>null,
         };
     }

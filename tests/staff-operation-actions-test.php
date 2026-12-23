@@ -50,7 +50,7 @@ $hiddenWithout=static function($page,string $action,$op)use($staff,$all,$refused
     $refusedWithout($action,$op);
 };
 foreach(['recheck','release','refund'] as $action){$hiddenWithout($page,$action,$op);}
-// Hold, Resume sync, Retry refund, Close request and Reissue renewal invoice are checked below on records that offer them. Check status
+// Hold, Resume sync, Retry refund, Close request and Allow another renewal are checked below on records that offer them. Check status
 // after its limit (tests/staff-request-page-test.php), Mark as failed (tests/staff-management-outcome-test.php) and Approve
 // captured charge (tests/Support/captured-charge-review.php) have their page pairs on their own fixtures.
 foreach(['resume_reads','mark_failed','approve_charge'] as $action){$refusedWithout($action,$op);}
@@ -208,7 +208,7 @@ $run($paused->fresh(),'hold');same(false,str_contains((string)DomainDecisions::f
 ObligationAlerts::record($settling->domain->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$settling->id);$settling=$reconcile->run($settling->id);
 same(['succeeded','below_cost',true],[$settling->state,$settling->policy['reconciliation']['reason'],DB::table('domains_obligation_alerts')->where('domain_id',$settling->domain_id)
     ->where('code','operation_review')->where('operation_id',$settling->id)->whereNull('resolved_at')->exists()],'Success with a charge difference keeps the alert');
-// Reissue renewal invoice shows only on a failed renewal. The renewal moves the shared clock, so it runs last.
+// Allow another renewal shows only on a failed renewal. The renewal moves the shared clock, so it runs last.
 [$renewal]=$makeRenewal(placeholderComFixtureName('staff-replacement-placeholder.com'),false);$renewal->update(['state'=>'rejected','safe_code'=>'refund_approved']);
 $hiddenWithout(Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$renewal->id]),'replacement',$renewal);
 echo "Native financial review and refusal boundaries passed.\n";

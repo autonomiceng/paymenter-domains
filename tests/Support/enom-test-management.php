@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement as Policy;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRegistration, EnomTestSendLimit};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
+use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementInput;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -82,6 +83,8 @@ same('uncertain',$op->fresh()->state,'Partial readback never claims success');Au
 $reset();$s->fault='GetRegLock';$run($op);expect(!in_array('SetRegLock',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Uncertain worker only reads');same('uncertain',$op->fresh()->state,'Bad readback remains uncertain');
 $s->fault='';$write('test_management',['accept'=>false]);$reset();$run($op);same('succeeded',$op->fresh()->state,'Revoked acceptance permits retained read-only confirmation');expect(!in_array('SetRegLock',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Revoked reconciliation never writes');
 $write('test_management',['accept'=>true,'verified'=>true]);$reset();$email=$ask('auth_code_email',[]);$run($email);same(['succeeded','auth_email_accepted'],[$email->fresh()->state,$email->fresh()->safe_code],'Deployed runtime accepts an email request');same(['GetDomainInfo','SynchAuthInfo','GetDomainInfo'],array_column($GLOBALS['enomWire']['forms'],'Command'),'One email command through the physical deployed transport');
+// The DS record above went less than a day ago, so a switch waits until that day is over.
+$until=DsState::nameserversWait($d->fresh());expect($until instanceof DateTimeImmutable,'A switch waits for the day after the DS record');$clock->at=$until;
 $reset();$op=$ask('nameservers',['nameservers'=>['ns7.example.com','ns8.example.com']]);
 $GLOBALS['enomWire']['during']=static function($p):void {if($p['Command']==='ModifyNS'){$GLOBALS['enomWire']['timeout']=true;}};$run($op);same('uncertain',$op->fresh()->state,'Lost write reply stays uncertain');same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn($p)=>$p['Command']==='ModifyNS')),'One lost-reply write');
 same($beforeMoney,$money(),'All management and uncertainty preserve native money');expect(!str_contains(json_encode($op->fresh()),'TEST-SECRET-TOKEN'),'Model serialization redacts secrets');

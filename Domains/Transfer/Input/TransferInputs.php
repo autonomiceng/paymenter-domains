@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     OperationClaims, OperationEvent, Operations, OperationWriter, Transition,
 };
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPayments;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
@@ -34,6 +35,12 @@ final class TransferInputs
         if (!is_string($v) || !preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/D', $v)) { return null; }
         try { $at = new \DateTimeImmutable($v); } catch (\Throwable) { return null; }
         return $at->format(DATE_ATOM) === $v && $at <= $now && $at >= $op->created_at ? $at->modify('+30 days') : null;
+    }
+    /** The date every page and notice shows for that deadline: the last full day before it, or null once that day is over. */
+    public static function lastDay(\DateTimeImmutable $deadline, \DateTimeImmutable $now): ?string
+    {
+        $day = StaffTime::local($deadline->getTimestamp())->modify('-1 day');
+        return StaffTime::local($now->getTimestamp())->format('Y-m-d') > $day->format('Y-m-d') ? null : StaffTime::day($day);
     }
     /** The transfer can still go to the registrar: its payment date is verified and its 30 day deadline has not passed. */
     public static function beforeDeadline(Operation $op, \DateTimeImmutable $now): bool

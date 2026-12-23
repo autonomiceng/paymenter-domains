@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\PolicyEndings;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{NativePresenter, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\StaffRefund;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, TermChoice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
@@ -114,6 +115,7 @@ Auth::setUser($user);
 
 // A renewal with its invoice open, and imported.
 [$renewal, $domain, , $bill] = $makeRenewal($named('renewal'), false);
+same([true, null], [is_string(InvoiceTotals::noteRefusal($bill)), InvoiceTotals::noteRefusal($closed->invoice->fresh())], 'noteRefusal() says why an open request takes no note');
 $clock->instant = new DateTimeImmutable('2027-09-28T12:00:00Z');
 $id = (int) $renewal->service_id;
 same(route('invoices.show', $bill), $presenter->services($user, [$id])[$id]->renewNow['invoice'], 'services() links the open renewal invoice');

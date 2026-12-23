@@ -16,7 +16,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\OperationFailure;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalProof, RenewalReplacements};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundProof, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -26,7 +27,7 @@ final class StaffOperationReview
     /** Check status covers both a fresh read (recheck) and restarting reads after the read limit (resume_reads). */
     public const ACTIONS=['recheck'=>'Check status','resume_reads'=>'Check status','resume_observation'=>'Resume sync',
         'hold'=>'Put on hold','release'=>'Release hold','disposition'=>'Close request','mark_failed'=>'Mark as failed',
-        'approve_charge'=>'Approve captured charge','refund'=>'Cancel and refund','credit'=>'Retry refund','replacement'=>'Reissue renewal invoice'];
+        'approve_charge'=>'Approve captured charge','refund'=>'Cancel and refund','credit'=>'Retry refund','replacement'=>RenewalReplacements::ALLOW];
     public const CHANGED='This request changed. Reload the page and try again.';
     private array $before=[];
     private array $verifiedTicket=[];
@@ -141,6 +142,7 @@ final class StaffOperationReview
             'at'=>$this->clock->now()->format(DATE_ATOM),'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,
             'before'=>$this->before,'after'=>self::state($op,$d),
             ...($purchaseReturn === null ? [] : ['purchase_return' => $purchaseReturn]),
+            ...($this->action === 'replacement' ? ['auto_renew_off' => RenewalStop::offReason($l)] : []),
             ...($this->action==='recheck'&&$phase==='read_finished'&&in_array($op->action,['register','transfer','renew'],true)?['check'=>$op->policy['status_check']??['outcome'=>'unavailable']]:[]),
             // A change's check keeps its result, so History says what the registrar showed.
             ...($this->action==='recheck'&&$phase==='read_finished'&&isset($op->policy['management'])?['management_check'=>['outcome'=>match($op->state){'succeeded'=>'confirmed','rejected'=>'failed',default=>'unconfirmed'}]]:[]),...($failure?['safe_code'=>OperationFailure::code($failure)]:[])];

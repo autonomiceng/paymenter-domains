@@ -23,7 +23,8 @@ final class OwnerRecords
     /** One save on the list a form opened on. A row left as it was stays as the registrar has it; any other is fixed, checked and put in the engine's shape. */
     public static function replacement(Domain $d,string $action,#[\SensitiveParameter] array $p): array
     {
-        $now=self::forDomain($d);$saved=$now[$action]??null;$digest=$p['preimage_digest']??null;$rows=$p['records']??null;
+        // One read, so the change is built from the list whose digest was compared.
+        $sections=ObservationProjection::sections($d);$now=self::forDomain($d,$sections);$saved=$now[$action]??null;$digest=$p['preimage_digest']??null;$rows=$p['records']??null;
         // Nothing saved and nothing asked is no change either.
         if ($saved===null||$now[$action.'_digest']!==$digest||!is_array($rows)||!$saved&&!$rows) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
         $typed=$out=$wrong=[];
@@ -39,7 +40,7 @@ final class OwnerRecords
             if (!$errors) { $out[$i][0]=$same?null:DnsRecord::record($typed[$i]); }
         }
         if ($wrong) { throw new OwnerFormValidation(array_keys($wrong),refusals:$wrong); }
-        return RegistrarRegistry::dnsDelta($d->registrar_key) ? RegistrarRegistry::dnsReplacement(self::nameSilo($d),$out)
+        return RegistrarRegistry::dnsDelta($d->registrar_key) ? RegistrarRegistry::dnsReplacement(self::nameSilo($d,$sections),$out)
             : ['records'=>array_map(static fn(array $row)=>$row[0]??$saved[$row[1]],$out),'preimage_digest'=>ManagementPayload::digest($saved,$action)];
     }
     /** What a DNS request has still to do: the records it takes away and the ones it writes, and whether some of it is done already. A sequence

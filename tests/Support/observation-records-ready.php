@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
 $clearRecords=static function()use(&$d):void{$fresh=$d->fresh();$p=$fresh->observation??[];unset($p['record_hold']);$fresh->update(['observation'=>$p]);};
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $before=$original->fresh()->getAttributes();$financial=[$d->provider_expires_at->format(DATE_ATOM),$d->confirmed_revision,$d->renewal_policy];
-$beforeCount=Operation::count();$dnsSend(['digest'=>str_repeat('a',64),'record'=>['type'=>'A','name'=>'','value'=>'8.8.8.8']]);
+$beforeCount=Operation::count();$dnsSend(['digest'=>str_repeat('a',64),'record'=>['type'=>'A','name'=>'','value'=>'192.0.2.1']]);
 same($beforeCount,Operation::count(),'Forged DNS POST cannot bypass initial completeness gate');
 $state->dns=[['name'=>'@','type'=>'TXT','address'=>' exact  TXT ','mx_pref'=>10]];
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>0,'weight'=>5,'port'=>443,'target'=>'sip.example.com.']];

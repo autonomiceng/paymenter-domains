@@ -30,7 +30,7 @@ for (const [value, message] of [
     const document = {getElementById: id => errors.get(id) ?? null,
         createElement: () => ({setAttribute() {}}), addEventListener() {},
         querySelectorAll: selector => selector === 'form[data-confirm]' ? [form] : []};
-    vm.runInNewContext(script, {document});
+    vm.runInNewContext(script, {document, addEventListener() {}});
     assert.equal(typeof submit, 'function', 'The actual rendered script registers submit');
     submit({submitter: {hasAttribute: () => false, matches: () => false}, preventDefault() { prevented = true; }});
     assert.equal(prevented, true, 'Submit waits for correction or confirmation');

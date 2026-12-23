@@ -115,7 +115,7 @@ final readonly class OwnerActionController
             return response($view,422)->header('Cache-Control','no-store, private');
         } catch (\Paymenter\Extensions\Servers\Domains\Registration\Execution\SetupValidation $error) {
             return $this->failed($request,$domain,$action,array_intersect_key([
-                'nameservers'=>Offers::transferKeepsNameservers($owned->registrar_key)&&$this->owners->operation($owned)?->action==='transfer'?'Keep your current nameservers during this transfer. You can change them after the transfer finishes.':'These nameservers cannot be used for this order. Contact support.','privacy'=>'WHOIS privacy isn’t available for this domain.'],array_flip($error->fields)));
+                'nameservers'=>Offers::transferKeepsNameservers($owned->registrar_key)&&$this->owners->operation($owned)?->action==='transfer'?OwnerNameservers::KEEP:'These nameservers cannot be used for this order. Contact support.','privacy'=>'WHOIS privacy isn’t available for this domain.'],array_flip($error->fields)));
         } catch (\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation $error) {
             $messages=OwnerFormValidation::contact($error)->messages($owned->domain,[],$owned->registrar_key);
             if ($action==='recovery') {

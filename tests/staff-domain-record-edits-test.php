@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/staff-domain-edits.php';
 use Filament\Actions\Testing\TestAction;
-use Illuminate\Support\Facades\{Auth,DB};
+use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
@@ -36,7 +36,13 @@ App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=
 expect(!isset(DomainEditActions::for($d->fresh())['rows']['DNS records']),'Unread records offer no replacement form');
 same('Not read',DomainDecisions::for($d->fresh())['DNS records']['value'],'Unread records are normal, not Missing');
 ObservationSchema::install();
+// With a DS record staff can't move the domain to any other nameservers either.
+$state->ds=[['key_tag'=>'27578','algorithm'=>'13','digest_type'=>'2','digest'=>str_repeat('A',64)]];
+same('refreshed',(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports))->run($d->id),'The DS record is read');
+$before=$d->operations()->count();$edit('Nameservers','nameservers',['nameservers'=>"ns1.third.example\nns2.third.example"]);same($before,$d->operations()->count(),'A signed domain is not moved');
+$state->ds=[];$clock->instant=$clock->now()->modify('+61 seconds');Cache::flush();
 same('refreshed',(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports))->run($d->id),'Complete empty records');
+$edit('Nameservers','nameservers',['nameservers'=>"ns1.third.example\nns2.third.example"])->assertNotified(ManagementForms::REQUESTED);$finish($last('nameservers'));
 $registrarDns()->assertNotified(ManagementForms::REQUESTED);$finish($last('nameservers'));
 same('0 records',DomainDecisions::for($d->fresh())['DNS records']['value'],'Registration card counts DNS records');
 same('Turn on',DomainEditActions::for($d->fresh())['rows']['Transfer lock'][0]->getLabel(),'A known lock state offers its one next step');

@@ -15,7 +15,10 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
-$setup=new OwnerSetup($clock,$ports); $management=new DomainManagement($bindings,$clock);
+// What the registry says about a domain before its transfer; null when it gives no answer.
+$registry=(object)['domain'=>null];
+$setup=new OwnerSetup($clock,$ports,new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap(static fn(string $url)=>$registry->domain===null?throw new RuntimeException('Synthetic offline lookup'):
+    ['status'=>200,'body'=>json_encode(str_contains($url,'dns.json')?['services'=>[[['com'],['https://rdap.example.com/']]]]:$registry->domain)])); $management=new DomainManagement($bindings,$clock);
 $action=new OwnerActionController($owners,$setup,$inputs,$management,$ports);
 $session=app('request')->session();$other=commerceUser();
 $req=static function($d,string $intent,array $data=[], $actor=null)use($user,$session):Request {

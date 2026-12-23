@@ -2,6 +2,7 @@
 // The expiry notices ICANN requires go out in every state where we hold the name. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/reminders.php';
+use App\Models\InvoiceTransaction;
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
@@ -24,6 +25,7 @@ $states=[
     'missing-invoice'=>[false,fn()=>null,$required],
     'invalid-invoice'=>[true,fn($d,$bill)=>$table('invoice_items',(int)$bill->items()->sole()->id,['price'=>'99.00']),$required],
     'renewal-paused'=>[true,fn($d)=>$policy($d,['automatic_spend_paused'=>true]),$required],
+    'payment-processing'=>[true,fn($d,$bill,$op)=>InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'processing']),$required],
     'orders-off'=>[true,fn()=>$orders(false),$required],
     'complimentary'=>[false,fn($d)=>$table('domains_domains',$d->id,['price_mode'=>'complimentary']),[30=>'complimentary']+$required],
     'paid-queued'=>[true,fn($d,$bill,$op)=>$op->update(['state'=>'queued']),$paid],

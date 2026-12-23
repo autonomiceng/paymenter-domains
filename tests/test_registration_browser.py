@@ -1,5 +1,6 @@
 """Drive native domain order controls with rendered Blade and offline responses."""
 # MIT, Copyright (c) 2026 Autonomic Engineering.
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import subprocess
@@ -12,10 +13,17 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     fixture = Path(os.environ['PAYMENTER_TEST_FIXTURE'])
     with tempfile.TemporaryDirectory(prefix='domains-registration-', dir=fixture.parent) as temporary:
-        for fixture_script in ('client-script-render.php', 'storefront-unsold-ending-test.php', 'order-contact-form-test.php',
-                               'registration-namesilo-nexus-test.php', 'transfer-entry-test.php'):
-            subprocess.run([str(ROOT/'scripts/php-test'), f'tests/{fixture_script}', temporary],
-                           cwd=ROOT, check=True, timeout=30)
+        def render(fixture_script):
+            # Scripts running at once must not read each other's half-written compiled views.
+            with tempfile.TemporaryDirectory(prefix='domains-views-', dir=fixture.parent) as views:
+                subprocess.run([str(ROOT/'scripts/php-test'), f'tests/{fixture_script}', temporary],
+                               cwd=ROOT, env=dict(os.environ, VIEW_COMPILED_PATH=views), check=True, timeout=30)
+
+        # The first script also writes the layout the others share. The slowest of the rest starts first.
+        render('client-script-render.php')
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(render, ('registration-namesilo-nexus-test.php', 'order-contact-form-test.php',
+                                   'transfer-entry-test.php', 'storefront-unsold-ending-test.php')))
         subprocess.run(['node', '-e', r'''
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
@@ -67,6 +75,7 @@ const localUrl = path => new URL(path, localOrigin).href;
             [localUrl('/checkout'), 'checkout'],
             [localUrl('/checkout-us'), 'checkout-us'],
             [localUrl('/transfer'), 'transfer'],
+            [localUrl('/dns'), 'dns'],
             [localUrl('/transfer-quote'), 'transfer-quote'],
             [localUrl('/transfer-refused'), 'transfer-refused'],
             [searchSubmission('example.invalid'), 'refused'],
@@ -75,6 +84,8 @@ const localUrl = path => new URL(path, localOrigin).href;
         const refusals = [];
         let retryCount = 0, suggestionFailures = 0, expired = false;
         const failures = {};
+        const dnsTypes = JSON.parse(readFileSync(join(fixture, 'dns-types.json'))), dnsPosts = [];
+        let failDns = false, answerDns, dnsAnswer = new Promise(resolve => { answerDns = resolve; });
         await context.route('**/*', async route => {
             const request = route.request();
             const method = request.method();
@@ -97,6 +108,14 @@ const localUrl = path => new URL(path, localOrigin).href;
                 if (result) return route.fulfill({contentType: 'text/html; charset=utf-8', body: readFileSync(join(fixture, result + '.html'))});
             }
             if (method === 'POST' && url.href === orderUrl) return route.fulfill({status: 204});
+            if (method === 'POST' && url.href === localUrl('/domains/1/dns')) {
+                const posted = new URLSearchParams(request.postData());
+                dnsPosts.push([posted.get('shown'), posted.get('record[type]')]);
+                // The page can finish loading while the request is on its way.
+                if (failDns) { failDns = false; await page.evaluate(() => dispatchEvent(new Event('pageshow'))); return route.abort(); }
+                await dnsAnswer;
+                return route.fulfill({contentType: 'text/html; charset=utf-8', body: dnsTypes[posted.get('record[type]')]});
+            }
             if (method !== 'POST' || url.href !== checkUrl) return refuse('Unexpected method or destination');
             // One request answers every row of a search; an expired session refuses the whole request.
             const {names, replace, mode} = request.postDataJSON();
@@ -376,6 +395,36 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.deepEqual(errors, []);
         console.log('Order contact guidance, Cancel, consent and checkout payload passed.');
 
+        if (width === 390) {
+            // A new DNS record type is on its way: a second choice would save the form if its type is the shown one, so the form takes nothing.
+            await page.goto(localUrl('/dns'));
+            const type = page.locator('[name="record[type]"]');
+            await type.focus();
+            await Promise.all([page.waitForRequest(localUrl('/domains/1/dns')), page.keyboard.press('ArrowDown')]);
+            await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+            await page.keyboard.press('ArrowUp');
+            await page.keyboard.press('Enter');
+            answerDns();
+            await page.locator('[name="record[service]"]').waitFor();
+            assert.deepEqual([await type.inputValue(), dnsPosts], ['SRV', [['A', 'SRV']]], 'Two quick type changes save nothing');
+            await page.waitForFunction(() => document.activeElement?.matches('[name="record[type]"]'));
+            await page.keyboard.press('ArrowUp');
+            await page.locator('[name="record[service]"]').waitFor({state: 'detached'});
+            assert.deepEqual([await type.inputValue(), dnsPosts.at(-1)], ['A', ['SRV', 'A']], 'The new form takes the next type');
+            // A failed request submits the form instead. Back then shows the first fields, so choosing their type asks for nothing.
+            failDns = true;
+            await type.focus();
+            await Promise.all([page.waitForURL(localUrl('/domains/1/dns')), page.keyboard.press('ArrowDown')]);
+            assert.deepEqual(dnsPosts.slice(-2), [['A', 'SRV'], ['A', 'SRV']], 'The submitted form asks for the chosen type');
+            await page.goBack();
+            const sent = dnsPosts.length;
+            const restored = await type.inputValue();
+            await type.selectOption('A');
+            await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+            assert.deepEqual([restored, dnsPosts.length], ['A', sent], 'Choosing the shown type after Back saves nothing');
+            console.log('A DNS record type change waits for its fields.');
+        }
+
         await page.goto(localUrl('/transfer-quote'));
         const ticket = page.getByRole('link', {name: 'Open a transfer ticket'});
         assert.equal(await ticket.getAttribute('href'), support, 'Quote uses the existing native support route');
@@ -400,7 +449,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         await context.close();
     };
     try {
-        for (const width of [390, 1440]) await checkViewport(width);
+        await Promise.all([390, 1440].map(checkViewport));
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });
 ''', temporary, str(fixture)], cwd=ROOT, check=True, timeout=60)

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
 foreach([0,1]as$i){
     $op=$newTransfer('owner-code-'.$i.'-placeholder.com',$i,true,false);$d=$op->domain;$exact='  Synthetic:Case-Sensitive + % é雪  ';
     foreach(['',"bad\nvalue",str_repeat('x',513),['private']]as$bad){
@@ -64,9 +64,40 @@ foreach([0,1]as$i){
     commerceReject(fn()=>operationWrite($after->fresh(),['payload'=>[...$after->payload,'privacy'=>!$after->payload['privacy']]]));
     commerceReject(fn()=>$setup->save($user,$d->id,['nameservers'=>['ns3.example.com','ns4.example.com'],'privacy'=>false]));
     $r=$req($d,'code',['transfer_code'=>'replacement']);$action->code($r,$d->id);same('replacement',$op->fresh()->payload['epp'],'Setup freeze permits separate code correction');
+    // The form shows the last full day in the site's zone, and no date once that day is over. Entry stays open until the real cutoff.
+    $settings=config('domains');
+    foreach(['UTC','Pacific/Auckland','America/Los_Angeles'] as $zone){
+        config(['domains'=>['time_zone'=>$zone]+(array)$settings]);$cutoff=$now->modify('+30 days');$midnight=$cutoff->setTimezone(new DateTimeZone($zone))->setTime(0,0);
+        $clock->instant=$midnight->modify('-1 second');$last=$owners->present($d->fresh())->transfer;
+        same([true,$midnight->modify('-1 day')->format('Y-m-d')],[$last['open'],(new DateTimeImmutable((string)$last['deadline']))->format('Y-m-d')],'Last full day to enter the code: '.$zone);
+        $clock->instant=$cutoff->modify('-1 second');$late=$owners->present($d->fresh())->transfer;same([true,null],[$late['open'],$late['deadline']],'No past day on an open form: '.$zone);
+    }
+    config(['domains'=>$settings]);
     $clock->instant=$now->modify('+30 days');$dto=$owners->present($d->fresh());expect(!$dto->transfer['open'],'Exact UTC cutoff closes entry');
     $r=$req($d,'code',['transfer_code'=>'late']);$action->code($r,$d->id);same('replacement',$op->fresh()->payload['epp'],'POST enforces same exact cutoff');$clock->instant=$now;
 }
+// The registry says before the transfer whether a domain is signed. Then only its present nameservers keep it working.
+$chosen="ns1.example.com\nns2.example.com";$present="ns1.signed.example\nns2.signed.example";
+$bare=['nameservers'=>null,'events'=>null,'status'=>null];$lame=['nameservers'=>[['ldhName'=>'ns1.signed.example'],['unicodeName'=>'ns2.signed.example']]];
+foreach([['signed',1,true,$chosen,$present],['unsigned',1,false,$chosen,null],['silent',1,null,$chosen,null],['kept',0,true,$chosen,''],
+    ['no-expiry',1,true,$chosen,$present,['events'=>[]]],['no-names',1,true,$present,null,$bare],['one-name-unread',1,true,$present,null,$lame]]as$row){
+    [$case,$i,$signed,$asked,$allowed]=$row;$more=$row[5]??[];$unchecked=array_key_exists('nameservers',$more);
+    $op=$newTransfer('owner-registry-'.$case.'-placeholder.com',$i,true,false);$d=$op->domain;$session->forget(['errors','domains_status']);
+    $registry->domain=$signed===null?null:['objectClassName'=>'domain','ldhName'=>strtoupper($d->domain),'status'=>['active'],'secureDNS'=>['delegationSigned'=>$signed],
+        'nameservers'=>[['ldhName'=>'NS2.SIGNED.EXAMPLE'],['ldhName'=>'ns1.signed.example.']],
+        'events'=>[['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2027-01-01T00:00:00Z']]];
+    if($more){$registry->domain=array_filter([...$registry->domain,...$more],static fn($value)=>$value!==null);}
+    $action->setup($req($d,'setup',['nameservers'=>$asked]),$d->id);
+    same($allowed===null&&!$unchecked,isset($op->fresh()->policy['owner_setup']),'Other nameservers before a transfer: '.$case);
+    $said=$session->get('errors')?->first('nameservers');
+    if($unchecked){same(OwnerNameservers::UNCHECKED,$said,'A list nobody can check is not saved, and the refusal says how to go on');continue;}
+    if($allowed===null){continue;}
+    if($i){foreach(explode("\n",$present)as$host){expect(str_contains($said,$host),'It names the nameservers to keep');}}
+    else{same(OwnerNameservers::KEEP,$said,'With no list it says to keep them');}
+    $r=$req($d,'setup',['nameservers'=>$allowed]);nativeNormalizeInput($r);$action->setup($r,$d->id);
+    expect(isset($op->fresh()->policy['owner_setup']),'The present nameservers are taken');
+}
+$registry->domain=null;
 // JSON reaches the same owned boundary with the same form key and secret scrubbing.
 $jsonOp=$newTransfer(placeholderComFixtureName('owner-json-code-placeholder.com'),0,true,false);$exactJson='  + % é雪  ';
 $base=$req($jsonOp->domain,'code');$data=['transfer_code'=>$exactJson,'_request_key'=>$base->input('_request_key')];

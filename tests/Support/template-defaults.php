@@ -105,11 +105,12 @@ $prior['domains_domain_expired']=['in_app_body'=>['Contact support to check whet
     'body'=>["# {{ \$domain }} expired on {{ \$expires }}\n\nWebsites and email that use this domain may stop working. Contact support to check whether it can still be renewed.\n\n".'<div class="action"><a class="button button-blue" href="{{ $domain_url }}">View domain</a></div>']];
 $prior['domains_domain_expiring']['in_app_body'][]=str_replace('Your renewal invoice is overdue.','Your renewal invoice was due {{ $due }} and is past due.',end($prior['domains_domain_expiring']['in_app_body']));
 // The bodies below are stored as they shipped, so a later wording cannot change what an upgrade recognises.
-// The return at the code deadline: all account credit, then the original payment method where possible.
+// The return at the code deadline: all account credit, then the original payment method where possible, then no amount.
 foreach(['domains_transfer_code_paid'=>"Thanks for your payment. To move {{ \$domain }} to us, enter its auth code (also called EPP code). Your current registrar gives you this code. We'll check the transfer once we have it.\n\n",
     'domains_transfer_code_reminder'=>'We still need the auth code for {{ $domain }}. '] as $key=>$intro){
-    foreach(['add {{ $amount }} to your account credit.','return {{ $amount }} to your original payment method where we can, otherwise as account credit.'] as $return){
-        $prior[$key]['body'][]=$intro."Enter it by **{{ \$deadline }}**.\n\n".'<div class="action"><a class="button button-blue" href="{{ $domain_url }}">Enter auth code</a></div>'."\n\nIf we don't have it by then, we'll cancel the transfer and ".$return;
+    foreach(["have it by then, we'll cancel the transfer and add {{ \$amount }} to your account credit.","have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.",
+        "get the code by then, we'll cancel the transfer and return your payment."] as $return){
+        $prior[$key]['body'][]=$intro."Enter it by **{{ \$deadline }}**.\n\n".'<div class="action"><a class="button button-blue" href="{{ $domain_url }}">Enter auth code</a></div>'."\n\nIf we don't ".$return;
     }
 }
 // A departed renewal's payment, all account credit.

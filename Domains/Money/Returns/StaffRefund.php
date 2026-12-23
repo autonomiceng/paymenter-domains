@@ -8,6 +8,7 @@ use App\Models\{Invoice, InvoiceTransaction, User};
 use Illuminate\Support\{Collection, Str};
 use Illuminate\Support\Facades\{Auth, Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\InvoiceBalance;
@@ -18,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffFinancialRights};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffReason, StaffReviewRefused};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffOperationReview, StaffReason, StaffReviewRefused};
 
 /** One reviewed payment, including non-domain lines. Only the gateway owns the outcome. */
 final class StaffRefund
@@ -250,11 +251,15 @@ final class StaffRefund
         if ($op->state==='succeeded') { return ['keep',null]; }
         if (RefundCandidates::staffClosed($op)) { return ['closed',null]; }
         if (!self::unsent($op,$l)) { return ['wait',self::WAIT]; }
-        if (in_array($op->action,['renew','privacy_renew'],true)) {
-            return ['wait','Open the request and choose Put on hold if needed, then Cancel and refund. This closes the request and returns the remaining payment.'];
+        if (($refused = self::refused($op)) || in_array($op->action,['renew','privacy_renew'],true)) {
+            return ['wait',($refused ? Labels::reason($op->safe_code).'. ' : '').'Open the request and choose Put on hold if needed, then Cancel and refund. This closes the request and returns the remaining payment.'];
         }
         return ['close_unsent',null];
     }
+
+    /** The registrar answered that it did not take the order. The proof in unsent() still checks that answer. */
+    private static function refused(Operation $op): bool
+    { return $op->state==='held' && in_array($op->safe_code,ResultReason::REFUSED_HOLDS,true); }
 
     private static function unsent(Operation $op,array $l): bool
     {
@@ -264,8 +269,8 @@ final class StaffRefund
             'register','transfer'=>$op->acquisitionAttemptFacts(),
             default=>$op->managementAttemptFacts(),
         };
-        // The proof below reads a sealed renewal's answer, so only a claim that has not been sealed waits here.
-        if ($attempt?->current && !$attempt->released && ($op->action!=='renew' || !$attempt->sealed())) { return false; }
+        // The proof below reads a sealed renewal's answer and any order's refusal, so only another current claim waits here.
+        if ($attempt?->current && !$attempt->released && !self::refused($op) && ($op->action!=='renew' || !$attempt->sealed())) { return false; }
         try {
             if (in_array($op->action,['register','transfer'],true)) {
                 OperationTerminalProof::requireClosable($op,$l['domain'],$l['operations'],app(Clock::class)->now());

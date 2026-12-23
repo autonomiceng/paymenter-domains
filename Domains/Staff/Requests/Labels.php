@@ -2,7 +2,7 @@
 // Adapted from Enom 444f31c Admin/Support/Labels; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
-use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus, TransferNotice};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RequestStatus, TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
@@ -41,6 +41,7 @@ final class Labels
         if ($op->action==='nameservers'&&$op->safe_code==='management_provider_refused') {
             return RequestStatus::NAMESERVERS_REFUSED;
         }
+        if ($op->safe_code==='nameservers_ds'&&DsState::off($op->domain)) { return RequestStatus::UNSENT.' '.DsState::REMOVE_STAFF; }
         if ($op->safe_code==='management_retired') {
             $actor=$op->managementAttempt()?->terminal['actor_id']??null;
             return $actor===null ? 'Cancelled' : 'Cancelled by '.((int)$actor===(int)$op->domain->user_id?'customer':'staff');
@@ -168,6 +169,7 @@ final class Labels
             'renewal_cancelled_unpaid'=>'Renewal cancelled: not paid','management_retired'=>'Cancelled','management_staff_failed'=>'Marked as failed by staff',
             'management_preparation_failed'=>RequestStatus::UNSENT.' Preparation failed. The customer can try again.',
             'management_unconfirmed'=>RequestStatus::UNCONFIRMED,'management_provider_refused'=>\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::REFUSED.' The customer can try again.',
+            'nameservers_ds'=>RequestStatus::UNSENT.' '.DsState::waitText(true),
             'glue_host_exists'=>'Nothing changed. This host already exists. The customer can edit the record.',
             'glue_host_gone'=>'Nothing changed. The registrar no longer lists this host. The customer can add it.',
             'management_deferred'=>null,'readback_confirmed'=>null,

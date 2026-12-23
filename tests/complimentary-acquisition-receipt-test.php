@@ -10,7 +10,7 @@ use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role, Service};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, Money};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, Reads};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, PricingRule};
@@ -24,6 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
+use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferNotifications;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
@@ -115,6 +116,15 @@ foreach ($cases as $case => $fault) {
         DB::transaction(static fn () => ComplimentaryInvoices::require($transfer->fresh(), HoldingLocks::take($transfer->domain)));
         $inputFailures[$case] = 'Invalid receipt authorized.';
     } catch (DomainException) {} finally { MoneyFacts::restore($transfer, $saved); }
+}
+// A free transfer had no payment, so neither code notice thanks for one or promises to return one. A paid transfer's notices do.
+$free = $checkout(placeholderComFixtureName('comp-code-notice-placeholder.com'), 'transfer');
+foreach (['paid' => '+0 days', 'reminder' => '+24 days'] as $kind => $later) {
+    $alerts = [];
+    $plan = DB::transaction(static function () use ($free, $clock, $later, &$alerts) { return TransferNotifications::plan(HoldingLocks::take($free->domain), $clock->now()->modify($later), $alerts); });
+    same('domains_transfer_code_'.$kind, $plan['template'] ?? null, 'A free transfer is still asked for its code: '.$kind);
+    $speaksOfPayment = static fn (array $data): bool => stripos(Illuminate\Support\Facades\Blade::render(Reads::stockTemplates()[$plan['template']]['body'], $data), 'payment') !== false;
+    same([false, true], [$speaksOfPayment($plan['data']), $speaksOfPayment(['complimentary' => false] + $plan['data'])], 'Only a paid transfer speaks of its payment: '.$kind);
 }
 // Net is zero once the ledger reserves the rest, but the owner can enter a code only after that remainder settles.
 Gateway::create(['extension' => 'AeStripe', 'name' => 'Synthetic receipt ledger', 'type' => 'gateway', 'enabled' => true]);

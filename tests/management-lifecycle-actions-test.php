@@ -6,9 +6,13 @@ use App\Models\Role;
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementRequest};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementRequest, OwnerPorts};
 $off=new DomainManagement($bindings,$clock);
-[$d,$driver]=$holding(placeholderComFixtureName('manage-default-dns-placeholder.com'));$state->ns=['dns1.name-services.com','dns2.name-services.com'];$state->apply=false;$op=$submit($d,$driver,'nameservers',['nameservers'=>['dns3.name-services.com','dns4.name-services.com']]);same('succeeded',$management->run($op->id,$driver)->state,'Equivalent Enom default DNS sets');
+[$d,$driver]=$holding(placeholderComFixtureName('manage-default-dns-placeholder.com'));$state->ns=['dns1.name-services.com','dns2.name-services.com'];
+// Only a domain whose DS records were read, and are none, goes to the registrar's own nameservers.
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
+same('refreshed',(new \Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation($readBindings,$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock),new OwnerPorts(static fn()=>$driver)))->run($d->id),'The DS list is read');Cache::flush();
+$state->apply=false;$op=$submit($d,$driver,'nameservers',['nameservers'=>['dns3.name-services.com','dns4.name-services.com']]);same('succeeded',$management->run($op->id,$driver)->state,'Equivalent Enom default DNS sets');
 Cache::flush();$state->apply=true;$state->renew=true;$op=$submit($d,$driver,'auto_renew_off');same('succeeded',$management->run($op->id,$driver)->state,'Provider renewal disabled with fresh readback');
 [$d,$driver]=$holding(placeholderComFixtureName('manage-email-recovery-placeholder.com'));$state->afterWrite=static function()use($state){$state->fault='GetDomainInfo';};$op=$submit($d,$driver,'auth_code_email');same('uncertain',$management->run($op->id,$driver)->state,'Accepted email awaiting owned readback');same(true,$op->fresh()->managementAttempt()?->ack['email_accepted'],'Original accepted email retained before failed read');$state->fault='';$d->service->update(['status'=>'suspended']);same('succeeded',$off->reconcile($op->id,$driver)->state,'Read-only reconciliation survives lifecycle pause and gates off');same(1,count(array_filter($state->calls,fn($v)=>$v[0]==='SynchAuthInfo')),'Email never resent during recovery');
 [$d,$driver]=$holding(placeholderComFixtureName('manage-expired-claim-placeholder.com'));$op=$submit($d,$driver,'lock',['locked'=>false]);$crash=null;

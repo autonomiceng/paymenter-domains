@@ -8,7 +8,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,Cache};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsSequence;
@@ -21,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, OwnerFormValidation, OwnerPorts};
 // A middle change that used its five unsent tries keeps the editor after a settings change, and a fresh save finishes the rest.
 $setup('dns-form',[$a,$txt,$caa,$srv]);
 $seed=$submit($d,$driver,'dns',['records'=>[$a,$txt,$cname,$savedSrv]]);Cache::flush();
@@ -115,11 +117,31 @@ $dnsSend(['record'=>['type'=>'A','name'=>'never','value'=>'192.0.2.9']]);$op=$la
 // On other nameservers the switch waits for the DS list, whose recorded replies are not the documented ones.
 ObservationSchema::install();$observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:static fn($b)=>new ObservationReader($b,$dnsExchange,records:true));
 $setup('dns-switch',[$a],['ns1.provider.example.net','ns2.provider.example.net']);
-$switch=function(array $ds)use($wire,$ms,$clock,$observer,&$d,$dnsSend):array{
-    $wire->ds=$ds;$clock->instant=$clock->now()->modify('+61 seconds');$ms->route='apibatch';Cache::flush();same('refreshed',$observer->run($d->id),'The DS list is read');$ms->route='api';
+$read=function(array $ds)use($wire,$ms,$clock,$observer,&$d):string{$wire->ds=$ds;$clock->instant=$clock->now()->modify('+61 seconds');$ms->route='apibatch';Cache::flush();$result=$observer->run($d->id);$ms->route='api';return $result;};
+$switch=function(array $ds)use($read,&$d,$dnsSend):array{
+    same('refreshed',$read($ds),'The DS list is read');
     return [$dnsSend(['do'=>'switch'])->getStatusCode(),$d->operations()->where('action','nameservers')->count()];
 };
-same([422,0],$switch([['keyTag'=>'27578','algorithm'=>'13','digestType'=>'2','digest'=>str_repeat('a',64)]]),'A DS record blocks the switch');
+$ds=[['keyTag'=>'27578','algorithm'=>'13','digestType'=>'2','digest'=>str_repeat('a',64)]];same([422,0],$switch($ds),'A DS record blocks the switch');
 same(true,DsState::nameserversWait($d->fresh()),'The record itself was read');
+// DS records can't be changed on our pages here, so the customer and staff each read a step they can take, wherever the switch is refused.
+expect(str_contains(storefrontDom($dnsOpen()->getContent())->document->textContent,DsState::REMOVE),'The DNS page names the way out');
+// The customer form and the staff form refuse any other nameservers too.
+$move=fn(string $host,$who)=>(new ManagementForms($management,$ports))->submit($who,$d->fresh(),'nameservers',['confirmed'=>'1','nameservers'=>"ns1.$host\nns2.$host"],bin2hex(random_bytes(32)));
+foreach([$user,$staff]as$who){try{$move('other.example.net',$who);expect(false,'A signed domain moves nowhere');}
+    catch(OwnerFormValidation $e){same(DsState::REMOVE,$e->messages($d->domain)['nameservers'],'The form says why');
+        same(DsState::REMOVE_STAFF,(new ReflectionMethod(DomainEditActions::class,'failure'))->invoke(null,$d,'nameservers',[],$e),'Staff read their own step');}}
+// A DS record we have read stays known until a whole list shows it is gone, however little the next read gives.
+$bad=['digest'=>'XYZ']+$ds[0];
+foreach([[$bad],[$ds[0],$bad]] as $rows){
+    $read($rows);same([false,true],[isset(ObservationProjection::sections($d->fresh())['ds']),DsState::nameserversWait($d->fresh())],'A partly read DS list: '.count($rows));}
+same(DsState::REMOVE,(function()use($move,$user,$d){try{$move('other.example.net',$user);}catch(OwnerFormValidation $e){return $e->messages($d->domain)['nameservers'];}})(),'So a partly read list blocks the switch');
 same([302,1],$switch([]),'A domain without DS records can switch');
+$read([$bad]);same(false,DsState::nameserversWait($d->fresh()),'After a whole list without records, an unread one proves nothing');
+$read([$ds[0],$bad]);same(true,DsState::nameserversWait($d->fresh()),'One valid record in a partly read list proves the domain is signed');$read([]);
+$op=$move('other.example.net',$staff);same('queued',$op->state,'So can it to any other nameservers');
+// A record found after the form was sent ends the request unsent, in the same words.
+$read($ds);
+$op=$management->run($op->id,$driver);same('nameservers_ds',$op->safe_code,'It was not sent');
+same([true,true],[str_ends_with(ManagementProgress::for($d->fresh())['nameservers']['text'],DsState::REMOVE),str_ends_with(Labels::operationReason($op),DsState::REMOVE_STAFF)],'The stopped request says the same');
 $nativeSuccessful=true;echo "namesilo-dns-editor-test.php passed\n";

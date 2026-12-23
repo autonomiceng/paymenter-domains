@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 
 final class InvoiceTotals
@@ -93,11 +94,28 @@ final class InvoiceTotals
             if ($next instanceof InvoiceItem && (!is_numeric($next->quantity) || (int)$next->quantity!=$next->quantity)) {
                 self::refuse('Invoice quantity must be a whole number. Correct the line quantity before saving.');
             }
+            if ($next instanceof AdjustmentNote && $next->status===AdjustmentNoteStatus::Active && $row->isDirty(['type','amount','status'])
+                && self::notePage() && ($refusal=self::noteRefusal($invoice))!==null) { self::refuse($refusal); }
             $rows->push($next);
         }
         $invoice->setRelation($relation,$rows);
         self::requireTotal($invoice);
         $row->setRelation('invoice',$invoice);
+    }
+
+    /** Why staff can add no credit or debit note to this invoice now, or null. A renewal is sent only for the exact amount it was
+     * issued at, so a note waits until every domain request on the invoice has finished. A host hides its note button by this. */
+    public static function noteRefusal(Invoice $invoice): ?string
+    {
+        return $invoice->status!=='cancelled' && Operation::where('invoice_id',$invoice->id)->whereNotIn('state',RequestStatus::FINISHED)->exists()
+            ? 'An open domain request prevents credit and debit notes on this invoice. Add account credit for a discount or issue a new invoice for extra charges.' : null;
+    }
+
+    /** Where staff write notes. Notes the system writes for a refund, plan change or closed domain line come from elsewhere. */
+    private static function notePage(): bool
+    {
+        return ($page=\Livewire\Livewire::current()) instanceof EditInvoice || $page instanceof ViewInvoice || $page instanceof AdjustmentNotesRelationManager
+            || $page instanceof CreateAdjustmentNote || $page instanceof EditAdjustmentNote || $page instanceof ListAdjustmentNotes;
     }
 
     /** A proved unsent renewal owns its entire dedicated invoice, never a kept peer's charge. */
@@ -128,9 +146,7 @@ final class InvoiceTotals
 
     public static function refuse(string $message): never
     {
-        $page=\Livewire\Livewire::current();
-        if ($page instanceof EditInvoice || $page instanceof ViewInvoice || $page instanceof ListInvoices || $page instanceof TransactionsRelationManager
-            || $page instanceof AdjustmentNotesRelationManager || $page instanceof CreateAdjustmentNote || $page instanceof EditAdjustmentNote || $page instanceof ListAdjustmentNotes) {
+        if (self::notePage() || ($page=\Livewire\Livewire::current()) instanceof ListInvoices || $page instanceof TransactionsRelationManager) {
             \Filament\Notifications\Notification::make()->danger()->title('Change refused')->body($message)->send();
             throw (new \Filament\Support\Exceptions\Halt)->rollBackDatabaseTransaction();
         }

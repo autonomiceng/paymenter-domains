@@ -36,5 +36,12 @@ $prior->service->update(['billing_agreement_id'=>$agreement->id]);$clock->instan
 $clock->instant=new DateTimeImmutable('2027-10-19T12:00:00Z');$cycles->expireUnpaid($prior->id);same('cancelled',$pi->fresh()->status,'Definite ordinary decline closes at expiry');config($on);Cache::flush();$state->calls=[];
 $li=$lateBilling->invoice($prior->id);same('pending',$li->fresh()->status,'Scheduled late replacement remains payable');same($before+1,LateRenewalGateway::$calls,'Late renewal cannot retry an ordinary attempt');
 same($li->id,$lateBilling->invoice($prior->id,$user,1)->id,'Owner reuses payable late debt');
+// A late order shows its total on the invoice first, so account credit pays it only when the customer says so. Scheduled renewals still use credit.
+\App\Models\Credit::updateOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'500.00']);
+$credit=static fn():int=>PricingRule::minor((string)$user->credits()->where('currency_code','USD')->value('amount'));
+[$ordered]=$holder('credit-order');$state->price='12.00';Cache::flush();config(['settings.credits_auto_use'=>true]);$ci=$lateBilling->invoice($ordered->id,$user,1);same(['pending',1452,50000],[$ci->fresh()->status,PricingRule::minor($ci->fresh()->remaining),$credit()],'A late order leaves its invoice unpaid until the customer has seen the total');
+\Livewire\Livewire::actingAs($user)->test(\App\Livewire\Invoices\Show::class,['invoice'=>$ci->fresh()])->set('selectedMethod','credit')->call('processPayment');
+same(['paid',48548],[$ci->fresh()->status,$credit()],'The customer pays the late invoice with account credit');
+[$renewing]=$holder('credit-scheduled');$state->price='12.00';Cache::flush();config(['settings.credits_auto_use'=>true]);$ri=$lateBilling->invoice($renewing->id);same(['paid',47096],[$ri->fresh()->status,$credit()],'Account credit still pays a scheduled late renewal');
 $toggle(false);expect(!EnomLateRenewal::accepted($ab),'Account switch can be turned Off');
 echo "Late renewal manual collection and owner consent passed\n";$nativeSuccessful=true;

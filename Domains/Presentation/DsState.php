@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DsRegistryPolicy;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationWork};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords, ObservationWork};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
 /** Presentation only: an Off policy never certifies an empty DS inventory. */
 final class DsState
@@ -14,24 +14,36 @@ final class DsState
     /** The switch while nobody has read the domain's DS records: to the customer, and to staff, who can read them. */
     public const UNREAD='We couldn’t check DNSSEC. Try again, or open a ticket.', UNREAD_STAFF='We couldn’t check DNSSEC. Sync the domain and try again.',
         UNSIGNED='These nameservers don’t support DNSSEC. To use DNSSEC, choose nameservers that do.';
+    /** A DS record blocks a switch, and our pages can't remove it (off): to the customer, and to staff. */
+    public const REMOVE='Open a ticket to have the DS record removed before switching nameservers.',
+        REMOVE_STAFF='Remove the DS record in the registrar account, then select Sync now before switching nameservers.';
     public static function off(Domain $d): bool
     { return $d->registrar_key==='namesilo'&&(new DsRegistryPolicy)->snapshot($d->domain)===null; }
     /** Why staff can't change DS records on this TLD, naming it; null when they can. */
     public static function refusal(Domain $d): ?string
     { return self::off($d)?($d->tld?str_replace('this TLD','.'.$d->tld,self::STAFF):self::STAFF):null; }
-    /** What keeps a domain from the registrar's own nameservers: a DS record (true), DS records nobody read yet (false), or the day after the last
-     * one went. Others can remember the record that long, and would refuse every answer from servers that don't sign. Null when nothing does. */
+    /** What a switch of nameservers waits for: a DS record (true), DS records nobody read yet (false), or the day after the last one went.
+     * Others can remember the record that long, and would refuse every answer from other nameservers. Null when nothing does. */
     public static function nameserversWait(Domain $d): \DateTimeImmutable|bool|null
     {
-        $records=ObservationProjection::sections($d)['ds']['facts']['records']??null;if ($records!==[]) { return $records!==null; }
+        $records=ObservationProjection::sections($d)['ds']['facts']['records']??null;
+        if ($unread=$records===null) {
+            // A DS record we have read stays known until a later whole list shows it is gone. It only blocks a switch and opens no edit.
+            $saved=ObservationRecords::current($d);$ds=$saved['families']['ds']??[];
+            $lists=[$ds['last_good']??[],empty($ds['records'])?[]:$ds+['at'=>$saved['at']]];
+            foreach (ObservationProjection::confirmedReads($d)[0] as $item) { if (in_array($item['op']->action,['ds_add','ds_delete'],true)) { $lists[]=$item['read']['facts']+['at'=>$item['read']['at']]; } }
+            usort($lists,static fn($a,$b)=>($a['at']??'')<=>($b['at']??''));$records=end($lists)['records']??null;
+        }
+        if ($records) { return true; }
         $removed=$d->operations()->where('action','ds_delete')->where('state','succeeded')->where('authority_generation',$d->authority_generation)
             ->where('account_fingerprint',$d->account_fingerprint)->latest('completed_at')->first()?->completed_at?->toImmutable()->modify('+1 day');
-        return $removed>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()?$removed:null;
+        return $removed>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()?$removed:($unread?false:null);
     }
-    public static function waitText(\DateTimeImmutable|bool $wait): string
+    /** What the customer reads for that wait. $off: this domain's DS changes are off. */
+    public static function waitText(\DateTimeImmutable|bool $wait,bool $off=false): string
     {
         return match($wait) {
-            true=>'Remove the DS record in DNSSEC before switching nameservers.',false=>self::UNREAD,
+            true=>$off?self::REMOVE:'Remove the DS record in DNSSEC before switching nameservers.',false=>self::UNREAD,
             default=>'You can switch on '.StaffTime::local($wait->getTimestamp())->format('M j, Y \a\t g:i A T').'.',
         };
     }

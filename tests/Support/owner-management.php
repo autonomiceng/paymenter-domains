@@ -50,6 +50,8 @@ if($free){expect(!str_contains($html,'privacy_purchase'),'Free privacy offers no
 else {
     commerceReject(fn()=>$driver->validate('nameservers',['nameservers'=>[]],$d->domain));
     expect(str_contains($html,e('Use '.\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::nameservers())),'Saved site nameservers have a fill action');
+    // Only a domain whose DS records were read, and are none, goes to the registrar's own nameservers.
+    $read=$d->fresh()->observation;$read['records']['families']['ds']=['state'=>'complete','records'=>[]];$d->fresh()->update(['observation'=>$read]);
     $reset=$management->request($user,$d->id,'nameservers',['nameservers'=>[],'use_default'=>true],hash('sha256','legacy-default-reset'),$driver);
     same(['nameservers'=>[],'use_default'=>true],$reset->payload,'Already-frozen legacy reset remains supported by the engine');
     $state->ns=['dns1.name-services.com','dns2.name-services.com'];$state->apply=false;Illuminate\Support\Facades\Cache::forget('domains-write-slot:'.$d->account_fingerprint);

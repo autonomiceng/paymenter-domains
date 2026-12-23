@@ -32,13 +32,16 @@ final class TermChoice
         return MoneyDisplay::charge(self::cartCents($item, $plan));
     }
 
-    /** A fixed coupon could make an ordinary registration look introductory. It has its own discount line. */
+    /**
+     * The first-year saving search shows, in cents before tax: tax rounded per term would hide or change it. Show it as a
+     * share of the plan's own price, not of cartTotal(). A coupon has its own discount line.
+     */
     public static function cartSaving(CartItem $item, iterable $plans): ?int
     {
-        if ($item->cart?->coupon_id) { return null; }
+        if ($item->cart?->coupon_id || ComplimentaryAccounts::authorization((int) auth()->id())) { return null; }
         $totals = [];
         foreach ($plans as $plan) {
-            $totals[(int) $plan->billing_period] = self::cartCents($item, $plan);
+            $totals[(int) $plan->billing_period] = PricingRule::minor($plan->price($item->cart?->currency_code)->price);
         }
         return TermFacts::savingForTotals($totals);
     }

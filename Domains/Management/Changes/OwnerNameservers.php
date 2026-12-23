@@ -2,12 +2,15 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 /** Browser input grammar only. Provider and operation validation still apply. */
 final class OwnerNameservers
 {
+    public const KEEP='Keep your current nameservers during this transfer.',
+        UNCHECKED='We couldn’t check your current nameservers. Try again later or open a ticket.';
     public static function lines(#[\SensitiveParameter] mixed $text): array
     {
         return is_string($text)?array_values(array_filter(array_map('trim',preg_split('/\r\n|\n|\r/',$text)),static fn($v)=>$v!=='')):[];
@@ -38,11 +41,23 @@ final class OwnerNameservers
         }
         return $out;
     }
-    /** The nameservers a form asks for: the typed ones, or the registrar's own. Those don't sign, so a DS record that could still break the domain refuses them from every form. */
+    /** The one DNSSEC rule for a switch: why the domain can't use these nameservers yet, null when it can. A DS record names the keys of the host that signs today,
+     * so any other host would break the domain. While nobody has read the DS records, only the registrar's own nameservers, which never sign, are refused.
+     * $signed: before a transfer we have no DS list, so these are the present nameservers of a domain the registry calls signed,
+     * empty when the registry doesn't name them. */
+    public static function refusal(Domain $d,array $servers,?array $signed=null): ?array
+    {
+        $now=$signed??ObservationProjection::nameservers($d)?->nameservers??[];
+        if (!array_diff($now,$servers)&&!array_diff($servers,$now)) { return null; }
+        if ($signed!==null) { return ['kind'=>'transfer','now'=>$signed]; }
+        $wait=DsState::nameserversWait($d);
+        return $wait===null||$wait===false&&!RegistrarRegistry::registrarDns($d->registrar_key,$servers)?null:['kind'=>'ds','wait'=>$wait,'off'=>DsState::off($d)];
+    }
+    /** The nameservers a form asks for: the typed ones, or the registrar's own. */
     public static function change(Domain $d,#[\SensitiveParameter] array $p): array
     {
         $own=($p['registrar']??null)==='1';$servers=$own?RegistrarRegistry::nameservers($d->registrar_key):self::parse($p['nameservers']??null,false,$d->registrar_key);
-        if (RegistrarRegistry::registrarDns($d->registrar_key,$servers)&&($wait=DsState::nameserversWait($d))!==null) { throw new OwnerFormValidation(['nameservers'],['kind'=>'ds','wait'=>$wait]); }
+        if ($refusal=self::refusal($d,$servers)) { throw new OwnerFormValidation(['nameservers'],$refusal); }
         return $own&&$d->registrar_key==='enom'?['nameservers'=>[],'use_default'=>true]:['nameservers'=>$servers];
     }
     public static function message(array $reason,#[\SensitiveParameter] mixed $text,string $domain): string
@@ -56,7 +71,8 @@ final class OwnerNameservers
             'hostname'=>$value." isn't a valid hostname. Use a name like ns1.example.com.",
             'duplicate'=>$duplicate.' is listed more than once.',
             'external'=>'Use nameservers outside '.$domain.', such as ns1.example.com.',
-            'ds'=>DsState::waitText($reason['wait']),
+            'ds'=>DsState::waitText($reason['wait'],$reason['off']),
+            'transfer'=>$reason['now']?'Enter your current nameservers for this transfer ('.implode(', ',$reason['now']).').':self::UNCHECKED,
             'format'=>'Enter nameservers as hostnames, one per line.',
             default=>'These nameservers cannot be used for this domain. Contact support.',
         };
