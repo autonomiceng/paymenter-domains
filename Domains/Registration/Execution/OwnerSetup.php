@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, DnsReader};
+use Paymenter\Extensions\Servers\Domains\Dns\{DnsContext, DnsQuery};
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility;
@@ -41,8 +42,11 @@ final class OwnerSetup
         $port=$this->ports->forDomain($seed); $caps=$port->capabilities();
         // Asked now, not kept from checkout: the customer may have turned DNSSEC off since. No answer refuses nothing.
         if ($seed->status==='transfer_pending' && ($input['nameservers']??[]) && Offers::transferCustomNameservers($seed->registrar_key)
-            && ($signed=$this->rdap->precheck($seed->domain,today:$this->clock->now())['signed_nameservers']??null)
-            && ($refusal=OwnerNameservers::refusal($seed,$input['nameservers'],$signed))) { throw new OwnerFormValidation(['nameservers'],$refusal); }
+            && ($signed=$this->rdap->precheck($seed->domain,today:$this->clock->now())['signed_nameservers']??null)!==null) {
+            // Signed, but the registry didn't name the nameservers: public DNS does. Without that answer no list can be checked.
+            $signed=$signed ?: app(DnsReader::class)->read(new DnsQuery($seed->domain,'NS'),new DnsContext)->values();
+            if ($refusal=OwnerNameservers::refusal($seed,$input['nameservers'],$signed)) { throw new OwnerFormValidation(['nameservers'],$refusal); }
+        }
         FreshTransaction::run(function() use($actor,$seed,$input,$port,$caps):void {
             $l=HoldingLocks::take($seed); $d=$l['domain'];
             $op=OwnedDomains::acquisition($l['operations'],$d);

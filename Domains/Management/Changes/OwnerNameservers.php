@@ -42,7 +42,8 @@ final class OwnerNameservers
     }
     /** The one DNSSEC rule for a switch: why the domain can't use these nameservers yet, null when it can. A DS record names the keys of the host that signs today,
      * so any other host would break the domain. While nobody has read the DS records, only the registrar's own nameservers, which never sign, are refused.
-     * $signed: before a transfer we have no DS list, so these are the present nameservers of a domain the registry calls signed. */
+     * $signed: before a transfer we have no DS list, so these are the present nameservers of a domain the registry calls signed,
+     * empty when nobody could name them. */
     public static function refusal(Domain $d,array $servers,?array $signed=null): ?array
     {
         $now=$signed??ObservationProjection::nameservers($d)?->nameservers??[];
@@ -70,7 +71,7 @@ final class OwnerNameservers
             'duplicate'=>$duplicate.' is listed more than once.',
             'external'=>'Use nameservers outside '.$domain.', such as ns1.example.com.',
             'ds'=>DsState::waitText($reason['wait'],$reason['off']),
-            'transfer'=>'Enter your current nameservers for this transfer ('.implode(', ',$reason['now']).').',
+            'transfer'=>$reason['now']?'Enter your current nameservers for this transfer ('.implode(', ',$reason['now']).').':self::KEEP.' '.DsState::UNREAD,
             'format'=>'Enter nameservers as hostnames, one per line.',
             default=>'These nameservers cannot be used for this domain. Contact support.',
         };

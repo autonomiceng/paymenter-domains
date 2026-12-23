@@ -47,7 +47,14 @@ final class Rdap
             $data = $this->request($endpoint.'/domain/'.rawurlencode($domain), true);
             if ($data === null) { return ['allowed' => false, 'code' => 'transfer_not_registered', 'warning' => null, 'expires_at' => null]; }
             if (($data['objectClassName'] ?? null) !== 'domain' || !is_string($data['ldhName'] ?? null)
-                || strtolower($data['ldhName']) !== $domain || !is_array($data['status'] ?? null) || !$data['status']) { return $unknown; }
+                || strtolower($data['ldhName']) !== $domain) { return $unknown; }
+            // A signed domain only works with the nameservers that hold its keys. That fact stands when the rest of the answer can't be used,
+            // and without a whole list of them (none, or a name we can't read) the list is empty.
+            if (($data['secureDNS']['delegationSigned'] ?? null) === true) {
+                $hosts = array_map(static fn ($row) => is_string($host = $row['ldhName'] ?? null) && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) ? strtolower(rtrim($host, '.')) : null, (array) ($data['nameservers'] ?? []));
+                $unknown['signed_nameservers'] = in_array(null, $hosts, true) ? [] : array_values($hosts);
+            }
+            if (!is_array($data['status'] ?? null) || !$data['status']) { return $unknown; }
             $statuses = [];
             foreach ($data['status'] as $status) {
                 if (!is_string($status)) { return $unknown; }
@@ -69,11 +76,7 @@ final class Rdap
             if (!$created || $created > $today || $expiry && $expiry <= $created
                 || $transferred && ($transferred > $today || $transferred < $created || $expiry && $transferred >= $expiry)) { return $unknown; }
             $result = ['allowed' => true, 'code' => null, 'warning' => null, 'expires_at' => $expiry?->format('Y-m-d'),
-                'registrar_locked' => (bool) array_intersect($statuses, ['clienttransferprohibited', 'servertransferprohibited'])];
-            // A signed domain only works with the nameservers that hold its keys.
-            if (($data['secureDNS']['delegationSigned'] ?? null) === true && ($hosts = array_filter(array_column($data['nameservers'] ?? [], 'ldhName'), static fn ($host) => is_string($host) && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)))) {
-                $result['signed_nameservers'] = array_map(static fn ($host) => strtolower(rtrim($host, '.')), array_values($hosts));
-            }
+                'registrar_locked' => (bool) array_intersect($statuses, ['clienttransferprohibited', 'servertransferprohibited'])] + $unknown;
             foreach (['redemptionperiod' => 'transfer_redemption', 'pendingdelete' => 'transfer_pending_delete', 'pendingtransfer' => 'transfer_pending'] as $status => $code) {
                 if (in_array($status, $statuses, true)) { return array_replace($result, ['allowed' => false, 'code' => $code]); }
             }
