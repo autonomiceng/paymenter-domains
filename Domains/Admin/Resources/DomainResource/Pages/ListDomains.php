@@ -93,6 +93,7 @@ class ListDomains extends RecordListPage
     public function boot(): void { $this->orders(); }
     public function rendering(): void
     {
+        parent::rendering();
         $this->getTable()->getColumn('note')->formatStateUsing(function(?string $state,Domain $record) {
             if (!\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($record)) {
                 $clause=\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause($state,$this->status($record)['request']??null); $next=$this->note($record)['next'];

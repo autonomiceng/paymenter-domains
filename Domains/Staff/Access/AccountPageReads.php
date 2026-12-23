@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Access;
 
 use Illuminate\Support\Facades\DB;
 
-/** Local display reads shared by the account page and its action visibility callbacks. */
+/** Local display reads shared by a staff page and its action visibility callbacks. */
 final class AccountPageReads
 {
     private array $values = [];
