@@ -6,7 +6,7 @@ use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Invoice,InvoiceTransaction,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Presentation\StaffTime};
+use Paymenter\Extensions\Servers\Domains\{Audit\Audit, Models\Domain, Models\Operation, Money\MoneyDisplay, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance, PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{AccountMoneyHolds, ReceiptReturns, RefundPayment, RefundProof, Refunds};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderDelivery;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderDelivery, Reminders};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{DomainReservations, HoldingAnchor};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
@@ -112,11 +112,13 @@ final class HoldingDeparture
             if(array_filter(array_merge(...$due))||self::creditMinor($l)-$creditBefore!==$credited){
                 throw new DepartureBlocked(['line'=>self::RENEWAL_REVIEW,'invoice'=>$a['credit']?(int)$a['credit'][0]->invoice_id:null,'operation'=>null,'hold_domain'=>null]);
             }
+            $told=[]; // The credits this decision made, which its email names.
             foreach($a['kept'] as $op){$outcomes[]=['operation_id'=>(int)$op->id,'invoice_id'=>(int)$op->invoice_id,'outcome'=>'kept'];}
             // Nothing stays free on any closed invoice, from fresh locked rows. A card return just reserved is still being sent.
             foreach(array_unique(array_map(fn($op)=>(int)$op->invoice_id,[...$a['close'],...$a['credit']])) as $id){
                 $r=InvoiceMoney::lockedRecord($l,$id,Operation::where('invoice_id',$id)->orderBy('id')->lockForUpdate()->get());
                 if($r['T']!==0||$r['pool']!==0||$r['pending']||$r['invalidDebt']||$r['ownerHold']){throw new DepartureBlocked(['line'=>self::RENEWAL_REVIEW,'invoice'=>$id,'operation'=>null,'hold_domain'=>null]);}
+                foreach($a['credit'] as $op){$told+=array_diff_key(Reminders::credits($op,$r),Reminders::credits($op,$money($id)));}
             }
             $record=['identity'=>DepartureProof::identity($d),'reason'=>$reason,'note'=>$note,'actor_id'=>(int)$staff->id,'confirmed_at'=>$now->format(DATE_ATOM),
                 'absence'=>['identity'=>ObservationRecords::identity($d),'at'=>$absence],'registry'=>$d->observation['departure_check']['registry']??null,
@@ -127,7 +129,7 @@ final class HoldingDeparture
             NativeDomainGuard::departed($l);
             DomainReservations::releaseDeparted($l);
             // The customer email is reserved here and handed off only after commit, so a rollback sends nothing.
-            $email=self::notice($l,$record,$now,$claim);
+            $email=self::notice($l,$record,array_keys($told),$now,$claim);
             if($email!==null){$history[array_key_last($history)]['email']=$email;}
             if($email!==null){$d->update(['renewal_policy'=>[...$d->renewal_policy,'staff_holdings'=>$history]]);}
             // Only this holding's departure review and its stopped-sync alert: a departed domain never syncs again, so Resume
@@ -156,8 +158,9 @@ final class HoldingDeparture
 
     /** Reserves the one departure email (mocks 08, 08b, 08c) under the decision's locks. Returns the Email sent fact for
      * the history entry: delivery key, subject and recipient. Building the email data or a template or channel failure
-     * leaves the staff alert and never blocks the confirmation; database errors pass through to the decision. */
-    private static function notice(array $l,array $record,\DateTimeImmutable $now,?array &$claim): ?array
+     * leaves the staff alert and never blocks the confirmation; database errors pass through to the decision.
+     * The credits it names count as told, so only a later credit sends a refund email. */
+    private static function notice(array $l,array $record,array $told,\DateTimeImmutable $now,?array &$claim): ?array
     {
         $d=$l['domain'];$user=$l['user'];$identity='departure:'.$record['identity']['service_id'].':'.$record['identity']['authority_generation'];
         try{
@@ -177,6 +180,7 @@ final class HoldingDeparture
                 'support_url'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()??'','company'=>\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company()];
             $claim=ReminderDelivery::reserve((int)$d->id,$identity,'domains_domain_departed',$data,$user,$now->getTimestamp());
             if(!$claim){return null;}
+            foreach($told as $credit){Audit::append((int)$d->id,'notice_suppressed',['template'=>'domains_domain_order_refunded','at'=>$now->format(DATE_ATOM)],hash('sha256',$d->id.':'.$credit),'domain',(int)$user->id);}
             return ['delivery_key'=>hash('sha256',$d->id.':'.$identity),'subject'=>$claim['mail']?->envelope()->subject,'to'=>$claim['mail']?(string)$user->email:null];
         }
         catch(\Illuminate\Database\QueryException|\PDOException $e){throw $e;}
