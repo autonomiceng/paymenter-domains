@@ -10,12 +10,13 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** One list of a domain's DNS records, whatever lists its registrar keeps them in. */
 final readonly class DnsPage
 {
-    /** @param list<array{key:string,row:array,action:?string,index:int,sending?:bool}> $list action: the list a record is saved in, null for one we only show
+    /** @param list<array{key:string,row:array,action:?string,index:int,sending?:bool}> $list what the page shows, with a save that is not finished. action: the list a record is saved in, null for one we only show
+     * @param list<array> $confirmed the same items as last read from the registrar. Only these are opened, changed and sent
      * @param ?array $sending a save that is not finished, as the domain page tells it (ManagementProgress)
      * @param ?array $moving a nameserver change that is not finished, so nobody knows yet whether these records are in use. Once it may have been sent, it carries now, new and free: the
      *   nameservers before it (none once the last read shows the new ones), the ones it asks for and whether those are the registrar's own
      * @param ?array{state:string,wait:\DateTimeImmutable|bool|null,ready:bool,now:array,new:array} $saved the switch to these records, null while they are in use */
-    public function __construct(public OwnedDomain $domain, public array $list, public string $digest, private array $types, private bool $oneList,
+    public function __construct(public OwnedDomain $domain, public array $list, private array $confirmed, public string $digest, private array $types, private bool $oneList,
         public bool $editable, public ?array $sending, public bool $full, public ?array $failed, public ?array $saved=null, public ?array $moving=null) {}
     /** $sent: the save this page was opened after. When it failed, its record comes back in the form. */
     public static function of(Domain $d,OwnedDomain $page,int $sent=0): ?self
@@ -23,7 +24,7 @@ final readonly class DnsPage
         $dns=$page->management['dns']??[];$srv=$page->management['srv']??[];if (!isset($dns['records'])||$page->redemption) { return null; }
         $list=[];
         foreach (['dns'=>$dns['records'],'srv'=>$srv['records']??[],''=>$dns['fixed']] as $action=>$rows) { foreach ($rows as $i=>$r) { $list[]=self::item(DnsRecord::row($r),$action?:null,$i); } }
-        $oneList=RegistrarRegistry::dnsDelta($d->registrar_key);$full=count($list)>=OwnerRecords::LIMIT;
+        $confirmed=$list;$oneList=RegistrarRegistry::dnsDelta($d->registrar_key);$full=count($list)>=OwnerRecords::LIMIT;
         $progress=ManagementProgress::for($d);[$sending,$moving]=array_map(fn($setting)=>$progress[$setting]['pending']??false?$progress[$setting]:null,['dns','nameservers']);
         if ($moving['sent']??false) {
             $asked=($d->operations()->find($moving['id'])->policy['management']['input']['nameservers']??[])?:RegistrarRegistry::nameservers($d->registrar_key);
@@ -47,7 +48,7 @@ final readonly class DnsPage
         }
         usort($list,fn($a,$b)=>strnatcmp(DnsRecord::owner($a['row']),DnsRecord::owner($b['row']))?:strcmp($a['row']['type'],$b['row']['type']));
         $types=array_filter($dns['types'],fn($type)=>$type!=='SRV'||$oneList||isset($srv['records']));
-        return new self($page,array_values($list),hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&isset($dns['actions']['dns']),$sending,$full,$failed,
+        return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&isset($dns['actions']['dns']),$sending,$full,$failed,
             $dns['saved']?self::saved($d,$page,$undone==='nameservers'):null,$moving);
     }
     private static function saved(Domain $d,OwnedDomain $page,bool $failed): array
@@ -58,9 +59,9 @@ final readonly class DnsPage
     }
     private static function item(array $row,?string $action,int $index): array
     { return ['key'=>substr(hash('sha256',serialize($row)),0,16),'row'=>$row,'action'=>$action,'index'=>$index]; }
-    /** A record someone can edit, by its key. */
+    /** A saved record someone can edit, by its key. */
     public function entry(mixed $key): ?array
-    { return collect($this->list)->first(fn($item)=>$item['key']===$key&&$item['action']!==null); }
+    { return collect($this->confirmed)->first(fn($item)=>$item['key']===$key&&$item['action']!==null); }
     /** The types to choose from. Records kept in a list of their own can't become another type in one save. */
     public function types(?string $key): array
     {
@@ -71,7 +72,7 @@ final readonly class DnsPage
     public function change(?array $old,?array $row): array
     {
         $action=$old['action']??($row['type']==='SRV'&&!$this->oneList?'srv':'dns');$records=[];
-        foreach ($this->list as $item) {
+        foreach ($this->confirmed as $item) {
             if ($item['action']!==$action) { continue; }
             $next=$item===$old?$row:$item['row'];if ($next) { $records[]=$next+['_source'=>(string)$item['index']]; }
         }

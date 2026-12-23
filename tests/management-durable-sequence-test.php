@@ -86,12 +86,17 @@ same([1],$wire->writes,'Stale native owner cannot execute remaining children');
 [$d,$driver]=$setup('retire-unstarted');$op=$submit($d,$driver,'dns',$intent);$management->retire($user,$op->id);
 same(3,$d->operations()->where('action','dns')->where('state','rejected')->count(),'Retirement closes every untouched child');
 foreach($d->operations()->where('action','dns')->get() as $s){$management->run($s->id,$driver);}same([],$wire->writes,'Retired child descriptors cannot run');
-[$d,$driver]=$setup('replace-unstarted');$op=$submit($d,$driver,'dns',$intent);$replacement=$submit($d,$driver,'dns',['changes'=>[4,5]]);
-same('rejected',$op->fresh()->state,'A fresh save replaces the untouched sequence');same(3,$d->operations()->where('action','dns')->where('state','rejected')->count(),'Replacement closes all old children');
+// A save under way owns the list, sent or not: a second one was made from a list without it.
+$waits=static function($d,$driver,string $why)use($submit):void {
+    $before=$d->operations()->orderBy('id')->pluck('state','id')->all();
+    try{$submit($d,$driver,'dns',['changes'=>[4,5]]);throw new LogicException($why);}catch(DomainException $error){same(\Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::PRIOR_UNRESOLVED,$error->getMessage(),$why);}
+    same($before,$d->operations()->orderBy('id')->pluck('state','id')->all(),$why.': no request is made or closed');
+};
+[$d,$driver]=$setup('wait-unstarted');$submit($d,$driver,'dns',$intent);$waits($d,$driver,'A fresh save waits for the untouched sequence');
 // A possibly-sent unknown child owns the setting until its exact change resolves.
 [$d,$driver]=$setup('ambiguous');$op=$submit($d,$driver,'dns',$intent);$wire->lost=true;$management->run($op->id,$driver);$wire->state=[1,99];
 $management->run($op->id,$driver);same([1],$wire->writes,'Ambiguous independent state never advances');
-same($op->id,$submit($d,$driver,'dns',['changes'=>[4]])->id,'New intent cannot replace unknown sent work');
+$waits($d,$driver,'New intent cannot replace unknown sent work');
 $progress=ManagementProgress::for($d)['dns'];expect(str_contains($progress['text'],'Contact support'),'Unknown child has a support next step');same('warning',$progress['tone'],'Unknown child uses shared warning tone');
 // Freeze evidence cannot be edited after a save.
 try{$p=$op->policy;$p['management']['sequence']['preimage']=[99];\Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($op->fresh(),\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note,['policy'=>$p]);throw new LogicException('Mutable preimage');}catch(DomainException){}

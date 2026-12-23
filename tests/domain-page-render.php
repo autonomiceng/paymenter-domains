@@ -84,7 +84,7 @@ $saved=static fn(string $state='saved',array $now=['ns1.hosting.example','ns2.ho
 $dns=static function(array $keys,?array $form=null,?array $saved=null,?string $switch=null,?string $sending=null,?array $moving=null,?string $plain='Sending to the registrar…',bool $sent=false)use($rows,$domain):array {
     $list=array_map(fn($key,$i)=>['key'=>$key,'row'=>$rows[$key],'action'=>'dns','index'=>$i,'sending'=>$key===$sending],$keys,array_keys($keys));$change=['id'=>7,'plain'=>$plain,'sent'=>$sent];
     $of=$domain('example.com',['management'=>['dns'=>['label'=>'DNS records','url'=>'/domains/1/dns','actions'=>[]]]]);
-    return ['page'=>new DnsPage($of,$list,str_repeat('b',64),array_keys(DnsRecord::TYPES),true,!$sending&&$moving===null,$sending?$change:null,count($keys)>=50,null,$saved,$moving===null?null:$change+$moving),'form'=>$form,'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false,'switch'=>$switch];
+    return ['page'=>new DnsPage($of,$list,$list,str_repeat('b',64),array_keys(DnsRecord::TYPES),true,!$sending&&$moving===null,$sending?$change:null,count($keys)>=50,null,$saved,$moving===null?null:$change+$moving),'form'=>$form,'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false,'switch'=>$switch];
 };
 $new=static fn(string $type,array $in=[],array $errors=[])=>['key'=>null,'row'=>DnsRecord::blank($type,['type'=>$type]+$in),'errors'=>$errors];
 $edit=static fn(string $key,array $more=[])=>['key'=>$key,'row'=>$rows[$key]]+$more;
@@ -96,7 +96,8 @@ $dnsCases=['live-list'=>$dns($five),'live-add'=>$dns($five,$new('A')),'live-edit
     'ds-first'=>$dns($three,null,$saved('ds',$theirs)),'ds-wait'=>$dns($three,null,$saved('wait',$theirs)),'ds-unread'=>$dns($three,null,$saved('unread',$theirs)),
     'wrong-address'=>$dns($five,$wrong('A',['name'=>'shop','value'=>'shops.example.com'])),'wrong-server'=>$dns($five,$wrong('MX',['value'=>'203.0.113.25'])),'wrong-beside-cname'=>$dns($five,$wrong('TXT',['name'=>'www','value'=>'site-check=4f2a'],$five)),'wrong-cname'=>$dns($five,$wrong('CNAME',['value'=>'shops.example.com'],$five)),
     'sending'=>$dns($five,sending:'mx'),'sending-checking'=>$dns($five,sending:'mx',plain:'Checking',sent:true),'sending-slow'=>$dns($five,sending:'mx',plain:'Taking longer than usual.',sent:true),'sending-unknown'=>$dns($five,sending:'mx',plain:null,sent:true),
-    'failed'=>$dns($five,$edit('mx',['failed'=>'save'])),'failed-delete'=>$dns($five,$edit('mx',['failed'=>'delete'])),'full'=>$dns(array_fill(0,50,'a'))];
+    'failed'=>$dns($five,$edit('mx',['failed'=>'save'])),'failed-delete'=>$dns($five,$edit('mx',['failed'=>'delete'])),'full'=>$dns(array_fill(0,50,'a')),
+    'refused-changed'=>$dns($five,$edit('a',['said'=>\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::CHANGED])),'refused-waiting'=>$dns($five,$edit('a',['said'=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::HELD[\Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::PRIOR_UNRESOLVED]]),sending:'mx')];
 $row=static fn(int $prepared,array $servers=['ns1.hosting.example','ns2.hosting.example'])=>[$domain('example.com',['management'=>[...$m,'nameservers'=>['current'=>$servers]+$m['nameservers'],'dns'=>[...$m['dns'],'url'=>'/domains/1/dns','prepared'=>$prepared,'family'=>$family('dns',['state'=>'unsupported','host'=>$servers===$theirs?'other':'ours'])]]]),['daysLeft'=>129]];
 $waiting=$row(3);$waiting[0]=new OwnedDomain(...['management'=>['nameservers'=>['progress'=>['pending'=>true,'id'=>7,'text'=>'Sending to the registrar…']]+$waiting[0]->management['nameservers']]+$waiting[0]->management]+get_object_vars($waiting[0]));
 $cases+=['row-sending'=>$waiting,'row-saved'=>$row(1),'row-none'=>$row(0),

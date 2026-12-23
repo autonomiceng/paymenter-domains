@@ -75,6 +75,7 @@ trait ManagementRequests
                 if (($old->policy['management']['correction'] ?? null) !== $correction || $old->action !== $action || (int)$old->authorized_by !== (int) $actor->id || ($terms===null && ManagementSequence::replayInput($old->policy['management'] ?? null) !== $clean)) { throw new \DomainException('Management key reused.'); }
                 return $old;
             }
+            $this->recordsFree($d,$action,$correction);
             // The domain lock serializes both actors and also cleans up legacy duplicate queued choices.
             $pending=$l['operations']->sortByDesc('id')->filter(fn($peer)=>in_array($action,['lock','nameservers','contacts','contact_profile','dns','srv','auth_code_email'],true)
                 && isset($peer->policy['management']) && ManagementSequence::parentKey($peer->policy['management'] ?? null)===null && ManagementProgress::setting($peer->action)===ManagementProgress::setting($action)
@@ -112,6 +113,11 @@ trait ManagementRequests
             return ManagementSequence::create($data, $driver->prerequisite($action, $clean), $plan);
         });
     }
+    /** A DNS or SRV save is a whole list, made before the one under way changes it, so it waits for that one. Both panels ask the same before they offer an edit. */
+    private function recordsFree(Domain $d, string $action, ?string $correction): void
+    {
+        if ($correction === null && in_array($action, ['dns', 'srv'], true) && (ManagementProgress::for($d)['dns']['pending'] ?? false)) { throw new ManagementDeferred(DomainManagement::PRIOR_UNRESOLVED); }
+    }
     private function privacyRequest(Domain $seed, User $actor, string $action, string $nonce, ManagementProtocol $driver): array
     {
         return FreshTransaction::run(function () use ($seed, $actor, $action, $nonce, $driver) {
@@ -135,6 +141,7 @@ trait ManagementRequests
                 $old=$l['operations']->firstWhere('operation_key',$key);
                 if ($old && ($old->action!==$action || (int)$old->authorized_by!==(int)$actor->id
                     || ManagementSequence::intent($old->policy['management'] ?? null)!==$input)) { throw new \DomainException('Management key reused.'); }
+                if (!$old) { $this->recordsFree($l['domain'],$action,null); }
                 return [$input,$l['stamp'],AccountBindings::binding($l['account']),ManagementSequence::configuration($l),$old,ManagementSequence::confirmed($l,$action,$input)];
             });
             if ($existing) { return [null, null, $existing]; }

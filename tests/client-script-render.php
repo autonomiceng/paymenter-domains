@@ -54,7 +54,7 @@ $cases = [
     'index' => ['domains' => new LengthAwarePaginator([], 0, 25)],
     'show' => ['domain' => $domain, 'keys' => []],
     'setup' => ['domain' => $domain],
-    'dns' => ['page'=>new DnsPage(new OwnedDomain(...[...get_object_vars($domain),'management'=>['dns'=>['url'=>'/domains/1/dns']]]),[],'',['A','SRV'],true,true,null,false,null),'form'=>['key'=>null,'row'=>DnsRecord::blank('A')],'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false],
+    'dns' => ['page'=>new DnsPage(new OwnedDomain(...[...get_object_vars($domain),'management'=>['dns'=>['url'=>'/domains/1/dns']]]),[],[],'',['A','SRV'],true,true,null,false,null),'form'=>['key'=>null,'row'=>DnsRecord::blank('A')],'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false],
     'search' => $registration,
     'transfer' => [...$transfer, 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
     'pricing' => ['rows' => storefrontData()['endings'], 'guest' => true, 'testEnvironment' => false],

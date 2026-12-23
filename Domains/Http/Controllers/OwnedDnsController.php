@@ -7,9 +7,10 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement,ManagementForms,OwnerFormValidation,OwnerPorts};
-use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Presentation\DnsPage;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DomainPage};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -42,9 +43,10 @@ final readonly class OwnedDnsController
             $delete=($in['do']??null)==='delete';$type=$row['type']??'';$type=isset(DnsRecord::TYPES[$type])?$type:'A';
             // A new type shows its own fields first. The script asks for them too.
             if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$in['shown']??$type]+$row)]); }
+            if (!$page?->editable) { throw new \DomainException($page?->sending?DomainManagement::PRIOR_UNRESOLVED:(string)$page?->domain->changesRefused); }
             if ($delete?!$old:$old&&!array_diff_assoc($old['row'],$row)) { return redirect()->route('domains.domains.dns',$domain); }
             FormKeys::consume($request,$context);
-            if (!$page||$page->digest!==($in['digest']??null)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
+            if ($page->digest!==($in['digest']??null)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
             [$action,$records]=$page->change($old,$delete?null:['type'=>$type]+$row);
             $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,$action,$records+['confirmed'=>'1'],$nonce);
             return redirect()->route('domains.domains.dns',[$domain,'sent'=>$op->id]);
@@ -53,8 +55,18 @@ final readonly class OwnedDnsController
             return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$type]+$row),'errors'=>$wrong],422);
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
             UnexpectedError::log($error,'customer dns',$domain);
-            return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>$row?DnsRecord::blank($type,['type'=>$type]+$row):$old['row']??DnsRecord::blank('A'),'failed'=>($in['do']??null)==='delete'?'delete':'save'],422);
+            return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>$row?DnsRecord::blank($type,['type'=>$type]+$row):$old['row']??DnsRecord::blank('A'),'said'=>self::said($error)],422);
         }
+    }
+    /** Why a save was refused here, before anything went to the registrar. */
+    private static function said(\Throwable $error): string
+    {
+        return match(true) {
+            $error instanceof ReadDeferred=>ManagementForms::REGISTRAR_BUSY,
+            $error->getMessage()===ManagementForms::RECORDS_REQUIRED=>OwnerRecords::CHANGED,
+            $error->getMessage()===OwnerRecords::FULL=>OwnerRecords::FULL,
+            default=>DomainPage::HELD[$error->getMessage()]??UnexpectedError::CUSTOMER,
+        };
     }
     /** The switch to the registrar's nameservers, for the records the question was asked about. */
     private function use(Request $request,Domain $d,?DnsPage $page,array $in,string $nonce)

@@ -113,7 +113,7 @@ final class DomainPage
         return ['tone'=>'prog','text'=>'The registered nameservers do not match the registration settings. '.($change?'Set up DNS with your provider, then change nameservers.':($contact?'Set up DNS with your provider, then contact support to change nameservers.':'Set up DNS with your provider. Nameserver changes are currently unavailable.')),'action'=>$change ?? $contact,'asks'=>true];
     }
     /** Why changes wait, in the customer's words, by the refusal reason DomainManagement gives. */
-    private const HELD = [
+    public const HELD = [
         DomainManagement::PRIOR_UNRESOLVED => 'Changes open once an earlier change finishes.',
         ManagementForms::RECORDS_REQUIRED => 'Changes open once we’ve read this domain’s records from the registrar.',
         DomainManagement::LIFECYCLE_HELD => 'Changes are on hold for this domain right now.',

@@ -13,6 +13,7 @@
 @foreach ($hidden + ['shown' => $type] as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
 <h2>{{ $old ? 'Edit record' : 'Add record' }}</h2>
 @if ($failed)<p class="domains-error" role="alert">The registrar didn’t {{ $failed }} this record. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>@endif
+@isset($form['said'])<p class="domains-error" role="alert">{{ $form['said'] }}</p>@endisset
 <div class="domains-dns-grid">
 @include('domains::management.record-field', ['key' => 'type', 'id' => 'record-type', 'name' => 'record[type]', 'label' => 'Type', 'current' => $type, 'options' => $page->types($form['key']), 'width' => 3])
 @foreach (DnsRecord::fields($type) as $field => [$label, $help])

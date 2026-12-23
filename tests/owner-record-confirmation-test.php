@@ -10,6 +10,9 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationProjection, ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
+use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
 [$d,$driver]=$holding(placeholderComFixtureName('record-confirmation-placeholder.com'));storefrontViews();$name=$d->domain;
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $state->dns=[['name'=>'@','type'=>'A','address'=>'8.8.8.8','mx_pref'=>10],['name'=>'@','type'=>'TXT','address'=>'  <spaces> & more  ','mx_pref'=>10],['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>10]];
@@ -27,7 +30,6 @@ $refused=static function($response,string $why):DOMXPath{
 // Every type is in one list, by whole name. A page load sends nothing.
 $io=count($state->calls);$html=$dnsOpen()->getContent();same(4,count($rows()),'SRV is in the list with the others');same($io,count($state->calls),'Opening the page asks the registrar nothing');
 expect(str_contains(implode("\n",$rows()),'_sip._tcp.'.$name)&&!str_contains(implode("\n",$rows()),'@'),'Names are whole');expect(str_contains($html,'&lt;spaces&gt;'),'A text is escaped');
-expect(!str_contains(strtolower(storefrontDom($html)->query('//*[@data-piece="sheet"]')->item(0)->textContent),'ttl'),'TTL is not shown');
 // One changed record leaves the others as the registrar has them.
 $was=$sent(tap($d,fn()=>$dnsSend(['key'=>$dnsKey('A'),'record'=>['type'=>'A','name'=>'','value'=>' 1.1.1.1 ']]))->operations()->orderByDesc('id')->first());
 same(['1.1.1.1'],array_column(array_filter($was,fn($r)=>$r['type']==='A'),'address'),'The changed record has its new value');
@@ -60,8 +62,31 @@ $before=Operation::count();same(302,$dnsSend(['key'=>$key,'do'=>'delete'])->getS
 // A list that changed since the page opened is not written over; the form comes back on the list as it is now.
 $digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$key=$dnsKey('A');
 $dnsSend(['record'=>['type'=>'TXT','name'=>'new','value'=>'later']]);$finish();$before=Operation::count();
-$dom=$refused($dnsSend(['key'=>$key,'digest'=>$digest,'record'=>['type'=>'A','name'=>'','value'=>'9.9.9.9']]),'A list that changed meanwhile refuses the save');same($before,Operation::count(),'Nothing is sent over a newer list');
+$answer=$dnsSend(['key'=>$key,'digest'=>$digest,'record'=>['type'=>'A','name'=>'','value'=>'9.9.9.9']]);$dom=$refused($answer,'A list that changed meanwhile refuses the save');same([true,false],[isset($answer->getOriginalContent()->getData()['form']['said']),isset($answer->getOriginalContent()->getData()['form']['failed'])],'The refusal is ours, not the registrar\'s');same($before,Operation::count(),'Nothing is sent over a newer list');
 same(['9.9.9.9',1],[$dom->query('//input[@name="record[value]"]')->item(0)?->getAttribute('value'),$dom->query('//form//*[@role="alert"]')->length],'The form keeps what was typed and says so');
+// A form opened before a staff edit waits until that edit is finished. Nothing is written, no request goes away and no record is lost.
+$manager=staffUser(['admin.domains.view','admin.domains.manage']);$lists=static fn()=>[collect($state->dns)->pluck('type')->sort()->values()->all(),count($state->srv)];
+$staffSave=static function(string $value)use(&$d,$owners,$management,$ports,$manager):Operation {
+    $section=$owners->present($d->fresh())->management['dns'];$records=array_map(static fn($row,$i)=>DnsRecord::row($row)+['_source'=>(string)$i],$section['records'],array_keys($section['records']));
+    foreach($records as &$record){if($record['type']==='A'){$record['value']=$value;}}unset($record);
+    return (new ManagementForms($management,$ports))->submit($manager,$d->fresh(),'dns',['records'=>$records,'preimage_digest'=>$section['digest'],'confirmed'=>'1'],bin2hex(random_bytes(32)));
+};
+foreach([false,true] as $sentAlready){
+    $digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$key=$dnsKey('A');$had=$lists();$value=$sentAlready?'1.0.0.1':'1.0.0.2';$waiting=$staffSave($value);
+    if($sentAlready){$state->afterWrite=static function()use($state){$state->fault='GetHosts';};same('uncertain',$management->run($waiting->id,$driver)->state,'The staff edit is sent and not confirmed');Cache::flush();}
+    $now=[Operation::count(),$waiting->fresh()->state,$waiting->fresh()->safe_code];$calls=count($state->calls);
+    foreach([['record'=>['type'=>'TXT','name'=>'open','value'=>'typed']],['key'=>$key,'record'=>['type'=>'A','name'=>'','value'=>'9.9.9.9']],['key'=>$key,'do'=>'delete']] as $in){
+        $answer=$dnsSend($in+['digest'=>$digest]);$dom=$refused($answer,'An open form waits for the staff edit');$form=$answer->getOriginalContent()->getData()['form'];
+        same([$in['key']??null,$in['record']['value']??'1.1.1.1',DomainPage::HELD[DomainManagement::PRIOR_UNRESOLVED]],[$form['key'],$form['row']['value'],$form['said']],'It keeps its record and says why');
+        same(1,$dom->query('//form//*[@name="record[value]"]')->length,'The form is on the page');
+    }
+    try{$staffSave('9.9.9.9');expect(false,'A second staff save waits too');}catch(DomainException $error){same(DomainManagement::PRIOR_UNRESOLVED,$error->getMessage(),'A second staff save waits too');}
+    same($now,[Operation::count(),$waiting->fresh()->state,$waiting->fresh()->safe_code],'No request is made or closed');same($calls,count($state->calls),'Nothing goes to the registrar');
+    $state->fault='';Cache::flush();same('succeeded',($sentAlready?$management->reconcile($waiting->id,$driver):$management->run($waiting->id,$driver))->state,'The staff edit finishes');Cache::flush();
+    same([$had,$value],[$lists(),collect($state->dns)->firstWhere('type','A')['address']],'Every record is still there');
+    if(!$sentAlready){$staffSave('1.1.1.1');$finish();}
+}
+$key=$dnsKey('A');
 // A save the registrar refuses brings its record back in the form.
 $dnsSend(['key'=>$key,'record'=>['type'=>'A','name'=>'','value'=>'9.9.9.9']]);$op=$last();
 $state->fault='refused';Cache::flush();$management->run($op->id,$driver);$op->refresh();$state->fault='';

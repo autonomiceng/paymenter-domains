@@ -1,4 +1,4 @@
-{{-- MIT, Copyright (c) 2026 Autonomic Engineering. A domain's DNS records: one list, one record edited at a time. $form is the open record form: key, row, errors, failed, delete. --}}
+{{-- MIT, Copyright (c) 2026 Autonomic Engineering. A domain's DNS records: one list, one record edited at a time. $form is the open record form: key, row, errors, said (why we refused it), failed (what the registrar refused), delete. --}}
 @use('Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord')
 @use('Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords')
 @use('Paymenter\Extensions\Servers\Domains\Presentation\DsState')
@@ -48,7 +48,8 @@
 </form>
 </dialog>
 @endif
-@if ($form && $form['key'] === null)@include('domains::management.dns-form')@endif
+{{-- A new record, or one whose row now shows a change that is not finished. --}}
+@if ($form && !in_array($form['key'], array_column($page->list, 'key'), true))@include('domains::management.dns-form')@endif
 @if ($page->list)
 <div role="table" aria-label="DNS records">
 <div class="domains-dns-row domains-dns-head" role="row"><span role="columnheader">Name</span><span role="columnheader">Type</span><span role="columnheader">Value</span><span role="columnheader"><span class="domains-sr">Edit</span></span></div>
@@ -70,6 +71,7 @@
 </section>
 </div>
 @include('domains::partials.client-script')
-@include('domains::management.management-poll')
+{{-- The poll reloads the page, which would lose what is typed. --}}
+@unless ($form)@include('domains::management.management-poll')@endunless
 </div></div>
 @endcomponent

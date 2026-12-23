@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsSequence;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationProjection, ObservationSchema};
-use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RecordFamilies};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
@@ -50,7 +50,8 @@ $restoreSeed();$d=$d->fresh();$wire->writes=[];
 same([['A','','192.0.2.1'],['TXT','','v=spf1 -all'],['SRV','','sip.example.com'],['CNAME','www','example.net']],array_map(fn($row)=>[$row['type'],$row['name'],$row['value']],$form()),'Every record we write is on the form');
 same([['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example.com','mx_pref'=>10]],$section()['fixed'],'A CAA record is only shown');
 expect(!str_contains(json_encode($section()),'original')&&!str_contains(json_encode($section()),'opaque'),'Provider record IDs stay server-side');
-expect(str_contains($text($page()->query('//li[@id="dns"]/span[contains(@class,"domains-row__v")]')->item(0)),'5 records'),'The row counts every record, read-only ones too');
+same(5,array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],'count','kind')['dns'],'The row counts every record, read-only ones too');
+$shown=$dnsOpen()->getOriginalContent()->getData()['page']->list;same([5,[]],[count($shown),array_filter($shown,static fn($item)=>array_key_exists('ttl',$item['row']))],'The page has every record, and no TTL');
 // The form with one record's value changed, by its type.
 $edited=function(string $type,string $value)use($form):array{$rows=$form();$rows[array_search($type,array_column($rows,'type'),true)]['value']=$value;return $rows;};
 // One edited row changes; every other row, ID and TTL stays.

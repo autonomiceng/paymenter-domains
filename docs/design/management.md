@@ -184,7 +184,8 @@ our last DS removal, and when DS was never read. `DsState::nameserversWait` deci
 `/domains/<id>/dns` shows every record the registrar keeps in one list, SRV included. A customer adds, edits or
 deletes one record; `OwnerRecords::replacement` puts it into the full list that `ManagementForms` already takes, so
 the staff dialog and the page share one save. The page carries a digest of the list it showed, and a save against
-another list is refused. The types, their fields and their checks are one table, `Management/Records/DnsRecord`.
+another list is refused. A save is built from the records last read, never from a list that shows a change under way.
+The types, their fields and their checks are one table, `Management/Records/DnsRecord`.
 Enom keeps SRV in a list of its own, so a saved record cannot change between SRV and another type there.
 
 While the domain uses other nameservers, the same page edits the records the registrar keeps for later. Its switch
@@ -207,7 +208,8 @@ a sealed unclear reply can only be read back. Privacy keeps its existing payment
 
 Under the domain lock, new nonces for the same unfinished setting return its operation. A new
 choice retires an older definitely-unsent, unsealed request; claimed or sealed work finishes
-first. DNS/SRV share a setting, as do contact profile creation and contact association. Once a
+first. DNS/SRV share a setting and are the exception: each save holds a whole list, so a new one is refused until the
+earlier change finishes or is retired. Contact profile creation and contact association share one too. Once a
 request has definitely failed, an explicit retry may create a new operation.
 
 Both pages show stored progress on the control. Staff Livewire and the owner-only read endpoint
