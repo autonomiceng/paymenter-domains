@@ -134,7 +134,7 @@ final class StaffReviewHistory
         if ($op->action==='renew') {
             try { if ($at=($renewal??RenewalAttempt::of($op))->windowStart()) { return $at; } } catch (\Throwable) {}
         } elseif (AcquisitionAttempt::key($op->action)) {
-            try { if ($at=$op->acquisitionAttempt()?->sentAt()) { return $at; } } catch (\Throwable) {}
+            try { if (($a=$op->acquisitionAttemptFacts())?->sealedAt && !$a->released) { return $a->sealedAt; } } catch (\Throwable) {}
         } else {
             try { if ($at=$op->managementAttempt()?->sealedAt()) { return $at; } } catch (\Throwable) {}
         }
