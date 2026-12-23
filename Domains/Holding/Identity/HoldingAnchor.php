@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use Paymenter\Extensions\Servers\Domains\{Operations\Reconciliation\OperationTerminalProof, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionMapping;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -29,6 +30,22 @@ final readonly class HoldingAnchor
         $previous = clone $d; $previous->authority_generation--;
         return $history->every(fn ($row) => OperationTerminalProof::safe($row, $previous));
     }
+    /** The date and the number of steps after the restores staff confirmed from this confirmed date on (StaffHoldingReview). @return array{?string,int} */
+    private static function restored(Domain $d, ?string $expiry): array
+    {
+        $steps = 0;
+        foreach ($d->renewal_policy['staff_holdings'] ?? [] as $row) {
+            if (($row['action'] ?? null) === 'restored' && $expiry !== null && ($row['before']['expiry'] ?? null) === $expiry) { $expiry = $row['after']['expiry']; $steps++; }
+        }
+        return [$expiry, $steps];
+    }
+    /** The completed operation still proves the holding when only confirmed restores moved its date since. */
+    public static function completed(Operation $op, Domain $d, AccountBinding $binding): bool
+    {
+        $was = clone $d; $from = $op->confirmed_expires_at?->format('Y-m-d');
+        if (self::restored($d, $from)[0] === $d->provider_expires_at?->format('Y-m-d')) { $was->provider_expires_at = $from; }
+        return RenewalAuthority::completed($op, $was, $binding);
+    }
     public static function resolve(array $l): self
     {
         $d = $l['domain']; $a = $d->renewal_policy['billing_anchor'] ?? [];
@@ -37,7 +54,8 @@ final readonly class HoldingAnchor
         $source = $l['identity_source'];
         if (($a['expiry'] ?? null) !== $d->provider_expires_at?->format('Y-m-d')) { throw new \DomainException('Confirmed renewal anchor requires review.'); }
         if ($source['kind'] === 'adoption') {
-            $h = $source['holding']; $revision = $h['confirmed_revision']; $expiry = $h['expiry']; $last = null;
+            $h = $source['holding']; $last = null;
+            [$expiry, $steps] = self::restored($d, $h['expiry']); $revision = $h['confirmed_revision'] + $steps;
             foreach ($l['operations'] as $op) {
                 if ($op->action !== 'renew' || $op->state !== 'succeeded') { continue; }
                 $historical = clone $d; $historical->provider_expires_at = $op->confirmed_expires_at;
@@ -46,7 +64,7 @@ final readonly class HoldingAnchor
                     || $op->expected_expires_at?->format('Y-m-d') !== $op->confirmed_expires_at?->format('Y-m-d')
                     || !RenewalAuthority::completed($op, $historical, $binding)) { throw new \DomainException('Adoption renewal revision chain requires review.'); }
                 RenewalAuthority::requireCostAnchor($op);
-                $expiry = $op->confirmed_expires_at->format('Y-m-d'); $revision++; $last = $op;
+                [$expiry, $steps] = self::restored($d, $op->confirmed_expires_at->format('Y-m-d')); $revision += 1 + $steps; $last = $op;
             }
             if ($d->confirmed_revision !== $revision || $d->provider_expires_at?->format('Y-m-d') !== $expiry
                 || ($a['confirmed_revision'] ?? null) !== $revision) { throw new \DomainException('Adoption current revision requires review.'); }
@@ -58,7 +76,7 @@ final readonly class HoldingAnchor
             }
             if (($a['kind'] ?? null) !== 'completed_operation' || $prior?->id !== $last->id) { throw new \DomainException('Latest adopted renewal anchor requires review.'); }
         }
-        if (!$prior || !RenewalAuthority::completed($prior, $d, $binding)) { throw new \DomainException('Completed renewal anchor requires review.'); }
+        if (!$prior || !self::completed($prior, $d, $binding)) { throw new \DomainException('Completed renewal anchor requires review.'); }
         return new self('completed_operation', $prior);
     }
 }

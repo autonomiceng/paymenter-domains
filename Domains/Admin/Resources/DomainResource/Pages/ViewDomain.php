@@ -136,7 +136,7 @@ class ViewDomain extends RecordDetailPage
         foreach ($this->familyState()['rows'] as $family) { if (isset($family['hosting'])&&Facts::serviceUrl($family['hosting'])===null) { unset($family['hosting']); } $records[$family['kind']]=['family'=>$family,'progress'=>DomainDecisions::progress($this->managementProgress(),$family['kind'])]; }
         foreach (array_intersect_key(self::ROWS,$edits) as $label=>$row) { $records[$row]+=['records'=>[],'actions'=>$edits[$label]]; }
         // Only the customer's own Off leaves manual renewal to block.
-        if (isset($facts['Renewal'])) { $records['auto_renew']=['actions'=>array_filter(['stop'=>$facts['Renewal']['value']!=='Off'||($facts['Renewal']['ownerOff']??false),'resume'=>true],fn(bool $offered,string $name)=>$offered&&(($this->cachedActions[$name]??null)?->isVisible()??false),ARRAY_FILTER_USE_BOTH)]; }
+        if (isset($facts['Renewal'])) { $records['auto_renew']=['actions'=>array_filter(['stop'=>$facts['Renewal']['value']!=='Off'||($facts['Renewal']['ownerOff']??false),'resume'=>true,'restored'=>true],fn(bool $offered,string $name)=>$offered&&(($this->cachedActions[$name]??null)?->isVisible()??false),ARRAY_FILTER_USE_BOTH)]; }
         return $this->sheet=DomainSheet::of(($this->status()['key']??null)===State::Redemption->value,$records,$facts['Open invoice']??null);
     }
     private function absenceReadAt(): ?int { return HoldingDeparture::absenceAt($this->getRecord()); }
@@ -241,7 +241,7 @@ class ViewDomain extends RecordDetailPage
             ->visible(fn()=>$user&&(int)$user->id!==(int)Auth::id()&&Auth::user()?->hasPermission('admin.users.impersonate'))
             ->action(function()use($user,$d):void { session()->put('impersonating',$user->id); $this->redirect(route('domains.domains.show',$d->id)); });
     }
-    /** Stop and Resume sit on the Renewal row, and stay page actions so their dialogs need no row. */
+    /** Stop, Resume and Confirm restore sit on the Renewal row, and stay page actions so their dialogs need no row. */
     public function cacheInteractsWithHeaderActions(): void
     {
         parent::cacheInteractsWithHeaderActions();

@@ -7,7 +7,9 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Data\{
     Action, Disposition, Query, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{HoldingAnchor, HoldingLocks};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\DomainObservation;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -181,4 +183,11 @@ same([1, 'redemption', 'redemption'], $sweep('2027-11-22', null), 'An unreachabl
 same([1, 'redemption', 'redemption'], $sweep('2027-12-22', ['pending delete']), 'Pending delete stays in redemption');
 same([1, 'expired', 'expired'], $sweep('2027-12-23', ['active']), 'The registry listing neither state ends it');
 same([1, 'expired', 'expired'], $sweep('2027-12-24', null), 'An unreachable registry never starts redemption');
+// Staff restored it at NameSilo: sync shows the later date, and once they confirm it the registry is not asked again.
+require_once __DIR__.'/Support/staff-panel.php'; app()->instance(AccountBindings::class, $renewBindings);
+$wire->expiry = '2028-10-18'; (new DomainObservation($renewBindings, $clock, new AccountReadBudget($clock)))->run($holding->id);
+same(null, restoreRefusal($holding, staffUser(['admin.domains.view', 'admin.domains.manage', 'admin.domains.holdings.restored']), $clock), 'Staff confirm a NameSilo restore');
+same(['2028-10-18', 2], [$holding->fresh()->provider_expires_at->format('Y-m-d'), $holding->fresh()->confirmed_revision], 'The confirmed date follows NameSilo');
+same('completed_operation', DB::transaction(fn () => HoldingAnchor::resolve(HoldingLocks::take($holding)))->kind, 'The restored holding can be billed');
+same([0, 'active', 'active'], $sweep('2027-12-25', ['redemption period']), 'A restored domain is active');
 echo "Native NameSilo no-ID completion and ordinary renewal admission passed\n"; $nativeSuccessful = true;

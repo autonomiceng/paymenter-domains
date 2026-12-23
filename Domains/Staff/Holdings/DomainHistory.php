@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** One domain's history: registrar requests, staff holds, releases and renewal changes, customer auto-renew changes and departure reads, newest first. Read by the History tab and the Activity rail. */
 final class DomainHistory
 {
-    private const HOLDINGS = ['stop' => 'Auto-renew turned off', 'resume' => 'Auto-renew turned on', 'reprice' => 'Renewal price updated', 'resume_observation' => 'Sync resumed'];
+    private const HOLDINGS = ['stop' => 'Auto-renew turned off', 'resume' => 'Auto-renew turned on', 'restored' => 'Restore confirmed', 'reprice' => 'Renewal price updated', 'resume_observation' => 'Sync resumed'];
     /** @param ?DomainStateInputs $in the page's own reader @return list<Operation|array> */
     public static function entries(Domain $domain, ?DomainStateInputs $in=null): array
     {

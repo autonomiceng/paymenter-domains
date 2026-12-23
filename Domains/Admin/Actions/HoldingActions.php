@@ -16,12 +16,13 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingNativeIdentity;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 /** Owned holding actions only; native service controls remain upstream. */
 final class HoldingActions
 {
     /** Default actions while Auto-renew is on or staff have stopped it. */
     public const LABELS=['stop'=>'Turn off','resume'=>'Turn on'];
-    private const DONE=['stop'=>'Auto-renew turned off','resume'=>'Auto-renew turned on'];
+    private const DONE=['stop'=>'Auto-renew turned off','resume'=>'Auto-renew turned on','restored'=>'Restore confirmed'];
     private const CHANGED='This domain changed. Reload the page and try again.';
     /** Service refusals => the dialog's failure line. Unknown refusals get the generic line. */
     private const FAILURES=[
@@ -32,20 +33,23 @@ final class HoldingActions
         StaffSettingsReview::KEY_USED=>self::CHANGED,HoldingNativeIdentity::AUTHORITY_CHANGED=>self::CHANGED,
         StaffHoldingReview::HISTORY_FULL=>'History for this domain is full. Ask your site admin.',
         StaffHoldingReview::RESUME_UNPROVEN=>"The service isn't active, the registration isn't confirmed yet, or the service has an immediate cancellation. Check the service, then try again.",
+        StaffHoldingReview::RESTORE_OWED=>'Cancel the open renewal request or invoice, then try again.',
+        StaffHoldingReview::RESTORE_UNREAD=>"The registrar didn't confirm this date, so press Sync now and try again.",
     ];
     public static function make(Domain $d): array
     {
         if(!Staff::can('admin.domains.manage')){return [];}
         try{$l=HoldingLocks::take($d,advisory:true);$stamp=StaffHoldingReview::stamp($l);$stopped=RenewalStop::blocked($l);}catch(\Exception){return [];}
+        try{$restored=StaffHoldingReview::restorable($l,app(Clock::class)->now());}catch(\Exception){$restored=null;}
         $out=[];
         foreach(StaffHoldingReview::ACTIONS as$name=>$unused){
             $block=$name==='stop'&&!$stopped&&RenewalStop::ownerOff($l);
-            $label=$block?'Block renewals':self::LABELS[$name];
-            $confirm=$block?$label:$label.' auto-renew';
+            $label=$block?'Block renewals':(self::LABELS[$name]??StaffHoldingReview::ACTIONS[$name]);
+            $confirm=$block||$name==='restored'?$label:$label.' auto-renew';
             $out[]=Action::make($name)->label($label)->color('gray')->modalSubmitAction(fn(Action $action)=>$name==='stop'?$action->color('danger'):$action)
-                ->visible(fn()=>Staff::can(StaffHoldingReview::permission($name))&&($name==='stop'?!$stopped&&DomainDecisions::registered($d):$stopped))
+                ->visible(fn()=>Staff::can(StaffHoldingReview::permission($name))&&match($name){'stop'=>!$stopped&&DomainDecisions::registered($d),'resume'=>$stopped,'restored'=>$restored!==null})
                 ->requiresConfirmation()->modalHeading($confirm.'?')->modalSubmitActionLabel($confirm)
-                ->modalDescription(self::description($name,$block))->modalWidth('lg')
+                ->modalDescription(self::description($name,$block,$restored))->modalWidth('lg')
                 ->schema([Hidden::make('review_key')->default(fn()=>StaffHoldingReview::ticket((int)Auth::id(),(int)$d->id,$name,$stamp,app(Clock::class))),
                     Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(3)
                         ->rules(['regex:'.StaffReason::SINGLE_LINE])->validationMessages(['regex'=>'Use one line.'])])
@@ -65,12 +69,13 @@ final class HoldingActions
         }
         return $out;
     }
-    public static function description(string $action,bool $block=false): string
+    public static function description(string $action,bool $block=false,?string $restored=null): string
     {
         return match($action){
             'stop'=>($block?'The customer won’t be able to renew manually or turn auto-renew back on.':'Stops new renewal invoices.')
                 .' Invoices already sent stay payable, and renewal requests already created may still run.',
             'resume'=>'Restarts renewal invoices and removes any pending service cancellation.',
+            'restored'=>'Moves the expiry date to '.StaffTime::day($restored).', so reminders and renewal invoices follow it.',
         };
     }
 }

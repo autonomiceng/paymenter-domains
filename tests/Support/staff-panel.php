@@ -44,6 +44,14 @@ function staffUser(array $permissions): App\Models\User
     return App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Staff','email'=>'staff-'.App\Models\User::count().'@example.test',
         'password'=>'synthetic-password','role_id'=>$role->id]);
 }
+/** Staff confirm that this domain was restored at the registrar. Gives the refusal, or null once it is confirmed. */
+function restoreRefusal(Domain $d, App\Models\User $staff, Paymenter\Extensions\Servers\Domains\Contracts\Clock $clock): ?string
+{
+    $review=new Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview($clock);
+    $stamp=$review::stamp(Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d->fresh(),advisory:true));
+    try { $review->run($staff,(int)$d->id,'restored',$review::ticket((int)$staff->id,(int)$d->id,'restored',$stamp,$clock),'Restored at the registrar'); return null; }
+    catch (DomainException $refused) { return $refused->getMessage(); }
+}
 /** The table standard: one pager of 25 (50 or 100), a search that says what it searches, one-line cells, money on the right. */
 function staffTableStandard(mixed $page, ?string $search, array $oneLine=[], array $money=[]): void
 {
