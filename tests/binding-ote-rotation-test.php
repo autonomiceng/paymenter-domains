@@ -65,7 +65,7 @@ foreach ([30 => true, 31 => false] as $id => $upgradeFirst) {
         $local->setProcessing($id, true, syntheticActivation());
     }
     // Both a same-key upgrade followed by rotation and a direct reviewed rotation must work.
-    $before = count($wire->calls);
+    $before = count($wire->calls);$orders = $account->fresh()->processing_enabled;
     $replacement = ['api_key' => 'placeholder-ote-replacement-'.$id];
     $rotated = null;
     try { $rotated = $local->configure($id, 'namesilo', Environment::Test, $replacement, $review($id)); }
@@ -73,7 +73,7 @@ foreach ([30 => true, 31 => false] as $id => $upgradeFirst) {
     expect($rotated !== null, 'Reviewed OTE key rotation must succeed on the retained account');
     same($before + 1, count($wire->calls), 'Rotation authenticates exactly once outside locks');
     same($binding->fingerprint, $rotated->fingerprint, 'Rotation keeps the original binding');
-    same([$identity, false, null], [$account->fresh()->stable_identity, $account->fresh()->processing_enabled, $account->fresh()->live_site], 'Rotation keeps TEST lineage and pauses processing');
+    same([$identity, $orders, null], [$account->fresh()->stable_identity, $account->fresh()->processing_enabled, $account->fresh()->live_site], 'Rotation keeps TEST lineage and leaves Orders as staff left them');
     expect($local->configurationAvailable($id), 'Rotated retained enrollment is readable');
     $currentRevision = $local->credentialRevision($binding);
     if ($revision !== null) { $refuse(fn () => $local->requireCredentialRevision($binding, $revision)); }
