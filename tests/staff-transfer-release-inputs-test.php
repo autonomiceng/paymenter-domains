@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 require __DIR__.'/Support/staff-transfer.php';
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
@@ -21,7 +21,7 @@ $before=$row->getRawOriginal();commerceReject(fn()=>$run($row,'release'));
 same($before,$row->fresh()->getRawOriginal(),'Invalid transfer release leaves evidence intact');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$row->id])->assertActionHidden('release');
 expect((RequestFacts::notice($row)['action']??null)!=='release','Invalid transfer notice has no release');
-same(false,OperationActions::relevant('release',$row),'Invalid transfer page has no release');
+same(false,RequestOffers::relevant('release',$row),'Invalid transfer page has no release');
 same(false,HeldRelease::offered($row,$clock->now()),'Transfer release eligibility requires saved inputs');
 // A page that offered Release hold must not keep offering it once the deadline passes during an action (RequestReads::renew).
 $row=$newTransfer(placeholderComFixtureName('staff-transfer-cutoff-placeholder.com'),0,true,true);$run($row,'hold');$row=$row->fresh();

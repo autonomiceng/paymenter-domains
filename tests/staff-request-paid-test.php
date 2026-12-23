@@ -63,7 +63,7 @@ $says('accepted and waiting for its charge','Sent. Waiting for the registrar cha
 $saved=DB::table('domains_operations')->where('id',$op->id)->first(['action','payload','state','safe_code']);
 DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'queued','safe_code'=>null,'action'=>'transfer']);
 $transfer=$op->fresh();$transfer->payload=[...($transfer->payload??[]),'epp'=>''];
-same('code',\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::customerOwes($transfer),'Fixture: the transfer has no auth code');
+same('code',\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::customerOwes($transfer),'Fixture: the transfer has no auth code');
 expect(RequestFacts::reason($transfer,false)!==RequestFacts::PAID_QUEUED,'A transfer without its auth code does not read as on its way');
 DB::table('domains_operations')->where('id',$op->id)->update((array)$saved);
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);

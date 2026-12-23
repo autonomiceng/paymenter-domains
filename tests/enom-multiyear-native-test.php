@@ -95,7 +95,7 @@ foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['14.00'
     $heldRow = DB::table('domains_operation_evidence')->where(['operation_id' => $held->id, 'kind' => 'held'])->first();
     DB::table('domains_operation_evidence')->where('id', $heldRow->id)->update(['evidence' => 'synthetic-unreadable-renewal-proof']);
     try {
-        same(false, \Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::relevant('resume_reads', $held->fresh()),
+        same(false, \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::relevant('resume_reads', $held->fresh()),
             'Unreadable encrypted proof has no eligible read-resume action');
     } catch (\Illuminate\Contracts\Encryption\DecryptException) { $unreadable[] = $reason; }
     finally { DB::table('domains_operation_evidence')->where('id', $heldRow->id)->update(['evidence' => $heldRow->evidence]); }

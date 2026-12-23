@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\{HistoryRecovery, OperationActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\HistoryRecovery;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountSpendingHolds;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
@@ -31,12 +31,12 @@ final class PaidUncertainty
         if ($stand==='checking') {
             $check=$op->policy['status_check'];
             return ['check_label'=>'Next check with '.self::registrar($op),'next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,
-                'title'=>$facts['auto_renew']??self::holdSummary($op),'tone'=>'info','action'=>OperationActions::statusAction($op)];
+                'title'=>$facts['auto_renew']??self::holdSummary($op),'tone'=>'info','action'=>RequestOffers::statusAction($op)];
         }
         if (isset($facts['auto_renew']) && (!isset($facts['outcome']) || RegistrarCheck::stopped($op))) {
             $sent=isset($facts['outcome']);
             return ['title'=>$sent?'Checks stopped, so turn off auto-renew at NameSilo.':$facts['auto_renew'],'tone'=>'warning','link'=>'domain',
-                'action'=>$sent?OperationActions::statusAction($op):(OperationActions::relevant('release',$op)?'release':null),
+                'action'=>$sent?RequestOffers::statusAction($op):(RequestOffers::relevant('release',$op)?'release':null),
                 'fallback'=>$sent?'Checks stopped, so ask staff to check status once auto-renew is off at NameSilo.':'Ask staff to release the hold once auto-renew is off at NameSilo.'];
         }
         if ($stand==='unclear') {
@@ -46,7 +46,7 @@ final class PaidUncertainty
         }
         $step=RegistrarCheck::step($op);
         $recover=HistoryRecovery::available($op);
-        $notice=['tone'=>'warning','action'=>$recover?HistoryRecovery::NAME:OperationActions::statusAction($op)];
+        $notice=['tone'=>'warning','action'=>$recover?HistoryRecovery::NAME:RequestOffers::statusAction($op)];
         if ($recover) { return $notice+['title'=>HistoryRecovery::CAUSE,'fallback'=>'Enom’s reply was lost, so ask domain staff to check its order history.']+($step??[]); }
         if (HistoryRecovery::tooOld($op)&&!in_array(RegistrarCheck::status($op)['outcome']??null,['awaiting_answer','not_checked','deferred'],true)) { return $notice+['title'=>HistoryRecovery::TOO_OLD]; }
         if ($step) { return $notice+$step; }

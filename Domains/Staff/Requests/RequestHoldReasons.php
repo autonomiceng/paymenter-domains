@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
@@ -28,9 +27,9 @@ final class RequestHoldReasons
         $profile=ContactProfileHold::CODE===$op->safe_code?ContactProfileHold::releaseBlocked($op):null;
         [$feature,$switch]=match($op->action){'register'=>['registration','Registrations'],'transfer'=>['transfer','Transfers'],'renew'=>['renewal','Renewals'],default=>['management','DNS, nameservers and contacts']};
         $fix=match($op->safe_code){
-            'staff_review_required'=>$account?->processing_enabled&&OperationActions::relevant('release',$op)?self::staffHold($op):$staff+['cause'=>''],
+            'staff_review_required'=>$account?->processing_enabled&&RequestOffers::relevant('release',$op)?self::staffHold($op):$staff+['cause'=>''],
             'new_account_review_required'=>['blocked'=>NewAccountLimits::read()===null?NewAccountLimits::UNREADABLE:null],
-            'pre_send_interrupted','renewal_term_refused','registry_details_unsupported','acquisition_definitely_unsent'=>OperationActions::relevant('release',$op)?$staff:$outcome,
+            'pre_send_interrupted','renewal_term_refused','registry_details_unsupported','acquisition_definitely_unsent'=>RequestOffers::relevant('release',$op)?$staff:$outcome,
             'processing','processing_off'=>$account?->processing_enabled?$staff:$orders,
             'funding','balance','registrar_balance_insufficient_or_unknown','registrar_balance_insufficient'=>['link'=>'registrars','link_label'=>'Go to balance','line'=>BalanceRetries::MESSAGE,'fallback'=>'The registrar balance is too low, so ask billing staff to add funds and release the hold.'],
             'awaiting_acceptance','write_disabled','write_acceptance_required','renewal_acceptance_required','late_renewal_paused','grace_capability_unaccepted'=>

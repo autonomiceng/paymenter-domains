@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use App\Models\{Credit, Role, Server, Service};
 use Illuminate\Support\Facades\{Auth, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
@@ -260,7 +260,7 @@ try {
     (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock, $ports))->operation($registrationId);
     $held = Operation::findOrFail($registrationId);
     same(['held', 'write_disabled'], [$held->state, $held->safe_code], 'Worker saves a no-send hold');
-    expect(OperationActions::relevant('release', $held), 'Staff can otherwise release this held purchase');
+    expect(RequestOffers::relevant('release', $held), 'Staff can otherwise release this held purchase');
     expect(RequestHoldReasons::releaseBlocked($held) !== null, 'Release is blocked until Live Management is on');
     config(['domains.namesilo_live.management' => true]);
     same(null, RequestHoldReasons::releaseBlocked($held->fresh()), 'Restoring Live Management removes that block');
@@ -337,19 +337,19 @@ foreach($orders as $action=>$scenarios){
         $op=$claims->finish($claim[0],holdReason:$held);
         same(['held','contact_profile_proof_required',false],[$op->state,$op->safe_code,$op->acquisitionAttemptFacts()?->sealed()],
             'The contact failure holds the funded purchase without sealing it');
-        expect(!OperationActions::relevant('release',$op)&&!ContactStepRetries::readmit($op->id,$clock),
+        expect(!RequestOffers::relevant('release',$op)&&!ContactStepRetries::readmit($op->id,$clock),
             'A terminal contact cannot be readmitted after acceptance is restored');
         $creditBefore=$creditMinor();$refusal=null;
         if($scenario==='lost'){
             // Once NameSilo shows the domain, the purchase may have gone through: no close and no return.
             $op->domain->update(['provider_domain_id'=>'synthetic-provider-id']);
             try{$cancel($op->fresh(),$refundTicket($op->fresh()));}catch(OperationRefused $e){$refusal=$e->reason;}
-            same([false,OperationFailure::ProviderEvidence,'held',0],[OperationActions::relevant('refund',$op->fresh()),$refusal,$op->fresh()->state,$creditMinor()-$creditBefore],
+            same([false,OperationFailure::ProviderEvidence,'held',0],[RequestOffers::relevant('refund',$op->fresh()),$refusal,$op->fresh()->state,$creditMinor()-$creditBefore],
                 'Staff cannot close or return payment once the purchase may have been sent');
             $op->domain->update(['provider_domain_id'=>null]);$op->refresh();$refusal=null;
         }
         // A possibly sent contact with no purchase sent bought nothing, so staff can close and return payment once.
-        $offered=OperationActions::relevant('refund',$op);$ticket=$refundTicket($op);
+        $offered=RequestOffers::relevant('refund',$op);$ticket=$refundTicket($op);
         try{$cancel($op,$ticket);}catch(OperationRefused $e){$refusal=$e->reason;}
         $current=$op->fresh();
         if($refusal===null){

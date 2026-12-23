@@ -3,7 +3,7 @@
 declare(strict_types=1);
 // Native funding/authority locks and the real read adapter are needed to prove automatic completion without another purchase.
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{RuntimeComposition, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDispatch, RuntimeSchema, RuntimeWork};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, HistoryAcceptances, WriteFeatures};
@@ -136,7 +136,7 @@ try{$narrow->acquire($binding,RequestOrigin::Background);expect(false,'Configure
 DB::table('domains_read_budgets')->delete();$op=$prepare('missed-window');$clock->instant=$now->modify('+7 days');
 Queue::fake();app(RuntimeDispatch::class)->enqueue($op->id);
 expect(Queue::pushed(RunOperation::class)->contains(fn($job)=>$job->operationId===$op->id),'Deadline notice does not wait behind an old runtime backoff');
-$r=$reconcile->run($op->id);same(true,OperationActions::readLimit($r),'Deadline has a recovery action even before five polls');
+$r=$reconcile->run($op->id);same(true,RequestOffers::readLimit($r),'Deadline has a recovery action even before five polls');
 same(false,TransferPolling::due($r,$clock->now()->getTimestamp()),'Surfaced deadline stops automatic no-op jobs');
 // A due read reserves its next poll before I/O; failed replies must not look like a not-due check.
 $op=$prepare('read-outage');expect(TransferPolling::due($op,$clock->now()->getTimestamp()),'Outage transfer is due');

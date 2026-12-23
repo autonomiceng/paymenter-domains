@@ -3,8 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\{Admin\Support\PricingEditorNotice, Staff\Access\Staff, Staff\Requests\StaffOperationReview};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\{Admin\Support\PricingEditorNotice, Staff\Access\Staff, Staff\Requests\RequestOffers, Staff\Requests\StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, RetailLine};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureProof;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
@@ -30,7 +29,7 @@ final class NativeDomainGuard
     {
         // A shared invoice cannot tell us which domain staff meant to cancel.
         $requests=Operation::where('invoice_id',$invoice->id)->limit(2)->get();
-        $step=$requests->count()===1&&Staff::can()&&OperationActions::relevant('refund',$requests->first())
+        $step=$requests->count()===1&&Staff::can()&&RequestOffers::relevant('refund',$requests->first())
             ?StaffGrants::step('Use Cancel and refund on the domain request.',Staff::VIEW,'admin.domains.manage',StaffOperationReview::permission('refund'),'admin.invoices.update')
             :StaffGrants::step('Review the domain request and its payments on the Domains page.',Staff::VIEW);
         return 'This invoice is paid. '.$step.' '.StaffGrants::step('Use a credit note for other charges.','admin.adjustment_notes.viewAny','admin.adjustment_notes.create');

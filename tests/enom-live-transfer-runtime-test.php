@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use App\Models\Credit;
 use Illuminate\Support\Facades\{Auth, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
@@ -269,8 +269,8 @@ same([
 
 $refused = $cutoffOrders['wire refusal']->fresh();
 Auth::setUser($staff);
-expect(!OperationActions::relevant('release', $refused), 'The expired transfer still cannot be released for purchase');
-expect(OperationActions::relevant('refund', $refused), 'Staff can cancel and credit the transfer proved unsent at cutoff');
+expect(!RequestOffers::relevant('release', $refused), 'The expired transfer still cannot be released for purchase');
+expect(RequestOffers::relevant('refund', $refused), 'Staff can cancel and credit the transfer proved unsent at cutoff');
 $credit = static fn (): int => PricingRule::minor((string) (Credit::where('user_id', $user->id)
     ->where('currency_code', 'USD')->value('amount') ?? '0.00'));
 $expectedCredit = $credit() + PricingRule::minor($refused->amount);

@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations, StepKey};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -74,7 +73,7 @@ final class StaffReviewHistory
             $action==='release'&&$before===ContactProfileHold::CODE&&($entry['automatic']??false)=>'Contact retry queued',
             $action==='release'&&$before==='contact_details_required'=>'Contact details updated',
             $action==='release'&&$before==='new_account_review_required'=>'Domain confirmed',
-            $action==='release'&&($entry['before']['state']??null)==='held'&&isset(OperationActions::KIND[$op->action])&&in_array($before,\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::READ_CODES,true)=>ucfirst(OperationActions::KIND[$op->action]).' queued',
+            $action==='release'&&($entry['before']['state']??null)==='held'&&isset(RequestOffers::KIND[$op->action])&&in_array($before,\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::READ_CODES,true)=>ucfirst(RequestOffers::KIND[$op->action]).' queued',
             $action==='credit'&&$op->funding_basis==='complimentary'=>'Order closed',
             // A transfer resume is one manual check (OperationReconciliation::resume); automatic checks stay stopped.
             $action==='resume_reads'&&$op->action==='transfer'=>'Status check requested',

@@ -8,6 +8,7 @@ use Filament\Notifications\Notification;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
@@ -64,7 +65,7 @@ $refused(fn()=>$run($op->fresh(),'recheck'));
 ($action->getActionFunction())(['review_key'=>$oldKey,'reason'=>'Review current worker']);
 Notification::assertNotified(Notification::make()->danger()->persistent()->title("Couldn't update request")->body($message));
 // Every action is hidden during a live lease, including financial actions and observation resume.
-foreach(array_keys(StaffOperationReview::ACTIONS) as $action){same(false,OperationActions::relevant($action,$op->fresh()),'Live lease hides '.$action);}
+foreach(array_keys(StaffOperationReview::ACTIONS) as $action){same(false,RequestOffers::relevant($action,$op->fresh()),'Live lease hides '.$action);}
 // Equal-to-now and absent leases have the same expired semantics as OperationClaims.
 foreach(['equal','past','missing'] as $expiry){
     [$stale]=$prepare(placeholderComFixtureName('staff-lease-expired-'.$expiry.'-placeholder.com'),'absent');
@@ -74,7 +75,7 @@ foreach(['equal','past','missing'] as $expiry){
         DB::table('domains_operation_attempts')->where('id', $step->current_attempt_id)->update(['claim_until' => null]);
     } else { $clock->instant = $lease->modify($expiry === 'past' ? '+1 second' : '+0 seconds'); }
     \Illuminate\Support\Facades\Auth::setUser($staff);
-    expect(OperationActions::relevant('recheck',$stale->fresh()),'Expired running recheck stays visible');
+    expect(RequestOffers::relevant('recheck',$stale->fresh()),'Expired running recheck stays visible');
     $run($stale->fresh(),'recheck');
     same('uncertain',$stale->fresh()->state,'Expired running request enters reconciliation');
     same(2,count($stale->fresh()->policy['staff_actions']),'Expired recheck retains both audit phases');

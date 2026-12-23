@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{
-    Labels, PaidUncertainty, RequestFacts, RequestReads, StaffReviewHistory,
+    Labels, PaidUncertainty, RequestFacts, RequestOffers, RequestReads, StaffReviewHistory,
 };
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, RequestStatus, State};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -90,7 +90,7 @@ class ViewOperation extends RecordDetailPage
             return $this->answerIdentity === '' || !RegistrarAnswers::eligible($op, app(Clock::class)->now())
                 || !hash_equals($this->answerIdentity, RegistrarAnswers::reviewIdentity($op));
         }
-        return !hash_equals($this->reviewStamp,StaffOperationReview::stamp($op,$op->domain))||!OperationActions::relevant($name,$op);
+        return !hash_equals($this->reviewStamp,StaffOperationReview::stamp($op,$op->domain))||!RequestOffers::relevant($name,$op);
     }
     protected function afterActionCalled(Action $action): void
     {
@@ -151,7 +151,7 @@ class ViewOperation extends RecordDetailPage
             || ($delayed && ($notice['action']??null)==='recheck' && $transferChecks['next_at']!==null && !$transferChecks['due']));
         $lead=!$waiting && $action?->isVisible()?Sheet::button($action,$notice['action']==='refund'?'danger':'gray'):null;
         $check=null;
-        if (!$lead && in_array($notice['action']??null,[HistoryRecovery::NAME,'approve_charge'],true) && ($read=OperationActions::statusAction($op))) {
+        if (!$lead && in_array($notice['action']??null,[HistoryRecovery::NAME,'approve_charge'],true) && ($read=RequestOffers::statusAction($op))) {
             $statusAction=$this->getAction($read,false);
             if ($statusAction?->isVisible()) { $check=Sheet::button($statusAction); }
         }

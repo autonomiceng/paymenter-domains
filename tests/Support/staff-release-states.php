@@ -6,7 +6,7 @@ require __DIR__ . "/staff-release-fixture.php";
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
 
 $reset=nativeFixtureCheckpoint();$seeds=[];
@@ -77,7 +77,7 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
     if($fault==='retained-cap-disabled'){config(['domains.enom_catalogue.enabled'=>false,'domains.enom_writes.registration'=>false,'domains.enom_writes.transfer'=>false]);}
     if(in_array($fault,['permission','complimentary-permission'],true)){$staff->role->update(['permissions'=>array_values(array_diff($all,[$fault==='permission'?'admin.domains.manage':'admin.domains.fund']))]);}
     $row=$row->fresh();$before=$row->getRawOriginal();$io=$registrarIo();$reading=true;
-    $visible=OperationActions::relevant('release',$row);$notice=RequestFacts::notice($row);$reading=false;
+    $visible=RequestOffers::relevant('release',$row);$notice=RequestFacts::notice($row);$reading=false;
     $guidance($row,$notice,$visible);
     $facts=RequestFacts::for($row);expect(!($facts['unreadable']??false),'Held request remains readable: '.$kind.':'.$fault);
     same($financialFacts,array_intersect_key($facts,$financialKeys),'Held request preserves financial facts: '.$kind.':'.$fault);

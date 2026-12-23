@@ -5,7 +5,7 @@ require __DIR__.'/Support/write-fixture.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use App\Models\Service;
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\AdmittedOperation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{WriteAcceptance, WriteFeatures};
@@ -26,7 +26,7 @@ $staff = staffUser(['admin.domains.view', 'admin.domains.manage', 'admin.invoice
 $priorUser = Auth::user();
 Auth::setUser($staff);
 try {
-    expect(OperationActions::relevant('refund', $stale), 'Staff can cancel the unsent purchase');
+    expect(RequestOffers::relevant('refund', $stale), 'Staff can cancel the unsent purchase');
 } finally {
     $priorUser ? Auth::setUser($priorUser) : Auth::forgetUser();
 }

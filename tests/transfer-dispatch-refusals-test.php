@@ -7,7 +7,7 @@ require __DIR__.'/Support/transfer-dispatch-fixture.php';
 require __DIR__.'/Support/staff-panel.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 require_once __DIR__.'/Support/money-receipt.php';
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
@@ -143,7 +143,7 @@ foreach (['cutoff', 'day-two', 'day-two-funded-price'] as $case) {
     $setWaitTime($reviewAt);
     Auth::setUser($staff);
     expect(TransferInputs::beforeDeadline($held, $clock->now()), 'Saved transfer code still has time');
-    expect(OperationActions::relevant('release', $held->fresh()), 'Staff can review a NameSilo hold before cutoff');
+    expect(RequestOffers::relevant('release', $held->fresh()), 'Staff can review a NameSilo hold before cutoff');
     $ticket = StaffOperationReview::ticket($staff->id, $held->domain_id, $held->id, 'release',
         StaffOperationReview::stamp($held->fresh(), $held->domain->fresh()), $clock);
     $before = $creditTotal();
@@ -156,7 +156,7 @@ foreach (['cutoff', 'day-two', 'day-two-funded-price'] as $case) {
         $state->funds = '100.00';
     }
     Auth::setUser($staff);
-    $offered = OperationActions::relevant('release', $held->fresh());
+    $offered = RequestOffers::relevant('release', $held->fresh());
     $refused = false;
     try { $staffOperations->run($staff, $held->domain_id, $held->id, 'release', $ticket, 'Reviewed current evidence'); }
     catch (DomainException) { $refused = true; }
