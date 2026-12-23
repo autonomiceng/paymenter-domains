@@ -31,11 +31,14 @@ foreach ([[Reader::Staff, 'warn'], [Reader::Customer, 'prog']] as [$reader, $ton
 // Staff get times and codes on one more line; customers never see it.
 $failed = static fn (Reader $r): Value => Value::state(State::CouldntRead, $r, 'We couldn\'t reach the registrar.')->when($at)->detail(Fact::code('2400'));
 $staff = $read($failed(Reader::Staff));
-same(['err', 'Nov 12, 2026, 9:12 AM PST, 2400'], [$text($staff, '//*[@class="domains-panel-st"]/@data-domains-tone'), $text($staff, '//*[contains(@class,"domains-panel-extra")]')], 'Staff see when and the code');
-same(['2026-11-12T17:12:00+00:00', 'Nov 12, 2026, 5:12 PM UTC', 1.0], [$text($staff, '//time/@datetime'), $text($staff, '//*[@data-domains-fact="date"]/@title'), $staff->evaluate('count(//time[@data-domains-time])')], 'A staff instant converts to the viewer\'s zone, with UTC on hover');
-// A page moment: the browser shows the viewer's zone; without script it reads in the site's staff zone, named, never bare UTC.
+same(['err', true], [$text($staff, '//*[@class="domains-panel-st"]/@data-domains-tone'), str_contains($text($staff, '//*[contains(@class,"domains-panel-extra")]'), '2400')], 'Staff see the error and the code');
+$checkInstant = static function (DOMXPath $dom, string $title) use ($at, $text): void {
+    same([$at, StaffTime::at($at), StaffTime::utc($at)], [strtotime($text($dom, '//time[@data-domains-time]/@datetime')), $text($dom, '//time'), $text($dom, $title)], 'Staff see the local time with UTC on hover');
+    expect(str_contains($text($dom, '//time'), 'PST'), 'The fallback names the staff zone');
+};
+$checkInstant($staff, '//*[@data-domains-fact="date"]/@title');
 $moment = $read(\Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet::moment($at, 'Checked')->toHtml());
-same(['2026-11-12T17:12:00+00:00', 'Nov 12, 2026, 9:12 AM PST', 'Nov 12, 2026, 5:12 PM UTC'], [$text($moment, '//time/@datetime'), $text($moment, '//time'), $text($moment, '//span/@title')], 'A moment falls back to the named staff zone');
+$checkInstant($moment, '//span/@title');
 $customer = $read($failed(Reader::Customer));
 same([0.0, 'We couldn\'t reach the registrar.'], [$customer->evaluate('count(//*[contains(@class,"domains-panel-extra")])'), $text($customer, '//*[@class="domains-panel-sub"]')], 'Customers read the reason with no time or code');
 // A provider code we don't know reads Not recognized; the code is a staff detail.

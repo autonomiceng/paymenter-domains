@@ -114,9 +114,9 @@ $stranger = static function ($row) { $row = clone $row; $row->registrar_key = 'o
 same([true, false], [RegistrarAnswers::eligible($op, $clock->now()), RegistrarAnswers::eligible($stranger($op), $clock->now())], 'An unknown registrar takes no staff answer');
 // The registrar's row counts the checks and dates the last one, and leaves out what was not saved.
 $made = Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::checksMade(...);
-same([$made('Enom', 5, null).' '.$made('Enom', 0, 'today'), null], [$made('Enom', 5, 'today'), $made('Enom', 0, null)], 'The row holds only the parts that were saved');
-$words = static fn (int $n): string => substr((string) $made('Enom', $n, null), 1);
-same([true, true, true], [str_starts_with((string) $made('Enom', 5, null), '5 '), $words(5) === $words(2), $words(1) !== $words(2)], 'The row counts the real checks, one as singular');
+same([$made(5, null).' '.$made(0, 'today'), null], [$made(5, 'today'), $made(0, null)], 'The row holds only the parts that were saved');
+$words = static fn (int $n): string => substr((string) $made($n, null), 1);
+same([true, true, true], [str_starts_with((string) $made(5, null), '5 '), $words(5) === $words(2), $words(1) !== $words(2)], 'The row counts the real checks, one as singular');
 $before = $credit(); $writes = $state->writes;
 expect($record($op, $answerOnly, 'not_processed') !== null, 'Not processed needs refund permission');
 same([null, $before], [MoneyFacts::authorization($op->fresh()), $credit()], 'A refused answer moves no money');

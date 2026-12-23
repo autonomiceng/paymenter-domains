@@ -253,7 +253,7 @@ class ViewOperation extends RecordDetailPage
         $handoff=isset($notice['fallback']) && (!$lead || $lead->getName()!==($notice['primary']??$notice['action']??null));
         $line=$handoff?$notice['fallback']:($notice['title']??null);
         $due=null;
-        foreach (['next_check'=>$notice['check_label']??'Next check','answer_after'=>'Record answer after','next_try'=>'Next try'] as $key=>$label) {
+        foreach (['next_check'=>'Next check','answer_after'=>'Record answer after','next_try'=>'Next try'] as $key=>$label) {
             if (isset($notice[$key])) { $due=[$label,$notice[$key]]; break; }
         }
         if (isset($notice['transfer'])) {
@@ -317,15 +317,15 @@ class ViewOperation extends RecordDetailPage
         if ($steps===[]) { return [Section::make('History',[],'No history yet.')]; }
         return [Section::make('History',[RequestRows::trace($steps)])];
     }
-    public static function checksMade(string $registrar, int $n, ?string $last): ?string
-    { return implode(' ',array_filter([$n>0?$n.' '.($n===1?'check':'checks').' with '.$registrar.'.':null,$last?'Last check '.$last.'.':null]))?:null; }
+    public static function checksMade(int $n, ?string $last): ?string
+    { return implode(' ',array_filter([$n>0?$n.' '.($n===1?'check':'checks').'.':null,$last?'Last check '.$last.'.':null]))?:null; }
     /** What the stopped checks found before staff record the registrar's answer. */
     private static function noReply(Operation $op, bool $acknowledged): Value
     {
         $check=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::status($op)??[];
         $last=isset($check['read_at'])?\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$check['read_at']):null;
         return match (RequestFacts::answerState($op)) {
-            'unclear'=>RequestRows::text('No clear answer',self::checksMade(PaidUncertainty::registrar($op),(int)($op->action==='renew'?($op->policy['renewal_polls']??0):($op->policy['reconciliation']['polls']??0)),$last)),
+            'unclear'=>RequestRows::text('No clear answer',self::checksMade((int)($op->action==='renew'?($op->policy['renewal_polls']??0):($op->policy['reconciliation']['polls']??0)),$last)),
             // A renewal can be acknowledged without an order number or a confirmed charge.
             default=>($check['outcome']??null)==='awaiting_answer'
                 ? RequestRows::text($acknowledged ? 'Acknowledged' : 'No confirmation')

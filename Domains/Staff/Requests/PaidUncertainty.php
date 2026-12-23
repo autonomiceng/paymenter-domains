@@ -30,7 +30,7 @@ final class PaidUncertainty
         $stand=isset($facts['outcome'])?RequestFacts::answerState($op):null;
         if ($stand==='checking') {
             $check=$op->policy['status_check'];
-            return ['check_label'=>'Next check with '.self::registrar($op),'next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,
+            return ['next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,
                 'title'=>isset($facts['auto_renew'])?'We couldn’t confirm that '.$facts['auto_renew'].'.':self::holdSummary($op),'tone'=>'info','action'=>RequestOffers::statusAction($op)];
         }
         if (isset($facts['auto_renew']) && (!isset($facts['outcome']) || RegistrarCheck::stopped($op))) {
