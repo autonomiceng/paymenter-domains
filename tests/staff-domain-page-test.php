@@ -226,6 +226,12 @@ same('On',$f['Renewal']['value'],'Renewals on');
 expect(!isset($f['Auto-renew']),'Auto-renew and renewal invoices are one row');
 same(today()->addDays(120-21)->format('M j, Y'),$f['Next invoice']['value'],'Next invoice from the billing calendar');
 expect(!isset($f['Open invoice']),'Open invoice hidden when none');
+// An account saved before billing refused due days of 1 and 2: the page opens without the dates, and no invoice is made.
+$days=App\Models\Server::findOrFail($active->server_id)->settings()->updateOrCreate(['key'=>'domains_due_days'],['value'=>2,'type'=>'integer']);
+Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertOk();
+same([null,'On',false],[$value($active,'Next invoice'),$value($active,'Renewal'),(bool)preg_match('/\d/',(string)$sub($active,'Renewal'))],'Renewal and next invoice leave the dates out');
+$days->delete();
+same($f['Next invoice'],DomainDecisions::for($active->fresh())['Next invoice'],'The dates return with days billing takes');
 same("The registrar's own auto-renew. Keep it off: Example Hosting renews after the customer pays.",DomainDecisions::help()['Registrar auto-renew'],'Registrar auto-renew help');
 // Only a confirmed Off explains how we renew after payment.
 $autoRenew=$active->fresh()->observation;
