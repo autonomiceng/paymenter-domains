@@ -564,7 +564,7 @@ final class AccountBindings
     {
         $this->saveSecret($binding->serverId, self::CREDENTIALS, json_encode($credentials, JSON_THROW_ON_ERROR));
         $this->saveSecret($binding->serverId, self::VERIFIED, $this->digest($binding, $credentials));
-        AccountReadBudget::saveRefusedKey($binding, null);
+        if (Schema::hasTable('domains_read_budgets')) { AccountReadBudget::saveRefusedKey($binding, null); }
     }
 
     /** A reply refused these credentials. Only the saved key pauses the account: a late reply to a replaced one just waits its turn. */
