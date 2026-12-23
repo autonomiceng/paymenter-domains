@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
@@ -111,10 +112,11 @@ final class DomainHistory
         }
         return $rows;
     }
-    /** A completed transfer whose old expiry was never read. Its added year is the registrar's word alone. */
+    /** A completed transfer whose old expiry was never read. Its added year is the registrar's word alone.
+     * Evidence that can't be read leaves out this note only. */
     private static function unreadExpiry(Operation $op): ?string
     {
-        $proof=$op->action==='transfer'&&$op->state==='succeeded'?$op->acquisitionAttempt()?->reconciliation():null;
+        try{$proof=$op->action==='transfer'&&$op->state==='succeeded'?$op->acquisitionAttempt()?->reconciliation():null;}catch(DecryptException|\DomainException){return null;}
         return $proof!==null&&array_key_exists('base_expiry',$proof)&&$proof['base_expiry']===null?"We couldn't verify the extra year without the old expiry date.":null;
     }
     public static function ordersOff(Domain $domain): bool
