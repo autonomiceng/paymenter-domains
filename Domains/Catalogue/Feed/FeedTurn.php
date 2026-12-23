@@ -41,6 +41,7 @@ final class FeedTurn
         $work['pending'] = array_map(static fn ($row) => is_string($row) ? $row : OfferState::json($row), $work['pending'] ?? []);
         try {
             $this->advance($writer, $b, $job, $credential, $work, $guard, $touched);
+            unset($work['local_account']);
             if (empty($work['failed'])) { unset($work['local_failure'], $work['local_failed_at']); }
             $this->queue->save($b, $job, ['offer_work' => $work, 'offer_claim' => null, 'offer_lease' => 0]);
             return 'worked';
@@ -102,10 +103,10 @@ final class FeedTurn
         }
     }
 
-    /** Keep a durable pending buffer on local writer failure; never repeat its provider feed. */
+    /** Keep a durable pending buffer on local writer failure; never repeat its provider feed. The failure is the whole account's. */
     private function keepFailure(AccountBinding $b, object $job, array $work, \Throwable $error): void
     {
-        $work['local_failure'] = ReadFailure::code($error); $work['local_failed_at'] = $this->at();
+        $work['local_failure'] = ReadFailure::code($error); $work['local_failed_at'] = $this->at(); $work['local_account'] = true;
         try {
             $this->queue->save($b, $job, ['offer_work' => $work, 'offer_claim' => null, 'offer_lease' => 0]);
         } catch (\Throwable) {

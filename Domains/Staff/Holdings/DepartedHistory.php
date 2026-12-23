@@ -2,18 +2,17 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, Returns\ReceiptReturns};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm;
 /** A confirmed departure's History rows, read from its saved record and the confirmation's history entry only (mock 07b,
- * 07c): Departure confirmed, each closed invoice, each Added to account credit with its saved amount, Name released and
+ * 07c): Departure confirmed, each closed invoice, each return (a card return as it stands now), Name released and
  * Email queued: the mail queue took it, and its own log says whether it was sent. */
 final class DepartedHistory
 {
-    public const CANCELLED = 'Domain transferred away.';
     /** The departure email once the mail queue took it, from the confirmation's history entry and its delivery row.
      * @return array{subject:string,to:string,at:int}|null */
     public static function email(Domain $d, array $entry): ?array
@@ -66,10 +65,14 @@ final class DepartedHistory
             if (!is_array($outcome) || !is_int($outcome['invoice_id'] ?? null) || !in_array($outcome['outcome'] ?? null, ['cancelled_unpaid', 'credited'], true)) { continue; }
             $name = DepartureConfirm::invoice($outcome['invoice_id']);
             if ($outcome['outcome'] === 'credited') {
-                $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' Paid renewal, never sent to the registrar.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
-                $credits[] = ['event' => 'Added to account credit', 'sub' => MoneyDisplay::charge((int) ($outcome['credit_minor'] ?? 0)).' from '.$name.'.', 'status' => $done, 'by' => 'System'];
+                $rows[] = ['event' => $name.' cancelled', 'sub' => 'Paid renewal, never sent to the registrar.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
+                // A card return as it stands now, with its own amounts, and the credit beside it while the refund is under way.
+                $renewal = $d->operations()->find($outcome['operation_id'] ?? 0); $status = $renewal ? ReceiptReturns::status($renewal) : null;
+                if ([$event, $words] = ReceiptReturns::words($status)) { $credits[] = ['event' => $event, 'sub' => $name.($status[0] === 'review' ? '.' : ': '.$words), 'status' => null, 'by' => 'System']; }
+                $credit = $status[2] ?? (int) ($outcome['credit_minor'] ?? 0);
+                if ($credit > 0 && ($status === null || in_array($status[0], ['pending', 'sent'], true))) { $credits[] = ['event' => 'Added to account credit', 'sub' => MoneyDisplay::charge($credit).' from '.$name.'.', 'status' => $done, 'by' => 'System']; }
             } else {
-                $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' '.ucfirst(self::unpaidRenewal($d, $outcome)), 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
+                $rows[] = ['event' => $name.' cancelled', 'sub' => ucfirst(self::unpaidRenewal($d, $outcome)), 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
             }
         }
         $rows = [...$rows, ...$credits, ['event' => 'Name released', 'sub' => 'This store released the name.', 'status' => $done, 'by' => 'System']];

@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-no-id-registered.php';
 require __DIR__.'/Support/lifecycle-scenarios.php';
-use App\Models\Role;
+use App\Helpers\ExtensionHelper;
+use App\Models\{BillingAgreement, Gateway, Invoice, Role};
 use Illuminate\Support\Facades\{Cache, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
@@ -11,12 +12,27 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, H
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Price, SalesPolicy};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, DomainBilling, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
-  Queue::fake();
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory as Inventory;
+require __DIR__.'/Support/money-receipt.php';
+class NameSiloRenewalGateway extends MoneyReceiptGateway
+{
+    public function chargeDomainsRenewal(Invoice $invoice): bool
+    {
+        if (!app(AutoPayAuthorization::class)->renewalAutoPayContext($invoice->id)) { return false; }
+        ExtensionHelper::addPayment($invoice, null, $invoice->remaining); return true;
+    }
+}
+class_alias(NameSiloRenewalGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+Queue::fake();
+app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock);
+$card = Gateway::create(['name' => 'Synthetic', 'extension' => 'AeStripe', 'type' => 'gateway', 'enabled' => true]);
+$result->domain->service->update(['billing_agreement_id' => BillingAgreement::create(['user_id' => $user->id, 'gateway_id' => $card->id, 'name' => 'Synthetic', 'external_reference' => 'synthetic'])->id]);
 $renewBindings = new AccountBindings($registry); $authority = new RenewalAuthority($renewBindings, $clock,offers: $GLOBALS['caps']??null);
 $guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
 $billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null); $cycles = new RenewalCycles($bindings, $clock); $holding = $result->domain->fresh();
@@ -49,12 +65,27 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
         try { $billing->invoice($holding->id, $user); throw new LogicException('Renewals off must refuse a new invoice'); }
         catch (Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e) { same(Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff, $e->reason, 'An account that cannot send renewals gets no new invoice'); }
         config(['domains.namesilo_test.renewal' => true]);
+        // NameSilo stops at 17:00 on 16 October in Los Angeles, so nobody can order one that day: not the owner, the schedule or staff.
+        $day = static fn (string $at) => new DateTimeImmutable($at, new DateTimeZone('America/Los_Angeles'));
+        foreach ([Inventory::ISSUE_DAYS => BillingCalendar::MIN_DUE + 1, Inventory::DUE_DAYS => BillingCalendar::MIN_DUE] as $key => $days) { $holding->service->product->server->settings()->updateOrCreate(['key' => $key], ['value' => $days, 'type' => 'integer']); }
+        $clock->instant = $day('2027-10-16T09:00:00');
+        foreach (['owner page' => fn () => $billing->requestOptions($holding->fresh()), 'owner' => fn () => $billing->invoice($holding->id, $user), 'schedule' => fn () => $billing->invoice($holding->id)] as $who => $order) {
+            try { $order(); $reason = null; } catch (Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e) { $reason = $e->reason; }
+            same(Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::OutsideCalendar, $reason, 'Too late for the '.$who);
+        }
+        same([], $cycles->complimentaryOptions($holding->id, $staff)['terms'], 'Staff get no renewal to fund');
+        commerceReject(fn () => $cycles->complimentary($holding->id, $staff, 1, new Money('8.95', 'USD'), 'staff_reviewed'));
+        same(0, Operation::where('domain_id', $holding->id)->where('action', 'renew')->count(), 'No order that cannot be sent');
+        $clock->instant = $day('2027-10-15T09:00:00');
+        same('2027-10-15', $billing->requestOptions($holding->fresh())['order_by'], 'The page names the last day');
+        // The tightest calendar allowed still leaves Auto Pay its day.
+        $clock->instant = $day('2027-10-18T12:00:00')->modify('-'.(BillingCalendar::MIN_DUE + 1).' days');
+        same('paid', $billing->invoice($holding->id)?->fresh()->status, 'Auto Pay collects the scheduled invoice');
     }
     $bill = $billing->invoice($holding->id, $user); $op = Operation::where('invoice_id', $bill->id)->sole();
     same($tlds[0]->server_id, SalesPolicy::where('tld', 'com')->sole()->server_id, 'Enom sells while NameSilo renews');
     same($tlds[1]->server_id, $op->server_id, 'Debt binds original NameSilo account');
-    if ($case === 'paid') { scenarioFund($op); }
-    else {
+    if ($case !== 'paid') {
         $cycles->retireUnpaid($op->id);
         $op = $cycles->complimentary($holding->id, $staff, 1, new Money($case === 'cap-over' ? '8.94' : '8.95', 'USD'), 'staff_reviewed');
         same(null, $op->invoice_id, 'Complimentary cycle creates no replacement debt');

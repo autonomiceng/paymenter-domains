@@ -29,8 +29,8 @@ final class ManagementRead
         if ($kind === 'ds') { return self::ds($r); }
         if($r->status!=='success'){throw new \DomainException('Record section unknown.');}
         if($kind==='dns'){$raw=$r->value('host');if($raw===null){
-            // An empty list has no host. HostRecords is then True or blank, so only its presence counts.
-            if(!is_string($r->value('domainservices.hostrecords'))){throw new \DomainException('DNS section missing.');}$raw=[];}elseif($raw===''){throw new \DomainException('DNS records malformed.');}}
+            // An empty list has no host. HostRecords is then True or blank; anything else is not an answer we know.
+            if(!in_array($r->value('domainservices.hostrecords'),['True','true',''],true)){throw new \DomainException('DNS section missing.');}$raw=[];}elseif($raw===''){throw new \DomainException('DNS records malformed.');}}
         else{$box=$r->value('srv-records');if($box===''){$raw=[];}elseif(is_array($box)&&!array_is_list($box)&&array_keys($box)===['srv']&&is_array($box['srv'])){$raw=$box['srv'];}else{throw new \DomainException('SRV section missing or malformed.');}}
         $rows = self::rows($raw); $out=[];
         // CAA has no Enom edit mapping here; name it so the hold can say why, and still refuse the whole list.

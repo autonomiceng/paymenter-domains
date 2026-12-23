@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 /** Shared read-only calendar for native billing and adoption review. */
@@ -9,7 +11,8 @@ final class BillingCalendar
 {
     public const DEFAULT_ISSUE = SettingsInventory::SERVER[SettingsInventory::ISSUE_DAYS]['default'];
     public const DEFAULT_DUE = SettingsInventory::SERVER[SettingsInventory::DUE_DAYS]['default'];
-    public const MIN_DUE = 1;
+    /** Every registrar still takes a renewal on a due day this early, in any store zone. */
+    public const MIN_DUE = 3;
     public const MAX_ISSUE = 365;
     public const INVALID_TIMING='Invalid renewal timing.';
     public const INVALID='Valid billing calendar required.';
@@ -28,6 +31,13 @@ final class BillingCalendar
     }
     public static function requireTiming(int $issue, int $due): void
     { if ($issue <= $due || $due < self::MIN_DUE || $issue > self::MAX_ISSUE) { throw new \DomainException(self::INVALID); } }
+
+    /** The last whole day a new ordinary renewal can be ordered: before expiry, and while its registrar still takes one. */
+    public static function lastDay(Domain $d, \DateTimeZone $zone): string
+    {
+        $until = RegistrarRegistry::renewalUntil($d->registrar_key, $d->provider_expires_at->format('Y-m-d'))->setTimezone($zone);
+        return min(self::shift($d->provider_expires_at, -1), self::shift($until, -1));
+    }
 
     public static function shift(\DateTimeImmutable $day, int $days): string
     { return $day->modify(sprintf('%+d days', $days))->format('Y-m-d'); }

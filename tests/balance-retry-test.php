@@ -36,13 +36,13 @@ $new=static function(...$args)use($checkout,$binding,$clock){
         ->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s'),'fresh_until'=>$clock->now()->modify('+1 day')->format('Y-m-d H:i:s')]);
     return $checkout(...$args);
 };
-$state=(object)['query'=>null,'price'=>'6.00','funds'=>'1.00','available'=>true,'priced'=>true,'noReply'=>false,'readers'=>[],'sends'=>0,'rdap'=>0,'cap'=>false,'prewireCap'=>false,'prewireError'=>false,'afterwireCap'=>false];
+$state=(object)['query'=>null,'price'=>'6.00','funds'=>'1.00','available'=>true,'priced'=>true,'premium'=>false,'noReply'=>false,'readers'=>[],'sends'=>0,'rdap'=>0,'cap'=>false,'prewireCap'=>false,'prewireError'=>false,'afterwireCap'=>false];
 $registry=new RegistrarRegistry;
 $reader=static function(AccountBinding $b,array $c)use($clock,$state):FakeRegistrar {
         $quote=new QuoteEvidence($state->query,new Money($state->price,'USD'),CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+120 seconds'));
         $reader=new FakeRegistrar($b,new Capabilities($b,[]),$state->noReply?new DriverResult($b,Disposition::Unknown,SendState::PossiblySent,ResultReason::Unresolved)
             :new DriverResult($b,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,
-            new Evidence(quote:$state->priced?$quote:null,balance:$state->funds===null?null:new Money($state->funds,'USD'),available:$state->available,premium:false)));
+            new Evidence(quote:$state->priced?$quote:null,balance:$state->funds===null?null:new Money($state->funds,'USD'),available:$state->available,premium:$state->premium)));
         $reader->beforeRead=static function($method)use($state):void {if($method==='balance'&&$state->cap){Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::refuse();}};
         $state->readers[]=$reader;return $reader;
     };
@@ -331,11 +331,18 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
         Illuminate\Support\Facades\Auth::setUser($staff);
         same([BalanceRetries::READ_LIMIT+1,$readAt],[\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['read_tries']??null,
             \Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh())['failing_since']??null],$case.': the tries count from the first failed read');
-        $state->$edge=$healed;$state->price=$healedPrice;$advance(BalanceRetries::DAILY_WAIT);$worker->operation($op->id);$worker->operation($op->id);
+        $state->$edge=$healed;$state->premium=$case==='taken'?null:false;$state->price=$healedPrice;$advance(BalanceRetries::DAILY_WAIT);$worker->operation($op->id);$worker->operation($op->id);
         same([$before+$sends,$end],[$state->sends,$op->fresh()->state],$case.': the healed read runs the full checks');
         if($case!=='price'){same(['taken'=>'name_unavailable','higher'=>'registrar_price_increased'][$case],$op->fresh()->safe_code,$case.': a changed answer meets its own refusal');}
+        if($case==='taken'){
+            // The registrar answers a taken name with no price class. The payment comes back without staff.
+            $cash=App\Models\Credit::where('user_id',$user->id)->sum('amount');
+            app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class)->closeRefused($account);
+            same(['rejected','cancelled'],[$op->fresh()->state,$op->domain->service->fresh()->status],'A taken name ends the paid order');
+            expect(App\Models\Credit::where('user_id',$user->id)->sum('amount')>$cash,'The payment is returned');
+        }
         }catch(Throwable $e){$failures[]='daily '.$case.': '.$e->getMessage();}
-        $state->available=true;$state->priced=true;$state->price='6.00';$state->funds='100.00';
+        $state->premium=false;$state->available=true;$state->priced=true;$state->price='6.00';$state->funds='100.00';
     }
     $state->available=true;
     // A check with no reply keeps checking at the cap after the quick checks, pages nobody, and sends once when it heals.

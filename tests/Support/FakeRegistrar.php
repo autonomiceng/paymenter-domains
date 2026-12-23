@@ -16,6 +16,8 @@ final class FakeRegistrar implements RegistrarDriver
     public array $calls = [];
     public ?\Closure $beforeRead = null;
     public array $reconciliationReferences = [];
+    /** A transfer check has its own answer: a registered name is taken for registration and free to transfer. */
+    public ?DriverResult $transferable = null;
     public static array $readClaims = [];
     public function __construct(private readonly AccountBinding $account, private readonly Capabilities $capabilities,
         private readonly DriverResult $response)
@@ -38,7 +40,8 @@ final class FakeRegistrar implements RegistrarDriver
     }
     public function balance(RequestContext $context): DriverResult { return $this->read('balance', $context); }
     public function quote(Query $query, RequestContext $context): DriverResult { return $this->read('quote', $context); }
-    public function availability(Query $query, RequestContext $context): DriverResult { return $this->read('availability', $context); }
+    public function availability(Query $query, RequestContext $context): DriverResult
+    { $read = $this->read('availability', $context); return $query->action === Action::Transfer ? $this->transferable ?? $read : $read; }
     public function readDomain(string $name, RequestContext $context): DriverResult
     {
         Query::requireName($name); return $this->read('domain', $context);

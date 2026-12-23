@@ -55,13 +55,29 @@ final class RefundPayment
             // Incremental returns do not grant replacement authority or resolve an unseen Auto Pay attempt.
             // Owner choices read the plain ledger; billing rechecks it under locks.
             $money=($l['advisory'] ?? false) ? InvoiceMoney::project((int)$op->invoice_id) : InvoiceMoney::load($l, (int)$op->invoice_id);
-            // A lost payment is not a returned payment, even after staff release the account hold.
-            foreach ($money['receipts'] as $r) {
-                if ($r['gross']!==$r['cashRefunded']+$r['gatewayCredit']+$r['credit']-$r['recovered']) { return false; }
-            }
-            return $money['N']+$money['recoveredElsewhere']===0 && $money['F']===0 && $money['U']===0
+            return self::whole($money)
                 && (RenewalCycles::closedEarly($op)||array_sum(array_column($money['receipts'],'gross'))===PricingRule::minor($op->amount))
                 && InvoiceMoney::settledWithoutHold($money);
+        } catch (\PDOException $e) { throw $e; } catch (\Exception) { return false; }
+    }
+    /** Every payment went back in full. A lost payment is not a returned payment, even after staff release the account hold. */
+    private static function whole(array $money): bool
+    {
+        foreach ($money['receipts'] as $r) {
+            if ($r['gross']!==$r['cashRefunded']+$r['gatewayCredit']+$r['credit']-$r['recovered']) { return false; }
+        }
+        return $money['N']+$money['recoveredElsewhere']===0 && $money['F']===0 && $money['U']===0;
+    }
+    /** The order's own share went back in full with nothing pending or held. Money kept for other lines doesn't matter. An
+     * invoice cancelled whole keeps no line share, so every payment on it must be back. */
+    public static function returned(Operation $op): bool
+    {
+        if (!$op->returnDecided()) { return false; }
+        try {
+            $money = InvoiceMoney::project((int) $op->invoice_id); $outcome = ReturnOutcome::of($op, $money);
+            if ($outcome->pending() > 0 || $money['ownerHold'] || $money['invalidDebt'] || InvoiceMoney::returnBlocked($money)) { return false; }
+            $share = ReceiptReturns::lineDebt($op, $money);
+            return $share > 0 ? $outcome->returned() >= $share : self::whole($money);
         } catch (\PDOException $e) { throw $e; } catch (\Exception) { return false; }
     }
     /** A closed new order shares its invoice's payments with other orders, maybe on another account, so it reads what any of them credited.

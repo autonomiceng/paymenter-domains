@@ -57,7 +57,7 @@ final readonly class TransferPrecheck
         if (!$rdap['allowed'] && $rdap['code'] === 'transfer_not_registered') { throw new WriteHeld('transfer_not_registered'); }
         if (!$rdap['allowed']) { throw new TransferRestriction($rdap['code'], isset($rdap['retry_at']) ? new \DateTimeImmutable($rdap['retry_at']) : null, $days, $rdap['registrar_locked'] ?? false); }
         // A public restriction can explain a refusal, but never replaces positive registrar eligibility.
-        WriteMoney::requireRead($driver->binding(), availability: $r); WriteMoney::requireAvailable($r);
+        WriteMoney::requireRead($driver->binding(), availability: $r); WriteMoney::requireAvailable($r, transfer: true);
         return ['rules' => $days, 'rdap_unchecked' => $rdap['warning'] !== null, 'base_expiry' => $rdap['expires_at']];
     }
 }

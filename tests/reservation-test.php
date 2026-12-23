@@ -7,6 +7,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/accounts.php';
 
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Data\Query;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -89,8 +90,10 @@ $reject(static fn () => $original->update(['domain' => 'other-placeholder.com'])
 $original->refresh();
 // Paid registrations retain the name until committed account credit, even with unsent proof.
 $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
-// Synthetic marker only: native refund/staff suites verify the actual once-only credit writer.
-MoneyFacts::retain($op,MoneyFacts::credit(null,[]));
+same('reserved', Reads::reservationStatus('x.test', null), 'The cart shows a name whose payment has not gone back as taken');
+// No payment to return from here on: transfer-inputs-test checks the returned payment through the search and checkout.
+DB::table('domains_operations')->where('id', $op->id)->update(['funding_basis' => 'complimentary']); $op->refresh();
+same(null, Reads::reservationStatus('x.test', null), 'The cart offers a name that a finished order no longer keeps');
 // A checkout failure restores both terminal reservation and native writes.
 try {
     DB::transaction(static function () use ($make): void {

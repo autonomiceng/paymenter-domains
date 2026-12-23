@@ -18,6 +18,18 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAc
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
+/** Staff turn renewal invoices off and on again before the first bill of an imported domain. */
+function adoptedRenewalSwitch(array $f): void
+{
+    extract($f); $review = new \Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview($clock);
+    $staff->update(['role_id' => \App\Models\Role::create(['name' => 'Renewal switch', 'permissions' => ['admin.domains.view', 'admin.domains.manage', 'admin.domains.holdings.stop', 'admin.domains.holdings.resume']])->id]);
+    foreach (['stop' => true, 'resume' => false] as $action => $stopped) {
+        $stamp = $review::stamp(\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($domain->fresh(), advisory: true));
+        $review->run($staff->fresh(), $domain->id, $action, $review::ticket((int) $staff->id, (int) $domain->id, $action, $stamp, $clock), 'Reviewed with the customer');
+        same($stopped, $domain->fresh()->renewal_policy['renewals_stopped'], 'Staff switch: '.$action);
+    }
+    $domain->refresh();
+}
 function adoptedRenewalFixture(Environment $environment = Environment::Live, bool $retainedHistory = false): array
 {
     config(['app.url' => 'https://domains-tests.invalid']);

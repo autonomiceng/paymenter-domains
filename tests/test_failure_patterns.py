@@ -81,6 +81,7 @@ HANDLER = re.compile(r'\s*catch\s*\(([^)]*)\)\s*\{')
 BROAD = re.compile(r'\\(?:Throwable|Exception|RuntimeException)\b')  # PDOException extends RuntimeException
 ONLY_RETHROWN = re.compile(r'\s*throw \$\w+;\s*\}')
 RETHROWN = re.compile(r'\bthrow \$\w+;|requireReadSuccess\(')
+NEGATED = re.compile(r'!\s*\(?\s*\$\w+\s+instanceof\s+\\?PDOException')
 BRANCH = re.compile(r'\b(?:if|elseif|foreach|while|match|switch)\s*\(')
 OUTSIDE = re.compile(r'(?:->|::)(?:read(?:Domain)?|get|request|exchange|send|observe|reconcile|discover|authenticate|verify|balance(?:Reader)?|count|usage|query|where(?:Key)?|find(?:OrFail)?|first|sole|exists|update|save)\('
                      r'|\b(?:DB|RateLimiter)::|\$\w+\(|\(\$[\w>-]+\)\(')
@@ -156,7 +157,7 @@ def rethrows(body):
         if not branch:
             return True
         opened = body.find('{', branch.end(), throw.start())
-        if opened >= 0 and 'PDOException' in body[branch.end():opened]:
+        if opened >= 0 and 'PDOException' in NEGATED.sub('', body[branch.end():opened]):
             return True
         at = block(body, opened+1) if opened >= 0 else throw.end()
     return False
@@ -182,6 +183,7 @@ class FailurePatterns(unittest.TestCase):
         read = "try { $r = $this->read($q); } %s catch (\\Throwable $e) { %s }"
         for expected, handlers in ((1, ('', 'return null;')), (0, (r'catch (\PDOException $e) { throw $e; }', 'return null;')), (0, ('', 'log($e); throw $e;')),
                                    (1, ('', 'if ($e instanceof ReadRefusal) { throw $e; } return null;')), (0, ('', 'if ($e instanceof \\PDOException) { throw $e; } return null;')),
+                                   (1, ('', 'if (!$e instanceof \\PDOException) { throw $e; } return null;')),
                                    (1, (r'catch (\PDOException $e) { return null; }', 'throw $e;'))):
             with self.subTest(handlers=handlers):
                 self.assertEqual(expected, len(list(swallowed(read % handlers))))

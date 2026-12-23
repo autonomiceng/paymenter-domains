@@ -74,13 +74,14 @@ final class ReconciliationEvidence
             supportedOrderDate: $binding->registrarKey==='namesilo'&&($answer['outcome']??null)==='accepted'
                 ?RegistrarAnswers::processedAt($answer['processed_at']):null,
             historyScan: \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryScan::load($op->policy['history_scan'] ?? null),
-            billZone: $binding->registrarKey === 'enom' ? EnomBillZones::measured($binding, $server) : null);
+            billZone: $binding->registrarKey === 'enom' ? EnomBillZones::measured($binding, $server) : null,
+            expiryUnread: $admission !== null && array_key_exists('base_expiry', $admission) && $admission['base_expiry'] === null);
     }
     /** Exactly one charged original order AND owned full-term expiry; neither read alone is completion. */
     public static function completion(AttemptEvidence $attempt, Evidence $facts, \DateTimeImmutable $now): ?array
     {
         if ($attempt->query->action === \Paymenter\Extensions\Servers\Domains\Data\Action::Transfer
-            && ($facts->transfer !== \Paymenter\Extensions\Servers\Domains\Data\TransferStatus::Completed || !$attempt->beforeExpiry
+            && ($facts->transfer !== \Paymenter\Extensions\Servers\Domains\Data\TransferStatus::Completed
                 || ($attempt->binding->registrarKey === 'enom' && (!$attempt->transferReference || $facts->transferReference !== $attempt->transferReference)))) { return null; }
         if ($attempt->query->action === \Paymenter\Extensions\Servers\Domains\Data\Action::Transfer && $attempt->binding->registrarKey === 'namesilo'
             && ($facts->domain?->active !== true || $facts->domain->providerAutoRenew !== false
@@ -106,8 +107,8 @@ final class ReconciliationEvidence
         $earliest = $base->modify('+'.$attempt->query->years.' years')->modify('-2 days')->format('Y-m-d');
         $latest = ($attempt->beforeExpiry ? $base : $attempt->windowEnd)->modify('+'.$attempt->query->years.' years')->modify('+2 days')->format('Y-m-d');
         if ($attempt->query->action === \Paymenter\Extensions\Servers\Domains\Data\Action::Transfer) {
-            $expected = TermSupport::extend($base, $attempt->query->years)->format('Y-m-d');
-            if ($expiry !== $expected) { return null; }
+            if (!self::yearAdded($attempt, $expiry, $date->value, $order->charge->amount)) { return null; }
+            if ($attempt->expiryUnread) { $latest = $expiry; }
         }
         // Provider dates may differ by a timezone boundary, but never by a missing year/term.
         if ($expiry < $earliest || $expiry > $latest || ($attempt->expectedExpiry && substr($attempt->expectedExpiry->value, 0, 10) !== $expiry)) { return null; }
@@ -125,6 +126,17 @@ final class ReconciliationEvidence
             'source' => $attempt->execution===ExecutionRecord::StaffAnswer?'staff_answer':($attempt->executionFacts && $attempt->providerReference !== null ? 'captured_order' : 'accepted_history'),
             'expiry_precision' => $domain->expiry->precision->value, 'observed_corrections' => $domain->providerAutoRenew === false ? [] : ['auto_renew'], 'window_start' => $attempt->windowStart->format(DATE_ATOM),
             'window_end' => $attempt->windowEnd->format(DATE_ATOM)];
+    }
+    /**
+     * A transfer ends exactly its term after the old expiry. Some registries don't publish that date. The registrar's own
+     * date then counts when it is at least the term after the order and the charge is exactly the one we authorized.
+     */
+    public static function yearAdded(AttemptEvidence $attempt, string $expiry, string $processedAt, string $charge): bool
+    {
+        $ends = static fn (string $from): string => TermSupport::extend(new \DateTimeImmutable($from), $attempt->query->years)->format('Y-m-d');
+        if ($attempt->beforeExpiry) { return $expiry === $ends($attempt->beforeExpiry->value); }
+        return $attempt->expiryUnread && $attempt->expectedCharge?->currency === 'USD'
+            && WriteMoney::compare($charge, $attempt->expectedCharge->amount) === 0 && $expiry >= $ends($processedAt);
     }
     /** Local = UTC + offset: some offset in [-12h, +14h] must fit the sealed window. An instant may follow it only as latestOrder allows. */
     public static function processedWithin(AttemptEvidence $attempt, DateEvidence $date, ?string $reference, ?\DateTimeImmutable $observed = null, int $settledLag = 0): bool

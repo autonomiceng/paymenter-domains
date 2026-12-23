@@ -58,7 +58,8 @@ same(1,DB::table('domains_native_intents')->where('service_id',$pending->service
 // Converter-sealed current anchors support both directions.
 // Stop preserves already issued complimentary spend authority, as the modal states explicitly.
 [$unpaidComp,$compDomain,$compBinding]=$makeRenewal(placeholderComFixtureName('holding-issued-complimentary-placeholder.com'),paid:false);$cycles->retireUnpaid($unpaidComp->id);
-$comp=$cycles->complimentary($compDomain->id,$staff,1,new Paymenter\Extensions\Servers\Domains\Data\Money('8.95','USD'),'reviewed_gift');
+$send=$clock->instant;$clock->instant=$send->modify('-1 day'); // The last day staff can give one.
+$comp=$cycles->complimentary($compDomain->id,$staff,1,new Paymenter\Extensions\Servers\Domains\Data\Money('8.95','USD'),'reviewed_gift');$clock->instant=$send;
 $review->run($staff,$compDomain->id,'stop',$ticket($compDomain,'stop'),'Stop future cycles after issued gift');
 [$compEngine,$compWriter,$compCompletion]=$compose($compBinding);$compWrites=$state->writes;
 same('pending',$compEngine->run($comp->id,$compWriter)->state,'Previously issued complimentary renewal still spends under stop');same($compWrites+1,$state->writes,'Exactly one synthetic complimentary write');

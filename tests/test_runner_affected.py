@@ -134,6 +134,7 @@ class InstalledSelection(unittest.TestCase):
             'tests/Support/enom-renewal-restart.php': {'tests/test_installed_package_enom_renewal.py'},
             'tests/Support/template-defaults.php': {
                 'tests/glossary-sweep-test.php',
+                'tests/reminder-transfer-test.php',
                 'tests/test_installed_package_fresh.py',
             },
         }

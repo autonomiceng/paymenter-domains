@@ -42,7 +42,7 @@ final class DepartureConfirm
     /** Staff who may confirm and see the action. */
     public static function allowed(): bool
     { return Staff::can('admin.domains.manage')&&Staff::can(HoldingDeparture::PERMISSION); }
-    /** @return array{block:?array,close:list<int>,credit:list<int>,kept:list<int>,credit_minor:array<int,int>} */
+    /** @return array{block:?array,close:list<int>,credit:list<int>,kept:list<int>,card_minor:array<int,int>,credit_minor:array<int,int>} */
     public static function preview(Domain $d): array
     {
         // One read per loaded record: a page render asks several times, a new request loads a new record.
@@ -151,7 +151,7 @@ final class DepartureConfirm
             $op=$d->operations()->whereKey($id)->first();if(!$op){continue;}
             $items[]=$b(self::invoice((int)$op->invoice_id)).e(' is cancelled, an unpaid renewal of '.MoneyDisplay::charge((string)$op->amount).'.');
         }
-        foreach($p['credit_minor'] as $invoice=>$minor){$items[]=$b(self::invoice((int)$invoice)).e(' is cancelled, with '.MoneyDisplay::charge($minor).' to account credit.');}
+        foreach($p['credit_minor'] as $invoice=>$minor){$items[]=str_replace('%s',$b(self::invoice((int)$invoice)),e(self::confirming('%s',$p['card_minor'][$invoice],$minor)));}
         $items[]=$b('Service #'.$d->service_id).e(' is cancelled.');
         $items[]=e('This store will release the name.');
         $items[]=e(implode(' ',array_filter(["Confirm doesn't change DNS.",DepartureChecks::staffDnsCase($d)[1]??null,self::dnsOutcome($d,$reason)])));
@@ -159,6 +159,13 @@ final class DepartureConfirm
         if(($subject=self::subject($d,$reason))!==null){$items[]=e($owner.' gets one email, “'.$subject.'”.');}
         return new HtmlString('<ul class="domains-list">'.implode('',array_map(fn($l)=>'<li>'.$l.'</li>',$items)).'</ul>'
             .'<p class="domains-space">'.$b("This can't be undone.").e(' If the domain comes back, import it as a new domain.').'</p>');
+    }
+    /** What confirming does to a paid renewal: a payment already returned in full only loses its invoice. */
+    private static function confirming(string $invoice,int $card,int $credit): string
+    {
+        $parts=array_filter(['cancels '.$invoice,$card>0?'starts a '.MoneyDisplay::charge($card).' refund to the original payment method':null,
+            $credit>0?'adds '.MoneyDisplay::charge($credit).' to account credit':null]);$last=array_pop($parts);
+        return 'Confirming '.($parts===[]?'':implode(', ',$parts).' and ').$last.'.';
     }
     /** The departure email's subject for the picked reason, from its saved template; null when it won't send. */
     public static function subject(Domain $d,?string $reason): ?string
@@ -180,7 +187,7 @@ final class DepartureConfirm
         $p=self::preview($d);
         $closed=array_map(fn($id)=>(int)$d->operations()->whereKey($id)->value('invoice_id'),$p['close']);
         $outcome=static function(int $invoice)use($closed,$p):?string{
-            if(isset($p['credit_minor'][$invoice])){return 'Cancelled on confirm, with '.MoneyDisplay::charge($p['credit_minor'][$invoice]).' to account credit.';}
+            if(isset($p['credit_minor'][$invoice])){return self::confirming('the invoice',$p['card_minor'][$invoice],$p['credit_minor'][$invoice]);}
             return in_array($invoice,$closed,true)?'Cancelled on confirm.':null;
         };
         // The row names its invoice first (DomainDecisions); the outcome follows the due date, before the pause sentence.

@@ -6,7 +6,7 @@ use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State};
+use Paymenter\Extensions\Servers\Domains\{Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DepartedHistory, DomainDecisions, StaffDomainInputs};
@@ -55,7 +55,7 @@ final class DepartedPage
             $name = DepartureConfirm::invoice($o['invoice_id']);
             $line = match ($o['outcome'] ?? null) {
                 'cancelled_unpaid' => $name.', '.DepartedHistory::unpaidRenewal($d, $o),
-                'credited' => $name.', paid renewal, never sent to the registrar. '.MoneyDisplay::charge((int) ($o['credit_minor'] ?? 0)).' to account credit.',
+                'credited' => $name.', paid renewal, never sent to the registrar.',
                 default => null };
             if ($line !== null) { $rows[] = Row::make('Renewal', Value::state(State::Cancelled, Reader::Staff, $line))->actions(Sheet::link('departed_invoice_'.$o['invoice_id'], 'Open invoice', Facts::invoiceUrl($o['invoice_id']))); }
         }

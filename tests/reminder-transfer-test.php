@@ -2,7 +2,7 @@
 // Synthetic native transfer deadlines, credit notices and channel semantics. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-fixture.php';require __DIR__.'/Support/staff-panel.php';require __DIR__.'/Support/reminder-mail.php';
-require_once __DIR__.'/Support/reserved-fixtures.php';
+require_once __DIR__.'/Support/template-defaults.php';require_once __DIR__.'/Support/reserved-fixtures.php';
 $createTransfer = $newTransfer;
 $newTransfer = static function (string $name, int $i = 0, bool $paid = true, bool $code = true) use ($createTransfer) {
     return $createTransfer(placeholderComFixtureName($name), $i, $paid, $code);
@@ -14,14 +14,12 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules,ReminderTemplates};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-$oldReturn="If we don't have it by then, we'll cancel the transfer and add {{ \$amount }} to your account credit.";
-$newReturn="If we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.";
 foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
     $template=NotificationTemplate::where('key',$key)->sole();$default=Reads::stockTemplates()[$key]['body'];
-    $old=str_replace($newReturn,$oldReturn,$default);expect($old!==$default,'Regression contains the exact shipped credit promise');
-    foreach([$old,$old."\n",'Custom transfer email'] as $body){
+    $shipped=priorReminderDefaults()[$key]['body'];
+    foreach([...$shipped,$shipped[0]."\n",'Custom transfer email'] as $body){
         $template->update(['body'=>$body]);ReminderTemplates::ensure();
-        same($body===$old?$default:$body,$template->fresh()->body,'Only the exact shipped transfer body upgrades');
+        same(in_array($body,$shipped,true)?$default:$body,$template->fresh()->body,'Only the exact shipped transfer body upgrades');
     }
     $template->update(['body'=>$default]);ReminderTemplates::ensure();same($default,$template->fresh()->body,'Transfer upgrade is stable');
 }
@@ -34,13 +32,15 @@ foreach([0,1] as $i){
     expect(Reads::transferAwaitsCode($op->domain->service),'Published read: the code request goes out');
     same(false,$reminders->remind($d->id),'Paid notice deduplicates');
     $mail=Mail::queued(DomainNotice::class)->last();same('domains_transfer_code_paid',$mail->emailTemplate->key,'Initial paid template');
-    expect(str_contains($mail->render(),'original payment method where we can, otherwise as account credit'),'Paid notice promises the actual return route');
+    // The price can still be adjusted before the deadline, so only the receipt of the return names an amount.
+    expect(!str_contains($mail->render(),'$'),'Paid notice names no amount');
     $renders[]=str_replace([$d->domain,url('/domains/'.$d->id.'/transfer-code')],['example.com','https://example.test/domain'],$mail->render());
     $clock->instant=$now->modify('+23 days');expect($reminders->remind($d->id),'Final-week notice');
-    expect(str_contains(Mail::queued(DomainNotice::class)->last()->render(),'original payment method where we can, otherwise as account credit'),'Deadline reminder promises the actual return route');
+    expect(!str_contains(Mail::queued(DomainNotice::class)->last()->render(),'$'),'Deadline reminder names no amount');
     same(false,$reminders->remind($d->id),'Final-week notice deduplicates');
     $clock->instant=$now->modify('+30 days');same(false,$reminders->remind($d->id),'No code request at cutoff');
     $inputs->expireMissingCode($op->id);config(['settings.mail_disable'=>true]);
+    same(false,\Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations::held($d->domain),'A returned payment frees the name at both registrars');
     $queued=Mail::queued(DomainNotice::class)->count();$appCount=Notification::where('user_id',$d->user_id)->count();
     same(false,$reminders->remind($d->id),'Forced credit mail cannot fall back to app-only acceptance');
     same(0,fixtureNoticeEvents($d->id,'domains_domain_order_refunded')->count(),'Unavailable forced credit mail consumes no delivery identity');
@@ -53,6 +53,7 @@ foreach([0,1] as $i){
     same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','template_failed')->whereNull('resolved_at')->count(),'Accepted credit resolves unavailable-mail alert');
     same(false,$reminders->remind($d->id),'Credit notice deduplicates');
     $last=Mail::queued(DomainNotice::class)->last();same('domains_domain_order_refunded',$last->emailTemplate->key,'Account credit wording');
+    expect(str_contains($last->render(),(string)$op->amount),'The receipt names the amount returned');
     expect(!str_contains($last->render(),'registry did not accept'),'No invented registry rejection');
     $credited=$op->fresh();$initial=MoneyFacts::returnOf($credited);MoneyFacts::retainLate($credited,MoneyFacts::credit($initial['credit'],[array_key_first($initial['paid'])=>100],$initial['at']));expect($reminders->remind($d->id),'A later credit on the same request gets its own notice');same(false,$reminders->remind($d->id),'Later credit notice deduplicates');
 }
@@ -67,8 +68,9 @@ try {
     activeFixtureRepublish($fixturePorts,$fixtureClock,$tld->fresh()); activeFixtureRepublish($fixturePorts,$fixtureClock,$tld->id, $now);
     $clock->instant = $now; $op = $newTransfer(placeholderComFixtureName('custom-native-money-placeholder.com'), 0, true, false);
     expect($reminders->remind($op->domain_id), 'M1 custom-format paid transfer queues its real notice');
+    $clock->instant = $now->modify('+30 days'); $inputs->expireMissingCode($op->id); expect($reminders->remind($op->domain_id), 'M1 custom-format return queues its receipt');
     $mail = Mail::queued(DomainNotice::class)->last();
-    same(['domains_transfer_code_paid', true], [$mail->emailTemplate->key,
+    same(['domains_domain_order_refunded', true], [$mail->emailTemplate->key,
         str_contains(html_entity_decode(strip_tags($mail->render()), ENT_QUOTES | ENT_HTML5), '$1,234.56')],
         'M1 real queued transfer template uses the fixed USD format');
     $queued = Mail::queued(DomainNotice::class)->count();

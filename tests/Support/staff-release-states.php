@@ -37,7 +37,8 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
     $row=\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($seed['operation']);
     if($kind==='renew'){
         $domain=$row->domain()->firstOrFail();
-        if(str_starts_with($fault,'complimentary')){$cycles->retireUnpaid($row->id);$row=$cycles->complimentary($domain->id,$staff,1,new \Paymenter\Extensions\Servers\Domains\Data\Money('8.95','USD'),'reviewed_gift');}
+        if(str_starts_with($fault,'complimentary')){$cycles->retireUnpaid($row->id);$send=$clock->instant;$clock->instant=$send->modify('-1 day'); // The last day staff can give one.
+            $row=$cycles->complimentary($domain->id,$staff,1,new \Paymenter\Extensions\Servers\Domains\Data\Money('8.95','USD'),'reviewed_gift');$clock->instant=$send;}
     }
     if($fault==='unpaid'&&$kind==='register'){StoredWait::unpaid($row,'pending')->check('Genuine unpaid registration before staff hold');}
     if($fault!=='contact-recovery'){$user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);}

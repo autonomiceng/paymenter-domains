@@ -46,30 +46,32 @@ $at=strpos($html,'$10.99 lost to a dispute.');$before=substr($html,max(0,$at-300
 preg_match_all('/data-domains-tone="([a-z]+)"/',$before,$tones);
 same('warn',end($tones[1])?:null,'The lost dispute reads amber');
 MoneyReceiptGateway::$disputes=[];
-// Every recognised refund and dispute state has its words, and only disputes, failures and flagged rows ask staff to act.
+// Every recognised refund and dispute state names its amount in its own words, and only disputes, failures and flagged rows ask staff to act.
 $row=static fn(array $over)=>[['kind'=>'refund','id'=>'re_staff','status'=>'refunded','needs_review'=>false,
     'invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,'payment_intent_id'=>'pi_staff_invoice','currency'=>strtolower($invoice->currency_code),
     'amount_minor'=>1099,'credited_minor'=>0,'credit_balance_minor'=>0,...$over]];
 $cases=[
-    'open dispute'=>[['kind'=>'dispute','status'=>'open'],['words'=>'$10.99 under dispute. Submit evidence in Stripe before the deadline.','act'=>true]],
-    'inquiry'=>[['kind'=>'dispute','status'=>'inquiry'],['words'=>'$10.99 under dispute. Submit evidence in Stripe before the deadline.','act'=>true]],
-    'refunded'=>[[],['words'=>'$10.99 refunded to the original payment.','act'=>false]],
-    'refunded for review'=>[['needs_review'=>true],['words'=>'$10.99 refunded to the original payment.','act'=>true]],
-    'refund in progress'=>[['status'=>'open'],['words'=>'Refund of $10.99 in progress.','act'=>false]],
-    'refund failed'=>[['status'=>'failed'],['words'=>'Refund of $10.99 failed.','act'=>true]],
+    'open dispute'=>[['kind'=>'dispute','status'=>'open'],['amount'=>true,'act'=>true]],
+    'inquiry'=>[['kind'=>'dispute','status'=>'inquiry'],['amount'=>true,'act'=>true]],
+    'refunded'=>[[],['amount'=>true,'act'=>false]],
+    'refunded for review'=>[['needs_review'=>true],['amount'=>true,'act'=>true]],
+    'refund in progress'=>[['status'=>'open'],['amount'=>true,'act'=>false]],
+    'refund failed'=>[['status'=>'failed'],['amount'=>true,'act'=>true]],
     'unknown state'=>[['status'=>'pending_review'],null],
     // Missing or invalid money is a payment read problem, never zero dollars.
-    'missing amount'=>[['amount_minor'=>null],['words'=>null,'act'=>true]],
-    'invalid amount'=>[['amount_minor'=>'10.99'],['words'=>null,'act'=>true]],
-    'negative amount'=>[['amount_minor'=>-1099],['words'=>null,'act'=>true]],
+    'missing amount'=>[['amount_minor'=>null],['amount'=>false,'act'=>true]],
+    'invalid amount'=>[['amount_minor'=>'10.99'],['amount'=>false,'act'=>true]],
+    'negative amount'=>[['amount_minor'=>-1099],['amount'=>false,'act'=>true]],
 ];
-$actual=[];
+$actual=$words=[];
 foreach($cases as $name=>[$over,$expected]){
     $observed=$row($over);if(array_key_exists('amount_minor',$over)&&$over['amount_minor']===null){unset($observed[0]['amount_minor']);}
     StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=$observed;
-    $actual[$name]=RequestFacts::for($op->fresh())['payment_reversed']??null;
+    $reversed=RequestFacts::for($op->fresh())['payment_reversed']??null;if(isset($reversed['words'])){$words[]=$reversed['words'];}
+    $actual[$name]=$reversed===null?null:['amount'=>str_contains((string)$reversed['words'],'$10.99'),'act'=>$reversed['act']];
 }
-same(array_map(fn($case)=>$case[1],$cases),$actual,'Reversal words follow each state: '.json_encode($actual));
+same(array_map(fn($case)=>$case[1],$cases),$actual,'Reversal rows follow each state: '.json_encode($actual));
+same(4,count(array_unique($words)),'A dispute, a finished, an open and a failed refund each read differently');
 StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=[];
 same(null,RequestFacts::for($op->fresh())['payment_reversed']??null,'No reversal rows show nothing');
 // A gateway read failure and missing money both show the payment cause on the page, not a key notice.

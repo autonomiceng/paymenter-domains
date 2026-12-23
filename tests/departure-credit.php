@@ -53,7 +53,7 @@ same(300,$cash((int)$stranger->id),"Another customer's credit is unchanged");
 $held=$d->fresh();$op=$renewal->fresh();
 same(['departed',$amount],[$held->status,$held->renewal_policy['departure']['credit_minor']],'The frozen record carries the credit the preview named');
 same(['rejected','renewal_funds_expired','cancelled'],[$op->state,$op->safe_code,$invoice->fresh()->status],'The request closes unsent and its invoice is cancelled');
-same([['operation_id'=>(int)$op->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','credit_minor'=>$amount]],$held->renewal_policy['departure']['invoices'],'The record names the credited invoice');
+same([['operation_id'=>(int)$op->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','card_minor'=>0,'credit_minor'=>$amount]],$held->renewal_policy['departure']['invoices'],'The record names the credited invoice');
 same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
 echo "A paid unsent renewal closes as the old owner's account credit inside the departure decision.\n";
 $nativeSuccessful=true;

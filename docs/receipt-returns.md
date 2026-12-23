@@ -38,6 +38,10 @@ After the account and receipt holds clear, the refund sweep credits at most the 
 credit and its write-once `void_release` evidence row (allocation key and credited minor, possibly zero) commit
 under the same locks. Each recorded loss requires the existing staff hold release.
 
+A renewal closed because its domain left returns the same way: `HoldingDeparture` posts the account credit and reserves the
+card shares in its one decision, and money that arrives later follows `ReceiptReturns::close`. So does a payment on the
+zero invoice of a complimentary order, which waits until every return is settled.
+
 Local credit, receipt plans and append-only return markers commit under owner/invoice/operation locks. On a
 failed proof or an unreadable owner ledger, `refund_repair` is retained in the domain obligation alerts. Review the
 request and native invoice owner, issued line and signed adjustments; restore authoritative records through

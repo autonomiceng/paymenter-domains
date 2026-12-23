@@ -83,7 +83,7 @@ final class DomainHistory
             if($op->completed_at!==null&&in_array($op->state,['succeeded','rejected'],true)&&!in_array((int)$op->id,$departed,true)){
                 $event=$op->state==='succeeded'&&in_array($op->action,['ds_add','ds_delete'],true)
                     ?\Paymenter\Extensions\Servers\Domains\Presentation\DsState::event($op,$domain,true)['state']:Labels::requestStatus($op)['label'];
-                $rows[]=['__key'=>'ended-'.$op->id,'__request'=>$op->id,'__order'=>102,'time'=>$op->completed_at,'event'=>$event,'sub'=>null,'status'=>null,'by'=>'System'];
+                $rows[]=['__key'=>'ended-'.$op->id,'__request'=>$op->id,'__order'=>102,'time'=>$op->completed_at,'event'=>$event,'sub'=>self::unreadExpiry($op),'status'=>null,'by'=>'System'];
             }
             try { $history=$op->policy['staff_actions']??[]; } catch (\Throwable) { continue; }
             if (!is_array($history)||!array_is_list($history)||count($history)>100) { continue; }
@@ -110,6 +110,12 @@ final class DomainHistory
             } catch (\Throwable) { /* Unreadable payment evidence cannot hide the retained request history. */ }
         }
         return $rows;
+    }
+    /** A completed transfer whose old expiry was never read. Its added year is the registrar's word alone. */
+    private static function unreadExpiry(Operation $op): ?string
+    {
+        $proof=$op->action==='transfer'&&$op->state==='succeeded'?$op->acquisitionAttempt()?->reconciliation():null;
+        return $proof!==null&&array_key_exists('base_expiry',$proof)&&$proof['base_expiry']===null?"We couldn't verify the extra year without the old expiry date.":null;
     }
     public static function ordersOff(Domain $domain): bool
     { return !Account::where('server_id',$domain->server_id)->value('processing_enabled'); }

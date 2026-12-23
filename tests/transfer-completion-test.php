@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema,P
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling, TransferRejections};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
@@ -370,10 +371,25 @@ $op=$prepare(placeholderComFixtureName('unreconciled-rejected-transfer-placehold
 App\Models\Server::find($op->server_id)->settings()->where('key',HistoryAcceptances::KEY.'_transfer')->delete(); $r=$reconcile->run($op->id);
 same('uncertain',$r->state,'Unreconciled rejection is not terminal'); same(null,$r->acquisitionTerminalProof() ?: null,'No terminal evidence without charge history');
 same('transfer_rejection_unreconciled',$r->policy['reconciliation']['reason'],'Staff see why it stays open'); expect($r->domain->status!=='transfer_rejected','Domain not marked rejected yet');
-// Unknown baseline is advisory for sending, never a made-up full-term anchor.
+// Some registries publish no expiry date. The transfer then completes on the registrar's own date, but only with our exact
+// charge and a full year after the order. The old date stays unknown and the domain's history says so.
 $clock->instant=$now; $op=$newTransfer(placeholderComFixtureName('missing-transfer-baseline-placeholder.com')); $makeTransfer(); $state->rdapUnknown=true; $r=$engine->execute($op->id);
+HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_transfer_v1'));
 $observe->name=$op->domain->domain; $observe->fault=''; $clock->instant=$now->modify('+6 minutes');
-same('uncertain',$reconcile->run($op->id)->state,'Missing original expiry cannot establish added year');
+// Each full read has its own account minute and must reach the order, or a refusal below would prove nothing.
+$fullRead=static function()use($reconcile,$op,$observe,$clock){
+    $clock->instant=$clock->now()->modify('+2 minutes');$observe->calls=[];$row=$reconcile->run($op->id);
+    expect(in_array('GetOrderDetail',$observe->calls,true),'The status check reads the order');return $row;
+};
+same(['uncertain',null],[$fullRead()->state,$op->domain->fresh()->provider_expires_at],'Another charge than ours is not enough without the old expiry');
+$observe->charge=$r->acquisitionAttempt()->authorizedCost()['amount'];
+$observe->fault='short'; $reconcile->resume($op->id,'provider_facts_updated');
+same(['uncertain',null],[$fullRead()->state,$op->domain->fresh()->provider_expires_at],'Less than a year after the order adds no year');
+$observe->fault=''; $reconcile->resume($op->id,'provider_facts_updated'); $r=$fullRead(); unset($observe->charge); $state->rdapUnknown=false;
+same(['succeeded','2028-01-01',null],[$r->state,$r->domain->fresh()->provider_expires_at?->format('Y-m-d'),$r->acquisitionAttempt()->reconciliation()['base_expiry']??null],'A waiting transfer settles on its next full read');
+expect(RenewalAuthority::completed($r,$r->domain->fresh(),$binding),'The domain can renew from the registrar\'s date');
+$noted=static fn($row)=>array_column(array_filter(DomainHistory::entries($row->domain->fresh()),'is_array'),'sub','__key')['ended-'.$row->id]!==null;
+same([true,false],[$noted($r),$noted($completed)],'Only this transfer carries a note on its last row');
 // Renewal authority accepts the exact completed transfer anchor.
 $renewalFacts=(new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null))->capture(new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($completed->domain_id,$completed->authority_generation,$completed->domain->confirmed_revision,'2028-01-01','456'));
 same($completed->domain->domain,$renewalFacts[1],'Transfer anchor admitted by execution consumer');

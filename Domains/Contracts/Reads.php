@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use App\Models\{Service,User};
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\DomainReservations;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -29,12 +30,12 @@ final class Reads
     public static function hasHoldingForServices(array $serviceIds): bool { return Domain::whereIn('service_id',$serviceIds)->exists(); }
     /** A live registrar account exists, enabled or not. */
     public static function hasLiveAccount(): bool { return Account::where('environment','live')->exists(); }
-    /** 'pending' when the name waits on this user's unfinished order, 'reserved' for another account, null when it is free or registered. */
+    /** 'pending' when the name waits on this user's unfinished order, 'reserved' for another account, null when it is free, freed by a returned payment, or registered. */
     public static function reservationStatus(string $name, ?User $user): ?string
     {
         $d=Domain::where('reservation_name',$name)->first(['id','status','provenance','provider_domain_id','provider_expires_at']);
         if($d===null||$d->status==='active'||str_starts_with((string)$d->status,'transfer_')||in_array('adoption_pending',[$d->status,$d->provenance],true)
-            ||$d->provider_domain_id!==null||$d->provider_expires_at!==null){return null;}
+            ||$d->provider_domain_id!==null||$d->provider_expires_at!==null||!DomainReservations::held($name)){return null;}
         return $user!==null&&Domain::whereKey($d->id)->nativeOwner($user->id)->exists()?'pending':'reserved';
     }
     /** Active domain names in this account, lower case and sorted. */

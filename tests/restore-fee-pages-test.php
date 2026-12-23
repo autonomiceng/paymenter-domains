@@ -90,8 +90,9 @@ foreach (['enom' => '$299.99', 'namesilo' => '$83.99'] as $registrar => $fee) {
         $at(...$dates);
         $restore = ['Restore fee' => [[$fee], []]]; $shown = ['Renewal price' => $price('$20.00', $fee)];
         // Moving the domain to NameSilo leaves its order at Enom, so only Enom's rows can offer a renewal. Redemption never does.
+        // After the last day a renewal needs a late quote on the customer's invoice, so staff get no free one.
         $renew = $registrar === 'enom' ? ['Renew' => 'offered'] : [];
-        $expected["$registrar $state"] = $state === 'Redemption' ? [$restore, $restore] : [[...$customerRows, ...$shown, ...$renew], [...$staffRows[$state], ...$shown, ...$renew]];
+        $expected["$registrar $state"] = $state === 'Redemption' ? [$restore, $restore] : [[...$customerRows, ...$shown, ...$renew], [...$staffRows[$state], ...$shown, ...($state === 'Active' ? $renew : [])]];
         $actual["$registrar $state"] = $pages();
     }
 }

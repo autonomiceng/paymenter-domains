@@ -70,7 +70,7 @@ $unresolved=static function(array $faults)use($prepare,$observe,$clock,$now,$rec
         if ($fault==='retention') { $clock->instant=$now->modify('+2 days'); }
         if (in_array($fault, ['baseline', 'sealedprivacy'], true)) {
             changeAcquisitionEvidence($op, 'admission', static function (array $facts) use ($fault): array {
-                if ($fault === 'baseline') { $facts['transfer_admission']['base_expiry'] = null; }
+                if ($fault === 'baseline') { unset($facts['transfer_admission']['base_expiry']); }
                 else { unset($facts['transfer_admission']['privacy']); }
                 return $facts;
             });

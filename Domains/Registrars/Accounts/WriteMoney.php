@@ -28,9 +28,11 @@ final class WriteMoney
             }
         }
     }
-    public static function requireAvailable(DriverResult $availability): void
+    /** A taken name is taken, whether or not a price class came with it. Only a transfer needs the class with a no. */
+    public static function requireAvailable(DriverResult $availability, bool $transfer = false): void
     {
         $facts = $availability->evidence();
+        if (!$transfer && $facts->available === false) { throw new WriteHeld('name_unavailable'); }
         if ($facts->available === null || $facts->premium === null) { throw WriteHeld::readFailed('availability', $availability); }
         if (!$facts->available) { throw new WriteHeld('name_unavailable'); }
         if ($facts->premium) { throw new WriteHeld('premium_name'); }
