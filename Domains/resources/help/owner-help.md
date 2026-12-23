@@ -67,4 +67,4 @@ Each domain has an owner (registrant) and admin, tech and billing contacts.
 
 ## Auto-renew
 
-We send a renewal invoice before your domain expires. The domain renews once that invoice is paid. If Auto Pay is off or fails, pay the invoice yourself. Turning auto-renew off cancels an unpaid renewal invoice and stops new ones. A payment that is already processing can still renew your domain.
+We send a renewal invoice before your domain expires. The domain renews once that invoice is paid. If Auto Pay is off or fails, pay the invoice yourself. Turning off Auto-renew cancels an unpaid renewal invoice and stops scheduled renewal invoices. A payment already processing can still renew your domain.

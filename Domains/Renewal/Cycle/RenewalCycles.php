@@ -34,7 +34,7 @@ final readonly class RenewalCycles
     private const EARLY_DAYS = 7;
     private const EARLY_REASON = 'Early renewal not paid';
     private const OFF_REASON = 'Auto-renew turned off';
-    public const OFF_REFUSED = 'We couldn’t cancel the renewal invoice, so Auto-renew is still on. Try again or contact support.';
+    public const OFF_REFUSED = 'We couldn’t cancel the renewal invoice. Auto-renew is still on. Try again or contact support.';
     public function __construct(private AccountBindings $bindings, private Clock $clock) {}
     public static function key(Domain $d): string { return 'renew:'.$d->id.':g'.$d->authority_generation.':'.$d->provider_expires_at->format('Y-m-d'); }
     /** Current-cycle presentation evidence, oldest first. Does not grant renewal authority. */

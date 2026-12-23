@@ -91,7 +91,7 @@ foreach([
     'paid later'=>static function()use($billed,$daily,$asks,$ownerOn,$save,$state,$runRenewal,$compose,$clock):void {
         [$d,$binding,$invoice,$op]=$billed('paid-later');
         ExtensionHelper::addProcessingPayment($invoice,null,$op->amount,'0.00','owner-off-paid-later');
-        same(['keep',true,true,true],$asks($d,$invoice),'The dialog names both ends of the payment');
+        same(['keep',true,false,true],$asks($d,$invoice),'The dialog names the invoice and the new date');
         $save($d,false);$daily($d);same([false,'pending'],[$ownerOn($d),$invoice->fresh()->status],'A processing payment keeps its invoice');
         ExtensionHelper::addPayment($invoice,null,$op->amount,'0.00','owner-off-paid-later');$daily($d);
         $state->name=$d->domain;$clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');Cache::flush();

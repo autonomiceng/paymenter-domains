@@ -34,7 +34,7 @@ final class HoldingActions
         StaffHoldingReview::CHANGED=>self::CHANGED,
         StaffSettingsReview::KEY_USED=>self::CHANGED,HoldingNativeIdentity::AUTHORITY_CHANGED=>self::CHANGED,
         StaffHoldingReview::HISTORY_FULL=>'History for this domain is full. Ask your site admin.',
-        RenewalCycles::OFF_REFUSED=>"The renewal invoice couldn't be cancelled, so nothing changed. Check its payments, then try again.",
+        RenewalCycles::OFF_REFUSED=>'We couldn’t cancel the renewal invoice. Check its payments and try again.',
         StaffHoldingReview::RESUME_UNPROVEN=>"The service isn't active, the registration isn't confirmed yet, or the service has an immediate cancellation. Check the service, then try again.",
         StaffHoldingReview::RESTORE_OWED=>'A renewal is still open. Resolve the renewal request or invoice, then try again.',
         StaffHoldingReview::RESTORE_UNREAD=>'We couldn’t verify the expiry date with the registrar. Select Sync now and try again.',
@@ -84,11 +84,11 @@ final class HoldingActions
         $name=$invoice===null?'':Facts::invoiceName($invoice);
         if($effect==='partial'){
             $url=Facts::invoiceUrl($invoice);
-            return new HtmlString(($url?'<a class="fi-link domains-link" href="'.e($url).'">'.e($name).'</a>':e($name)).' is partly paid. Cancel the invoice first, and its payment goes back to the customer.');
+            return new HtmlString(($url?'<a class="fi-link domains-link" href="'.e($url).'">'.e($name).'</a>':e($name)).' is partly paid. Cancel the invoice first to return the payment to the customer.');
         }
-        return 'The customer won’t be able to renew manually or turn auto-renew back on.'.match($effect){
-            'cancel'=>' Cancels '.$name.', the unpaid renewal invoice.',
-            'keep'=>' The payment for '.$name.' is processing. If it goes through, the domain renews. If not, the invoice is cancelled.',
+        return 'The customer won’t be able to renew manually or turn Auto-renew back on.'.match($effect){
+            'cancel'=>' We’ll cancel '.$name.'.',
+            'keep'=>' Payment for '.$name.' is processing. If it goes through, the domain renews. If it fails, we’ll cancel the invoice.',
             default=>'',
         };
     }
