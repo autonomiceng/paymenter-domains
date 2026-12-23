@@ -13,6 +13,7 @@
 .domains-panel-head-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{display:flex;flex-basis:100%}}
 .domains-panel-head-group:has([data-domains-phone]),[data-domains-wide]+[data-domains-phone]{display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}[data-domains-wide]{display:none}[data-domains-wide]+[data-domains-phone]{display:inline}}
 /* Named domain facts sit above their values, with the instruction on its own line. */
+@media(min-width:640px){.domains-panel-page-head>div:has(.domains-panel-strip){flex:1;min-width:0}}
 .fi-header-subheading:has(>.domains-panel-strip){max-width:none}
 .domains-panel-head-line.domains-panel-strip{display:flex;flex-wrap:wrap;gap:12px 48px;margin-top:6px;clip-path:inset(-4px)}
 .domains-panel-strip .domains-panel-head-group{display:contents}

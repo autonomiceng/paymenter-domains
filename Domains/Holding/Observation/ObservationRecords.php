@@ -149,18 +149,25 @@ final class ObservationRecords
     public static function verification(Domain $d): array
     {
         try {
-            if ($d->status!=='active' || !isset($d->observation['records']['verification']) || isset($d->observation['record_failure'])) { return []; }
-            return self::current($d)['verification']??[];
+            if ($d->status!=='active') { return []; }
+            $p=$d->observation;
+            if (!isset($p['records']['verification']) || isset($p['record_failure'])) { return []; }
+            return self::inventory($d,$p,null)['verification']??[];
         } catch (\Illuminate\Contracts\Encryption\DecryptException) { return []; }
     }
     public static function current(Domain $d, ?\DateTimeImmutable $now=null): ?array
     {
+        $r=self::inventory($d,$d->observation??[],$now);
+        return $r===null?null:RecordInventory::read($r,$d->registrar_key,$d->domain);
+    }
+    private static function inventory(Domain $d, array $projection, ?\DateTimeImmutable $now): ?array
+    {
         $now??=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
-        $r=$d->observation['records']??null;
+        $r=$projection['records']??null;
         if (!is_array($r)||($r['identity']??null)!==self::identity($d)||!is_string($r['at']??null)
-            || !is_int($r['sequence']??null)||$r['sequence']<0||$r['sequence']>($d->observation['management_sequence']??0)) { return null; }
+            || !is_int($r['sequence']??null)||$r['sequence']<0||$r['sequence']>($projection['management_sequence']??0)) { return null; }
         try { $at=new \DateTimeImmutable($r['at']);if ($at->format(DATE_ATOM)!==$r['at']||($now&&$at>$now)) { return null; } }
         catch (\Throwable) { return null; }
-        return RecordInventory::read($r,$d->registrar_key,$d->domain);
+        return $r;
     }
 }
