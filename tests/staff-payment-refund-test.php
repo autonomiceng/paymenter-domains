@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestOffers, StaffReviewRefused};
 
 // A credit note ties the smaller lines. A debit note gives the larger line the only remaining cent.
 $prices = [30 => 2000, 20 => 1000, 10 => 1000];
@@ -150,7 +150,7 @@ foreach(['refused'=>[['held','registrar_refused_account'],true],'unsent'=>[['hel
     same($outcome,[$op->fresh()->state,$op->fresh()->safe_code],'Registrar outcome: '.$case);
     $shown=$review($payment)['lines'][$op->invoice_item_id];
     same(['wait',0,$cancel,$cancel],[$shown['effect'],$shown['suggested_minor'],str_contains($shown['refusal']??'','Cancel and refund'),
-        Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::relevant('refund',$op->fresh())],'Invoice Refund sends staff to a step the request offers: '.$case);
+        RequestOffers::relevant('refund',$op->fresh())],'Invoice Refund sends staff to a step the request offers: '.$case);
 }
 
 // A separate, unpaid renewal cannot spend the completed registration's payment.
