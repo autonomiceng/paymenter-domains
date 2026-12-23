@@ -11,6 +11,9 @@ final class CustomerValues
     public static function state(?string $state): State
     { return State::forKey(StatusPill::key($state)) ?? State::UnderReview; }
 
+    /** A bare number needs a label. Named invoices keep their own prefix unless a sentence introduces them. */
+    public static function invoice(string $number, string $prefix = ''): string
+    { return ctype_digit($number) ? 'Invoice #'.$number : $prefix.$number; }
     /** Unpaid already says the invoice needs payment. Keep any more specific reason. */
     private static function statusReason(?string $reason): ?string
     { return $reason === DomainStatus::STATES['awaiting_payment'][1] ? null : self::sentence($reason); }

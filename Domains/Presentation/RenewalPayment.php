@@ -35,7 +35,7 @@ final class RenewalPayment
     /** What turning Auto-renew off does, for its dialog. After expiry it says when the domain expired and no longer asks to renew it. */
     public static function offRisk(OwnedDomain $domain): string|HtmlString
     {
-        $invoice = $domain->invoiceLink['name'] ?? null; $past = $domain->daysLeft < 0; $expires = $domain->name.($past ? ' expired' : ' expires').($domain->expiry ? ' on '.StaffTime::day($domain->expiry) : '');
+        $invoice = CustomerValues::invoice($domain->invoiceLink['name'] ?? ''); $past = $domain->daysLeft < 0; $expires = $domain->name.($past ? ' expired' : ' expires').($domain->expiry ? ' on '.StaffTime::day($domain->expiry) : '');
         $link = static fn (string $text, ?string $url): string => $url === null ? e($text) : '<a class="domains-a" href="'.e($url).'">'.e($text).'</a>';
         return match (true) {
             ($domain->autoRenew['invoice'] ?? null) === 'cancel' => $past ? $expires.'. We’ll cancel '.$invoice.'.' : 'We’ll cancel '.$invoice.'. '.$expires.'.',

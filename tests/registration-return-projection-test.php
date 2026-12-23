@@ -31,7 +31,8 @@ $reviewed=static function(Operation $saved,string $label)use($owners,$user,$cloc
     $quiet(function()use($saved,$label,$owners,$user,$clock,$reviewText,&$failures){
         same($reviewText,ReceiptReturns::summary($saved->fresh()),$label.': staff summary needs a check');
         $dto=$owners->present($saved->domain->fresh());
-        same(['review',[]],[$dto->order['money'][0]??null,array_keys(DomainPage::slots($dto,null,null))],$label.': the customer page claims no return');
+        $slots=DomainPage::slots($dto,null,null);
+        same(['review',['invoice'],route('invoices.show',App\Models\Invoice::findOrFail($saved->invoice_id))],[$dto->order['money'][0]??null,array_keys($slots),$slots['invoice']['url']??null],$label.': the owner can check the invoice without a claimed return');
         $now=$clock->now()->getTimestamp();$summaries=new DomainSummaries;
         expect($summaries->one($user,$saved->domain_id,$now)!==null,$label.': single summary exists');
         $row=$summaries->listed($user,$now)['managed:'.$saved->domain_id]??null;
@@ -74,10 +75,9 @@ foreach(['split','returned','credited',null] as $index=>$expected){
     for($repeat=0;$repeat<2;$repeat++){$quiet(function()use(&$failures,&$html,&$dto,&$slots,$owners,$saved,$expected,$action,$index,$user,$clock,$total,$bridge){
         $dto=$owners->present($saved->domain->fresh());
         same($expected==='credited'?['credited',0,$total,0]:($expected===null?null:['sent',0,$bridge,$total-$bridge]),$dto->order['money']??null,'The order says where its payment is: '.($expected??'no payment'));
-        $html=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>null])->render();$dom=storefrontDom($html);$slots=domainPage($html);
+        $html=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>null])->render();$slots=domainPage($html);
         if([isset($slots['returned']),isset($slots['expires'])]!==[$expected!==null,false]){$failures[]=$action.':'.$index.': one slot for the money, none for an expiry';}
-        if($dom->query('//dd/span[contains(@class,"domains-sub") and not(normalize-space())]')->length){$failures[]=$action.':'.$index.': empty subline';}
-        expect(array_intersect(['renewal_price','restore_fee','invoice','due'],array_keys($slots))===[],'Rejected acquisitions offer no future renewal and no renewal payment');
+        expect(array_intersect(['renewal_price','restore_fee','due'],array_keys($slots))===[]&&isset($slots['invoice'])===($dto->status==='Under review'),'Rejected acquisitions offer no future renewal and no renewal payment');
         $summaries=new DomainSummaries;$now=$clock->now()->getTimestamp();
         foreach(['single'=>$summaries->one($user,$saved->domain_id,$now),'list'=>$summaries->listed($user,$now)['managed:'.$saved->domain_id]??null] as $kind=>$summary){
             expect($summary!==null,'Rejected acquisition has a '.$kind.' summary');

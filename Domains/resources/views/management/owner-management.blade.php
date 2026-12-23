@@ -22,7 +22,7 @@
     $glue = $cap === 'glue' ? array_column($records ?? [], 'ip', 'host') ?: ($section['family']['known_glue'] ?? []) : [];
     $state = $section['state'] ?? null;
     // Stopped reads need our team, so they promise no time. When the page notice says so, with the one Contact support, the rows stay quiet.
-    $waits = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::checkHeld($domain) ? (\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::readHeldSaid($notice ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::TEAM_CHECK) : $fills('within a day');
+    $waits = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::checkHeld($domain) ? (($readHeld ?? false) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::TEAM_CHECK) : $fills('within a day');
     $familyLabel = $prepared === null && isset($section['family']) && empty($section['family']['limited']) && !($section['family_only'] ?? false) && !($cap === 'nameservers' && !($section['current'] ?? []) && ($section['family']['state'] ?? null) === 'unknown');
     // The family status beside the label says Missing, Checking or Partial. A full read shows no status, so the value says what was found.
     $familyState = $familyLabel ? ($section['family']['state'] ?? null) : null;

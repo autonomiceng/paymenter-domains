@@ -18,7 +18,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * syncPaused: a demo domain whose demo registrar is off while a real test registrar account is in use; its synced values are Missing.
  * testEnvironment: registered through a registrar account in test mode. demo: seeded demo data (DemoData::is); views show Demo over Test.
  * owner: the registrant's name and email as last stored (a confirmed contact change, else the registration request); null when none is on file or for list rows.
- * order: a pending order's payment (OwnedDomains::order): state unpaid, paid or cancelled, kind registration or transfer, invoice url when unpaid; empty otherwise.
+ * order: a pending order's payment (OwnedDomains::order): state unpaid, paid or cancelled, kind registration or transfer, invoice url when unpaid, reviewInvoice [name, url] for ended orders under review; empty otherwise.
  * autoPay: this service's saved payment method can be charged, so a scheduled renewal invoice is charged to it.
  * autoPayAccount: the account's Auto Pay switch on Payment methods is On, even when this service is not linked.
  * restoreFee: the restore fee at the registrar that holds the domain, with one year of renewal; null when unknown or for list rows, whose history is empty too.
@@ -37,4 +37,10 @@ final readonly class OwnedDomain
         public ?string $expiry, public string $renewal, public ?string $renewalPrice,
         public array $actions, public array $progress, public array $setup, public array $transfer,
         public array $management, public bool $testEnvironment, public bool $changesUnavailable = false, public ?string $renewalDue = null, public bool $setupPending = false, public array $history = [], public array $events = [], public array $renewalInvoice = [], public array $renewNow = [], public ?string $renewalOff = null, public array $autoRenew = [], public ?string $statusReason = null, public bool $demo = false, public bool $syncPaused = false, public ?int $daysLeft = null, public ?array $owner = null, public array $order = [], public bool $autoPay = false, public bool $dnsCorrection = false, public int|string|null $changesRefused = null, public ?string $serviceStatus = null, public ?string $rejectedAcquisition = null, public bool $invoicesScheduled = true, public ?bool $autoPayCovers = null, public ?string $autoPayMethod = null, public bool $autoPayAccount = false, public bool $departureSuspected = false, public ?string $dnsNotice = null, public ?string $recordNotice = null, public bool $renewalPastDue = false, public ?string $restoreFee = null, public bool $redemption = false, public array $invoiceLink = [], public bool $complimentary = false, public ?string $registrar = null, public ?string $renewBy = null) {}
+    public function historySteps(): array
+    {
+        $rows = array_map(fn ($row) => [...$row, 'moment' => true], [...$this->events, ...$this->progress]);
+        $named = array_column(array_column($rows, 'invoice'), 1);
+        return collect($rows)->concat(array_filter($this->history, fn ($bill) => !in_array($bill['url'], $named, true)))->sortByDesc('date')->values()->all();
+    }
 }

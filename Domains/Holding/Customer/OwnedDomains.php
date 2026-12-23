@@ -258,7 +258,8 @@ final readonly class OwnedDomains
         $progress=$d->provenance === 'adopted' ? [['label' => 'Imported', 'state' => 'Completed']] : [];
         // A confirmed departure's own rows say what happened to the requests it closed.
         $departed=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DepartedHistory::closed($d);
-        $moneyFor=$in->money();$events=OwnerEvents::order($op,$in->invoice($op?->invoice_id,$d));
+        $moneyFor=$in->money();$bill=$in->invoice($op?->invoice_id,$d);$events=OwnerEvents::order($op,$bill);
+        if ($state->status[0]==='needs_review' && in_array($order['state']??null,['cancelled','failed'],true)) { $order['reviewInvoice']=OwnerEvents::link($bill); }
         foreach ($entries->take(100) as $entry) {
             try {
                 $invoice=$entry->action==='renew'?$in->invoice($entry->invoice_id,$d):null;
@@ -398,7 +399,6 @@ final readonly class OwnedDomains
             elseif ($state->imported) { $renewalInvoice = ['state' => 'review']; }
         }
         if ($adopted && $forms) {
-            // Dated by the last successful payment for a paid invoice, else by its issue date.
             $history = Invoice::where('user_id', $d->user_id)->whereHas('items', fn ($items) => $items->where(fn ($match) => $match
                 ->where(fn ($q) => $q->where('reference_type', (new \App\Models\Service)->getMorphClass())->where('reference_id', $d->service_id))
                 ->orWhereExists(fn ($q) => $q->selectRaw('1')->from('domains_operations')->where('domain_id', $d->id)

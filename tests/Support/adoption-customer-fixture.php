@@ -136,6 +136,10 @@ foreach(['unpaid','refund'] as $replacementCase){
     $after=$debt();same($response->getTargetUrl(),$post()->getTargetUrl(),'Adopted replacement POST retry returns same invoice: '.$replacementCase);same($after,$debt(),'Adopted retry creates no duplicate debt: '.$replacementCase);
     $html=$page();$pending=domainPage($html);$url=route('invoices.show',App\Models\Invoice::findOrFail($replacement->invoice_id));
     same([[$url],[$url]],[$pending['invoice']['links'],$pending['pay']['links']],'The invoice and Pay lead to the same replacement: '.$replacementCase);
+    $shown=$owners->present($d->fresh());
+    $steps=collect($pending['history']);
+    same([[[$url]],1],[$steps->where('state','invoiced')->pluck('links')->all(),$steps->pluck('links')->flatten()->filter(fn($link)=>$link===$url)->count()],'The issued renewal links its invoice once in History');
+    same([false,null,'off',[route('account.payment-methods')]],[$shown->autoPay,$shown->autoPayCovers,$pending['auto_pay']['state']??null,$pending['auto_pay']['links']??[]],'An unlinked service gives the owner the payment settings');
     expect($renewalControls($html)===0,'Adopted current debt replaces request form: '.$replacementCase);
     $item=App\Models\InvoiceItem::findOrFail($replacement->invoice_item_id);$rawItem=$item->getRawOriginal();
     DB::table('invoice_items')->where('id',$item->id)->update(['price'=>'0.01']);$html=$page();

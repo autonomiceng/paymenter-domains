@@ -190,6 +190,7 @@
     /* A long line wraps in its own half, so it never squeezes the slot beside it. */
     .domains .domains-slots { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); column-gap: 1rem; }
     .domains .domains-slots > div::before { content: none; }
+    .domains .domains-slots > [data-domains-key="invoice"]:nth-child(odd):last-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
     .domains .domains-slots-actions { order: 1; flex-wrap: wrap; margin-top: .5rem; }
     .domains .domains-ns-list .domains-ns-ip { display: block; margin: 0; }
 }

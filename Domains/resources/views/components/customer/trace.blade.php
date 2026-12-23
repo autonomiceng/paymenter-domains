@@ -8,6 +8,6 @@
 <li @if ($tone) data-domains-tone="{{ $tone }}" data-domains-state="{{ $state?->value ?? $step['event'] }}" @endif>@if ($tone)<span class="domains-trace-mark" aria-hidden="true"></span>@endif<div>@if ($step['url'] ?? null)<a class="domains-a" href="{{ $step['url'] }}">{{ $step['label'] }}</a>@else<b>{{ $step['label'] }}</b>@endif
 @if ($step['by'] ?? null)<span class="domains-sub">By {{ $step['by'] }}</span>@endif
 @if ($step['reason'] ?? null)<span class="domains-sub">{{ $step['reason'] }}</span>@endif
-@if ($step['invoice'] ?? null)<span class="domains-sub"><a class="domains-a" href="{{ $step['invoice'][1] }}">{{ $step['invoice'][0] }}</a></span>@endif
+@if ($step['invoice'] ?? null)<span class="domains-sub"><a class="domains-a" href="{{ $step['invoice'][1] }}">{{ \Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::invoice($step['invoice'][0]) }}</a></span>@endif
 @if ($step['date'] ?? null)<span class="domains-sub">@if ($step['moment'] ?? false)@include('domains::partials.moment', ['at' => $step['date']])@else @include('domains::partials.date', ['date' => $step['date']])@endif</span>@endif</div>@if ($state && $state->label() !== $step['label'])<span class="domains-trace-word">{{ $state->label() }}</span>@elseif ($state)@elseif ($step['word'] ?? null)<span class="domains-trace-word">{{ $step['word'] }}</span>@endif</li>
 @endforeach</ol>

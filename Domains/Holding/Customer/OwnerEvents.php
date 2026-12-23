@@ -13,15 +13,14 @@ final class OwnerEvents
     /** The order, then the registration it became. */
     public static function order(?Operation $op, ?Invoice $invoice): array
     {
-        if ($op === null) { return []; }
-        return $op->state === 'succeeded' ? self::event('acquired', $op->action === 'transfer' ? 'Domain transferred' : 'Domain registered', $op->completed_at, $invoice)
-            : self::event('ordered', 'Order received', $op->created_at);
+        return $op?->state === 'succeeded' ? self::event('acquired', $op->action === 'transfer' ? 'Domain transferred' : 'Domain registered', $op->completed_at, $invoice)
+            : self::event('ordered', 'Order received', $op?->created_at);
     }
     /** A renewal from its invoice to the new expiry, or null while it reads as a change: on its way, held or ended. */
     public static function renewal(Operation $op, ?Invoice $invoice, DomainStateInputs $in): ?array
     {
         return match (RequestStatus::key(RequestStatus::readsAs($op->state, $op->safe_code))) {
-            'awaiting_payment' => $invoice === null ? [] : [...self::event('payment', 'Payment submitted', $in->paymentSubmitted($invoice), tone: Tone::Progress), ...self::event('invoiced', 'Renewal invoice issued', $invoice->created_at)],
+            'awaiting_payment' => $invoice === null ? [] : [...self::event('payment', 'Payment submitted', $in->paymentSubmitted($invoice), tone: Tone::Progress), ...self::event('invoiced', 'Renewal invoice issued', $invoice->created_at, $invoice)],
             'completed' => self::event('renewed', 'Domain renewed', $op->completed_at, $invoice),
             default => null,
         };
@@ -30,7 +29,9 @@ final class OwnerEvents
     public static function autoRenew(Domain $d): array
     {
         $events = [];
-        foreach (Audit::rows('domain', (int) $d->id, 'owner_auto_renew', 20) as $row) {
+        $changes = \Illuminate\Support\Facades\DB::table(Audit::TABLE)->where(['subject_type'=>'domain', 'subject_id'=>$d->id, 'kind'=>'owner_auto_renew',
+            'owner_id'=>$d->user_id, 'actor_id'=>$d->user_id])->orderByDesc('id')->limit(20)->get();
+        foreach ($changes as $row) {
             $on = rescue(static fn () => Audit::details($row)['data']['enabled'], report: false);
             if ($on !== null) { array_push($events, ...self::event($on ? 'auto_renew_on' : 'auto_renew_off', 'Auto-renew turned '.($on ? 'on' : 'off'), \Carbon\CarbonImmutable::parse($row->occurred_at, 'UTC'))); }
         }

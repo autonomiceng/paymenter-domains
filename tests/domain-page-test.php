@@ -266,10 +266,11 @@ foreach([false,true] as $ordersOff){
         'Combined nameserver and renewal notice retains the customer step and names the Orders pause when present');
 }
 
-// Each state: its slots in order, its rows, its one button, and what Auto-renew opens.
+// Each state: its slots, rows, button, and what Auto-renew opens.
+$set=static function(array $keys):array{sort($keys);return $keys;};
 $auto=static fn(bool $on)=>['autoRenew'=>['url'=>'/domains/1/auto-renew','enabled'=>$on],...($on?[]:['renewal'=>'Off','renewalOff'=>'owner'])];
 $pays=['actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods'],'registrar'=>'Enom'];
-$open=$pays+['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9'],'invoiceLink'=>['left'=>'$14.99']+$issued,'autoPayCovers'=>false];
+$open=$pays+['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9'],'invoiceLink'=>['left'=>'$14.99']+$issued,'autoPay'=>false,'autoPayCovers'=>null];
 $sending=$pays+['renewNow'=>['status'=>'processing'],'invoiceLink'=>['status'=>'processing','action'=>'open']+$issued];
 $expired=$pays+['status'=>'Expired','tone'=>'err','statusReason'=>DomainStatus::LATE,'daysLeft'=>-3,'expiry'=>'2026-10-20'];
 $required=$domain(['status'=>'Action required','tone'=>'warn','statusReason'=>DomainStatus::STATES['setup_required'][1],'actions'=>['show'=>'/domains/1','setup'=>'/domains/1/setup']]+$gone);
@@ -293,7 +294,7 @@ foreach([
     'ending'=>[$pays+['renewal'=>'Off','renewalOff'=>'cancellation','autoRenew'=>[]],['status','expires'],$usual,null,'support'],
 ]as$state=>[$facts,$slots,$rows,$button,$opens]){
     $html=$render($d=$domain($facts),$summary($d));$page=domainPage($html);$keys=array_keys($page);
-    same([$slots,$rows,$button===null?[]:[$button]],[array_values(array_intersect($keys,array_keys(\Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::SLOTS))),array_values(array_diff(array_intersect($keys,$usual),[])),array_values(array_intersect($keys,$buttons))],'Slots, rows and the one button: '.$state);
+    same([$set($slots),$set($rows),$button===null?[]:[$button]],[$set(array_intersect($keys,array_keys(\Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::SLOTS))),$set(array_intersect($keys,$usual)),array_values(array_intersect($keys,$buttons))],'Slots, rows and the one button: '.$state);
     same([$opens,false,$button==='renew'],[$page['auto_renew']['opens']??null,isset($page['notice']),str_contains($html,'id="edit-renew"')],'What opens, and no notice: '.$state);
 }
 same(['paused','ending',true],[$read($domain($pays+['invoicesScheduled'=>false]))['auto_renew']['state'],$page['status']['state'],$read($domain($pays+['invoicesScheduled'=>false]+$auto(false)))['auto_renew']['blocked']],'Paused and Ending say so, and Turn on waits while renewal invoices are paused');

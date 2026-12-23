@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms};
-use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, Returns\ReceiptReturns};
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
@@ -28,8 +28,6 @@ final class DomainPage
     { return 'We’re finishing the '.$word.'.'.($word === 'transfer' ? ' '.self::TRANSFER_TIME : ''); }
     /** The page notice while reads are stopped. When it shows, the rows need not repeat it. */
     public const READ_HELD = 'We couldn’t refresh this domain’s details.';
-    public static function readHeldSaid(?array $notice): bool
-    { return $notice['readHeld'] ?? false; }
     public static function checkHeld(OwnedDomain $d): bool
     { return collect($d->management)->contains(fn ($section) => $section['recordCheckHeld'] ?? false); }
     /** Held or unconfirmed work without a scheduled status check needs review instead of a completion estimate. */
@@ -39,10 +37,9 @@ final class DomainPage
     public static function orderPayment(array $order): ?array
     {
         if (($order['state'] ?? null) !== 'unpaid') { return null; }
-        $number = $order['invoiceNumber'];
-        $invoice = ctype_digit($number) ? '#'.$number : $number;
+        $invoice = CustomerValues::invoice($order['invoiceNumber'], 'invoice ');
         return ['title' => $order['kind'] === 'transfer' ? 'Domain transfer' : 'Domain registration',
-            'note' => "Starts after invoice $invoice is paid in full.",
+            'note' => "Starts after $invoice is paid in full.",
             // A payment on its way leaves nothing to pay, as on a renewal invoice (DomainStates::renewalInvoice).
             'url' => $order['invoice'], 'label' => $order['processing'] ?? false ? 'Open invoice' : 'Pay invoice'];
     }
@@ -70,10 +67,8 @@ final class DomainPage
             $order === 'unpaid' => null, // The order section has the one payment action.
             // The slots say where the money went, so only an order with a step left has a notice.
             $order === 'cancelled' && ($money !== null && $money !== 'review' || ($d->order['unpaid'] ?? false)) => null,
-            $order === 'cancelled' && $money === 'review' => ['state' => State::Cancelled, 'tone' => 'warn',
-                'text' => 'This order was cancelled. '.($support ? 'Our team is checking the payment return.' : ReceiptReturns::REVIEW[1]),
-                'action' => $support ? ['label' => 'Contact support with the invoice number', 'url' => $support] : null],
-            $order === 'cancelled' => ['state' => State::Cancelled, 'tone' => 'warn', 'text' => 'This order was cancelled. Ask us to start it again.', 'action' => $contact],
+            $order === 'cancelled' => ['state' => State::Cancelled, 'tone' => 'warn', 'action' => $contact,
+                'text' => 'This order was cancelled. '.($money === 'review' ? 'We’re checking your refund.' : 'Ask us to check your payment before you order again.')],
             $order === 'failed' || $order === null && self::rejected($d) => ['state' => State::Failed, 'tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
             $setup && $phase === 'cutoff' && ($d->setup['contacts'] ?? false) => ['tone' => 'warn', 'text' => 'The auth code deadline passed. Update your details so we can finish the transfer.', 'action' => ['label' => 'Update details', 'url' => $setup]],
             $setup && self::optionalSetup($d) => ['tone' => 'prog', 'text' => 'Choose nameservers before registration starts, or we use '.(implode(', ', $d->setup['defaultNameservers'] ?? []) ?: 'the registrar’s default nameservers').'.', 'action' => ['label' => 'Choose nameservers', 'url' => $setup]],
@@ -89,7 +84,8 @@ final class DomainPage
             $order === 'paid' && in_array($d->order['next'] ?? null, [null, 'setup_optional'], true) => self::ours((($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').self::finishing($word), $contact),
             // An Off switch is why changes stop, so its own notice below wins over a stopped read, which the rows already say.
             // In redemption nothing else can be done, so this step comes before anything about records or changes.
-            $d->redemption => self::pastExpiry(State::Redemption, Missing::ticket($support), $d->restoreFee === null ? '' : ' '.AfterExpiry::RESTORES),
+            $d->redemption => ['state' => State::Redemption, 'tone' => 'err', 'action' => Missing::ticket($support),
+                'text' => 'This domain will be deleted unless we restore it.'.($d->restoreFee === null ? '' : ' '.AfterExpiry::RESTORES)],
             ($d->recordNotice || self::checkHeld($d)) && !($d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF) => [
                 'tone' => 'prog',
                 'text' => ($d->recordNotice ?? self::READ_HELD).($d->changesUnavailable && $changeReason ? ' '.$changeReason : ''),
@@ -106,11 +102,6 @@ final class DomainPage
         }
         return $notice;
     }
-    /** What the notice says of a domain past its expiry, by its state. */
-    public const PAST_EXPIRY = ['redemption' => 'This domain will be deleted unless we restore it.'];
-    /** One state picks the notice's key and its sentence, so they always agree. */
-    private static function pastExpiry(State $state, ?array $action, string $more = ''): array
-    { return ['state' => $state, 'tone' => 'err', 'text' => self::PAST_EXPIRY[$state->value].$more, 'action' => $action]; }
     /** The nameserver step: the domain stopped using ours, or the registration settings were not applied. Null without one.
      * asks: the customer has this step, even in a blue notice, so the page does not also say no action is needed. */
     private static function nameserverNotice(OwnedDomain $d, ?array $contact): ?array
@@ -211,7 +202,10 @@ final class DomainPage
                 'keep' => isset($d->actions['keep']) && view()->exists('services.cancellation-actions'), 'support' => $d->renewal === 'Off' && $support !== null])];
         }
         if ($d->registrar !== null && !$d->setupPending) { $records['registrar'] = []; }
-        return DomainSheet::of($d->redemption, $records, self::invoiceState($d) === null ? null : ['action' => $d->invoiceLink['action'] ?? null, 'covers' => $d->autoPayCovers], [
+        $invoice = self::invoiceState($d) === null ? null : ['action' => $d->invoiceLink['action'] ?? null, 'covers' => $d->autoPayCovers];
+        if (isset($d->order['reviewInvoice'])) { $invoice = ['action' => 'order']; }
+        if (($invoice['action'] ?? null) === 'pay' && !$d->autoPay) { $invoice['covers'] ??= false; }
+        return DomainSheet::of($d->redemption, $records, $invoice, [
             'offered' => isset($d->renewNow['url']) && !$d->departureSuspected, 'expired' => $d->status === State::Expired->label(), 'by' => $d->renewBy !== null, 'support' => $support !== null, 'ended' => self::ended($d),
             // Cancelled at the end of its term: a status that says more keeps its own word.
             'ending' => $d->renewalOff === 'cancellation' && in_array($d->status, [State::Active->label(), State::ExpiresToday->label()], true)]);
@@ -234,9 +228,9 @@ final class DomainPage
             || ($family['state'] ?? null) === 'unknown' && empty($family['limited']) && empty($have['family_only']) && (($family['initial_read_pending'] ?? false) || ($family['read_checking'] ?? false));
     }
     /** The slots under the title after Status, by key. Each has a value or is missing with its cause, and may carry its state, its date, a note, a time in it, a link and Contact support. */
-    public static function slots(OwnedDomain $d, ?DomainSummary $s, ?string $support): array
+    public static function slots(OwnedDomain $d, ?DomainSummary $s, ?string $support, ?DomainSheet $sheet = null): array
     {
-        $sheet = self::sheet($d, $support); $expires = self::expires($d, $s, $support); $renews = $d->renewal !== '' && !$d->setupPending;
+        $sheet ??= self::sheet($d, $support); $expires = self::expires($d, $s, $support); $renews = $d->renewal !== '' && !$d->setupPending;
         $date = $d->expiry === null ? null : StaffTime::day($d->expiry);
         $slots = [
             // A domain that ended without a registration has no date, so its slot goes.
@@ -248,21 +242,22 @@ final class DomainPage
             'restore_fee' => $d->restoreFee === null ? null : ['value' => $d->restoreFee],
             'invoice' => self::invoice($d, $sheet->slots['invoice'] ?? null),
             'due' => ($due = $d->renewalDue ?? $d->renewalInvoice['due'] ?? null) === null ? null : ['value' => StaffTime::day($due).($d->renewalPastDue ? ', Past due' : ''), 'date' => $due, 'state' => $d->renewalPastDue ? 'past_due' : null],
-            'auto_pay' => ['value' => self::autoPayWord((bool) $d->autoPayCovers), 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
+            'auto_pay' => ['value' => self::autoPayWord($d->autoPayCovers), 'state' => $d->autoPayCovers ? 'on' : 'off', 'url' => $d->actions['autoPay'] ?? null],
         ];
         return array_filter(array_replace($sheet->slots, array_intersect_key($slots, $sheet->slots)));
     }
     /** The expiry slot's name for both readers, by the days left. */
     public static function expiryLabel(?int $daysLeft): string { return $daysLeft < 0 ? 'Expired on' : 'Expires'; }
     /** Whether Auto Pay covers the open invoice, in the invoice page's own words. */
-    public static function autoPayWord(bool $covers): string { return $covers ? 'On' : 'Not for this invoice'; }
+    public static function autoPayWord(?bool $covers): string { return match ($covers) { true => 'On', false => 'Not for this invoice', null => 'Off' }; }
     /** The renewal invoice by its number with where it stands. $action (DomainStates::renewalInvoice): pay and open link it, support asks for help. */
     private static function invoice(OwnedDomain $d, ?string $action): ?array
     {
+        if ($action === 'order') { return ['label' => 'Invoice', 'value' => CustomerValues::invoice($d->order['reviewInvoice'][0]), 'url' => $d->order['reviewInvoice'][1]]; }
         $state = self::invoiceState($d);
         if ($state === null) { return null; }
         $goes = $d->renewNow['goes'] ?? $d->renewalInvoice['goes'] ?? null; $word = self::invoiceWord($state); $name = $d->invoiceLink['name'] ?? null;
-        return ['state' => $state, 'value' => $name === null ? $word : $name.' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support', ...match ($state) {
+        return ['state' => $state, 'value' => $name === null ? $word : CustomerValues::invoice($name).' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support', ...match ($state) {
             'pending' => $action === 'pay' && ($d->renewNow['declined'] ?? false) ? ['note' => self::DECLINED] : [],
             'processing', 'closed', 'cancelled' => [],
             'paid' => $goes ? ['note' => RenewalRepeatWait::GOES, 'at' => $goes] : [],

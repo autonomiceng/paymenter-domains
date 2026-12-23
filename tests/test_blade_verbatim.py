@@ -16,12 +16,13 @@ def expressions(source):
 HEAD = re.compile(r'<x-domains::customer\.head\b.*?</x-domains::customer\.head>', re.DOTALL)
 ACTIONS = re.compile(r'<x-slot:actions>(.*?)</x-slot:actions>', re.DOTALL)
 CONTROL = re.compile(r'<(?:a|button)\b[^>]*')
+CLASSES = re.compile(r'''\sclass=["']([^"']*)["']''')
 
 
 def head_links(source):
     """The controls in a customer page head's actions that are not drawn as buttons."""
     return [control for head in HEAD.findall(source) for actions in ACTIONS.findall(head)
-            for control in CONTROL.findall(actions) if not re.search(r'class="domains-btn[ "]', control)]
+            for control in CONTROL.findall(actions) if not (classes := CLASSES.search(control)) or 'domains-btn' not in classes[1].split()]
 
 
 class BladeVerbatimTests(unittest.TestCase):

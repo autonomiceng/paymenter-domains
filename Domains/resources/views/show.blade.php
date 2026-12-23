@@ -5,7 +5,7 @@
     $support = ($summary ?? null)?->urls['support'] ?? \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl();
     // A departed page has no notice: its head says the departure with its saved reason.
     $notice = ($departed ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($domain, $support, $summary ?? null);
-    $readHeld = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::readHeldSaid($notice);
+    $readHeld = $notice['readHeld'] ?? false;
     $readAt = $recordFamilies['at'] ?? null;
     // While reads fail the notice gives the last good one. Rows leave out a date it already says.
     $shownReads = [$readHeld ? ($recordFamilies['last_complete_at'] ?? null) : $readAt];
