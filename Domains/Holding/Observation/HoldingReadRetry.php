@@ -56,23 +56,24 @@ final class HoldingReadRetry
             if($job=(clone $q)->lockForUpdate()->first()){HoldingObservationWork::record($d,$job,$q,$code,$credential,$at);}
         });
     }
-    /** This identity's confirmed not-found read, unless a later read of the same identity proved ownership. Other read failures are never absence. */
-    public static function absent(Domain $d): bool
-    { $proof=$d->observation['renewal_ownership']??null;
+    /** This identity's confirmed not-found read, unless a later read of the same identity proved ownership. Other read failures are never absence.
+     * $saved: the domain's observation when the caller has opened it already. */
+    public static function absent(Domain $d, ?array $saved=null): bool
+    { $saved??=$d->observation?:[]; $proof=$saved['renewal_ownership']??null;
         if(is_array($proof)&&($proof['identity']??null)===ObservationRecords::identity($d)){return ($proof['owned']??null)===false;}
-        return self::absenceFailure($d)!==null&&!self::absenceSuperseded($d); }
-    private static function absenceFailure(Domain $d): ?array
+        return self::absenceFailure($d,$saved)!==null&&!self::absenceSuperseded($d,$saved); }
+    private static function absenceFailure(Domain $d, array $saved): ?array
     {
-        $failure=$d->observation['record_failure']??null;
+        $failure=$saved['record_failure']??null;
         return is_array($failure)&&($failure['identity']??null)===ObservationRecords::identity($d)&&($failure['code']??null)==='domain_not_in_account'?$failure:null;
     }
-    private static function absenceSuperseded(Domain $d): bool
-    { $failure=self::absenceFailure($d); return $failure!==null&&self::ownedAfter($d,$failure['at']??null); }
+    private static function absenceSuperseded(Domain $d, array $saved): bool
+    { $failure=self::absenceFailure($d,$saved); return $failure!==null&&self::ownedAfter($d,$failure['at']??null,$saved); }
     /** Saved facts of this identity proved ownership strictly after $at, the time of a failure or hold that said otherwise.
      * Equal or unreadable times, foreign facts and facts that do not prove ownership keep what the failure or hold said. */
-    public static function ownedAfter(Domain $d, mixed $at): bool
+    public static function ownedAfter(Domain $d, mixed $at, ?array $saved=null): bool
     {
-        $facts=$d->observation['facts']??null;
+        $facts=($saved??$d->observation?:[])['facts']??null;
         if (!is_array($facts)||!ObservationProjection::matches($d,$facts)||($facts['owned']??null)!==true) { return false; }
         $time=static function(mixed $value): ?int { try { return is_string($value)?(new \DateTimeImmutable($value))->getTimestamp():(is_int($value)?$value:null); } catch (\Throwable) { return null; } };
         $owned=$time($facts['at']??null); $before=$time($at);
@@ -81,10 +82,11 @@ final class HoldingReadRetry
     /** status()'s read_code for current work with this safe code, from saved data alone: a proved absence comes first. */
     public static function readCode(Domain $d, ?string $safeCode): ?string
     {
-        if (self::absent($d)) { return 'domain_not_in_account'; }
+        $saved=$d->observation?:[];
+        if (self::absent($d,$saved)) { return 'domain_not_in_account'; }
         $code=in_array($safeCode,self::STOPPED,true)?$safeCode:null;
         // A later read proved ownership, so the stopped job no longer means absence. A held family keeps its own diagnostic.
-        return $code==='domain_not_in_account'&&self::absenceSuperseded($d)?(ObservationRecords::held($d)?'records_incomplete':null):$code;
+        return $code==='domain_not_in_account'&&self::absenceSuperseded($d,$saved)?(ObservationRecords::held($d,$saved)?'records_incomplete':null):$code;
     }
     public static function status(Domain $d, ?\DateTimeImmutable $now=null): array
     {

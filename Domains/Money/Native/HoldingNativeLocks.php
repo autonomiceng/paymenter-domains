@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 /** Shared native prefix: owners, then invoices, then sorted orders and services. Payment rows are not in it: see transactions(). */
 final class HoldingNativeLocks
 {
+    public const OPEN_LIMIT='This domain has reached the request limit. Check History for open requests to finish or cancel.';
     public static function take(int $ownerId, int $serviceId, ?int $staffId = null, bool $advisory = false,
         ?Domain $seed = null, ?int $expectedOrderId = null, bool $adoption = false, array $additionalServices = [], bool $completeInvoices = false, ?int $invoice = null): array
     {
@@ -23,8 +24,10 @@ final class HoldingNativeLocks
         // Customer first, then invoices, as native checkout (Cart locks the user before inserting its invoice).
         // Current locking reads also see invoices committed after an older native cron read view.
         // All owner invoices precede ALL services, matching InvoiceFunding, including mixed invoices.
-        $opIds=$advisory?Operation::where('domain_id',$seed?->id)->orderByDesc('id')->limit(101)->pluck('id'):null;
-        if($advisory&&$opIds->count()>100){throw new \DomainException('Advisory operation history requires staff review.');}
+        // A page needs what is open or concerns money, and the last auth code email for the wait after it.
+        $email=$advisory?Operation::where('domain_id',$seed?->id)->where('action','auth_code_email')->selectRaw('MAX(id)'):null;
+        $opIds=$advisory?Operation::where('domain_id',$seed?->id)->where(fn($q)=>$q->openOrFunded()->orWhereIn('id',$email))->limit(101)->pluck('id'):null;
+        if($advisory&&$opIds->count()>100){throw new \DomainException(self::OPEN_LIMIT);}
         $invoiceIds=$advisory?Operation::whereIn('id',$opIds)->whereNotNull('invoice_id')->limit(100)->pluck('invoice_id'):null;
         $itemIds=$advisory?Operation::whereIn('id',$opIds)->limit(100)->pluck('invoice_item_id'):null;
         // Adoption and unpaid retirement must see even a foreign-owner invoice referencing this service. Discover keys before invoices.

@@ -381,7 +381,7 @@ final class DomainDecisions
             }
             $reason=$read['hold_reason'];
             $text=match($reason) {
-                'child_host_limit','history_limit'=>ObservationRecords::limitNotice($d),
+                'child_host_limit'=>ObservationRecords::limitNotice($d),
                 'ownership_drift'=>'Sync stopped: domain is not in the registrar account.',
                 'caa_unsupported'=>"Sync stopped: this domain has CAA records, which can't be read from Enom here. Other domain facts were saved. Manage this domain's DNS at Enom.",
                 default=>null,

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\{Auth,Log};
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
+use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
@@ -30,6 +31,7 @@ final class DomainEditActions
     public const HELD="Changes are on hold right now. Reload this page. If it keeps happening, check the alerts on this page.";
     /** Engine refusals => why, and what to do. Unknown refusals get the generic line. */
     private const FAILURES=[
+        HoldingNativeLocks::OPEN_LIMIT=>HoldingNativeLocks::OPEN_LIMIT,
         DomainManagement::PRIOR_UNRESOLVED=>'Another change is still running. Check History, then try again.',
         DomainManagement::LIFECYCLE_HELD=>'This domain or its service is not active, or Orders are off. Fix that, then try again.',
         DomainManagement::PERMISSION_REQUIRED=>"You don't have permission to change domains.",

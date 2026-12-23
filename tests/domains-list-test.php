@@ -56,7 +56,7 @@ foreach ($cases as $case=>[$domain,$acquisition,$expires,$renewal,$sub,$expiresT
 // Demo and test-mode rows render from the same DTOs; the list never queries in Blade.
 $strings=DomainSummaryStrings::all();
 $dto=static fn(string $name,string $kind,array $more)=>new DomainSummary($name,null,$kind,'domain.registration.unknown',[],$strings,...[
-    'expiry'=>null,'expiryPrecision'=>null,'expirySource'=>null,'renewalDueAt'=>null,'renewalPrice'=>null,
+    'expiry'=>null,'expiryPrecision'=>null,'expirySource'=>null,'renewalPrice'=>null,
     'urls'=>['detail'=>'/domains/'.$name,'support'=>'/tickets/create'],...$more]);
 $rows=[
     'real.example'=>[$dto('real.example','managed',['expiry'=>'2027-03-01','daysLeft'=>129,'renewalPrice'=>'$14.99','statusState'=>'active']),'Mar 1, 2027','On $14.99 / year',null],

@@ -39,6 +39,9 @@ $key=$ticket($d,'stop');commerceReject(fn()=>$review->run($staff,$d->id,'stop',$
 foreach([str_repeat('é',4),str_repeat('é',501),"valid\xff"] as $bad){commerceReject(fn()=>$review->run($staff,$d->id,'stop',$ticket($d,'stop'),$bad));}
 $key=$ticket($d,'stop');$review->run($staff,$d->id,'stop',$key,str_repeat('🦦',500));$a=$d->fresh()->renewal_policy['staff_holdings'][0];same(str_repeat('🦦',500),$a['reason'],'Multibyte reason uses characters consistently');
 same([$staff->id,'9.00','9.00'],[$a['actor_id'],$a['before']['annual_gross'],$a['after']['annual_gross']],'Audit keeps the actor and leaves the price alone');commerceReject(fn()=>$review->run($staff,$d->id,'stop',$key,'Replay old review key'));
+// The page skips a free change that ended, so the save has to skip it too.
+$ended=[...$original->fresh()->getRawOriginal(),'operation_key'=>hash('sha256','ended-free-change'),'action'=>'lock','funding_basis'=>'non_billable_management','state'=>'rejected','invoice_id'=>null,'invoice_item_id'=>null];unset($ended['id']);
+DB::table('domains_operations')->insert($ended);
 $review->run($staff,$d->id,'stop',$ticket($d,'stop'),'Customer stops future invoices');same(true,$d->fresh()->renewal_policy['renewals_stopped'],'Stop records future billing policy');
 same(null,$billing->invoice($d->id),'Scheduled stop skips quietly');commerceReject(fn()=>$billing->invoice($d->id,$user));
 commerceReject(fn()=>$cycles->complimentary($d->id,$staff,1,new Paymenter\Extensions\Servers\Domains\Data\Money('8.95','USD'),'stopped_cycle'));

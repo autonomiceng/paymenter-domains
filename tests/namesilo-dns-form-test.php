@@ -5,7 +5,7 @@ require __DIR__.'/Support/namesilo-dns-form.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,Cache,DB};
+use Illuminate\Support\Facades\{Auth,Cache};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -43,9 +43,7 @@ foreach(['mixed'=>NameserverEvidence::observed(['ns1.dnsowl.com','ns2.provider.e
 $setup('dns-form-refused',[$a]);$shop=['name'=>'shop','type'=>'A','address'=>'192.0.2.8','mx_pref'=>10,'ttl'=>3600];
 $seed=$submit($d,$driver,'dns',['records'=>[$a,$shop]]);Cache::flush();same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic records are saved');$wire->writes=[];
 $restore=nativeRegistrarCheckpoint($clock,$wire,$ms);
-$drive=function()use($latest,$management,&$driver){$op=$latest();for($i=0;$i<4&&$op->fresh()->state==='queued';$i++){Cache::flush();$management->run($op->id,$driver);}return $op->fresh();};
-$refusing=fn(string $refused,array|string $reply)=>fn(string $cmd)=>$cmd===$refused?$reply:null;
-$beside=['code'=>280,'detail'=>'Cannot add or modify a record if an A, AAAA, MX, TXT, SRV, CAA with the same host already exists.'];$invalid=['code'=>210,'detail'=>'Invalid IPv4 address'];$missing=['code'=>280,'detail'=>'record_id missing or invalid'];
+$invalid=['code'=>210,'detail'=>'Invalid IPv4 address'];$missing=['code'=>280,'detail'=>'record_id missing or invalid'];
 $new=['record'=>['type'=>'A','name'=>'new','value'=>'192.0.2.9']];$text=['type'=>'TXT','name'=>'shop','value'=>'moved'];$alias=['type'=>'CNAME','name'=>'shop','value'=>'example.net'];$old=['type'=>'A','name'=>'shop','value'=>'192.0.2.8'];
 $changed=fn(string $name,string $ip)=>function()use($wire,$beside,$name,$ip):array{$wire->records[]=['name'=>$name,'type'=>'A','address'=>$ip,'mx_pref'=>10,'record_id'=>'other','ttl'=>7207];return $beside;};
 $waits=['uncertain',true,null,['dnsAddRecord'],422];$got=[];
@@ -81,11 +79,4 @@ same(['readback_confirmed','management_provider_refused','management_definitely_
 $told=fn()=>array_map(fn($row)=>[$row['state'],$row['note']],array_values(array_filter($owners->present($d->fresh())->progress,fn($row)=>$row['label']==='DNS records')));
 same([['Failed',RequestStatus::REFUSED],['Completed',null]],$told(),'The customer reads one outcome for each request');
 $dnsSend($new);same(['succeeded','rejected'],[$drive()->state,$steps[3]->fresh()->state],'The next save goes through beside the ended one');
-// More than 100 requests on the domain, freshly synced: the refusal's list is the newest one read, so the page keeps showing it and staff can save again.
-$restore();$d=$d->fresh();$raw=[...$latest()->getRawOriginal(),'state'=>'rejected'];unset($raw['id']);
-foreach(range(1,101) as $i){DB::table('domains_operations')->insert([...$raw,'operation_key'=>hash('sha256','history-'.$i)]);}
-$seen=$d->observation;$seen['records']['sequence']=$seen['management_sequence'];$d->update(['observation'=>$seen]);$clock->instant=$clock->now()->modify('+2 minutes');
-$wire->answer=$refusing('dnsAddRecord',$invalid);$post([...$form(),$new['record']]);$op=$drive();$wire->answer=null;
-same(['rejected',200,$clock->now()->format(DATE_ATOM)],[$op->state,$dnsOpen()->getStatusCode(),$d->fresh()->observation['records']['families']['dns']['at']],'A long history does not close the page on a refusal');
-$post([...$form(),$new['record']]);same('succeeded',$drive()->state,'The next save goes through there too');
 $nativeSuccessful=true;echo "namesilo-dns-form-test.php passed\n";

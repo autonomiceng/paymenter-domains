@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\{Builder, Model};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, SendLedger};
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 class Operation extends Model
@@ -36,6 +37,13 @@ class Operation extends Model
     public const SCHEDULE_FIELDS = ['retry_lane', 'due_at', 'deadline_at'];
     protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'transition_revision', 'funding_reason', 'authorized_by', ...self::SCHEDULE_FIELDS];
     protected $casts = ['transition_revision' => 'integer', 'waiver_note_id' => 'integer', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'completed_at' => 'immutable_datetime'];
+
+    /** Requests that can still hold a change or concern money. A free change that ended is kept for History alone. */
+    public function scopeOpenOrFunded(Builder $query): Builder
+    { return $query->where(fn ($q) => $q->where('funding_basis', '!=', 'non_billable_management')->orWhereNotIn('state', RequestStatus::FINISHED)); }
+    /** scopeOpenOrFunded() for a loaded row. */
+    public function openOrFunded(): bool
+    { return $this->funding_basis !== 'non_billable_management' || !in_array($this->state, RequestStatus::FINISHED, true); }
 
     /** The first terminal audit. Locked callers load it under the operation lock or read it with a lock here. */
     public function acquisitionTerminalProof(bool $lock = false): array

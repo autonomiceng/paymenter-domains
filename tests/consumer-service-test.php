@@ -28,7 +28,7 @@ foreach (['domains_issue_days'=>30, 'domains_due_days'=>7] as $key=>$days) {
     $server->settings()->updateOrCreate(['key'=>$key], ['value'=>$days, 'type'=>'integer']);
 }
 $change('owner_on');
-same(['expiry'=>'2027-02-01', 'issue'=>'2027-01-02', 'due'=>'2027-01-25'], $panel()->renewalSchedule, 'Registrar calendar');
+same('On', $panel()->renewal, 'Owner renewal is on');
 foreach (['registration_pending', 'transfer_pending', 'needs_review', 'expired', 'cancelled'] as $status) {
     $change($status);
     $dto = $panel();

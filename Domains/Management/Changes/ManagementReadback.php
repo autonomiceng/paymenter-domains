@@ -135,7 +135,7 @@ trait ManagementReadback
                 default => null,
             } : null;
             if ($discovery !== null) { $projection['discovery_due'][$discovery] = true; }
-            // A read ranked below the newer inventory is not a later read, so a long history does not treat that inventory as stale.
+            // A read ranked below the newer inventory is not a later read.
             $projection['management_sequence']=max($projection['management_sequence']??0,$entry['sequence']); $l['domain']->update(['observation'=>$projection]);
             if ($discovery !== null) {
                 \Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::expedite($l['domain'], $this->clock->now());

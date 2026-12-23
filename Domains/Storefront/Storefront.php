@@ -21,6 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionOffers, CheckoutEligibility, EligibilityUnconfirmed,
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Illuminate\Support\Facades\{Cache, Log};
 
@@ -44,7 +45,7 @@ class Storefront
     public function catalogueEndings(): array
     {
         return $this->cache()->remember(function (): ?array {
-            $rows = $this->catalogueRows(); if ($rows === null) { return null; }
+            $rows = AccountPageReads::during($this->catalogueRows(...)); if ($rows === null) { return null; }
             $tests = $this->testEndings($rows);
             return array_map(static fn ($row) => [...$row, 'testEnvironment' => in_array($row['tld'], $tests, true)], $rows);
         });
@@ -61,18 +62,21 @@ class Storefront
         $endings = SalesPolicy::where('transfer_enabled', true)->orderBy('tld')->pluck('tld')->all();
         $transferOpen = [];
         try {
-            foreach ($this->displayEach($endings, $transferOpen) as $ending => $offers) {
-                if (isset($transferOpen[$ending], $offers['transfer:1'])) { return true; }
-            }
-        } catch (\Exception $error) { self::unavailable($error, 'price list'); }
-        return false;
+            return AccountPageReads::during(function () use ($endings, &$transferOpen): bool {
+                // The first ending that sells answers, so the first read of an account is small.
+                foreach ($this->displayEach($endings, $transferOpen, 20) as $ending => $offers) {
+                    if (isset($transferOpen[$ending], $offers['transfer:1'])) { return true; }
+                }
+                return false;
+            });
+        } catch (\Exception $error) { self::unavailable($error, 'price list'); return false; }
     }
 
     /** One ending's display offers at a time, for reads that walk the whole catalogue. */
-    private function displayEach(array $endings, array &$transferOpen): \Generator
+    private function displayEach(array $endings, array &$transferOpen, ?int $first = null): \Generator
     {
         $catalogue = $this->catalogue();
-        if ($catalogue !== null && $endings !== []) { yield from $catalogue->displayEach($endings, $transferOpen); }
+        if ($catalogue !== null && $endings !== []) { yield from $catalogue->displayEach($endings, $transferOpen, $first); }
     }
 
     /** The native plans of termFacts(), shortest first, for host themes that read plans. */

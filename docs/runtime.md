@@ -47,7 +47,7 @@ Themes can use the read-only `NativePresenter` singleton:
 - `invoice($owner,$invoiceId)` returns DTOs keyed by exact retained native invoice-item bindings; unrelated or transferred lines return no DTO.
 - `checkout($owner,$cartItem)` returns canonical name, neutral registration/transfer label, term, holding-account annual renewal quote and a neutral owner/current-cart-scoped edit URL. Editing updates the existing native cart line through fresh admission rather than adding a duplicate. Missing quotes stay unavailable.
 
-Advisory owner forms inspect at most 100 domain operations and 100 related payment rows; longer histories require staff review and expose no action. Mutation authority still checks complete locked history.
+Owner forms check at most 100 domain requests that are open or concern money, and 100 related payment rows; above that they expose no action. Free changes that ended do not count. Mutation authority still checks complete locked history.
 
 `OwnedDomain::renewalDue` is the pending issued renewal invoice’s due date; `expiry` remains the registrar-confirmed domain expiry. No-action held registrations display “Processing.” Customer actions can still require “Needs attention.”
 

@@ -30,10 +30,10 @@ foreach (['matched'=>null,'name'=>'other.example.com','generation'=>2,'account_f
     elseif ($field!=='matched') { $saved['sections']['privacy'][$field]=$value; }
     $requested->fresh()->update(['observation'=>$saved]);
     for ($cycle=0;$cycle<2;$cycle++) {
-        $overflowFlag($requested,'privacy','privacy',$field==='matched'?true:false,'Overflow privacy '.$field.' cycle '.$cycle);
+        $overflowFlag($requested,'privacy','privacy',$cycle>0||$field==='matched','Overflow privacy '.$field.' cycle '.$cycle);
         $clock->instant=$clock->now()->modify('+61 seconds');
         same('refreshed',$observer->run($requested->id),'Repeated overflow privacy sync '.$field);
-        $overflowFlag($requested,'privacy','privacy',$field==='matched'?true:false,'After overflow privacy sync '.$field.' cycle '.$cycle);
+        $overflowFlag($requested,'privacy','privacy',true,'The newest confirmed change restores privacy after a sync '.$field.' cycle '.$cycle);
     }
 }
 $nativeSuccessful=true;echo "Privacy history overflow passed\n";

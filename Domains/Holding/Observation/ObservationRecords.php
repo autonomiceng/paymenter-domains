@@ -123,17 +123,13 @@ final class ObservationRecords
     /** Staff recovery is needed for either a record hold or stopped current scheduled reads. Saved data that can't be read proves neither. */
     public static function stopped(Domain $d): bool
     { $read=ReadStates::read($d); return $read->readable?$read->stopped:throw new \Illuminate\Contracts\Encryption\DecryptException('Saved registrar data could not be read.'); }
-    public static function held(Domain $d): bool
-    { return ($d->observation['record_hold']['identity']??null)===self::identity($d); }
+    public static function held(Domain $d, ?array $saved=null): bool
+    { return (($saved??$d->observation?:[])['record_hold']['identity']??null)===self::identity($d); }
     /** Shared by the staff inbox, sync notice and Missing DNS row. */
     public static function limitNotice(Domain $d): ?string
     {
-        if (!self::held($d)) { return null; }
-        return match($d->observation['record_hold']['reason']??null) {
-            'child_host_limit'=>"Missing: more than ".GlueDiscoveryLimit::HOSTS." child hosts to check. Ask your site admin to remove unused entries from this domain's saved discovery data, registrar nameservers and DNS templates so at most ".GlueDiscoveryLimit::HOSTS." child hosts remain, then use Sync now.",
-            'history_limit'=>'Missing: saved record history needs a fresh read. Use Sync now to refresh DNS records.',
-            default=>null,
-        };
+        return self::held($d)&&($d->observation['record_hold']['reason']??null)==='child_host_limit'
+            ? "Missing: more than ".GlueDiscoveryLimit::HOSTS." child hosts to check. Ask your site admin to remove unused entries from this domain's saved discovery data, registrar nameservers and DNS templates so at most ".GlueDiscoveryLimit::HOSTS." child hosts remain, then use Sync now." : null;
     }
     /** $detail is ReadFailure::detail: a failed read's fixed cause, or an unexpected error's class and place, saved only to diagnose it. */
     public static function hold(Domain $d, string $reason, \DateTimeImmutable $now, ?string $code=null, ?string $family=null, ?string $detail=null): void

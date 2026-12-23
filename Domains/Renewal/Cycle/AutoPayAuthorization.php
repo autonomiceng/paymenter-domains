@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, Operations};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Support\{FreshTransaction, UnexpectedError};
@@ -141,19 +140,5 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
             return ['agreement_id'=>(int)$agreement->id,'gateway_id'=>(int)$gateway->id,
                 'generation'=>StripeGateway::checked($gateway)->generation($s->user,$lock)];
         } catch (\DomainException) { return null; }
-    }
-
-    /** Read the owner's saved calendar, without loading retail or granting authority. */
-    public function calendar(Service $service, array $dates): array
-    {
-        try {
-            $d=Domain::where('service_id',$service->id)->where('user_id',$service->user_id)->sole();
-            $state=DomainStates::project($d,DomainStateInputs::one($d),$this->clock->now());
-            if (isset($state->cycle['invoice'])) {
-                return [array_replace($dates,['state'=>'existing_invoice','invoice_url'=>$state->cycle['invoice']]),null];
-            }
-            if ($state->renewal === 'On') { return [$dates, $state->invoice() ? null : ($state->calendar['issue']??null)]; }
-            return [array_replace($dates,['state'=>$state->renewal === 'Off'?'not_scheduled':'missing']),null];
-        } catch (\Throwable) { return [array_replace($dates,['state'=>'missing']),null]; }
     }
 }

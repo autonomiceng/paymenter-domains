@@ -84,6 +84,12 @@ $last=Tld::where('server_id',$binding->serverId)->where('tld','like','scale%')->
 DB::table('domains_tlds')->where('id',$last->id)->update(['catalogue_intent'=>'{"sell":']);
 $component=\Livewire\Livewire::actingAs($actor)->test(OfferStaffPage::class)->filterTable('for_sale',false)->assertSee('12.00');
 same(599,$component->instance()->getTableRecords()->total(),'Real rendered table preserves paginator');
+// While the page is drawn, every row and action asks for the signed-in staff's rights; they are read once.
+$drawing=false;$rights=0;
+DB::listen(static function($q)use(&$drawing,&$rights):void {if($drawing&&str_starts_with($q->sql,'select * from "users"')){$rights++;}});
+\Livewire\on('render',static function()use(&$drawing):Closure {$drawing=true;return static function()use(&$drawing):void {$drawing=false;};});
+$component->set('tableRecordsPerPage',25);same(25,count($component->instance()->getTableRecords()->items()),'Fixture: the page draws 25 TLDs');
+same(1,$rights,'The drawn page reads its staff rights once');
 $component->assertSee('Prices left out for .')->assertSee('It is on another page of this list.');
 same([],array_column($component->instance()->savedPrices()['skipped'],'id'),'Saved prices remain limited to the current page');
 $component->searchTable('com')->assertSee('12.00');same(1,$component->instance()->getTableRecords()->total(),'Real rendered search narrows converted identities');

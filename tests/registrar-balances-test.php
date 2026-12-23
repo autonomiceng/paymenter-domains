@@ -283,6 +283,28 @@ DB::table(\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSc
 same([1,'8.000000',0],[$forecast()['count'],$forecast()['total'],$forecast()['unknown']],'An unreadable reply is possibly spent and the due renewal still forecasts');
 same('$8.00',RegistrarBalances::facts($a,$clock->now())['total'],'Staff balance still reads the account forecast');
 DB::rollBack();
+// The forecast adds each due ending's own cost, and endings without a due renewal are not read.
+DB::beginTransaction();
+$ending=static function(string $name,?string $total)use($a,$rate):void {
+    $copy=\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$a->server_id)->where('tld','com')->sole()->replicate();$copy->tld=$name;
+    DB::table('domains_tlds')->insert($copy->getAttributes());
+    $price=$rate->fresh();$evidence=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode(costEvidence(DB::table('domains_prices')->find($rate->id)));
+    $price=$price->replicate();$price->tld=$name;
+    DB::table('domains_prices')->insert([...$price->getAttributes(),...costColumns($total===null?null:json_encode([...$evidence,'total'=>$total]))]);
+};
+$ending('dueone','5.2500');$ending('duetwo',null);
+$renew($make(placeholderComFixtureName('forecast-endings-com-placeholder.com')));
+foreach(['dueone','duetwo'] as $name){
+    $h=$make(placeholderComFixtureName('forecast-endings-'.$name.'-placeholder.com'));Domain::whereKey($h->id)->update(['tld'=>$name]);
+    $renew($h->refresh(),null,['term'=>$name==='dueone'?2:1]);
+}
+$read=0;\Paymenter\Extensions\Servers\Domains\Models\Tld::retrieved(static function()use(&$read):void{$read++;});
+$expected=['total'=>'18.500000','currency'=>'USD','unknown'=>1,'count'=>3,'unreadable'=>0,'unpriced'=>1,'unobserved'=>['duetwo'=>1]];
+same($expected,$forecast(),'Each due ending adds its own cost for its own term');$dueRead=$read;
+for($i=0;$i<30;$i++){$ending('idle'.chr(97+intdiv($i,26)).chr(97+$i%26),'99.0000');}
+$read=0;same($expected,$forecast(),'Endings without a due renewal change nothing');
+same($dueRead,$read,'Endings without a due renewal are not read');
+DB::rollBack();
 // Daily and manual reads use the same provider-login limiter, without requiring write activation.
 $readState=(object)['calls'=>0,'fail'=>false,'readers'=>[]];$registry=new RegistrarRegistry;
 $verify=new class implements AccountVerifier {public function verify(Environment $e,array $c):string{return $c['token'];}};

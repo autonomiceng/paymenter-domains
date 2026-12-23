@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{PriceList, SellTable, TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, Staff, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\SetUpSales;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,State};
@@ -112,6 +112,10 @@ class WhatYouSell extends Page implements HasTable
         }
     }
     public function hydrate(): void {Staff::requireView();}
+    /** Account and staff checks are read once while the page is drawn, as on the pages of RendersType. */
+    public function rendering(): void {AccountPageReads::begin();}
+    public function rendered(): void {AccountPageReads::end();}
+    public function exception(): void {AccountPageReads::end();}
     /** This page reads its rows before Filament applies a filter change, so the change starts a fresh list. Otherwise the
      * table keeps the old rows while Select all counts the new filter's rows. */
     protected function handleTableFilterUpdates(): void {$this->filamentFilterUpdates();$this->reload();}

@@ -276,10 +276,8 @@ expect(!str_contains(serialize(MoneyFacts::evidence($failOp)), 'private gateway'
 // Gateway retries get current Domains authority, never an inferred native service reference.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);
 $ctxDomain=$holder('retry-context');
-same([[], '2027-09-27'],DomainRenewalGateway::authority()->calendar($ctxDomain->service,[]),'Saved registrar calendar supplies issue date');
 DomainRenewalGateway::$mode='false';$ctxInvoice=$billing->invoice($ctxDomain->id);$ctxOp=$operation($ctxInvoice);
 $autopay=DomainRenewalGateway::authority();$context=$autopay->renewalAutoPayContext($ctxInvoice->id);
-same([['state'=>'existing_invoice','invoice_url'=>route('invoices.show',$ctxInvoice)],null],$autopay->calendar($ctxDomain->service,[]),'Retained pending invoice replaces projected issue date');
 same(['service_id'=>(int)$ctxDomain->service_id,'agreement_id'=>(int)$agreement->id,'operation_id'=>(int)$ctxOp->id,'operation_key'=>$ctxOp->operation_key,
     'generation'=>$ctxDomain->authority_generation,'cutoff'=>(new DateTimeImmutable($ctxOp->policy['calendar']['due'].'T00:00:00Z'))->getTimestamp()],$context,'Minimal current retained authority and strict cutoff');
 // The existing native fixture exercises the real owner write and SQL lock modes, which model fakes cannot prove.

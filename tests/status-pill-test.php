@@ -15,7 +15,7 @@ app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','au
 app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
 $strings=DomainSummaryStrings::all(); $today=gmdate('Y-m-d'); $soon=gmdate('Y-m-d',time()+10*86400); $later=gmdate('Y-m-d',time()+200*86400);
 $fresh=array_fill_keys(['delegation','points','registry'],['checkedAt'=>time(),'stale'=>false,'partial'=>false,'nextCheck'=>null]);
-$summary=static fn(string $name,array $states,array $extra=[])=>new DomainSummary(...[...['name'=>$name,'displayName'=>null,'kind'=>'managed','registrationKey'=>'domain.registration.platform','stateKeys'=>$states,'labels'=>$strings,'expiry'=>$later,'expiryPrecision'=>'date','expirySource'=>'Confirmed registration','renewalDueAt'=>null,'renewalPrice'=>'$14.00','urls'=>['detail'=>'/domains/1','support'=>'/tickets/create']],...$extra]);
+$summary=static fn(string $name,array $states,array $extra=[])=>new DomainSummary(...[...['name'=>$name,'displayName'=>null,'kind'=>'managed','registrationKey'=>'domain.registration.platform','stateKeys'=>$states,'labels'=>$strings,'expiry'=>$later,'expiryPrecision'=>'date','expirySource'=>'Confirmed registration','renewalPrice'=>'$14.00','urls'=>['detail'=>'/domains/1','support'=>'/tickets/create']],...$extra]);
 // case => [summary states, summary extras, resolved state, expected pill, expected reason]
 $cases=[
     'active'=>[['domain.active','adopt.provenance'],[],'active','Active',null],

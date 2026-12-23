@@ -38,7 +38,7 @@ trait ManagementRequests
                 catch (\Throwable $refusal) { if(!is_int($refused)&&$refusal instanceof RuntimeIneligible&&$refusal->reason===RuntimeReason::ProcessingOff){$refused=$refusal->getMessage();} $refused??=$refusal->getMessage(); return false; }
                 return $action !== 'auth_code_email' || !$this->emailCooling($l);
             }));
-        } catch (\Exception $error) { UnexpectedError::log($error, 'change check', (int)$seed->id); return []; }
+        } catch (\Exception $error) { UnexpectedError::log($error, 'change check', (int)$seed->id); $refused ??= $error->getMessage(); return []; }
     }
     private function emailCooling(array $l): bool
     { return $l['operations']->contains(fn($op)=>$op->action==='auth_code_email'&&(in_array($op->state,['queued','succeeded','uncertain'],true)||Operations::worker($op)!==null)&&ManagementProgress::emailAgain($op)>$this->clock->now()); }
