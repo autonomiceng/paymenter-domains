@@ -37,11 +37,11 @@ $ledger=static fn():string=>serialize([DB::table('invoices')->get(),DB::table('i
 same([['status'=>'cancelled'],'Invoice cancelled'],[$dto->renewNow,$note],'Unpaid unsent renewal shows its cancelled invoice on page and list');
 $payment=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$cycle->invoice_id,'amount'=>$cycle->amount,'fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 [$dto,,$note]=$views();
-same(['review','Next invoice: Under review'],[$dto->renewNow['status']??null,$note],'A cancelled invoice with payment history stays under review');
+same(['review','Renewal invoice: Under review'],[$dto->renewNow['status']??null,$note],'A cancelled invoice with payment history stays under review');
 $cycle->update(['state'=>'uncertain','policy'=>[...$cycle->policy,'status_check'=>['outcome'=>'awaiting_answer','answer_after'=>$clock->now()->modify('+1 day')->getTimestamp()]]]);
 $before=$ledger();
 [$dto,$summary,$note,$page]=$views();
-same(['review','Next invoice: Under review'],[$dto->renewNow['status']??null,$note],'A sent renewal with a cancelled invoice stays under review on page and list');
+same(['review','Renewal invoice: Under review'],[$dto->renewNow['status']??null,$note],'A sent renewal with a cancelled invoice stays under review on page and list');
 $confirming='We’re confirming this renewal with the registrar.';
 expect(str_contains($page,$confirming)&&str_contains($page,'Under review')&&!str_contains($page,'Invoice cancelled'),'The page keeps the registrar check, not a cancelled invoice');
 // A nameserver step stays on the page, with its action, beside the renewal check.

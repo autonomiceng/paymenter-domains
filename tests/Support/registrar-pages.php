@@ -235,7 +235,7 @@ fixtureReminderPolicy($enom->server_id,(array)$saved);
 unset($stale);gc_collect_cycles();gc_mem_caches();
 foreach(['Account','API connection','OK','Test connection','Sales','What you sell','.com','TLD prices','Registrations','Transfers (Experimental)','Renewals','Domain settings','DNS, nameservers and contacts',
     'Orders','Invoice issued','21 days before expiry','Invoice due','7 days before expiry','Reminder emails','Reminder schedule',
-    '60, 30, 7 and 1 days before, 3 days after','Customer can renew early','More','Edit API credentials','History',
+    '60, 30, 7 and 1 day before, 3 days after','Customer can renew early','More','Edit API credentials','History',
     'System checks','Background worker','Not running','Payment events'] as $needle){$page->assertSee($needle);}
 foreach(['Connected','Working','View price history'] as $needle){$page->assertDontSee($needle);}
 $html=$page->html();
@@ -260,7 +260,7 @@ DB::table('domains_accounts')->where('id',$siloAccount->id)->update(['environmen
 
 $reminderQuery=static fn(?array $changes=null)=>fixtureReminderPolicy($enom->server_id,$changes);$savedReminder=(array)$reminderQuery();$reminderQuery(['enabled'=>true]);
 $reminderPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id]);
-foreach([[[1],'1 day before, 1 day after'],[[0],'0 days before, 0 days after'],[[2],'2 days before, 2 days after'],[[1,2],'2 and 1 days before, 1 and 2 days after'],[[],null]] as [$days,$expected]){
+foreach([[[1],'1 day before, 1 day after'],[[0],'0 days before, 0 days after'],[[2],'2 days before, 2 days after'],[[1,2],'2 and 1 day before, 1 and 2 days after'],[[],null]] as [$days,$expected]){
     $reminderQuery(['before_days'=>json_encode($days),'after_days'=>json_encode($days)]);
     same($expected??'No days set',\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::scheduleRow((int)$enom->server_id)['value'],'Reminder day grammar: '.json_encode($days));
     if($expected!==null){$reminderPage->call('$refresh')->assertSee($expected);}

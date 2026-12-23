@@ -17,7 +17,7 @@ same('Renewal invoice paid',DomainListRow::renewal($s)['note'],'Valid standard i
 $state=$op->fresh()->state;$op->forceFill(['state'=>'uncertain'])->saveQuietly();
 $s=$summary();
 same('Under review',$detail($s),'Detail keeps an unconfirmed paid renewal under review');
-same('Next invoice: Under review',DomainListRow::renewal($s)['note'],'List agrees with detail on an unconfirmed paid renewal');
+same('Renewal invoice: Under review',DomainListRow::renewal($s)['note'],'List agrees with detail on an unconfirmed paid renewal');
 expect(!$s->renewalInvoicePaid && !$s->renewalInvoiceMissing,'Unconfirmed paid renewal is neither Paid nor not issued');
 $op->forceFill(['state'=>$state])->saveQuietly();
 same('Renewal invoice paid',DomainListRow::renewal($summary())['note'],'Restored renewal is Paid on the list again');
@@ -30,11 +30,11 @@ $d->update(['renewal_policy'=>$policy]);
 // A cancelled invoice needs the same full membership checks on list and detail.
 $invoice->forceFill(['status'=>'cancelled'])->saveQuietly();$s=$summary();
 // This invoice was paid, so cancelling it cannot prove the renewal unpaid and unsent: both stay under review.
-same('Next invoice: Under review',DomainListRow::renewal($s)['note'],'Valid cancelled debt agrees on list');
+same('Renewal invoice: Under review',DomainListRow::renewal($s)['note'],'Valid cancelled debt agrees on list');
 same('Under review',$detail($s),'Valid cancelled debt agrees on detail');
 $invoice->forceFill(['user_id'=>commerceUser()->id])->saveQuietly();$s=$summary();
 same('Under review',$detail($s),'Foreign cancelled invoice remains under review');
-same('Next invoice: Under review',DomainListRow::renewal($s)['note'],'Foreign cancellation is not trusted by list');
+same('Renewal invoice: Under review',DomainListRow::renewal($s)['note'],'Foreign cancellation is not trusted by list');
 $invoice->forceFill(['status'=>'paid','user_id'=>$user->id])->saveQuietly();
 // A zero extra line preserves the paid amount but invalidates the exact standard renewal debt shape.
 // Privileged retained-state mutation: live billing guards already refuse this malformed shape.
@@ -44,6 +44,6 @@ same(2,$invoice->items()->count(),'Extra-line fixture retains both invoice membe
 $s=$summary();
 same('Under review',$detail($s),'Detail refuses a standard invoice with an extra line');
 $row=DomainListRow::renewal($s);
-same('Next invoice: Under review',$row['note'],'List agrees with detail instead of trusting the Paid status');
+same('Renewal invoice: Under review',$row['note'],'List agrees with detail instead of trusting the Paid status');
 expect(!$s->renewalInvoicePaid && !$row['invoiceMissing'],'Invalid issued debt is under review rather than Paid or not issued');
 $nativeSuccessful=true;echo "Standard paid renewal invoice membership agrees on list and detail.\n";
