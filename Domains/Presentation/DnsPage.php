@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 /** One list of a domain's DNS records, whatever lists its registrar keeps them in. */
 final readonly class DnsPage
 {
@@ -21,7 +21,7 @@ final readonly class DnsPage
     {
         $dns=$page->management['dns'];$srv=$page->management['srv']??[];$list=[];
         foreach (['dns'=>$dns['records'],'srv'=>$srv['records']??[],''=>$dns['fixed']] as $action=>$rows) { foreach ($rows as $i=>$r) { $list[]=self::item(DnsRecord::row($r),$action?:null,$i); } }
-        $confirmed=$list;$oneList=RegistrarRegistry::dnsDelta($facts['registrar']);$partial=RecordFamilies::srvUnread($facts['registrar'],$srv['records']??null);$full=count($list)>=OwnerRecords::LIMIT;
+        $confirmed=$list;$oneList=Profiles::of($facts['registrar'])?->separateSrv===false;$partial=RecordFamilies::srvUnread($facts['registrar'],$srv['records']??null);$full=count($list)>=OwnerRecords::LIMIT;
         $sending=$facts['sending'];$failed=null;
         if ($facts['left']) {
             [$gone,$made]=$facts['left'];$old=array_filter($list,fn($item)=>in_array($item['row'],$gone,true));

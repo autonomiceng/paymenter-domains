@@ -22,8 +22,6 @@ final class ManagementRead
         if (!$rows) { throw new \DomainException('Nameservers unknown.'); }
         return array_values(Registration::nameservers($rows));
     }
-    public static function defaultDns(array $rows): bool
-    { return $rows !== [] && count(array_filter($rows, fn ($v) => str_ends_with($v, '.name-services.com'))) === count($rows); }
     public static function records(ProtocolResult $r, string $kind): array
     {
         if ($kind === 'ds') { return self::ds($r); }

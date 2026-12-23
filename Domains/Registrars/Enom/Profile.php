@@ -1,0 +1,30 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
+
+use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile;
+
+final class Profile
+{
+    private const DNS_SUFFIX = '.name-services.com';
+    public const PRIVACY = PrivacyMode::Paid;
+    public const NAME = 'Enom';
+    public static function facts(): RegistrarProfile
+    {
+        return new RegistrarProfile(
+            name: self::NAME, dnsName: 'Enom DNS', registryName: 'enom', authCodeTo: 'registrant',
+            contactLimits: array_fill_keys(ContactDetails::FIELDS, ContactDetails::FIELD_LIMIT),
+            stateRequired: false, stateCodeCountries: [], localPhoneCountries: [],
+            maxNameservers: Registration::MAX_NAMESERVERS, nameservers: array_map(static fn(int $i) => 'dns'.$i.self::DNS_SUFFIX, range(1,5)),
+            dnsSuffix: self::DNS_SUFFIX, implicitNameservers: true, resetToDefault: true, transferCustomNameservers: false,
+            externalPurchaseHosts: false, letterEnding: false,
+            nameserverSource: 'enom_getdns', privacy: self::PRIVACY, privacyClosed: ['us'],
+            dnsTypes: array_keys(DnsRecord::TYPES), dsTypes: RegistrarProfile::COMMON_DS, dnsRecordIds: false, separateSrv: true,
+            basicFamilies: ['dns','srv','ds','glue'], glueByHost: true, ipv4GlueOnly: false, weeklyDiscovery: [],
+        );
+    }
+}

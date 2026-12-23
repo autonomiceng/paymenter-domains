@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AvailabilityList, Clock, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Action, AttemptEvidence, Capabilities, CostUnit, DateEvidence, Disposition, DomainSnapshot,
-    DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence,
+    DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, Query, QuoteEvidence,
     ReconciliationResult, RejectionBasis, RenewalEvidence, RenewalStatus, RequestContext, ResultReason, SendState,
     TransferStatus,
 };
@@ -42,7 +42,7 @@ final class Driver implements RegistrarDriver, AvailabilityList
     public function accountCapabilities(#[\SensitiveParameter] RequestContext $context): Capabilities
     {
         $this->binding()->requireMatch($context->binding);
-        return new Capabilities($this->binding(), [], PrivacyMode::Free);
+        return new Capabilities($this->binding(), [], Profile::PRIVACY);
     }
     private function read(Request $request, #[\SensitiveParameter] RequestContext $context): RegistrarResult
     {

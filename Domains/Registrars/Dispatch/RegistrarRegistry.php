@@ -6,10 +6,9 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, AdoptionSource, AdmittedRegistrarDriver, Clock, CredentialAuthenticator, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementRead;
+use Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Dns, DnsSequence, Driver as NameSiloDriver, Glue};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
-use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{IdentityRefused, LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -36,18 +35,6 @@ final class RegistrarRegistry
 
     public static function callLimits(Account $account): ?array { return ApiCallLimits::forAccount($account); }
 
-    /** Local record policy for the holding's registrar. Deployed protocols still grant reads and writes independently. */
-    public static function dnsDelta(string $registrar): bool { return $registrar === 'namesilo'; }
-    /** The record types a form offers. */
-    public static function dnsTypes(string $registrar): array { return self::dnsDelta($registrar) ? DnsRecord::SHARED : array_keys(DnsRecord::TYPES); }
-    /** The DS algorithms and digest types a registrar takes: Enom's list, and the ones NameSilo adds (measured 2026-12-22). @return array{algorithm:list<int>,digest_type:list<int>} */
-    public static function dsTypes(string $registrar): array
-    {
-        $more = $registrar === 'namesilo';
-        return ['algorithm' => [3, 5, 7, 8, 10, 12, 13, 14, ...($more ? [15, 16] : [])], 'digest_type' => [1, 2, ...($more ? [4] : [])]];
-    }
-    public static function ipv4Glue(string $registrar): bool { return $registrar === 'namesilo'; }
-    public static function namedGlue(string $registrar): bool { return $registrar === 'enom'; }
     /** Enom quotes a yearly rate only, so a multi-year renewal that cost more than its quote waits for review. */
     public static function yearlyRateOnly(string $registrar): bool { return $registrar === 'enom'; }
     /** Whether the registrar quotes the renewal price for an owned name. */
@@ -61,27 +48,28 @@ final class RegistrarRegistry
     public static function lateRenewal(string $registrar): bool { return $registrar === 'enom'; }
     public static function glueAddress(string $registrar,#[\SensitiveParameter] mixed $input): string
     {
-        if (self::ipv4Glue($registrar)) { return implode(', ',Glue::addresses($input)); }
+        if (Profiles::of($registrar)?->ipv4GlueOnly) { return implode(', ',Glue::addresses($input)); }
         $ip=ManagementPayload::text($input,64);
         ManagementPayload::publicIp($ip);
         return strtolower($ip);
     }
     public static function observationCapabilities(string $registrar, bool $extended=false): array
     {
-        $dns=self::dnsDelta($registrar);
-        $records=(!$dns||$extended)?'supported':'unsupported';
-        return ['revision'=>$registrar.'-records-1','families'=>['dns'=>$records,'srv'=>$dns?'unsupported':'supported','ds'=>$records,'glue'=>'supported']];
+        $profile=Profiles::of($registrar);
+        $families = $profile?->basicFamilies ?? RecordInventory::FAMILIES;
+        if ($extended) { $families = [...$families, 'dns', 'ds']; }
+        $states = [];
+        foreach (RecordInventory::FAMILIES as $kind) { $states[$kind] = in_array($kind, $families, true) ? 'supported' : 'unsupported'; }
+        return ['revision'=>$registrar.'-records-1', 'families'=>$states];
     }
 
+    /** Only a complete list with unique registrar IDs can be edited one record at a time. */
+    public static function indexedDns(array $inventory): array
+    { DnsSequence::records($inventory); return $inventory; }
+    public static function dnsEditor(array $inventory): array { return DnsSequence::editor($inventory); }
     public static function dnsReplacement(array $inventory,#[\SensitiveParameter] array $rows): array
     { return DnsSequence::replacement($inventory,$rows); }
     public static function validateDnsRecord(array $row,string $domain): void { Dns::validateStored($row,$domain); }
-    public static function registrarDns(string $registrar, array $hosts): bool
-    { return match ($registrar) { 'enom' => ManagementRead::defaultDns($hosts), 'namesilo' => Dns::defaultDns($hosts), default => false }; }
-
-    /** The registrar's own nameservers, free with every domain. */
-    public static function nameservers(string $registrar): array
-    { return $registrar === 'enom' ? array_map(static fn(int $i) => 'dns'.$i.'.name-services.com', range(1, 5)) : Dns::DEFAULT_NAMESERVERS; }
 
     private array $entries = [];
     private array $boundReaders = [];

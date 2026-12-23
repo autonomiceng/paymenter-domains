@@ -2,6 +2,7 @@
 // Enom444f31c refresh/follow-up semantics; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     ManagementEvidence, ManagementProgress, ManagementReadRecovery,
@@ -52,12 +53,14 @@ final class ObservationProjection
         $section=$d->observation['sections']['nameservers']??null;
         if ($section!==null) {
             if (!is_array($section) || !self::matches($d,$section)) { return null; }
-            return NameserverEvidence::fromArray([
-                'nameservers'=>$section['facts']['nameservers']??null, 'state'=>'observed',
-                'source'=>$d->registrar_key==='enom'?'enom_getdns':'namesilo_domain_info', 'at'=>$section['at']??null,
-            ]);
+            return self::managementNameservers($d, $section);
         }
         return self::registrationNameservers($d);
+    }
+    public static function managementNameservers(Domain $d, ?array $read): ?NameserverEvidence
+    {
+        return NameserverEvidence::fromArray(['nameservers'=>$read['facts']['nameservers']??null, 'state'=>'observed',
+            'source'=>Profiles::of($d->registrar_key)?->nameserverSource??Profiles::FALLBACK_SOURCE, 'at'=>$read['at']??null]);
     }
     public static function section(Domain $d, array $read): array
     {

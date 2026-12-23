@@ -6,7 +6,7 @@ require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Do
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage, DomainSummary, DsState, OwnedDomain};
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 storefrontViews();$out=$argv[1]??'';expect(is_dir($out),'Output directory required');
@@ -20,7 +20,7 @@ foreach(['nameservers'=>'Nameservers','dns'=>'DNS records','glue'=>'Glue records
 $m['nameservers']+=['registrar'=>'Example Registrar','max'=>12,'defaults'=>true,'defaultServers'=>['ns1.hosting.example','ns2.hosting.example'],'current'=>['ns1.hosting.example','ns2.hosting.example']];
 $m['dns']+=['records'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.1'],['name'=>'www','type'=>'CNAME','address'=>'@'],['name'=>'@','type'=>'MX','address'=>'mail.example.com']],'digest'=>str_repeat('b',64),'recordCheckHeld'=>false];
 $m['glue']+=['records'=>[],'recordCheckHeld'=>false];$m['glue']['actions']=['glue_add'=>'/domains/1/manage/glue_add'];
-$m['ds']+=['records'=>[],'recordCheckHeld'=>false,'types'=>RegistrarRegistry::dsTypes('enom')];$m['ds']['actions']=['ds_add'=>'/domains/1/manage/ds_add'];
+$m['ds']+=['records'=>[],'recordCheckHeld'=>false,'types'=>Profiles::of('enom')->dsTypes];$m['ds']['actions']=['ds_add'=>'/domains/1/manage/ds_add'];
 $m['lock']['state']=true;
 $m['privacy']+=['free'=>true,'price'=>null,'state'=>true];$m['privacy']['actions']=['privacy_enable'=>'/domains/1/manage/privacy_enable','privacy_disable'=>'/domains/1/manage/privacy_disable'];
 $m['contacts']+=['staged'=>false,'limits'=>ContactDetails::limits('enom'),'saved'=>[],'approved'=>null];
@@ -81,7 +81,7 @@ $colors=':root{--color-primary:229 100% 64%;--color-neutral:220 25% 85%;--color-
 $rows=['a'=>['type'=>'A','name'=>'','value'=>'203.0.113.20'],'www'=>['type'=>'CNAME','name'=>'www','value'=>'example.com'],'mx'=>['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'10'],
     'txt'=>['type'=>'TXT','name'=>'','value'=>'v=spf1 include:_spf.example.com ~all'],'srv'=>['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'','value'=>'sip.example.com','port'=>'5060','priority'=>'10','weight'=>'5'],'park'=>['type'=>'A','name'=>'*','value'=>'203.0.113.80']];
 $five=['a','www','mx','txt','srv'];$three=['a','www','mx'];$theirs=['ns1.example.net','ns2.example.net'];$ours=['ns1.hosting.example','ns2.hosting.example'];
-$saved=static fn(string $state='saved',array $now=['ns1.hosting.example','ns2.hosting.example'])=>['state'=>$state,'wait'=>['ds'=>true,'unread'=>false,'wait'=>new DateTimeImmutable('2026-12-24T01:36:00Z')][$state]??null,'ready'=>in_array($state,['saved','failed','unconfirmed'],true),'now'=>$now,'new'=>RegistrarRegistry::nameservers('enom')];
+$saved=static fn(string $state='saved',array $now=['ns1.hosting.example','ns2.hosting.example'])=>['state'=>$state,'wait'=>['ds'=>true,'unread'=>false,'wait'=>new DateTimeImmutable('2026-12-24T01:36:00Z')][$state]??null,'ready'=>in_array($state,['saved','failed','unconfirmed'],true),'now'=>$now,'new'=>Profiles::of('enom')->nameservers];
 $dns=static function(array $keys,?array $form=null,?array $saved=null,?string $switch=null,?string $sending=null,?array $moving=null,?string $plain='Sending to the registrar…',bool $sent=false,bool $partial=false)use($rows,$domain):array {
     $list=array_map(fn($key,$i)=>['key'=>$key,'row'=>$rows[$key],'action'=>'dns','index'=>$i,'sending'=>$key===$sending],$keys,array_keys($keys));$change=['id'=>7,'plain'=>$plain,'sent'=>$sent];
     $of=$domain('example.com',['management'=>['dns'=>['label'=>'DNS records','url'=>'/domains/1/dns','actions'=>[]]]]);
@@ -93,7 +93,7 @@ $wrong=static fn(string $type,array $in,array $keys=[])=>$new($type,$in,DnsRecor
 $dnsCases=['live-list'=>$dns($five),'live-add'=>$dns($five,$new('A')),'live-edit'=>$dns($five,$edit('mx')),'live-delete'=>$dns($five,$edit('mx',['delete'=>true])),
     'type-cname'=>$dns([],$new('CNAME',['name'=>'www','value'=>'example.com'])),'type-mx'=>$dns([],$new('MX',['value'=>'mail.example.com'])),'type-txt'=>$dns([],$new('TXT',['value'=>$rows['txt']['value']])),'type-srv'=>$dns([],$new('SRV',$rows['srv'])),
     'saved-one'=>$dns(['park'],null,$saved()),'saved-elsewhere'=>$dns(['park'],null,$saved('saved',$theirs)),'saved-delete'=>$dns($three,$edit('mx',['delete'=>true]),$saved()),'saved-add'=>$dns(['a','www'],$new('MX',['value'=>'mail.example.com']),$saved()),'saved-none'=>$dns([],null,$saved()),
-    'switch-ask'=>$dns($three,null,$saved(),'ask'),'switch-one'=>$dns(['park'],null,$saved(),'ask'),'switch-none'=>$dns([],null,$saved(),'ask'),'switch-sending'=>$dns($three,null,$saved(),moving:[]),'switch-checking'=>$dns($three,null,$saved(),moving:['now'=>$ours,'new'=>RegistrarRegistry::nameservers('enom'),'free'=>true],plain:'Checking',sent:true),'switch-there'=>$dns($three,moving:['now'=>[],'new'=>RegistrarRegistry::nameservers('enom'),'free'=>true],plain:'Checking',sent:true),'switch-away'=>$dns($three,moving:['now'=>RegistrarRegistry::nameservers('enom'),'new'=>$theirs,'free'=>false],plain:'Checking',sent:true),'switch-done'=>$dns($three),'switch-failed'=>$dns($three,null,$saved('failed')),'switch-unconfirmed'=>$dns($three,null,$saved('unconfirmed')),
+    'switch-ask'=>$dns($three,null,$saved(),'ask'),'switch-one'=>$dns(['park'],null,$saved(),'ask'),'switch-none'=>$dns([],null,$saved(),'ask'),'switch-sending'=>$dns($three,null,$saved(),moving:[]),'switch-checking'=>$dns($three,null,$saved(),moving:['now'=>$ours,'new'=>Profiles::of('enom')->nameservers,'free'=>true],plain:'Checking',sent:true),'switch-there'=>$dns($three,moving:['now'=>[],'new'=>Profiles::of('enom')->nameservers,'free'=>true],plain:'Checking',sent:true),'switch-away'=>$dns($three,moving:['now'=>Profiles::of('enom')->nameservers,'new'=>$theirs,'free'=>false],plain:'Checking',sent:true),'switch-done'=>$dns($three),'switch-failed'=>$dns($three,null,$saved('failed')),'switch-unconfirmed'=>$dns($three,null,$saved('unconfirmed')),
     'ds-first'=>$dns($three,null,$saved('ds',$theirs)),'ds-wait'=>$dns($three,null,$saved('wait',$theirs)),'ds-unread'=>$dns($three,null,$saved('unread',$theirs)),
     'wrong-address'=>$dns($five,$wrong('A',['name'=>'shop','value'=>'shops.example.com'])),'wrong-server'=>$dns($five,$wrong('MX',['value'=>'203.0.113.25'])),'wrong-beside-cname'=>$dns($five,$wrong('TXT',['name'=>'www','value'=>'site-check=4f2a'],$five)),'wrong-cname'=>$dns($five,$wrong('CNAME',['value'=>'shops.example.com'],$five)),
     'sending'=>$dns($five,sending:'mx'),'sending-checking'=>$dns($five,sending:'mx',plain:'Checking',sent:true),'sending-slow'=>$dns($five,sending:'mx',plain:'Taking longer than usual.',sent:true),'sending-unknown'=>$dns($five,sending:'mx',plain:null,sent:true),

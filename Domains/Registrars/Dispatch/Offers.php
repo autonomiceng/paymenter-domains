@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLim
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, Facts, PricedFeed};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
-use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, CatalogueShare, EnomLiveActivation, LiveReservations, LocalAccountEnrollment,
@@ -175,8 +176,21 @@ final class Offers
     public static function restore(string $registrar): array
     { return match ($registrar) { 'enom' => Enom\Driver::RESTORE, 'namesilo' => NameSilo\Driver::RESTORE }; }
 
-    public static function transferKeepsNameservers(string $registrar): bool { return $registrar === 'enom'; }
-    public static function transferCustomNameservers(string $registrar): bool { return $registrar === 'namesilo'; }
+    /** Apply the wire grammar locally, before a contact or transfer code is available. */
+    public static function purchaseNameservers(string $registrar, array $servers, ?string $domain = null): array
+    {
+        return array_values($registrar === 'enom' ? Enom\Registration::nameservers($servers) : NameSilo\Api\PurchaseMapping::nameservers($servers, $domain));
+    }
+
+    public static function purchaseInput(string $registrar, Domain $domain, Operation $op, bool $privacy, array $servers,
+        #[\SensitiveParameter] string $code = 'validation-only'): array
+    {
+        if ($registrar === 'enom') { return self::purchaseNameservers($registrar, $servers); }
+        $nexus = RegistryInputs::nameSiloNexus($domain->tld, $op->payload['registry'] ?? null);
+        if ($op->action === 'transfer') { NameSilo\Api\PurchaseMapping::transfer($domain->domain, $code, $privacy, '1', $servers, $nexus); }
+        else { NameSilo\Api\PurchaseMapping::register($domain->domain, (int) $op->term, $privacy, '1', $servers, $nexus); }
+        return array_map('strtolower', $servers);
+    }
 
     /** Checkout and paid preflight also require current Enom approval and catalogue support. */
     public static function transferEnding(string $registrar, string $tld, ?int $serverId = null): bool

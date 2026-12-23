@@ -8,7 +8,7 @@
     $idPrefix = $idPrefix ?? 'contact';
     $requiredFields = ['first_name','last_name','email_address','phone','address1','city','postal_code','country'];
     if ($stateRequired ?? false) { $requiredFields[] = 'state_province'; }
-    $limits = $limits ?? \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits('enom');
+    $limits = $limits ?? \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits();
     $countries = config('app.countries', []);
     $stateCountries = \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::STATE_REQUIRED_COUNTRIES;
     $stateCodes = ['US' => \Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::stateCodes('US'),

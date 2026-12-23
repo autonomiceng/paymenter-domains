@@ -66,11 +66,12 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{AccountVerifier, Drive
     }
     $nameservers = ManagementRead::nameservers($parsed['Nameservers']);
     same(array_map(fn ($n) => 'dns'.$n.'.example.net', range(1, 5)), $nameservers, 'Captured repeated flat dns scalars');
-    same(false, ManagementRead::defaultDns($nameservers), 'Reserved fixture names are custom DNS');
+    $profile = \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of('enom');
+    same(false, $profile->hostsDns($nameservers), 'Reserved fixture names are custom DNS');
     $defaults = array_map(fn($n) => 'dns'.$n.'.name-services.com', range(1, 5));
-    same(true, ManagementRead::defaultDns($defaults),
+    same(true, $profile->hostsDns($defaults),
         'Production default DNS suffix remains recognized');
-    same(false, ManagementRead::defaultDns([...$nameservers, $defaults[0]]),
+    same(false, $profile->hostsDns([...$nameservers, $defaults[0]]),
         'One production default nameserver does not make a custom list default');
     $hosts = ManagementRead::records($parsed['Hosts'], 'dns');
     same(1, count($hosts), 'Captured singleton host normalized');

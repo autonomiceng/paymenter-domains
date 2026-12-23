@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DsState,OwnedDomain,RequestStatus};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 /** What the DNS records page needs beside the domain page. Both share one read of the domain's changes. */
 final class DnsFacts
@@ -26,10 +26,11 @@ final class DnsFacts
         $progress=ManagementProgress::for($d);[$sending,$moving]=array_map(fn($setting)=>$progress[$setting]['pending']??false?$progress[$setting]:null,['dns','nameservers']);
         $now=ObservationProjection::nameservers($d)?->nameservers??[];
         if ($moving['sent']??false) {
-            $asked=($d->operations()->find($moving['id'])->policy['management']['input']['nameservers']??[])?:RegistrarRegistry::nameservers($d->registrar_key);
-            $free=RegistrarRegistry::registrarDns($d->registrar_key,$asked);
+            $profile=Profiles::of($d->registrar_key);
+            $asked=($d->operations()->find($moving['id'])->policy['management']['input']['nameservers']??[])?:($profile?->nameservers??Profiles::FALLBACK_HOSTS);
+            $free=$profile?->hostsDns($asked)??false;
             // A sync can read the new ones before the change is confirmed. Then nothing here is a previous one.
-            $there=$free?RegistrarRegistry::registrarDns($d->registrar_key,$now):!array_diff($now,$asked)&&!array_diff($asked,$now);
+            $there=$free?$profile->hostsDns($now):!array_diff($now,$asked)&&!array_diff($asked,$now);
             $moving+=['now'=>$there?[]:$now,'new'=>$asked,'free'=>$free];
         }
         $ended=$sent?collect($progress)->first(fn($row)=>$row['id']===$sent&&!$row['pending']&&!($row['replaced']??true)):null;
@@ -48,6 +49,6 @@ final class DnsFacts
     {
         $wait=DsState::nameserversWait($d);
         return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
-            'now'=>$now,'new'=>RegistrarRegistry::nameservers($d->registrar_key)];
+            'now'=>$now,'new'=>(Profiles::of($d->registrar_key)?->nameservers??Profiles::FALLBACK_HOSTS)];
     }
 }

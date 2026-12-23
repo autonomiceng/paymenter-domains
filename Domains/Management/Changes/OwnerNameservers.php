@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 /** Browser input grammar only. Provider and operation validation still apply. */
 final class OwnerNameservers
 {
@@ -17,7 +17,7 @@ final class OwnerNameservers
     }
     public static function parse(#[\SensitiveParameter] mixed $text,bool $defaults,string $registrar,?string $purchaseDomain=null): array
     {
-        $max=Accounts::nameserverLimit($registrar);
+        $profile=Profiles::of($registrar); $max=$profile?->maxNameservers??Profiles::MAX_NAMESERVERS;
         $fail=static function(string $kind,?int $row=null)use($defaults,$max):never {
             throw new OwnerFormValidation(['nameservers'],['kind'=>$kind,'row'=>$row,'defaults'=>$defaults,'max'=>$max]);
         };
@@ -31,8 +31,8 @@ final class OwnerNameservers
         foreach ($lines as $i=>$line) {
             $host=strtolower(str_ends_with($line,'.')?substr($line,0,-1):$line);
             if (strlen($host)>253||str_ends_with($host,'.')||!filter_var($host,FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME)||!str_contains($host,'.')
-                ||filter_var($host,FILTER_VALIDATE_IP)||!Accounts::nameserverSuffix($registrar,$host,$purchaseDomain!==null)) { $fail('hostname',$i); }
-            if ($purchaseDomain!==null&&$registrar==='namesilo') {
+                ||filter_var($host,FILTER_VALIDATE_IP)||$profile?->acceptsSuffix($host,$purchaseDomain!==null)===false) { $fail('hostname',$i); }
+            if ($purchaseDomain!==null&&$profile?->externalPurchaseHosts) {
                 foreach (explode('.',$host) as $label) { if (str_starts_with($label,'xn--')) { $fail('hostname',$i); } }
                 if ($host===$purchaseDomain||str_ends_with($host,'.'.$purchaseDomain)) { $fail('external',$i); }
             }
@@ -51,14 +51,15 @@ final class OwnerNameservers
         if (!array_diff($now,$servers)&&!array_diff($servers,$now)) { return null; }
         if ($signed!==null) { return ['kind'=>'transfer','now'=>$signed]; }
         $wait=DsState::nameserversWait($d);
-        return $wait===null||$wait===false&&!RegistrarRegistry::registrarDns($d->registrar_key,$servers)?null:['kind'=>'ds','wait'=>$wait];
+        return $wait===null||$wait===false&&!Profiles::of($d->registrar_key)?->hostsDns($servers)?null:['kind'=>'ds','wait'=>$wait];
     }
     /** The nameservers a form asks for: the typed ones, or the registrar's own. */
     public static function change(Domain $d,#[\SensitiveParameter] array $p): array
     {
-        $own=($p['registrar']??null)==='1';$servers=$own?RegistrarRegistry::nameservers($d->registrar_key):self::parse($p['nameservers']??null,false,$d->registrar_key);
+        $profile=Profiles::of($d->registrar_key); $own=($p['registrar']??null)==='1';
+        $servers=$own?($profile?->nameservers??Profiles::FALLBACK_HOSTS):self::parse($p['nameservers']??null,false,$d->registrar_key);
         if ($refusal=self::refusal($d,$servers)) { throw new OwnerFormValidation(['nameservers'],$refusal); }
-        return $own&&$d->registrar_key==='enom'?['nameservers'=>[],'use_default'=>true]:['nameservers'=>$servers];
+        return $own&&$profile?->resetToDefault?['nameservers'=>[],'use_default'=>true]:['nameservers'=>$servers];
     }
     public static function message(array $reason,#[\SensitiveParameter] mixed $text,string $domain): string
     {

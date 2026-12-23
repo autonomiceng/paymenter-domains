@@ -3,6 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
+use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     HoldingReadRetry, ObservationProjection, ObservationWork, ReadProjection, ReadState, ReadStates,
@@ -140,13 +142,13 @@ final class DomainDecisions
             $f['Nameservers']=Facts::row($nameservers,sub:$nameservers?null:$unread,demo:$nameservers&&$account&&DemoData::is($account));
             try { $sections=ObservationProjection::sections($d); $records=OwnerRecords::forDomain($d,$sections); }
             catch (\Illuminate\Contracts\Encryption\DecryptException) { $sections=$records=[]; }
-            $enomDns=$d->registrar_key==='enom';
+            $profile=Profiles::of($d->registrar_key);
             if (isset($records['dns'])) {
-                $count=count($records['dns'])+($enomDns?0:count($records['dns_fixed']));
-                $srv=$enomDns?count($records['srv']??[]):0;
+                $count=count($records['dns'])+count($records['dns_fixed']??[]);
+                $srv=$profile?->separateSrv?count($records['srv']??[]):0;
                 $partial=RecordFamilies::srvUnread($d->registrar_key,$records['srv']??null);$services=$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null;$saved=RegistrationDns::registrarDns($d)===false?$count+$srv:null;
                 $f['DNS records']=[...Facts::row($partial?Missing::NOT_READ:($saved!==null?DomainSheet::saved($saved,Accounts::displayName($d->registrar_key)):$count.' '.($count===1?'record':'records')),sub:$saved!==null?'Not in use.':$services),'asOf'=>$sections['dns']['at']??null,'saved'=>$saved];
-            } elseif ($enomDns) {
+            } elseif ($profile?->separateSrv) {
                 $limit=ObservationRecords::limitNotice($d);
                 $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
             }
@@ -159,7 +161,7 @@ final class DomainDecisions
             $f['Transfer lock']=Facts::row(Facts::flag($locked),sub:$locked!==null?null:$unread,help:self::help()['Transfer lock']);
             // Enom's privacy is not sold, so its row shows only on a domain that already has it. Other registrars keep theirs.
             $privacy=OwnedDomains::storedFlag($d,'privacy','privacy');
-            if ($d->registrar_key!=='enom'||$privacy===true) { $f['WHOIS privacy']=Facts::row(Facts::flag($privacy),sub:$privacy!==null?null:$unread); }
+            if ($profile?->privacy!==PrivacyMode::Paid||$privacy===true) { $f['WHOIS privacy']=Facts::row(Facts::flag($privacy),sub:$privacy!==null?null:$unread); }
             $renews=$facts['auto_renew']??null;
             $f['Registrar auto-renew']=Facts::row(Facts::flag($renews),sub:match($renews) {null=>$unread,false=>self::registrarRenewOff($d),default=>self::help()['Registrar auto-renew']});
         }

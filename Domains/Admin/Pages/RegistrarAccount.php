@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
+use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use App\Models\Server;
 use Filament\Actions\Action;
 use Filament\Pages\Enums\SubNavigationPosition;
@@ -208,7 +210,7 @@ class RegistrarAccount extends DetailPage
     /** Enom charges for WHOIS privacy and this site does not sell it. */
     private static function whois(Account $a): array
     {
-        return $a->registrar_key === 'enom'
+        return Profiles::of($a->registrar_key)?->privacy === PrivacyMode::Paid
             ? self::fact('WHOIS privacy', State::NotForSale->label())
             : self::fact('WHOIS privacy', 'Free for supported TLDs');
     }

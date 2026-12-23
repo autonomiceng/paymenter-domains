@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     ObservationProjection, ObservationRecords, ReadProjection,
@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
 final class RecordFamilies
 {
     /** The registrar keeps SRV records apart and that list is unread, so nobody knows how many DNS records there are. */
-    public static function srvUnread(string $registrar,?array $srv): bool { return $srv===null&&!RegistrarRegistry::dnsDelta($registrar); }
+    public static function srvUnread(string $registrar,?array $srv): bool { return $srv===null&&(Profiles::of($registrar)?->separateSrv??true); }
     public static function owner(OwnedDomain $page,array $facts): OwnedDomain
     {
         $management=$page->management;
@@ -39,7 +39,7 @@ final class RecordFamilies
             // Missing inventory and legacy reads without settings cannot revoke controls granted by management.
             if(!$facts['current_read']||($facts['settings'][$key]['expectation']??null)==='unknown'){$management[$key]=$section;continue;}
             if($family['state']!=='complete'){
-                $allowed=$key!=='glue'?[]:($family['state']==='partial'&&RegistrarRegistry::namedGlue($facts['registrar_key']??'')
+                $allowed=$key!=='glue'?[]:($family['state']==='partial'&&Profiles::of($facts['registrar_key']??null)?->glueByHost
                     ? ['glue_add'=>true,'glue_update'=>true,'glue_delete'=>true]:['glue_add'=>true]);
                 $section['actions']=array_intersect_key($section['actions'],$allowed);
                 $section['family_only']=$section['actions']===[];
@@ -188,7 +188,7 @@ final class RecordFamilies
         // Enom keeps a DNS list for every domain, and a domain can leave its registrar's nameservers before the next read. Nothing on the
         // internet uses that list then, so nobody reads it as the domain's records.
         $servers=$readable?ObservationProjection::nameservers($d):null;$host=$hosting=null;
-        if($servers?->state==='observed'){[$host,$hosting]=RegistrarRegistry::registrarDns($d->registrar_key,$servers->nameservers)?['registrar',null]:self::dnsHost($d,$servers->nameservers);}
+        if($servers?->state==='observed'){[$host,$hosting]=Profiles::of($d->registrar_key)?->hostsDns($servers->nameservers)?['registrar',null]:self::dnsHost($d,$servers->nameservers);}
         if ($hosting) { $status['hosting']=$hosting; }
         if($host!==null&&$host!=='registrar'){
             foreach(['dns','srv'] as $kind){$status['families'][$kind]=['expectation'=>'unsupported','state'=>'unknown','records'=>[],'last_good'=>null]+$status['families'][$kind];}
@@ -197,7 +197,7 @@ final class RecordFamilies
         $rows=[];$caa=[];$caaAt=null;
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
-                $limited=$kind==='glue'&&$state==='partial'&&empty($f['read_failed'])&&RegistrarRegistry::namedGlue($d->registrar_key);
+                $limited=$kind==='glue'&&$state==='partial'&&empty($f['read_failed'])&&Profiles::of($d->registrar_key)?->glueByHost;
                 if($limited){$f['records']=$sections['known_glue']??$f['records'];}
                 $count=count($f['records']??($f['facts']['nameservers']??$f['facts']['contacts']??$f['facts']??[]));
                 if($kind==='flags'){$count=count(array_filter($f['facts']??[],static fn($value)=>$value!==null));}

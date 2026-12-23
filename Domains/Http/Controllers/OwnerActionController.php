@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,PrivacyVisibility,StaffTime,TransferNotice};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordDraft;
@@ -54,7 +54,7 @@ final readonly class OwnerActionController
             if (!PrivacyVisibility::SHOWN && $privacy==='1') { throw new OwnerFormValidation(['privacy']); }
             if (!in_array($privacy,['0','1'],true)) { throw new \Paymenter\Extensions\Servers\Domains\Registration\Execution\SetupValidation(['privacy']); }
             $op=$this->owners->operation($d);
-            $defaults=$op ? AcquisitionSetup::ownerDefaults($d,$op,NewDomainDns::forOperation($op)) : $d->registrar_key==='enom';
+            $defaults=$op ? AcquisitionSetup::ownerDefaults($d,$op,NewDomainDns::forOperation($op)) : (Profiles::of($d->registrar_key)?->implicitNameservers??false);
             $servers=OwnerNameservers::parse(($request->request->all()['nameservers']??null),$defaults,$d->registrar_key,$d->domain);
             $this->setup->save($request->user(),$domain,['nameservers'=>$servers,'privacy'=>$privacy==='1']);
         },'Setup saved.');
@@ -115,7 +115,7 @@ final readonly class OwnerActionController
             return response($view,422)->header('Cache-Control','no-store, private');
         } catch (\Paymenter\Extensions\Servers\Domains\Registration\Execution\SetupValidation $error) {
             return $this->failed($request,$domain,$action,array_intersect_key([
-                'nameservers'=>Offers::transferKeepsNameservers($owned->registrar_key)&&$this->owners->operation($owned)?->action==='transfer'?OwnerNameservers::KEEP:'These nameservers cannot be used for this order. Contact support.','privacy'=>'WHOIS privacy isn’t available for this domain.'],array_flip($error->fields)));
+                'nameservers'=>Profiles::of($owned->registrar_key)?->transferCustomNameservers===false&&$this->owners->operation($owned)?->action==='transfer'?OwnerNameservers::KEEP:'These nameservers cannot be used for this order. Contact support.','privacy'=>'WHOIS privacy isn’t available for this domain.'],array_flip($error->fields)));
         } catch (\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation $error) {
             $messages=OwnerFormValidation::contact($error)->messages($owned->domain,[],$owned->registrar_key);
             if ($action==='recovery') {

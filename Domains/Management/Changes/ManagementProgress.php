@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationSchema};
@@ -224,9 +223,8 @@ final class ManagementProgress
     }
     private static function nameserversChanged(Operation $op, Domain $d): bool
     {
-        $current=ObservationProjection::nameservers($d);$read=ManagementReadRecovery::latest($op);
-        $saved=NameserverEvidence::fromArray(['nameservers'=>$read['facts']['nameservers']??null,'state'=>'observed',
-            'source'=>$d->registrar_key==='enom'?'enom_getdns':'namesilo_domain_info','at'=>$read['at']??null]);
+        $current=ObservationProjection::nameservers($d);
+        $saved=ObservationProjection::managementNameservers($d,ManagementReadRecovery::latest($op));
         if(!$current || $current->state!=='observed' || !$saved || new \DateTimeImmutable($current->at)<=new \DateTimeImmutable($saved->at)){return false;}
         $before=$saved->nameservers;$after=$current->nameservers;sort($before);sort($after);
         return $before!==$after;

@@ -66,7 +66,7 @@ final class Catalogue
             'register' => new Capability($terms ? Support::Supported : Support::Unknown, $terms),
             'lock' => $capability(Driver::flag($row['abletolock'] ?? null)),
             'privacy' => $capability($privacy), 'ds' => $capability(Driver::flag($row['supportsdnssec'] ?? null)),
-        ], match ($privacy) { true => PrivacyMode::Paid, false => PrivacyMode::Unavailable, null => PrivacyMode::Unknown }),
+        ], match ($privacy) { true => Profile::PRIVACY, false => PrivacyMode::Unavailable, null => PrivacyMode::Unknown }),
             'requires_nameservers' => Driver::flag($row['registration']['dnsrequired'] ?? null),
             'registry_attributes' => Driver::flag($row['extattributes'] ?? null),
             'auto_renew_only' => Driver::flag($row['renewal']['autorenewonly'] ?? null),

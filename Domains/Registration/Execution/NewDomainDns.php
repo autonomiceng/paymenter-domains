@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
@@ -28,7 +29,7 @@ final class NewDomainDns
     public static function compatibleProfile(Operation $op): ?DnsTemplate
     {
         $profile = AccountPageReads::get(__METHOD__, 'site', static fn () => SiteDnsDefault::profile());
-        try { if ($profile) { AcquisitionSetup::nameservers($op->registrar_key, $profile->nameservers, $op->domain->domain); } }
+        try { if ($profile) { Offers::purchaseNameservers($op->registrar_key, $profile->nameservers, $op->domain->domain); } }
         catch (\InvalidArgumentException) { return null; }
         return $profile;
     }

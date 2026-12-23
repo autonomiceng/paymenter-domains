@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementForms, ManagementProgress, OwnerFormStale, OwnerFormValidation,
 };
@@ -131,7 +131,7 @@ final class DomainEditActions
     private static function records(Domain $d, string $kind, string $label, array $m): Action
     {
         // The same fields, words and checks as the customer's page (DnsRecord); each type shows its own.
-        $types=$kind==='srv'?['SRV']:array_values(array_diff($m['types'],RegistrarRegistry::dnsDelta($d->registrar_key)?[]:['SRV']));
+        $types=$kind==='srv'?['SRV']:array_values(array_diff($m['types'],(Profiles::of($d->registrar_key)?->separateSrv??true)?['SRV']:[]));
         $uses=[];foreach ($types as $type) { foreach (DnsRecord::fields($type) as $field=>[$name]) { $uses[$field]??=[$field==='value'?'Value':$name,[]];$uses[$field][1][]=$type; } }
         $fields=[Select::make('type')->label('Type')->options(array_combine($types,array_map(fn($type)=>DnsRecord::TYPES[$type][0],$types)))->default($types[0])->selectablePlaceholder(false)->live()];
         foreach ($uses as $field=>[$name,$shown]) { $fields[]=TextInput::make($field)->label($name)->default(DnsRecord::blank('SRV')[$field])->visible(fn(Get $get)=>in_array($get('type'),$shown,true)); }

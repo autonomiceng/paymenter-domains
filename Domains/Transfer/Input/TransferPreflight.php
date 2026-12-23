@@ -10,10 +10,10 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, BalanceReads, WriteAcceptance, WriteFeatures, WriteMoney,
 };
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{ContactSetup, SaleSelection};
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\{AcquisitionSetup, RegistrationProfiles};
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationProfiles;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAuthority, OperationClaims};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, Profiles};
 /** Both observations are unlocked. The second immediately precedes the seal and local consumption. */
 final readonly class TransferPreflight implements SealPreflight
 {
@@ -41,11 +41,11 @@ final readonly class TransferPreflight implements SealPreflight
         $retryBalance = BalanceRetries::probe($op, $this->bindings, $context, Action::Transfer);
         ContactSetup::requireReady($op); $privacy = $op->payload['privacy'] ?? false; $servers = $op->payload['nameservers'] ?? [];
         if (!is_bool($privacy)) { throw new WriteHeld('order_not_supported'); }
-        if (Offers::transferKeepsNameservers($context->binding->registrarKey)) {
+        if (Profiles::of($context->binding->registrarKey)?->transferCustomNameservers === false) {
             // Source PreConfig=0 keeps existing DNS; custom DNS/privacy need separate correction authority.
             if ($privacy || $servers) { throw new WriteHeld('order_not_supported'); }
         } else {
-            AcquisitionSetup::validateTransfer($domain, $op, $op->payload['epp'], $privacy, $servers);
+            Offers::purchaseInput($context->binding->registrarKey, $domain, $op, $privacy, $servers, $op->payload['epp']);
             if (!$this->profiles) { throw new WriteHeld('contact_profile_proof_required'); }
             $this->accepted->requireCurrent($context->binding, $query, $op, profile: false);
             if (!$this->profiles->hasProof($op)) { $this->profiles->prepare($op, $context); }

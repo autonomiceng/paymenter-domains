@@ -2,6 +2,7 @@
 // Enom 444f31c owned DomainController paths; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow,DomainStatus};
@@ -75,7 +76,7 @@ final readonly class OwnedDomainController
         }
         $recoveryContact=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($request->user())['registrant'];
         $recoveryLimits=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits($holding->registrar_key);
-        $recoveryStateRequired=$holding->registrar_key==='namesilo';
+        $recoveryStateRequired=Profiles::of($holding->registrar_key)?->stateRequired??false;
         $storeMode=$domain->testEnvironment?app(Storefront::class)->testMode():false;
         return view('domains::'.$page,compact('domain','summary','departed','recordFamilies','renewalChoices','keys','recoveryContact','recoveryLimits','recoveryStateRequired','storeMode'));
     }

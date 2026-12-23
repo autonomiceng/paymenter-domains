@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation, PhoneNumber};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 /** Safe field identifiers and reason codes only; never carry submitted values or provider errors. */
 final class OwnerFormValidation extends \DomainException
 {
@@ -24,7 +24,7 @@ final class OwnerFormValidation extends \DomainException
                 'ds.algorithm','ds.digest_type'=>'Choose an option from the list.',
                 'ds.digest'=>'Copy the digest and select the digest type your DNS provider gave you.',
                 'glue.host'=>'Enter a hostname under '.$domain.', such as ns1.'.$domain.'.',
-                'glue.ip'=>RegistrarRegistry::ipv4Glue($registrar)?'Enter one public IPv4 address.':'Enter one public IPv4 or IPv6 address.',
+                'glue.ip'=>Profiles::of($registrar)?->ipv4GlueOnly?'Enter one public IPv4 address.':'Enter one public IPv4 or IPv6 address.',
                 default=>$this->refusals[$field]??self::fieldMessage($field,$registrar)??'Check this field.',
             };
         }
@@ -38,7 +38,7 @@ final class OwnerFormValidation extends \DomainException
                 'country'=>'Choose a country from the list.',
                 'email_address'=>'Enter a valid email address.',
                 'phone'=>PhoneNumber::TEN_DIGITS,
-                'state_province'=>$registrar==='namesilo'?'For the US or Canada, enter the 2-letter state or province code. For other countries, enter its name.':'Enter your state or province.',
+                'state_province'=>Profiles::of($registrar)?->stateCodeCountries?'For the US or Canada, enter the 2-letter state or province code. For other countries, enter its name.':'Enter your state or province.',
                 default=>'Enter '.match($key) {'first_name'=>'your first name','last_name'=>'your last name','address1'=>'your street address','address2'=>'the second address line','city'=>'your city','postal_code'=>'your postal code','organization_name'=>'your organization',default=>'this contact detail'}.'. Use '.$limit.' or fewer characters. Accented and non-Latin letters count as 2 or more.',
             };
         }

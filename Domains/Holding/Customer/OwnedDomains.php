@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, Operations};
@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
-use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\Offers, Dispatch\RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Contract\RegistrarProfile, Dispatch\Accounts, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Renewal\{BillingCalendar, Execution\RenewalRepeatWait};
@@ -102,7 +102,7 @@ final readonly class OwnedDomains
             $op->state==='held'&&in_array($op->safe_code,self::OWNER_HOLDS,true) => 'setup_required',
             $op->action==='transfer'&&!TransferInputs::validCode($op->payload['epp']??null) => 'awaiting_code',
             // With default nameservers the registration goes ahead without the owner: choosing them is optional, never Action required.
-            $d->registrar_key!=='enom'&&!isset($op->policy['owner_setup'])&&in_array($op->state,['waiting','queued'],true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
+            !Profiles::of($d->registrar_key)?->implicitNameservers&&!isset($op->policy['owner_setup'])&&in_array($op->state,['waiting','queued'],true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
         };
         return $invoice?->status==='paid'&&in_array($op->state,['waiting','queued','pending','held','uncertain'],true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
@@ -150,8 +150,8 @@ final readonly class OwnedDomains
     /** Where the auth code email goes: the saved address, with whose it is when $whose, or whose alone when none is saved. */
     public static function authCodeRecipient(Domain $d, bool $whose = false): string
     {
-        $admin=$d->registrar_key==='namesilo';
-        try { $address=self::contacts($d)[$admin?'admin':'registrant']['email_address']??null; } catch (\Throwable) { $address=null; }
+        $role=Profiles::of($d->registrar_key)?->authCodeTo??'registrant'; $admin=$role==='admin';
+        try { $address=self::contacts($d)[$role]['email_address']??null; } catch (\Throwable) { $address=null; }
         if (!filled($address)) { return $admin?'the admin contact’s email address':'the domain owner’s email address'; }
         return $address.($whose?($admin?', the domain’s admin contact':', the domain owner’s address'):'');
     }
@@ -213,7 +213,8 @@ final readonly class OwnedDomains
         $renewalState=$state->stops;$policy=$renewalState['policy'];$order=$state->order;$pill=StatusPill::of(...$state->status);
         $actions=['show'=>route('domains.domains.show',$d->id),'setupSave'=>route('domains.domains.setup-save',$d->id),'contactsSave'=>route('domains.domains.contacts-save',$d->id),'codeSave'=>route('domains.domains.code-save',$d->id)]; $management=[]; $caps=null;
         try { $caps=$this->ports->forDomain($d)->capabilities(); } catch (\Throwable) {}
-        $setup=['contacts'=>false,'required'=>false,'nameservers'=>false,'privacy'=>false,'defaults'=>$d->registrar_key==='enom','defaultNameservers'=>[]];
+        $profile=Profiles::of($d->registrar_key);
+        $setup=['contacts'=>false,'required'=>false,'nameservers'=>false,'privacy'=>false,'defaults'=>$profile?->implicitNameservers??false,'defaultNameservers'=>[]];
         if ($caps && $op && ($op->state!=='held'||in_array($op->safe_code,['contact_details_required','transfer_setup_review_required','nameservers_required'],true))
             && in_array($op->state,['waiting','queued','held'],true) && AcquisitionRetryProof::virgin($op)
             && $op->completed_at===null
@@ -221,7 +222,7 @@ final readonly class OwnedDomains
             && in_array($d->status,['registration_pending','transfer_pending'],true)) {
             try { $defaults=NewDomainDns::forOperation($op); } catch (\Throwable) { $defaults=[]; }
             $setup['defaults']=AcquisitionSetup::ownerDefaults($d,$op,$defaults);$setup['defaultNameservers']=$defaults;
-            $setup['nameservers']=$op->action==='register'||Offers::transferCustomNameservers($d->registrar_key);
+            $setup['nameservers']=$op->action==='register'||$profile?->transferCustomNameservers;
             $setup['privacy']=$caps?->privacy===PrivacyMode::Free;
             $setup['required']=!isset($op->policy['owner_setup']) && ($setup['nameservers'] || $setup['privacy']);
         }
@@ -296,11 +297,11 @@ final readonly class OwnedDomains
             $label=['contacts'=>'Contacts','nameservers'=>'Nameservers','privacy'=>'WHOIS privacy','auto_renew'=>'Auto-renew'][$row['section']??'']??null;
             if ($label) { $progress[]=['label'=>$label,'state'=>'Under review','date'=>$entries->firstWhere('operation_key',$row['operation_key']??null)?->updated_at?->toIso8601String()]; }
         }
-        if ($caps) { $setup['maxNameservers']=Accounts::nameserverLimit($d->registrar_key); }
+        if ($caps) { $setup['maxNameservers']=$profile?->maxNameservers??Profiles::MAX_NAMESERVERS; }
         try { $contactOperations=$forms?self::pageContactOperations($d,$entries):collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
         if ($forms) {
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
-            $labels+=['dns'=>'DNS records',...(RegistrarRegistry::dnsDelta($d->registrar_key)?[]:['srv'=>'SRV records']),'ds'=>'DNSSEC'];
+            $labels+=['dns'=>'DNS records',...(($profile?->separateSrv??true)?['srv'=>'SRV records']:[]),'ds'=>'DNSSEC'];
             $dnsStopped=DepartureChecks::dnsStopped($d)!==null;
             foreach ($labels as $cap=>$label) {
                 // Even without an editor or an active registrar connection, keep the saved records for copying.
@@ -315,7 +316,7 @@ final readonly class OwnedDomains
                 $retail=\App\Models\Server::find($d->server_id)?->settings()->where('key',SettingsInventory::PRIVACY_PRICE)->value('value');
                 try { $management['privacy']['price']=PricingRule::minor($retail)>0?MoneyDisplay::charge(RetailLine::decimal($retail)):null; } catch(\Throwable) { $management['privacy']['price']=null; } }
             if ($caps) {
-                if (isset($management['nameservers'])) { $management['nameservers']['max']=$setup['maxNameservers']; $management['nameservers']['letterEnding']=$d->registrar_key==='namesilo'; $choice=ManagementNameservers::choice($d,$this->ports);$management['nameservers']['defaultServers']=$choice['servers'];$management['nameservers']['defaultError']=$choice['error'];
+                if (isset($management['nameservers'])) { $management['nameservers']['max']=$setup['maxNameservers']; $management['nameservers']['letterEnding']=$profile?->letterEnding??false; $choice=ManagementNameservers::choice($d,$this->ports);$management['nameservers']['defaultServers']=$choice['servers'];$management['nameservers']['defaultError']=$choice['error'];
                     $management['nameservers']['defaults']=$management['nameservers']['defaultServers']!==[];
                     $management['nameservers']['registrar']=ManagementNameservers::registrar($d);
                     // Only a confirmed readback supplies current nameservers; otherwise the form starts empty.
@@ -345,12 +346,12 @@ final readonly class OwnedDomains
             $recordCheckHeld=$forms&&$management&&ObservationRecords::stopped($d)&&!DepartureChecks::suspected($d);
             foreach ($management as &$section) { $section['recordCheckHeld']=$recordCheckHeld; } unset($section);
             foreach (['dns','srv','ds','glue'] as $kind) {
-                if (isset($management[$kind])) { $management[$kind]['records']=$records[$kind]??null; $management[$kind]['asOf']=$kind==='glue'?GlueRecords::asOf($d,$sections):($sections[$kind]['at']??null); if ($kind==='glue') { $management[$kind]['ipv4Only']=RegistrarRegistry::ipv4Glue($d->registrar_key); } }
+                if (isset($management[$kind])) { $management[$kind]['records']=$records[$kind]??null; $management[$kind]['asOf']=$kind==='glue'?GlueRecords::asOf($d,$sections):($sections[$kind]['at']??null); if ($kind==='glue') { $management[$kind]['ipv4Only']=$profile?->ipv4GlueOnly??false; } }
                 if (isset($management[$kind],$records[$kind.'_digest'])) { $management[$kind]['digest']=$records[$kind.'_digest']; }
             }
             // The types the page offers, and the rows we can only show.
-            if (isset($management['dns'])) { $management['dns']+=['fixed'=>$records['dns_fixed']??[],'types'=>RegistrarRegistry::dnsTypes($d->registrar_key)]; }
-            if (isset($management['ds'])) { $management['ds']['types']=RegistrarRegistry::dsTypes($d->registrar_key); }
+            if (isset($management['dns'])) { $management['dns']+=['fixed'=>$records['dns_fixed']??[],'types'=>$profile?->dnsTypes??array_keys(DnsRecord::TYPES)]; }
+            if (isset($management['ds'])) { $management['ds']['types']=$profile?->dsTypes??RegistrarProfile::COMMON_DS; }
         }
         $renewal=$state->renewal; $price=null;
         try { if($service?->currency_code==='USD'){$price=MoneyDisplay::charge($in->price($d,$service,$this->clock->now()));} } catch(\Throwable){}
@@ -466,7 +467,7 @@ final readonly class OwnedDomains
     /** The editor: one form for the whole domain, prefilled from the owner, the role every registrar reads back. */
     private static function contactForm(Domain $d, array $saved): array
     {
-        return ['staged' => $d->registrar_key==='namesilo', 'limits' => ContactDetails::limits($d->registrar_key), 'saved' => $saved['registrant'] ?? []];
+        return ['staged' => Profiles::of($d->registrar_key)?->stateRequired??false, 'limits' => ContactDetails::limits($d->registrar_key), 'saved' => $saved['registrant'] ?? []];
     }
     /** The owner's name and email from contacts(), or null. */
     public static function owner(array $contacts): ?array
@@ -503,11 +504,9 @@ final readonly class OwnedDomains
         $value=null;
         if (is_array($read) && ObservationProjection::matches($d,$read)) {
             $facts=$read['facts']??[];
-            $value=$section==='privacy'?match($d->registrar_key) {
-                'enom'=>$facts['enabled']??null,
-                'namesilo'=>$facts['privacy']['enabled']??null,
-                default=>null,
-            }:($facts[$fact]??null);
+            if ($section!=='privacy' || Accounts::known($d->registrar_key)) {
+                $value=$facts[$section==='privacy'?'enabled':$fact]??null;
+            }
         }
         $snapshot=$d->observation['facts']??null;
         if ($value===null && is_array($snapshot) && ObservationProjection::matches($d,$snapshot)) { $value=$snapshot[$fact]??null; }
