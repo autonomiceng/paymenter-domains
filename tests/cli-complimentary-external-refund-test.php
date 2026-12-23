@@ -50,7 +50,8 @@ foreach ([400, 1000] as $returned) {
     $actual[$returned] = [$first, $cash() - $before, $credited, $stateOf($op, $invoice),
         $invoice->transactions()->where('amount','>',0)->orderBy('id')->get()->map(static fn ($row) => $row->getRawOriginal())->all(), MoneyReceiptGateway::$sends - $sends];
     same(1000-$returned,-(int)round(100*$invoice->transactions()->where('amount','<',0)->sum('amount')),'A signed account credit backs exactly the new return');
-    $expected[$returned] = [1000 - $returned, 1000 - $returned, 1000 - $returned, $prior, $transactions, 0];
+    // The first pass records the gateway's own refund, and the next one credits the rest.
+    $expected[$returned] = [0, 1000 - $returned, 1000, $prior, $transactions, 0];
 }
 same($expected, $actual, 'Sweep credits only unrefunded complimentary money once and preserves receipt and acquisition state: '.json_encode($actual));
 echo "Complimentary refund recovery credits only the unreturned remainder once.\n";

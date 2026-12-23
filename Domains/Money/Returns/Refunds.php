@@ -7,7 +7,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureProof;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDiagnostics;
-use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, FundsWaits, Posting};
 use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceScope, MoneyOutcome, MoneyRequest, MoneyScope};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -44,13 +43,17 @@ final readonly class Refunds
         }
         // An earlier renewal in this departure may have created the credit row; reuse it.
         $l['credit'] ??= Credit::where('user_id', $l['user']->id)->where('currency_code', 'USD')->first();
-        $money = InvoiceMoney::load($l, (int) $op->invoice_id);
-        // Credit first: a reserved card return holds everything else on the invoice.
-        $local = array_filter(RefundPayment::uncreditedShares($money), fn ($p) => InvoiceMoney::heldFor($money, $p['id'])['card'] === 0);
-        if ($local) { $this->late($op, $l, $money, array_values($local)); }
+        $local = $this->creditLocal($op, $l);
         $this->creditLate($op, $l, null, $prepared);
         $money = InvoiceMoney::load($l, (int) $op->invoice_id);
-        return [ReturnOutcome::of($op, $money)->pending(), array_sum(array_column($local, 'amount_minor'))];
+        return [ReturnOutcome::of($op, $money)->pending(), PricingRule::minor($local['amount'] ?? '0.00')];
+    }
+    /** Credit the shares no card paid before a card return is reserved: that holds everything else on the invoice. */
+    private function creditLocal(Operation $op, array $l): ?array
+    {
+        $money = InvoiceMoney::load($l, (int) $op->invoice_id);
+        $local = array_filter(RefundPayment::uncreditedShares($money), fn ($p) => InvoiceMoney::heldFor($money, $p['id'])['card'] === 0);
+        return $local ? $this->late($op, $l, $money, array_values($local)) : null;
     }
     /** Return incremental net funds received after retirement, however little or much arrives. Callers run inside
      * ReceiptReturns::close, or prepare the receipt owners as it does, and first adopt or reserve the original-payment return.
@@ -59,6 +62,11 @@ final readonly class Refunds
     private function creditLate(Operation $op, array $l, ?StaffOperationReview $review, array $prepared = [], ?array &$money = null, ?\Illuminate\Support\Collection $peers = null): ?array
     {
         RefundProof::requireUnsent($op, $l['domain']); RefundPayment::requireLine($op, $l);
+        return $this->returnLate($op, $l, $review, $prepared, $money, $peers);
+    }
+    /** creditLate() without its proof of an unsent order: a complimentary order may have been sent. */
+    private function returnLate(Operation $op, array $l, ?StaffOperationReview $review, array $prepared, ?array &$money = null, ?\Illuminate\Support\Collection $peers = null): ?array
+    {
         if (ReceiptReturns::adoptClosed($op, $l, $this->clock->now(), $prepared, $money, $peers)) { $money = null; $review?->record($l); return null; }
         $payments = RefundPayment::uncreditedShares($money); $minor = array_sum(array_column($payments, 'amount_minor'));
         if ($minor <= 0) { if($review){throw new StaffReviewRefused('No pending account credit. Reload this page.');} return null; }
@@ -172,26 +180,23 @@ final readonly class Refunds
             || \App\Models\Invoice::whereKey($seen->invoice_id)->value('status') !== 'cancelled') { return null; }
         return $this->creditRejected($id);
     }
-    /** A complimentary order's receipt is a zero paid invoice; a payment on it returns as account credit, keyed by payment row.
-     * A departed holding's receipt returns to its old owner only on the verified released row, as departed renewals do. */
+    /** A complimentary order's receipt is a zero paid invoice, so a payment on it goes back once: to its card, or as account
+     * credit. A departed holding's receipt returns to its old owner only on the verified released row, as departed renewals do. */
     private function creditComplimentary(Operation $seen): ?array
     {
-        $seed = $seen->domain()->firstOrFail(); $released = $seed->status === 'departed';
-        return FreshTransaction::run(function () use ($seed, $seen, $released): ?array {
-            $l = HoldingLocks::take($seed, released: $released); $op = $l['operations']->firstWhere('id', $seen->id);
+        $released = $seen->domain()->firstOrFail()->status === 'departed';
+        $returned = ReceiptReturns::release((int) $seen->id, $this->clock->now(), self::CLOSED, $deferred);
+        if ($deferred || ReturnOutcome::of($seen->fresh())->pending() > 0) { return $returned; }
+        $decision = ReceiptReturns::close($seen, self::request($seen, null, released: $released), function (array $l, array $prepared) use ($seen, $released): ?array {
+            $op = $l['operations']->firstWhere('id', $seen->id);
             if ($released && !DepartureProof::verified($l['domain'])) { throw new \DomainException('Departed complimentary proof is unavailable.'); }
             if (!$op || $op->funding_basis !== 'complimentary' || $op->invoice_id === null) { return null; }
-            // The invoice money ledger nets out earlier credit and gateway refunds or lost disputes, per receipt.
-            $money = InvoiceMoney::load($l, (int) $op->invoice_id); $payments = RefundPayment::uncreditedShares($money);
-            $minor = array_sum(array_column($payments, 'amount_minor'));
-            if ($minor <= 0) {
-                RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true,overdrawn:false);
-                return null;
-            }
-            $credited = $this->late($op, $l, $money, $payments);
+            $local = $this->creditLocal($op, $l); $rest = $this->returnLate($op, $l, null, $prepared);
             RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true,overdrawn:false);
-            return $credited;
+            return $local ?? $rest;
         });
+        if ($decision->error) { throw $decision->error; }
+        return $decision->value ?? $returned;
     }
     /** The sweep for receipts the after-commit credit missed. A processing receipt can establish the time of an
      * early cancellation while it waits to settle. Credit is keyed by payment row.

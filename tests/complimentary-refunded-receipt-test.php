@@ -8,14 +8,14 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{HolderPricing, PricingRule};
-use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{ComplimentaryAccounts, ComplimentaryInvoices};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 require __DIR__.'/Support/money-receipt.php';
 class ComplimentaryRefundGateway extends MoneyReceiptGateway {
     public static array $ledger = []; public static int $locks=0;
-    public function receiptLedgerProjection(Invoice $invoice):array {return self::$ledger[$invoice->id] ?? [];}
-    public function receiptLedger(Invoice $invoice): array { self::$locks++; return self::$ledger[$invoice->id] ?? []; }
+    public function receiptLedgerProjection(Invoice $invoice):array {return [...self::$ledger[$invoice->id] ?? [], ...parent::receiptLedger($invoice)];}
+    public function receiptLedger(Invoice $invoice): array { self::$locks++; return $this->receiptLedgerProjection($invoice); }
 }
 class_alias(ComplimentaryRefundGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 Gateway::create(['extension' => 'AeStripe', 'name' => 'Synthetic refunded receipt', 'type' => 'gateway', 'enabled' => true]);
@@ -27,7 +27,8 @@ ComplimentaryAccounts::set($user->id, $staff, true, 'Complimentary refunded fixt
 $credit = static fn () => PricingRule::minor((string) ($user->credits()->where('currency_code', 'USD')->value('amount') ?? '0.00'));
 require __DIR__.'/Support/owner-pages.php';
 $presenter=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\NativePresenter($owners,$native,new HolderPricing());
-$results = []; $expected = [];
+$results = []; $expected = []; MoneyReceiptGateway::$lost = false;
+$returned = static fn (Invoice $invoice) => array_sum(array_column(array_filter(MoneyReceiptGateway::$returns, static fn ($r) => $r['invoice_id'] === (int) $invoice->id), 'amount_minor'));
 // The gateway refunded part or all of a 10.00 payment on the zero receipt before the missed handler's sweep.
 foreach ([0 => 1000, 400 => 600, 1000 => 0] as $refunded => $owed) {
     $op = $new(placeholderComFixtureName('comp-refunded-'.$refunded.'-placeholder.com'), false, true, 'register');
@@ -55,4 +56,23 @@ foreach ([0 => 1000, 400 => 600, 1000 => 0] as $refunded => $owed) {
     $expected[$refunded] = [$owed, $owed, 'paid', true, 0];
 }
 same($expected, $results, 'A refunded complimentary receipt credits only its unrefunded remainder, once, and the native invoice line stays valid without a ledger lock: '.json_encode($results));
-echo "Refunded complimentary receipts credit only the remainder.\n"; $nativeSuccessful = true;
+// A card payment goes back to its card and the rest becomes account credit, each once. A refund that was never sent becomes credit.
+foreach (['refunded', 'void'] as $end) {
+    MoneyReceiptGateway::$outcome = 'pending';
+    $op = $new(placeholderComFixtureName('comp-mixed-'.$end.'-placeholder.com'), false, true, 'register');
+    $invoice = Invoice::findOrFail($op->invoice_id); $before = $credit(); $account = Account::where('server_id', $op->server_id)->sole();
+    InvoiceTransaction::withoutEvents(static function () use ($invoice, $end): void {
+        ExtensionHelper::addPayment($invoice, null, '2.00', '0.00', 'comp-bank-'.$end);
+        ExtensionHelper::addPayment($invoice, 'AeStripe', '10.00', '0.00', 'comp-card-'.$end);
+    });
+    $sweep = static function () use ($account, $invoice): void { app(Refunds::class)->creditRetired($account); app(Refunds::class)->creditRenewalReceipts((int) $invoice->id); };
+    $ready = static fn (): bool => ComplimentaryInvoices::receipt($op->fresh(), $invoice->fresh(), $invoice->items()->sole(), $invoice->items()->get(), $invoice->transactions()->get(), $user->credits()->where('currency_code', 'USD')->sole());
+    $sweep(); $sweep();
+    same([200, 1000, false], [$credit() - $before, $returned($invoice), $ready()], 'A pending card refund keeps the complimentary order waiting: '.$end);
+    $key = array_key_last(MoneyReceiptGateway::$returns);
+    if ($end === 'refunded') { MoneyReceiptGateway::complete($invoice, $key); }
+    else { MoneyReceiptGateway::$returns[$key] = [...MoneyReceiptGateway::$returns[$key], 'state' => 'void', 'refund_id' => null]; }
+    $sweep(); $sweep();
+    same([$end === 'refunded' ? 200 : 1200, 1000, true], [$credit() - $before, $returned($invoice), $ready()], 'Everything went back once and the order can go on: '.$end);
+}
+echo "A complimentary receipt returns card money to its card and the rest as credit.\n"; $nativeSuccessful = true;
