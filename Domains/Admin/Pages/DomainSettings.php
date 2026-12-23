@@ -107,10 +107,13 @@ class DomainSettings extends SettingsPage
     }
     private static function lateRenewal(): SettingsRow
     {
-        $names=RegistrarRegistry::lateRenewals();
-        if($names===null){return SettingsRow::make('Late renewal',Value::fact(Fact::words('Not supported by this registrar')));}
-        return SettingsRow::toggle('Late renewal',SiteRules::on('late_renewal'),SiteRuleActions::toggle('late_renewal'),'Eligible '.$names.' domains only.')
-            ->help('After '.$names.' confirms eligibility, customers can renew for one year at current cost plus the usual margin. Domains in redemption need support.');
+        $profiles=RegistrarRegistry::lateRenewals();
+        $names=array_map(static fn($p)=>$p->lateEndings===null ? $p->name.' domains'
+            : '.'.implode(', .',$p->lateEndings).' domains at '.$p->name,$profiles);
+        $warning=implode(' ',array_filter(array_column($profiles,'lateWarning')));
+        return SettingsRow::toggle('Late renewal',SiteRules::on('late_renewal'),SiteRuleActions::toggle('late_renewal',$warning),
+            $names?'Eligible '.implode(' and eligible ',$names).' only.':null)
+            ->help('Once the registrar confirms eligibility, customers can renew for one year at current cost plus the usual margin. Auto Pay skips late renewals. Domains in redemption need support.');
     }
     /** @return list<Row> The resolver only for staff who may see DNS settings. */
     private function dns(): array

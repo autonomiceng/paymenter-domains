@@ -41,7 +41,12 @@ $configure=static function(Server $s,string $registrar,string $secret)use($staff
     $data=['registrar'=>$registrar,'environment'=>'test','reason'=>'Verify the original synthetic account',...($registrar==='enom'?['uid'=>'synthetic-enom','token'=>$secret]:['api_key'=>$secret])];
     $page->setActionData($data)->callMountedAction()->assertHasNoActionErrors()->assertNotified('Saved');
 };
-$configure($first,'enom','PRIVATE-ORIGINAL-ENOM');$configure($second,'namesilo','PRIVATE-ORIGINAL-NAMESILO');
+$lateKeys=static fn()=>array_keys(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::lateRenewals());
+same([],$lateKeys(),'No late renewal names before an account is connected');
+$configure($first,'enom','PRIVATE-ORIGINAL-ENOM');
+same(['enom'],$lateKeys(),'Only the first connected registrar is listed');
+$configure($second,'namesilo','PRIVATE-ORIGINAL-NAMESILO');
+same(['enom','namesilo'],$lateKeys(),'Both connected registrars are listed');
 foreach([$first,$second] as $server){
     $a=Account::where('server_id',$server->id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
     same(false,$a->processing_enabled,'Owned verified configuration starts paused');

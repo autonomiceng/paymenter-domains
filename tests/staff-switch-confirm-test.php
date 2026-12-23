@@ -27,6 +27,13 @@ if (isset($argv[1]) && is_dir($argv[1])) {
     $dialog=preg_replace('/x-cloak\s+(?=x-show="isOpen")/','',$dialog);
     writePanelPage($argv[1].'/turn-on.html',$settings,str_replace('fi-modal fi-absolute-positioning-context','fi-modal fi-absolute-positioning-context fi-modal-open',$dialog));
 }
+$profiles=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::lateRenewals();
+same(['enom'=>null,'namesilo'=>['com']],array_map(fn($p)=>$p->lateEndings,$profiles),'Connected accounts supply the eligibility line');
+$late=siteAction('late_renewal_switch');
+$cancel=Livewire::actingAs($staff)->test(DomainSettings::class)->mountAction($late)->assertActionMounted($late);
+expect(filled($cancel->instance()->getMountedAction()->getModalDescription()),'The turn-on dialog has a warning');
+$cancel->call('unmountAction');
+same(false,SiteRules::on('late_renewal'),'Cancel keeps the rule off');
 foreach(['reminders','early_renewal','late_renewal'] as $rule){
     foreach([1,2] as $turn){
         $was=SiteRules::on($rule);$switch=siteAction($rule.'_switch');

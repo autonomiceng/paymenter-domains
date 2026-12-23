@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 final class LateRenewal
 {
     public const PAUSED='late_renewal_paused';
-    public const HELP='Renews expired domains for one year after fresh registrar checks. The invoice uses the current cost plus the regular margin. Auto Pay follows the domain’s settings and tries once. Redemption needs support.';
+    public const HELP='Renews expired domains for one year after fresh registrar checks. The invoice uses the current cost plus the regular margin. Auto Pay skips late renewals. Pay the invoice yourself. Redemption needs support.';
 
     public static function admission(AccountBinding $b): RenewalAcceptance
     {

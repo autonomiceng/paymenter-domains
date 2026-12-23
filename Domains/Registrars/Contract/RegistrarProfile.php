@@ -24,7 +24,7 @@ final readonly class RegistrarProfile
         public array $dnsTypes, public array $dsTypes, public bool $separateSrv,
         public bool $renewalByName, public bool $readsPremiumAtRenewal, public ?array $lateEndings, public ?int $lateLastDay,
         public bool $pauseLateOnDifference, public bool $staffReturnAtCutoff,
-        public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly,
+        public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly, public ?string $lateWarning = null,
     ) {}
 
     /** Null endings and day defer to the registrar's fresh per-TLD lifecycle and exact expiry instant. */

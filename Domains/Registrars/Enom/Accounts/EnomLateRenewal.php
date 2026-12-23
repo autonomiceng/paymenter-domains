@@ -8,7 +8,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 final class EnomLateRenewal
 {
     public const CONTRACT='enom_grace_v1';
-    public const HELP=LateRenewal::HELP;
     public static function available(AccountBinding $b): bool
     {
         if(!EnomTestRenewal::accepted($b)){return false;}

@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\FieldRules;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{NewAccountLimits, UnpaidHoldSetting};
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
@@ -94,16 +93,16 @@ final class SiteRuleActions
             });
     }
     /** Each switch asks first, both ways. */
-    public static function toggle(string $rule): Action
+    public static function toggle(string $rule,string $lateWarning = ''): Action
     {
         $turn=fn()=>SiteRules::on($rule)?'Turn off':'Turn on';
-        // Filament adds its own question to a confirmation with no description, so that one opens as a plain form.
-        return Action::make($rule.'_switch')->visible(fn()=>self::can($rule))->requiresConfirmation($rule!=='reminders')->modalWidth('lg')->modalSubmitActionLabel($turn)
-            ->modalHeading(fn()=>$turn().' '.match($rule){'reminders'=>'reminder emails for all registrars','early_renewal'=>'early renewal for all registrars','late_renewal'=>'late renewal'}.'?')
-            ->modalDescription(fn()=>match(true){$rule==='reminders'=>null,
-                $rule==='early_renewal'=>SiteRules::on($rule)?'Customers can no longer pay before the scheduled renewal invoice.':'Customers can pay before the scheduled renewal invoice.',
-                default=>SiteRules::on($rule)?'If a paid late renewal is still unsent at its deadline, we return the payment.'
-                    :'Eligible expired '.RegistrarRegistry::lateRenewals().' domains can renew for one year. Auto Pay tries once if enabled.'})
+        $description=fn()=>match($rule){
+            'reminders'=>null,
+            'early_renewal'=>SiteRules::on($rule)?'Customers can no longer pay before the scheduled renewal invoice.':'Customers can pay before the scheduled renewal invoice.',
+            'late_renewal'=>SiteRules::on($rule)?'If a paid late renewal is still unsent at its deadline, we return the payment.':($lateWarning?:null)};
+        // A plain form keeps the heading alone when there is no description.
+        return Action::make($rule.'_switch')->visible(fn()=>self::can($rule))->requiresConfirmation(fn()=>$description()!==null)->modalWidth('lg')->modalSubmitActionLabel($turn)
+            ->modalHeading(fn()=>$turn().' '.match($rule){'reminders'=>'reminder emails for all registrars','early_renewal'=>'early renewal for all registrars','late_renewal'=>'late renewal'}.'?')->modalDescription($description)
             ->schema([self::ticket($rule)])
             ->action(static function(array $data)use($rule):void {
                 $on=!SiteRules::on($rule);self::save($rule,[...$data,'on'=>$on,'reason'=>$on?'Turned on':'Turned off']);
