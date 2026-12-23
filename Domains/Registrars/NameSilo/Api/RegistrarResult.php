@@ -27,6 +27,7 @@ final class RegistrarResult implements \JsonSerializable
         return $value;
     }
     public function succeeded(): bool { return $this->outcome === Outcome::Success; }
+    public function loginRefused(): bool { return $this->outcome === Outcome::Rejected && in_array($this->code, ResponseParser::LOGIN_REFUSALS, true); }
     /** Null on success, else the failure with its fixed cause: the client's cap or no-reply cause, NameSilo's reply code,
      * or an unreadable reply (no usable code; 300 is success). An unsent read has only a cap cause. */
     public function failure(): ?ReadFailed

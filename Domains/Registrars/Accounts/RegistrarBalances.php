@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffAlert;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -29,8 +29,8 @@ final readonly class RegistrarBalances
     {
         OperationClaims::outside();
         $binding=AccountBindings::binding($account);
-        // TEST remains manual-only. Live reads need the reviewed account/site deployment, not a write opt-in.
-        if(TestCatalogue::testDeployment($binding)||($account->registrar_key==='enom'&&$account->environment==='live'&&!EnomLive::enabled($binding,'catalogue'))){return;}
+        // TEST remains manual-only, except to try a refused login once a day. Live reads need the reviewed account/site deployment, not a write opt-in.
+        if(TestCatalogue::testDeployment($binding)&&!AccountReadBudget::loginRefused($binding->serverId)||($account->registrar_key==='enom'&&$account->environment==='live'&&!EnomLive::enabled($binding,'catalogue'))){return;}
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(25)){return;}
         $claimedUntil=AccountReadBudget::claimBalance($account,'daily_due_at',$this->clock,86400);
         if($claimedUntil!==null&&$this->read($account,'daily',RequestOrigin::Background)==='rate_limited'){
@@ -44,13 +44,13 @@ final readonly class RegistrarBalances
         try{$reader=RegistrarRegistry::settings($binding)->balanceReader($this->bindings,$account);}
         catch(\Throwable){BalanceReads::record($binding,null,$this->clock->now(),$source,'configuration_unavailable');return 'configuration_unavailable';}
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(25)){return 'rate_limited';}
-        $c=new RequestContext($binding,$origin,$this->clock->now()->modify('+25 seconds'),new RequestBudget(1),$this->clock,$this->limiter);
+        $c=new RequestContext($binding,$origin,$this->clock->now()->modify('+25 seconds'),new RequestBudget(1),$this->clock,$source==='daily'?AccountReadBudget::loginCheck($this->limiter):$this->limiter);
         $remaining=$c->budget->remaining();
         try{
             // Reserve the same per-login wire limiter used by the existing driver reads.
             $r=$c->withReservedWire(fn () => LiveReservations::forConsumer($source === 'manual' ? \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff : \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Balance, fn () => BalanceReads::read($reader,$c,$source)));
             return $r->evidence()->balance&&$r->disposition===Disposition::Accepted?'refreshed':'read_failed';
-        }catch(\Throwable $e){if($e instanceof EnomTestCallLimit){return 'test_call_refused';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
+        }catch(\Throwable $e){if($e instanceof EnomTestCallLimit){return 'test_call_refused';}if($e instanceof LoginRefused){return 'login_refused';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
     }
     public static function fundsUrl(string $registrar,string $environment): string
     {

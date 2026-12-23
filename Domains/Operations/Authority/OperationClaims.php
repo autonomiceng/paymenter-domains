@@ -486,21 +486,21 @@ final class OperationClaims
         return $facts;
     }
 
-    /** Retry only an exact live, unsealed local-capacity refusal; retain the original claim identity. */
-    public function defer(Operation $claimed): Operation
+    /** Retry only an exact live, unsealed local-capacity refusal; retain the original claim identity. A refused login uses no try. */
+    public function defer(Operation $claimed, bool $counted = true): Operation
     {
         if(BalanceRetries::active($claimed)){return $this->finish($claimed,holdReason:'write_rate_limited');}
-        return $this->locked((int)$claimed->id,function($op, $domain)use($claimed):Operation {
+        return $this->locked((int)$claimed->id,function($op, $domain)use($claimed,$counted):Operation {
             $worker = AcquisitionAttempt::lockedClaim($op, $claimed);
             if (!$worker || !AcquisitionRetryProof::unsealed($op)) { return $op; }
-            $deferrals = count($op->acquisitionAttempt()?->history()['capacity_deferrals'] ?? []);
+            $deferrals = $counted ? count($op->acquisitionAttempt()?->history()['capacity_deferrals'] ?? []) : 0;
             $op->setRelation('domain', $domain);
             $savedContact = ContactProfileHold::savedForRecovery($op, true) !== null;
             $continuation = AcquisitionResult::continuation($op, true);
             $now = $this->clock->now();
             if (AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED
                 || !Operations::claimLive($op, $now)) { return $op; }
-            $release = $deferrals >= 6
+            $release = $deferrals >= 6 || !$counted
                 ? $this->attempts->releasePreSeal($claimed->acquisitionWorker)
                 : $this->attempts->deferClaim($claimed->acquisitionWorker);
             if ($release !== Transition::Applied) { return $op; }

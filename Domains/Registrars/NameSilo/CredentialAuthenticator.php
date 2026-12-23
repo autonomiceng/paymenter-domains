@@ -4,12 +4,10 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment,
-    Outcome, RegistrarClient, RegistrarRequest, RegistrarResult, RejectionScope, RequestContext};
+    Outcome, RegistrarClient, RegistrarRequest, RegistrarResult, RequestContext};
 /** One bounded balance read authenticates the key; it never attests account identity. */
 final readonly class CredentialAuthenticator implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator
 {
-    /** No key, wrong key, wrong user, sub-account, IP limit and wrong sandbox account. */
-    private const KEY_REFUSALS = [109, 110, 111, 112, 113, 116];
     public function __construct(private Environment $environment, private ?DeadlineTransport $transport = null) {}
     public function authenticate(Environment $environment, #[\SensitiveParameter] array $credentials): void
     {
@@ -18,9 +16,7 @@ final readonly class CredentialAuthenticator implements \Paymenter\Extensions\Se
             $result = self::balance($environment, $credentials['api_key'], $this->transport);
         } catch (\Throwable) { throw new \DomainException(self::UNCONFIRMED); }
         // Only a documented key or account refusal says the key is wrong. Card profile, funds, request and other replies stay unconfirmed.
-        if ($result->outcome === Outcome::Rejected && $result->scope === RejectionScope::Account && in_array($result->code, self::KEY_REFUSALS, true)) {
-            throw new \DomainException(self::REFUSED);
-        }
+        if ($result->loginRefused()) { throw new \DomainException(self::REFUSED); }
         if ($result->outcome !== Outcome::Success) { throw new \DomainException(self::UNCONFIRMED); }
     }
 

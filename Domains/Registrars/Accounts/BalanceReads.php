@@ -50,6 +50,7 @@ final class BalanceReads
                     'last_error_code'=>$money?null:(in_array($error,['read_failed','rate_limited','configuration_unavailable'],true)?$error:'read_failed')];
                 if ($money) { $values += ['amount'=>$money->amount,'currency'=>$money->currency,'read_at'=>$at->getTimestamp()]; }
                 $a->updateQuietly(['balance_observation'=>$values+$row]);
+                if ($money) { AccountReadBudget::saveRefusedKey($binding, null); }
                 if($money?->currency==='USD'){
                     // A failed notice step keeps this balance; the episode retries on the next read.
                     try{DB::transaction(fn()=>RegistrarBalances::observe($a,$money->amount,$at));}

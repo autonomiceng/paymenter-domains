@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDiagnostics, RuntimeIneligible, RuntimeReason};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
 
 // Binding policy adapted from Enom d2c55e2 Services/RuntimeGuard.php.
 final class AccountBindings
@@ -567,6 +567,18 @@ final class AccountBindings
     {
         $this->saveSecret($binding->serverId, self::CREDENTIALS, json_encode($credentials, JSON_THROW_ON_ERROR));
         $this->saveSecret($binding->serverId, self::VERIFIED, $this->digest($binding, $credentials));
+        AccountReadBudget::saveRefusedKey($binding, null);
+    }
+
+    /** A reply refused these credentials. Only the saved key pauses the account: a late reply to a replaced one just waits its turn. */
+    public function loginRefused(AccountBinding $binding, #[\SensitiveParameter] array $credentials): never
+    {
+        DB::transaction(function () use ($binding, $credentials): void {
+            $binding->requireMatch(self::binding(Account::where('server_id', $binding->serverId)->lockForUpdate()->firstOrFail()));
+            $key = $this->digest($binding, $credentials);
+            if (hash_equals($this->secret($binding->serverId, self::VERIFIED), $key)) { AccountReadBudget::saveRefusedKey($binding, $key); }
+        });
+        throw new LoginRefused;
     }
 
     private function saveSecret(int $serverId, string $key, #[\SensitiveParameter] string $value): void

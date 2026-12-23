@@ -38,8 +38,8 @@ final class ResponseParser
             return new ProtocolResult('unknown', 'invalid_envelope');
         }
         if ($command instanceof ReadCommand && $data['errcount'] === '1'
-            && (($data['errors']['err1'] ?? null) === 'Bad User name or Password'
-                || ($data['responses']['response']['responsenumber'] ?? null) === '304155')) {
+            && (($data['errors']['err1'] ?? $data['err1'] ?? null) === 'Bad User name or Password'
+                || ($data['responses']['response']['responsenumber'] ?? $data['responsenumber1'] ?? null) === '304155')) {
             return new ProtocolResult('rejected', self::SIGN_IN_REFUSED);
         }
         if ($command === ReadCommand::Info && $this->domainNotFound($data)) { return new ProtocolResult('rejected','domain_not_in_account'); }
