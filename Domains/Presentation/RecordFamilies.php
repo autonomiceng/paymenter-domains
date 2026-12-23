@@ -73,9 +73,10 @@ final class RecordFamilies
     {
         $state=$row['state']; $kind=$row['kind']??null; $day=static fn(string $at)=>Fact::date(strtotime($at),$reader); $own=static fn(?string $at)=>$at&&!in_array($day($at),array_map($day,array_filter($shown)));
         $note=($row[$reader===Reader::Staff?'staff':'customer']??'')?:null;
+        if ($state==='unsupported'&&isset($row['hosting'])) { return Value::fact(Fact::lines([$note])); }
         // Our own nameservers without hosting: the row opens a ticket and has no value (DomainSheet). This one is for a row that opens nothing now.
         if ($state==='unsupported'&&$reader===Reader::Customer&&($row['host']??null)==='ours') { return Value::state(State::NotReadYet,$reader); }
-        if ($state==='unsupported') { return ($row['host']??null)==='hosting'?Value::fact(Fact::lines([$note])):Value::state(State::NotSupported,$reader,$note); }
+        if ($state==='unsupported') { return Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
             // The owner can still copy the confirmed ordinary records, but without the SRV list nobody can count them all.
@@ -115,8 +116,8 @@ final class RecordFamilies
         };
         return Value::state($word,$reader,$note);
     }
-    /** Who answers DNS for this domain: its hosting with us (and that service), ours without hosting, or another host.
-     * Suspended hosting still serves the zone. @return array{string,?Service} */
+    /** Only active hosting counts as a DNS host for DNSSEC. Keep the service beside it for the suspended row.
+     * @return array{string,?Service} */
     public static function dnsHost(Domain $d,array $servers): array
     {
         $set=static fn(array $hosts)=>collect($hosts)->map(fn($host)=>strtolower(rtrim((string)$host,'.')))->sort()->values()->all();
@@ -127,15 +128,18 @@ final class RecordFamilies
             ->whereIn('status',[Service::STATUS_ACTIVE,Service::STATUS_SUSPENDED])->orderBy('status')
             ->whereHas('product',fn($q)=>$q->whereNotNull('server_id')->whereNotIn('server_id',Account::select('server_id')))
             ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$d->domain]))->first());
-        return $hosting===null?['ours',null]:['hosting',$hosting];
+        return [$hosting?->status===Service::STATUS_ACTIVE?'hosting':'ours',$hosting];
     }
     /** Only the customer needs the server's own button. Function buttons must run on the service page. */
     private static function panel(Service $hosting): ?array
     {
         if ($hosting->status!==Service::STATUS_ACTIVE) { return null; }
         try {
+            if (!ExtensionHelper::hasFunction($hosting->product->server,'getActions')) { return null; }
             foreach (ExtensionHelper::getActions($hosting) as $action) {
-                if (($action['type']??null)==='button' && !empty($action['url']) && !empty($action['label'])) {
+                if (($action['type']??null)==='button'
+                    && is_string($action['url']??null) && trim($action['url'])!==''
+                    && is_string($action['label']??null) && trim($action['label'])!=='') {
                     return array_intersect_key($action,['url'=>true,'label'=>true,'target'=>true]);
                 }
             }
@@ -201,15 +205,17 @@ final class RecordFamilies
                 $unit=match($kind){'nameservers'=>'nameservers','contacts'=>'contacts','flags'=>'settings',default=>'records'};if($count===1){$unit=rtrim($unit,'s');}
                 $counted=$count.' '.$unit;
                 $limit=match(true){
-                    $kind!=='dns'||!$outside||$host==='ours'=>'',
-                    $host==='hosting'=>$hosting->status===Service::STATUS_ACTIVE?'With '.$hosting->product->name:$hosting->product->name.' (Suspended)',
+                    $kind!=='dns'||!$outside=>'',
+                    $host==='hosting'=>'With '.$hosting->product->name,
+                    $hosting!==null=>$hosting->product->name.' (Suspended)',
+                    $host==='ours'=>'',
                     default=>'Ask your DNS host for these records.',
                 };
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
                     ...($kind==='dns'?['host'=>$host,'hosting'=>$hosting?->id,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),
                     'customer'=>$limit,
-                    'staff'=>$kind==='dns'&&$host==='ours'?'Change these on our nameservers.':$limit];
+                    'staff'=>$kind==='dns'&&$host==='ours'&&!$hosting?'Change these on our nameservers.':$limit];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}
                 if($kind==='glue'){ $rows[$index]['hosts']=array_keys($f['records']??[]); }

@@ -58,7 +58,8 @@ class HostingFixture extends App\Classes\Extension\Server {
     public static string $mode='link';
     public function getActions($service,$settings,$properties): array {
         if (self::$mode==='throw') { throw new RuntimeException('Cannot load actions'); }
-        $skip=[['type'=>'view','url'=>'/view'],['type'=>'button','function'=>'login']];
+        $skip=[['type'=>'view','url'=>'/view'],['type'=>'button','function'=>'login'],
+            ['type'=>'button','url'=>['/bad'],'label'=>'Link'],['type'=>'button','url'=>'/bad','label'=>['Link']]];
         return self::$mode==='link'?[...$skip,['type'=>'button','url'=>'/panel/'.$properties['domain'],'label'=>$service->product->slug,'target'=>'_blank'],['type'=>'button','url'=>'/last','label'=>'Last']]:$skip;
     }
 }
@@ -83,6 +84,13 @@ $linked=static function(string $url)use($customer,$plan){
 };
 $link=$linked('/panel/'.$d->domain)->query('//*[@data-domains-key="dns"]//a')->item(0);
 same([$plan->slug,'_blank'],[trim($link->textContent),$link->getAttribute('target')],'The first URL button keeps its label and target');
+class_alias(App\Classes\Extension\Server::class,'Paymenter\Extensions\Servers\BasicHosting\BasicHosting');
+$plan->server->update(['extension'=>'BasicHosting']);
+$warnings=0;
+Illuminate\Support\Facades\Log::listen(static function($event)use(&$warnings){if($event->level==='warning'){$warnings++;}});
+$linked(route('services.show',$hosting->id));
+same(0,$warnings,'A server without actions needs no warning');
+$plan->server->update(['extension'=>'HostingFixture']);
 foreach (['function','throw'] as $mode) { HostingFixture::$mode=$mode;$linked(route('services.show',$hosting->id)); }
 HostingFixture::$mode='link';
 $dnsRow=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'];
@@ -96,7 +104,13 @@ $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A confirmed
 $newer['record_failure']=['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$clock->now()->format(DATE_ATOM),'code'=>'read_failed'];
 $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A failed read keeps the step for the nameservers in use');
 $d->fresh()->update(['observation'=>$saved]);
-Illuminate\Support\Facades\Auth::setUser($user);$hosting->update(['status'=>'suspended']);$linked(route('services.show',$hosting->id));
+Illuminate\Support\Facades\Auth::setUser($user);
+$tools=App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
+$ds='//*[@data-domains-key="ds"]|//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]';
+expect($linked('/panel/'.$d->domain)->query($ds)->length>0,'Active hosting can enable DNSSEC');
+$hosting->update(['status'=>'suspended']);
+same(0,$linked(route('services.show',$hosting->id))->query($ds)->length,'Suspended hosting leaves an empty DNSSEC row and its editor hidden');
+$tools->update(['value'=>'0']);
 $hosting->update(['status'=>'cancelled']);$none();
 $saveTemplate('Other nameservers',['ns1.other.example.net','ns2.other.example.net']);
 same($external,$step(),'Nameservers that are not ours keep their own DNS host');

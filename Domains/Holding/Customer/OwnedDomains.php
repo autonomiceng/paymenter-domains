@@ -336,7 +336,7 @@ final readonly class OwnedDomains
             }
             // The registrar keeps a list whatever the nameservers. While others answer it is only saved, and our hosting has its own place to edit.
             $inUse=RegistrationDns::registrarDns($d);
-            if ($inUse===null||!$inUse&&RecordFamilies::dnsHost($d,ObservationProjection::nameservers($d)->nameservers)[0]==='hosting') { unset($management['dns'],$management['srv']); }
+            if ($inUse===null||!$inUse&&RecordFamilies::dnsHost($d,ObservationProjection::nameservers($d)->nameservers)[1]!==null) { unset($management['dns'],$management['srv']); }
             elseif (isset($management['dns'])) { $management['dns']['saved']=!$inUse; }
             try {
                 $sections=$forms&&array_intersect(array_keys($management),['dns','srv','ds','glue'])?ObservationProjection::sections($d):[];
