@@ -7,9 +7,11 @@ require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/money-receipt.php';
 require_once __DIR__.'/Support/ConsumerFixtures.php';
 use App\Models\Service;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures;
 // Code submission, the 30-day cutoff and the failed credit retry, each on its own paid transfers of the one
@@ -146,6 +148,10 @@ nativeFixtureCases([
         $cart=commerceCart($user);commerceAdd($cart,$product,$name);
         checkedAttempt([null,2],static fn()=>commerceCheckout($user,$cart),
             static fn()=>[$op->domain->fresh()->reservation_name,Domain::where('domain',$name)->count()],'The same customer can order the transfer again');
+        $repairs=static fn()=>DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','refund_repair')->count();
+        same(0,$repairs(),'The finished refund needs no repair');Queue::fake();$work=new RuntimeWork($clock,new RuntimePorts);
+        for($turn=0;$turn<3;$turn++){Illuminate\Support\Facades\Cache::flush();fixtureScan('refund',(int)$op->server_id);$work->tickOperations();$clock->instant=$clock->now()->modify('+61 seconds');}
+        same([0,1],[$repairs(),MoneyReceiptGateway::$sends],'The automatic retry leaves the finished refund of the released name alone');$clock->instant=$now;
         same('in_account',$search($user),'The new order keeps the name');$reads->available=true;$reads->transferable=false;
     },
     // The paused-site check certifies only unpaid or held never-sent work: a paid transfer still missing its code keeps the
