@@ -19,10 +19,13 @@ CALL = re.compile(r'(?:->|::)\s*(?:' + METHOD + r'|hasFunction)\b', re.I)
 METHOD_STRING = re.compile(r'(?<![\\\w])(?:' + METHOD + r'|hasFunction)\b', re.I)
 GENERIC_CHARGE = re.compile(r'\bExtensionHelper\s*::\s*charge\b', re.I)
 GATEWAY = re.compile(r'\bgetExtension\s*\(\s*(?:([\'"])gateway\1|(?:[^()]|\([^()]*\))*?\btype\s*:\s*([\'"])gateway\2)', re.I)
+# A hosting server's own buttons are not the gateway.
+SERVER_ACTIONS = re.compile(r'\bExtensionHelper::hasFunction\(\$[\w>-]+->server,\s*\'getActions\'\)')
 DYNAMIC = re.compile(r'(?:->|::)\s*(?:\$|\{)|\b(?:call_user_func(?:_array)?|forward_static_call(?:_array)?)\s*\(|::\s*call\s*\(', re.I)
 
 
 def violations(source, adapter=False, blade=False):
+    source = SERVER_ACTIONS.sub('true', source)
     strings = [m[0] for m in NOISE.finditer(source)
                if m[0].startswith(("'", '"', '<<<'))]
     code = NOISE.sub("''", source)
