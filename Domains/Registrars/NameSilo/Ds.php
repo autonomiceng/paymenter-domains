@@ -3,12 +3,15 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
-use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarResult, ReplyState};
 
 /** Recognized DS wire formats do not establish registry support. */
 final class Ds
 {
+    /** The whole reply for a domain without DS records. Any other reply without the list stays unread. */
+    private const NO_RECORDS = 'You have not created any DS records for this domain yet.';
+    /** The names NameSilo sends, and the ones its documentation gives them. */
+    private const FIELDS = ['keyTag' => 'key_tag', 'digestType' => 'digest_type'];
     /** SHA-1, SHA-256, SHA-384 wire lengths (RFCs 4034, 4509, 6605). Unknown formats refuse. */
     private const DIGEST_LENGTHS = [1 => 40, 2 => 64, 4 => 96];
 
@@ -35,12 +38,12 @@ final class Ds
         return (int) $value;
     }
 
-    /** Change planning and proof still require explicit lists. */
-    public static function inventory(#[\SensitiveParameter] string $body, ?RequestOrigin $observation = null): array
+    public static function inventory(#[\SensitiveParameter] string $body): array
     {
         $unknown = ['state' => 'unknown', 'records' => []];
         try {
-            $reply = self::reply($body, 'dnsSecListRecords', $observation);
+            $reply = self::reply($body, 'dnsSecListRecords');
+            if (count($reply) === 2 && $reply['detail'] === self::NO_RECORDS) { return ['state' => 'complete', 'records' => []]; }
             $rows = $reply['ds_record'] ?? null;
             if (!is_array($rows)) { return $unknown; }
             $complete = !array_diff(array_keys($reply), ['code', 'detail', 'ds_record']) && count($rows) <= 50;
@@ -49,6 +52,9 @@ final class Ds
                 try {
                     if (!$row instanceof \stdClass) { throw new \DomainException; }
                     $fields = (array) $row;
+                    foreach (self::FIELDS as $sent => $documented) {
+                        if (isset($fields[$sent]) && !isset($fields[$documented])) { $fields[$documented] = $fields[$sent]; unset($fields[$sent]); }
+                    }
                     $extra = array_diff(array_keys($fields), ['key_tag', 'algorithm', 'digest_type', 'digest']);
                     $tuple = self::tuple(array_intersect_key($fields, array_flip(['key_tag', 'algorithm', 'digest_type', 'digest'])));
                     $key = json_encode($tuple, JSON_THROW_ON_ERROR);
@@ -142,7 +148,7 @@ final class Ds
         }
     }
 
-    private static function reply(#[\SensitiveParameter] string $body, string $operation, ?RequestOrigin $observation = null): array
+    private static function reply(#[\SensitiveParameter] string $body, string $operation): array
     {
         if (strlen($body) > 1048576) { throw new \DomainException; }
         self::uniqueKeys($body);
@@ -155,9 +161,6 @@ final class Ds
         $reply = (array) $data->reply;
         $code = $reply['code'] ?? null;
         if ($data->request->operation !== $operation || !in_array($code, [300, '300'], true)) { throw new \DomainException; }
-        if ($observation !== null && count($reply) === 2 && $reply['detail'] === 'You have not created any DS records for this domain yet.') {
-            $reply['ds_record'] = [];
-        }
         return $reply;
     }
 }

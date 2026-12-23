@@ -17,6 +17,20 @@ final class ReadFailure
         'catalogue_call_capacity','catalogue_evidence_missing','catalogue_evidence_invalid','catalogue_import_failed','catalogue_interrupted'];
     public static function safe(mixed $code): string
     { return in_array($code,self::CODES,true)?$code:'read_exception'; }
+    /** Saves why one record family stays unread; its answer says nothing about the others. False when the next read would fail the same way:
+     * no connection, a refused account, a used up call cap or deadline, or lost authority. A used up request budget refuses the next read itself. */
+    public static function family(array &$out,string $family,\Throwable $error): bool
+    {
+        if ($error instanceof ReadRefusal) { throw $error; }
+        // CAA records stay unread until they are gone, so another family's failure, which can be read again, explains the hold.
+        if (!isset($out['failure_code'])||isset($out['dns']['caa'])&&$out['failed_family']==='dns') {
+            $out=[...$out,'failure_code'=>self::code($error),'failure_detail'=>self::detail($error),'failed_family'=>$family];
+        }
+        $answered=!$error instanceof \PDOException&&in_array(self::code($error),['read_failed','read_exception'],true)
+            &&!($error instanceof ReadFailed&&$error->account)&&!preg_match('/^(?:transport_unavailable|call_cap_reached)/',self::detail($error)??'');
+        if (!$answered) { $out['read_ended']=true; }
+        return $answered;
+    }
     /** A failed read's fixed cause (ReadFailed), or for an unexpected read error its class and where our code or a library threw it, never its message. */
     public static function detail(\Throwable $error): ?string
     {

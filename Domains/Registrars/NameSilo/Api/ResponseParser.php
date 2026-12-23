@@ -6,6 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api;
 /** Pure protocol classification; accepts purchase mappings as offline evidence, never dispatches. */
 final class ResponseParser
 {
+    /** Codes that refuse the key or the account, whatever was asked. */
+    public const ACCOUNT_REFUSALS = [109,110,111,112,113,116,117,118,120];
     public function parse(#[\SensitiveParameter] string $body, RegistrarRequest|PurchaseMapping $request,
         #[\SensitiveParameter] string $key): RegistrarResult
     {
@@ -111,7 +113,7 @@ final class ResponseParser
     private function scope(int $code): RejectionScope
     {
         if ($code === 119) { return RejectionScope::Funds; }
-        if (in_array($code, [109,110,111,112,113,116,117,118,120], true)) { return RejectionScope::Account; }
+        if (in_array($code, self::ACCOUNT_REFUSALS, true)) { return RejectionScope::Account; }
         return in_array($code, [200,264,265,266], true) ? RejectionScope::Domain : RejectionScope::Request;
     }
 

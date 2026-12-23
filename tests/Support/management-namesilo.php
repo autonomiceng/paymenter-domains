@@ -31,6 +31,8 @@ $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): s
     } elseif ($cmd === 'contactList' && !$p) {
         $rows=[]; foreach ($ms->profiles as $id=>$row) { $rows[]=$row+['contact_id'=>(string)$id,'default_profile'=>'0']; }
         $reply += ['contact'=>count($rows)===1?$rows[0]:$rows]+($ms->note===null?[]:['note'=>$ms->note]);
+    } elseif ($empty = ['dnsListRecords'=>'No DNS records associated with this domain','dnsSecListRecords'=>'You have not created any DS records for this domain yet.'][$cmd] ?? null) {
+        $reply['detail'] = $empty; // Recorded 2026-12-22, on any nameservers.
     } elseif ($cmd === 'contactList') {
         $reply['contact'] = ($ms->profiles[$p['contact_id']] ?? []) + ['contact_id'=>$p['contact_id'],'default_profile'=>$ms->fault==='default'?'1':'0'];
         if ($ms->fault === 'mismatch') { $reply['contact']['email']='different@example.com'; }

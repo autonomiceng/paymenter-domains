@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Fixed field errors, no retained private input.
 declare(strict_types=1);
 require __DIR__.'/Support/owner-records.php';
+use Illuminate\Support\Facades\Cache;
+use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 [$d,$driver]=$holding(placeholderComFixtureName('record-errors-placeholder.com'));storefrontViews();
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
@@ -80,6 +82,26 @@ foreach (['dns'=>['name'=>'@','type'=>'A','address'=>'8.8.8.8'],'srv'=>['service
         expect(str_contains($response->getContent(),'Keep between 1 and 50 records.'),'Malformed-list error is visible');
     }
 }
+// The registrar's own nameservers don't sign, so its form refuses them while a DS record exists, for a day after it went and while nobody has read it.
+$theirs=['ns1.customer.example','ns2.customer.example'];$evidence=NameserverEvidence::observed($theirs,'enom_getdns',$clock->now());$first=$d;
+$last=static function()use(&$d):Operation{return $d->operations()->orderByDesc('id')->firstOrFail();};
+$form=static function(array $servers=['dns1.name-services.com','dns2.name-services.com'])use($controller,$post,$session,&$d):bool{Cache::flush();$session->forget('errors');$controller->manage($post('nameservers',['nameservers'=>implode("\n",$servers)]),$d->id,'nameservers');return $session->get('errors')?->has('nameservers')??false;};
+$blocked=static function(string $why)use($form,&$d):void{$before=Operation::count();same([true,$before],[$form(),Operation::count()],$why);};
+$move=static function(array $to,string $why)use($form,$last,$management,&$driver,$state):void{same(false,$form($to),$why);Cache::flush();same('succeeded',$management->run($last()->id,$driver)->state,$why);same($to,$state->ns,$why);};
+[$d,$driver]=$holding(placeholderComFixtureName('record-delegation-placeholder.com'),$evidence);$state->ds=[['algorithm'=>13,'digest_type'=>2,'key_tag'=>27578,'digest'=>str_repeat('A',64)]];
+$blocked('DNSSEC was never read');$move(['ns3.customer.example','ns4.customer.example'],'Other nameservers need no DNSSEC check');
+Cache::flush();same('refreshed',$observer->run($d->id),'The DS record is read');$blocked('A DS record is there');$move($theirs,'Other nameservers are accepted beside a DS record');
+Cache::flush();same('succeeded',$management->run($submit($d,$driver,'ds_delete',['ds'=>$ds])->id,$driver)->state,'The DS record is removed');
+$clock->instant=$clock->now()->modify('+23 hours');$blocked('Less than a day after the DS record went');
+$clock->instant=$clock->now()->modify('+61 minutes');$move(['dns1.name-services.com','dns2.name-services.com'],'A day later the form switches');
+// One list the registrar can't give leaves the others read, so DNSSEC is known and the form can switch.
+foreach([['caa',[['name'=>'@','type'=>'CAA','address'=>'0 issue "ca.example"','mx_pref'=>10]],'true',null],['untouched',[],'',[]]] as [$why,$records,$flag,$read]){
+    [$d,$driver]=$holding(placeholderComFixtureName('record-'.$why.'-placeholder.com'),$evidence);$state->dns=$records;$state->hostRecords=$flag;Cache::flush();
+    same('refreshed',$observer->run($d->id),'The read goes on: '.$why);same([$read,[],[]],array_map(fn($kind)=>\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::forDomain($d->fresh())[$kind]??null,['dns','srv','ds']),'Only its own list is unread: '.$why);
+    same($read===null?'dns':null,$d->fresh()->observation['record_hold']['family']??null,'The failure is not hidden: '.$why);
+    same(false,$form(),'The nameserver form switches: '.$why);same('nameservers',$last()->action,$why);
+}
+$state->hostRecords='true';$d=$first;
 // Native ownership drift is refused before every advanced request; a submitted ID never authorizes.
 $before=Operation::count();Illuminate\Support\Facades\DB::table('services')->where('id',$d->service_id)->update(['user_id'=>commerceUser()->id]);
 foreach(['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete']as$action){try{$controller->manage($post($action),$d->id,$action);expect(false,'Cross-owner refused');}catch(Illuminate\Database\Eloquent\ModelNotFoundException){}}

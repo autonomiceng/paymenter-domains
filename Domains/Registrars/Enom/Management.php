@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls
 use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Capabilities, Capability, PrivacyMode, RequestContext, Support,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, ManagementCommand as M, ProtocolResult, ReadCommand as R, ResponseParser};
 final class Management extends ManagementProtocol
@@ -84,8 +84,10 @@ final class Management extends ManagementProtocol
             try {
                 $v=$this->get($r,$c,$command);
                 $out[$kind]=['state'=>'complete','records'=>ManagementRead::records($v,$kind)];
-            } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred|\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit $e) { throw $e; }
-            catch (\Throwable $error) { $out['failure_code']=\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure::code($error); $out['failure_detail']=\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure::detail($error); if ($error instanceof CaaRecords) { $out[$kind]['caa']=true; } return $out; } // Stop at first failure; never retry a failed wire.
+            } catch (\Throwable $error) {
+                if ($error instanceof CaaRecords) { $out[$kind]['caa']=true; }
+                if (!ReadFailure::family($out,$kind,$error)) { return $out; }
+            }
         }
         $limit=max(0,min(13,$maxGlueReads,$c->budget->remaining()-$reservedReads));
         foreach (array_slice($knownGlue,0,$limit,true) as $host=>$prior) {
@@ -93,8 +95,7 @@ final class Management extends ManagementProtocol
                 $ip=ManagementRead::glue($this->get($r,$c,R::HostStatus,['CheckNSName'=>$host]),$host);
                 if ($ip!==null) { \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::publicIp($ip); $out['glue']['records'][$host]=$ip; } else { unset($out['glue']['records'][$host]); }
                 $out['glue']['checked'][]=$host;
-            } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred|\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit $e) { throw $e; }
-            catch (\Throwable $error) { $out['failure_code']=\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure::code($error); $out['failure_detail']=\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure::detail($error); $out['glue']['read_failed']=true; break; } // Retain partial history, never infer absence.
+            } catch (\Throwable $error) { $out['glue']['read_failed']=true; ReadFailure::family($out,'glue',$error); break; } // Retain partial history, never infer absence.
         }
         $candidates=array_keys($knownGlue);
         $out['glue']['candidates']=[...array_slice($candidates,$limit),...array_slice($candidates,0,$limit)];

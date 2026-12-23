@@ -1,8 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic offline NameSilo wire.
 declare(strict_types=1);
-// A domain on outside nameservers has no NameSilo DNS records or DNSSEC to read. Refresh reads its contacts and glue in
-// full and never holds it for the record families, which NameSilo refuses for such a domain.
+// NameSilo keeps the DNS and DNSSEC lists of a domain on outside nameservers, so refresh reads every family in full.
 require __DIR__.'/Support/management-namesilo.php';
 use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,RecordFamilies,State};
@@ -14,8 +13,8 @@ ObservationSchema::install();
 $asked=[];
 $exchange=static function($origin,$cmd,$p,$timeout)use($managementExchange,&$asked):string {
     $asked[]=$cmd;
-    // NameSilo refuses a DNS list for a domain that does not use its nameservers.
-    if(in_array($cmd,['dnsListRecords','dnsSecListRecords'],true)){return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>280,'detail'=>'DNS not available']],JSON_THROW_ON_ERROR);}
+    // Recorded 2026-12-22: the whole reply for each empty list.
+    if($empty=['dnsListRecords'=>'No DNS records associated with this domain','dnsSecListRecords'=>'You have not created any DS records for this domain yet.'][$cmd]??null){return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>$empty]],JSON_THROW_ON_ERROR);}
     return $managementExchange($origin,$cmd,$p,$timeout);
 };
 // The refresh reuses the domain read, which names the contacts.
@@ -24,14 +23,13 @@ $ms->profiles['900001']=['first_name'=>'Synthetic','last_name'=>'Person','compan
 // The runtimes' reader, which reads DNS and DS records for a domain on NameSilo's nameservers.
 $observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:static fn($b)=>new ObservationReader($b,$exchange,records:true));
 same('refreshed',$observer->run($d->id),'A domain on outside nameservers refreshes');
-same([],array_values(array_intersect($asked,['dnsListRecords','dnsSecListRecords'])),'Refresh never asks for DNS or DS lists that do not apply');
-expect(!ObservationRecords::held($d->fresh()),'Record families that do not apply never hold the domain');
+expect(!ObservationRecords::held($d->fresh()),'Empty lists never hold the domain');
 $record=ObservationRecords::current($d->fresh());
 same(['complete','complete'],[$record['settings']['contacts']['state'],$record['families']['glue']['state']],'Contacts and glue are read in full');
-same(['listRegisteredNameServers','contactList'],array_values(array_unique(array_diff($asked,['getDomainInfo']))),'Refresh reads glue and contacts');
-same(['unsupported','unsupported'],[$record['expected_families']['dns'],$record['expected_families']['ds']],'DNS and DS records are not expected on outside nameservers');
+same(['listRegisteredNameServers','contactList'],array_values(array_unique(array_diff($asked,['getDomainInfo','dnsListRecords','dnsSecListRecords']))),'Refresh reads glue and contacts');
+same(['complete','complete'],[$record['families']['dns']['state'],$record['families']['ds']['state']],'DNS and DS records are read on outside nameservers');
 $rows=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind');
-foreach (['dns','srv','ds'] as $kind) {
+foreach (['dns','srv'] as $kind) {
     same(State::NotSupported,DomainRows::family($rows[$kind])->state,'External DNS has no stale record warning for '.$kind);
 }
 // On our own nameservers the customer is told where to change records: the control panel only while hosting for this domain runs.
@@ -63,4 +61,14 @@ $d->fresh()->update(['observation'=>$saved]);
 $hosting->update(['status'=>'suspended']);same($ticket,$step(),'Hosting that is not running offers no control panel');
 $saveTemplate('Other nameservers',['ns1.other.example.net','ns2.other.example.net']);
 same($external,$step(),'Nameservers that are not ours keep their own DNS host');
+// DNSSEC the registrar would not read leaves the record list it gave.
+$partial=static function($origin,$cmd,$p,$timeout)use($exchange):string {
+    if($cmd==='dnsSecListRecords'){return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>280,'detail'=>'DNS not available']],JSON_THROW_ON_ERROR);}
+    return $cmd==='dnsListRecords'?json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'ok','resource_record'=>[['record_id'=>'A1','type'=>'A','host'=>$p['domain'],'value'=>'8.8.8.8','ttl'=>'300','distance'=>'0']]]],JSON_THROW_ON_ERROR):$exchange($origin,$cmd,$p,$timeout);
+};
+$observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:static fn($b)=>new ObservationReader($b,$partial,records:true));
+$hosting->update(['status'=>'cancelled']);Illuminate\Support\Facades\Cache::flush();same('refreshed',$observer->run($d->id),'A domain with unread DNSSEC refreshes');
+$sections=Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::sections($d->fresh());
+same([1,false,false],[count(Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::forDomain($d->fresh())['dns']??[]),isset($sections['ds']['facts']['records']),Paymenter\Extensions\Servers\Domains\Presentation\DsState::nameserversWait($d->fresh())],'The list can be edited and only the switch waits');
+same(['ds','reply_code:280'],[$d->fresh()->observation['record_hold']['family']??null,$d->fresh()->observation['record_hold']['detail']??null],'The refusal is not hidden');
 $nativeSuccessful=true; echo "NameSilo refresh on outside nameservers passed.\n";

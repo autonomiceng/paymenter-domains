@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationProjection, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -23,11 +24,12 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementProgress};
 $view()->assertSee('Email auth code');
 $edit('Transfer lock','lock',['locked'=>'0'])->assertNotified(ManagementForms::REQUESTED);$finish($last('lock'));
-// Registrar record forms need observed registrar delegation, including after a nameserver edit.
-$registrarDns=static function()use($edit,$last,$finish):void {
-    $edit('Nameservers','nameservers',['nameservers'=>"dns1.name-services.com\ndns2.name-services.com"])->assertNotified(ManagementForms::REQUESTED);$finish($last('nameservers'));
-};
-$registrarDns();
+// The registrar's own nameservers don't sign, so staff can't move the domain there while nobody has read its DS records.
+$registrarDns=static fn()=>$edit('Nameservers','nameservers',['nameservers'=>"dns1.name-services.com\ndns2.name-services.com"]);
+$registrarDns();same(null,$last('nameservers'),'Nothing is sent');
+$edit('Nameservers','nameservers',['nameservers'=>"ns1.other.example\nns2.other.example"]);$finish($last('nameservers'));
+$state->ns=$observation->nameservers=['dns1.name-services.com','dns2.name-services.com'];
+$d->update(['observation'=>ObservationProjection::recordNameservers($d->fresh(),NameserverEvidence::observed($state->ns,'enom_getdns',$clock->now()))]);
 // DNS and SRV: the owner's replacement list, and a row keeps its place in it.
 expect(!isset(DomainDecisions::for($d->fresh())['DNS records']),'No DNS row while DNS tools are off');
 App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
@@ -35,6 +37,7 @@ expect(!isset(DomainEditActions::for($d->fresh())['rows']['DNS records']),'Unrea
 same('Not read',DomainDecisions::for($d->fresh())['DNS records']['value'],'Unread records are normal, not Missing');
 ObservationSchema::install();
 same('refreshed',(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports))->run($d->id),'Complete empty records');
+$registrarDns()->assertNotified(ManagementForms::REQUESTED);$finish($last('nameservers'));
 same('0 records',DomainDecisions::for($d->fresh())['DNS records']['value'],'Registration card counts DNS records');
 same('Turn on',DomainEditActions::for($d->fresh())['rows']['Transfer lock'][0]->getLabel(),'A known lock state offers its one next step');
 $view()->callAction(TestAction::make('edit_lock')->schemaComponent('relationManagerTabs.sheet','content'))->assertNotified(ManagementForms::REQUESTED);$op=$last('lock');same(true,$op->payload['locked'],'Turn on asks for the lock');$finish($op);

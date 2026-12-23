@@ -27,14 +27,11 @@ final class ObservationReader implements ReadPort
         $hasSnapshot=$c->observationReply($r->name,R::Info->value)!==null;
         $out=$this->management->discover($r,$c,$knownGlue,reservedReads:$hasSnapshot?1:5,maxGlueReads:$hasSnapshot?11:13);
         $out['settings']=array_fill_keys(['nameservers','contacts','flags'],['state'=>'unknown','facts'=>[]]);
-        if (isset($out['failure_code'])) {
-            foreach (['dns','srv','ds'] as $kind) { if (($out[$kind]['state']??null)!=='complete') { $out['failed_family']=$kind;break; } }
-            $out['failed_family']??='glue';return $out;
-        }
-        $family='nameservers';
-        try {
+        if ($out['read_ended']??false) { return $out; }
+        $reads=['nameservers'=>function()use(&$out,$r,$c):void {
             $out['settings']['nameservers']=['state'=>'complete','facts'=>['nameservers'=>ManagementRead::nameservers($this->get($r,$c,R::Nameservers))]];
-            $family='contacts';$contacts=Contacts::read($this->get($r,$c,R::Contacts));
+        },'contacts'=>function()use(&$out,$r,$c):void {
+            $contacts=Contacts::read($this->get($r,$c,R::Contacts));
             if ($contacts===null) { throw new \DomainException('Contacts unavailable.'); }
             $complete=true;
             foreach (['registrant','admin','tech','auxbilling'] as $role) {
@@ -45,14 +42,14 @@ final class ObservationReader implements ReadPort
             }
             $out['settings']['contacts']=['state'=>$complete?'complete':'partial','facts'=>$contacts];
             if (!$complete) { throw new \DomainException('Contacts partial.'); }
-            $family='flags';
+        },'flags'=>function()use(&$out,$r,$c):void {
             $locked=Driver::flag($this->get($r,$c,R::Lock)->value('reg-lock'));
             $renew=$this->get($r,$c,R::Renewal);$auto=Driver::flag($renew->value('auto-renew',$renew->value('renewname')));
             $privacy=ManagementRead::privacy($this->get($r,$c,R::Privacy));
             $facts=['locked'=>$locked,'auto_renew'=>$auto,'privacy'=>$privacy['enabled']];
             $out['settings']['flags']=['state'=>in_array(null,$facts,true)?'partial':'complete','facts'=>$facts];
-        } catch (ReadDeferred|EnomTestCallLimit $e) { throw $e; }
-        catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failure_detail']=ReadFailure::detail($e);$out['failed_family']=$family; }
+        }];
+        foreach ($reads as $family=>$read) { try { $read(); } catch (\Throwable $e) { if (!ReadFailure::family($out,$family,$e)) { break; } } }
         return $out;
     }
     private function get(ManagementRequest $r,RequestContext $c,R $command): ProtocolResult

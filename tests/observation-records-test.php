@@ -62,7 +62,7 @@ $oldRows[0]['address']='new preflight';
 \Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::prepared($d->fresh(),['dns'=>['records'=>$oldRows]],$clock->now());
 same('new preflight',OwnerRecords::forDomain($d->fresh())['dns'][0]['address'],'Same-second later preflight remains current');
 $d->fresh()->update(['observation'=>$beforeSequence]);
-// Refresh replaces stale records, preserves complete empty vs unknown, stops at first failed wire.
+// Refresh replaces stale records, preserves complete empty vs unknown, and one unread family leaves the others.
 $state->dns=[];$state->srv=[];$state->ds=[];$clock->instant=$clock->now()->modify('+61 seconds');
 same('refreshed',$observer->run($d->id,readRecords:true),'Positive empty record containers are complete');
 foreach(['dns','srv','ds']as$k){same([],OwnerRecords::forDomain($d->fresh())[$k],'Proven empty '.$k);}
@@ -84,8 +84,7 @@ $unsafe=clone $d->fresh();$unsafeFacts=$unsafe->observation;$unsafeFacts['record
 same($held,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::recordHold($unsafe),'Arbitrary stored payload cannot become a displayed cause');
 \Illuminate\Support\Facades\Auth::login($user);
 $r=$d->fresh()->observation['records'];same('complete',$r['families']['dns']['state'],'Independent completed family remains proven');
-same('unknown',$r['families']['srv']['state'],'Failed family unknown');same('unknown',$r['families']['ds']['state'],'Unattempted family unknown');
-expect(!in_array('GetDnsSec',array_column($state->calls,0),true),'No further wire after failure');
+same('unknown',$r['families']['srv']['state'],'Failed family unknown');same('complete',$r['families']['ds']['state'],'Another family is still read');
 $html=$page();$srvDom=storefrontDom($html);
 same(1,$srvDom->query('//*[@data-piece="notice"]//a')->length,'The customer has one recovery for the failed family');
 same(0,storefrontDom($html)->query('//form[contains(@action,"/manage/srv")]')->length,'Failed refresh cannot retain old edit form');

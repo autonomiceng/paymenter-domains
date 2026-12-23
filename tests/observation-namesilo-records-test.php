@@ -31,6 +31,7 @@ $ms->route='api';
 $discovered=$ns15->discover($request,$ctx(RequestOrigin::Interactive));
 $empty=['state'=>'complete','records'=>[]];
 same([$empty,$empty],[$discovered['ds'],$discovered['glue']],'An interactive read confirms both empty lists');
+same(1,count(array_filter($ms->calls,fn($r)=>$r[0]==='contactList')),'Shared contact IDs consume one read');
 $dsReply='{"request":{"operation":null,"ip":"192.0.2.10"},"reply":{"code":"107","detail":"Invalid API operation"}}';
 same('ds',$ns15->discover($request,$ctx(RequestOrigin::Interactive))['failed_family']??null,'An interactive refusal is still a DS failure');
 $ms->route='apibatch';
@@ -39,7 +40,6 @@ same('ds',$ns15->discover($request,$ctx())['failed_family']??null,'A batch provi
 $dsReply='{"request":{"operation":"dnsSecListRecords"},"reply":{"code":300,"detail":"ok","ds_record":[]}}';
 same('complete',$discovered['dns']['state'],'NameSilo canonical DNS inventory complete');
 same('complete',$discovered['settings']['contacts']['state'],'Bounded contacts read resolves all exact role IDs');
-same(1,count(array_filter($ms->calls,fn($r)=>$r[0]==='contactList')),'Shared contact IDs consume one read');
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($d,$discovered,$clock->now(),$ns15->observationCapabilities());
 $good=$d->fresh()->observation['records'];
 // Real encrypted inventory must retain readable fields without certifying a blank required contact.
@@ -70,16 +70,23 @@ same(3,count($d->fresh()->observation['records']['families']['dns']['records']),
 same(null,\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::nameSilo($d->fresh()),'Partial DNS cannot authorize whole-list editing');
 $status=\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::recordStatus($d->fresh(),$clock->now()->modify('+1 day'));
 same('supported',$status['families']['ds']['expectation'],'DS read and mutation support remain separate');
-same('unknown',$status['families']['ds']['state'],'Unattempted DS after partial DNS remains unknown');
+same('complete',$status['families']['ds']['state'],'DS is read after partial DNS');
 same(true,$status['stale'],'Daily stale state is explicit');same($good['at'],$status['families']['dns']['last_good_at'],'Last-good DNS time retained');
 $before=$d->fresh()->observation;$dnsFault=true;
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::failPrimary($d->fresh(),$clock->now());
 same($before['records'],$d->fresh()->observation['records'],'Failed primary preserves exact prior encrypted inventory/time');
 
-// An unread nameserver list proves nothing about delegation: DNS and DS stay unknown, and neither is read.
+// On other nameservers the saved list is read all the same.
+$ms->ns=['ns1.provider.example.net','ns2.provider.example.net'];$dnsFault=false;array_pop($dnsRows);$away=$ns15->discover($request,$ctx());
+same([null,'complete','complete'],[$away['not_applicable']??null,$away['dns']['state'],$away['ds']['state']],'DNS and DS are read on other nameservers');
+// An unread nameserver list says nothing about the other lists.
 $ms->ns=[];$nsCalls=[];$unread=$ns15->discover($request,$ctx());
-same([null,'unknown','unknown','unknown'],[$unread['not_applicable']??null,$unread['settings']['nameservers']['state'],$unread['dns']['state'],$unread['ds']['state']],
- 'Unread nameservers leave DNS and DS unknown');
-same([],array_values(array_intersect($nsCalls,['dnsListRecords','dnsSecListRecords'])),'No DNS or DS read without a read nameserver list');
+same([null,'unknown','complete','complete'],[$unread['not_applicable']??null,$unread['settings']['nameservers']['state'],$unread['dns']['state'],$unread['ds']['state']],
+ 'Unread nameservers leave DNS and DS read');
+// A refused key would be refused again; any other refusal is about its own list.
+foreach([[110,'dnsSecListRecords','unknown'],[280,'contactList','complete']] as [$code,$end,$contacts]){
+ $dsReply='{"request":{"operation":"dnsSecListRecords"},"reply":{"code":'.$code.',"detail":"refused"}}';$nsCalls=[];$refused=$ns15->discover($request,$ctx());
+ same([$end,'ds','reply_code:'.$code,'complete',$contacts],[end($nsCalls),$refused['failed_family'],$refused['failure_detail'],$refused['dns']['state'],$refused['settings']['contacts']['state']],'NameSilo code '.$code);
+}
 
 $nativeSuccessful=true;echo "NameSilo fair pending window and durable follow-up passed\n";

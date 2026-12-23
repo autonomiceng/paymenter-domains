@@ -57,7 +57,7 @@ DATABASE = {
     'NameSilo/NameSiloAdoptionReader.php': (1, 'As above.'),
     'Enom/Management.php': (3, 'The family stays unread with its cause, or the sent change unconfirmed.'),
     'Enom/ObservationReader.php': (1, 'The family stays unread with its cause.'),
-    'NameSilo/ObservationReader.php': (2, 'As above.'),
+    'NameSilo/ObservationReader.php': (1, 'As above.'),
     'Enom/Registration.php': (2, 'The accepted purchase outlives every later step.'),
     'NameSilo/Registration.php': (1, 'As above.'),
     'NameSilo/DsRegistryPolicy.php': (1, 'Reviewed facts in memory: no query.'),

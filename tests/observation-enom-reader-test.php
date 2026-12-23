@@ -43,8 +43,17 @@ ObservationRecords::save($d->fresh(),$partial,$clock->now(),$ns15->observationCa
 expect(\Paymenter\Extensions\Servers\Domains\Management\Records\RecordInventory::firstIncomplete(ObservationRecords::current($d->fresh()))!==null,'Failed expected Enom family needs resume');
 same('complete',$d->fresh()->observation['records']['families']['dns']['state'],'Independent DNS remains complete');
 same($good['at'],ObservationProjection::recordStatus($d->fresh(),$clock->now())['families']['srv']['last_good_at'],'Failed family retains last-good time');
-expect(!in_array('GetDnsSec',array_column($state->calls,0),true),'Reader stops after first failed wire');
+same(['srv','complete','complete'],[$partial['failed_family'],$partial['ds']['state'],$partial['settings']['flags']['state']],'One unusable reply leaves every other family read');
 $state->fault='';
+// No connection, a refused account and a used up budget would fail every other read the same way.
+$ends=static function(\Closure $srv,int $calls=25)use($b,$exchange,$clock,$request):array {
+    $asked=[];$reader=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ObservationReader($b,static function($origin,$command,$p,$timeout)use($exchange,$srv,&$asked){$asked[]=$command;return $command==='GetDomainSRVHosts'?$srv($origin,$command,$p,$timeout):$exchange($origin,$command,$p,$timeout);});
+    $out=$reader->discover($request,new RequestContext($b,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget($calls),$clock,stopOnReadFailure:true));
+    return [end($asked),$out['failed_family'],$out['dns']['state'],$out['ds']['state']];
+};
+same(['GetDomainSRVHosts','srv','complete','unknown'],$ends(static fn()=>throw new RuntimeException('Synthetic lost connection')),'No connection ends the read');
+same(['GetDomainSRVHosts','srv','complete','unknown'],$ends(static fn($origin,$command)=>'<interface-response><Command>'.$command.'</Command><ErrCount>1</ErrCount><errors><Err1>Bad User name or Password</Err1></errors><Done>true</Done></interface-response>'),'A refused account ends the read');
+same(['GetDomainSRVHosts','ds','complete','unknown'],$ends($exchange,3),'A used up budget ends the read');
 $future=$d->fresh()->observation;$future['records']['at']=$clock->now()->modify('+1 hour')->format(DATE_ATOM);$d->update(['observation'=>$future]);
 same(null,ObservationRecords::current($d->fresh(),$clock->now()),'Future inventory grants no current authority');
 

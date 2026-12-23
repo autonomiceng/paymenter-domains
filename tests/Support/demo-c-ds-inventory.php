@@ -17,6 +17,13 @@ same(['state' => 'complete', 'records' => [$row]], $read($body([$row])), 'docume
 $text = ['key_tag' => '12345', 'algorithm' => '13', 'digest_type' => '2', 'digest' => strtolower($row['digest'])];
 same($row, Ds::tuple($text), 'decimal strings and digest case normalize');
 same(['state' => 'complete', 'records' => []], $read($body([])), 'explicit empty list complete');
+// Recorded 2026-12-22: the field names NameSilo sends, and its whole reply without DS records.
+$sent = static fn (array $extra = []): array => ['keyTag' => '12345', 'algorithm' => '13', 'digestType' => '2', 'digest' => $row['digest']] + $extra;
+same(['state' => 'complete', 'records' => [$row]], $read($body([$sent()])), 'the names NameSilo sends');
+same('partial', $read($body([$sent(['key_tag' => '1'])]))['state'], 'both spellings in one row are ambiguous');
+$none = static fn (string $detail, string $more = ''): string => '{"request":{"operation":"dnsSecListRecords","ip":"192.0.2.10"},"reply":{"code":300,"detail":"'.$detail.'"'.$more.'}}';
+same(['state' => 'complete', 'records' => []], $read($none('You have not created any DS records for this domain yet.')), 'the reply without DS records');
+foreach ([$none('success'), $none('You have not created any DS records for this domain yet.', ',"more":true')] as $wire) { same('unknown', $read($wire)['state'], 'any other reply without the list stays unread'); }
 foreach ([(object) [], (object) ['0' => $row], (object) $row, null, '', false] as $shape) {
     same('unknown', $read($body($shape))['state'], 'non-list inventory cannot prove completeness');
 }

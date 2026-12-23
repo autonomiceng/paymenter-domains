@@ -113,7 +113,7 @@ foreach (['enom','namesilo'] as $registrar) {
     if ($registrar==='namesilo') { same(1,count(array_filter($calls,fn($v)=>$v==='contactList')),'At most four exact contact reads; identical IDs are deduplicated'); }
     if ($registrar==='enom') { $thin=true;$out=$reader->discover($request,$ctx());same('partial',$out['settings']['contacts']['state'],'Incomplete contact fields retain readable siblings without certifying completeness');$thin=false; }
     $calls=[];$fault=$registrar==='enom'?'GetDomainSRVHosts':'dnsListRecords';$out=$reader->discover($request,$ctx());
-    same($fault,$calls[count($calls)-1],'No wire follows malformed family');
+    same('complete',$out['ds']['state'],'A malformed family leaves the others read');
     same($registrar==='enom'?'srv':'dns',$out['failed_family'],'Failure names the specific family');
     $fault='';$calls=[];$reader->discover($request,$ctx(2));same(2,count($calls),'Budget exhaustion cannot make another wire');
     $calls=[];$foreign=new AccountBinding($registrar,2,Environment::Test,'synthetic-account');
@@ -127,8 +127,8 @@ foreach (['enom','namesilo'] as $registrar) {
         $tuple=['key_tag'=>123,'algorithm'=>13,'digest_type'=>2,'digest'=>str_repeat('AB',32)];
         $dsRows=[$tuple,['key_tag'=>124,'algorithm'=>13,'digest_type'=>2,'digest'=>'XYZ']];$out=$reader->discover($request,$ctx());
         same(['partial',[$tuple],'ds'],[$out['ds']['state'],$out['ds']['records'],$out['failed_family']],'Malformed DS sibling keeps valid rows partial and names the family');
-        $dsRows=null;$calls=[];$out=$reader->discover($request,$ctx());
-        same(['unknown','ds','dnsSecListRecords'],[$out['ds']['state'],$out['failed_family'],$calls[count($calls)-1]],'Missing DS collection is unknown, never empty, and stops later reads');
+        $dsRows=null;$out=$reader->discover($request,$ctx());
+        same(['unknown','ds'],[$out['ds']['state'],$out['failed_family']],'Missing DS collection is unknown, never empty');
         $dsRows=[$tuple];$out=$reader->discover($request,$ctx());
         same(['complete',[$tuple]],[$out['ds']['state'],$out['ds']['records']],'Resumed complete DS read');expect(!isset($out['failed_family']),'Resume clears the failed family');
     }

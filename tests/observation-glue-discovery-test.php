@@ -65,13 +65,12 @@ $glueError=new ReadDeferred('Synthetic glue admission delay');$glueCalls=[];$def
 try{$glueReader->discover($glueRequest,$glueContext(),$knownGlue);}catch(ReadDeferred $e){$deferred=$e;}
 same($glueError,$deferred,'Glue wire deferral propagates unchanged');
 same(['getDomainInfo','listRegisteredNameServers'],$glueCalls,'Deferred glue does not read contacts');
-// An ordinary wire failure retains known glue and still completes the independent contact read.
+// No connection retains known glue and ends the read: the next call would fail the same way.
 $glueError=new RuntimeException('Synthetic glue wire failure');$glueCalls=[];
 $wireFailure=$glueReader->discover($glueRequest,$glueContext(),$knownGlue);
 same(['state'=>'partial','records'=>$knownGlue],$wireFailure['glue'],'Wire failure preserves known glue');
 same('glue',$wireFailure['failed_family'],'Wire failure identifies glue');
-same('complete',$wireFailure['settings']['contacts']['state'],'Wire failure leaves contacts complete');
-same(['getDomainInfo','listRegisteredNameServers','contactList'],$glueCalls,'Ordinary glue failure permits the contact read');
+same([['getDomainInfo','listRegisteredNameServers'],'unknown'],[$glueCalls,$wireFailure['settings']['contacts']['state']],'No connection leaves contacts unread');
 $glueError=null;
 $glueReply='{"request":{"operation":"listRegisteredNameServers"},"reply":{"code":300,"detail":"success","hosts":[{"host":"ns2","ip":"8.8.4.4"}]}}';
 $nextGlue=$glueReader->discover($glueRequest,$glueContext(),$knownGlue);

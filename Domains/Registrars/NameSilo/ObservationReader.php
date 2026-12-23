@@ -6,9 +6,9 @@ use Illuminate\Support\Facades\{Cache,Crypt};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, ManagementRequest};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadFailure, ReadRefusal};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-/** Read DNS and DS on NameSilo nameservers only. DS changes still require reviewed registry facts. */
+/** Reads DNS and DS on any nameservers: NameSilo keeps both while others answer. DS changes still require reviewed registry facts. */
 final class ObservationReader extends Management
 {
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange, private readonly bool $records = false)
@@ -27,13 +27,10 @@ final class ObservationReader extends Management
         $out=array_fill_keys(['dns','srv','ds'],['state'=>'unknown','records'=>[]]);
         $out['glue']=['state'=>'partial','records'=>array_filter($knownGlue,fn($ip)=>$ip!=='')];
         $out['settings']=array_fill_keys(['nameservers','contacts','flags'],['state'=>'unknown','facts'=>[]]);
-        $ns=null;
         try { $ns=ManagementPayload::nameservers(array_map(fn($row)=>$row['nameserver']??null,$facts['nameservers']??[]));
             $out['settings']['nameservers']=['state'=>'complete','facts'=>['nameservers'=>$ns]];
         } catch (\Throwable) {}
-        // Only a read nameserver list away from NameSilo makes records not applicable; an unread list leaves them unknown.
-        $records=$this->records&&$ns!==null&&Dns::defaultDns($ns);
-        if (!$this->records||($ns!==null&&!$records)) { $out['not_applicable']=['dns','ds']; }
+        if (!$this->records) { $out['not_applicable']=['dns','ds']; }
         $flags=array_intersect_key($facts,array_flip(['locked','privacy','auto_renew']));
         $out['settings']['flags']=['state'=>in_array(null,$flags,true)?'partial':'complete','facts'=>$flags];
         $ids = array_map(static function (string $wire) use ($facts): ?string {
@@ -44,28 +41,22 @@ final class ObservationReader extends Management
         $retain = $c->retainDiscovery;
         if (($retain['contacts'] ?? null) !== $stamp) { unset($retain['contacts']); }
         $out['retained_discovery'] = array_keys($retain);
-        $family='dns';
-        try {
-            if ($records) {
-                $body=$this->read($r,$c,'dnsListRecords',['domain'=>$r->name]);self::reply($body,'dnsListRecords');
-                $out['dns']=Dns::inventory($body,$r->name);
-                // Separate lines, so a saved failure detail tells an unreadable or refused reply from rows we could not read.
-                if ($out['dns']['state']==='unknown') { throw new \DomainException('DNS reply unreadable.'); }
-                if ($out['dns']['state']!=='complete') { throw new \DomainException('DNS incomplete.'); }
-                $family='ds';$body=$this->read($r,$c,'dnsSecListRecords',['domain'=>$r->name]);self::reply($body,'dnsSecListRecords');
-                $out['ds']=Ds::inventory($body,$c->origin);
-                if ($out['ds']['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
-            }
-            $family='glue';
-            if (!isset($retain['glue'])) {
-                try {
-                    $reply=self::reply(Glue::preserveAddresses($this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name])),'listRegisteredNameServers');
-                    $out['glue']=['state'=>'complete','records'=>Glue::records($reply,$r->name)];
-                } catch (ReadRefusal $e) { throw $e; }
-                catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failure_detail']=ReadFailure::detail($e);$out['failed_family']=$family; }
-            }
-            if (isset($retain['contacts'])) { return $out; }
-            $family='contacts';$contacts=[];$cache=[];
+        $reads=!$this->records?[]:['dns'=>function()use(&$out,$r,$c):void {
+            $body=$this->read($r,$c,'dnsListRecords',['domain'=>$r->name]);self::reply($body,'dnsListRecords');
+            $out['dns']=Dns::inventory($body,$r->name);
+            // Separate lines, so a saved failure detail tells an unreadable or refused reply from rows we could not read.
+            if ($out['dns']['state']==='unknown') { throw new \DomainException('DNS reply unreadable.'); }
+            if ($out['dns']['state']!=='complete') { throw new \DomainException('DNS incomplete.'); }
+        },'ds'=>function()use(&$out,$r,$c):void {
+            $body=$this->read($r,$c,'dnsSecListRecords',['domain'=>$r->name]);self::reply($body,'dnsSecListRecords');
+            $out['ds']=Ds::inventory($body);
+            if ($out['ds']['state']!=='complete') { throw new \DomainException('DS incomplete.'); }
+        }];
+        $reads+=['glue'=>function()use(&$out,$r,$c):void {
+            $reply=self::reply(Glue::preserveAddresses($this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name])),'listRegisteredNameServers');
+            $out['glue']=['state'=>'complete','records'=>Glue::records($reply,$r->name)];
+        },'contacts'=>function()use(&$out,$r,$c,$ids,$stamp):void {
+            $contacts=[];$cache=[];
             foreach ($ids as $role=>$id) {
                 if (!is_string($id)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)) { continue; }
                 if (!isset($cache[$id])) {
@@ -81,8 +72,8 @@ final class ObservationReader extends Management
                 }
             }
             $out['settings']['contacts']=['state'=>'complete', 'facts'=>['contacts'=>$contacts], 'profile_stamp'=>$stamp];
-        } catch (ReadRefusal $e) { throw $e; }
-        catch (\Throwable $e) { if (!isset($out['failure_code'])) { $out=[...$out,'failure_code'=>ReadFailure::code($e),'failure_detail'=>ReadFailure::detail($e),'failed_family'=>$family]; } }
+        }];
+        foreach (array_diff_key($reads,$retain) as $family=>$read) { try { $read(); } catch (\Throwable $e) { if (!ReadFailure::family($out,$family,$e)) { break; } } }
         return $out;
     }
     private function profile(ManagementRequest $r, RequestContext $c, string $id): array
