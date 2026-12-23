@@ -31,16 +31,23 @@ final class ReceiptReturns
             try{$invoice=$round===0||$seen->invoice_id===null?null:Invoice::find($seen->invoice_id);
                 $rows=$invoice?InvoiceTransaction::with('gateway')->where('invoice_id',$invoice->id)->where('status',InvoiceTransactionStatus::Succeeded)->orderBy('id')->get():[];}
             catch(\Throwable $e){return new MoneyResult(MoneyOutcome::Failed,error:$e);} // The caller records refund repair, as for a failed decision.
-            $prepared=[];$gateway=null;
-            foreach($rows as $row){
-                if(PricingRule::minor($row->amount)<=0||!StripeGateway::known($row->gateway)||!is_string($row->transaction_id)||$row->transaction_id===''){continue;}
-                try{$owner=StripeGateway::checked($row->gateway);$gateway??=$owner;$prepared[$row->transaction_id]=$owner;}
-                catch(\Throwable $e){$prepared[$row->transaction_id]=$e;}
-            }
+            $prepared=self::owners($rows);$gateway=collect($prepared)->first(fn($owner)=>$owner instanceof StripeGateway);
             $scope=$gateway?static fn(\Closure $work):mixed=>$gateway->scope((int)$invoice->user_id,$work):null;
             $result=MoneyDecisions::run($request,static fn(array $l):mixed=>$decide($l,$prepared),$scope);
             if($round>=2||!$result->error instanceof ReceiptUnprepared){return $result;}
         }
+    }
+    /** Each card receipt's checked owner, or why it could not be checked. Read outside the locks.
+     * @return array<string,StripeGateway|\Throwable> */
+    public static function owners(iterable $rows): array
+    {
+        $prepared=[];
+        foreach($rows as $row){
+            if(PricingRule::minor($row->amount)<=0||!StripeGateway::known($row->gateway)||!is_string($row->transaction_id)||$row->transaction_id===''){continue;}
+            try{$prepared[$row->transaction_id]=StripeGateway::checked($row->gateway);}
+            catch(\Throwable $e){$prepared[$row->transaction_id]=$e;}
+        }
+        return $prepared;
     }
     /** Inside close(): reserve the gateway key for one receipt share before its local result is saved in the same commit. */
     private static function allocate(Operation $op,array $l,?InvoiceTransaction $row,string $prefix,int $minor,array $prepared): void
@@ -75,7 +82,7 @@ final class ReceiptReturns
      * for a receipt without one. The adoption record names this request; no other request counts that return.
      * $money and $peers: the decision's current record and invoice peers, read here when not given. A false result
      * leaves the returned money record current; a true result ends this decision. */
-    public static function adoptClosed(Operation $op,array $l,\DateTimeImmutable $now,bool $existingOnly=false,array $prepared=[],?array &$money=null,?\Illuminate\Support\Collection $peers=null): bool
+    public static function adoptClosed(Operation $op,array $l,\DateTimeImmutable $now,array $prepared=[],?array &$money=null,?\Illuminate\Support\Collection $peers=null): bool
     {
         if($money===null||$peers===null){$money=InvoiceMoney::load($l,(int)$op->invoice_id,$peers);}
         $done=RefundPayment::creditedShares($op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE?$peers:[$op],$money);
@@ -85,7 +92,7 @@ final class ReceiptReturns
             if(PricingRule::minor($row->amount)<=0||!StripeGateway::known($row->gateway)){continue;}
             $entry = InvoiceMoney::ledgerAllocation($money,
                 ['gateway_id'=>(int)$row->gateway_id, 'receipt'=>$row->transaction_id], self::CLOSED_ALLOCATION);
-            if(($existingOnly||$money['invalidDebt'])&&!$entry||$entry&&in_array((int)$row->id,$bound,true)){continue;}
+            if($money['invalidDebt']&&!$entry||$entry&&in_array((int)$row->id,$bound,true)){continue;}
             $gross=$entry?(int)$entry['amount_minor']:InvoiceMoney::heldFor($money,(int)$row->id)['card'];
             $prior=$done[$row->id]??0;if($gross===0||$prior===$gross){continue;}
             if($prior!==0){throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment already has a partial return. Review the gateway return before adding credit.');}

@@ -15,13 +15,14 @@ class DepartureRepairGateway extends MoneyReceiptGateway {
     public function receiptLedgerProjection(Invoice $invoice):array {return $this->receiptLedger($invoice);}
     public function receiptLedger(Invoice $invoice):array {
         if(self::$unreadable){throw new DomainException('Synthetic unreadable receipt evidence.');}
-        return array_values(array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id));
+        return [...array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id),...parent::receiptLedger($invoice)];
     }
 }
 class_alias(DepartureRepairGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic credit receipt','type'=>'gateway','enabled'=>true]);
 App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe','1.20','0.00','departed-repair-receipt');
-$before=$cash($owner);
+$before=$cash($owner);MoneyReceiptGateway::$lost=false;
+$returned=static fn()=>[$cash($owner),array_column(MoneyReceiptGateway::$returns,'amount_minor')];
 $open=static fn(string $code)=>DB::table('domains_obligation_alerts')->where('operation_id',$renewal->id)->where('code',$code)->whereNull('resolved_at')->count();
 foreach(['unreadable','conflicting'] as $case){
     DepartureRepairGateway::$unreadable=$case==='unreadable';
@@ -40,11 +41,11 @@ DepartureRepairGateway::$unreadable=false;DepartureRepairGateway::$ledger=[];
 DB::transaction(fn()=>ObligationAlerts::record($d->fresh(),'funds_wait_review',$clock->now()->getTimestamp(),(int)$renewal->id));
 same(1,$open('funds_wait_review'),'The receipt also has a retained funds review');
 $refunds->creditRejected((int)$renewal->id);
-same($before+120,$cash($owner),'Recovered departed receipt credits exactly its available share');
+same([$before,[120]],$returned(),'Recovered departed receipt returns exactly its available share to its card');
 same([0,0],[$open('refund_repair'),$open('funds_wait_review')],'Successful departed recovery clears both repair codes');
 $status=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($d->fresh());
 same([false,null],[$status['act'],$status['alert']],'Settled departed money leaves no staff step');
 $refunds->creditRejected((int)$renewal->id);
-same($before+120,$cash($owner),'Recovered departed receipt cannot be credited twice');
+same([$before,[120]],$returned(),'Recovered departed receipt cannot be returned twice');
 echo "Departed receipt failures keep repair alerts and successful recovery resolves them.\n";
 $nativeSuccessful=true;

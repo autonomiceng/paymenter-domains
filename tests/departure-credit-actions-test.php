@@ -21,7 +21,6 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureProof, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Money\{Returns\ReceiptReturns, Returns\RefundPayment, StripeGateway};
 // Every case starts from the same issued renewal followed by the registrar's definite absence. Each case adds its own
 // payment history, then runs the real staff departure decision or refund sweep against it.
@@ -41,31 +40,38 @@ $pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTe
 $pin=static function()use($clock,$pinned):void{[$clock->instant,$native,$immutable]=$pinned;Carbon\Carbon::setTestNow($native);Carbon\CarbonImmutable::setTestNow($immutable);};
 $fixed=compact('d','invoice','renewal','cash','owner','amount','confirm','clock','pin');
 
-// A card-funded paid unsent renewal closes as the old owner's account credit inside the departure decision.
-$cases['card-credit']=static function()use($fixed):void {extract($fixed);
+// A paid unsent renewal goes back where each payment came from: the card share to its card, the rest to the old owner's
+// account credit, inside the departure decision.
+$cases['card-return']=static function()use($fixed,$fixture):void {extract($fixed);
     $pin();
+    require __DIR__.'/Support/reminder-mail.php';restore_exception_handler();
     Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
+    MoneyReceiptGateway::$outcome='pending';MoneyReceiptGateway::$lost=false;
     // Another customer's credit must not move.
     $stranger=User::create(['first_name'=>'Other','last_name'=>'Customer','email'=>'other-customer@example.test','password'=>'synthetic-password']);Credit::create(['user_id'=>$stranger->id,'currency_code'=>'USD','amount'=>'3.00']);
-    $before=$cash($owner);
+    $before=$cash($owner);$bank=200;$card=$amount-$bank;
     // The renewal is paid in full while the holding is under review, so it is never sent.
-    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departure-paid-unsent');
-    $receipt=$invoice->transactions()->where('transaction_id','departure-paid-unsent')->sole();
-    same(0,InvoiceMoney::heldFor(InvoiceMoney::project((int)$invoice->id),(int)$receipt->id)['card'],'Kept debt protects the card payment before closure');
-    same(['paid',true],[$invoice->fresh()->status,RenewalCycles::registrarVirgin($renewal->fresh())],'The renewal is paid and never sent');
+    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,'2.00','0.00','departure-bank-part');
+    checkedWait(StoredWait::paidUnclaimed($renewal),fn()=>App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',PricingRule::decimal($card),'0.00','departure-card-part'),
+        fn()=>MoneyReceiptGateway::$sends,'The renewal is paid and never sent');
     $preview=HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp());
-    same(null,$preview['block'],'A paid unsent renewal does not block confirmation');same([$invoice->id=>$amount],$preview['credit_minor'],'Preview shows prospective whole-closure credit');
-    same([[],[(int)$renewal->id]],[$preview['close'],$preview['credit']??null],'The preview returns the paid unsent renewal as credit');
+    same([null,[$invoice->id=>$card],[$invoice->id=>$bank]],[$preview['block'],$preview['card_minor']??null,$preview['credit_minor']],'The preview splits the payment by where it goes');
     $result=$confirm();
     same([MoneyOutcome::Applied,null],[$result->outcome,$result->error?->getMessage()],'Confirmation closes the paid unsent renewal');
-    same($before+$amount,$cash($owner),"The full payment returns as the old owner's account credit");
-    same(300,$cash((int)$stranger->id),"Another customer's credit is unchanged");
+    same([$before+$bank,300],[$cash($owner),$cash((int)$stranger->id)],"Only the bank share becomes the old owner's account credit");
+    same([$card],array_column(MoneyReceiptGateway::$returns,'amount_minor'),'The card share goes back to its card once');
     $held=$d->fresh();$op=$renewal->fresh();
-    same(['departed',$amount],[$held->status,$held->renewal_policy['departure']['credit_minor']],'The frozen record carries the new credit');
-    same(['rejected','renewal_funds_expired','cancelled'],[$op->state,$op->safe_code,$invoice->fresh()->status],'The request closes unsent and its invoice is cancelled');
-    same([['operation_id'=>(int)$op->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','credit_minor'=>$amount]],$held->renewal_policy['departure']['invoices'],'The record names the credited invoice');
+    same(['departed','rejected','renewal_funds_expired','cancelled'],[$held->status,$op->state,$op->safe_code,$invoice->fresh()->status],'The request closes unsent and its invoice is cancelled');
+    same([['operation_id'=>(int)$op->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','card_minor'=>$card,'credit_minor'=>$bank]],$held->renewal_policy['departure']['invoices'],'The record names both shares');
+    $email=Mail::queued(DomainNotice::class)->sole()->data['renewals'][0];
+    same(['$'.PricingRule::decimal($amount),'$'.PricingRule::decimal($card),'$2.00'],[$email['amount'],$email['card'],$email['credit']],'The email names what was paid and both shares');
+    $refunds=new Refunds($clock);$refunds->creditRejected((int)$op->id);
+    same([$before+$bank,1],[$cash($owner),MoneyReceiptGateway::$sends],'A pending card return adds no credit and no second return');
+    // The card refund fails before it was sent: the same share becomes account credit once.
+    $key=array_key_first(MoneyReceiptGateway::$returns);MoneyReceiptGateway::$returns[$key]=[...MoneyReceiptGateway::$returns[$key],'state'=>'void','refund_id'=>null];
+    $refunds->creditRejected((int)$op->id);$refunds->creditRejected((int)$op->id);
+    same($before+$amount,$cash($owner),'A cancelled card return falls back to account credit once');
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
-    same([0,[]],[MoneyReceiptGateway::$sends,MoneyReceiptGateway::$returns],'Departure credits local card money without a gateway return');
 };
 
 // Departure never converts a card return: any reservation at the gateway blocks it.
@@ -106,14 +112,14 @@ $cases['closed-credit']=static function()use($fixed):void {extract($fixed);
     same($before+$amount,$cash($owner),"The free money returns once as the old owner's account credit");
     $held=$d->fresh();
     same(['departed',$amount],[$held->status,$held->renewal_policy['departure']['credit_minor']],'The frozen record carries the new credit');
-    same([['operation_id'=>(int)$renewal->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','credit_minor'=>$amount]],$held->renewal_policy['departure']['invoices'],'The record names the credited invoice');
+    same([['operation_id'=>(int)$renewal->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','card_minor'=>0,'credit_minor'=>$amount]],$held->renewal_policy['departure']['invoices'],'The record names the credited invoice');
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
 };
 
-// A late card receipt on a departed holding credits the old owner and never touches the new holding.
+// A late card receipt on a departed holding goes back to the old owner's card and never touches the new holding.
 $cases['late-card']=static function()use($fixed):void {extract($fixed);
     $pin();
-    Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
+    Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);MoneyReceiptGateway::$lost=false;
     $result=$confirm();
     same([MoneyOutcome::Applied,'cancelled'],[$result->outcome,$invoice->fresh()->status],'The departure closes the unpaid renewal invoice');
     $departed=$d->fresh()->getAttributes();
@@ -130,7 +136,8 @@ $cases['late-card']=static function()use($fixed):void {extract($fixed);
     App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departed-late-receipt');
     same(1,InvoiceTransaction::where('invoice_id',$invoice->id)->where('transaction_id','departed-late-receipt')->count(),'The late receipt is kept on the old invoice');
     $refunds=new Refunds($clock);$refunds->creditRejected((int)$renewal->id);$refunds->creditRejected((int)$renewal->id);
-    same($before+$amount,$cash($owner),'The late receipt returns once as the old owner\'s account credit');
+    same([$before,1,[$amount]],[$cash($owner),MoneyReceiptGateway::$sends,array_column(MoneyReceiptGateway::$returns,'amount_minor')],"The late receipt goes back once to the old owner's card");
+    same(['refunded',$amount,0],ReceiptReturns::status($renewal->fresh()),'The old request shows the refund');
     same(200,$cash((int)$stranger->id),"The new holder's credit is unchanged");
     same($newRow,(array)DB::table('domains_domains')->where('id',$newId)->first(),'The new holding is untouched');
     same(0,DB::table('domains_operations')->where('domain_id',$newId)->count(),'The new holding gets no renewal or refund work');
@@ -138,8 +145,6 @@ $cases['late-card']=static function()use($fixed):void {extract($fixed);
     same(['departed',null,true,'cancelled'],[$held->status,$held->reservation_name,DepartureProof::verified($held),$held->service->status],'The departed row restores no name, service or renewal');
     same(['rejected','renewal_cancelled_unpaid'],[$renewal->fresh()->state,$renewal->fresh()->safe_code],'The closed renewal stays closed');
     same($departed['renewal_policy'],$held->getAttributes()['renewal_policy'],'The frozen record is unchanged');
-    same([],ReceiptReturns::plans($renewal->fresh()),'A locally available late card receipt needs no gateway return plan');
-    same([0,[]],[MoneyReceiptGateway::$sends,MoneyReceiptGateway::$returns],'A departure credits local money without a gateway return');
 };
 
 // A receipt after departure is recorded and returned once as account credit.
@@ -230,12 +235,12 @@ $cases['zero-credit']=static function()use($fixed,$fixture):void {extract($fixed
     same([MoneyOutcome::Applied,null],[$result->outcome,$result->error?->getMessage()],'A zero-credit departure confirms');
     $held=$d->fresh();
     same(['departed',0,$before],[$held->status,$held->renewal_policy['departure']['credit_minor'],$cash($owner)],'No account credit is added');
-    same([['operation_id'=>(int)$renewal->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','credit_minor'=>0]],$held->renewal_policy['departure']['invoices'],'The record names the zero credit');
+    same([['operation_id'=>(int)$renewal->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','card_minor'=>0,'credit_minor'=>0]],$held->renewal_policy['departure']['invoices'],'The record names the zero credit');
     same(1,count(array_filter($held->renewal_policy['staff_holdings'],fn($h)=>($h['action']??null)===HoldingDeparture::ACTION)),'The departure is recorded once');
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
     same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','template_failed')->count(),'The email data builds');
     same(1,Mail::queued(DomainNotice::class)->count(),'The departure email is sent once');
-    same([['invoice'=>(string)($invoice->fresh()->number??$invoice->id),'credited'=>true,'amount'=>'$0.00']],Mail::queued(DomainNotice::class)->first()->data['renewals'],'The email names the zero credit as $0.00');
+    same([['invoice'=>(string)($invoice->fresh()->number??$invoice->id),'credited'=>true,'amount'=>'$0.00','card'=>null,'credit'=>null]],Mail::queued(DomainNotice::class)->first()->data['renewals'],'The email names the zero credit as $0.00');
 };
 nativeFixtureCases($cases,compact('clock','observation','state','observer','billing','d','user','invoice','renewal','staff'));
 echo "Departure credit actions keep the staff decision, refund sweep and each payment history.\n";

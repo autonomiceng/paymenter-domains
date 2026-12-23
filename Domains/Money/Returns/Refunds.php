@@ -34,9 +34,9 @@ final readonly class Refunds
     public const OPEN = ['waiting', 'queued', 'held'];
     public function __construct(private Clock $clock) {}
     /** Departure confirmation only: the caller's money decision holds the full locks and has just closed this paid renewal
-     * unsent. Its remaining receipt shares become account credit through the late-credit record, in the same decision.
-     * @return int the new account credit in minor units */
-    public function departLocked(array $l, Operation $op): int
+     * unsent. In the same decision its card shares are reserved for their cards and the rest becomes account credit.
+     * @return array{int,int} the reserved card return and the new account credit in minor units */
+    public function departLocked(array $l, Operation $op, array $prepared): array
     {
         if (!MoneyLockContext::ownsFullHolding($l) || ($l['advisory'] ?? true) || !$l['operations']->contains(static fn ($row) => $row === $op)
             || $op->state !== 'rejected' || self::closedReceipts($op) === null || !FundsWaits::closedRenewal($op, $l['domain'])) {
@@ -44,17 +44,22 @@ final readonly class Refunds
         }
         // An earlier renewal in this departure may have created the credit row; reuse it.
         $l['credit'] ??= Credit::where('user_id', $l['user']->id)->where('currency_code', 'USD')->first();
-        $credited = $this->creditLate($op, $l, null, true);
-        return $credited === null ? 0 : PricingRule::minor($credited['amount']);
+        $money = InvoiceMoney::load($l, (int) $op->invoice_id);
+        // Credit first: a reserved card return holds everything else on the invoice.
+        $local = array_filter(RefundPayment::uncreditedShares($money), fn ($p) => InvoiceMoney::heldFor($money, $p['id'])['card'] === 0);
+        if ($local) { $this->late($op, $l, $money, array_values($local)); }
+        $this->creditLate($op, $l, null, $prepared);
+        $money = InvoiceMoney::load($l, (int) $op->invoice_id);
+        return [ReturnOutcome::of($op, $money)->pending(), array_sum(array_column($local, 'amount_minor'))];
     }
-    /** Return incremental net funds received after retirement, however little or much arrives. Departure credits locally available shares directly;
-     * other callers run inside ReceiptReturns::close and first adopt or reserve the original-payment return.
+    /** Return incremental net funds received after retirement, however little or much arrives. Callers run inside
+     * ReceiptReturns::close, or prepare the receipt owners as it does, and first adopt or reserve the original-payment return.
      * $money and $peers: in, the decision's record and invoice peers if read; $money out, a record whose card returns are
      * still current, else null. */
-    private function creditLate(Operation $op, array $l, ?StaffOperationReview $review, bool $departure = false, array $prepared = [], ?array &$money = null, ?\Illuminate\Support\Collection $peers = null): ?array
+    private function creditLate(Operation $op, array $l, ?StaffOperationReview $review, array $prepared = [], ?array &$money = null, ?\Illuminate\Support\Collection $peers = null): ?array
     {
         RefundProof::requireUnsent($op, $l['domain']); RefundPayment::requireLine($op, $l);
-        if (ReceiptReturns::adoptClosed($op, $l, $this->clock->now(), $departure, $prepared, $money, $peers)) { $money = null; $review?->record($l); return null; }
+        if (ReceiptReturns::adoptClosed($op, $l, $this->clock->now(), $prepared, $money, $peers)) { $money = null; $review?->record($l); return null; }
         $payments = RefundPayment::uncreditedShares($money); $minor = array_sum(array_column($payments, 'amount_minor'));
         if ($minor <= 0) { if($review){throw new StaffReviewRefused('No pending account credit. Reload this page.');} return null; }
         $credited = $this->late($op, $l, $money, $payments);
@@ -242,7 +247,7 @@ final readonly class Refunds
         if ($decision->error) { throw $decision->error; }
         return $decision->value ?? $returned;
     }
-    /** Late money on a departed holding's closed renewal returns to its old owner as account credit. Existing return plans
+    /** Late money on a departed holding's closed renewal returns to its old owner, card money to its card. Existing return plans
      * release first on their own released decisions; this decision reuses the released row's locks only. */
     private function creditDeparted(Operation $seen, ?StaffOperationReview $review): ?array
     {
@@ -252,9 +257,9 @@ final readonly class Refunds
             if ($deferred) { return $returned; }
             if (ReturnOutcome::of($seen->fresh())->pending() > 0) { return $returned; }
         }
-        $decision = MoneyDecisions::run(self::request($seen, $review ? null : self::REJECTED, $review?->actorId, true), function (array $l) use ($seen, $review): ?array {
+        $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId, true), function (array $l, array $prepared) use ($seen, $review): ?array {
             $review?->check($l); $op = self::departedOperation($l, (int) $seen->id);
-            $value=$this->creditLate($op,$l,$review,departure:true);
+            $value=$this->creditLate($op,$l,$review,$prepared);
             RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),overdrawn:false);return $value;
         });
         if ($decision->outcome === MoneyOutcome::Deferred) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return $returned ?? null; }

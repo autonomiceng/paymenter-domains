@@ -104,5 +104,9 @@ $prior['domains_domain_expiring']['in_app_body'][]='@if($invoice)@if($overdue)Yo
 $prior['domains_domain_expired']=['in_app_body'=>['Contact support to check whether this domain can still be renewed.'],
     'body'=>["# {{ \$domain }} expired on {{ \$expires }}\n\nWebsites and email that use this domain may stop working. Contact support to check whether it can still be renewed.\n\n".'<div class="action"><a class="button button-blue" href="{{ $domain_url }}">View domain</a></div>']];
 $prior['domains_domain_expiring']['in_app_body'][]=str_replace('Your renewal invoice is overdue.','Your renewal invoice was due {{ $due }} and is past due.',end($prior['domains_domain_expiring']['in_app_body']));
+// A departed renewal's payment, before card payments went back to the card.
+$departed=Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates::definitions()['domains_domain_departed']['body'];
+$prior['domains_domain_departed']['body']=[preg_replace("/@if\(\\\$renewal\['card'\]\).*?@endif @else (the .*? is now account credit\.)@endif /",'$1',$departed,-1,$changed)];
+expect($changed===1,'Regression contains the exact shipped credit promise');
 return $prior;
 }

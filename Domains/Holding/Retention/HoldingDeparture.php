@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance, PaymentClearanceFailure};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{AccountMoneyHolds, RefundPayment, RefundProof, Refunds};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{AccountMoneyHolds, ReceiptReturns, RefundPayment, RefundProof, Refunds};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
@@ -25,7 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffReason, StaffRevie
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 /** Staff confirm a suspected departure once. One full money decision closes unpaid renewals, returns paid unsent renewals
- * as account credit, cancels the service and freezes the departure record; any blocking line rolls all of it back. No
+ * where their payments came from, cancels the service and freezes the departure record; any blocking line rolls all of it back. No
  * provider call runs inside; the customer email is reserved inside and handed off once after commit. */
 final class HoldingDeparture
 {
@@ -41,7 +41,7 @@ final class HoldingDeparture
     public function __construct(private readonly Clock $clock){}
 
     /** Read-only preview for the staff page: advisory rows and the shared money projection. Never load, recovery or a writer.
-     * @return array{block:?array,close:list<int>,credit:list<int>,kept:list<int>,credit_minor:array<int,int>} */
+     * @return array{block:?array,close:list<int>,credit:list<int>,kept:list<int>,card_minor:array<int,int>,credit_minor:array<int,int>} */
     public static function preview(Domain $d,int $now): array
     {
         try{
@@ -50,12 +50,25 @@ final class HoldingDeparture
             $money=InvoiceMoney::projectBatch(Invoice::whereIn('id',$ids)->orderBy('id')->get(),
                 InvoiceTransaction::with('gateway')->whereIn('invoice_id',$ids)->orderBy('id')->get(),InvoiceMoney::peers($ids));
             $a=self::assess($l,fn(int $id)=>$money[$id]??null,$now);
-            // The account credit each credited invoice would return: its free pool, as confirmation counts it.
-            $amounts=[];
-            foreach($a['credit'] as $op){$amounts[(int)$op->invoice_id]??=InvoiceMoney::held($money[(int)$op->invoice_id]);}
-        }catch(\Throwable){return ['block'=>['line'=>self::UNREADABLE,'invoice'=>null,'operation'=>null,'hold_domain'=>null],'close'=>[],'credit'=>[],'kept'=>[],'credit_minor'=>[]];}
+            // What each paid invoice would return, as confirmation counts it.
+            $card=$credit=[];
+            foreach($a['credit'] as $op){$id=(int)$op->invoice_id;[$card[$id],$credit[$id]]=self::shares($money[$id]);}
+        }catch(\Throwable){return ['block'=>['line'=>self::UNREADABLE,'invoice'=>null,'operation'=>null,'hold_domain'=>null],'close'=>[],'credit'=>[],'kept'=>[],'card_minor'=>[],'credit_minor'=>[]];}
         $ids=fn(array $ops)=>array_map(fn($op)=>(int)$op->id,$ops);
-        return ['block'=>$a['block'],'close'=>$ids($a['close']),'credit'=>$ids($a['credit']),'kept'=>$ids($a['kept']),'credit_minor'=>$amounts];
+        return ['block'=>$a['block'],'close'=>$ids($a['close']),'credit'=>$ids($a['credit']),'kept'=>$ids($a['kept']),'card_minor'=>$card,'credit_minor'=>$credit];
+    }
+    /** The card and account credit shares of everything held, once the invoice closes. @return array{int,int} */
+    private static function shares(array $money): array
+    {
+        $all=['returnable'=>InvoiceMoney::held($money)]+$money;
+        $shares=array_map(fn($id)=>InvoiceMoney::heldFor($all,$id),array_keys($money['receipts']));
+        return [array_sum(array_column($shares,'card')),array_sum(array_column($shares,'credit'))];
+    }
+    /** Where a closed renewal's payment goes, for the dialog, both departed pages and the row on each. */
+    public static function returned(int $card,int $credit): string
+    {
+        return implode(' and ',array_filter([$card>0?MoneyDisplay::charge($card).' to the original payment':null,
+            $credit>0||$card===0?MoneyDisplay::charge($credit).' to account credit':null]));
     }
 
     /** Applied with the frozen record; Failed carries DepartureBlocked or a review refusal; Deferred is MoneyDecisions::BUSY. */
@@ -63,7 +76,9 @@ final class HoldingDeparture
     {
         OperationClaims::outside();$seed=Domain::findOrFail($domainId);$claim=null;
         $blocked=fn(int $line)=>new DepartureBlocked(['line'=>$line,'invoice'=>null,'operation'=>null,'hold_domain'=>null]);
-        $result=MoneyDecisions::run(new MoneyRequest($seed,staffId:(int)$actor->id,scope:MoneyScope::Full),function(array $l)use($actor,$ticket,$reason,$note,&$claim):array{
+        $prepared=ReceiptReturns::owners(InvoiceTransaction::with('gateway')->where('status',InvoiceTransactionStatus::Succeeded)
+            ->whereIn('invoice_id',$seed->operations()->where('action','renew')->whereNotNull('invoice_id')->select('invoice_id'))->get());
+        $result=MoneyDecisions::run(new MoneyRequest($seed,staffId:(int)$actor->id,scope:MoneyScope::Full),function(array $l)use($actor,$ticket,$reason,$note,$prepared,&$claim):array{
             $claim=null; // A retried attempt reserves again; the rolled-back reservation is gone.
             $d=$l['domain'];$staff=$l['staff'];
             if(!$staff||!$staff->hasPermission('admin.domains.view')||!$staff->hasPermission('admin.domains.manage')||!$staff->hasPermission(self::PERMISSION)){
@@ -88,24 +103,26 @@ final class HoldingDeparture
                 RenewalCycles::retireDeparted($op,$l,self::REASONS[$reason],$this->clock);
                 $outcomes[]=['operation_id'=>(int)$op->id,'invoice_id'=>(int)$op->invoice_id,'outcome'=>'cancelled_unpaid'];
             }
-            // Paid but never sent: close it unsent with its retained receipts, then return every free share as account
-            // credit. The free pool read before these writes must equal the new credit exactly.
-            $free=0;$creditBefore=self::creditMinor($l);$credited=0;
-            foreach(array_unique(array_map(fn($op)=>(int)$op->invoice_id,$a['credit'])) as $id){$free+=InvoiceMoney::held($money($id)??throw new DepartureBlocked(['line'=>self::UNREADABLE,'invoice'=>$id,'operation'=>null,'hold_domain'=>null]));}
+            // Paid but never sent: close it unsent with its retained receipts, then return every free share to its card or as
+            // account credit. The shares read before these writes must equal what was reserved and credited exactly.
+            $due=[];$creditBefore=self::creditMinor($l);$credited=0;
+            foreach(array_unique(array_map(fn($op)=>(int)$op->invoice_id,$a['credit'])) as $id){$due[$id]=self::shares($money($id)??throw new DepartureBlocked(['line'=>self::UNREADABLE,'invoice'=>$id,'operation'=>null,'hold_domain'=>null]));}
             foreach($a['credit'] as $op){
-                $receipts=$l['transactions']->where('invoice_id',$op->invoice_id)->where('status',InvoiceTransactionStatus::Succeeded)->pluck('id')->map(fn($id)=>(int)$id)->values()->all();
+                $id=(int)$op->invoice_id;
+                $receipts=$l['transactions']->where('invoice_id',$id)->where('status',InvoiceTransactionStatus::Succeeded)->pluck('id')->map(fn($id)=>(int)$id)->values()->all();
                 if($op->state!=='rejected'){FundsWaits::closeRenewal($op,$l,$now,$receipts);}
-                $minor=app(Refunds::class)->departLocked($l,$op);$credited+=$minor;
-                $outcomes[]=['operation_id'=>(int)$op->id,'invoice_id'=>(int)$op->invoice_id,'outcome'=>'credited','credit_minor'=>$minor];
+                [$card,$credit]=app(Refunds::class)->departLocked($l,$op,$prepared);$credited+=$credit;
+                $due[$id]=[$due[$id][0]-$card,$due[$id][1]-$credit];
+                $outcomes[]=['operation_id'=>(int)$op->id,'invoice_id'=>$id,'outcome'=>'credited','card_minor'=>$card,'credit_minor'=>$credit];
             }
-            if($free!==$credited||self::creditMinor($l)-$creditBefore!==$credited){
+            if(array_filter(array_merge(...$due))||self::creditMinor($l)-$creditBefore!==$credited){
                 throw new DepartureBlocked(['line'=>self::RENEWAL_REVIEW,'invoice'=>$a['credit']?(int)$a['credit'][0]->invoice_id:null,'operation'=>null,'hold_domain'=>null]);
             }
             foreach($a['kept'] as $op){$outcomes[]=['operation_id'=>(int)$op->id,'invoice_id'=>(int)$op->invoice_id,'outcome'=>'kept'];}
-            // Strict settlement of every closed invoice from fresh locked rows, never the earlier read.
+            // Nothing stays free on any closed invoice, from fresh locked rows. A card return just reserved is still being sent.
             foreach(array_unique(array_map(fn($op)=>(int)$op->invoice_id,[...$a['close'],...$a['credit']])) as $id){
                 $r=InvoiceMoney::lockedRecord($l,$id,Operation::where('invoice_id',$id)->orderBy('id')->lockForUpdate()->get());
-                if(!InvoiceMoney::settled($r)||$r['ownerHold']){throw new DepartureBlocked(['line'=>self::RENEWAL_REVIEW,'invoice'=>$id,'operation'=>null,'hold_domain'=>null]);}
+                if($r['T']!==0||$r['pool']!==0||$r['pending']||$r['invalidDebt']||$r['ownerHold']){throw new DepartureBlocked(['line'=>self::RENEWAL_REVIEW,'invoice'=>$id,'operation'=>null,'hold_domain'=>null]);}
             }
             $record=['identity'=>DepartureProof::identity($d),'reason'=>$reason,'note'=>$note,'actor_id'=>(int)$staff->id,'confirmed_at'=>$now->format(DATE_ATOM),
                 'absence'=>['identity'=>ObservationRecords::identity($d),'at'=>$absence],'registry'=>$d->observation['departure_check']['registry']??null,
@@ -153,10 +170,11 @@ final class HoldingDeparture
             $renewals=[];
             foreach($record['invoices'] as $o){
                 if(!in_array($o['outcome'],['cancelled_unpaid','credited'],true)){continue;}
-                $invoice=$l['invoices']->firstWhere('id',$o['invoice_id']);$credited=$o['outcome']==='credited';
-                $amount=$credited?PricingRule::decimal((int)$o['credit_minor']):$l['operations']->firstWhere('id',$o['operation_id'])->amount;
+                $invoice=$l['invoices']->firstWhere('id',$o['invoice_id']);$credited=$o['outcome']==='credited';$card=$credited?$o['card_minor']:0;
+                $amount=$credited?PricingRule::decimal($card+$o['credit_minor']):$l['operations']->firstWhere('id',$o['operation_id'])->amount;
                 $renewals[]=['invoice'=>(string)($invoice?->number??$o['invoice_id']),'credited'=>$credited,
-                    'amount'=>MoneyDisplay::notice($amount,allowZero:true)];
+                    'amount'=>MoneyDisplay::notice($amount,allowZero:true),
+                    'card'=>$card>0?MoneyDisplay::charge($card):null,'credit'=>$card>0&&$o['credit_minor']>0?MoneyDisplay::charge($o['credit_minor']):null];
             }
             $zone=StaffTime::zone();
             $data=['domain'=>$d->domain,'deleted'=>$record['reason']==='deleted','same_registrar'=>$record['reason']==='other_account',
