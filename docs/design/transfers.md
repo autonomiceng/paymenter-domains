@@ -121,7 +121,7 @@ A sent Enom transfer without its TransferOrderID is looked up by name (`TP_GetOr
 if it was let out at all (`grant_consumed_at`). `TransferState::sentOrder` takes an order only when it is the one row
 dated from 5 seconds before to 30 seconds after that moment, under our login, and the count matches the rows. Its age
 is the reply's time minus `orderdate`, so Enom's missing zone does not matter. Enom stamps the reply somewhere between
-our asking and its answer, so both ends must fit; a slow answer finds nothing and the next check asks again.
+our asking and its answer, so both ends must fit; if one doesn't, nothing is saved and the next check asks again.
 `TP_GetOrder` must then show that order with our one domain, type 1, the same date and a known status, and no other
 request for the name may hold the number. The number is saved once as `found_reply` evidence; the unknown reply's own
 row stays, and every reader then sees the found one as the reply. No order found, or an unclear answer, proves
