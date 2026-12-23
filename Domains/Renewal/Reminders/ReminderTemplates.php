@@ -17,7 +17,10 @@ final class ReminderTemplates
     private const V3=self::SUPPORT_ONLY+self::TERMS;
     private const CURRENT=['late'=>'Your renewal invoice was due {{ $due }} and is past due.','lateBody'=>'was due on **{{ $due }}** and is past due.']+self::TERMS;
     private const RENEW='Check or renew it on the domain page, or open a ticket.';
-    private const RETURNED="If we don't get the code by then, we'll cancel the transfer and return your payment.";
+    // A free transfer had no payment to thank for or return.
+    private const THANKS="{{ (\$complimentary ?? false) ? '' : 'Thanks for your payment. ' }}";
+    private const RETURNED="If we don't get the code by then, we'll cancel the transfer{{ (\$complimentary ?? false) ? '' : ' and return your payment' }}.";
+    private const PAID_ONLY=[self::THANKS=>'Thanks for your payment. ',self::RETURNED=>"If we don't get the code by then, we'll cancel the transfer and return your payment."];
     private const CHANGED=['domains_domain_expiring'=>['in_app_body','body'],'domains_transfer_code_paid'=>['name','subject','in_app_title','edit_preference_message','body'],
         'domains_transfer_code_reminder'=>['name','subject','in_app_title','edit_preference_message','body']];
     public static function ensure():void
@@ -49,7 +52,8 @@ final class ReminderTemplates
         foreach(self::CHANGED as $key=>$fields){ foreach($fields as $field){ $out[$key][$field][]=$v2[$key][$field]; } }
         foreach(['in_app_body','body'] as $field){ $out['domains_domain_expiring'][$field][]=$v3['domains_domain_expiring'][$field]; }
         foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
-            array_push($out[$key]['body'],$v4[$key]['body'],str_replace(self::RETURNED,"If we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.",self::definitions()[$key]['body']));
+            $shipped=strtr(self::definitions()[$key]['body'],self::PAID_ONLY);
+            array_push($out[$key]['body'],$v4[$key]['body'],$shipped,str_replace(self::PAID_ONLY[self::RETURNED],"If we don't have it by then, we'll cancel the transfer and return {{ \$amount }} to your original payment method where we can, otherwise as account credit.",$shipped));
         }
         foreach(['in_app_body','body'] as $field){$out['domains_domain_expiring'][$field][]=$v4['domains_domain_expiring'][$field];}
         foreach(['domains_domain_expiring','domains_domain_expired'] as $key){foreach(['in_app_body','body'] as $field){$out[$key][$field][]=$v5[$key][$field];}}
@@ -92,7 +96,7 @@ final class ReminderTemplates
                 'in_app_title'=>'{{ $domain }} has expired','in_app_body'=>$legacy?'Contact support to check whether this domain can still be renewed.':self::RENEW,
                 'body'=>"# {{ \$domain }} expired on {{ \$expires }}\n\nWebsites and email that use this domain may stop working. ".($legacy?'Contact support to check whether it can still be renewed.':self::RENEW)."\n\n".$button('domain_url','View domain')]),
             'domains_transfer_code_paid'=>$transfer+['name'=>$w['paid'],'subject'=>'Enter the '.$w['code'].' for {{ $domain }}',
-                'body'=>"Thanks for your payment. To move {{ \$domain }} to us, enter its ".$w['also'].". Your current registrar gives you this code. We'll check the transfer once we have it.\n\n".$cutoff],
+                'body'=>($legacy?self::PAID_ONLY[self::THANKS]:self::THANKS)."To move {{ \$domain }} to us, enter its ".$w['also'].". Your current registrar gives you this code. We'll check the transfer once we have it.\n\n".$cutoff],
             'domains_transfer_code_reminder'=>$transfer+['name'=>$w['Code'].' deadline reminder','subject'=>'Reminder: '.$w['code'].' for {{ $domain }}',
                 'body'=>"We still need the ".$w['code']." for {{ \$domain }}. ".$cutoff],
             'domains_credit_removed'=>array_replace($common,['name'=>'Account credit removed','subject'=>'Account credit removed after a bank dispute',

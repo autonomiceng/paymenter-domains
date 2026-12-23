@@ -26,7 +26,7 @@ final class TransferNotifications
             $kind=$now>=$deadline->modify('-7 days')?'reminder':'paid';$identity='transfer:'.$op->id.':'.$kind;
             return ['identity'=>$identity,'template'=>'domains_transfer_code_'.$kind,'data'=>['domain'=>$d->domain,
                 'deadline'=>$day,
-                'amount'=>$op->funding_basis==='complimentary'?MoneyDisplay::charge('0.00'):MoneyDisplay::notice($op->amount),'domain_url'=>url('/domains/'.$d->id.'/transfer-code')]];
+                'complimentary'=>$free=$op->funding_basis==='complimentary','amount'=>$free?MoneyDisplay::charge('0.00'):MoneyDisplay::notice($op->amount),'domain_url'=>url('/domains/'.$d->id.'/transfer-code')]];
         }
         return null;
     }
