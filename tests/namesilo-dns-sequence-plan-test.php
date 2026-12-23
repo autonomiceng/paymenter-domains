@@ -8,7 +8,7 @@ $reject=static function(callable $f):void {try{$f();}catch(DomainException){retu
 $a=['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10,'record_id'=>'oldA','ttl'=>300];
 $txt=['name'=>'verify','type'=>'TXT','address'=>'  "synthetic"  ','mx_pref'=>10,'record_id'=>'oldT','ttl'=>7207];
 $caa=['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example.com','mx_pref'=>10,'record_id'=>'keepC','ttl'=>600];
-$srv=['name'=>'_sip._tcp','type'=>'SRV','address'=>'1:443:target.example.com','mx_pref'=>10,'record_id'=>'keepS','ttl'=>900,'distance'=>0,'priority_proven'=>false,'weight'=>1,'port'=>443,'target'=>'target.example.com.'];
+$srv=['name'=>'_sip._tcp','type'=>'SRV','address'=>'1:443:target.example.com','mx_pref'=>10,'record_id'=>'keepS','ttl'=>900,'priority'=>0,'weight'=>1,'port'=>443,'target'=>'target.example.com.'];
 $before=['state'=>'complete','records'=>[$a,$txt,$caa,$srv]];
 // Two same-type rows have different TTLs; their saved source indexes only identify them in the original order.
 $otherA=array_replace($a,['name'=>'www','record_id'=>'otherA','ttl'=>600]);
@@ -19,7 +19,7 @@ $payload['records'][0]['address']='192.0.2.2';
 same([300,600],array_column(DnsSequence::replacement($original,$payload)['records'],'ttl'),'Unchanged inventory retains each saved TTL');
 $reject(fn()=>DnsSequence::replacement(['state'=>'complete','records'=>[$otherA,$a]],$payload)); // stale row positions
 $updated=array_replace($a,['address'=>'192.0.2.2']);$added=array_diff_key(array_replace($txt,['name'=>'new','ttl'=>301]),['record_id'=>true]);
-$steps=DnsSequence::plan('example.com',$before,[$updated,$added]);
+$steps=DnsSequence::plan('example.com',$before,[$updated,$added,$srv]);
 same(['update','delete','add'],array_column($steps,'kind'),'One deterministic delta per writable change; opaque records are preserved');
 same($a,$steps[0]['before'],'Update retains original ID and TTL');same($updated,$steps[0]['after'],'Update freezes exact requested content');
 same($txt,$steps[1]['before'],'Deletion names the observed record');
@@ -42,7 +42,7 @@ $reject(fn()=>DnsSequence::plan('example.com',$before,[array_replace($caa,['ttl'
 $reject(fn()=>DnsSequence::plan('example.com',$before,[$a,$a]));
 $reject(fn()=>DnsSequence::plan('example.com',$before,[array_replace($a,['record_id'=>'foreign'])]));
 $reject(fn()=>DnsSequence::plan('example.com',$before,[array_diff_key($a,['ttl'=>true])]));
-$reject(fn()=>DnsSequence::plan('example.com',$before,[$a,$txt])); // no writable changes
+$reject(fn()=>DnsSequence::plan('example.com',$before,[$a,$txt,$srv])); // no writable changes
 $dup=['state'=>'complete','records'=>[$a,array_replace($a,['record_id'=>'sameContent'])]];
 $dupDel=DnsSequence::plan('example.com',$dup,[$a])[0];
 same(['state'=>'complete','records'=>[$a]],DnsSequence::confirm($dup,['state'=>'complete','records'=>[$a]],$dupDel,null),'Duplicate content remains distinct by ID');
@@ -50,6 +50,12 @@ $add=DnsSequence::plan('example.com',$empty,[$added])[0];
 $made=['state'=>'complete','records'=>[$added+['record_id'=>'made']]];
 same($made,DnsSequence::confirm($empty,$made,$add,null),'Lost add response recovers only one new matching record');
 same(null,DnsSequence::confirm($empty,['state'=>'complete','records'=>[$added+['record_id'=>'made'],$added+['record_id'=>'twice']]],$add,null),'Ambiguous add does not authorize another mutation');
+// SRV is an ordinary type: changed, deleted and added one record at a time. A save from the form, which only shows it, keeps it.
+$moved=array_replace($srv,['address'=>'1:443:other.example.com','priority'=>20,'target'=>'other.example.com.']);
+same([['kind'=>'update','before'=>$srv,'after'=>$moved]],DnsSequence::plan('example.com',$before,[$a,$txt,$moved]),'A changed SRV record is one update');
+same([['kind'=>'delete','before'=>$srv]],DnsSequence::plan('example.com',$before,[$a,$txt]),'An SRV record left out is deleted');
+$form=DnsSequence::editor($before);$form=['records'=>$form['records'],'preimage_digest'=>$form['digest'],'record_sources'=>['0','1']];$form['records'][0]['address']='192.0.2.2';
+same(['update'],array_column(DnsSequence::plan('example.com',$before,DnsSequence::replacement($before,$form)['records']),'kind'),'A form save changes its own rows only');
 // A replaced identical request keeps only the exact row its earlier add confirmed.
 $kept=array_replace($txt,['name'=>'new','ttl'=>301,'record_id'=>'made']);$ids=fn($rows)=>array_map(fn($r)=>$r['record_id']??null,$rows);$current=['state'=>'complete','records'=>[$a,$kept]];
 $confirmed=[['input'=>['delta'=>$add],'before'=>['state'=>'complete','records'=>[$a]],'after'=>$current]];

@@ -31,6 +31,8 @@ final class Glue
     }
     public static function records(array $reply, string $domain): array
     {
+        // With no hosts the reply is only this, before the first host and after the last. Anything else without a list is unread.
+        if (count($reply)===2&&$reply['detail']==='success') { return []; }
         if (!array_key_exists('hosts',$reply)) { throw new \DomainException('Glue list unavailable.'); }
         $rows=$reply['hosts']; if ($rows===null) { $rows=[]; }
         if (is_array($rows)&&isset($rows['host'])) { $rows=[$rows]; }

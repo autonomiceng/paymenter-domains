@@ -5,6 +5,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/management.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{ManagementInput as I,ManagementRead};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand,ResponseParser};
 // Sanitized Enom TEST reply shapes; preserve the observed wire fields and their order.
 foreach (['created'=>'192.0.2.1','updated'=>'198.51.100.1','absent'=>null] as $capture=>$ip) {
@@ -45,7 +46,7 @@ $op=$submit($d,$driver,'glue_add',['host'=>strtoupper($host).'.','ip'=>'2606:470
 Cache::flush();$op=$submit($d,$driver,'glue_update',['host'=>$host,'ip'=>'8.8.8.8']);$state->during=static fn()=>Cache::put('domains-write-slot:'.$op->account_fingerprint,true,25);same('queued',$management->run($op->id,$driver)->state,'Glue slot race remains unsent');Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'Glue update retries fresh preparation');$write=array_values(array_filter($state->calls,fn($v)=>$v[0]==='UpdateNameServer'))[0][1];same('2606:4700:4700::1111',$write['OldIP'],'Fresh provider old IP sent');
 Cache::flush();$op=$submit($d,$driver,'glue_delete',['host'=>$host]);same('succeeded',$management->run($op->id,$driver)->state,'Only exact 545 absence confirms deletion');
 [$d,$driver]=$holding(placeholderComFixtureName('manage-glue-unknown-placeholder.com'));$state->fault='CheckNSStatus';$op=$submit($d,$driver,'glue_add',['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8']);same('held',$management->run($op->id,$driver)->state,'Unknown host status never means absent');
-foreach([['A','192.0.2.53'],['AAAA','2001:db8::53'],['CNAME','alias.example.com.'],['URL','https://example.com/path'],['FRAME','http://example.com/'],['MXE','198.51.100.53']] as [$type,$address]){same($address,I::host(['name'=>'www','type'=>$type,'address'=>$address])['address'],'Source DNS type validated');}
+foreach([['A','192.0.2.53'],['AAAA','2001:db8::53'],['CNAME','alias.example.com.'],['URL','https://example.com/path'],['FRAME','http://example.com/'],['MXE','198.51.100.53']] as [$type,$address]){same($address,DnsRecord::host(['name'=>'www','type'=>$type,'address'=>$address])['address'],'Source DNS type validated');}
 same(I::digest($records),I::digest(array_reverse($records)),'DNS digest ignores provider row order');same(I::digest($rows,'srv'),I::digest([array_replace($rows[0],['host_id'=>99])],'srv'),'SRV digest ignores provider IDs');
 $absent='<interface-response><Command>CheckNSStatus</Command><ErrCount>1</ErrCount><Done>true</Done><RRPCode>545</RRPCode><errors><Err1>Error 545 - Name server does not exist</Err1></errors><NsCheckSuccess>1</NsCheckSuccess><CheckNsStatus><IpAddress>8.8.8.8</IpAddress></CheckNsStatus></interface-response>';
 commerceReject(fn()=>ManagementRead::glue((new ResponseParser)->parse(ReadCommand::HostStatus,$absent),'ns1.example.com'));
@@ -64,8 +65,8 @@ foreach(['CNAME','MX'] as $type){
     $undotted=[array_replace($dotted[0],['address'=>'Mail.Example.COM'])];
     same($dotted,$parseHosts($undotted),'Provider '.$type.' root dot supplied before strict validation');
     commerceReject(fn()=>I::validate('dns',['records'=>$undotted,'preimage_digest'=>I::digest([])],'example.com'));
-    foreach([' Mail.Example.COM','Mail.Example.COM ',"\tMail.Example.COM.\n"] as $target){same($dotted,$parseHosts([array_replace($dotted[0],['address'=>$target])]),'Provider '.$type.' surrounding whitespace trimmed');commerceReject(fn()=>I::host(array_replace($dotted[0],['address'=>$target])));}
-    foreach(['bad..example.com','mail.example.com..','-bad.example.com','bad-.example.com','bad_label.example.com','single',"mail.\texample.com", "mail.\nexample.com","mail.\x01example.com"] as $target){commerceReject(fn()=>$parseHosts([array_replace($dotted[0],['address'=>$target])]));commerceReject(fn()=>I::host(array_replace($dotted[0],['address'=>$target])));}
+    foreach([' Mail.Example.COM','Mail.Example.COM ',"\tMail.Example.COM.\n"] as $target){same($dotted,$parseHosts([array_replace($dotted[0],['address'=>$target])]),'Provider '.$type.' surrounding whitespace trimmed');commerceReject(fn()=>DnsRecord::host(array_replace($dotted[0],['address'=>$target])));}
+    foreach(['bad..example.com','mail.example.com..','-bad.example.com','bad-.example.com','bad_label.example.com','single',"mail.\texample.com", "mail.\nexample.com","mail.\x01example.com"] as $target){commerceReject(fn()=>$parseHosts([array_replace($dotted[0],['address'=>$target])]));commerceReject(fn()=>DnsRecord::host(array_replace($dotted[0],['address'=>$target])));}
     [$d,$driver]=$holding(placeholderComFixtureName('manage-provider-'.strtolower($type).'-placeholder.com'));
     $state->dns=$undotted;
     $op=$submit($d,$driver,'dns',['records'=>$dotted,'preimage_digest'=>I::digest($dotted)]);
@@ -90,6 +91,6 @@ foreach(['2001:0DB8:ABCD:0000:0000:0000:0000:0001','  2001:db8::1  ','mail.examp
     same($text,I::canonical('dns',[$row])[0]['address'],'Canonical TXT bytes exact');
     expect(I::digest([$row])!==I::digest([array_replace($row,['address'=>$text.' '])]),'TXT whitespace changes digest');
 }
-foreach(['URL'=>'https://EXAMPLE.com/a%20b','FRAME'=>'http://example.com/Case?ip=2001:db8::1'] as $type=>$text){$row=['name'=>'web','type'=>$type,'address'=>$text,'mx_pref'=>10];same([$row],$parseHosts([$row]),'Provider redirect bytes exact');same($text,I::canonical('dns',[$row])[0]['address'],'Canonical redirect bytes exact');foreach([' '.$text,$text.' '] as $bad){same([$row],$parseHosts([array_replace($row,['address'=>$bad])]),'Provider redirect surrounding whitespace trimmed');commerceReject(fn()=>I::host(array_replace($row,['address'=>$bad])));}}
+foreach(['URL'=>'https://EXAMPLE.com/a%20b','FRAME'=>'http://example.com/Case?ip=2001:db8::1'] as $type=>$text){$row=['name'=>'web','type'=>$type,'address'=>$text,'mx_pref'=>10];same([$row],$parseHosts([$row]),'Provider redirect bytes exact');same($text,I::canonical('dns',[$row])[0]['address'],'Canonical redirect bytes exact');foreach([' '.$text,$text.' '] as $bad){same([$row],$parseHosts([array_replace($row,['address'=>$bad])]),'Provider redirect surrounding whitespace trimmed');commerceReject(fn()=>DnsRecord::host(array_replace($row,['address'=>$bad])));}}
 
 $nativeSuccessful=true;echo "management records passed\n";

@@ -13,7 +13,7 @@ final class OwnerRecords
 {
     public static function restoreSrv(Domain $d,array $p): array
     {
-        $known=array_map(ManagementPayload::srv(...),ObservationProjection::sections($d)['srv']['facts']['records']??[]);
+        $known=array_map(DnsRecord::srv(...),ObservationProjection::sections($d)['srv']['facts']['records']??[]);
         if (array_filter($p['record_sources']??[],static fn($source)=>$source!=='')
             && ManagementPayload::digest($known,'srv')!==($p['preimage_digest']??null)) { throw new OwnerFormValidation(['srv.records']); }
         foreach (ManagementPayload::recordSources($p,self::ordered('srv',$known),'srv') as $i=>$row) {

@@ -27,7 +27,8 @@ $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): s
     } elseif ($cmd === 'listRegisteredNameServers') {
         // Published wire JSON repeats ip keys, rather than returning an address array.
         $hosts=array_map(static fn($host,$ips)=>'{"host":'.json_encode($host).','.implode(',',array_map(static fn($ip)=>'"ip":'.json_encode($ip),$ips)).'}',array_keys($ms->glue),array_values($ms->glue));
-        return '{"request":{"operation":"listRegisteredNameServers"},"reply":{"code":300,"detail":"success","hosts":['.implode(',',$hosts).']}}';
+        // With no hosts the registrar sends no hosts key at all (recorded 2026-12-22).
+        return '{"request":{"operation":"listRegisteredNameServers"},"reply":{"code":300,"detail":"success"'.($hosts?',"hosts":['.implode(',',$hosts).']':'').'}}';
     } elseif ($cmd === 'contactList') {
         $reply['contact'] = ($ms->profiles[$p['contact_id']] ?? []) + ['contact_id'=>$p['contact_id'],'default_profile'=>$ms->fault==='default'?'1':'0'];
         if ($ms->fault === 'mismatch') { $reply['contact']['email']='different@example.com'; }

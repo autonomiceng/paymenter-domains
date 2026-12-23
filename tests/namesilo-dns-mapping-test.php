@@ -79,7 +79,16 @@ foreach ($cases as [$type, $name, $address, $preference, $expected]) {
     unset($params['rrtype']); $params['rrid'] = 'recordA1'; ksort($params); ksort($actual);
     same($params, $actual, 'Documented '.$type.' update preserves explicit TTL and TXT bytes');
 }
-foreach (['CAA', 'SRV', 'URL', 'FRAME', 'MXE'] as $type) {
+// Recorded at the TEST registrar on 2026-12-22: both calls read back with the sent priority in distance.
+$srv = ['name' => '_sip._tcp.office', 'type' => 'SRV', 'ttl' => 3600, 'priority' => 30, 'weight' => 5, 'port' => 5060, 'target' => 'SIP.example.com.'];
+same(['domain' => 'example.com', 'rrtype' => 'SRV', 'rrhost' => '_sip._tcp.office', 'rrvalue' => '5:5060:sip.example.com', 'rrttl' => 3600, 'rrdistance' => 30],
+    DnsMapping::add('example.com', $srv)->parameters(), 'SRV is added with its priority');
+same(['domain' => 'example.com', 'rrid' => 'oldS', 'rrhost' => '_sip._tcp', 'rrvalue' => '6:5061:sip2.example.com', 'rrttl' => 3600, 'rrdistance' => 40],
+    DnsMapping::update('example.com', $srv + ['record_id' => 'oldS'], ['name' => '_sip._tcp', 'priority' => 40, 'weight' => 6, 'port' => 5061, 'target' => 'sip2.example.com.'] + $srv)->parameters(), 'SRV is changed with its priority');
+foreach (['name' => 'sip', 'priority' => null, 'weight' => 65536, 'port' => 'x', 'target' => 'sip'] as $field => $value) {
+    $reject(fn () => DnsMapping::add('example.com', array_replace($srv, [$field => $value])));
+}
+foreach (['CAA', 'URL', 'FRAME', 'MXE'] as $type) {
     $r = array_replace($record, ['type' => $type]);
     $reject(fn () => DnsMapping::add('example.com', $r));
     $reject(fn () => DnsMapping::update('example.com', $r + ['record_id' => 'oldA1'], $r));

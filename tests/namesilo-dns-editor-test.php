@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 // A middle change that used its five unsent tries keeps the editor after a settings change, and a fresh save finishes the rest.
 $setup('dns-form',[$a,$txt,$caa,$srv]);
-$seed=$submit($d,$driver,'dns',['records'=>[$a,$txt,$cname]]);Cache::flush();
+$seed=$submit($d,$driver,'dns',['records'=>[$a,$txt,$cname,$savedSrv]]);Cache::flush();
 same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic seed save completes');
 $restoreSeed=nativeRegistrarCheckpoint($clock,$wire,$ms);
 $rows=$form();$rows[0]['address']='192.0.2.5';$rows[1]['address']='v=spf1 a -all';$rows[]=['name'=>'mail','type'=>'A','address'=>'192.0.2.6','mx_pref'=>'','_source'=>''];$post($rows);$op=$latest();

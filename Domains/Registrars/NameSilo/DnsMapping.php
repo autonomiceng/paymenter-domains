@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 
 /** Offline descriptors only. Deliberately not a RegistrarRequest: no sender accepts these writes. */
@@ -38,14 +39,18 @@ final class DnsMapping implements \JsonSerializable
 
     private static function record(string $domain, #[\SensitiveParameter] array $record): array
     {
-        if (!in_array($record['type'] ?? null, Dns::STANDARD, true) || !is_string($record['name'] ?? null)
-            || array_diff(array_keys($record), ['name', 'type', 'address', 'mx_pref', 'record_id', 'ttl'])) {
+        $type = $record['type'] ?? null; $srv = $type === 'SRV';
+        if (!in_array($type, DnsRecord::SHARED, true) || !is_string($record['name'] ?? null)
+            || array_diff(array_keys($record), ['name', 'type', 'address', 'mx_pref', 'record_id', 'ttl', ...($srv ? ['priority', 'weight', 'port', 'target'] : [])])) {
             throw new \DomainException('Unsupported DNS record.');
         }
-        $parameters = ['rrhost' => Dns::host($domain, $record['name']),
-            'rrvalue' => Dns::address($record['type'], $record['address'] ?? null),
+        $host = Dns::host($domain, $record['name']);
+        if ($srv) { $record = [...$record, ...DnsRecord::srv([...$record, ...DnsRecord::srvParts($host)])]; }
+        $parameters = ['rrhost' => $host, 'rrvalue' => $srv ? $record['weight'].':'.$record['port'].':'.strtolower(rtrim($record['target'], '.'))
+                : DnsRecord::value($type, $record['address'] ?? null),
             'rrttl' => Dns::integer($record['ttl'] ?? null, 2147483647)];
-        if ($record['type'] === 'MX') { $parameters['rrdistance'] = Dns::integer($record['mx_pref'] ?? null, 65535); }
+        // Left out, NameSilo stores priority 10, also on an update.
+        if ($srv || $type === 'MX') { $parameters['rrdistance'] = Dns::integer($record[$srv ? 'priority' : 'mx_pref'] ?? null, 65535); }
         return $parameters;
     }
 

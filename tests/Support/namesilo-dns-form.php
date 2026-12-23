@@ -42,6 +42,7 @@ $a=['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10,'record_id'=>'o
 $txt=['name'=>'@','type'=>'TXT','address'=>'v=spf1 -all','mx_pref'=>10,'record_id'=>'text','ttl'=>3600];
 $caa=['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example.com','mx_pref'=>10,'record_id'=>'opaque','ttl'=>600];
 $srv=['name'=>'_sip._tcp','type'=>'SRV','address'=>'5:5060:sip.example.com.','mx_pref'=>20,'record_id'=>'service','ttl'=>900];
+$savedSrv=array_replace($srv,['mx_pref'=>10])+['priority'=>20,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.']; // As the inventory reads it.
 $cname=['name'=>'www','type'=>'CNAME','address'=>'example.net.','mx_pref'=>10,'ttl'=>7207];
 $driver=null;$ports=new OwnerPorts(function($b)use(&$driver){return $driver;});$owners=new OwnedDomains($clock,$ports,$management);
 app()->instance(OwnerPorts::class,$ports);app()->instance(OwnedDomains::class,$owners);app()->instance(DomainManagement::class,$management);

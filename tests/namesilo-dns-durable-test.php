@@ -24,7 +24,7 @@ $dnsExchange=static function($origin,$cmd,$p,$timeout)use($wire,$managementExcha
     if($cmd==='dnsListRecords'){
         $wire->lists++;$rows=[];
         foreach($wire->records as $r){$rows[]=['record_id'=>$r['record_id'],'type'=>$r['type'],'host'=>($r['name']==='@'?'':$r['name'].'.').$p['domain'],'value'=>$r['address'],'ttl'=>$r['ttl'],'distance'=>$r['mx_pref']];}
-        if($wire->fault!=='missing'){$reply['resource_record']=$rows;}
+        if($wire->fault!=='missing'){if($rows){$reply['resource_record']=$rows;}else{$reply['detail']='No DNS records associated with this domain';}}
         if($wire->fault==='partial'){$reply['extra']='unknown';}
     }else{
         $wire->writes[]=$cmd;$old=null;
@@ -70,6 +70,14 @@ $management->run($op->id,$driver);same(2,count($wire->writes),'No completed DNS 
 foreach(['missing','partial'] as $fault){[$d,$driver]=$setup('inventory-'.$fault,[$a]);$wire->fault=$fault;try{$submit($d,$driver,'dns',['records'=>[]]);throw new LogicException('Incomplete preimage accepted');}catch(DomainException){}same([],$wire->writes,'Incomplete inventory creates no writer');same(0,$d->operations()->where('action','dns')->count(),'Incomplete preimage leaves no partial sequence');}
 foreach(['duplicate','wrongID'] as $fault){[$d,$driver]=$setup('dns-'.$fault,[]);$op=$submit($d,$driver,'dns',['records'=>[$add]]);$wire->fault=$fault;same('uncertain',$management->run($op->id,$driver)->state,'Ambiguous or mismatched receipt cannot complete');$wire->fault='';$ms->route='apibatch';$management->reconcile($op->id,$driver);same('uncertain',$op->fresh()->state,'Readback cannot silently replace the original receipt or choose duplicate IDs');same(['dnsAddRecord'],$wire->writes,'Unknown add never repeats');expect(str_contains(ManagementProgress::for($d)['dns']['text'],'Contact support'),'Unknown DNS gives the shared support next step');}
 [$d,$driver]=$setup('final-delete',[$a]);$op=$submit($d,$driver,'dns',['records'=>[]]);$wire->fault='lost';same('uncertain',$management->run($op->id,$driver)->state,'Lost deletion stays unknown');$ms->route='apibatch';$wire->fault='missing';same('uncertain',$management->reconcile($op->id,$driver)->state,'Missing inventory cannot prove empty');$wire->fault='';same('succeeded',$management->reconcile($op->id,$driver)->state,'Explicit empty inventory proves final deletion');same(['dnsDeleteRecord'],$wire->writes,'Final delete is never replayed');
+// SRV through the engine, as recorded at the TEST registrar: added at priority 30, changed to 40, then deleted as the last record.
+[$d,$driver]=$setup('dns-srv',[]);$service=['name'=>'_sip._tcp.office','type'=>'SRV','ttl'=>3600,'priority'=>30,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.'];
+$op=$submit($d,$driver,'dns',['records'=>[$service]]);same('succeeded',$management->run($op->id,$driver)->state,'The first record, an SRV, is added and read back');
+same(['5:5060:sip.example.com',30],[$wire->records[0]['address'],$wire->records[0]['mx_pref']],'The registrar holds the asked priority');
+$row=Dns::inventory($dnsExchange('https://ote.namesilo.com/api','dnsListRecords',['domain'=>$d->domain],1000),$d->domain)['records'][0];same([30,5,5060],[$row['priority'],$row['weight'],$row['port']],'The read returns the same fields');
+Cache::flush();$op=$submit($d,$driver,'dns',['records'=>[array_replace($row,['priority'=>40])]]);same('succeeded',$management->run($op->id,$driver)->state,'A new priority is confirmed');same(40,$wire->records[0]['mx_pref'],'The registrar holds the new priority');
+Cache::flush();$op=$submit($d,$driver,'dns',['records'=>[]]);same('succeeded',$management->run($op->id,$driver)->state,'The last record is deleted and the empty list confirmed');
+same([['dnsAddRecord','dnsUpdateRecord','dnsDeleteRecord'],[]],[$wire->writes,$wire->records],'One write each, and nothing is left');
 // An exact synthetic reservation refuses before wire consumption, after the engine seal.
 $refusal=static function()use(&$binding,$dnsExchange,$wire):Management {
     $reservation=new class($binding) implements \Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation {

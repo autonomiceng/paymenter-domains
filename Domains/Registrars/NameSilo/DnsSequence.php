@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementPayload};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 /** Pure provider deltas and unique independent readback. No grants, queue or sender. */
 final class DnsSequence
 {
@@ -29,7 +30,8 @@ final class DnsSequence
             $desired[]=['name'=>$row['name'],'type'=>$type,'address'=>$row['address'],'mx_pref'=>$type==='MX'?$row['mx_pref']:10,
                 ...($keep?['record_id'=>$old['record_id']]:[]),'ttl'=>$keep?$old['ttl']:self::DEFAULT_TTL];
         }
-        return ['records'=>$desired,'preimage'=>$inventory['records']];
+        // The form shows SRV without editing it, so a save keeps those records.
+        return ['records'=>[...$desired,...array_values(array_filter($inventory['records'],fn($row)=>$row['type']==='SRV'))],'preimage'=>$inventory['records']];
     }
     private static function digest(array $inventory): string
     { return hash('sha256',json_encode(array_values(self::records($inventory,false)),JSON_THROW_ON_ERROR)); }
@@ -44,9 +46,8 @@ final class DnsSequence
             $id=$record['record_id']??null;$old=$id===null?null:($before[$id]??null);
             if ($id!==null && (!$old || isset($seen[$id]))) { throw new \DomainException('Current unique DNS record required.'); }
             if ($id!==null) { $seen[$id]=true; }
-            if ($old && !in_array($old['type'],Dns::STANDARD,true)) {
-                if ($old!==$record) { throw new \DomainException('This DNS record cannot be changed.'); } continue;
-            }
+            if ($old===$record) { continue; }
+            if ($old && !in_array($old['type'],DnsRecord::SHARED,true)) { throw new \DomainException('This DNS record cannot be changed.'); }
             $after=self::after($name,$record,$id);
             if ($old) {
                 DnsMapping::update($name,$old,$after);
@@ -55,7 +56,7 @@ final class DnsSequence
         }
         $deletes=[];
         foreach ($before as $id=>$old) {
-            if (!isset($seen[$id]) && in_array($old['type'],Dns::STANDARD,true)) { $deletes[]=['kind'=>'delete','before'=>$old]; }
+            if (!isset($seen[$id]) && in_array($old['type'],DnsRecord::SHARED,true)) { $deletes[]=['kind'=>'delete','before'=>$old]; }
         }
         $steps=[...$updates,...$deletes,...$adds];
         if (!$steps || count($steps)>50 || count($before)-count($deletes)+count($adds)>50) { throw new \DomainException('No bounded DNS changes to save.'); }
@@ -89,7 +90,7 @@ final class DnsSequence
             if (is_string($id) && ($now[$id]??null)===$row && !isset($named[$id])) { $named[$id]=true;$made[]=[$id,$wanted,$row]; }
         }
         foreach ($desired as $i=>$record) {
-            if (!$made || !is_array($record) || array_key_exists('record_id',$record) || !in_array($record['type']??null,Dns::STANDARD,true)) { continue; }
+            if (!$made || !is_array($record) || array_key_exists('record_id',$record) || !in_array($record['type']??null,DnsRecord::SHARED,true)) { continue; }
             try { $after=self::after($name,$record,null); } catch (\DomainException) { continue; }
             foreach ($made as $k=>[$id,$wanted,$row]) {
                 if ($wanted===$after) { $desired[$i]['record_id']=$id;$kept[]=['row'=>$row];unset($made[$k]);break; }
@@ -97,12 +98,8 @@ final class DnsSequence
         }
         return [$desired,$kept];
     }
-    private static function after(string $name,array $record,mixed $id): array
-    {
-        $wire=DnsMapping::add($name,$record)->parameters();
-        return ['name'=>$wire['rrhost']===''?'@':$wire['rrhost'],'type'=>$record['type'],'address'=>$wire['rrvalue'],
-            'mx_pref'=>$wire['rrdistance']??10,...($id===null?[]:['record_id'=>$id]),'ttl'=>$wire['rrttl']];
-    }
+    private static function after(string $name,array $record,?string $id): array
+    { $wire=DnsMapping::add($name,$record)->parameters(); return Dns::expected($wire['rrtype'],$wire,$id); }
     public static function mapping(string $name,array $delta): DnsMapping
     {
         return match($delta['kind']??null) {

@@ -60,8 +60,7 @@ final class ObservationReader extends Management
             if (!isset($retain['glue'])) {
                 try {
                     $reply=self::reply(Glue::preserveAddresses($this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name])),'listRegisteredNameServers');
-                    // NameSilo omits hosts on a successful empty list. Management reads still require an explicit list.
-                    $out['glue']=['state'=>'complete','records'=>array_key_exists('hosts',$reply)?Glue::records($reply,$r->name):[]];
+                    $out['glue']=['state'=>'complete','records'=>Glue::records($reply,$r->name)];
                 } catch (ReadRefusal $e) { throw $e; }
                 catch (\Throwable $e) { $out['failure_code']=ReadFailure::code($e);$out['failure_detail']=ReadFailure::detail($e);$out['failed_family']=$family; }
             }

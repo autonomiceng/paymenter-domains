@@ -3,13 +3,16 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarResult, ReplyState};
 
 /** Pure DNS parsing for reads and record changes. No transport or grant of its own. */
 final class Dns
 {
+    /** The types today's form edits. SRV can be written too, see DnsRecord::SHARED; CAA is only read. */
     public const STANDARD = ['A', 'AAAA', 'CNAME', 'MX', 'TXT'];
+    private const NO_RECORDS = 'No DNS records associated with this domain';
     public const DEFAULT_NAMESERVERS = ['ns1.dnsowl.com', 'ns2.dnsowl.com', 'ns3.dnsowl.com'];
 
     public static function defaultDns(array $rows): bool
@@ -22,6 +25,8 @@ final class Dns
         try {
             $domain = CanonicalName::normalize($domain);
             $reply = self::reply($body, 'dnsListRecords');
+            // The whole reply for a list with no records. Any other reply without the list stays unread.
+            if (count($reply) === 2 && $reply['detail'] === self::NO_RECORDS) { return ['state' => 'complete', 'records' => []]; }
             $rows = $reply['resource_record'] ?? null;
             if ($rows instanceof \stdClass) {
                 $fields = (array) $rows;
@@ -81,26 +86,31 @@ final class Dns
     public static function validateStored(array $row,string $domain): void
     {
         $name=self::host($domain,$row['name']??'');
-        $distance=($row['type']??null)==='SRV' ? ($row['distance']??null) : ($row['mx_pref']??10);
+        $distance=($row['type']??null)==='SRV' ? ($row['priority']??null) : ($row['mx_pref']??10);
         if (!preg_match('//u',$row['address']??'') || $row!==self::record($name,$row['type']??null,$row['address']??null,
             $row['record_id']??null,$row['ttl']??null,$distance)) { throw new \DomainException('Invalid stored DNS record.'); }
     }
 
+    /** One row as the list shows it. NameSilo keeps the priority of MX and SRV in distance, and the rest of SRV in one value. */
     private static function record(string $name,mixed $type,#[\SensitiveParameter] mixed $value,mixed $id,mixed $ttl,mixed $distance): array
     {
-        if (!in_array($type,[...self::STANDARD,'CAA','SRV'],true)) { throw new \DomainException; }
-        $id=self::id($id);$ttl=self::integer($ttl,2147483647);$distance=self::integer($distance,65535);
-        $address=self::address($type,$value);
-        $record = ['name' => $name === '' ? '@' : $name, 'type' => $type, 'address' => $address,
-            'mx_pref' => $type === 'MX' ? $distance : 10, 'record_id' => $id, 'ttl' => $ttl];
-        if ($type === 'SRV') {
-            $parts = explode(':', $address);
-            if (count($parts) !== 3) { throw new \DomainException; }
-            $record += ['distance' => $distance, 'priority_proven' => false,
-                'weight' => self::integer($parts[0], 65535), 'port' => self::integer($parts[1], 65535),
-                'target' => $parts[2] === '.' ? '.' : self::address('CNAME', $parts[2])];
-        }
-        return $record;
+        if (!in_array($type,[...DnsRecord::SHARED,'CAA'],true)) { throw new \DomainException; }
+        $id=self::id($id);$ttl=self::integer($ttl,2147483647);$distance=self::integer($distance,65535);$srv=[];
+        if ($type==='SRV') {
+            $address=DnsRecord::value('TXT',$value);$parts=explode(':',$address);
+            if (count($parts)!==3) { throw new \DomainException; }
+            $srv=['priority'=>$distance,'weight'=>self::integer($parts[0],65535),'port'=>self::integer($parts[1],65535),
+                'target'=>$parts[2]==='.' ? '.' : DnsRecord::value('CNAME',$parts[2])];
+        } else { $address=$type==='CAA' ? self::caa($value) : DnsRecord::value($type,$value); }
+        return ['name'=>$name===''?'@':$name,'type'=>$type,'address'=>$address,
+            'mx_pref'=>$type==='MX'?$distance:10,'record_id'=>$id,'ttl'=>$ttl,...$srv];
+    }
+    /** The row a sent record reads back as, without an ID until the registrar gives one. */
+    public static function expected(string $type,#[\SensitiveParameter] array $wire,?string $id): array
+    {
+        $row=self::record($wire['rrhost'],$type,$wire['rrvalue'],$id??'new',$wire['rrttl'],$wire['rrdistance']??0);
+        if ($id===null) { unset($row['record_id']); }
+        return $row;
     }
 
     /** Owners come absolute or, as the OTE lists them, relative to the zone; a root dot always means absolute. */
@@ -148,33 +158,13 @@ final class Dns
         return (int) $value;
     }
 
-    public static function address(string $type, #[\SensitiveParameter] mixed $value): string
+    /** CAA is kept as its wire text: we have no edit for it. */
+    private static function caa(#[\SensitiveParameter] mixed $value): string
     {
-        if (!is_string($value) || strlen($value) > 2048 || preg_match('/[\x00-\x1f\x7f]/', $value)) {
-            throw new \DomainException('Invalid DNS value.');
-        }
-        if ($type === 'TXT') { return $value; }
-        if (in_array($type, ['A', 'AAAA'], true)) {
-            $flag = $type === 'A' ? FILTER_FLAG_IPV4 : FILTER_FLAG_IPV6;
-            if (!filter_var($value, FILTER_VALIDATE_IP, $flag)) { throw new \DomainException('Invalid DNS address.'); }
-            return inet_ntop(inet_pton($value));
-        }
-        if (in_array($type, ['CNAME', 'MX'], true)) {
-            $target = strtolower(self::withoutRootDot($value));
-            if (strlen($target) > 253 || !str_contains($target, '.') || !filter_var($target, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
-                throw new \DomainException('Invalid DNS target.');
-            }
-            return $target.'.';
-        }
-        if ($value === '') { throw new \DomainException('Missing DNS value.'); }
-        if ($type === 'CAA') {
-            $parts = explode(':', $value, 3);
-            if (count($parts) !== 3 || !preg_match('/^[a-zA-Z0-9]+$/D', $parts[1]) || $parts[2] === '') {
-                throw new \DomainException('Invalid CAA triplet.');
-            }
-            self::integer($parts[0], 255);
-        }
-        return $value; // Preserve CAA/SRV wire text without inventing an edit mapping.
+        $parts = explode(':', DnsRecord::value('TXT', $value), 3);
+        if (count($parts) !== 3 || !preg_match('/^[a-zA-Z0-9]+$/D', $parts[1]) || $parts[2] === '') { throw new \DomainException('Invalid CAA triplet.'); }
+        self::integer($parts[0], 255);
+        return $value;
     }
 
     private static function withoutRootDot(string $name): string

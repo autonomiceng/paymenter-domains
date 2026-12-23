@@ -2,6 +2,7 @@
 // Enom 444f31c EnomApi/DomainOperations readback; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ProtocolResult;
 final class ManagementRead
 {
@@ -37,8 +38,8 @@ final class ManagementRead
             // Provider targets may omit the root dot; desired input still uses the strict validator.
             if ($kind === 'dns' && is_string($v['type'] ?? null) && in_array(strtoupper($v['type']), ['CNAME', 'MX'], true)
                 && is_string($v['address'] ?? null) && !str_ends_with($v['address'], '.')) { $v['address'] .= '.'; }
-            $out[] = $kind === 'dns' ? ManagementInput::host(['name'=>$v['name']??null,'type'=>$v['type']??null,'address'=>$v['address']??null,'mx_pref'=>$v['mxpref']??10])
-                : ManagementInput::srv(['service'=>ltrim($v['hostname']??$v['name']??'', '_'),'protocol'=>strtolower(ltrim($v['protocol']??'', '_')),
+            $out[] = $kind === 'dns' ? DnsRecord::host(['name'=>$v['name']??null,'type'=>$v['type']??null,'address'=>$v['address']??null,'mx_pref'=>$v['mxpref']??10])
+                : DnsRecord::srv(['service'=>ltrim($v['hostname']??$v['name']??'', '_'),'protocol'=>strtolower(ltrim($v['protocol']??'', '_')),
                     'target'=>$v['address']??null,'priority'=>$v['priority']??null,'weight'=>$v['weight']??null,'port'=>$v['port']??null,
                     ...isset($v['hostid']) ? ['host_id'=>$v['hostid']] : []]);
         }

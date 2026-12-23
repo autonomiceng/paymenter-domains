@@ -44,11 +44,9 @@ same('complete',$emptyGlue['settings']['contacts']['state'],'Empty glue does not
 same(['registrant','admin','tech','auxbilling'],array_keys($emptyGlue['settings']['contacts']['facts']['contacts']),'All four contact roles are observed');
 same(['getDomainInfo','listRegisteredNameServers','contactList'],$glueCalls,'Empty glue reads the shared contact once and sends no writes');
 expect(!isset($emptyGlue['failure_code'])&&!isset($emptyGlue['failed_family']),'Captured empty glue has no observation failure');
-try {NameSiloGlue::records(json_decode($emptyGlueReply,true,24,JSON_THROW_ON_ERROR)['reply'],'example.com');expect(false,'Shared glue parser must reject omitted hosts');}
-catch(DomainException $e){same('Glue list unavailable.',$e->getMessage(),'Shared glue parser remains strict');}
-// Management refresh is the reader's discovery; only a glue write readback needs the explicit list.
-try {(new NameSiloManagement($glueBinding,$glueWire))->observe(new ManagementRequest($glueBinding,'glue-readback','example.com','glue_delete',['host'=>'ns1.example.com']),$glueContext());expect(false,'Management must reject omitted hosts');}
-catch(DomainException $e){same('Glue list unavailable.',$e->getMessage(),'Management glue read remains strict');}
+expect((new NameSiloManagement($glueBinding,$glueWire))->observe(new ManagementRequest($glueBinding,'glue-readback','example.com','glue_delete',['host'=>'ns1.example.com']),$glueContext())->confirmed,'The same reply confirms that the last glue record is gone');
+try {NameSiloGlue::records(['code'=>300,'detail'=>'success','more'=>true],'example.com');expect(false,'Any other reply without hosts stays unread');}
+catch(DomainException $e){same('Glue list unavailable.',$e->getMessage(),'A reply with other fields is no empty list');}
 foreach([
  ['request'=>['operation'=>'listRegisteredNameServers'],'reply'=>['code'=>280,'detail'=>'failed']],
  ['request'=>['operation'=>'getDomainInfo'],'reply'=>['code'=>300,'detail'=>'success']],

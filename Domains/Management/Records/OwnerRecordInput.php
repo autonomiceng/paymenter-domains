@@ -39,9 +39,9 @@ final class OwnerRecordInput
                         $test['address']=match($test[$field]) {'AAAA'=>'2606:4700:4700::1111','URL','FRAME'=>'https://example.com',default=>'example.com.'};
                     }
                     if ($action==='dns'&&$field==='mx_pref') { if (($row['type']??'')!=='MX') { continue; } $test['type']='MX';$test['address']='mail.example.com.'; }
-                    $check($action.'.records.'.$i.'.'.$field,static fn()=> $action==='dns'?ManagementPayload::host($test):ManagementPayload::srv($test));
+                    $check($action.'.records.'.$i.'.'.$field,static fn()=> $action==='dns'?DnsRecord::host($test):DnsRecord::srv($test));
                 }
-                if (count($errors)===$before) { $check($action.'.records.'.$i,static fn()=> $action==='dns'?ManagementPayload::host($row):ManagementPayload::srv($row)); }
+                if (count($errors)===$before) { $check($action.'.records.'.$i,static fn()=> $action==='dns'?DnsRecord::host($row):DnsRecord::srv($row)); }
                 $clean[]=$row; $sources[]=$source;
             }
             // NameSilo replaces the editable rows only; read-only rows stay, so an empty list is a real request.
