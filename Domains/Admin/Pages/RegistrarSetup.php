@@ -133,11 +133,12 @@ class RegistrarSetup extends QueryListPage
         $a=RegistrarFacts::account((int)$s->id);$status=RegistrarFacts::status($s,$a);$connected=RegistrarFacts::connected($a,$status);
         $balance=$connected?RegistrarFacts::balance($a,$status):null;
         return $this->rows[$s->id]=['account'=>$a,'status'=>$status,'connected'=>$connected,'domains'=>Domain::where('server_id',$s->id)->count(),
-            'demo'=>$a!==null&&DemoData::is($a),'balance'=>$balance,'note'=>self::note($status['reason'],$balance,$a,\Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty::accountStep((int)$s->id),$status['act']??false)];
+            'demo'=>$a!==null&&DemoData::is($a),'balance'=>$balance,'note'=>self::note($status['reason'],$balance,$a,\Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty::accountStep((int)$s->id),$status['act']??false,$status['label']===AccountStatus::SET['connection_failed'][0])];
     }
     /** The account's Note: any job (a held request, then its money), each with its step, then why it is in this state, which
-     * the Status column already names. The list shows the first clause, so a job such as Low balance leads. @return array{text:?string,act:bool} */
-    private static function note(?string $reason,?array $b,?Account $account,?string $held=null,bool $act=false): array
+     * the Status column already names. The list shows the first clause, so a job such as Low balance leads. A failed connection leads
+     * instead, and money can't fix it. @return array{text:?string,act:bool} */
+    private static function note(?string $reason,?array $b,?Account $account,?string $held=null,bool $act=false,bool $failed=false): array
     {
         // Suppress the repeated reason only when the saved settings cannot load. A stale worker turn can cause the same
         // status while the balance is missing for a separate reason, so staff still need both causes then.
@@ -146,12 +147,12 @@ class RegistrarSetup extends QueryListPage
         // Requests under review hold the account, so the row says so first, in amber, as its banner does.
         $jobs=$b===null?($held?[$held]:[]):array_filter([$held,
             $b['value']===null?$b['cause']:null,
-            $b['value']!==null&&$b['low']?'Low balance. Add funds.':null,
+            $b['value']!==null&&$b['low']&&!$failed?'Low balance. Add funds.':null,
         ]);
         // A renewal waiting on our price read is told, not a job: it fills in by itself.
         $gap=$b===null?null:RegistrarFacts::dueGap($account,$b);
         if ($gap!==null&&$gap['act']) { $jobs[]=$gap['text']; }
-        $parts=array_map(StaffDomainStatus::sentence(...),array_filter([...$jobs,$reason,$gap!==null&&!$gap['act']?$gap['text']:null]));
+        $parts=array_map(StaffDomainStatus::sentence(...),array_filter([$failed?$reason:null,...$jobs,$failed?null:$reason,$gap!==null&&!$gap['act']?$gap['text']:null]));
         // A reason staff must act on (an account that sells nothing) is a job too.
         return ['text'=>$parts===[]?null:implode(' ',$parts),'act'=>$act||$jobs!==[]];
     }

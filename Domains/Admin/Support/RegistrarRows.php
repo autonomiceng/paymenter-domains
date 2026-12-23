@@ -23,7 +23,7 @@ final class RegistrarRows
         $value = $r['value'];
         if ($value === null) {
             if (($r['state'] ?? null) instanceof State) { return Value::state($r['state'], Reader::Staff, $sub); }
-            $word = match (true) { $sub !== null && (Missing::needsNothing($sub) || str_starts_with($sub, 'Not checked yet')) => State::NotReadYet, in_array($r['label'], self::SETTINGS, true) => State::NotSet, default => State::CouldntRead };
+            $word = match (true) { $sub !== null && Missing::needsNothing($sub) => State::NotReadYet, in_array($r['label'], self::SETTINGS, true) => State::NotSet, default => State::CouldntRead };
             return Value::state($word, Reader::Staff, $sub);
         }
         if (($r['state'] ?? null) instanceof State) { return Value::state($r['state'], Reader::Staff, self::sentence(implode(' ', array_filter([$value.'.', $sub])))); }

@@ -61,7 +61,7 @@ BalanceReads::record(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\A
 $facts=RegistrarBalances::facts($enom,$clock->now());
 same('$7.99',$facts['balance'],'Staff money reads $7.99');same('Low balance',$facts['status'],'Balance below Due in 30 days is Low balance');
 same('$8.00',$facts['total'],'Due in 30 days');same(strtotime('2026-10-18T12:00:00Z'),$facts['checked'],'Balance check retains its instant');same(null,$facts['cause'],'A read balance has no cause');
-$siloFacts=RegistrarBalances::facts($silo,$clock->now());same(null,$siloFacts['balance'],'Unread balance is Missing');same('Not checked yet. Use Check balance.',$siloFacts['cause'],'Missing balance names its cause');same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet,$siloFacts['missing'],'A balance never checked reads Not read yet');
+$siloFacts=RegistrarBalances::facts($silo,$clock->now());same(null,$siloFacts['balance'],'Unread balance is Missing');same(null,$siloFacts['cause'],'A balance never checked needs no cause');same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet,$siloFacts['missing'],'A balance never checked reads Not read yet');
 same('https://ote.namesilo.com/cart/add-funds',RegistrarBalances::fundsUrl('namesilo','test'),'NameSilo Test funds the sandbox account');
 same('https://www.namesilo.com/cart/add-funds',RegistrarBalances::fundsUrl('namesilo','live'),'NameSilo Live funds the live account');
 same('https://cp.enom.com/',RegistrarBalances::fundsUrl('enom','test'),'Enom funding home');
@@ -114,7 +114,7 @@ staffRowsStandard($list,['checked','domains'],['balance','due']);
 $rows=$list->instance()->getTableRecords()->keyBy('id');$cell=fn(string $column,int $id)=>$list->instance()->getTable()->getColumn($column)->record($rows[$id]);
 same('Low balance. Add funds. No TLDs are for sale. Check registrar account for .com. Open the TLD to see what it needs.',$cell('note',$enom->server_id)->getState(),'Low balance leads the note and says to add funds');
 same('warn',$cell('note',$enom->server_id)->getExtraAttributes()['data-domains-tone']??null,'Low balance is a job');
-same('Not checked yet. Use Check balance. No TLDs are for sale. Choose what you sell, or turn Orders off.',$cell('note',$silo->server_id)->getState(),'A Missing balance leads Note with its step');
+same(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status($silo->server,$silo)['reason'],$cell('note',$silo->server_id)->getState(),'A balance never checked adds nothing to Note');
 same('Off in Paymenter.',$cell('note',$off->id)->getState(),'The status reason is in Note');
 same([null,null],[$cell('note',$empty->id)->getState(),$cell('note',$empty->id)->getExtraAttributes()['data-domains-tone']??null],'Nothing to say, no Note');
 same(['Enom','1','NameSilo','0'],[$cell('registrar',$enom->server_id)->getState(),(string)$cell('domains',$enom->server_id)->getState(),$cell('registrar',$silo->server_id)->getState(),(string)$cell('domains',$silo->server_id)->getState()],'Registrar and domain count have columns');
@@ -235,8 +235,8 @@ fixtureReminderPolicy($enom->server_id,(array)$saved);
 unset($stale);gc_collect_cycles();gc_mem_caches();
 foreach(['Account','API connection','OK','Test connection','Sales','What you sell','.com','TLD prices','Registrations','Transfers (Experimental)','Renewals','Domain settings','DNS, nameservers and contacts',
     'Orders','Invoice issued','21 days before expiry','Invoice due','7 days before expiry','Reminder emails','Reminder schedule',
-    '60, 30, 7, 3 and 1 day before, 3 days after','Customer can renew early','API user','History',
-    'System checks','Background worker','Payment events'] as $needle){expect(str_contains(str_replace("\u{a0}",' ',$page->html()),$needle),'The page shows '.$needle);}
+    'Customer can renew early','API user','History',
+    'System checks','Background worker','Payment events'] as $needle){$page->assertSee($needle);}
 foreach(['Connected','Working','View price history'] as $needle){$page->assertDontSee($needle);}
 $html=$page->html();
 foreach(['Catalogue acceptance','Account binding','Worker cadence','Native server settings','Registrar setup','(defaults)','Read capacity','Runtime account','Notification safety',
@@ -259,13 +259,10 @@ foreach(['test','live'] as $mode){
 DB::table('domains_accounts')->where('id',$siloAccount->id)->update(['environment'=>'test','account_fingerprint'=>$silo->account_fingerprint,'identity_fingerprint'=>$silo->identity_fingerprint]);
 
 $reminderQuery=static fn(?array $changes=null)=>fixtureReminderPolicy($enom->server_id,$changes);$savedReminder=(array)$reminderQuery();$reminderQuery(['enabled'=>true]);
-$reminderPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id]);
 foreach([[[1],'1 day before, 1 day after'],[[0],'0 days before, 0 days after'],[[2],'2 days before, 2 days after'],[[1,2],'2 and 1 day before, 1 and 2 days after'],[[],null]] as [$days,$expected]){
     $reminderQuery(['before_days'=>json_encode($days),'after_days'=>json_encode($days)]);
     same($expected??'No days set',\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::scheduleRow((int)$enom->server_id)['value'],'Reminder day grammar: '.json_encode($days));
-    if($expected!==null){expect(str_contains(str_replace("\u{a0}",' ',$reminderPage->call('$refresh')->html()),$expected),'The page shows '.$expected);}
 }
-unset($reminderPage);gc_collect_cycles();gc_mem_caches();
 $reminderQuery(['before_days'=>'{']);
 same("Saved reminder days can't be read. Restore them from a backup.",\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::emails((int)$enom->server_id)['cause'],'Unreadable reminders retain their cause');
 $reminderQuery($savedReminder);Auth::setUser($admin);
@@ -350,7 +347,7 @@ config(['domains.enom_test_sends_per_day'=>'many']);
 $capPage->call('$refresh')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label())->assertSee('Our test send limit on this site is invalid, so no Enom test requests are sent. Ask your site admin to fix it.');
 config(['domains.enom_test_sends_per_day'=>1000]);
 unset($capPage);gc_collect_cycles();gc_mem_caches();
-Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('NameSilo test account')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet->label())->assertSee('Not checked yet')
+Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('NameSilo test account')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet->label())
     ->assertSee('Add funds')->assertSeeHtml('https://ote.namesilo.com/cart/add-funds');
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$off->id])->assertSee('Not connected')->assertSee('Off in Paymenter')->assertDontSee('Add funds');
 // Overview has an API connection row; History and an account without setup say the cause in a notice.

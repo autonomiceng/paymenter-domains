@@ -141,7 +141,6 @@ class RegistrarAccount extends DetailPage
             $runtime = AccountChecklist::runtime($a);
             if ($runtime['value'] !== null || !$paused) { $system[$runtime['value'] === null ? 'failing' : 'passing'][] = $runtime; }
             $alerts = AccountChecklist::alerts($a);$system[$alerts['tone'] === 'success' ? 'passing' : 'failing'][] = $alerts;
-            if ($this->status()['label'] === AccountStatus::SET['not_selling'][0]) { $system['failing'][] = AccountChecklist::notSelling($a, (string) $this->status()['reason']); }
         }
         return $this->checks = $system;
     }
@@ -240,8 +239,10 @@ class RegistrarAccount extends DetailPage
         $rows = [self::fact('Registrar', TldFacts::registrar($a->registrar_key)), self::fact('Mode', RegistrarFacts::mode($a), null, RegistrarFacts::MODE_HELP)];
         if ($a->registrar_key === 'enom') {
             $user = RegistrarFacts::apiUser($a);
-            $rows[] = $this->pause !== null ? [...self::fact('API user', $user), 'state' => $user === null ? State::CouldntRead : null, 'mono' => true, 'quiet' => true]
-                : [...self::fact('API user', $user, $user === null ? 'Identity not verified yet.' : null), 'action' => 'configure', 'edit' => true, 'mono' => true];
+            // A user we can't read keeps Edit beside it, unless this site is off.
+            $rows[] = [...self::fact('API user', $user, $user === null && $this->pause === null ? 'Identity not verified yet.' : null), 'mono' => true, 'edit' => true,
+                'action' => $this->editsLogin() || $user === null && $this->status()['act'] ? 'configure' : null,
+                ...($this->pause === null ? [] : ['state' => $user === null ? State::CouldntRead : null, 'quiet' => true])];
         }
         if ($a->registrar_key === 'enom' && $a->environment === 'live') {
             try { $fingerprint = AccountBindings::binding($a)->fingerprint; } catch (\Throwable) { $fingerprint = null; }
@@ -249,7 +250,7 @@ class RegistrarAccount extends DetailPage
             $copy = $fingerprint === null ? [] : [Action::make('copy_live_account_id')->label('Copy')->link()->size('sm')
                 ->extraAttributes(['data-copy' => e($fingerprint)])
                 ->alpineClickHandler('window.navigator.clipboard.writeText($el.dataset.copy)')];
-            $rows[] = [...self::fact('Live account ID', $fingerprint, $fingerprint === null ? "Saved credentials can't be read. Use Edit on API user." : null), 'mono' => true, 'buttons' => $copy];
+            $rows[] = [...self::fact('Live account ID', $fingerprint), 'mono' => true, 'buttons' => $copy];
         }
         return $rows;
     }
@@ -257,7 +258,7 @@ class RegistrarAccount extends DetailPage
     {
         $b = $this->balance($a);
         $checked = $b['value'] === null ? $b['cause'] : 'Checked '.StaffTime::at($b['checked']).'.';
-        if ($b['value'] === null && $b['attempted'] && $this->pause === null) { $checked .= ' Last attempt '.StaffTime::at($b['attempted']).'.'; }
+        if ($b['value'] === null && $b['attempted'] && $this->pause === null) { $checked = trim($checked.' Last attempt '.StaffTime::at($b['attempted']).'.'); }
         return [
             [...self::fact('Balance', $b['value'], $checked), 'state' => $b['low'] ? State::LowBalance : $b['missing'], 'quiet' => $this->pause !== null && !$b['low'], 'buttons' => [$this->checkBalanceAction()]],
             self::fact('Due in 30 days', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)), RegistrarFacts::DUE_HELP),
@@ -304,7 +305,7 @@ class RegistrarAccount extends DetailPage
     {
         if (!Staff::can(Staff::COSTS)) { return []; }
         $cost = RestoreCost::read((int) $a->server_id);
-        return [[...self::fact(RestoreCostAction::LABEL, MoneyDisplay::charge($cost), 'For TLDs without their own restore cost.'),
+        return [[...self::fact(RestoreCostAction::LABEL, MoneyDisplay::charge($cost), 'For TLDs whose registrar gives no restore price.'),
             'edit' => true, 'buttons' => [RestoreCostAction::make($a, $this->reviewStamp)]]];
     }
     /** Live sales, for staff who can activate: what activation does, its open causes, and Activate. The full summary is in its dialog. @return list<Row> */

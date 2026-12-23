@@ -80,6 +80,19 @@ final class RegistrarFacts
         return $what===LoginRefused::ADDRESS?[$name.' rejected this server’s IP address.','Allow this server’s address '.($ip===null?'':'('.$ip.') ').'in your '.$name.' account.']
             :[$name.' rejected the '.($registrar==='enom'?'user ID or API token':'API key').'.',null];
     }
+    /** Staff words for something they tried while the login is refused, linked to the account, which says what to fix. HTML. */
+    public static function refusedLoginHelp(int $server): string
+    {
+        return self::linked(str_starts_with((string)AccountReadBudget::loginRefused($server),LoginRefused::ADDRESS)
+            ?'The registrar rejected this server’s IP address, so check the notice on the registrar account.'
+            :'The registrar rejected the login, so check the API credentials on the registrar account.','registrar account',$server);
+    }
+    /** $text as HTML, with $label in it linked to the account's page. */
+    public static function linked(string $text,string $label,int $server): string
+    {
+        $url=self::accountUrl($server);
+        return $url===null?e($text):str_replace(e($label),'<a class="domains-panel-link" href="'.e($url).'">'.e($label).'</a>',e($text));
+    }
     /** When this account's login last worked: a price sync or balance read, or the check that connected it. */
     public static function lastWorked(Account $account): int
     { return max((int)$account->offer_feed_succeeded_at,(int)($account->balance_observation['read_at']??0),(int)$account->created_at?->getTimestamp()); }
@@ -180,7 +193,7 @@ final class RegistrarFacts
         if (!empty($read['failure'])) {
             $cause=strtok(TldFacts::syncCause($read['failure']),'.');
             if (($step=TldFacts::syncStep($read['failure']))!==null) {
-                return ['text'=>$count.' not priced yet. The price read failed: '.$cause.'. '.$step.' We then fill the cost on the next read.','act'=>true,'at'=>null];
+                return ['text'=>$count.' not priced yet. The price read failed: '.$cause.'. '.ltrim($step.' We then fill the cost on the next read.'),'act'=>true,'at'=>null];
             }
             return ['text'=>$count.' not priced yet. The price read failed: '.$cause.'. '.\Paymenter\Extensions\Servers\Domains\Presentation\Missing::fills('after we retry the read'),
                 'act'=>false,'at'=>($read['state']??null)==='retrying'?$at:null];

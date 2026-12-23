@@ -78,8 +78,11 @@ trait RegistrarPage
         if (!$this->record()) { return [$setup('configure'), $setup('enroll_sandbox')]; }
         return [...($this->record()->environment === 'test' && !$this->record()->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []),
             // Enom's API user row has its own Edit.
-            ...($this->record()->registrar_key === 'enom' ? [] : [Sheet::more([$setup('configure')])])];
+            ...($this->record()->registrar_key === 'enom' || !$this->editsLogin() ? [] : [Sheet::more([$setup('configure')])])];
     }
+    /** The connection notice has Edit API credentials when that is the fix, and a site that is off allows no edit. Otherwise the page keeps its own. */
+    protected function editsLogin(): bool
+    { $status = $this->status(); return !($status['paused'] ?? false) || $status['act'] && $status['step'] !== null; }
     protected function afterActionCalled(Action $action): void
     {
         parent::afterActionCalled($action);

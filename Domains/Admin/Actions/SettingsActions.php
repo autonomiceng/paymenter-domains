@@ -166,7 +166,6 @@ final class SettingsActions
             'renewal_billing'=>'Invoices go out from the issue day until the due day for domains with auto-renew on. They need orders on and a confirmed expiry date.',
             'tld_settings'=>'More years or turning sales back on must match this account’s setup. Renewals stay on while customers own this TLD.',
             'seller'=>'Renewals stay with the registrar that holds the domain. If this one can’t sell, no other takes over. On some test accounts, this TLD’s cart items from the old registrar are removed.',
-            'enroll_sandbox'=>'Orders stay off.',
             'configure'=>'Credentials are saved encrypted. The registrar and Test or Live mode stay fixed. You can rotate the key on this account.',
             'probe'=>'For NameSilo, a successful balance read confirms the key works. It does not confirm who owns the account. Orders and sales stay unchanged.',
             default=>null,
@@ -465,12 +464,16 @@ final class SettingsActions
     /** Manual sync keeps the account's retry delay. Report the saved result after the reviewed request. */
     public static function syncPrices(int $server,string $key): void
     {
+        if(($refusal=AccountReadBudget::loginRefused($server))!==null){
+            [$reason,$step]=RegistrarFacts::refusedLogin((string)Account::where('server_id',$server)->value('registrar_key'),$refusal);
+            Notification::make()->danger()->title("Couldn't sync prices")->body(RegistrarFacts::linked($reason.' '.($step??'Edit API credentials.'),'Edit API credentials',$server))->send();return;
+        }
         SettingsCatalogue::queueSync((int)Auth::id(),$server,$key);
         $progress=StaffCatalogue::routed()?->progress($server);
         $failure=$progress['failure']??null;
         $due=$progress['due_at']??null;
         if($failure!==null&&($due===null||$due>app(Clock::class)->now()->getTimestamp())){
-            $next=$due===null?(TldFacts::syncStep($failure)??'Check this registrar account on Registrars.'):'Next update '.StaffTime::at((int)$due).'.';
+            $next=$due===null?(TldFacts::syncStep($failure)?:'Check this registrar account on Registrars.'):'Next update '.StaffTime::at((int)$due).'.';
             $cause=strtok(TldFacts::currentCause($server,$failure),'.');
             Notification::make()->warning()->title('Price sync delayed')->body($cause.'. '.$next)->send();
             return;

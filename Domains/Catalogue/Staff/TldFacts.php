@@ -358,10 +358,9 @@ final class TldFacts
         'catalogue_evidence_invalid'=>'Registrar returned prices for terms this account does not support',
         'catalogue_call_capacity'=>"Our call limit cannot cover the price sync",
         'catalogue_import_failed'=>"Couldn't save the new prices",'catalogue_interrupted'=>'Sync stopped before it finished'];
-    /** Price-read failures staff must fix, each with its next step. We retry every other failure automatically. */
+    /** Price-read failures staff must fix, each with its next step, or none where the account page's own notice has it. We retry every other failure automatically. */
     public const SYNC_STEPS=['account_unavailable'=>'Check this registrar account on Registrars.',
-        'binding_mismatch'=>'Use Edit API credentials.','configuration_unverified'=>'Use Edit API credentials.',
-        'catalogue_reader_unavailable'=>'Use Edit API credentials.',
+        'binding_mismatch'=>'','configuration_unverified'=>'','catalogue_reader_unavailable'=>'',
         'encryption_unavailable'=>'Ask your site admin to check the encryption key.',
         'catalogue_acceptance_unavailable'=>'Open What you sell and save it for this account.',
         'catalogue_evidence_invalid'=>'Open What you sell and check the terms for this account.',
