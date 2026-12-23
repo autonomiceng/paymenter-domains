@@ -45,7 +45,7 @@ foreach([false,true] as $on){
         foreach(['2027-10-11','2027-10-18'] as $day){
             $clock->instant=new DateTimeImmutable($day.'T00:00:00Z');
             $past=domainPage($page($ending));
-            same(['ending','support'],[$past['status']['state'],$past['auto_renew']['opens']],'After the billing window only support can help');
+            same(['ending',false,null,[],[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()]],[$past['status']['state'],isset($past['renew_by']),$past['auto_renew']['opens'],$past['auto_renew']['links'],$past['keep_support']['links']],'After the billing window only support can help');
         }
         $clock->instant=new DateTimeImmutable('2027-10-11T00:00:00Z');
         $controller->keep($stale,$ending->id);

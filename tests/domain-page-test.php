@@ -318,7 +318,7 @@ foreach([
     same([$covers,$remaining],[$notice['covers']??[],DomainPage::statusReason($d,$notice,$sheet)===null?null:$key],'Reason under the status: '.$case);
 }
 $usual=['nameservers','dns','registrar','auto_renew','contacts','lock','auth_code_email'];$late=array_values(array_diff($usual,['auto_renew']));
-$buttons=['renew','pay','renewal_support'];
+$buttons=['renew','pay','renewal_support','keep_support'];
 foreach([
     'active'=>[$pays,['status','expires','renewal_price'],$usual,'renew','auto_renew'],
     'paused'=>[$pays+['invoicesScheduled'=>false],['status','expires','renewal_price'],$usual,'renew','auto_renew'],
@@ -330,7 +330,7 @@ foreach([
     'last 30 days, invoice open'=>[$open+['daysLeft'=>16,'renewBy'=>'2027-02-28'],['status','expires','renew_by','invoice','due','auto_pay'],$usual,'pay','auto_renew'],
     'expired'=>[$expired+['renewNow'=>[]],['status','expires'],$late,'renewal_support',null],
     'expired, late renewal'=>[$expired+['renewNow'=>['url'=>'/domains/1/renew','terms'=>[1],'late'=>true]],['status','expires','renewal_price'],$late,'renew',null],
-    'ending'=>[$pays+['renewal'=>'Off','renewalOff'=>'cancellation','autoRenew'=>[]],['status','expires'],$usual,null,'support'],
+    'ending'=>[$pays+['renewal'=>'Off','renewalOff'=>'cancellation','autoRenew'=>[]],['status','expires'],$usual,'keep_support',null],
 ]as$state=>[$facts,$slots,$rows,$button,$opens]){
     $html=$render($d=$domain($facts),$summary($d));$page=domainPage($html);$keys=array_keys($page);
     same([$set($slots),$set($rows),$button===null?[]:[$button]],[$set(array_intersect($keys,array_keys(\Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::SLOTS))),$set(array_intersect($keys,$usual)),array_values(array_intersect($keys,$buttons))],'Slots, rows and the one button: '.$state);

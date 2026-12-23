@@ -97,12 +97,11 @@ $detail=static function(Operation $op)use($owners):array{
     $domain=$owners->present($op->domain->fresh());
     return domainPage(view('domains::show',['domain'=>$domain,'keys'=>['cancel-order'=>'key']])->render());
 };
-$ordered=$new('payment-processing-placeholder.com',false);
-$pays=static fn(string $status)=>App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$ordered->invoice_id,'amount'=>$ordered->amount,'fee'=>'0.00','status'=>$status]));
-$payment=$pays('processing');$processing=$detail($ordered);
-same(['processing','processing',[]],[$processing['status']['state'],$processing['invoice']['state']??null,array_intersect(['pay','cancel_order','due'],array_keys($processing))],'Payment in progress leaves no further payment or cancellation step');
-$payment->forceFill(['status'=>'failed'])->saveQuietly();
-foreach ([$ordered,$new('payment-transfer-placeholder.com',false,action:'transfer')] as $purchase) {
+foreach ([$new('payment-processing-placeholder.com',false),$new('payment-transfer-placeholder.com',false,action:'transfer')] as $purchase) {
+    $payment=App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$purchase->invoice_id,'amount'=>$purchase->amount,'fee'=>'0.00','status'=>'processing']));
+    $processing=$detail($purchase);
+    same(['processing','processing',[]],[$processing['status']['state'],$processing['invoice']['state']??null,array_intersect(['pay','cancel_order','due'],array_keys($processing))],'Payment in progress leaves no further payment or cancellation step');
+    $payment->forceFill(['status'=>'failed'])->saveQuietly();
     $bill=Invoice::findOrFail($purchase->invoice_id);$page=$detail($purchase);
     same(['unpaid','pending',[route('invoices.show',$bill)],[$bill->due_at->format('Y-m-d')]],[$page['status']['state'],$page['invoice']['state'],$page['invoice']['links'],$page['due']['dates']],'The unpaid order names its own invoice and deadline');
     same([true,[route('invoices.show',['invoice'=>$bill,'pay'=>1])],[]],[isset($page['cancel_order']),$page['pay']['links'],array_intersect(['expires','auto_renew','notice'],array_keys($page))],'Only order actions appear before payment');
@@ -111,6 +110,14 @@ foreach ([$ordered,$new('payment-transfer-placeholder.com',false,action:'transfe
     $list=storefrontDom(view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$row],1,25)])->render());
     same(1,$list->query('//a[@href="'.route('invoices.show',$bill).'"]')->length,'One invoice action on the list');
     same(null,DomainListRow::cells($row)['expires'],'No expiry read error before payment');
+    // Render both terminal and held order projections through the same page as the payable order.
+    $bill->forceFill(['status'=>'cancelled'])->saveQuietly();
+    $ended=$detail($purchase);
+    same(['cancelled',[]],[$ended['status']['state'],array_intersect(['pay','cancel_order','due'],array_keys($ended))],'No order actions after cancellation');
+    $bill->forceFill(['status'=>'paid'])->saveQuietly();
+    $purchase->forceFill(['state'=>'held','safe_code'=>'processing'])->saveQuietly();
+    $held=$detail($purchase);
+    same(['under_review',true,[]],[$held['status']['state'],isset($held['notice']),array_intersect(['pay','cancel_order','due'],array_keys($held))],'A held order shows the check without requesting payment');
 }
 $list=DomainListRow::expires($summary($paid));
 same($list,DomainPage::expires($owned($paid),$summary($paid),'/tickets/create'),'List and page share Expires');

@@ -419,8 +419,8 @@ final readonly class OwnedDomains
         if ($forms&&($order['state']??null)==='unpaid') {
             $invoiceLink=['id'=>$bill->id,'name'=>OwnerEvents::link($bill)[0],'url'=>$order['invoice'],'status'=>$order['processing']?'processing':'pending','action'=>$order['processing']?'open':'pay'];
             $renewalDue=$bill->due_at?->format('Y-m-d');
-            if (!$order['processing']) { $invoiceLink['left']=$in->left($bill); }
-            if (!in_array($bill->id,$in->paying(),true)) { $actions['cancel']=route('domains.domains.cancel-order',$d->id);$invoiceLink['shared']=AcquisitionRetirement::shared($bill); }
+            if (!$order['processing']) { $invoiceLink['left']=$in->left($bill);$invoiceLink['shared']=AcquisitionRetirement::shared($bill); }
+            if (!in_array($bill->id,$in->paying(),true)) { $actions['cancel']=route('domains.domains.cancel-order',$d->id); }
         } elseif ($forms&&($invoiceLink['action']??null)==='pay') { $invoiceLink['left']=$in->left($in->invoice($invoiceLink['id'],$d)); }
         $rejected=$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null;
         $page=new OwnedDomain($d->domain,$pill['label'],$pill['tone'],$d->provider_expires_at?->format('Y-m-d'),$renewal,$price,

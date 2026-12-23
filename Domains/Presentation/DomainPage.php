@@ -174,7 +174,7 @@ final class DomainPage
     { return isset($d->renewNow['url']) ? null : ($d->invoiceLink['status'] ?? $d->renewNow['status'] ?? $d->renewalInvoice['state'] ?? null); }
     /** The invoice's payment status in words, the same for customers and staff. */
     public static function invoiceWord(?string $state): string
-    { return ['pending' => 'Unpaid', 'processing' => __('invoices.payment_processing'), 'cancelled' => 'Cancelled'][$state] ?? self::INVOICE[$state] ?? self::INVOICE['review']; }
+    { return ['pending' => 'Unpaid', 'processing' => 'Payment processing', 'cancelled' => 'Cancelled'][$state] ?? self::INVOICE[$state] ?? self::INVOICE['review']; }
     /** What this customer's page shows and what each row opens now. $support is the ticket link, for a row only support can change. */
     public static function sheet(OwnedDomain $d, ?string $support = null): DomainSheet
     {
@@ -244,7 +244,8 @@ final class DomainPage
         $state = self::invoiceState($d);
         if ($state === null) { return null; }
         $goes = $d->renewNow['goes'] ?? $d->renewalInvoice['goes'] ?? null; $word = self::invoiceWord($state); $name = $d->invoiceLink['name'] ?? null;
-        return ['label' => ($d->order['state'] ?? null) === 'unpaid' ? 'Invoice' : self::PAID_LABEL, 'state' => $state, 'value' => $name === null ? $word : CustomerValues::invoice($name).' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support', ...match ($state) {
+        if (($d->order['state'] ?? null) === 'unpaid') { return ['label' => 'Invoice', 'state' => $state, 'value' => CustomerValues::invoice($name), 'url' => $d->invoiceLink['url']]; }
+        return ['state' => $state, 'value' => $name === null ? $word : CustomerValues::invoice($name).' ('.$word.')', 'url' => in_array($action, ['pay', 'open'], true) ? $d->invoiceLink['url'] : null, 'support' => $action === 'support', ...match ($state) {
             'pending' => $action === 'pay' && ($d->renewNow['declined'] ?? false) ? ['note' => self::DECLINED] : [],
             'processing', 'closed', 'cancelled' => [],
             'paid' => $goes ? ['note' => RenewalRepeatWait::GOES, 'at' => $goes] : [],
