@@ -74,7 +74,7 @@ final class DomainStates
         $op = $in->cycle($d); $invoice = $in->invoice($op?->invoice_id, $d);
         if (!$invoice || !self::current($op, $d)) { return []; }
         $cycle ??= self::readCycle($d, $in, $now); $read = $cycle['current'] ?? $cycle['retained'] ?? null;
-        $status = $invoice->status === 'pending' && $in->paymentProcessing($invoice) ? 'processing' : ($read['status'] ?? ($read ? 'pending' : null));
+        $status = $read ? $read['status'] ?? ($in->paymentProcessing($invoice) ? 'processing' : 'pending') : null;
         $held = in_array(self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now), false)[0], ['redemption', 'departure_suspected'], true);
         $action = $held ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
         return ['id' => (int) $invoice->id, 'name' => $invoice->number ?: 'Proforma #'.$invoice->id, 'url' => route('invoices.show', $invoice), 'paid' => $invoice->status === 'paid', 'status' => $status,
@@ -117,8 +117,8 @@ final class DomainStates
         $l = $in->ledger($d, collect([$cycle]));
         try { $invoice = DomainBilling::existingInvoice($cycle, $l, allowCancelled: true); } catch (\Throwable) { return ['current' => $review]; }
         $due = $invoice->due_at?->format('Y-m-d');
-        // Still pending after its deadline: under review until the writer, once AE has cleared its payments, closes it. A payment on its way still says so.
-        if ($invoice->status === 'pending' && RenewalCycles::expiredInvoice($cycle, $now)) { return ['current' => ['status' => $in->paymentProcessing($invoice) ? 'processing' : 'review'], 'due' => $due]; }
+        // Still pending after its deadline: under review until the writer, once AE has cleared its payments, closes it, also with a payment on its way.
+        if ($invoice->status === 'pending' && RenewalCycles::expiredInvoice($cycle, $now)) { return ['current' => ['status' => 'review'], 'due' => $due]; }
         $current = match (self::issuedState($cycle, $invoice, $d, $l)) {
             // A failed charge (Auto Pay or a card) leaves the invoice open: the page says so instead of only "Invoice ready".
             'pending' => ['invoice' => route('invoices.show', $invoice), ...($in->paymentDeclined($cycle, $invoice) ? ['declined' => true] : [])],
