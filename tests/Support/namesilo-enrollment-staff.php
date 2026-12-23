@@ -283,6 +283,12 @@ $setting->value=$original;$setting->save();expect($bindings->configurationAvaila
 $credential=$s->settings()->where('key','domains_credentials')->sole();$saved=$credential->value;$credential->value=json_encode(['api_key'=>'rotated-key']);$credential->save();
 same(false,$bindings->configurationAvailable($s->id),'Unreviewed key rotation refuses');$credential->value=$saved;$credential->save();
 config(['domains.namesilo_sandbox_enrollment.enabled'=>false]);same(false,$bindings->configurationAvailable($s->id),'Disabling enrollment fails closed');config(['domains.namesilo_sandbox_enrollment.enabled'=>true]);
+// A site that boots with it off pauses the account like any registrar that is off there.
+config(['domains.namesilo_sandbox_enrollment.enabled'=>false]);$offRegistry=new RegistrarRegistry;RegistrarFactories::bootstrap($offRegistry);
+app()->instance(AccountBindings::class,new AccountBindings($offRegistry));
+$off=\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status($s->fresh(),Account::where('server_id',$s->id)->sole());
+same([true,false],[$off['paused']??false,$off['act']??null],'A switched-off test account is paused and the fix is not in its credentials');
+app()->instance(AccountBindings::class,$bindings);config(['domains.namesilo_sandbox_enrollment.enabled'=>true]);
 $registry=app(RegistrarRegistry::class);config(['domains.namesilo_sandbox_enrollment.enabled'=>false]);$refuse(fn()=>$registry->reader($binding,['api_key'=>'synthetic-ote-key'],true),'Direct balance factory deployment guard');config(['domains.namesilo_sandbox_enrollment.enabled'=>true]);
 $liveBinding=new AccountBinding('namesilo',$s->id,Environment::Live,$a->stable_identity);$refuse(fn()=>$registry->reader($liveBinding,['api_key'=>'synthetic-ote-key'],true),'Direct balance factory environment guard');
 // Validate source/environment/key claims independently of the facts anchor, including forged local objects.

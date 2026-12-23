@@ -18,7 +18,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, A
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -60,9 +59,6 @@ final class RegistrarFacts
     public static function status(Server $server, ?Account $account, ?\Closure $sales = null): array
     {
         $configuration=app(AccountBindings::class)->configurationStatus((int)$server->id);
-        if ($configuration==='configuration_unavailable'&&$account&&NameSiloSandbox::enrolled($account)&&!NameSiloSandbox::enabled()) {
-            return AccountStatus::for($configuration,true,AccountStatus::TEST_MODE_OFF);
-        }
         if ($configuration==='configuration_unavailable'&&$account&&!app(AccountBindings::class)->hasRegistrar($account->registrar_key)) {
             return AccountStatus::paused(TldFacts::registrar($account->registrar_key).' is off in this site’s configuration.','Your site admin can turn it on.','Off in site settings', false);
         }

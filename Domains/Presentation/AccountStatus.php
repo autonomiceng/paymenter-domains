@@ -6,8 +6,6 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 final class AccountStatus
 {
     public const DEMO_PAUSED = 'Demo registrar off while Enom Test mode is on';
-    /** A NameSilo test account while test enrollment is off on this site. */
-    public const TEST_MODE_OFF = 'Test mode turned off on this site';
     /** key => [label, tone] */
     public const SET = [
         'active' => ['Active', 'success'], 'orders_paused' => ['Orders off', 'warning'], 'not_selling' => ['Not for sale', 'warning'],
