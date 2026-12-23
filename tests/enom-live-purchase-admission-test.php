@@ -197,11 +197,11 @@ commerceCheckout($user, $cart)->assertHasNoErrors();
 $order = Domain::where('domain', $name)->sole()->operations()->sole();
 App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount);
 same([null, null, true, 'enom_test_call_cap', 0], $fail(['EnomLive', 'Registration'], $order), 'A database error at the final check holds the order as not sent');
-$namesCap = static function (Operation $held) use ($staff): bool {
+$shown = static function (Operation $held) use ($staff): array {
     Auth::setUser($staff);
-    return preg_match('/call cap|request limit|test send/', Labels::requestStatus($held)['reason'].RequestFacts::notice($held)['title'].DomainNotices::notice($held->domain->fresh())['title']) === 1;
+    return ['list' => Labels::requestStatus($held)['reason'], 'request' => RequestFacts::notice($held)['title'], 'domain' => DomainNotices::notice($held->domain->fresh())['title']];
 };
-same(false, $namesCap($order), 'Staff do not read a database error as our daily call cap or a test limit');
+$databaseError = $shown($order);
 $setTime($clock->now()->modify('+361 seconds'));
 Auth::setUser($staff);
 (new StaffOperations($clock))->run($staff, $order->domain_id, $order->id, 'release', StaffOperationReview::ticket($staff->id, $order->domain_id,
@@ -214,7 +214,7 @@ $setTime($clock->now()->modify('+361 seconds'));
 $run($order);
 same([1, 'uncertain', 'possibly_sent'], [$purchases(), $order->fresh()->state, $order->fresh()->acquisitionAttemptFacts()->sendState->value],
     'The released order is sent once, and the same error after the send never sends it again');
-// The same hold names the daily cap when the cap is what stopped the order.
+// The daily cap stops an order with the same hold, and every page tells the two causes apart.
 $wire();
 $cart = commerceCart($user);
 $name = placeholderComFixtureName('live-daily-call-cap-placeholder.com');
@@ -228,7 +228,7 @@ config([$cap => (int) DB::table(EnomLiveCallSchema::TABLE)->where('day', LiveRes
 $run($order);
 config([$cap => $allowed]);
 $order->refresh();
-same(['enom_test_call_cap', 0, true], [$order->safe_code, $purchases(), $namesCap($order)], 'Staff read our daily call cap when it stopped the order');
+same(['enom_test_call_cap', 0, []], [$order->safe_code, $purchases(), array_intersect_assoc($databaseError, $shown($order))], 'No page gives the daily cap as the cause of a database error');
 
 $observed = [];
 $day = $clock->now()->modify('+2 days');

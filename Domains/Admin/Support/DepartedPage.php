@@ -55,7 +55,7 @@ final class DepartedPage
             $name = DepartureConfirm::invoice($o['invoice_id']);
             $line = match ($o['outcome'] ?? null) {
                 'cancelled_unpaid' => $name.', '.DepartedHistory::unpaidRenewal($d, $o),
-                'credited' => $name.', paid renewal, never sent to the registrar.',
+                'credited' => $name.', paid renewal, not completed.',
                 default => null };
             if ($line !== null) { $rows[] = Row::make('Renewal', Value::state(State::Cancelled, Reader::Staff, $line))->actions(Sheet::link('departed_invoice_'.$o['invoice_id'], 'Open invoice', Facts::invoiceUrl($o['invoice_id']))); }
         }

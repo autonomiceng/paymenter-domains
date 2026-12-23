@@ -65,7 +65,7 @@ final class DepartedHistory
             if (!is_array($outcome) || !is_int($outcome['invoice_id'] ?? null) || !in_array($outcome['outcome'] ?? null, ['cancelled_unpaid', 'credited'], true)) { continue; }
             $name = DepartureConfirm::invoice($outcome['invoice_id']);
             if ($outcome['outcome'] === 'credited') {
-                $rows[] = ['event' => $name.' cancelled', 'sub' => 'Paid renewal, never sent to the registrar.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
+                $rows[] = ['event' => $name.' cancelled', 'sub' => 'Paid renewal, not completed.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
                 // A card return as it stands now, with its own amounts, and the credit beside it while the refund is under way.
                 $renewal = $d->operations()->find($outcome['operation_id'] ?? 0); $status = $renewal ? ReceiptReturns::status($renewal) : null;
                 if ([$event, $words] = ReceiptReturns::words($status)) { $credits[] = ['event' => $event, 'sub' => $name.($status[0] === 'review' ? '.' : ': '.$words), 'status' => null, 'by' => 'System']; }
