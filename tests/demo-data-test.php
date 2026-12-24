@@ -25,14 +25,8 @@ foreach ([
     'demo Enom account'=>$account('enom','demo-enom'),
     'demo NameSilo account'=>$account('namesilo','demo-namesilo'),
 ] as $marker=>$model) { expect(DemoData::is($model),'Demo marker: '.$marker); }
-// Existing encrypted identities remain demo records; only canonical values are written by new seeds.
 same(['enom'=>'demo-enom','namesilo'=>'demo-namesilo'],DemoData::ACCOUNTS,'Neutral seed identities');
-$legacy=['enom'=>hex2bin('6265636f2d64656d6f2d656e6f6d'),'namesilo'=>hex2bin('6265636f2d64656d6f2d6e616d6573696c6f')];
-foreach ($legacy as $key=>$identity) {
-    expect(DemoData::is($account($key,$identity)),'Prior identity remains demo: '.$key);
-    expect(!DemoData::is($account($key,$identity.'-other')),'Prior identity requires an exact match: '.$key);
-    expect(!DemoData::is($account($key==='enom'?'namesilo':'enom',$identity)),'Prior identity stays with its registrar: '.$key);
-}
+expect(!DemoData::is($account('enom','demo-namesilo'))&&!DemoData::is($account('enom','demo-enom-other')),'A demo name counts only whole, and with its own registrar');
 // Real records are never tagged.
 foreach ([
     'domain'=>$domain(['checkout'=>['invoice_id'=>9]]), 'domain without snapshot'=>new Domain,
@@ -67,13 +61,11 @@ FoundationSchema::install();
 same('',DemoTag::banner(),'No banner on a system without demo accounts');
 fixtureAccount(1,'enom','reseller-account');
 same('',DemoTag::banner(),'Real accounts do not raise the banner');
-fixtureAccount(2,'enom',$legacy['enom']);
+fixtureAccount(2,'enom',DemoData::ACCOUNTS['enom']);
 $banner=storefrontDom(DemoTag::banner());
 same('Test system. Records tagged Demo are seeded examples.',preg_replace('/\s+/',' ',trim($banner->query('//*[@role="note"]')->item(0)?->textContent??'')),'Banner text');
 $stored=Account::where('server_id',2)->sole();
-expect(DemoData::present(),'Prior encrypted demo identity raises the banner');
+expect(DemoData::is($stored)&&DemoData::present(),'A saved demo account raises the banner');
 config(['domains.enom_identity.environment'=>'test']);
-expect(DemoData::paused($stored->fresh()),'Prior encrypted demo identity keeps its paused rule');
-fixtureAccount(3,'enom',DemoData::ACCOUNTS['enom']);
-expect(DemoData::is(Account::where('server_id',3)->sole()),'New seed uses the canonical demo identity');
+expect(DemoData::paused($stored->fresh()),'A saved demo account keeps its paused rule');
 $nativeSuccessful=true;echo "Demo data checks passed.\n";

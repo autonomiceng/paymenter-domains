@@ -16,11 +16,6 @@ final class DemoData
     public const TEST_PAYMENTS_TOOLTIP = 'Registrar test environment. Nothing is real at the registrar. Payments are test payments and nothing real is charged.';
     public const BANNER = 'Test system. Records tagged Demo are seeded examples.';
     public const ACCOUNTS = ['enom' => 'demo-enom', 'namesilo' => 'demo-namesilo'];
-    // Exact prior identities remain readable; new seeds use ACCOUNTS.
-    private const LEGACY_ACCOUNT_DIGESTS = [
-        'enom' => '2ae8d6b65218901fdcaec38a725a9a79412852e9c96b5183f583a7d6858db828',
-        'namesilo' => 'b0dce7e4120b7a3e71c57aa7c3d8870af8129535efd0961c5deb28291b507465',
-    ];
     private const MARKER = 'offline_demo';
     public static function is(mixed $model): bool
     {
@@ -37,9 +32,8 @@ final class DemoData
     private static function account(Account $account): bool
     {
         try {
-            $key=$account->registrar_key;$identity=$account->stable_identity;
-            return isset(self::ACCOUNTS[$key]) && ($identity === self::ACCOUNTS[$key]
-                || (is_string($identity) && hash('sha256',$identity) === self::LEGACY_ACCOUNT_DIGESTS[$key]));
+            $key=$account->registrar_key;
+            return isset(self::ACCOUNTS[$key]) && $account->stable_identity === self::ACCOUNTS[$key];
         }
         catch(\Throwable){return false;}
     }
