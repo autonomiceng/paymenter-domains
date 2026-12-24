@@ -97,17 +97,9 @@ $cases['notice-stays-due']=static function()use($fixed,$viewer):void {extract($f
 // Paused DNSSEC retains its observed state and records.
 $cases['ds-records']=static function()use($fixed):void {extract($fixed);
     $pin();
-    // Present the retained inventory with NameSilo's default unsupported DS-change policy.
-    $record=$d->fresh();$record->registrar_key='namesilo';
-    $p=$record->observation;$p['records']=[...$p['records'],'identity'=>ObservationRecords::identity($record),
-        'format'=>1,'capability_revision'=>'namesilo-records-1',
-        'expected_families'=>['dns'=>'unsupported','srv'=>'unsupported','ds'=>'supported','glue'=>'supported']];
-    $record->observation=$p;
-    $domain=DsState::owner($owners->present($d->fresh()),$record,true);
-    $domain=new OwnedDomain(...[...get_object_vars($domain),'departureSuspected'=>true]);
-    same(true,$domain->management['ds']['off'],'DS changes remain unsupported');
-    same([],$domain->management['ds']['actions'],'Unsupported DS changes expose no actions');
-    $records=$domain->management['ds']['records'];expect(!empty($records),'The policy retains observed DS records');
+    \App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
+    $domain=new OwnedDomain(...[...get_object_vars($owners->present($d->fresh())),'departureSuspected'=>true]);
+    $records=$domain->management['ds']['records'];expect(!empty($records),'The pause keeps the observed DS records');
     $html=view('domains::management.owner-management',['domain'=>$domain,'caps'=>['ds']])->render();
     $dom=Dom\HTMLDocument::createFromString('<!doctype html><meta charset="utf-8">'.$html,LIBXML_NOERROR);
     $row=$dom->getElementById('ds');

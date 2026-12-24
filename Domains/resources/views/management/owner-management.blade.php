@@ -23,8 +23,7 @@
     $state = $section['state'] ?? null;
     // Stopped reads need our team, so they promise no time. When the page notice says so, with the one Contact support, the rows stay quiet.
     $waits = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::checkHeld($domain) ? (\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::readHeldSaid($notice ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::TEAM_CHECK) : $fills('within a day');
-    $dsRefusal = $section['off'] ?? false;
-    $familyLabel = !$dsRefusal && $prepared === null && isset($section['family']) && empty($section['family']['limited']) && !($section['family_only'] ?? false) && !($cap === 'nameservers' && !($section['current'] ?? []) && ($section['family']['state'] ?? null) === 'unknown');
+    $familyLabel = $prepared === null && isset($section['family']) && empty($section['family']['limited']) && !($section['family_only'] ?? false) && !($cap === 'nameservers' && !($section['current'] ?? []) && ($section['family']['state'] ?? null) === 'unknown');
     // The family status beside the label says Missing, Checking or Partial. A full read shows no status, so the value says what was found.
     $familyState = $familyLabel ? ($section['family']['state'] ?? null) : null;
     // While the demo registrar is paused, synced values are unknown: nothing to do until it resumes.
@@ -63,7 +62,7 @@
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Email code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
 @elseif ($action === 'support' && $prepared === null)
 {{-- No read of ours sees these records, so the row has no value, only the ticket below. --}}
-@elseif (!$display && !$glue && ($section['family_only'] ?? false) && !($section['off'] ?? false) && !($section['progress']['pending'] ?? false))
+@elseif (!$display && !$glue && ($section['family_only'] ?? false) && !($section['progress']['pending'] ?? false))
 <span class="domains-row__v">@include('domains::management.record-family-status',['family'=>$section['family'],'asValue'=>true])</span>
 @elseif ($section['progress']['pending'] ?? false)
 <span class="domains-row__v">
@@ -83,8 +82,6 @@
 <span class="domains-row__v">{{ $value::state($st::NotReadYet, $customer) }}</span>
 @elseif ($cap === 'nameservers')
 <span class="domains-row__v">@if (!($section['current'] ?? []) && \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::initialRead($domain)){{ $value::state($st::Checking, $customer) }}@elseif (!($section['current'] ?? []))<x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@else @include('domains::management.nameserver-list', ['servers' => $section['current']])@endif</span>
-@elseif ($dsRefusal)
-<span class="domains-row__v">@if ($records !== null && ($section['family']['state'] ?? null) !== 'unsupported'){{ $value::plain($records ? $plain::On : $plain::Off) }}@elseif (isset($section['family']))@include('domains::management.record-family-status',['family'=>$section['family']])@else{{ $value::state($st::NotReadYet, $customer) }}@endif</span>
 @elseif ($prepared !== null && ($elsewhere || !$partial))
 <span class="domains-row__v">{{ $elsewhere ? 'Live records at your DNS host' : $sheet::saved($prepared) }}@if ($elsewhere && $prepared && !$partial)<span class="domains-sub">{{ $sheet::saved($prepared) }}</span>@endif</span>
 @elseif ($cap === 'dns')
@@ -102,7 +99,7 @@
 <span class="domains-row__v"><span class="domains-card__v" @if ($section['progress']['accepted'] ?? false) role="status" @endif>{{ ($section['progress']['accepted'] ?? false) ? $section['progress']['text'] : $section['recipient'] }}</span> @if (isset($section['progress']['again'])) <span class="domains-sub">{{ \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::EMAIL_AGAIN }}@include('domains::partials.moment', ['at' => $section['progress']['again']]).</span>@endif @if (isset($section['transferFrom'])) <span class="domains-sub">{{ $section['transferFrom'] }}</span>@endif</span>
 @endif
 @if (!$paused)
-@if ($checking && !$dsRefusal && $wait = ['nameservers' => 'Edit', 'contacts' => 'Edit', 'ds' => 'Add DS record', 'lock' => 'Change', 'privacy' => ($section['free'] ?? false) ? 'Turn on' : 'Add'][$cap] ?? null)
+@if ($checking && $wait = ['nameservers' => 'Edit', 'contacts' => 'Edit', 'ds' => 'Add DS record', 'lock' => 'Change', 'privacy' => ($section['free'] ?? false) ? 'Turn on' : 'Add'][$cap] ?? null)
 <span class="domains-row__a"><button class="domains-a domains-linkbtn" type="button" aria-disabled="true" disabled>{{ $wait }}</button></span>
 @elseif ($action === 'nameservers')
 <span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="Edit nameservers">Edit</a></span>
@@ -124,9 +121,6 @@
     'risk' => \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::NAMESERVERS_RISK])
 </form>
 @endcomponent
-@elseif ($dsRefusal)
-<span class="domains-row__a domains-help" data-help><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="ds-refusal" aria-expanded="false" aria-controls="ds-refusal">Add DS record</button>
-<span class="domains-help-pop" id="ds-refusal">{{ $section['reason'] }}</span></span>
 @elseif ($action === 'dns')
 <span class="domains-row__a"><a class="domains-a" href="{{ $section['url'] }}" @if ($partial || $prepared === null) aria-label="Edit {{ $label }}" @endif>{{ match ($partial ? null : $prepared) { null => 'Edit', 0 => 'Prepare records', default => 'Edit saved records' } }}</a></span>
 @elseif ($action === 'glue' || $action === 'glue_add')
@@ -185,7 +179,7 @@
 @endif
 @if ($action === 'support')<span class="domains-row__a">@include('domains::partials.contact-support', ['supportLabel' => 'Open a ticket'])</span>@endif
 @if ($action === 'hosting')<span class="domains-row__a"><a class="domains-a" href="{{ route('services.show', $section['family']['hosting']) }}">Open hosting</a></span>@endif
-@if ($cap==='ds' && ($departurePaused || ($section['off']??false)))<span class="domains-row__v">@if ($section['records'] ?? [])<span class="domains-sub">Observed DS records</span>@foreach ($section['records'] as $ds)<span class="domains-sub domains-mono">Key tag {{ $ds['key_tag'] }}, algorithm {{ $ds['algorithm'] }}, digest type {{ $ds['digest_type'] }}: {{ $ds['digest'] }}</span>@endforeach @endif</span>@endif
+@if ($cap==='ds' && $departurePaused)<span class="domains-row__v">@if ($section['records'] ?? [])<span class="domains-sub">Observed DS records</span>@foreach ($section['records'] as $ds)<span class="domains-sub domains-mono">Key tag {{ $ds['key_tag'] }}, algorithm {{ $ds['algorithm'] }}, digest type {{ $ds['digest_type'] }}: {{ $ds['digest'] }}</span>@endforeach @endif</span>@endif
 @if ($cap==='dns' && $domain->dnsNotice && empty($section['unavailable']))<span class="domains-row__v domains-row__full domains-sub">{{ $domain->dnsNotice }}</span>@endif
 {{-- The editor lists the records, so the row lists them only without one. --}}
 @if ($inventory && !($section['actions'] ?? []))<div class="domains-row__v domains-row__full">@include('domains::management.dns-inventory')</div>@endif

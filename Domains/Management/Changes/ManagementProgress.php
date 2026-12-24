@@ -111,7 +111,7 @@ final class ManagementProgress
             $op->safe_code==='management_retired'=>'Replaced by your latest choice.',
             $refused=>self::nameserversRefused($op),
             ManagementEvidence::staffFailed($op)=>$op->action==='auth_code_email'?RequestStatus::EMAIL_NOT_CONFIRMED:RequestStatus::NOT_CONFIRMED.self::CHECK_FIRST,
-            $op->safe_code==='nameservers_ds'=>RequestStatus::UNSENT.(($wait=DsState::nameserversWait($d))===null?self::TRY_AGAIN:' '.DsState::waitText($wait,DsState::off($d))),
+            $op->safe_code==='nameservers_ds'=>RequestStatus::UNSENT.(($wait=DsState::nameserversWait($d))===null?self::TRY_AGAIN:' '.DsState::waitText($wait)),
             $op->safe_code==='glue_host_exists'=>'This record already exists. Edit it to use '.$op->policy['management']['input']['ip'].'.',
             default=>(ManagementEvidence::outcome($op)===RequestStatus::UNSENT?RequestStatus::UNSENT:($op->action==='auth_code_email'?'The auth code email request failed.':'The '.(['lock'=>'transfer lock','nameservers'=>'nameservers','contacts'=>'contacts','dns'=>'DNS records','srv'=>'SRV records','privacy'=>'WHOIS privacy','ds'=>'DNSSEC','glue'=>'glue records'][$op->action==='srv'?'srv':self::setting($op->action)]??'change').' change failed.')).self::TRY_AGAIN,
         };

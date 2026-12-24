@@ -307,8 +307,7 @@ final readonly class OwnedDomains
         try { $contactOperations=$forms?self::pageContactOperations($d,$entries):collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
         if ($forms) {
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
-            if ($d->registrar_key==='enom') { $labels+=['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DNSSEC']; }
-            if ($d->registrar_key==='namesilo') { $labels+=['dns'=>'DNS records']; }
+            $labels+=['dns'=>'DNS records',...(RegistrarRegistry::dnsDelta($d->registrar_key)?[]:['srv'=>'SRV records']),'ds'=>'DNSSEC'];
             $dnsStopped=DepartureChecks::dnsStopped($d)!==null;
             foreach ($labels as $cap=>$label) {
                 // Even without an editor or an active registrar connection, keep the saved records for copying.
@@ -358,6 +357,7 @@ final readonly class OwnedDomains
             }
             // The types the page offers, and the rows we can only show.
             if (isset($management['dns'])) { $management['dns']+=['fixed'=>$records['dns_fixed']??[],'types'=>RegistrarRegistry::dnsTypes($d->registrar_key)]; }
+            if (isset($management['ds'])) { $management['ds']['types']=RegistrarRegistry::dsTypes($d->registrar_key); }
         }
         $renewal=$state->renewal; $price=null;
         try { if($service?->currency_code==='USD'){$price=MoneyDisplay::charge($in->price($d,$service,$this->clock->now()));} } catch(\Throwable){}

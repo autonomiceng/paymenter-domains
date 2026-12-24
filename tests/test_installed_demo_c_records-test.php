@@ -235,8 +235,6 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     $customer=domainPage(view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render());
     $staff=domainPage($staffPage($actor)->assertActionEnabled('sync_now')->html());
     $ds=$staff['ds'];
-    $refusal=DsState::refusal($staffDomain);
-    $check($refusal&&substr_count($ds['text'],$refusal)===1,$case.' failed read keeps the staff DS policy refusal');
     $same($case==='held'?1:0,count($ds['dates']),'Only the previously confirmed DS inventory has a date');
     foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$read){
         $same(1,count($read['notices']),$case.' one '.$reader.' notice');

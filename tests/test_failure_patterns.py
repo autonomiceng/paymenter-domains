@@ -61,7 +61,6 @@ DATABASE = {
     'NameSilo/ObservationReader.php': (1, 'As above.'),
     'Enom/Registration.php': (2, 'The accepted purchase outlives every later step.'),
     'NameSilo/Registration.php': (1, 'As above.'),
-    'NameSilo/DsRegistryPolicy.php': (1, 'Reviewed facts in memory: no query.'),
     'NameSilo/Api/CurlTransport.php': (1, 'A callback that fails means not sent.'),
 }
 

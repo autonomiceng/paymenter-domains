@@ -3,25 +3,17 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DsRegistryPolicy;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords, ObservationWork};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
-/** Presentation only: an Off policy never certifies an empty DS inventory. */
+/** What our pages say about a domain's DS records. */
 final class DsState
 {
-    public const CUSTOMER='DS changes are not offered for this TLD yet. Contact support if you need DNSSEC.';
-    public const STAFF='DS record changes are not supported for this TLD yet, so DNSSEC changes stay off.';
     /** The switch while nobody has read the domain's DS records: to the customer, and to staff, who can read them. */
     public const UNREAD='We couldn’t check DNSSEC. Try again, or open a ticket.', UNREAD_STAFF='We couldn’t check DNSSEC. Sync the domain and try again.',
-        UNSIGNED='These nameservers don’t support DNSSEC. To use DNSSEC, choose nameservers that do.';
-    /** A DS record blocks a switch, and our pages can't remove it (off): to the customer, and to staff. */
-    public const REMOVE='Open a ticket to have the DS record removed before switching nameservers.',
-        REMOVE_STAFF='Remove the DS record in the registrar account, then select Sync now before switching nameservers.';
-    public static function off(Domain $d): bool
-    { return $d->registrar_key==='namesilo'&&(new DsRegistryPolicy)->snapshot($d->domain)===null; }
-    /** Why staff can't change DS records on this TLD, naming it; null when they can. */
-    public static function refusal(Domain $d): ?string
-    { return self::off($d)?($d->tld?str_replace('this TLD','.'.$d->tld,self::STAFF):self::STAFF):null; }
+        UNSIGNED='These nameservers don’t support DNSSEC. To use DNSSEC, choose nameservers that do.',
+        KEY_RECORDS='You can’t change DNSSEC for this domain here. Open a ticket.',
+        REMOVE='Remove all DS records in DNSSEC before switching nameservers.',
+        REMOVE_STAFF='Ask the customer to remove all DS records in DNSSEC before switching nameservers.';
     /** What a switch of nameservers waits for: a DS record (true), DS records nobody read yet (false), or the day after the last one went.
      * Others can remember the record that long, and would refuse every answer from other nameservers. Null when nothing does. */
     public static function nameserversWait(Domain $d): \DateTimeImmutable|bool|null
@@ -39,11 +31,11 @@ final class DsState
             ->where('account_fingerprint',$d->account_fingerprint)->latest('completed_at')->first()?->completed_at?->toImmutable()->modify('+1 day');
         return $removed>app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()?$removed:($unread?false:null);
     }
-    /** What the customer reads for that wait. $off: this domain's DS changes are off. */
-    public static function waitText(\DateTimeImmutable|bool $wait,bool $off=false): string
+    /** What the customer reads for that wait. */
+    public static function waitText(\DateTimeImmutable|bool $wait): string
     {
         return match($wait) {
-            true=>$off?self::REMOVE:'Remove the DS record in DNSSEC before switching nameservers.',false=>self::UNREAD,
+            true=>self::REMOVE,false=>self::UNREAD,
             default=>'You can switch on '.StaffTime::local($wait->getTimestamp())->format('M j, Y \a\t g:i A T').'.',
         };
     }
@@ -53,7 +45,6 @@ final class DsState
         $management=$page->management;
         $progress=self::progress($d)['ds']??null;
         if(isset($management['ds'])&&$progress&&!($progress['settled']??false)){$management['ds']['progress']=$progress;}
-        if(self::off($d)){$management['ds']=[...($management['ds']??[]),'label'=>'DNSSEC','off'=>true,'actions'=>[],'url'=>null,'reason'=>self::CUSTOMER,'progress'=>$progress,'records'=>ObservationProjection::sections($d)['ds']['facts']['records']??null];}
         $history=array_values(array_filter($page->progress,fn($row)=>($row['label']??null)!=='DNSSEC'));
         foreach($d->operations()->whereIn('action',['ds_add','ds_delete'])->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->orderByDesc('id')->limit(25)->get() as $op){
             $event=self::event($op,$d);$history[]=['label'=>'DNSSEC','state'=>$event['state'],'note'=>$event['text'],'date'=>$op->updated_at?->toIso8601String(),'retry'=>false,'by'=>(int)$op->authorized_by!==(int)$d->user_id?'Staff':null];
@@ -77,15 +68,15 @@ final class DsState
         }
         try{$records=ObservationProjection::sections($d)['ds']['facts']['records']??null;}catch(\Illuminate\Contracts\Encryption\DecryptException){$records=null;}
         $fact=['value'=>$records===null?'Unknown':($records===[]?'Off':'On'),'tone'=>'gray','url'=>null,'demo'=>false,'help'=>null,
-            'sub'=>trim((($refusal=self::refusal($d))?$refusal.' ':'').($records===null?(in_array($d->status,['registration_pending','transfer_pending'],true)?'Records can be checked after registration or transfer finishes.':(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::syncNow($d)?'Use Sync now to read them.':'')):($records===[]?'The registrar confirmed there are no DS records.':implode('; ',array_map(fn($ds)=>'Key tag '.$ds['key_tag'].', algorithm '.$ds['algorithm'].', digest type '.$ds['digest_type'].': '.$ds['digest'],$records)))))?:null];
+            'sub'=>($records===null?(in_array($d->status,['registration_pending','transfer_pending'],true)?'Records can be checked after registration or transfer finishes.':(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::syncNow($d)?'Use Sync now to read them.':'')):($records===[]?'The registrar confirmed there are no DS records.':implode('; ',array_map(fn($ds)=>'Key tag '.$ds['key_tag'].', algorithm '.$ds['algorithm'].', digest type '.$ds['digest_type'].': '.$ds['digest'],$records))))?:null];
         $progress=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['ds']??null;
         if($progress&&($op=$d->operations()->whereKey($progress['id'])->first())&&!($progress['settled']??false)){
             $event=self::event($op,$d,true);$fact['value']=$event['state'];$fact['tone']=$event['tone'];
             $fact['progress']=['text'=>$event['text'],'request'=>$op->id,'waiting'=>$progress['pending']??false,'tone'=>$event['tone']];
         }
-        if($initialRead&&$records===null&&!isset($fact['progress'])){$fact['value']=Missing::NOT_READ;$fact['sub']=$refusal;}
+        if($initialRead&&$records===null&&!isset($fact['progress'])){$fact['value']=Missing::NOT_READ;$fact['sub']=null;}
         // A stopped read won't confirm DS records, so the row is a plain red Missing; the page notice names Resume sync.
-        if($records===null&&!isset($fact['progress'])&&!self::off($d)&&ObservationWork::stopped($d)){$fact['value']=null;$fact['sub']=null;}
+        if($records===null&&!isset($fact['progress'])&&ObservationWork::stopped($d)){$fact['value']=null;$fact['sub']=null;}
         return $fact;
     }
     public static function event(Operation $op,Domain $d,bool $staff=false): array
@@ -103,7 +94,18 @@ final class DsState
         if(in_array($op->state,['uncertain','held'],true)||$op->state==='succeeded'||$op->state==='rejected'&&!$resolved){
             return ['state'=>'Under review','tone'=>$staff?'warning':'info','text'=>$staff?'The result is not confirmed. Check request #'.$op->id.' before sending another change.':'We could not confirm the result yet.'];
         }
-        if($op->state==='rejected'&&$resolved){return ['state'=>'Failed','tone'=>'danger','text'=>$staff?'Check request #'.$op->id.'.':'The registrar did not accept this change. Contact support.'];}
+        if($op->state==='rejected'&&$resolved){
+            $next=$staff?' Check request #'.$op->id.'.':' Open a ticket.';
+            $text=match(ManagementEvidence::outcome($op)){
+                RequestStatus::REFUSED=>$staff?'The registrar refused the DS change.'.$next:($op->action==='ds_add'
+                    ?'The registrar rejected the DS record. Check the values with your DNS provider. If they match, open a ticket.'
+                    :'The registrar refused to remove the DS record.'.$next),
+                RequestStatus::UNSENT=>$op->safe_code==='ds_unsigned'?self::UNSIGNED:'We couldn’t send the DS change.'.$next,
+                RequestStatus::NOT_CONFIRMED=>'We couldn’t confirm the DS change.'.$next,
+                default=>'We couldn’t make the DS change.'.$next,
+            };
+            return ['state'=>'Failed','tone'=>'danger','text'=>$text];
+        }
         $sealed=$op->managementAttempt()?->sealed()??false;
         if(!$sealed){return ['state'=>'Waiting','tone'=>'info','text'=>$staff?'Waiting for the registrar DS check. Nothing was sent. Check request #'.$op->id.'.':'Waiting for the DS check. Nothing was sent.'];}
         $slow=$op->created_at&&$op->created_at->getTimestamp()<=now()->getTimestamp()-30;

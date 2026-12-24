@@ -1,58 +1,33 @@
-# NameSilo DS policy and sequence
+# NameSilo DS records
 
-NameSilo DS records are read-only today. The write path below exists and stays off.
+DS records follow the same rule at both registrars: we send the change, the registrar accepts or refuses it, and we read
+the list back. No setting says which TLDs take DS records. `RegistrarRegistry::dsTypes` holds the algorithms and digest
+types each registrar takes, and the form offers only those. A record already at the registrar can always be removed.
 
-## Deployment contract
+NameSilo has two input modes, DS and [public key](https://www.namesilo.com/support/v2/articles/domain-manager/ds-records),
+and doesn't say which TLDs use which. A listed row without a digest means public keys. `Ds::keyRecords` finds it before
+any write, and the customer reads `DsState::KEY_RECORDS`. We have not seen such a row on OTE yet.
 
-`DsRegistryPolicy::DEPLOYMENT_FACTS` is **[]**. No real suffix qualifies from saved evidence; .com/.net/.org
-remain Off. API examples, IANA numbers and registry signing keys do not establish child-DS acceptance.
-Only deployment review may change this constant; there is no customer/staff allowlist setting.
-The [2026-11-11 source review](namesilo-ds-evidence.md) records the remaining provider and registry gaps.
+## Wire
 
-Facts use the envelope `['format'=>1,'entries'=>[suffix=>fact]]`. Each complete fact includes matching `suffix`,
-`input=ds|key`, integer algorithm/digest sets, explicit `combinations` of algorithm/digest_type pairs,
-`source`, `version`, ISO `reviewed_at`/`valid_until`, and `expiry_policy=refuse`.
-Policy requires an explicit clock, `reviewed_at <= now < valid_until`, DS input and an allowed pair.
-Unknown versions, key-only, malformed or expired facts grant nothing. Select the longest **raw** suffix before
-filtering validity; invalid longer facts cannot fall back to a broader entry. A suffix itself is never a domain.
+`dnsSecListRecords` sends `domain`. `dnsSecAddRecord` and `dnsSecDeleteRecord` send `domain`, `digest`, `keyTag`,
+`digestType` and `alg`. A record has no ID: the four values name it. `DsMapping` stays outside `RegistrarRequest`, and its
+diagnostics leave out the domain and the values.
 
-`DsRegistryPolicy::snapshot(name)` and the port's `dsMutationPolicy(name)` return the full validated fact
-plus `format=1`, or null. Null grants no NameSilo mutation. Enom's existing behavior has no new policy veto.
-DS changes live in the runtime's `NameSilo\Management`, beside DNS records.
+`Ds::inventory` says complete, partial or unknown. Only a JSON list or NameSilo's exact "no DS records" reply is
+complete. Duplicate keys, extra fields, malformed rows or another envelope are not. Digests have 40, 64 or 96 hex characters
+for types 1, 2 and 4. Bounds: 50 rows, 1 MiB, JSON depth 24.
 
-## Exact tuple protocol
+## One change
 
-Saved NameSilo list/add/delete docs define `dnsSecListRecords`, `dnsSecAddRecord`, `dnsSecDeleteRecord`.
-List sends `domain`; add/delete send `domain`, `digest`, `keyTag`, `digestType`, `alg`. No invented record ID.
-Descriptors remain outside `RegistrarRequest`; diagnostics/serialization omit domain/tuple and restoration refuses.
+A DS change is a [sequence](management-sequence.md) of one step:
 
-`Ds::inventory` preserves complete/partial/unknown. Only an explicit JSON list, including `[]`, can be complete.
-Missing/null/object collections, duplicate JSON keys or unknown envelopes cannot establish empty state.
-Malformed rows and extra collection metadata withhold completeness; valid partial siblings may survive.
-All tuple fields participate; digests normalize uppercase. Recognized wire lengths: digest 1=40, 2=64, 4=96 hex.
-Those syntax checks grant no registry support. Bounds: 50 rows, 1 MiB, JSON depth 24.
+- `plan` reads the list. It refuses to add a record that is there, to remove one that isn't, and to remove the last one
+  without `confirm_last_delete`, which carries the answer of the form's confirm step.
+- `prepare` checks the current nameservers in the ownership reply before an add. The registrar’s own DNS does not sign the zone, so an add stops there. For either action, it reads the list again and stops if it changed.
+- `observe` proves the exact change with every other record kept (`Ds::confirm`). An acknowledgement alone proves nothing.
+  A refusal ends the request once the complete list is still the one it started from.
 
-## Management port
-
-`new Management(binding, exchange, facts=[], clock)` uses the [sequence interface](management-sequence.md).
-`validate('ds_add'|'ds_delete', ['ds'=>tuple, 'confirm_last_delete'=>bool?], name)` refuses unsupported policy
-before reads. `plan` independently reads owned Active identity and complete DS inventory, rejects duplicate adds
-or absent deletes, and emits exactly one same-action child step. Last-record deletion requires the confirmation
-flag. The complete policy freezes at `policy.management.sequence.preimage.ds_policy`, alongside the exact records.
-
-`prepare` rechecks frozen-vs-current policy and independent unchanged inventory. The inherited engine's one-use
-grant, identity/generation/configuration stamp, reservations, read budget and deadline remain authoritative.
-`apply` can send only the exact named tuple through that grant. Acknowledgement alone cannot complete it.
-`observe` reads owned identity and inventory independently, proving the exact addition/deletion with all siblings
-preserved. Final deletion needs explicit complete `[]`. It returns `confirmed` and encrypted server-only
-`facts.sequence_preimage`; malformed or partial reads remain unconfirmed. Already sent requests may reconcile
-from their frozen rule after expiry/revocation; a changed/expired current rule cannot grant another send.
-
-## Page rules
-
-- Current customer: DS Off, plain support wording. Staff: missing reviewed registry facts and evidence next step.
-- Eligible editor: full `dsMutationPolicy` gives allowed pairs/sets and suffix; enforce the pair, not their cross product.
-- Final delete: exact full tuple plus `confirm_last_delete=true`; a generic success acknowledgement is insufficient.
-- Before send: complete inventory required. After send: existing queued/uncertain/read-only checking states.
-  `confirmed=false` is never empty; use inventory state. Confirmed final delete requires complete empty inventory.
-- Keep source/version/review reasons staff-only.
+Proved through the owner page's own code on OTE on 2026-12-23, on one `.com`: algorithm 15 with digest type 4 was added,
+read back exactly and removed as the last record, and the list was empty again. The domain was on NS1 and NS2.NAMESILO.COM,
+since OTE accepts no other hosts. Our rule counts only NameSilo's `dnsowl.com` hosts as the registrar's own.

@@ -36,6 +36,11 @@ $dnsExchange=static function($origin,$cmd,$p,$timeout)use($wire,$managementExcha
     }else{
         $wire->writes[]=$cmd;$old=null;
         if($answer=$wire->answer?->__invoke($cmd)){return is_string($answer)?$answer:json_encode(['request'=>['operation'=>$cmd],'reply'=>$answer],JSON_THROW_ON_ERROR);}
+        if(str_starts_with($cmd,'dnsSec')){
+            $row=['keyTag'=>(string)$p['keyTag'],'algorithm'=>(string)$p['alg'],'digestType'=>(string)$p['digestType'],'digest'=>$p['digest']];
+            $wire->ds=$cmd==='dnsSecAddRecord'?[...$wire->ds,$row]:array_values(array_filter($wire->ds,fn($r)=>$r!==$row));
+            return json_encode(['request'=>['operation'=>$cmd],'reply'=>$reply],JSON_THROW_ON_ERROR);
+        }
         foreach($wire->records as $i=>$r){if($r['record_id']===($p['rrid']??null)){$old=$r;unset($wire->records[$i]);}}
         if($cmd!=='dnsDeleteRecord'){$id='made'.(++$wire->next);$reply['record_id']=$id;
             $wire->records[]=['name'=>$p['rrhost']===''?'@':$p['rrhost'],'type'=>$p['rrtype']??$old['type'],'address'=>$p['rrvalue'],'mx_pref'=>$p['rrdistance']??10,'record_id'=>$id,'ttl'=>$p['rrttl']];}

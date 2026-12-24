@@ -3,21 +3,22 @@
 declare(strict_types=1);
 // Registered paired protocol harness supplies bootstrap.
 
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Ds, DsRegistryPolicy};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DsMapping;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Ds, DsMapping};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Outcome;
 
 expect(method_exists(Ds::class, 'readback'), 'independent DS tuple readback exists');
 expect(method_exists(Ds::class, 'acknowledgement'), 'DS acknowledgement separate from readback');
 $row = ['key_tag' => 12345, 'algorithm' => 13, 'digest_type' => 2, 'digest' => str_repeat('AB', 32)];
 $sibling = array_replace($row, ['key_tag' => 23456]);
-$policy = new DsRegistryPolicy(['format'=>1, 'entries'=>['example'=>[
-    'suffix'=>'example', 'input'=>'ds', 'algorithms'=>[13], 'digest_types'=>[2],
-    'combinations'=>[['algorithm'=>13, 'digest_type'=>2]], 'source'=>'synthetic', 'version'=>'rule-1',
-    'reviewed_at'=>'2026-11-01T00:00:00+00:00', 'valid_until'=>'2026-12-01T00:00:00+00:00',
-    'expiry_policy'=>'refuse']]], new DateTimeImmutable('2026-11-04T12:00:00+00:00'));
-$add = DsMapping::add('example.example', $row, $policy);
-$delete = DsMapping::delete('example.example', $row, $policy);
+$add = DsMapping::add('example.example', $row);
+$delete = DsMapping::delete('EXAMPLE.EXAMPLE.', $row);
+foreach ([[$add, 'dnsSecAddRecord'], [$delete, 'dnsSecDeleteRecord']] as [$mapping, $command]) {
+    same([$command, ['domain' => 'example.example', 'digest' => $row['digest'], 'keyTag' => 12345, 'digestType' => 2, 'alg' => 13]],
+        [$mapping->command, $mapping->parameters()], 'full tuple, no invented provider ID');
+    foreach ([json_encode($mapping), serialize($mapping), print_r($mapping, true), (string) $mapping] as $visible) {
+        expect(!str_contains($visible, $row['digest']) && !str_contains($visible, 'example.example'), 'diagnostics hide tuple and domain');
+    }
+}
 $wire = static fn (string $operation, array $reply): string => json_encode([
     'request' => ['operation' => $operation], 'reply' => ['code' => 300, 'detail' => 'synthetic success'] + $reply,
 ], JSON_THROW_ON_ERROR);

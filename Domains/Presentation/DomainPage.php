@@ -197,7 +197,7 @@ final class DomainPage
     /** Nothing opens on this row now: a change is under way, its first read is, or it is paused or not offered. */
     private static function held(OwnedDomain $d, string $row, array $have): bool
     {
-        return !empty($have['unavailable']) || !empty($have['off']) || ($have['progress']['pending'] ?? false) || self::checking($d, $row)
+        return !empty($have['unavailable']) || ($have['progress']['pending'] ?? false) || self::checking($d, $row)
             || $d->syncPaused && in_array($row, self::SYNC_PAUSED, true) || $d->departureSuspected && in_array($row, self::DEPARTURE_PAUSED, true);
     }
     /** Until the first registrar read finishes, a row that says Checking has nothing current to change. Its action shows, turned off, and the page notice says why. */

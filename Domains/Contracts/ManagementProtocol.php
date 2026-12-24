@@ -60,10 +60,6 @@ abstract class ManagementProtocol implements ObservationReader
     /** Fail-closed read expectations; providers opt in independently of mutation capabilities. */
     public function observationCapabilities(): array
     { return ['revision'=>null,'families'=>array_fill_keys(['dns','srv','ds','glue'],'unsupported')]; }
-    /** Optional reviewed policy for NEW DS requests only; absent policy adds no mutation grant.
-     * @return null|array{format:1,suffix:string,input:string,source:string,version:string,reviewed_at:string,valid_until:string,algorithms:array,digest_types:array,combinations:array,expiry_policy:string}
-     */
-    public function dsMutationPolicy(string $name): ?array { return null; }
     /** Read-only discovery; unsupported families remain unknown, never empty. No write grant. */
     public function discover(ManagementRequest $request, RequestContext $context, array $knownGlue = []): array
     {

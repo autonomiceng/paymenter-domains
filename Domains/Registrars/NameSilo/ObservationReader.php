@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, 
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-/** Reads DNS and DS on any nameservers: NameSilo keeps both while others answer. DS changes still require reviewed registry facts. */
+/** Reads DNS and DS on any nameservers: NameSilo keeps both while others answer. */
 final class ObservationReader extends Management
 {
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange, private readonly bool $records = false)

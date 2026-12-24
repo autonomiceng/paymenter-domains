@@ -132,7 +132,7 @@ final readonly class OwnerActionController
         } catch (\Throwable $error) {
             $failed=$action==='auth_code_email'?'We couldn’t process your request. Try again or contact support.':UnexpectedError::CUSTOMER;
             $again=$error->getMessage()===ManagementProgress::EMAIL_COOLING?ManagementProgress::for($owned)[$action]['again']??null:null;
-            $refused=match(true){$again!==null=>ManagementProgress::EMAIL_AGAIN.StaffTime::at($again).'.',$action==='auth_code_email'=>$failed,$error->getMessage()===DsState::UNSIGNED=>DsState::UNSIGNED,
+            $refused=match(true){$again!==null=>ManagementProgress::EMAIL_AGAIN.StaffTime::at($again).'.',$action==='auth_code_email'=>$failed,in_array($error->getMessage(),[DsState::UNSIGNED,DsState::KEY_RECORDS],true)=>$error->getMessage(),
                 default=>'We couldn’t save this change. Check the details and try again. If it keeps happening, contact support.'};
             return $this->failed($request,$domain,$action,['owner_action'=>UnexpectedError::explain($error,'customer '.$action,$domain,$refused,$failed)]);
         }

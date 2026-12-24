@@ -49,5 +49,4 @@ Import domain lists NameSilo accounts. Their import reader reads through the dep
 the shared clock and read limiter, so the shared preview and commit rechecks apply.
 
 `Management` is the runtime's one management class: nameservers, contacts, flags, glue, DNS records and DS records.
-DNS records change as a sequence of one-record writes, each confirmed against a fresh complete list. DS changes stay
-off until reviewed registry facts allow a suffix. Refresh reads DNS and DS records through `ObservationReader`.
+DNS and DS records change as a sequence of one-record writes, each confirmed against a fresh complete list. Refresh reads DNS and DS records through `ObservationReader`.

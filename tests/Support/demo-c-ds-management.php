@@ -6,6 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin, Support,
 };
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecordInput;
+use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{ManagementInput, ManagementRead};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ResponseParser};
@@ -18,10 +20,6 @@ $binding = new AccountBinding('namesilo', 1, Environment::Test, 'synthetic-accou
 $foreign = new AccountBinding('namesilo', 2, Environment::Test, 'synthetic-other');
 $row=['key_tag'=>123, 'algorithm'=>13, 'digest_type'=>2, 'digest'=>str_repeat('AB',32)];
 $sibling=array_replace($row, ['key_tag'=>456]);
-$fact=['suffix'=>'example', 'input'=>'ds', 'algorithms'=>[13], 'digest_types'=>[2],
-    'combinations'=>[['algorithm'=>13,'digest_type'=>2]], 'source'=>'synthetic-registry', 'version'=>'rule-1',
-    'reviewed_at'=>'2026-11-01T00:00:00+00:00', 'valid_until'=>'2026-12-01T00:00:00+00:00', 'expiry_policy'=>'refuse'];
-$map=['format'=>1,'entries'=>['example'=>$fact]];
 $state=(object)['rows'=>[$sibling], 'fault'=>'', 'calls'=>[], 'during'=>null];
 $exchange=static function($origin,$cmd,$p,$timeout)use($state):string {
     same('https://ote.namesilo.com/api', $origin, 'Injected test route only');
@@ -30,7 +28,8 @@ $exchange=static function($origin,$cmd,$p,$timeout)use($state):string {
     $state->calls[]=$cmd;
     if ($state->during) { $f=$state->during; $state->during=null; $f(); }
     $reply=['code'=>300, 'detail'=>'synthetic'];
-    if ($cmd==='getDomainInfo') { $reply+=['created'=>'2020-01-01', 'expires'=>'2028-01-01', 'status'=>'Active', 'locked'=>'Yes', 'private'=>'No', 'auto_renew'=>'No']; }
+    if ($cmd==='getDomainInfo') { $reply+=['created'=>'2020-01-01', 'expires'=>'2028-01-01', 'status'=>'Active', 'locked'=>'Yes', 'private'=>'No', 'auto_renew'=>'No',
+        'nameservers'=>[['nameserver'=>'ns1.provider.example'],['nameserver'=>'ns2.provider.example']]]; }
     elseif ($cmd==='dnsSecListRecords') {
         if ($state->fault!=='missing') { $reply['ds_record']=$state->rows; }
         if ($state->fault==='partial') { $reply['more']=true; }
@@ -39,17 +38,12 @@ $exchange=static function($origin,$cmd,$p,$timeout)use($state):string {
 };
 $reject=static function(callable $f):void { try { $f(); } catch (DomainException|InvalidArgumentException) { return; } throw new RuntimeException('Expected DS refusal'); };
 $context=static fn($b=null)=>new RequestContext($b??$binding, RequestOrigin::Interactive, $clock->now()->modify('+1 minute'), new RequestBudget(10), $clock);
-$driver=new Management($binding,$exchange,$map,$clock);
-$off=new Management($binding,$exchange,[],$clock);
-same(Support::Unsupported,$off->capabilities()->get('ds')->support,'Empty deployment stays Off');
-same(null,$off->dsMutationPolicy('child.example'),'No default mutation snapshot');
-same(['format'=>1,...$fact],$driver->dsMutationPolicy('child.example'),'Policy available to C1 for new requests');
-$reject(fn()=>$off->validate('ds_add',['ds'=>$row],'child.example'));
-same([],$state->calls,'Off fails before wire reads');
+$driver=new Management($binding,$exchange);
+same(Support::Supported,$driver->capabilities()->get('ds')->support,'NameSilo takes DS changes');
 $request=new ManagementRequest($binding,'ds-request','child.example','ds_add',['ds'=>$row]);
 $plan=$driver->plan($request,$context());
 same([['action'=>'ds_add','input'=>['ds'=>$row]]],$plan['steps'],'One exact tuple gets one ordinary child grant');
-same(['format'=>1,...$fact],$plan['preimage']['ds_policy'],'Complete policy frozen in encrypted sequence preimage');
+same(['state'=>'complete','records'=>[$sibling]],$plan['preimage'],'The plan keeps the list it was made on');
 $step=new ManagementRequest($binding,'ds-request','child.example','ds_add',['ds'=>$row],sequence:['preimage'=>$plan['preimage']]);
 same(['ds'=>$row],$driver->prepare($step,$context()),'Fresh unchanged baseline prepares the exact step');
 expect(!$driver->observe($step,$context())->confirmed,'Unchanged read is never add proof');
@@ -61,7 +55,14 @@ $state->rows=[$sibling]; $state->fault='missing';
 $reject(fn()=>$driver->plan($request,$context()));
 $state->fault='partial'; $reject(fn()=>$driver->plan($request,$context()));
 expect(!$driver->observe($step,$context())->confirmed,'Partial readback remains pending');
-$state->fault=''; $state->rows=[$row];
+$state->fault='';
+// A registry that takes public keys: the rows NameSilo holds have no digest.
+$state->rows=[array_diff_key($sibling,['digest'=>true])];
+foreach (['ds_add','ds_delete'] as $action) {
+    try { $driver->plan(new ManagementRequest($binding,'ds-keys','child.example',$action,['ds'=>$row]),$context()); throw new RuntimeException('Key records admitted '.$action); }
+    catch (DomainException $e) { same(DsState::KEY_RECORDS,$e->getMessage(),'Key records are refused with the next step'); }
+}
+$state->rows=[$row];
 $delete=new ManagementRequest($binding,'ds-delete','child.example','ds_delete',['ds'=>$row]);
 $reject(fn()=>$driver->plan($delete,$context()));
 $delete=new ManagementRequest($binding,'ds-delete','child.example','ds_delete',['ds'=>$row,'confirm_last_delete'=>true]);
@@ -70,21 +71,25 @@ $delete=new ManagementRequest($binding,'ds-delete','child.example','ds_delete',$
 $state->rows=[];
 expect($driver->observe($delete,$context())->confirmed,'Final deletion requires independently read explicit empty list');
 $state->fault='missing'; expect(!$driver->observe($delete,$context())->confirmed,'Missing is never confirmed empty'); $state->fault='';
-$clock->instant=new DateTimeImmutable($fact['valid_until']);
-$state->rows=[$sibling]; $reject(fn()=>$driver->prepare($step,$context()));
-$state->rows=[$row,$sibling]; expect($driver->observe($step,$context())->confirmed,'Expired policy cannot erase read-only resolution of an already sent step');
-$clock->instant=new DateTimeImmutable('2026-11-04T12:00:00+00:00');
-$changed=$map; $changed['entries']['example']['version']='rule-2';
-$reject(fn()=>(new Management($binding,$exchange,$changed,$clock))->prepare($step,$context()));
+$state->rows=[$row,$sibling];
 $reject(fn()=>$driver->observe($step,$context($foreign)));
 $wrong=new ManagementRequest($foreign,'ds-request','child.example','ds_add',['ds'=>$row],sequence:['preimage'=>$plan['preimage']]);
 $reject(fn()=>$driver->observe($wrong,$context()));
-$state->rows=[$row,$sibling]; $reject(fn()=>$driver->prepare($step,$context()));
-// The paired Enom DS parser and validation keep their existing contract without registry-map gating.
+$reject(fn()=>$driver->prepare($step,$context()));
+// Each registrar takes its own list. A record already there can always be removed.
+foreach ([[13,2,true],[8,1,true],[15,2,false],[16,2,false],[13,4,false],[6,2,null],[13,3,null]] as [$algorithm,$type,$enom]) {
+    $in=['ds'=>['key_tag'=>'7','algorithm'=>(string)$algorithm,'digest_type'=>(string)$type,'digest'=>str_repeat('ab',[1=>20,2=>32,3=>32,4=>48][$type])]];
+    foreach (['enom'=>$enom===true,'namesilo'=>$enom!==null] as $registrar=>$taken) {
+        $calls=[fn()=>OwnerRecordInput::payload('ds_add',$in,'child.example',$registrar),
+            fn()=>$registrar==='enom'?ManagementInput::validate('ds_add',$in,'child.example'):$driver->validate('ds_add',$in,'child.example')];
+        foreach ($calls as $call) { if ($taken) { $call(); } else { $reject($call); } }
+    }
+}
+same(['key_tag'=>7,'algorithm'=>6,'digest_type'=>2,'digest'=>$row['digest']],$driver->validate('ds_delete',['ds'=>['key_tag'=>'7','algorithm'=>'6']+$row],'child.example')['ds'],'An older record can be removed');
 $xml=static fn($s)=>'<interface-response><Command>GetDnsSec</Command><ErrCount>0</ErrCount><Done>true</Done>'.$s.'</interface-response>';
 $parser=new ResponseParser;
 $empty='<success>true</success><DnsSecDataCount>0</DnsSecDataCount><DnsSecData><result><ResponseCode>200</ResponseCode></result></DnsSecData>';
 same([],ManagementRead::records($parser->parse(ReadCommand::Ds,$xml($empty)),'ds'),'Enom explicit empty inventory remains readable');
 $reject(fn()=>ManagementRead::records($parser->parse(ReadCommand::Ds,$xml('')),'ds'));
-same(ManagementInput::ds($row),ManagementInput::validate('ds_add',['ds'=>$row],'child.example')['ds'],'Enom DS accepts its existing payload without new policy metadata');
+same(ManagementInput::ds($row),ManagementInput::validate('ds_add',['ds'=>$row],'child.example')['ds'],'Enom DS accepts its existing payload');
 echo "DS sequence port and paired Enom contract passed\n";

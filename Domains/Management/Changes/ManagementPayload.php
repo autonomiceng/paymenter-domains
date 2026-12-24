@@ -7,6 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 class ManagementPayload
 {
+    /** SHA-1, SHA-256 and SHA-384 digests in hex characters (RFCs 4034, 4509, 6605). */
+    public const DIGEST_LENGTHS = [1 => 40, 2 => 64, 4 => 96];
     public static function normalize(string $action, #[\SensitiveParameter] array $p, string $name, string $registrar): array
     {
         if ($action === 'nameservers') { return ['nameservers'=>self::nameservers($p['nameservers']??[],$registrar)]; }
@@ -25,7 +27,7 @@ class ManagementPayload
             if ($action === 'glue_delete') { return ['host' => $host]; }
             return ['host'=>$host,'ip'=>RegistrarRegistry::glueAddress($registrar,$p['ip']??'')];
         }
-        if (in_array($action, ['ds_add', 'ds_delete'], true)) { return ['ds' => self::ds($p['ds'] ?? [])]; }
+        if (in_array($action, ['ds_add', 'ds_delete'], true)) { return ['ds' => self::ds($p['ds'] ?? [], $registrar)]; }
         if (in_array($action, ['dns', 'srv'], true)) {
             $rows = $p['records'] ?? null; $digest = $p['preimage_digest'] ?? null;
             if (!is_array($rows) || !array_is_list($rows) || count($rows) > 50 || !is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest)) { throw new \DomainException('Complete DNS list and preimage required.'); }
@@ -49,10 +51,12 @@ class ManagementPayload
         $n = ltrim((string) $v, '0') ?: '0'; $m = (string) $max;
         if (strlen($n) > strlen($m) || strlen($n) === strlen($m) && strcmp($n, $m) > 0) { throw new \DomainException('Record number out of range.'); } return (int) $n;
     }
-    public static function ds(#[\SensitiveParameter] array $r): array
+    /** A DS record in a form we know and, when $registrar is given, one that registrar takes. */
+    public static function ds(#[\SensitiveParameter] array $r, ?string $registrar = null): array
     {
-        $a = self::integer($r['algorithm'] ?? null); $t = self::integer($r['digest_type'] ?? null); $d = strtoupper(self::text($r['digest'] ?? '', 64));
-        if (!in_array($a, [3, 5, 7, 8, 10, 12, 13, 14], true) || !in_array($t, [1, 2], true) || !ctype_xdigit($d) || strlen($d) !== ($t === 1 ? 40 : 64)) { throw new \DomainException('Unsupported DS tuple.'); }
+        $a = self::integer($r['algorithm'] ?? null); $t = self::integer($r['digest_type'] ?? null); $d = strtoupper(self::text($r['digest'] ?? '', 96));
+        $taken = $registrar === null ? null : RegistrarRegistry::dsTypes($registrar);
+        if ($taken && (!in_array($a, $taken['algorithm'], true) || !in_array($t, $taken['digest_type'], true)) || !ctype_xdigit($d) || strlen($d) !== (self::DIGEST_LENGTHS[$t] ?? null)) { throw new \DomainException('Unsupported DS tuple.'); }
         return ['algorithm' => $a, 'digest_type' => $t, 'digest' => $d, 'key_tag' => self::integer($r['key_tag'] ?? null)];
     }
     public static function publicIp(#[\SensitiveParameter] string $ip): void
