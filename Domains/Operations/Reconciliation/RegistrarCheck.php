@@ -309,11 +309,11 @@ final class RegistrarCheck
         return $check;
     }
     /** An automatic check of this attempt is still to come, so asking the registrar's support is not needed yet. Read only. */
-    public static function scheduled(Operation $op): bool
+    public static function scheduled(Operation $op, ?array $known = null, ?RenewalAttempt $renewal = null): bool
     {
         // Most requests have no saved next check; only those pay for the full status read.
         if (!in_array($op->action,['register','renew'],true) || !in_array($op->state,['pending','uncertain'],true) || !isset($op->policy['status_check']['next_at'])) { return false; }
-        $check=self::status($op);
+        $check=self::status($op,$known,$renewal);
         // A deferral by our own limit or sending settings keeps its own cause on the page.
         $outcome=$check['outcome']??null;
         return (in_array($outcome,['checked','scheduled','unavailable'],true)||$outcome==='deferred'&&($check['reason']??null)==='scheduled') && isset($check['next_at']);

@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class OperationQueries
@@ -49,9 +50,12 @@ final class OperationQueries
             ->orWhere(RefundCandidates::staffCandidates(...)))
             ->chunkById(200,function($rows)use(&$automatic,&$delayed,&$staff):void{
                 Operation::loadAcquisitionAttempts($rows);
+                // Requests with a saved next check read their attempt, account and domain: one read each per chunk, not per request.
+                $checked=$rows->filter(static fn(Operation $op): bool=>isset($op->policy['status_check']['next_at']));$checked->loadMissing('domain');
+                $renewals=RenewalAttempt::loaded($checked);$accounts=$checked->isEmpty()?collect():Account::whereIn('server_id',$checked->pluck('server_id')->unique())->get()->groupBy('server_id');
                 foreach ($rows as $op) {
                     if (RefundCandidates::waitsForStaff($op)) { $staff[]=(int)$op->id; continue; }
-                    $check=RequestFacts::checkState($op);
+                    $check=RequestFacts::checkState($op,['accounts'=>$accounts->get($op->server_id,collect())],$renewals[(int)$op->id]??null);
                     if ($check===State::Delayed || RequestFacts::delayedTransfer($op)) { $delayed[]=(int)$op->id; }
                     elseif ($check===State::Checking || RequestFacts::automaticTransfer($op)) { $automatic[]=(int)$op->id; }
                 }

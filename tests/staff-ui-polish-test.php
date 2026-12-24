@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{PaidUncertainty, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -59,6 +61,24 @@ $resolved=Livewire::actingAs($viewer)->test(ListDomains::class)->instance();
 $record=$resolved->getTableRecords()->keyBy('id')[$held->id];
 $column=$resolved->getTable()->getColumn('status')->record($record);
 same(['Under review','Check the domain and its requests.'],[$column->getState(),$resolved->getTable()->getColumn('note')->record($record)->getState()],'Resolved latest acquisition never revives an older hold');
+// The tab count on a cold cache: scheduled renewals share their reads, so three more of them cost no more queries of any table.
+$scheduled=static function(int $n)use($base):void{
+    $copy=$base->replicate();$copy->operation_key='synthetic-scheduled-'.$n;$copy->action='renew';$copy->state='uncertain';
+    $copy->policy=['status_check'=>['outcome'=>'scheduled','next_at'=>time()+3600]];$copy->save();
+};
+$coldCount=static function():array{
+    NavigationCount::forget('requests');DB::flushQueryLog();DB::enableQueryLog();
+    $shown=OperationResource::getNavigationBadge();$log=array_column(DB::getQueryLog(),'query');DB::disableQueryLog();
+    return [$shown,$log];
+};
+$scheduled(1);[$shownOne,$one]=$coldCount();
+foreach([2,3,4] as $n){$scheduled($n);}
+[$shownFour,$four]=$coldCount();
+same($shownOne,$shownFour,'A renewal with a booked check waits on no one, so the count stays');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking,RequestFacts::checkState(Operation::where('operation_key','synthetic-scheduled-4')->sole()),'The shared reads give the same answer as one request read alone');
+same([],array_values(array_diff($four,$one)),'More scheduled renewals add no new kind of read');
+same(count($one),count($four),'The count costs the same queries for one scheduled renewal as for four');
+DB::table('domains_operations')->where('operation_key','like','synthetic-scheduled-%')->delete();
 // Fallback descriptions preserve retained rows when native records are missing.
 DB::table('domains_domains')->where('id',$held->id)->update(['user_id'=>999999,'server_id'=>999999]);
 $fallback=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSeeText($held->domain)->assertDontSee('#999999');
