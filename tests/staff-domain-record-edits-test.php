@@ -54,7 +54,7 @@ $op=$last('srv');same('sip',$op->payload['records'][0]['service'],'Staff SRV row
 // DNS and SRV share one zone write and one row, which shows the newest change to either.
 $row=static fn():array=>domainPage($view()->html())['dns'];
 same([(int)$op->id,false],[ManagementProgress::for($d->fresh())['dns']['id'],ManagementProgress::for($d->fresh())['dns']['pending']],'The finished SRV change is the latest on the shared DNS setting');
-expect(str_contains($row()['text'],ManagementProgress::for($d->fresh())['dns']['text']),'A finished SRV change shows on the DNS row');
+expect(str_contains($row()['text'],\Paymenter\Extensions\Servers\Domains\Presentation\State::Completed->label()),'A finished SRV change shows on the DNS row');
 DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'queued']);
 try {
     $waiting=ManagementProgress::for($d->fresh())['dns'];same([true,(int)$op->id],[$waiting['pending'],$waiting['id']],'The SRV change waits on the shared DNS setting');

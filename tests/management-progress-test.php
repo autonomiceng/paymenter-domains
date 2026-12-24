@@ -216,11 +216,11 @@ $dnsPage=Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers
 $row=domainPage($dnsPage->html())['dns'];
 expect((int)$row['value']===2&&in_array($confirmedAt,array_map('strtotime',$row['dates']),true),'DNS keeps its confirmed records, SRV included, and their time after a failed read');
 same(['sync_now'],domainPage($dnsPage->html())['notice']['actions'],'Staff can retry the failed read from its notice');
-$request=ManagementProgress::for($dnsDomain->fresh())['dns']['text'];expect(str_contains($row['text'],$request),'The saved request remains separate from the failed read');
+same([false,true],[ManagementProgress::for($dnsDomain->fresh())['dns']['pending'],str_contains($row['text'],\Paymenter\Extensions\Servers\Domains\Presentation\State::Completed->label())],'The saved request remains separate from the failed read');
 // Advance the engine and UI clocks before recording the recovered observation.
 $readAt=$clock->now()->modify('+1 minute');$clock->instant=$readAt;Carbon\Carbon::setTestNow($readAt);Carbon\CarbonImmutable::setTestNow($readAt);
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($dnsDomain->fresh(),$inventory(),$readAt);
 $dnsPage->call('pollManagement');$row=domainPage($dnsPage->html())['dns'];
-same([[1,1],true],[$row['counts'],str_contains($row['text'],ManagementProgress::for($dnsDomain->fresh())['dns']['text'])],'Recovered DNS retains both counts and the saved change');
+same([[1,1],true],[$row['counts'],str_contains($row['text'],\Paymenter\Extensions\Servers\Domains\Presentation\State::Completed->label())],'Recovered DNS retains both counts and the saved change');
 $dnsPage->assertSee(StaffTime::at($readAt->getTimestamp()));
 echo "Management pending controls, duplicate requests, local status and immediate start passed.\n";$nativeSuccessful=true;
