@@ -35,11 +35,15 @@ final class RunOperation implements ShouldQueue,ShouldBeUnique
     /** A wake requests work against current authority, regardless of its queue deduplication revision. */
     public function handle(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork $work): void
     {
-        $work->operation($this->operationId);$op=Operation::find($this->operationId);
-        if($op?->state!=='queued'||!isset($op->policy['management'])||$this->attempts()>=$this->tries){return;}
-        // A change still queued after its run comes back once: a second after the taken write slot ends, or at once when the slot is free.
-        // A release costs a try; after that the scheduler takes the change up.
+        $work->operation($this->operationId);$wait=self::wait($this->operationId);
+        // It comes back once: a release costs a try, and after that the scheduler takes the change up.
+        if($wait!==null&&$this->attempts()<$this->tries){$this->release($wait);}
+    }
+    /** Seconds until a change still queued after its run can go on: a second after the taken write slot ends, or none when the slot is free. */
+    public static function wait(int $id): ?int
+    {
+        $op=Operation::find($id);if($op?->state!=='queued'||!isset($op->policy['management'])){return null;}
         $ends=Cache::get('domains-write-slot:'.$op->account_fingerprint);
-        $this->release(is_numeric($ends)?max(0,(int)$ends-now()->getTimestamp())+1:0);
+        return is_numeric($ends)?max(0,(int)$ends-now()->getTimestamp())+1:0;
     }
 }

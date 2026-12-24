@@ -39,7 +39,7 @@ for($round=0;$round<8&&$steps[1]->fresh()->state!=='rejected';$round++){
 }
 same(['rejected','management_preparation_failed','queued'],[$steps[1]->fresh()->state,$steps[1]->fresh()->safe_code,$op->fresh()->state],'The middle change stops after five unsent tries');
 $wire->fault='';\App\Models\Server::findOrFail($d->server_id)->settings()->create(['key'=>'synthetic_revision','value'=>'changed']);Cache::flush();
-$told=ManagementProgress::for($d->fresh())['dns'];$want=$told['words'];expect(str_starts_with($told['text'],'Request #'.$op->id.': 1 of 3 ')&&!str_contains($want,(string)$op->id),'Staff read the request number and counts, the customer what happened');
+$told=ManagementProgress::for($d->fresh())['dns'];$want=$told['words'];preg_match_all('/\d+/',$told['text'],$numbers);same([(string)$op->id,'1','3'],array_slice($numbers[0],0,3),'Staff read the request number and counts');expect(!str_contains($want,(string)$op->id),'The customer reads what happened, without the number');
 $row=(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']??null;same([$want,false],[$row['text']??null,$row['pending']??null],'Owner polling says the rest was not sent and frees the row');
 $dom=$page();same($want,$text($dom->query('//li[@id="dns"]//*[@role="status"]')->item(0)),'The owner page says the same and how to retry');same(0,$dom->query('//li[@id="dns"]//*[@data-management-pending]')->length,'The unsent request does not hold the row');
 same(1,$dom->query('//li[@id="dns"]//a[@href="'.route('domains.domains.dns',$d->id).'"]')->length,'The owner can open the DNS records');

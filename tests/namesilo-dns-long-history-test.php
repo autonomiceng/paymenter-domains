@@ -21,7 +21,7 @@ $new=['record'=>['type'=>'A','name'=>'new','value'=>'192.0.2.9']];$alias=['type'
 $rows=$form();foreach(['one','two','three','four'] as $name){$rows[]=['type'=>'A','name'=>$name,'value'=>'192.0.2.9'];}
 $wire->answer=fn()=>count($wire->writes)===2?$beside:null;$post($rows);$drive();$wire->answer=null;
 $steps=$d->operations()->where('action','dns')->orderByDesc('id')->limit(4)->get()->reverse()->values();
-$told=fn()=>array_map(fn($row)=>[$row['state'],$row['note']],array_values(array_filter($owners->present($d->fresh())->progress,fn($row)=>$row['label']==='DNS records')));
+$told=fn()=>array_map(fn($row)=>[$row['state'],$row['note'],$row['changed']],array_values(array_filter($owners->present($d->fresh())->progress,fn($row)=>$row['label']==='DNS records')));
 // Later requests push the refused step out of the last 100, and the request keeps its outcome.
 $ended=$seed->fresh();$copies=0;$finished=function(int $count,string $action='dns')use($ended,&$copies):void{
     DB::table('domains_operations')->insert(array_map(function()use($ended,$action,&$copies){
@@ -30,7 +30,7 @@ $ended=$seed->fresh();$copies=0;$finished=function(int $count,string $action='dn
     },range(1,$count)));
 };
 $finished(98-$d->operations()->where('id','>',$steps[3]->id)->count());$all=$told();
-same(['Failed',RequestStatus::REFUSED],end($all),'The oldest request of a full History is told by its refused step');
+same(['Failed',RequestStatus::REFUSED,[['added','A','one']]],end($all),'The oldest request of a full History is told by its refused step and its confirmed one');
 // A domain with 300 finished changes works like one with 3.
 $restore();$d=$d->fresh();
 $opened=function()use($dnsOpen):array{DB::flushQueryLog();DB::enableQueryLog();$status=$dnsOpen()->getStatusCode();$count=count(DB::getQueryLog());DB::disableQueryLog();return [$status,$count];};

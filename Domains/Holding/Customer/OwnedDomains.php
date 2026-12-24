@@ -401,8 +401,8 @@ final readonly class OwnedDomains
             foreach ($management as $key=>$section) { if (ManagementProgress::setting($key)===$busy && array_column($management,'waiting')) { $management[$key]['resumes']='Other changes can resume when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' finishes.';break; } }
             $unavailable=!array_filter($management,fn($section)=>$section['actions']) && !array_filter($progressBySetting,fn($row)=>$row['pending']);
         }
-        // DNS and SRV records share one setting and one row, so both follow its newest change.
-        foreach ($management as $key=>&$section) { $row=$progressBySetting[ManagementProgress::setting($key)]??null; $section['progress']=($row['settled']??false)?null:self::askUs($row,$section['actions']||isset($section['waiting'])); } unset($section);
+        // DNS and SRV records share one setting and one row, so both follow its newest change. A blocked row shows its value and nothing else; History tells how its last change ended.
+        foreach ($management as $key=>&$section) { $row=$progressBySetting[ManagementProgress::setting($key)]??null; $section['progress']=($row['settled']??false)||isset($section['waiting'])?null:self::askUs($row,(bool)$section['actions']); } unset($section);
         // Try again only where the customer can make the change, now or once another change is complete; otherwise they ask us.
         $editable=[]; foreach ($management as $key=>$section) { $editable[ManagementProgress::setting($key)]=($editable[ManagementProgress::setting($key)]??false)||$section['actions']||isset($section['waiting']); }
         foreach ($progress as &$row) { if (isset($row['setting'])) { $row['retry']=$editable[$row['setting']]??false; unset($row['setting']); } } unset($row);

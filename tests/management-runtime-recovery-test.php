@@ -108,6 +108,9 @@ $at=static fn()=>(int)\Paymenter\Extensions\Servers\Domains\Operations\FairDueSc
 $clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();
 same([[$fresh->id],$old[24]],[$woken(),$at()],'A fresh change goes out in the next pass, and the ring took its 25 old rows as before');
 $clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();same(0,$at(),'The rest of the old rows get their turn in the pass after');
+// A form sends right after the response. What it could not send goes on as a job when the paid order's slot ends.
+Queue::fake();Cache::flush();$held();\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementStart::afterResponse($fresh,$management,$driver);app()->terminate();
+same([['queued',$fresh->id,26]],Queue::pushed(RunOperation::class)->map(fn($job)=>[$fresh->fresh()->state,$job->operationId,$job->delay])->all(),'The form leaves one job for the end of the slot');
 // A change still queued after its run, here because Orders are off, comes back at once, one time.
 DB::table('domains_operations')->whereIn('id',$old)->delete();Cache::flush();$bindings->setProcessing($d->server_id,false);
 $more=(new RunOperation($fresh->id))->withFakeQueueInteractions();$more->handle($work);$bindings->setProcessing($d->server_id,true,static fn()=>null);

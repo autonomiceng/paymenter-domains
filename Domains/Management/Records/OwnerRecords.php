@@ -85,8 +85,7 @@ final class OwnerRecords
     /** What a DNS request made of steps changed: each confirmed record as added, edited or deleted, with its type and the name in front of the domain. */
     public static function changes(Operation $op,Domain $d,$operations): array
     {
-        $keys=array_column(ManagementSequence::plan($op->policy['management'])['steps']??[],'key');
-        return $operations->whereIn('operation_key',$keys)->filter(fn(Operation $step)=>$step->state==='succeeded'&&ManagementEvidence::resolved($step,$d))->map(function(Operation $step): array {
+        return ManagementSequence::steps($op,$operations)->filter(fn(Operation $step)=>$step->state==='succeeded'&&ManagementEvidence::resolved($step,$d))->map(function(Operation $step): array {
             ['before'=>$old,'after'=>$new]=$step->policy['management']['input']['delta']+['before'=>null,'after'=>null];$row=DnsRecord::row(RegistrarRegistry::dnsFields($new??$old));
             return [$old?($new?'edited':'deleted'):'added',$row['type'],DnsRecord::owner($row)];
         })->values()->all();
