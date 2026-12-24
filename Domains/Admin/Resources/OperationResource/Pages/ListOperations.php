@@ -9,12 +9,16 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffTabs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, OperationQueries, PaidUncertainty, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Value};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, SettingsRow, Value};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filter, RecordListPage, Section};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
-/** Registrars > Registrar requests, a List page: every request with its status, note and registrar account. */
+/** Domains > Registrar requests, a List page: every request with its status, note and registrar account. */
 class ListOperations extends RecordListPage
 {
     protected static string $resource = OperationResource::class;
@@ -22,8 +26,8 @@ class ListOperations extends RecordListPage
     /** Request-scoped reads of the Orders switches and this reader's grants, so the Status filter and every row's word agree. Protected, so never part of the Livewire snapshot. */
     protected ?array $read = null;
     protected ?\WeakMap $rowStatus = null;
-    public function getSubNavigation(): array { return StaffTabs::registrars('Registrar requests'); }
-    protected function head(): Head { Staff::requireView(); return Head::make('Registrars', Reader::Staff); }
+    public function getSubNavigation(): array { return StaffTabs::domains('Registrar requests'); }
+    protected function head(): Head { Staff::requireView(); return Head::make('Domains', Reader::Staff); }
     public function getBreadcrumbs(): array { return []; }
     /** The store's Test mode for the rows' tags (DemoData::tag), read once and only when a test row shows. */
     private function store(Operation $o): bool|string
@@ -92,4 +96,17 @@ class ListOperations extends RecordListPage
     protected function defaultSort(): ?array { return ['id', 'desc']; }
     protected function searchLabel(): ?string { return 'Search domain'; }
     protected function emptyLine(): array { return ['No registrar requests', 'No requests match']; }
+    /** What happens by itself to a paid order before the registrar has it. Each timing is the constant the scheduler
+     * uses, so the page can't drift from the code. The contact step is NameSilo's alone (ContactProfileHold). */
+    protected function help(): array
+    {
+        $waits=array_map(static fn(int $wait): string=>Fact::waits([$wait])->text,ContactStepRetries::WAITS);$contacts=RegistrarRegistry::connected()['namesilo']??null;
+        return [Section::make('Paid orders on hold',[
+            SettingsRow::make('Name taken',Value::fact(Fact::words('Refund starts automatically at the next order check'),'Staff review premium names and unsupported orders.')),
+            SettingsRow::make('Insufficient registrar funds',Value::fact(Fact::words('Refund starts automatically if funds are still short after '.Fact::waits([FundsWaits::WAIT_DAYS*86400])->text)))
+                ->help('The wait starts when we first confirm the shortfall.'),
+            ...($contacts===null?[]:[SettingsRow::make($contacts->name.' contact setup failed',Value::fact(Fact::words('Retry after '.array_shift($waits).', then '.implode(' later, then ',$waits).' later'),
+                'If '.$contacts->name.' didn’t reply, retry just once after '.intdiv(BalanceRetries::DAILY_WAIT,3600).' hours.'))->help('Staff review unresolved orders. Release the order if allowed, or cancel and refund it.')]),
+        ],'AE Stripe refunds go back to the card. Other payments return as account credit.','paid-orders')];
+    }
 }

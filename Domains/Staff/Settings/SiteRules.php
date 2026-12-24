@@ -15,10 +15,10 @@ final class SiteRules
 {
     public const CHOICES=['price_freshness'=>SettingsInventory::PRICE_AGE,'unpaid_hold'=>SettingsInventory::UNPAID_MINUTES,'renewal_billing'=>SettingsInventory::INVOICE_DAYS,
         'early_renewal'=>SettingsInventory::EARLY_RENEWAL,'late_renewal'=>SettingsInventory::LATE_RENEWAL,'reminders'=>SettingsInventory::REMINDERS,'registrar_privacy'=>SettingsInventory::PRIVACY];
-    public const LABELS=['price_freshness'=>'Maximum price age','unpaid_hold'=>'Unpaid orders','renewal_billing'=>'Renewal invoices',
-        'early_renewal'=>'Early renewal','late_renewal'=>'Late renewal','reminders'=>'Reminder emails','registrar_privacy'=>'WHOIS privacy'];
+    public const LABELS=['price_freshness'=>'Registrar prices','unpaid_hold'=>'Unpaid orders','renewal_billing'=>'Auto-renew invoices',
+        'early_renewal'=>'Early renewal','late_renewal'=>'Late renewal','reminders'=>'Expiry reminder emails','registrar_privacy'=>'WHOIS privacy'];
     public const INCLUDED='included', NOT_OFFERED='not_offered';
-    public const PRIVACY=[self::NOT_OFFERED=>'Not offered',self::INCLUDED=>'Included'];
+    public const PRIVACY=[self::NOT_OFFERED=>'Not offered',self::INCLUDED=>'Included for eligible TLDs'];
 
     public static function privacy(string $registrar): string
     { return self::privacyChoice($registrar,BusinessSetting::value(SettingsInventory::PRIVACY)); }
@@ -62,9 +62,16 @@ final class SiteRules
             foreach ($value as $key=>$choice) { $rows[]=Profiles::of($key)->name.' '.self::PRIVACY[$choice]; }
             return implode(', ',$rows);
         }
-        return match(true){$value===null=>null,$rule==='registrar_privacy'=>self::PRIVACY[$value]??null,is_bool($value)=>$value?'On':'Off',$rule==='price_freshness'=>$value.' hours',$rule==='unpaid_hold'=>'Close after '.$value.' minutes',
+        return match(true){$value===null=>null,$rule==='registrar_privacy'=>self::PRIVACY[$value]??null,is_bool($value)=>$value?'On':'Off',$rule==='price_freshness'=>'Block new orders if synced prices are over '.$value.' hours old',$rule==='unpaid_hold'=>'Close after '.$value.' minutes',
             $rule==='renewal_billing'=>'Issued '.$value['issue'].' days before expiry, due '.$value['due'].' days before',
-            default=>preg_replace('/ (before|after)/',' $1 expiry',ReminderSchedules::describe($value['before'],$value['after'])??'No days set',1)};
+            default=>self::schedule($value['before'],$value['after'])};
+    }
+    /** "60, 30 and 7 days before expiry, 1 day before and 3 days after": the single day reads apart from the days. */
+    private static function schedule(array $before,array $after): string
+    {
+        $parts=array_filter([ReminderSchedules::describe(array_diff($before,[1]),[]),in_array(1,$before,true)?'1 day before':null,ReminderSchedules::describe([],$after)]);
+        $last=array_pop($parts)??'No days set';
+        return preg_replace('/ (before|after)/',' $1 expiry',($parts?implode(', ',$parts).' and ':'').$last,1);
     }
     /** Every account is locked, the page must show the last saved value, and each account's History records the change. */
     public static function save(StaffSettingsReview $r,array $data): void

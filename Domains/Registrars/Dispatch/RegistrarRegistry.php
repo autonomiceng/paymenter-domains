@@ -39,12 +39,11 @@ final class RegistrarRegistry
     public static function yearlyRateOnly(string $registrar): bool { return $registrar === 'enom'; }
     /** Whether the registrar quotes the renewal price for an owned name. */
     public static function pricesImports(string $registrar): bool { return $registrar === 'enom'; }
+    /** @return array<string,\Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile> Registrars with an account here. */
+    public static function connected(): array
+    { return array_intersect_key(Profiles::all(), array_flip(Account::distinct()->pluck('registrar_key')->all())); }
     /** @return array<string,\Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile> Connected registrars offering late renewal. */
-    public static function lateRenewals(): array
-    {
-        $connected = array_flip(Account::distinct()->pluck('registrar_key')->all());
-        return array_filter(array_intersect_key(Profiles::all(), $connected), self::lateRenewal(...), ARRAY_FILTER_USE_KEY);
-    }
+    public static function lateRenewals(): array { return array_filter(self::connected(), self::lateRenewal(...), ARRAY_FILTER_USE_KEY); }
     public static function lateRenewal(string $registrar): bool { return ($profile = Profiles::of($registrar)) && $profile->lateEndings !== []; }
     public static function glueAddress(string $registrar,#[\SensitiveParameter] mixed $input): string
     {

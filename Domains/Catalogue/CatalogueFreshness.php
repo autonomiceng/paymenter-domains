@@ -16,7 +16,7 @@ final readonly class CatalogueFreshness
     { if ($hours < self::MIN || $hours > self::MAX) { throw new \InvalidArgumentException('Enter 24 to 168 hours.'); } }
     public function maxAge(): int { return $this->hours * 3600; }
     public static function current(bool $lock = false): self
-    { return self::readable($lock) ?? throw new \DomainException('The saved maximum price age can\'t be read. Edit it in Domains > Settings.'); }
+    { return self::readable($lock) ?? throw new \DomainException('The saved maximum price age can\'t be read. Edit Registrar prices in Domains > Settings.'); }
     /** Null when the saved limit can't be read, so a review refuses just what needs it. */
     public static function readable(bool $lock = false): ?self
     {

@@ -62,7 +62,7 @@ final class SiteRuleActions
             ->default(fn()=>($saved=ReminderSchedules::read())===null?null:implode(', ',$side==='before'?array_reverse($saved[$side]):$saved[$side]));
         return self::form('reminders',[self::scope(),$days('before','Days before expiry'),$days('after','Days after expiry'),
             Text::make('Enter days from 0 to 365, separated by commas. Use 0 for the expiry date.')->key('days_help')],
-            fn()=>SiteRules::on('reminders')?null:'Reminder emails will stay off.');
+            fn()=>SiteRules::on('reminders')?null:'Reminder emails will stay off.')->modalHeading('Edit schedule');
     }
     public static function orderReview(): Action
     {
@@ -80,7 +80,7 @@ final class SiteRuleActions
     /** One list for the whole store, in the order a search checks it. Display only, so it keeps no history and asks no reason. */
     public static function searchSuggestions(): Action
     {
-        return Action::make('suggested_endings')->modalHeading('Edit search suggestions')->modalSubmitActionLabel('Save')->modalWidth('lg')
+        return Action::make('suggested_endings')->modalHeading('Edit suggested TLDs')->modalSubmitActionLabel('Save')->modalWidth('lg')
             ->visible(fn()=>self::can('acceptance'))
             ->schema([TagsInput::make('endings')->label('TLDs in search order')->reorderable()->placeholder('.net')
                 ->default(fn()=>array_map(static fn(string $ending)=>'.'.$ending,SuggestedEndings::saved()))
@@ -102,7 +102,7 @@ final class SiteRuleActions
             'late_renewal'=>SiteRules::on($rule)?'If a paid late renewal is still unsent at its deadline, we return the payment.':($lateWarning?:null)};
         // A plain form keeps the heading alone when there is no description.
         return Action::make($rule.'_switch')->visible(fn()=>self::can($rule))->requiresConfirmation(fn()=>$description()!==null)->modalWidth('lg')->modalSubmitActionLabel($turn)
-            ->modalHeading(fn()=>$turn().' '.match($rule){'reminders'=>'reminder emails for all registrars','early_renewal'=>'early renewal for all registrars','late_renewal'=>'late renewal'}.'?')->modalDescription($description)
+            ->modalHeading(fn()=>$turn().' '.match($rule){'reminders'=>'expiry reminder emails for all registrars','early_renewal'=>'early renewal for all registrars','late_renewal'=>'late renewal'}.'?')->modalDescription($description)
             ->schema([self::ticket($rule)])
             ->action(static function(array $data)use($rule):void {
                 $on=!SiteRules::on($rule);self::save($rule,[...$data,'on'=>$on,'reason'=>$on?'Turned on':'Turned off']);

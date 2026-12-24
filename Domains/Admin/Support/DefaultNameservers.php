@@ -44,7 +44,7 @@ final class DefaultNameservers
     /** Use another template. */
     public static function choose(): Action
     {
-        return Sheet::button(Action::make('siteDefault')->label('Change'))->modalHeading('Change nameservers for new domains')
+        return Sheet::edit(Action::make('siteDefault'),'default nameservers')->modalHeading('Edit default nameservers')
             ->modalDescription('Existing domains keep their nameservers and DNS records.')
             ->modalSubmitActionLabel('Save')
             ->schema(function():array {

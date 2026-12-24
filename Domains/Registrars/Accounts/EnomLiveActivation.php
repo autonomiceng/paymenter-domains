@@ -113,7 +113,7 @@ final class EnomLiveActivation
         $limits=$provider==='Enom'?EnomLiveCalls::facts($b):'Our daily call and spending limits are set by your site admin.';
         $amount=\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::exact($balance?->amount,$balance?->currency??'USD');
         $details[]='Balance '.($amount??'Missing: use Check balance').'. '.$limits;
-        $details[]='Renewal invoices: '.(SiteRules::describe('renewal_billing',SiteRules::read('renewal_billing'))??'days can’t be read').'. Renewals also enable scheduled invoices.';
+        $details[]=SiteRules::LABELS['renewal_billing'].': '.(SiteRules::describe('renewal_billing',SiteRules::read('renewal_billing'))??'days can’t be read').'. Renewals also enable scheduled invoices.';
         try{$review=self::priceReview($a,$features);}catch(\DomainException $e){
             $missing=(($features['registration']??false)||($features['transfer']??false))
                 ? self::PRICE_MISSING : $e->getMessage();

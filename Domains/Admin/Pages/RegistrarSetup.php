@@ -6,7 +6,6 @@ use App\Models\Server;
 use Filament\Actions\Action;
 use Filament\Support\Enums\IconPosition;
 use Illuminate\Database\Eloquent\{Builder,Model};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice, Sheet, StaffTabs};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
@@ -19,24 +18,19 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column,Filter
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,State};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-/** Registrars: every registrar account (Domains server) with its status and balance. The slug keeps the old address. */
+/** Settings > Registrars: every registrar account (Domains server) with its status and balance. The slug keeps the old address. */
 class RegistrarSetup extends QueryListPage
 {
-    protected static string|\BackedEnum|null $navigationIcon='heroicon-o-cog-6-tooth';
-    protected static string|\UnitEnum|null $navigationGroup='Domains';
-    protected static ?int $navigationSort=2;
+    protected static bool $shouldRegisterNavigation=false;
     protected static ?string $title='Registrars';
     protected static ?string $slug='registrars';
     protected static ?\Filament\Pages\Enums\SubNavigationPosition $subNavigationPosition=\Filament\Pages\Enums\SubNavigationPosition::Top;
-    public function getSubNavigation(): array { return StaffTabs::registrars('All accounts'); }
+    public function getSubNavigation(): array { return StaffTabs::settings('Registrars'); }
     /** Row facts per server for one render. */
     private array $rows=[];
-    /** The menu item stays marked on an account and on Registrar requests. */
-    public static function getNavigationItemActiveRoutePattern(): string|array
-    { return [static::getRouteName(),RegistrarAccount::getRouteName(),RegistrarHistory::getRouteName(),RegistrarBalances::getRouteName(),ActivationStatus::getRouteName(),OperationResource::getRouteBaseName().'.*']; }
     public static function canAccess(): bool {return Staff::can();}
     public function mount(): void {Staff::requireView();}
-    protected function head(): Head { return Head::make('Registrars', Reader::Staff); }
+    protected function head(): Head { return Head::make(StaffTabs::SETTINGS, Reader::Staff); }
     /** Add registrar account: name it here, then connect it on its own page. The stock Create Server form asks for a Paymenter
      * extension and shows no registrar fields, so staff landed on a page that never said what to do next. */
     protected function actions(): array

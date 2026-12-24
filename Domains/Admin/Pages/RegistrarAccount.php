@@ -206,7 +206,7 @@ class RegistrarAccount extends DetailPage
     { return ['label' => $label, 'value' => $value, 'tone' => null, 'cause' => $cause, 'action' => null, 'help' => $help]; }
     /** Where the rules every account shares are kept. */
     private function sharedSettings(): array
-    { return [...self::fact('Shared settings', 'Prices, orders, privacy, renewals and DNS'), 'buttons' => [Sheet::link('shared_settings', 'View settings', DomainSettings::canAccess() ? DomainSettings::getUrl() : null)]]; }
+    { return [...self::fact('Shared rules', 'Prices, orders, privacy, renewals and DNS'), 'buttons' => [Sheet::link('shared_settings', 'View rules', DomainSettings::canAccess() ? DomainSettings::getUrl() : null)]]; }
     private static function whois(Account $a): array
     {
         return self::fact('WHOIS privacy',SiteRules::PRIVACY[SiteRules::privacy($a->registrar_key)]);
