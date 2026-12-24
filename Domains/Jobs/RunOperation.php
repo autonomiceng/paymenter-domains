@@ -7,6 +7,7 @@ use Illuminate\Contracts\Queue\{ShouldQueue,ShouldBeUnique};
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\{InteractsWithQueue,SerializesModels};
 use Illuminate\Support\Facades\Cache;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementSequence;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 final class RunOperation implements ShouldQueue,ShouldBeUnique
 {
@@ -35,9 +36,12 @@ final class RunOperation implements ShouldQueue,ShouldBeUnique
     /** A wake requests work against current authority, regardless of its queue deduplication revision. */
     public function handle(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork $work): void
     {
-        $work->operation($this->operationId);$op=Operation::find($this->operationId);
-        // A change that met the taken write slot comes back when the slot frees. A release costs a try, so the job comes back once; after that the scheduler takes it up.
-        $frees=$op?->state==='queued'&&isset($op->policy['management'])&&$this->attempts()<$this->tries?Cache::get('domains-write-slot:'.$op->account_fingerprint):null;
+        $work->operation($this->operationId);$op=Operation::find($this->operationId);$m=$op?->policy['management']??null;
+        if($op?->state!=='queued'||$m===null||$this->attempts()>=$this->tries){return;}
+        // A change that met the taken write slot comes back when the slot frees, and a request with a step still to send comes back for it at once.
+        // A release costs a try, so the job comes back once; after that the scheduler takes it up.
+        $frees=Cache::get('domains-write-slot:'.$op->account_fingerprint);
         if(is_numeric($frees)){$this->release(max(1,(int)$frees-now()->getTimestamp()));}
+        elseif(ManagementSequence::plan($m)!==null||ManagementSequence::prerequisite($m)!==null){$this->release();}
     }
 }

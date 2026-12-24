@@ -43,7 +43,8 @@ $edit('contacts',$contact)->assertNotified(ManagementForms::REQUESTED);
 $op=$last('contacts');same((int)$staff->id,(int)$op->authorized_by,'One staff save owns the contact change');
 $stage=$last('contact_profile');same((int)$staff->id,(int)$stage->authorized_by,'The automatic prerequisite retains the staff actor');
 same(['all',$contact],[$op->payload['role'],$op->payload['contact']],'The request freezes the owner contact shape');
-same('queued',$management->run($op->id,$driver)->state,'Creation finishes before association');
+// Another write has the account when the association is due, so the request shows between its two steps.
+$ms->during=fn()=>Cache::put('domains-write-slot:'.$op->account_fingerprint,true,25);same('queued',$management->run($op->id,$driver)->state,'Creation finishes before association');$ms->during=null;
 $partial='Contact details saved. Applying them to the domain.';
 same($partial,\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['contacts']['text'],'Shared progress shows the verified prerequisite awaiting association');
 $checkProgress($partial);

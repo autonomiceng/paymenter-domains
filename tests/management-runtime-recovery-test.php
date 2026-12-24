@@ -100,7 +100,13 @@ $at=static fn()=>(int)\Paymenter\Extensions\Servers\Domains\Operations\FairDueSc
 $clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();
 same([[$fresh->id],$old[24]],[$woken(),$at()],'A change that was never sent goes out in the next pass, and the ring took its 25 old rows as before');
 $clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();same(0,$at(),'The rest of the old rows get their turn in the pass after');
+// A request with a step still to send comes back for it at once. Here the step it waits for is not there yet.
+DB::table('domains_operations')->whereIn('id',$old)->delete();Cache::flush();$fresh->refresh();$whole=$fresh->policy;
+$fresh->policy=[...$whole,'management'=>[...$whole['management'],'prerequisite'=>['key'=>'step-still-to-send']]];$fresh->save();
+$more=(new RunOperation($fresh->id))->withFakeQueueInteractions();$more->handle($work);
+same(['queued',true,0],[$fresh->fresh()->state,$more->job->isReleased(),$more->job->releaseDelay],'A request with a step still to send comes back for it at once');
+$fresh->policy=$whole;$fresh->save();
 // A send without a clear answer keeps the slot its full time.
-DB::table('domains_operations')->whereIn('id',$old)->delete();Cache::flush();$state->apply=false;(new RunOperation($fresh->id))->handle($work);$state->apply=true;
+$state->apply=false;(new RunOperation($fresh->id))->handle($work);$state->apply=true;
 same(['uncertain','write_rate_limited'],[$fresh->fresh()->state,$held()],'After an unclear answer the next write waits the full time');
 $nativeSuccessful=true;echo "Unsent lock preparation retries and settles once.\n";
