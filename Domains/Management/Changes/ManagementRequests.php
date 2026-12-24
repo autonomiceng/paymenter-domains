@@ -99,10 +99,12 @@ trait ManagementRequests
             return ManagementSequence::create($data, $driver->prerequisite($action, $clean), $plan);
         });
     }
-    /** A DNS or SRV save is a whole list, made before the one under way changes it, so it waits for that one. Both panels ask the same before they offer an edit. */
+    /** A DNS or SRV save is a whole list, made before the one under way changes it, so it waits for that one. It waits for a nameserver change too, which decides whether the list is in use. Both panels ask the same before they offer an edit. */
     private function recordsFree(Domain $d, string $action, ?string $correction): void
     {
-        if ($correction === null && (in_array($action, ['dns', 'srv'], true) && (ManagementProgress::for($d)['dns']['pending'] ?? false) || !self::forwardFree($d, $action))) { throw new ManagementDeferred(DomainManagement::PRIOR_UNRESOLVED); }
+        $progress = ManagementProgress::for($d);
+        $waits = in_array($action, ['dns', 'srv'], true) && (($progress['dns']['pending'] ?? false) || ($progress['nameservers']['pending'] ?? false));
+        if ($correction === null && ($waits || !self::forwardFree($d, $action))) { throw new ManagementDeferred(DomainManagement::PRIOR_UNRESOLVED); }
     }
     /** A forward under way sets the nameservers and the records it needs, so these wait for it, on the pages and for a form opened before it. */
     private static function forwardFree(Domain $d, string $action): bool

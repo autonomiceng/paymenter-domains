@@ -163,6 +163,20 @@ $waits=static function()use($dnsOpen,$dns,$owners,$post,$d):bool{
     $said=storefrontDom($dnsOpen()->getContent())->query('//*[@data-management-pending="nameservers"]/..')->item(0);return trim((string)$said?->textContent)===$words;
 };
 same([true,null],[$waits(),$moved()],'The page waits, and the nameservers in use are still known');
+// Until the change ends nobody knows whether a saved record would go live, so the page offers no add, edit or delete and a record sent anyway is refused before it is queued.
+$held=static function(string $why)use($dnsOpen,$dnsSend,$dnsKey,$refused,$management,$ports,$user,&$d):void{
+    $before=Operation::count();$page=$dnsOpen()->getOriginalContent()->getData()['page'];$key=$dnsKey('A');$record=['type'=>'A','name'=>'late','value'=>'198.51.100.5'];
+    $offered=storefrontDom($dnsOpen(['edit'=>$key,'delete'=>'1'])->getContent())->query('//a[contains(@href,"add=1") or contains(@href,"edit=")] | //input[@name="record[value]"] | //dialog[@open]')->length;
+    same([false,0],[$page->editable,$offered],'No add, edit or delete: '.$why);
+    $refused($dnsSend(['record'=>$record]),'A new record: '.$why);$refused($dnsSend(['key'=>$key,'do'=>'delete']),'A delete: '.$why);
+    foreach([$record,['type'=>'SRV','service'=>'_xmpp','protocol'=>'tcp','name'=>'','value'=>'chat.example.com','port'=>'5222','priority'=>'10','weight'=>'5']] as $row){
+        [$action,$input]=$page->change(null,$row);
+        try{(new ManagementForms($management,$ports))->submit($user,$d->fresh(),$action,$input+['confirmed'=>'1'],bin2hex(random_bytes(32)));$said=null;}catch(Throwable $error){$said=$error->getMessage();}
+        same(DomainManagement::PRIOR_UNRESOLVED,$said,'The '.$action.' list is refused: '.$why);
+    }
+    same($before,Operation::count(),'Nothing is queued: '.$why);
+};
+$held('a switch waits');
 $state->fault='refused';Cache::flush();$management->run($op->id,$driver);$state->fault='';Cache::flush();same('failed',$dnsOpen(['sent'=>$op->id])->getOriginalContent()->getData()['page']->saved['state'],'A refused switch says so');
 // One staff closed without the registrar's answer may have been made, so the page doesn't say it wasn't.
 $dnsSend(['do'=>'switch']);$op=$last();$state->apply=false;Cache::flush();same('uncertain',$management->run($op->id,$driver)->state,'This switch has no answer');$close($op);$state->apply=true;Cache::flush();
@@ -172,7 +186,7 @@ $ours=array_map(static fn($i)=>'dns'.$i.'.name-services.com',range(1,5));$before
 $controller->manage($post('nameservers',['set'=>'registrar','nameservers'=>implode("\n",$ours)]),$d->id,'nameservers');
 same([422,implode("\n",$ours),$before+1,['nameservers'=>[],'use_default'=>true]],[$asked->getStatusCode(),$ask->input('nameservers'),Operation::count(),$last()->payload],'The registrar choice asks first, then sends this registrar\'s own nameservers');
 $state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'The switch was sent and has no answer yet');
-same([[$theirs,$ours,true],0],[$moved(),storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog[@open]')->length],'The old nameservers are only the previous ones, and no second switch is offered');
+same([[$theirs,$ours,true],0],[$moved(),storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog[@open]')->length],'The old nameservers are only the previous ones, and no second switch is offered');$held('a switch is on its way');
 // A sync that already reads the new ones leaves no previous nameservers to name, in both directions.
 $synced=static function(array $to,string $why)use($clock,&$d,$moved):void{
     ObservationProjection::save($d->fresh(),new DomainSnapshot(AccountBindings::binding(Account::where('server_id',$d->server_id)->sole()),$d->domain,true,nameservers:NameserverEvidence::observed($to,'enom_getdns',$clock->now())),TransferStatus::Unknown,$clock->now());
@@ -193,6 +207,8 @@ $submit($d,$driver,'nameservers',['nameservers'=>$theirs]);$state->apply=false;C
 $synced(array_reverse($theirs),'The new nameservers are already there');
 $state->apply=true;$state->ns=$theirs;Cache::flush();same('succeeded',$management->reconcile($last()->id,$driver)->state,'The change away is confirmed');
 same(OwnerRecords::NOT_LIVE,$says(['digest'=>$live,'live'=>'1','record'=>$typed['record']],'A form for the live list'),'A save hears that the records went out of use');
+$before=Operation::count();$open=$dnsOpen()->getOriginalContent()->getData()['page']->editable;$dnsSend(['record'=>['type'=>'A','name'=>'late','value'=>'198.51.100.5']]);
+same([true,$before+1],[$open,Operation::count()],'Once the change ended, records can be added again');$finish();
 // The registrar takes 50 records over all types. A full list can still be changed.
 $state->dns=array_map(fn($i)=>['name'=>'h'.$i,'type'=>'A','address'=>'192.0.2.1','mx_pref'=>10],range(1,49));$state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.','host_id'=>1]];
 Cache::flush();same('refreshed',$observer->run($d->id),'A full list is read');$before=Operation::count();

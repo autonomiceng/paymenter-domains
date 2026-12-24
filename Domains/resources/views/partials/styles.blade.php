@@ -490,11 +490,10 @@
 .domains .domains-dns-row .domains-btn[aria-disabled="true"] { opacity: .45; }
 .domains .domains-dns-state { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1.5rem; align-items: center; padding: 1.125rem 1.5rem; font-size: .9375rem; line-height: 1.5rem; }
 .domains .domains-dns-state .domains-panel-st { font-weight: 600; vertical-align: bottom; }
-.domains .domains-dns-state .domains-btn[aria-disabled="true"] { opacity: .45; } .domains .domains-dns-state p a { white-space: nowrap; }
-.domains .domains-dns-servers { grid-column: 1 / -1; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1.75rem; margin-top: .625rem; font-size: .875rem; }
-.domains .domains-dns-servers dt { color: var(--e-muted); }
-.domains .domains-dns-servers dd { display: flex; flex-wrap: wrap; gap: .125rem 1.25rem; }
-.domains .domains-dns-fold { display: none; }
+.domains .domains-dns-state p a { white-space: nowrap; } .domains .domains-dns-state:not(:has(*)) { display: none; }
+/* Previous and new nameservers, one name per line: side by side, one under the other on a phone. */
+.domains .domains-dns-servers { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, max-content); gap: .875rem 3.5rem; margin-top: .75rem; }
+.domains .domains-dns-servers dt { margin-bottom: .25rem; font-size: .8125rem; color: var(--e-muted); }
 .domains .domains-dns-none { padding: .875rem 1.5rem 1.375rem; border-top: 1px solid var(--e-line); font-size: .875rem; color: var(--e-muted); }
 .domains .domains-dns-form { padding: 1.125rem 1.5rem 1.25rem; border-top: 1px solid var(--e-line); background: color-mix(in srgb, var(--e-accent) 4%, transparent); }
 .domains .domains-dns-form h2 { margin-bottom: .875rem; font-size: .9375rem; font-weight: 600; }
@@ -514,13 +513,7 @@
     .domains .domains-dns-row { grid-template-columns: minmax(0, 1fr) auto; padding: .75rem 1rem; }
     .domains .domains-dns-row > :nth-child(2) { text-align: end; color: var(--e-muted); }
     .domains .domains-dns-state { grid-template-columns: minmax(0, 1fr); padding-inline: 1rem; }
-    .domains .domains-dns-state .domains-btn { order: 1; justify-self: start; margin-top: .625rem; }
-    .domains .domains-dns-state > .domains-dns-servers { display: none; }
-    .domains .domains-dns-fold { display: block; margin-top: .5rem; }
-    .domains .domains-dns-fold > summary { min-height: 2.75rem; }
     .domains .domains-dns-servers { grid-template-columns: minmax(0, 1fr); }
-    .domains .domains-dns-servers dd { display: grid; }
-    .domains .domains-dns-servers dd + dt { margin-top: .5rem; }
     .domains :is(.domains-dns-form, .domains-dns-none) { padding-inline: 1rem; }
     .domains .domains-dns-grid > div { grid-column: 1 / -1; }
     .domains .domains-dns-grid > .domains-dns-half { grid-column: span 6; }

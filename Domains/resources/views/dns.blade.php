@@ -10,7 +10,7 @@
     $domain = $page->domain; $here = $domain->management['dns']['url']; $saved = $page->saved; $moving = $page->moving; $state = $saved ? ($switch === 'failed' && $saved['wait'] === null ? 'failed' : $saved['state']) : null; $count = $page->partial ? null : count($page->list);
     $title = $saved ? 'Saved DNS records' : 'DNS records'; $busy = $page->sending || $moving; $blocked = $domain->management['dns']['blocked'] ?? false;
     // A change that may have reached the registrar leaves nobody sure which nameservers answer.
-    $sent = isset($moving['new']); $servers = $sent ? $moving : $saved;
+    $sent = isset($moving['new']);
 @endphp
 @component('layouts.app', ['title' => $title, 'sidebar' => true])
 <div class="container mt-14"><div class="domains">
@@ -33,12 +33,8 @@
 @elseif ($state === 'failed')<p><span class="domains-tone-text-err" role="alert">The nameservers weren’t changed. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</span></p>
 @elseif ($state === 'unconfirmed')<p><span class="domains-tone-text-err" role="alert">{{ RequestStatus::NOT_CONFIRMED.ManagementProgress::CHECK_FIRST }}</span></p>
 @endif
-@if ($servers)
-@foreach (['wide', 'fold'] as $place)
-@if ($place === 'fold')<details class="domains-more domains-dns-fold"><summary>{{ $sent ? ($servers['now'] ? 'Previous and new nameservers' : 'New nameservers') : 'Current and new nameservers' }}</summary>@endif
-<dl class="domains-dns-servers">@foreach (array_filter([$sent ? 'Previous nameservers' : 'Nameservers in use now' => $servers['now'], ($servers['free'] ?? true) ? 'New nameservers, free' : 'New nameservers' => $servers['new']]) as $label => $names)<dt>{{ $label }}</dt><dd>@foreach ($names as $server)<span class="domains-mono">{{ $server }}</span>@endforeach</dd>@endforeach</dl>
-@if ($place === 'fold')</details>@endif
-@endforeach
+@if ($sent)
+<dl class="domains-dns-servers">@foreach (array_filter(['Previous nameservers' => $moving['now'], $moving['free'] ? 'New nameservers, free' : 'New nameservers' => $moving['new']]) as $label => $names)<div><dt>{{ $label }}</dt><dd>@include('domains::management.nameserver-list', ['servers' => $names])</dd></div>@endforeach</dl>
 @endif
 </div>
 @if ($page->partial)<p class="domains-dns-none">We couldn’t check SRV records. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</p>@endif
