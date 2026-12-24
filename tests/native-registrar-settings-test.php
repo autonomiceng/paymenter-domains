@@ -76,7 +76,7 @@ foreach([$first,$second] as $server){
         ->assertSee('Add funds')->assertSeeHtml(RegistrarBalances::fundsUrl($a->registrar_key,'test'))->assertDontSee('PRIVATE-WRONG');
     $balanceState=(array)fixtureBalance((int) $server->id);
     try{Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->call('checkBalance')
-        ->assertNotified(\Filament\Notifications\Notification::make()->title("Couldn't check balance")
+        ->assertNotified(\Filament\Notifications\Notification::make()->title(RegistrarAccount::BALANCE_UNCHECKED)
             ->body('Check the account settings in the System checks.')->danger());}
     finally{fixtureBalance((int)$server->id,$balanceState);}
     Livewire::actingAs($staff)->test(RegistrarSetup::class)->assertSee('Connection failed')->assertSeeHtml(RegistrarBalances::fundsUrl($a->registrar_key,'test'))->assertDontSee('PRIVATE-WRONG');

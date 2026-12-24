@@ -38,7 +38,7 @@ same($beforeUsed,enomTestSendCount(),'Zero cap does not increment');same($before
 $clock->at=$clock->at->modify('+61 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());Cache::flush();
 $beforeCalls=count($GLOBALS['enomWire']['forms']);$evidenceBefore=array_intersect_key((array)$balanceBeforeRefusal,array_flip(['amount','currency','source','attempted_at','read_at','last_error_code']));
 Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])
-    ->callAction('checkBalance')->assertNotified(\Filament\Notifications\Notification::make()->danger()->title("Couldn't check balance")->body('Our test send limit is 0, so no Enom test requests are sent.'));
+    ->callAction('checkBalance')->assertNotified(\Filament\Notifications\Notification::make()->danger()->title(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::BALANCE_UNCHECKED)->body('Our test send limit is 0, so no Enom test requests are sent.'));
 same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Staff Refresh now honors the exhausted cap before transport');
 $evidenceAfter=fixtureBalance((int) $server->id);
 same($evidenceBefore,array_intersect_key((array)$evidenceAfter,array_flip(['amount','currency','source','attempted_at','read_at','last_error_code'])),'Staff cap refusal preserves the prior successful USD evidence');
@@ -53,7 +53,7 @@ $real=\Illuminate\Support\Facades\RateLimiter::getFacadeRoot();$mock=Mockery::mo
 $mock->shouldReceive('hit')->once()->andReturnUsing(static function()use(&$counterFault){$counterFault=false;throw new RuntimeException('Synthetic counter error');});
 \Illuminate\Support\Facades\RateLimiter::swap($mock);
 Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])
-    ->callAction('checkBalance')->assertNotified(\Filament\Notifications\Notification::make()->danger()->title("Couldn't check balance")->body($faultFacts));
+    ->callAction('checkBalance')->assertNotified(\Filament\Notifications\Notification::make()->danger()->title(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::BALANCE_UNCHECKED)->body($faultFacts));
 \Illuminate\Support\Facades\RateLimiter::swap($real);expect(!$counterFault,'Synthetic counter error reached the send limit');same($beforeUsed,enomTestSendCount(),'Counter write error admits no attempt');same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Counter error refuses before transport');
 
 $nativeSuccessful=true;

@@ -158,6 +158,7 @@ final class AccountReadBudget implements ReadLimiter
                 default=>$row->down_since===null?['down_since'=>$now]:['down_until'=>$now+60]});
             return (int)$row->down_until>0;
         });
+        if ($waited && $answered === true) { RegistrarBalances::unanswered($binding->serverId); }
         // A failed test ends as the wait's refusal, so the refresh that took the turn spends nothing.
         if ($waited && $answered === false && $this->read) { throw new RegistrarDown; }
     }

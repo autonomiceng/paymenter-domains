@@ -35,6 +35,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Plain,
 class RegistrarAccount extends DetailPage
 {
     use RegistrarPage { mount as private openAccount; afterActionCalled as private accountActionCalled; head as private accountHead; }
+    public const BALANCE_UNCHECKED='Couldn’t check balance';
     /** Read projections shared by the sheet and rail within this request; never in a Livewire snapshot. */
     private ?array $checklist = null;
     private ?array $balance = null;
@@ -80,8 +81,9 @@ class RegistrarAccount extends DetailPage
     public function checkBalance(): void
     {
         $server=$this->account;$code=app(RegistrarBalances::class)->refresh($server);$record=Account::where('server_id',$server)->first();
-        $toast=Notification::make()->title(match($code){'refreshed'=>'Balance updated','rate_limited'=>'Wait a minute before checking again.',default=>"Couldn't check balance"})
+        $toast=Notification::make()->title(match($code){'refreshed'=>'Balance updated','rate_limited'=>'Wait a minute before checking again.',default=>self::BALANCE_UNCHECKED})
             ->body(match($code){'configuration_unavailable'=>'Check the account settings in the System checks.',
+                'not_answering'=>$this->status()['reason'],
                 'test_call_refused'=>$record?->environment==='live'?'Our live Enom safety check stopped this request. Check our daily safety limits on this page.':RegistrarFacts::testCallFacts($record),default=>null});
         match($code){'refreshed'=>$toast->success(),'rate_limited'=>$toast->warning(),default=>$toast->danger()};
         $toast->send();
@@ -146,7 +148,12 @@ class RegistrarAccount extends DetailPage
     /** Cause and effect in one line, with the one fix staff have here. */
     private function pauseNotice(): Row
     {
-        $status = $this->status();$url = RegistrarFacts::requestsUrl($this->account, RegistrarFacts::OPEN_REQUESTS);
+        $status = $this->status();
+        // A registrar that does not answer is checked again by itself: the notice says when, and staff have nothing to press.
+        if (($next = $status['next'] ?? null) !== null) {
+            return Row::noticeText('connection', Value::fact(Fact::names(['Sending is paused until '.TldFacts::registrar($this->record()->registrar_key).' responds.']), 'Next automatic check', Fact::date($next, Reader::Staff)));
+        }
+        $url = RegistrarFacts::requestsUrl($this->account, RegistrarFacts::OPEN_REQUESTS);
         $requests = $url === null ? 'Registrar requests' : '<a class="domains-panel-link" href="'.e($url).'">Registrar requests</a>';
         return Row::noticeText('connection', Value::fact(Fact::names([$status['reason']]), $status['step'])->tagged(new HtmlString($requests.' are paused.')),
             $status['act'] && $status['step'] === null ? Sheet::button($this->setup('configure')) : null);

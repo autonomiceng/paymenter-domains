@@ -5,8 +5,9 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 use App\Models\Notification;
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork,HoldingReadRetry};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -33,6 +34,7 @@ $read=static function()use($server,$binding,$at):array {
     return [$code,count($GLOBALS['enomWire']['forms'])-$before];
 };
 $reads=static fn():string=>DB::table('domains_observation_work')->whereIn('domain_id',[$held['renewal']->id,$held['lock']->id])->orderBy('id')->get(['tries','safe_code','due_at'])->toJson();
+$page=static fn():array=>RegistrarFacts::status($server->fresh(),Account::where('server_id',$server->id)->sole());
 $bells=static fn():int=>Notification::where('user_id',$staff->id)->whereNull('read_at')->count();
 $told=static fn():int=>Notification::where('user_id',$user->id)->count();
 [$bellsBefore,$toldBefore]=[$bells(),$told()];
@@ -52,9 +54,10 @@ same(1,count($run('renewal')),'The renewal read gets no reply');
 $waiting=$counts('registration','renewal','lock');
 same([],$run(...array_keys($work)),'Nothing is sent while the registrar does not answer: '.$state('registration').', '.$state('renewal').', '.$state('lock'));
 expect($down(),'Two failed calls in a row start the wait');
-// Domain reads that came due an hour ago wait too: no call and no try.
+same([true,AccountReadBudget::down($server->id)['until']],[$page()['paused']??false,$page()['next']??null],'The registrar account says it once, with the next check');
+// Domain reads that came due an hour ago wait too: no call, no try, and none shows as overdue.
 DB::table('domains_observation_work')->update(['due_at'=>$clock->now()->getTimestamp()-3600,'lease_until'=>0]);$late=$reads();
-same([['read_deferred',0],$late],[$read(),$reads()],'A due domain read waits without a try');
+same([['read_deferred',0],$late,false],[$read(),$reads(),HoldingReadRetry::status($held['lock']->fresh(),$clock->now())['read_overdue']],'A due domain read waits without a try');
 // Staff check the unanswered lock change. It costs neither the ticket nor a counted read.
 $lock=$requests['lock'];
 $check=static function()use($staff,$lock,$clock,&$doing):array {
@@ -104,7 +107,7 @@ same([1,1,1],[$all['Extend']??0,$all['Purchase']??0,$all['SetRegLock']??0],'Each
 DB::table('domains_observation_work')->update(['due_at'=>$clock->now()->getTimestamp()+30*86400]);
 $dead=static fn(string $command):bool=>$command==='GetTLDList';$at('+31 minutes');
 same('GetTLDList',array_slice($sent('prices'),-1)[0]??null,'The feed gets its prices and then a 502');
-$dead=$every;DB::table('domains_observation_work')->update(['due_at'=>$clock->now()->getTimestamp()-60,'lease_until'=>0]);
+$dead=$every;$bellsBefore=$bells();DB::table('domains_observation_work')->update(['due_at'=>$clock->now()->getTimestamp()-60,'lease_until'=>0]);
 same([['read_failed',1],false],[$read(),$down()],'A failed refresh after that feed costs its try and starts nothing');
 // From here the account only reads its catalogue, as a TEST account does during setup: every kind of request is off and
 // none is open. The next failed call in a row starts the wait: a feed with no reply at all. With no refresh due, the
@@ -114,8 +117,11 @@ DB::table('domains_operations')->where('server_id',$server->id)->update(['state'
 DB::table('domains_observation_work')->update(['due_at'=>$clock->now()->getTimestamp()+30*86400]);
 $at('+31 minutes');same([1,true],[count($sent('prices')),$down()],'Two failed reads in a row start the wait');
 $at('+61 seconds');same(0,$daily(),'The balance read leaves the test time to a refresh');
-$at('+61 seconds');same(1,$daily(),'Then the balance read is the test, and it fails');
-$dead=$none;$at('+12 minutes');
-same([1,false],[$daily(),$down()],'A reply to the balance read ends the wait');
+$at('+61 seconds');same([1,$bellsBefore],[$daily(),$bells()],'Then the balance read is the test; it fails, and under an hour nobody is rung');
+// After an hour staff get one bell. It is marked read when the registrar answers.
+$at('+61 minutes');$daily();$at('+61 seconds');$daily();
+same($bellsBefore+1,$bells(),'An hour without a reply rings once');
+$dead=$none;$at('+10 minutes');
+same([1,false,$bellsBefore],[$daily(),$down(),$bells()],'A reply to the balance read ends the wait and marks the bell read');
 echo "Registrar down: two failed calls start one wait, nothing is spent while it lasts, and every request is sent once.\n";
 $nativeSuccessful=true;

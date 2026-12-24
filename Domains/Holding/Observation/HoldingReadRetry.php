@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\ReadFailed, Contract\ReadFailure, Dispatch\Accounts};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountReadBudget, Contract\ReadFailed, Contract\ReadFailure, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -101,7 +101,8 @@ final class HoldingReadRetry
         $streak=$code&&$job&&($d->observation['read_retry']['work_id']??null)===(int)$job->id?$d->observation['read_retry']:[];
         return ['read_running'=>$running,'read_review'=>$eligible&&$code!==null&&in_array($code,['read_failed','read_deadline','read_no_evidence'],true)&&($stopped||($job->tries??0)>=self::LIMIT||($job->resumes??0)>0),
             'records_paused'=>$job?->safe_code==='records_disabled',
-            'read_overdue'=>$eligible&&$job&&!$stopped&&$job->due_at+self::OVERDUE_GRACE_SECONDS<$now->getTimestamp()&&!$running,
+            // While the account waits for its registrar, a read is late for that reason alone, and the account page says so once.
+            'read_overdue'=>$eligible&&$job&&!$stopped&&$job->due_at+self::OVERDUE_GRACE_SECONDS<$now->getTimestamp()&&!$running&&AccountReadBudget::down((int)$d->server_id)===null,
             'next_read'=>$eligible&&$job&&!$stopped?(int)$job->due_at:null,'read_stopped'=>(bool)$stopped,
             // A failed read reads again by itself: within its quick retries at the work's due time, then daily.
             'read_retry_at'=>$read->nextCheck??($eligible&&$job&&!$stopped&&in_array($code,self::TRANSIENT,true)?(int)$job->due_at:null),

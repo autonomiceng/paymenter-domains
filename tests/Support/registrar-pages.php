@@ -368,7 +368,7 @@ same(['open'=>0,'staff'=>array_fill_keys(Paymenter\Extensions\Servers\Domains\Ad
     \Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::requests($silo->server_id),'Finished requests leave the count');
 DB::table('domains_operations')->where('id',$held->id)->update(['state'=>'uncertain']);
 // Check balance: a failed read and the one-minute wait use the new toasts.
-Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->callAction('checkBalance')->assertNotified("Couldn't check balance");
+Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->callAction('checkBalance')->assertNotified(RegistrarAccount::BALANCE_UNCHECKED);
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->callAction('checkBalance')->assertNotified('Wait a minute before checking again.');
 // Pause orders, then the Resume orders button and dialog (runtime-worker covers the resume write on a full install).
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])

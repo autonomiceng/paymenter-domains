@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerReco
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, RegistrarDown};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
     DomainManagement, ManagementForms, ManagementProgress, OwnerFormStale, OwnerFormValidation,
@@ -191,6 +191,7 @@ final class DomainEditActions
     private static function failure(Domain $d, string $name, #[\SensitiveParameter] array $p, \Throwable $error): string
     {
         if ($error instanceof LoginRefused) { return RegistrarFacts::refusedLoginHelp((int) $d->server_id); }
+        if ($error instanceof RegistrarDown) { return RegistrarFacts::notAnsweringHelp((int) $d->server_id,'change'); }
         if ($error instanceof ReadDeferred) { return ManagementForms::REGISTRAR_BUSY; }
         if ($error instanceof ContactValidation) { $error=OwnerFormValidation::contact($error); }
         if ($error instanceof OwnerFormValidation) {
