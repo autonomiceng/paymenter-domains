@@ -71,8 +71,7 @@ final class Evaluator
         if ($published === null || $offer->publishedIntent === null || $published->offer !== $revision->offer
             || $published->selection !== $revision->selection || $published->retailRule !== $revision->retailRule) { return null; }
         return new Snapshot($offer->feed, $offer->facts, $offer->publishedIntent, $revision, $revision, $offer->retail,
-            $offer->seller, $offer->sellerActions, $offer->accountReady, $offer->retainedAnnualRetail,
-            siteNameservers: $offer->siteNameservers);
+            $offer->seller, $offer->sellerActions, $offer->accountReady, $offer->retainedAnnualRetail);
     }
 
     private function evidenceReason(Snapshot $offer, Query $query, \DateTimeImmutable $now): ?string
@@ -81,7 +80,7 @@ final class Evaluator
         $facts = $offer->facts;
         if ($facts === null) { return 'unknown_facts'; }
         if (!$facts->fresh($now)) { return 'stale_facts'; }
-        if (!$facts->safeRenewal() || !$facts->saleInputs($query->binding->registrarKey, $offer->feed->tld(), $action, $offer->siteNameservers)) { return 'unsupported_facts'; }
+        if (!$facts->safeRenewal() || !$facts->saleInputs($query->binding->registrarKey, $offer->feed->tld(), $action)) { return 'unsupported_facts'; }
         if (!TermSupport::annualBilling($offer->feed->tld()) || !$facts->supports($action, $term) || !$facts->supports('renew', 1)) { return 'unsupported_term'; }
         // A new acquisition always has a current annual renewal path, on this same account.
         foreach (Retail::terms($action, $term) as [$needed, $years]) {

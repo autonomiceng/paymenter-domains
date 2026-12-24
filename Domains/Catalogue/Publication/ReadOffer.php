@@ -15,8 +15,6 @@ final readonly class ReadOffer implements \JsonSerializable
     public function __construct(public Decision $decision, private AccountBinding $binding, private ?object $row, private Context $context, private ?\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness $freshness = null,
         private ?Snapshot $snapshot = null, private ?Query $query = null, private ?Cost $orderCost = null) {}
 
-    /** Whether this batch found site default nameservers its registrar can send. */
-    public function siteNameservers(): bool { return $this->snapshot?->siteNameservers ?? false; }
     /** Original observation, including source unit/age, is not a spending grant. */
     public function observation(): ?Cost
     { return $this->orderCost ?? ($this->row?->cost_enabled === null ? null : ($this->freshness ?? \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::current())->cost(CurrentCost::read($this->row))); }
@@ -52,8 +50,7 @@ final readonly class ReadOffer implements \JsonSerializable
         $q = $this->query ?? throw new \LogicException('Order query missing.');
         $feed = new FeedObserved($this->binding, $s->feed->tld(), array_values(array_replace($s->costs, $costs)));
         $snapshot = new Snapshot($feed, $s->facts, $s->intent, $s->revision, $s->publishedRevision,
-            array_replace($s->retail, $retail), $s->seller, $s->sellerActions, $s->accountReady, $s->retainedAnnualRetail,
-            siteNameservers: $s->siteNameservers);
+            array_replace($s->retail, $retail), $s->seller, $s->sellerActions, $s->accountReady, $s->retainedAnnualRetail);
         return new self((new Evaluator)->evaluate($snapshot, $q, $this->context, $now), $this->binding,
             $this->row, $this->context, $this->freshness, orderCost: $costs[$q->action.':'.$q->term] ?? null);
     }
@@ -67,8 +64,7 @@ final readonly class ReadOffer implements \JsonSerializable
         $q = $this->query ?? throw new \LogicException('Preview query missing.');
         $retail = array_filter(array_intersect_key($retail, $s->costs), static fn ($price) => is_string($price));
         $snapshot = new Snapshot($s->feed, $s->facts, $s->intent, $s->revision, $s->revision, array_replace($s->retail, $retail),
-            $s->seller, $s->sellerActions, $s->accountReady, $s->retainedAnnualRetail,
-            siteNameservers: $s->siteNameservers);
+            $s->seller, $s->sellerActions, $s->accountReady, $s->retainedAnnualRetail);
         return (new Evaluator)->evaluate($snapshot, $q, Context::Staff, $now)->reason;
     }
 

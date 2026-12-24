@@ -331,9 +331,9 @@ $setup->save($id, ['com'], $feeRule, $draft['review_key'], $reason);
 same('35.00', $target->fresh()->catalogue_retained_annual_retail, 'Same-rule publication preserves the holder price');
 
 // The target is already the selected registrar here.
-// A required nameserver blocks a whole row even when the existing intent already allows registration.
+// A registrar that renews only automatically blocks a whole row even when the existing intent already allows registration.
 $facts = OfferState::decode($target->fresh()->catalogue_facts);
-$facts['requiresNameservers'] = true;
+$facts['autoRenewOnly'] = true;
 DB::table('domains_tlds')->where('id',$target->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
 $blocked = $setup->preview($id,['com','co.test'],$custom);
 same(['blocked','blocked'],array_column($blocked['rows'],'status'),'Known unsupported and missing offers are each refused');
@@ -350,12 +350,11 @@ same('6.0000', $quoted['register:1']['cost'], 'The draft uses the bound cost');
 same('0.9825', $quoted['register:1']['profit'], 'The draft profit includes the card fee');
 same([false], array_values(array_unique(array_column($quoted, 'available'))), 'All terms of a refused setup are unavailable');
 same('35.00', $blocked['rows']['com']['retained_after'], 'A refused rule change preserves holder retail');
-// A compatible site default lifts the requirement: registrations send its nameservers.
-$siteDns = DB::transaction(fn () => \Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>'Site DNS',
-    'nameservers'=>['ns1.site.example.net','ns2.site.example.net'],'enabled'=>true,'edited_by'=>$actor->id,'reason'=>'Synthetic site default']));
-fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY, (string) $siteDns->id);
-same('ready', $setup->preview($id, ['com'], $custom)['rows']['com']['status'], 'Required nameservers sell once the site default can be sent');
-fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY);
+// Required nameservers sell without a site default: a registration can always name the registrar's own.
+$sells = static fn (array $change) => DB::table('domains_tlds')->where('id',$target->id)->update(['catalogue_facts'=>OfferState::json($change + $facts)]);
+$sells(['autoRenewOnly'=>false,'requiresNameservers'=>true]);
+same('ready', $setup->preview($id, ['com'], $custom)['rows']['com']['status'], 'Required nameservers need no site default');
+$sells([]);
 
 $mixedNames = ['com','net'];
 $mixed = $setup->preview($id, $mixedNames, $default);

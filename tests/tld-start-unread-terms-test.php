@@ -7,15 +7,12 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Facts,Intent,OfferState,Query,StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 extract(commerceFixture(true));staffSalesFixture();tldPanel();pinStaffClock($now);$ports=CallerPorts::routed();
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings));
@@ -26,7 +23,7 @@ $said=static fn($page)=>trim(preg_replace('/\s+/',' ',html_entity_decode(strip_t
 // The account sells only TLDs set to Sell, and .com has no choice of its own (the demo's .abc).
 DB::table('domains_accounts')->where('id',$account->id)->update(['catalogue_defaults'=>OfferState::json([...OfferState::decode($account->catalogue_defaults),'defaultSell'=>false])]);
 // Its registrar terms were read once and are out of date now.
-$facts=static fn(array $register,int $age,bool $nameservers=false)=>DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::encodeFacts(new Facts(['register'=>$register,'renew'=>[1],'transfer'=>[1]],[],true,$nameservers,false,'synthetic',$now->modify('-'.($age+1).' days'),$now->modify(($age>0?'-':'+').max($age,1).' day')))]);
+$facts=static fn(array $register,int $age,bool $automatic=false)=>DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::encodeFacts(new Facts(['register'=>$register,'renew'=>[1],'transfer'=>[1]],[],true,false,$automatic,'synthetic',$now->modify('-'.($age+1).' days'),$now->modify(($age>0?'-':'+').max($age,1).' day')))]);
 $facts([1,3],2);
 $ports->apply(Edit::override($binding,'com',new Intent(stops:[])),$offer('register')->revision);
 same(null,OfferState::decode($t->fresh()->catalogue_intent)['sell']??null,'.com has no sell choice of its own');
@@ -46,25 +43,18 @@ same(true,StaffCatalogue::routed()->setting($current,'enabled'),'.com is on');
 $page->assertActionHidden('start_selling')->assertActionVisible('stop_selling');
 same('Set to sell; checking registrar terms',TldFacts::snapshot($current)['sales']['reason'],'The TLD list says .com is set to sell while its terms are checked');
 expect(str_contains($said($page),'Set to sell; checking registrar terms'),'The page says .com is set to sell while its terms are checked: '.$said($page));
-// Fresh terms need nameservers at registration, but no site template is selected. Stop selling stays.
+// Fresh terms say the registrar renews only automatically. Stop selling stays.
 $facts([1,3],0,true);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling')->assertActionVisible('stop_selling');
-same(['label'=>'Not for sale','tone'=>'warning','reason'=>'Set to sell, but this registrar needs nameservers at registration'],TldFacts::snapshot($t->fresh())['sales'],'The TLD list names the requirement .com fails, with the amber mark');
-same(SiteDnsDefault::NONE,TldFacts::fixText(TldFacts::snapshot($t->fresh())['sales']['reason']),'The list Note directs staff to choose the nameserver template');
-$page->assertSeeHtml('href="'.e(DomainSettings::at(DomainSettings::NAMESERVERS)).'"');
-Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY,StaffSettingsReview::permission('seller')]));
-same(SiteDnsDefault::fix(false),TldFacts::fixText(TldFacts::snapshot($t->fresh())['sales']['reason']),'Staff with seller rights but without DNS rights are directed to DNS staff');
-Auth::setUser($actor);
-$change=collect($page->instance()->getCachedHeaderActions())->first(fn($a)=>$a instanceof \Filament\Actions\Action&&$a->getName()==='seller');
-same(null,$change,'Changing registrar is not the primary action when the template is missing');
+same(['label'=>'Not for sale','tone'=>'warning','reason'=>'Set to sell, but this registrar renews only automatically'],TldFacts::snapshot($t->fresh())['sales'],'The TLD list names the requirement .com fails, with the amber mark');
 // Change registrar names that requirement on this account's choice, and a refused save says it instead of asking for a retry.
-$needs='This registrar needs nameservers at registration for .com. '.SiteDnsDefault::NONE;
+$needs='This registrar renews only automatically for .com.';
 same(['reason'=>$needs,'disabled'=>true],array_intersect_key(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldRegistrar::choices($t->id)[$t->server_id],['reason'=>1,'disabled'=>1]),'The registrar choice names the requirement and is not offered');
 same($needs.' Nothing was saved.',\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Explicit verified widening required.'),'seller',['seller'=>$t->server_id],$t->server_id,$t->id),'The refused registrar change names the requirement');
 // Stopped by staff with the same terms: Start selling can't lift the block, and the words drop "Set to sell".
 $ports->apply(Edit::override($binding,'com',new Intent(sell:true,stops:['register','transfer'])),$offer('register')->revision);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling')->assertActionHidden('stop_selling');
-same('This registrar needs nameservers at registration',TldFacts::snapshot($t->fresh())['sales']['reason'],'A stopped .com names the block without Set to sell');
+same('This registrar renews only automatically',TldFacts::snapshot($t->fresh())['sales']['reason'],'A stopped .com names the block without Set to sell');
 // Fresh terms take only 3-year registrations, longer than .com's 1 year, so they rule the sale out. Start selling is not offered; the head names the block
 // and its fix holds the primary spot.
 $ports->apply(Edit::override($binding,'com',new Intent(longest:1,stops:[])),$offer('register')->revision);

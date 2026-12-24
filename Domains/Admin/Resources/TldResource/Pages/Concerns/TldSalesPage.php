@@ -100,7 +100,7 @@ trait TldSalesPage
         if($s['invalid']&&in_array($s['kind'],['account_defaults','unreadable'],true)){return null;}
         if($s['invalid']||in_array($s['reason'],['Below cost','Price missing','Prices not published'],true)){return 'override';}
         return in_array($s['reason'],[TldFacts::NO_SELLER,'Not offered by this registrar'],true)
-            ||TldFacts::unsupported($s['reason'])&&!TldFacts::needsNameservers($s['reason'])?'seller':null;
+            ||TldFacts::unsupported($s['reason'])?'seller':null;
     }
     /** Browser tabs keep the account, so two accounts' pages for one TLD never share a title. */
     protected function browserTitle(): ?string {$a=$this->account();return $a===null?null:'.'.$this->getRecord()->tld.' on '.$a;}
@@ -144,9 +144,6 @@ trait TldSalesPage
         }
         if($this->fix()==='seller'&&$reason!==TldFacts::NO_SELLER&&!TldFacts::canChangeSeller()){
             return rtrim($reason,'.').'. '.TldFacts::ASK_SELLER;
-        }
-        if(TldFacts::needsNameservers($reason)){
-            return 'This registrar requires nameservers for new domains.'.(Staff::canEditDefaultDns()?'':' '.\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::ASK);
         }
         // The head's link to the account is that step. Staff who can't open the account still read it here.
         if($reason===TldFacts::CHECK_ACCOUNT&&$this->accountFix()!==null){$reason='';}

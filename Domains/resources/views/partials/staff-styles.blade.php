@@ -197,7 +197,6 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-blocked){cursor:not-allowed}
 @media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:156px minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
 :where(.domains-panel-row[data-domains-row=notice]){grid-template-columns:minmax(0,1fr) auto}
-.domains-panel-row-a:has(.domains-choose-dns){grid-column:1/-1;justify-self:start}
 /* A hold on the whole page is one notice under the page head: its state mark and a 1px edge in the state's tone, no
    tint. The edge replaces the row's divider. Real specificity, so a skin's notice divider can't draw inside it. */
 .domains-page-notice{--domains-edge:var(--panel-line,color-mix(in srgb,currentColor 20%,transparent));border:1px solid var(--domains-edge);border-radius:8px;background:var(--panel-card,transparent)}

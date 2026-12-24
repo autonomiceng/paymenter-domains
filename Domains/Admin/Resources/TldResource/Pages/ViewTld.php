@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages;
 use Filament\Actions\Action;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Sheet, TldRows};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldRegistrar};
@@ -37,10 +36,7 @@ class ViewTld extends RecordDetailPage
             $seller!==null,$this->headFix()==='seller'=>null,
             $this->registrarBlocked()=>TldRegistrar::none(),
             default=>$this->settings()['seller']->isVisible()?self::CHOOSE_SELLER:TldFacts::ASK_SELLER};
-        $dns=TldFacts::needsNameservers($snapshot['sales']['reason']) && Staff::canEditDefaultDns()
-            ?Sheet::button(Sheet::link('choose_dns_template','Choose a nameserver template',DomainSettings::at(DomainSettings::NAMESERVERS)))
-                ->extraAttributes(['class'=>'domains-choose-dns']):null;
-        $sales=[...($reason===null?[]:[Row::noticeText('sales',Value::fact(Fact::entered($reason)),$dns)]),
+        $sales=[...($reason===null?[]:[Row::noticeText('sales',Value::fact(Fact::entered($reason)))]),
             Row::make('Registrar for new orders',$seller?Value::fact(Fact::entered((string)\App\Models\Server::whereKey($sellerId)->value('name'))??Fact::count((int)$sellerId)):Value::state(State::NotSet,$staff,$choose))
                 ->actions(...($this->headFix()==='seller'?[Sheet::button($this->sellerAction())]:[])),
             Row::make('Terms',$snapshot['unreadable']?Value::state(State::CouldntRead,$staff,"Saved settings can't be read."):Value::fact(Fact::entered(TldFacts::terms($t))))];

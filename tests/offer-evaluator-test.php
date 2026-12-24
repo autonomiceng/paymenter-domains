@@ -53,7 +53,7 @@ foreach (['enom', 'namesilo'] as $registrar) {
     $unavailable($make(['facts' => null]), 'unknown_facts');
     $unavailable($make(['facts' => new Facts($facts->terms, [], true, false, false, 'old_facts', $seen->modify('-2 days'), $now)]), 'stale_facts');
     $unavailable($make(['facts' => new Facts($facts->terms, [], true, false, false, 'future_facts', $until, $until->modify('+1 day'))]), 'stale_facts');
-    foreach ([[null, true, false, false], [[], null, false, false], [[], false, false, false], [[], true, true, false], [[], true, false, true], [['required' => 'unsupported'], true, false, false]] as [$schema, $safe, $dns, $auto]) {
+    foreach ([[null, true, false, false], [[], null, false, false], [[], false, false, false], [[], true, null, false], [[], true, false, true], [['required' => 'unsupported'], true, false, false]] as [$schema, $safe, $dns, $auto]) {
         $unavailable($make(['facts' => new Facts($facts->terms, $schema, $safe, $dns, $auto, 'unknown_facts', $seen, $until)]), 'unsupported_facts');
     }
     $unavailable($make(['publishedRevision' => null]), 'publication_pending');

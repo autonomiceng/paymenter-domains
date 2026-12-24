@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, Requ
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
@@ -53,11 +52,11 @@ final class TestSetup
         $policies = DB::table('domains_sales_policies')->where(['server_id' => $this->server, 'account_fingerprint' => $b->fingerprint, 'registrar_key' => $b->registrarKey])
             ->where(static fn ($q) => $q->where('register_enabled', true)->orWhere('transfer_enabled', true))->orderBy('id')->get()->keyBy('tld');
         $defaults = OfferState::decode(Account::where('server_id', $this->server)->value('catalogue_defaults'));
-        [$now, $dns] = [app(Clock::class)->now(), SiteDnsDefault::serves($b->registrarKey)];
+        $now = app(Clock::class)->now();
         return Tld::where(['server_id' => $this->server, 'registrar_key' => $b->registrarKey, 'account_fingerprint' => $b->fingerprint])
             ->whereIn('tld', $policies->keys())->orderBy('id')->get()
             ->filter(static fn (Tld $tld) => OfferState::sold($tld, $defaults, $policies[$tld->tld])
-                && OfferTerms::termsBlock(OfferState::facts($tld->catalogue_facts), $b->registrarKey, $tld->tld, true, TermSupport::MAX_YEARS, false, $now, $dns) === null)
+                && OfferTerms::termsBlock(OfferState::facts($tld->catalogue_facts), $b->registrarKey, $tld->tld, true, TermSupport::MAX_YEARS, false, $now) === null)
             ->pluck('tld')->values()->all();
     }
 

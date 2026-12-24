@@ -182,7 +182,7 @@ final class TldFacts
     public const FIXES=['Cost out of date'=>'See the next refresh on this TLD.','Cost missing'=>'The registrar price feed must supply the exact cost.','Prices not published'=>'Open Edit prices and save.','Below cost'=>'Raise the price in Edit prices.','Price missing'=>'Open Edit prices and save.','Prices need checking'=>'Check the registrar account and the last refresh failure.',self::RENEWALS_OFF=>'Turn on Renewals on the registrar account page.',self::NO_SELLER=>'Open the TLD and use Choose registrar.'];
     public const ASK_SELLER='Ask staff who can change the registrar.';
     /** What a registrar asks that checkout can't meet, after "this registrar". OfferTerms::unsupportedCause picks one. */
-    public const UNSUPPORTED=["needs registry details checkout doesn't collect",'needs nameservers at registration','renews only automatically',
+    public const UNSUPPORTED=["needs registry details checkout doesn't collect",'renews only automatically',
         "doesn't confirm renewals can be sent",'has requirements checkout cannot meet'];
     public const SELL_ELSEWHERE='Use Change registrar to choose another account.';
     private const DETAILS='heckout can’t collect the details this registrar needs';
@@ -194,16 +194,12 @@ final class TldFacts
     {
         return $reason!==null&&collect(self::UNSUPPORTED)->contains(fn(string $cause)=>in_array($reason,[self::unmet($cause),self::unmet($cause,true)],true));
     }
-    /** A stated nameserver requirement blocks only while new domains have no nameservers to send: the fix is the nameserver template. */
-    public static function needsNameservers(?string $reason): bool
-    {return self::unsupported($reason)&&str_ends_with((string)$reason,' '.self::UNSUPPORTED[1]);}
     /** Change registrar needs both rights, so registrar hints name it only to staff who can use it. */
     public static function canChangeSeller(): bool
     {return Staff::can(Staff::POLICY)&&Staff::can(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::permission('seller'));}
     /** With $tld, Change registrar is the fix only where another account can sell it. */
     public static function fixText(string $reason,?bool $changeSeller=null,?Tld $tld=null):string
     {
-        if(self::needsNameservers($reason)){return \Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::fix(Staff::canEditDefaultDns());}
         if($tld!==null&&self::unsupported($reason)&&!TldRegistrar::alternative($tld,$seller=self::sellerId($tld->tld))){return TldRegistrar::none($seller!==null);}
         if(self::unsupported($reason)){return ($changeSeller??self::canChangeSeller())?self::SELL_ELSEWHERE:self::ASK_SELLER;}
         return $reason===self::NO_SELLER&&!($changeSeller??self::canChangeSeller())?self::ASK_SELLER:(self::FIXES[$reason]??'');

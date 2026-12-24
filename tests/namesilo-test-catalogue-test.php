@@ -108,13 +108,13 @@ $locked=DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->
 same('13.00',$locked[0]['snapshot']->retail,'Locked seller admission uses the same exact annual retail');
 $preview=$ports->loadBatch([new Query($binding,['com'],'register',1)],Context::Staff)[0][0];
 same(null,$preview->afterPublishing(['register:1'=>'13.00','renew:1'=>'15.60'],$clock->now()),
-    'A staff price preview keeps the selected site nameservers');
+    'A staff price preview keeps the offer for sale');
 $ten=$storefront->offer('com','register',10);
 $lockedTen=DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$ten['selection']]))[0]['snapshot'];
 same([10,'118.0000','153.40'],[$lockedTen->term,$lockedTen->wholesale,$lockedTen->retail],'Ten years lock the first year and nine renewals');
 $read=$ports->loadBatch([new Query($binding,['com'],'register',10)],Context::Public)[0][0];
 expect($read->forOrder($read->pricingInputs(),['register:10'=>$lockedTen->retail],$clock->now())->decision->available,
-    'Rechecking an order price keeps the site nameservers required by NameSilo');
+    'Rechecking an order price keeps the offer NameSilo requires nameservers for');
 same($before,count($GLOBALS['nsCatalogueCalls']),'Local readiness and locked sale admission never send');
 $checklist=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]);
 $rows=array_column($checklist,null,'label');

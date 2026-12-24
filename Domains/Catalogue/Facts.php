@@ -27,10 +27,7 @@ final readonly class Facts
     public function supports(string $action, int $year): bool { return in_array($year, $this->terms[$action] ?? [], true); }
     public function fresh(\DateTimeImmutable $now): bool { return $this->observedAt <= $now && $now < $this->freshUntil; }
     public function safeRenewal(): bool { return $this->renewalSafe === true && $this->autoRenewOnly === false; }
-    /** $nameservers: whether a registration carries nameservers, either the site default for a new sale or the ones frozen with an order. */
-    public function saleInputs(string $registrar, string $tld, string $action, bool $nameservers): bool
-    { return $this->nameserversMet($action, $nameservers) && RegistryInputs::supported($registrar, $tld, $this->registryFields, $action); }
-    /** The one nameserver decision. Unknown refuses; a stated requirement applies to registrations, which then need nameservers to send. */
-    public function nameserversMet(string $action, bool $nameservers): bool
-    { return $this->requiresNameservers === false || $this->requiresNameservers === true && ($action !== 'register' || $nameservers); }
+    /** Whether checkout can send what the registry asks for. An unknown nameserver rule refuses; a stated one is met, because every new registration can name some (NewDomainDns). */
+    public function saleInputs(string $registrar, string $tld, string $action): bool
+    { return $this->requiresNameservers !== null && RegistryInputs::supported($registrar, $tld, $this->registryFields, $action); }
 }

@@ -47,7 +47,7 @@ same(['5.00','unsupported_facts'],[$held['new'],$held['hold']],'Enom terms keep 
 $preview=(new ReflectionMethod(SettingsActions::class,'preview'))->invoke(null,$enom->id,$rule)->toHtml();
 expect(str_contains($preview,'renews only automatically'),'Edit prices discloses the requirement that blocks registration');
 expect(!str_contains($preview,'Change registrar'),'Edit prices does not recommend a removal-only registrar action');
-$advice=static fn():string=>TldFacts::fixText(TldFacts::unmet(TldFacts::UNSUPPORTED[2]),true,$enom->fresh());
+$advice=static fn():string=>TldFacts::fixText(TldFacts::unmet(TldFacts::UNSUPPORTED[1]),true,$enom->fresh());
 expect(!str_contains($advice(),'Change registrar'),'No other account can sell .abc, so nothing advises Change registrar');
 $page=$picker($blocked);
 $schema=$page->instance()->getSchema($page->instance()->getMountedActionSchemaName());
