@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\PurchaseReadFact, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AttemptEvidence, DomainSnapshot, ExpiryPrecision, OrderEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 
@@ -65,7 +65,7 @@ final readonly class PurchaseEvidence
                 $ownership = 'expected_expiry';
             } elseif ($value->owned === true && $ownership === 'none') { $ownership = 'owned'; }
         } elseif ($value instanceof TransferStatus) {
-            if ($fact->reference === $attempt->transferReference && ($fact->reference !== null || $attempt->binding->registrarKey === 'namesilo')) {
+            if ($fact->reference === $attempt->transferReference && ($fact->reference !== null || Profiles::of($attempt->binding->registrarKey)?->transferNumber === false)) {
                 $open = $open || in_array($value, [TransferStatus::Pending, TransferStatus::NeedsAction], true);
                 $completed = $completed || $value === TransferStatus::Completed;
             }

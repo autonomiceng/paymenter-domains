@@ -4,13 +4,12 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\UsNexus;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, Profiles};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation;
 
 final class RegistryInputs
 {
     public const UNSUPPORTED='Registry details are not supported for this ending.';
-    private const ENOM = ['category'=>'us_nexus','purpose'=>'us_purpose','country'=>'global_cc_us'];
     private const CATEGORY = ['C11'=>'US citizen', 'C12'=>'US permanent resident', 'C21'=>'US organization',
         'C31'=>'Regular lawful activity in the US', 'C32'=>'Office or other facility in the US'];
     private const PURPOSE = ['P1'=>'For-profit business', 'P2'=>'Nonprofit, club, association or faith group',
@@ -34,12 +33,12 @@ final class RegistryInputs
         return array_filter($lines, static fn ($line) => in_array($line['tld']->tld, CanonicalName::HTTPS_REQUIRED, true));
     }
 
-    /** Enom may list one acknowledgement. Use its exact affirmative option, never a guessed value. */
+    /** A described field list may hold one acknowledgement. Use its exact affirmative option, never a guessed value. */
     public static function httpsAttributes(string $registrar, string $tld, array $schema): ?array
     {
         if (!$schema) { return []; }
         $field = $schema[0] ?? [];
-        if ($registrar !== 'enom' || !in_array($tld, CanonicalName::HTTPS_REQUIRED, true) || count($schema) !== 1
+        if (!Profiles::of($registrar)?->describesRegistryFields || !in_array($tld, CanonicalName::HTTPS_REQUIRED, true) || count($schema) !== 1
             || ($field['name'] ?? null) !== $tld.'_agree' || ($field['required'] ?? null) !== true
             || ($field['child'] ?? null) !== false || ($field['text'] ?? null) !== false
             || !is_array($field['options'] ?? null) || count($field['options']) !== 1) { return null; }
@@ -55,12 +54,12 @@ final class RegistryInputs
         if (!Offers::supportsSales($registrar) || !is_array($schema)) { return false; }
         if ($tld === 'us') {
             if ($action !== 'renew' && !self::needsUsDetails($tld, $action)) { return false; }
-            if ($registrar === 'namesilo') { return $schema === ['usnc','usap']; }
-            $names = array_column($schema, 'name');
-            sort($names);
-            if (count($schema) !== 3 || $names !== ['global_cc_us','us_nexus','us_purpose']) { return false; }
+            $profile = Profiles::of($registrar); $wire = array_values($profile->usFields);
+            if (!$profile->describesRegistryFields) { return $schema === $wire; }
+            $names = array_column($schema, 'name'); sort($names); sort($wire);
+            if (count($schema) !== count($wire) || $names !== $wire) { return false; }
             foreach ($schema as $field) {
-                if ($field['name'] === self::ENOM['country'] && ($field['child'] ?? false) && ($field['options'] ?? null) === []) { continue; }
+                if ($field['name'] === ($profile->usFields['country'] ?? null) && ($field['child'] ?? false) && ($field['options'] ?? null) === []) { continue; }
                 if (empty($field['options'])) { return false; }
             }
             return true;
@@ -74,10 +73,10 @@ final class RegistryInputs
     public static function choices(string $registrar, array $schema): array
     {
         $choices = ['category'=>self::CATEGORY, 'purpose'=>self::PURPOSE];
-        if ($registrar === 'enom') {
+        if (($profile = Profiles::of($registrar))?->describesRegistryFields) {
             $fields = array_column($schema, 'options', 'name');
             $choices['country'] = array_diff_key(config('app.countries'), ['US'=>true, ''=>true]);
-            foreach (self::ENOM as $key=>$wire) {
+            foreach ($profile->usFields as $key=>$wire) {
                 if ($key === 'country' && $fields[$wire] === []) { continue; }
                 $choices[$key] = array_intersect_key($choices[$key], array_flip(array_column($fields[$wire] ?? [], 'value')));
             }
@@ -88,7 +87,7 @@ final class RegistryInputs
     public static function usAttributes(string $registrar, array $schema, #[\SensitiveParameter] mixed $input, ?int $item = null): array
     {
         $errors = $values = [];
-        $names = $registrar === 'enom' ? self::ENOM : ['category'=>'usnc','purpose'=>'usap'];
+        $names = Profiles::of($registrar)->usFields;
         foreach (self::choices($registrar, $schema) as $key=>$options) {
             if ($key === 'country' && !in_array($input['category'] ?? null, self::FOREIGN, true)) { continue; }
             $value = $input[$key] ?? null;
@@ -104,11 +103,11 @@ final class RegistryInputs
     {
         if (!self::supported($registrar, $tld, $schema, $action)) { throw new \DomainException(self::UNSUPPORTED); }
         if (self::needsUsDetails($tld, $action)) {
-            if ($registrar === 'namesilo') {
+            if (!Profiles::of($registrar)->describesRegistryFields) {
                 self::nameSiloNexus($tld, $values);
                 return $values;
             }
-            $input = array_map(static fn ($wire) => $values[$wire] ?? null, self::ENOM);
+            $input = array_map(static fn ($wire) => $values[$wire] ?? null, Profiles::of($registrar)->usFields);
             $expected = self::usAttributes($registrar, $schema, $input);
         } else {
             $expected = self::httpsAttributes($registrar, $tld, $schema);

@@ -53,7 +53,7 @@ final class EnomAnswerAction
                 Hidden::make('attempt_hash')->default(fn()=>$identity ?? Answers::reviewIdentity($op))->required(),
                 Section::make('1. What '.$registrar.' support said')->contained(false)->schema([
                     Select::make('outcome')->label('Result')->required()->live()->options($outcomes),
-                    TextInput::make('order_reference')->label($transfer && $op->registrar_key==='enom'?'Enom transfer number':'Order number')
+                    TextInput::make('order_reference')->label($transfer && TransferRejections::numbered($op->registrar_key)?$registrar.' transfer number':'Order number')
                         ->default($results['accepted']['match'] ?? $negative['match'] ?? null)
                         ->required()->visible($needs('order_reference'))->maxLength(20),
                     TextInput::make('processed_at')->label('Processing time')->required()

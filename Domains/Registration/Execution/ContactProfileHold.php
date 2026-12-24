@@ -6,10 +6,11 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
-    AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult,
+    AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult,
     AcquisitionRetryProof, OperationAttempts, OperationClaims, Operations, ProfileAttempt,
 };
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 /** Contact creation and purchase have separate grants. A saved contact can be read again, never recreated. */
 final class ContactProfileHold
@@ -70,7 +71,7 @@ final class ContactProfileHold
     /** A replacement may read the saved ID through the existing contact sender. */
     public static function savedForRecovery(Operation $op, bool $lock = false): ?ProfileAttempt
     {
-        if ($op->registrar_key !== 'namesilo' || AcquisitionAttempt::key($op->action) === null || $op->completed_at !== null) { return null; }
+        if (!ProfileAttempt::applies($op) || $op->completed_at !== null) { return null; }
         try {
             $attempt = $op->acquisitionAttempt();
             if (!AcquisitionRetryProof::unsealed($op) || $attempt?->facts->sendState !== SendState::DefinitelyUnsent
@@ -84,7 +85,7 @@ final class ContactProfileHold
     /** A purchase disposition must account for the order's contact evidence when a row exists. */
     public static function allowsPurchaseDisposition(Operation $op, bool $lock = false, bool $forReturn = false): bool
     {
-        if ($op->registrar_key !== 'namesilo') { return true; }
+        if (!Profiles::of($op->registrar_key)?->profileFirst) { return true; }
         try {
             $row = self::row($op, $lock);
             if ($row === null) { return $op->safe_code !== self::CODE; }
@@ -164,7 +165,7 @@ final class ContactProfileHold
     private static function purchaseUnsent(Operation $op): bool
     {
         $attempt = $op->acquisitionAttempt();
-        return !($op->registrar_key!=='namesilo'||!in_array($op->action,['register','transfer'],true)||$op->funding_basis!=='paid_invoice'
+        return !(!Profiles::of($op->registrar_key)?->profileFirst||!in_array($op->action,['register','transfer'],true)||$op->funding_basis!=='paid_invoice'
             ||Operations::worker($op)!==null||$op->completed_at!==null||$op->provider_order_id!==null
             ||!$attempt||$attempt->sealed()||$attempt->facts->sendState!==SendState::DefinitelyUnsent
             ||!preg_match('/^[a-f0-9]{32}$/D',$attempt->claimKey()??'')||$attempt->claimFunding()===null

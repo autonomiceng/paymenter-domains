@@ -3,27 +3,27 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord, PersistedExecution};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryAcceptance, HistoryScan};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{HistoryAcceptance, HistoryScan, OrderHistory};
 
 /** Immutable reconciliation input; operation keys are never provider idempotency claims. */
 final readonly class AttemptEvidence
 {
     /** No usable original order identity was retained, so only accepted history can place the order. */
     public function replyLost(): bool { return !$this->executionFacts || $this->providerReference === null; }
-    /** An Enom transfer that was let out and whose order number never came back. One that never left has no order to find. */
+    /** A transfer that was let out and whose own number never came back. One that never left has none to find, and only
+     * a registrar that numbers its transfers reads one back. */
     public function transferNumberLost(): bool
-    { return $this->query->action === Action::Transfer && $this->binding->registrarKey === 'enom' && $this->transferReference === null && $this->grantConsumedAt !== null; }
+    { return $this->query->action === Action::Transfer && $this->transferReference === null && $this->grantConsumedAt !== null; }
     public function withTransferReference(string $reference): self { return new self(...[...get_object_vars($this), 'transferReference' => $reference]); }
-    /** Allow a delayed NameSilo renewal only within the accepted listing lag and at most two minutes. */
-    public function latestOrder(?\DateTimeImmutable $observed, int $settledLag = 0): \DateTimeImmutable
+    /** An order may follow its reply only as far as the registrar's order list dates it late, within the accepted listing lag. */
+    public function latestOrder(?OrderHistory $history, ?\DateTimeImmutable $observed, int $settledLag = 0): \DateTimeImmutable
     {
-        if ($this->binding->registrarKey !== 'namesilo' || $this->query->action !== Action::Renew
-            || $this->providerReference !== null || $this->execution === ExecutionRecord::StaffAnswer
+        if (!($late = $history?->listedWithin($this)) || $this->execution === ExecutionRecord::StaffAnswer
             || ($observed && $observed <= $this->windowEnd)) { return $this->windowEnd; }
         // A settled renewal keeps the lag accepted at the time of the read, even if staff change the setting.
         $lag = $observed ? ($this->historyAcceptance?->lagSeconds ?? 0) : $settledLag;
         if ($lag <= 0) { return $this->windowEnd; }
-        $limit = $this->windowEnd->modify('+'.min(120, $lag).' seconds');
+        $limit = $this->windowEnd->modify('+'.min($late, $lag).' seconds');
         return $observed ? min($observed, $limit) : $limit;
     }
     public function __construct(public AccountBinding $binding, public Query $query, public string $operationKey,

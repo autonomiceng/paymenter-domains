@@ -182,7 +182,7 @@ final class OperationReconciliation
     private function keepFound(int $id, AcquisitionRead $read, string $number): ?AcquisitionRead
     {
         return $this->claims->locked($id, function ($op, $domain) use ($read, $number): ?AcquisitionRead {
-            if (!$this->matchesRead($op, $domain, $read->stamp, $read->token) || Operation::where(['action' => 'transfer', 'registrar_key' => 'enom'])
+            if (!$this->matchesRead($op, $domain, $read->stamp, $read->token) || Operation::where(['action' => 'transfer', 'registrar_key' => $op->registrar_key])
                 ->whereHas('domain', fn ($q) => $q->where('domain', $domain->domain))->get()
                 ->contains(fn ($other) => ($other->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'] ?? null) === $number)) { return null; }
             $this->attempts->recordFoundReply($read->token->attempt, OperationClaims::replyFacts(new DriverResult($read->attempt->binding, Disposition::Pending,

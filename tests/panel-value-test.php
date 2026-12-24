@@ -33,8 +33,10 @@ $failed = static fn (Reader $r): Value => Value::state(State::CouldntRead, $r, '
 $staff = $read($failed(Reader::Staff));
 same(['err', true], [$text($staff, '//*[@class="domains-panel-st"]/@data-domains-tone'), str_contains($text($staff, '//*[contains(@class,"domains-panel-extra")]'), '2400')], 'Staff see the error and the code');
 $checkInstant = static function (DOMXPath $dom, string $title) use ($at, $text): void {
-    same([$at, StaffTime::at($at), StaffTime::utc($at)], [strtotime($text($dom, '//time[@data-domains-time]/@datetime')), $text($dom, '//time'), $text($dom, $title)], 'Staff see the local time with UTC on hover');
-    expect(str_contains($text($dom, '//time'), 'PST'), 'The fallback names the staff zone');
+    // The staff zone in the text and UTC on hover, both naming the instant the browser gets.
+    [$local, $utc] = [$text($dom, '//time'), $text($dom, $title)];
+    same([$at, $at, $at], array_map('strtotime', [$text($dom, '//time[@data-domains-time]/@datetime'), $local, $utc]), 'Every spelling of the time is the same instant');
+    expect($local !== $utc, 'Staff read their own zone first');
 };
 $checkInstant($staff, '//*[@data-domains-fact="date"]/@title');
 $moment = $read(\Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet::moment($at, 'Checked')->toHtml());

@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane, 
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Accounts\RegistrarBalances, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, RefundCandidates, Refunds};
@@ -100,7 +100,7 @@ final readonly class RuntimeWork
             ->orWhere(fn($held)=>$held->where('state','held')->whereIn('retry_lane',[AcquisitionLane::BalanceWait->value, AcquisitionLane::PriceWait->value, AcquisitionLane::ContactWait->value]))
             ->orWhere(fn($held)=>$held->whereIn('action',['register','transfer'])->where('state','held')->whereIn('safe_code',AcquisitionRetryProof::INTERRUPTED_HOLDS))
             ->orWhere(fn($q)=>$q->where('action','register')->where('state','held')->where('safe_code','contact_details_required'))
-            ->orWhere(fn($q)=>$q->where('registrar_key','namesilo')->whereIn('action',['register','transfer'])->where('state','held')
+            ->orWhere(fn($q)=>$q->whereIn('registrar_key',array_keys(array_filter(Profiles::all(),static fn($p)=>$p->profileFirst)))->whereIn('action',['register','transfer'])->where('state','held')
                         ->whereIn('safe_code',ContactProfileHold::RECOVERY_HOLDS))
             ->orWhere(fn($q)=>$q->where('state','succeeded')->where('safe_code','registration_correction_required'))
             ->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','management_unconfirmed'))

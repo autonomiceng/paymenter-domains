@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -11,21 +11,21 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
  * starts: the last finished renewal of the same domain plus 24 hours. Staff and customers read the same words. */
 final class RenewalRepeatWait
 {
-    public const HOURS = 24;
     /** Ends with the time, which each page draws in the viewer's time zone. */
     public const GOES = 'The registrar accepts one renewal of a domain every 24 hours. The renewal goes to the registrar automatically at';
     /** Staff only: why it waits. Lists show it as the request's reason. */
     public const STAFF = 'Waiting: Enom refuses a second renewal of the same domain within 24 hours';
-    public static function applies(string $registrar): bool { return $registrar === 'enom'; }
+    public static function applies(string $registrar): bool { return self::hours($registrar) !== null; }
+    private static function hours(string $registrar): ?int { return Profiles::of($registrar)?->renewalRepeatHours; }
     /** When a new renewal of this Enom domain may go: the latest completed renewal plus 24 hours, or null when none
      * finished that recently. Execution holds a paid renewal on it; the Renew dialog says it before payment. */
     public static function next(Domain $d, iterable $operations, \DateTimeImmutable $now, AccountBinding $binding): ?\DateTimeImmutable
     {
-        if (!self::applies($d->registrar_key)) { return null; }
+        if (($hours = self::hours($d->registrar_key)) === null) { return null; }
         $until = null;
         foreach ($operations as $prior) {
             if ($prior->action !== 'renew' || $prior->completed_at === null) { continue; }
-            $ends = \DateTimeImmutable::createFromInterface($prior->completed_at)->modify('+'.self::HOURS.' hours');
+            $ends = \DateTimeImmutable::createFromInterface($prior->completed_at)->modify('+'.$hours.' hours');
             if ($ends > $now && ($until === null || $ends > $until) && RenewalAuthority::completed($prior, $d, $binding)) { $until = $ends; }
         }
         return $until;
@@ -33,11 +33,11 @@ final class RenewalRepeatWait
     /** next() for a page. Read failures propagate so the caller keeps its retained invoice state. */
     public static function forDomain(Domain $d, \DateTimeImmutable $now): ?\DateTimeImmutable
     {
-        if (!self::applies($d->registrar_key)) { return null; }
+        if (($hours = self::hours($d->registrar_key)) === null) { return null; }
         try {
             // Read recent candidates in bounded pages: invalid rows must not hide an authoritative completion.
             $ops = Operation::where('domain_id', $d->id)->where('action', 'renew')->whereNotNull('completed_at')
-                ->where('completed_at', '>', $now->setTimezone(new \DateTimeZone(date_default_timezone_get()))->modify('-'.self::HOURS.' hours'))->lazyByIdDesc(100);
+                ->where('completed_at', '>', $now->setTimezone(new \DateTimeZone(date_default_timezone_get()))->modify('-'.$hours.' hours'))->lazyByIdDesc(100);
             return self::next($d, $ops, $now, AccountBindings::binding(Account::where('server_id', $d->server_id)->sole()));
         } catch (\Throwable $error) {
             \Illuminate\Support\Facades\Log::warning('Domains renewal wait unavailable.', ['exception_class' => $error::class]);

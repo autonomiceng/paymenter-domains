@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Registrars\Dispatch\Profiles};
 
 /** The final staff disposition is authority only at the purchase evidence revision it reviewed. */
 final readonly class PurchaseFinalAnswer
@@ -74,15 +74,15 @@ final readonly class PurchaseFinalAnswer
         return ($this->answer['operation_key'] ?? null) === $op->operation_key
             && ($this->answer['fingerprint'] ?? null) === $op->account_fingerprint
             && ($this->answer['generation'] ?? null) === $op->authority_generation
-            && ($op->registrar_key !== 'namesilo' || ($this->answer['account'] ?? null) === [
+            && in_array($this->answer['account'] ?? null, [null, [
                 'registrar' => $op->registrar_key, 'server_id' => $op->server_id, 'domain_id' => $op->domain_id, 'service_id' => $op->service_id,
-            ]);
+            ]], true);
     }
 
-    /** Enom uses separate transfer and billing references. A registration must explain any observed order. */
+    /** A transfer with its own number has a separate billing reference. A registration must explain any observed order. */
     public static function billingReferenceToCite(Operation $op, AttemptFacts $facts): ?string
     {
-        return $op->action === 'register' || $op->registrar_key === 'enom' || count($facts->purchaseEvidence->creditTotals()) > 1
+        return $op->action === 'register' || Profiles::of($op->registrar_key)?->transferNumber || count($facts->purchaseEvidence->creditTotals()) > 1
             ? ($facts->purchaseEvidence->order['reference'] ?? null) : null;
     }
 
@@ -105,11 +105,11 @@ final readonly class PurchaseFinalAnswer
         return true;
     }
 
-    /** Enom's completed status names this exact transfer order. NameSilo's names only the domain, so a reviewed case may explain it. */
+    /** A completed status read by the transfer's number names this exact transfer. One that names only the domain may be explained by a reviewed case. */
     public static function transferCompleted(Operation $op, AttemptFacts $facts): bool
-    { return $op->action === 'transfer' && $op->registrar_key === 'enom' && $facts->purchaseEvidence->transferSeenCompleted; }
+    { return $op->action === 'transfer' && Profiles::of($op->registrar_key)?->transferNumber && $facts->purchaseEvidence->transferSeenCompleted; }
 
-    /** Positive fulfilment, a completed Enom transfer or a registration charge precludes a negative answer. */
+    /** Positive fulfilment, a transfer completed under its own number or a registration charge precludes a negative answer. */
     public static function contradictsFinality(Operation $op, Domain $d, AttemptFacts $facts, bool $lock = false): bool
     {
         $token = $facts->token;

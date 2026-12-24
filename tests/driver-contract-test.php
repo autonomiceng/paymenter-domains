@@ -64,6 +64,12 @@ refuses(fn () => new Capability(Support::Supported, ['1']), 'String capability t
 // Every registered key must construct the full contract, including facts added after this test.
 same(null, Profiles::of('unknown'), 'An unknown key has no profile');
 same(null, Profiles::of(null), 'No registrar selected');
+$anyReservation = new class implements \Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation {
+    public function bindsTo(AccountBinding $binding): bool { return true; }
+    public function run(string $feature, int $operationId, Closure $work): mixed { return $work(); }
+    public function reserve(string $command, array $parameters, ?Money $cost = null): void {}
+    public function unconsumed(int $operationId): bool { return false; }
+};
 foreach (RegistrarRegistry::CREDENTIAL_KEYS as $key => $_) {
     $profile = Profiles::of($key);
     expect($profile !== null, $key.' has no registrar profile');
@@ -77,6 +83,21 @@ foreach (RegistrarRegistry::CREDENTIAL_KEYS as $key => $_) {
     expect($profile->dnsTypes && $profile->dsTypes['algorithm'] && $profile->dsTypes['digest_type'], $key.' record types');
     same($profile->separateSrv, in_array('srv', $profile->basicFamilies, true), $key.' SRV list matches discovery');
     same($profile->letterEnding, !$profile->acceptsSuffix('ns.123'), $key.' nameserver ending');
+    same($profile->renewalRepeatHours !== null, \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::applies($key), $key.' repeat wait follows its hours');
+    expect(($profile->renewalRepeatHours ?? 1) > 0 && is_bool($profile->settlesWithAutoRenewOff), $key.' renewal evidence');
+    same($profile->transferNumber, !isset(\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections::references($key)['transfer_status']), $key.' cites a transfer by its number or by its final status');
+    same($profile->transferNumber, !Accounts::transferStatusAddressable($key, null), $key.' reads a transfer by its number or by its domain');
+    same($profile->replyNamesOrder, (new \Paymenter\Extensions\Servers\Domains\Operations\PersistedExecution(new AccountBinding($key, 11, Environment::Test, 'synthetic-account'),
+        $query, 'synthetic-operation', Disposition::Unknown, SendState::Sent, '1001'))->capturedUnknown(), $key.' unknown registration reply and its order number');
+    same($profile->replyNamesOrder, \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::readBeforeAnswer($key), $key.' reads a lost reply only where replies name their order');
+    expect(in_array(array_keys($profile->testRenewalHistory ?? []), [[], ['timezone', 'lag', 'retention']], true), $key.' TEST renewal history values');
+    $named = array_values($profile->usFields); $described = array_map(static fn (string $wire): array => ['name' => $wire, 'options' => [['value' => 'C11'], ['value' => 'P3']]], $named);
+    $registry = \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs::class;
+    same(['category', 'purpose'], array_slice(array_keys($profile->usFields), 0, 2), $key.' names the .us category and purpose');
+    same([$profile->describesRegistryFields, !$profile->describesRegistryFields], [$registry::supported($key, 'us', $described), $registry::supported($key, 'us', $named)], $key.' takes its own kind of .us field list');
+    $management = new ('Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.['enom' => 'Enom', 'namesilo' => 'NameSilo'][$key].'\\Management')(new AccountBinding($key, 11, Environment::Test, 'synthetic-account'), static fn () => null);
+    $taken = true; try { $management->useReservation($anyReservation); } catch (LogicException) { $taken = false; }
+    same($profile->reservesSends, $taken, $key.' takes a send reservation only where its writes run inside one');
 }
 
 foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $registrar => $privacy) {
@@ -99,6 +120,19 @@ foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $regi
     same(false, $snapshot->providerAutoRenew, 'Known false preserved');
     same(null, $snapshot->privacy, 'Unknown privacy preserved');
     same(null, $snapshot->providerReference, 'Provider ID is not mandatory');
+    // Each order history answers every question, with the facts that make the registrars differ.
+    $history = Profiles::of($registrar)->history; $enom = $registrar === 'enom';
+    $sealed = static fn (Action $action, ?string $reference = null, ?bool $private = null): AttemptEvidence => new AttemptEvidence($account, new Query('example.com', $action, 1),
+        'synthetic-operation', 1, ExecutionRecord::Absent, SendState::PossiblySent, $now, $now->modify('+1 minute'), providerReference: $reference, expectedPrivacy: $private);
+    $order = static fn (?DateEvidence $after): OrderEvidence => new OrderEvidence($account, new Query('example.com', Action::Renew, 1), new Money('10.00', 'USD'), '1001', null, $after);
+    $arrived = new DomainSnapshot($account, 'example.com', true, $expiry, false, true, active: true);
+    same([$enom ? 0 : 120, 0, 0], [$history->listedWithin($sealed(Action::Renew)), $history->listedWithin($sealed(Action::Renew, '1001')),
+        $history->listedWithin($sealed(Action::Register))], $registrar.' order list delay');
+    same(!$enom, $sealed(Action::Renew)->latestOrder($history, null, 60) > $now->modify('+1 minute'), $registrar.' latest order time');
+    same([true, !$enom, !$enom], [$history->proves($sealed(Action::Renew), $order($expiry), $snapshot), $history->proves($sealed(Action::Renew), $order(null), $snapshot),
+        $history->proves($sealed(Action::Renew), $order(new DateEvidence('2030-10-17', ExpiryPrecision::Date, 'domain_info')), $snapshot)], $registrar.' order and the expiry it produced');
+    same([$enom, true], [$history->proves($sealed(Action::Transfer, null, true), $order($expiry), $snapshot),
+        $history->proves($sealed(Action::Transfer, null, true), $order($expiry), $arrived)], $registrar.' completed transfer and its domain read');
     $evidence = new Evidence($snapshot, $quote, new Money('29.9500', 'USD'), new Money('0.00', 'USD'), premium: null);
     $fallback = new DriverResult($account, Disposition::AcceptedWithDiscrepancy, SendState::Sent,
         ResultReason::Fallback, $evidence, [Discrepancy::Contacts]);

@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestWriteReservation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred, ReadFailed};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarFactories};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementRequest, ManagementResult};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Named capability port. No default exchange, public command execution, purchase or retry path. */
@@ -20,7 +20,7 @@ abstract class ManagementProtocol implements ObservationReader
     private readonly \SensitiveParameterValue $exchange;
     private ?WriteReservation $reservation=null;
     final public function useReservation(WriteReservation $reservation): void
-    {if($this->reservation||$this->binding->registrarKey!=='namesilo'||!$reservation->bindsTo($this->binding)){throw new \LogicException('Reservation binding unavailable.');}$this->reservation=$reservation;}
+    {if($this->reservation||!Profiles::of($this->binding->registrarKey)?->reservesSends||!$reservation->bindsTo($this->binding)){throw new \LogicException('Reservation binding unavailable.');}$this->reservation=$reservation;}
     /** Reserved NameSilo writes require the batch route, including work started after the response. */
     final public function afterResponseOrigin(): RequestOrigin
     { return $this->reservation ? RequestOrigin::Background : RequestOrigin::Interactive; }

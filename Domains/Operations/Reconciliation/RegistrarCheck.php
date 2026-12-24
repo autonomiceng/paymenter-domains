@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, PurchaseReadOutcome, ReadToken, Operations, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadFailed, ReadFailure};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling, TransferRejections};
 /** One bounded read result, shared by background work, staff feedback and customer notices. */
@@ -63,7 +63,7 @@ final class RegistrarCheck
             'answer_after' => $sent->modify('+24 hours')->getTimestamp()];
     }
 
-    public static function readBeforeAnswer(?string $registrar): bool { return $registrar === 'enom'; }
+    public static function readBeforeAnswer(?string $registrar): bool { return Profiles::of($registrar)?->replyNamesOrder === true; }
 
     public function book(Operation $op): void
     {
@@ -136,7 +136,7 @@ final class RegistrarCheck
         try {
             $attempt = ReconciliationEvidence::attempt($op, $op->domain, AccountBindings::binding(Account::where('server_id', $op->server_id)->firstOrFail()));
             return HistoryResumption::policy($op, $attempt, $now) !== null
-                || $attempt->binding->registrarKey === 'namesilo' && !self::exhausted($op) && !self::unreadable($op, $attempt, $now);
+                || Profiles::of($attempt->binding->registrarKey)?->replyNamesOrder === false && !self::exhausted($op) && !self::unreadable($op, $attempt, $now);
         } catch (\Exception) { return false; }
     }
     /** Called under the existing review locks; a resume resets scheduling, never the sealed attempt. */
@@ -162,7 +162,7 @@ final class RegistrarCheck
     private static function historyPendingUntil(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): ?int
     {
         $history=$attempt->historyAcceptance;
-        if ($op->action==='transfer'||!$attempt->replyLost()||$attempt->binding->registrarKey!=='namesilo'||$history===null) { return null; }
+        if ($op->action==='transfer'||!$attempt->replyLost()||Profiles::of($attempt->binding->registrarKey)?->replyNamesOrder!==false||$history===null) { return null; }
         $due=$attempt->windowEnd->getTimestamp()+$history->lagSeconds;
         return $now->getTimestamp()<$due ? $due : null;
     }

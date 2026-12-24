@@ -17,14 +17,14 @@ final class Profile
         return new RegistrarProfile(
             name: self::NAME, dnsName: 'Enom DNS', registryName: 'enom', authCodeTo: 'registrant',
             contactLimits: array_fill_keys(ContactDetails::FIELDS, ContactDetails::FIELD_LIMIT),
-            stateRequired: false, stateCodeCountries: [], localPhoneCountries: [],
+            stateRequired: false, stateCodeCountries: [], localPhoneCountries: [], usFields: ['category'=>'us_nexus','purpose'=>'us_purpose','country'=>'global_cc_us'], describesRegistryFields: true, profileFirst: false, reservesSends: false, testTransfersWaitForFunds: true,
             maxNameservers: Registration::MAX_NAMESERVERS, nameservers: array_map(static fn(int $i) => 'dns'.$i.self::DNS_SUFFIX, range(1,5)),
             dnsSuffix: self::DNS_SUFFIX, implicitNameservers: true, resetToDefault: true, transferCustomNameservers: false,
             externalPurchaseHosts: false, letterEnding: false,
             nameserverSource: 'enom_getdns', privacy: self::PRIVACY, privacyIncluded: false, privacyClosed: ['us'],
             dnsTypes: [...DnsRecord::SHARED, 'URL', 'FRAME', 'MXE'], dsTypes: RegistrarProfile::COMMON_DS, separateSrv: true, forwarding: true, nativeForwarding: false,
             renewalByName: false, readsPremiumAtRenewal: true, lateEndings: null, lateLastDay: null,
-            pauseLateOnDifference: false, staffReturnAtCutoff: false,
+            pauseLateOnDifference: false, staffReturnAtCutoff: false, renewalRepeatHours: 24, settlesWithAutoRenewOff: false, transferNumber: true, replyNamesOrder: true, rejectedTransferFee: true, history: new OrderProof, testRenewalHistory: ['timezone' => 'America/Los_Angeles', 'lag' => 60, 'retention' => 86400],
             basicFamilies: ['dns','srv','ds','glue'], glueByHost: true, ipv4GlueOnly: false,
         );
     }

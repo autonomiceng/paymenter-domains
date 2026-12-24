@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal;
 
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingAnchor;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
@@ -51,6 +51,6 @@ final class RenewalEligibility
         $d = $l['domain'];
         return $d->authority_generation === $request->generation && $d->confirmed_revision === $request->revision
             && $d->provider_expires_at?->format('Y-m-d') === $request->expiry && $d->provider_domain_id === $request->providerId
-            && (AccountBindings::binding($l['account'])->registrarKey !== 'enom' || preg_match('/^[1-9][0-9]{0,19}$/D', $request->providerId ?? ''));
+            && (Profiles::of(AccountBindings::binding($l['account'])->registrarKey)?->renewalByName !== false || preg_match('/^[1-9][0-9]{0,19}$/D', $request->providerId ?? ''));
     }
 }

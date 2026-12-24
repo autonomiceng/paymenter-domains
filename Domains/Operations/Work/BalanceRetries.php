@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, DriverResult, Money, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, WriteMoney};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\ReadDeferred, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\{ObligationAlerts, StaffAlert};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
@@ -65,7 +65,7 @@ final class BalanceRetries
     /** Transfers retry only failed reads, except Enom TEST transfers, which also wait for TEST funds. */
     private static function supported(Operation $op): bool
     {
-        return $op->action==='register'||$op->action==='transfer'&&(self::readHold($op)||$op->registrar_key==='enom'
+        return $op->action==='register'||$op->action==='transfer'&&(self::readHold($op)||Profiles::of($op->registrar_key)?->testTransfersWaitForFunds
             &&Account::where('server_id',$op->server_id)->value('environment')==='test');
     }
     /** Called with the domain and operation locked, after a definitely-unsent finish. */

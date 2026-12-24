@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Evidence, NameserverEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryScan;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\HistoryScan, Dispatch\Profiles};
 
 final readonly class AcquisitionObservation
 {
@@ -28,8 +28,8 @@ final readonly class AcquisitionObservation
         $expected = $attempt->expectedCharge;
         $chargeAnomaly = $count > 1 || ($charge && $expected
             && ($charge->currency !== $expected->currency || WriteMoney::compare($charge->amount, $expected->amount) !== 0));
-        // One Enom charge can be a failed fee. It proves neither finality nor a settled refund.
-        $allowed = $attempt->binding->registrarKey === 'enom' && $transfer === TransferStatus::Rejected ? 1 : 0;
+        // One charge can be a failed transfer's fee. It proves neither finality nor a settled refund.
+        $allowed = Profiles::of($attempt->binding->registrarKey)?->rejectedTransferFee && $transfer === TransferStatus::Rejected ? 1 : 0;
         $conflict = in_array($transfer, [TransferStatus::Rejected, TransferStatus::NeedsAction], true) && ($owned || $count > $allowed);
         $proof = $read->overdue() && $chargeAnomaly ? null : ReconciliationEvidence::completion($attempt, $facts, $now);
         return new self($facts->historyScan, $facts, $covered, $proof, $facts->domain?->nameservers ?? $read->requestedNameservers,

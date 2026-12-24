@@ -6,6 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 
 /**
  * A NameSilo order's contact profile step, read from the attempt ledger (StepKey::profile). The first attempt's claim
@@ -25,7 +26,7 @@ final readonly class ProfileAttempt
     /** Only a NameSilo order sends a contact profile before its purchase; no other order ever has this step. */
     public static function applies(Operation $op): bool
     {
-        return $op->registrar_key === 'namesilo' && AcquisitionAttempt::key($op->action) !== null;
+        return Profiles::of($op->registrar_key)?->profileFirst === true && AcquisitionAttempt::key($op->action) !== null;
     }
 
     /** Null when the order has no profile step. An unreadable step is refused, never read as absent or ready. */

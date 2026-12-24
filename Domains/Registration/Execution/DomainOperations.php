@@ -22,9 +22,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 };
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPreflight;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 
 /** Runs one acquisition request. Completion and refund policy live elsewhere. */
@@ -94,10 +93,7 @@ final class DomainOperations
             }
         }
         $admission = $route;
-        if ($recover && $route->registrar_key === 'enom') {
-            $admission = clone $route;
-            $admission->state = 'queued';
-        }
+        if ($recover) { $admission = clone $route; $admission->state = 'queued'; }
         if (EnomTestRegistration::applies($admission)) {
             try {
                 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$route->server_id)->first();
@@ -212,7 +208,7 @@ final class DomainOperations
     private function interrupted(Operation $op,AccountBinding $binding,?DriverResult $result,?string $reason=null,?Money $cost=null,?\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $failure=null,?array $read=null,?\Throwable $cause=null): Operation
     {
         $unsent = $this->writer instanceof RegistrationBridge && $this->writer->unconsumed((int) $op->id, $cause ?? $failure);
-        if ($this->writer instanceof RegistrationBridge && $op->registrar_key === 'enom' && $result === null && $op->acquisitionWorker !== null
+        if ($this->writer instanceof RegistrationBridge && Profiles::of($op->registrar_key)?->reservesSends === false && $result === null && $op->acquisitionWorker !== null
             && ($attempt = OperationAttempts::attempt($op->acquisitionWorker))?->sealed()) {
             // The send check's own hold keeps the staff release and the balance schedule.
             if ($unsent && $attempt->grantConsumedAt !== null && ($held = $this->claims->holdTestCallCap($op))) { return $held; }

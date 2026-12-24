@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
@@ -107,13 +107,13 @@ final class RegistrarAnswers
     public static function completedTransfer(Operation $op, ?AttemptFacts $facts): ?string
     {
         if (!$facts || !PurchaseFinalAnswer::transferCompleted($op, $facts)) { return null; }
-        return 'Enom shows this transfer completed, so '
+        return Accounts::displayName($op->registrar_key).' shows this transfer completed, so '
             .($op->state === 'rejected' ? 'ask your site admin to review this closed request.' : 'check its status instead of recording a rejection.');
     }
 
     public static function capturedReference(Operation $op): ?string
     {
-        if ($op->registrar_key !== 'enom' || $op->action !== 'register' || !self::readable($op)) { return null; }
+        if (!Profiles::of($op->registrar_key)?->replyNamesOrder || $op->action !== 'register' || !self::readable($op)) { return null; }
         $attempt = $op->acquisitionAttempt();
         $reply = $attempt?->reply()['evidence'] ?? [];
         $id = $reply['evidence']['registration']['orderReference'] ?? null;
@@ -146,7 +146,7 @@ final class RegistrarAnswers
                 && in_array($op->state, ['pending', 'uncertain'], true)
                 && !Operations::claimLive($op, $now)
                 && ((($op->provider_order_id === null || $op->provider_order_id === self::capturedReference($op))
-                    && ($op->registrar_key === 'namesilo' || !$accepted)) || self::stoppedOrder($op));
+                    && (Profiles::of($op->registrar_key)?->replyNamesOrder === false || !$accepted)) || self::stoppedOrder($op));
         } catch (DecryptException|\JsonException|\DomainException) { return false; }
     }
     /** Staff ask the registrar only after the system has read this exact attempt, unless there is nothing to read. */
@@ -167,7 +167,7 @@ final class RegistrarAnswers
      * then record either answer. A staff restart resets the count, so the answer waits for checks to stop again. */
     public static function stoppedOrder(Operation $op): bool
     {
-        if($op->registrar_key!=='enom'||$op->action!=='renew'){return false;}
+        if(!Profiles::of($op->registrar_key)?->replyNamesOrder||$op->action!=='renew'){return false;}
         // The request's own columns first, so a list of finished renewals reads no attempt facts.
         $id=$op->provider_order_id;
         if(!is_string($id)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)||isset($op->cost['actual'])||$op->confirmed_expires_at!==null
@@ -216,9 +216,8 @@ final class RegistrarAnswers
     {
         if ((!$facts && $op->action !== 'renew') || !self::readable($op)) { return []; }
         $transfer = $op->action === 'transfer';
-        $namesilo = $op->registrar_key === 'namesilo';
         $results = $transfer || $correction ? [] : ['accepted'=>['confirmed'=>'you processed this request',
-            'order_reference'=>'order number', ...($namesilo ? ['processed_at'=>'processing time with its UTC offset'] : []), 'evidence'=>'']];
+            'order_reference'=>'order number', ...(Profiles::of($op->registrar_key)?->replyNamesOrder === false ? ['processed_at'=>'processing time with its UTC offset'] : []), 'evidence'=>'']];
         if ($results && ($match = $op->provider_order_id ?? self::capturedReference($op)) !== null) { $results['accepted']['match'] = $match; }
         if ($op->action === 'renew') {
             $renewal ??= RenewalAttempt::of($op);
@@ -226,7 +225,7 @@ final class RegistrarAnswers
                 || self::renewalProof($op, $op->domain, $renewal)) { return $results; }
         } elseif (PurchaseFinalAnswer::contradictsFinality($op, $op->domain, $facts, DB::transactionLevel() > 0)
             || (!$transfer && (isset($op->cost['actual']) || ($op->acquisitionAttempt()?->reply()['evidence']['execution']['send_state'] ?? null) === 'sent'))) { return $results; }
-        $fields = $transfer ? [...TransferRejections::REFERENCES[$op->registrar_key], ...TransferRejections::AMOUNTS,
+        $fields = $transfer ? [...TransferRejections::references($op->registrar_key), ...TransferRejections::AMOUNTS,
             TransferRejections::FINAL=>'the rejection is final and this transfer cannot complete later'] : [];
         if ($transfer && ($match = TransferRejections::reference($op, $facts->purchaseEvidence)) !== null) { $fields['match'] = $match; }
         if ($results) { $results['accepted']['confirmed'] = 'whether '.$results['accepted']['confirmed']; }
@@ -312,7 +311,7 @@ final class RegistrarAnswers
         // A renewal with Enom's order number, once its checks stopped: staff record whether Enom processed it.
         $unproven=self::stoppedOrder($op);
         if(!$unproven&&$op->action!=='transfer'&&($attempt->providerReference!==null||$attempt->executionFacts!==null)&&!$attempt->executionFacts?->capturedUnknown()
-            &&!($op->registrar_key==='namesilo'&&$attempt->providerReference===null)){throw new \DomainException('This request already has a registrar order. Check that order instead.');}
+            &&!(Profiles::of($op->registrar_key)?->replyNamesOrder===false&&$attempt->providerReference===null)){throw new \DomainException('This request already has a registrar order. Check that order instead.');}
         if(!$prior&&!self::readFirst($op,$attempt,$now)){throw new \DomainException('Use Check status to read this attempt first, then record the registrar’s answer.');}
         $reference=trim((string)($input['order_reference']??''));
         if ($attempt->executionFacts?->capturedUnknown() && ($outcome !== 'accepted' || $reference !== $attempt->providerReference)) { throw new \DomainException('Use the exact saved registrar order number and its accepted outcome.'); }
@@ -330,8 +329,7 @@ final class RegistrarAnswers
         if($op->provider_order_id!==null&&!$credit&&$reference!==$op->provider_order_id){throw new \DomainException('Registrar order number differs from the saved result.');}
         $answer=['identity'=>self::identity($op),'operation_key'=>$op->operation_key,'fingerprint'=>$op->account_fingerprint,
             'generation'=>$op->authority_generation,'actor_id'=>$review->actorId,'at'=>$now->format(DATE_ATOM),
-            'outcome'=>$outcome,'order_reference'=>$reference?:null,'case_reference'=>$case,'evidence'=>$evidence,...($credit?['unproven_order'=>$op->provider_order_id]:[])];
-        if($op->registrar_key==='namesilo'){$answer['account']=self::account($op);}
+            'outcome'=>$outcome,'order_reference'=>$reference?:null,'case_reference'=>$case,'evidence'=>$evidence,...($credit?['unproven_order'=>$op->provider_order_id]:[]),'account'=>self::account($op)];
         if(isset($required['processed_at'])){
             try{$date=self::processedAt((string) ($input['processed_at'] ?? ''));}
             catch(\Exception){throw new \DomainException('Record the exact order processing time with its UTC offset, confirmed by the registrar.');}
@@ -424,6 +422,7 @@ final class RegistrarAnswers
         }
     }
 
+    /** Recorded on every answer. An answer saved before both registrars recorded it reads without it. */
     private static function account(Operation $op): array
     { return ['registrar' => $op->registrar_key, 'server_id' => $op->server_id, 'domain_id' => $op->domain_id, 'service_id' => $op->service_id]; }
 
@@ -447,7 +446,7 @@ final class RegistrarAnswers
         if ($op->action !== 'renew' && ($a['outcome'] ?? null) !== 'accepted') { return null; }
         return is_array($a)&&self::readable($op)&&Accounts::known($op->registrar_key)&&in_array($op->action,['register','renew','transfer'],true)
             &&($a['identity']??null)===self::identity($op)&&($a['operation_key']??null)===$op->operation_key
-            &&($op->registrar_key!=='namesilo'||($a['account']??null)===self::account($op))&&is_int($a['actor_id']??null)&&$a['actor_id']>0?$a:null;
+            &&in_array($a['account']??null,[null,self::account($op)],true)&&is_int($a['actor_id']??null)&&$a['actor_id']>0?$a:null;
     }
     /** Not processed for a renewal with Enom's order number: its payment returns as account credit, never to the card.
      * Without a holding, the request's retained answer says whether that was chosen. */

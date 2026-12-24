@@ -54,9 +54,6 @@
   "Registrars\\Enom\\Accounts\\EnomBillZones",
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
- "Operations/Reconciliation/ReconciliationEvidence.php": [
-  "Registrars\\Enom\\Accounts\\EnomBillZones"
- ],
  "Operations/Work/RuntimeReason.php": [
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit"
  ],
@@ -145,9 +142,6 @@
   "Registrars\\Enom\\Accounts\\EnomTestCalls",
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestWriteReservation"
- ],
- "Staff/Requests/RequestFacts.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
  ],
  "Staff/Settings/AccountChecklist.php": [
   "Registrars\\Accounts\\EnomLiveActivation",

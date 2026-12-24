@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
 };
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Accounts\WriteMoney, Dispatch\Accounts};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Accounts\WriteMoney, Dispatch\Accounts, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{PurchaseEvidence, PurchaseFinalAnswer, OperationEvent, Operations};
@@ -17,11 +17,13 @@ use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
 final class TransferRejections
 {
     public const FINAL='final_confirmed';
-    public const REFERENCES=['enom'=>['order_reference'=>'transfer number'],
-        'namesilo'=>['order_reference'=>'order number','transfer_status'=>'exact final transfer status']];
     public const AMOUNTS=['charge'=>'final charge','registrar_refund'=>'settled refund'];
     public const CODE='transfer_fee_absorbed';
     private static ?array $feeCorrection = null;
+    /** What staff cite: the transfer's own number, or its billing order with the exact final status. */
+    public static function references(string $registrar): array
+    { return self::numbered($registrar)?['order_reference'=>'transfer number']:['order_reference'=>'order number','transfer_status'=>'exact final transfer status']; }
+    public static function numbered(?string $registrar): bool { return Profiles::of($registrar)?->transferNumber === true; }
     public static function eligible(Operation $op, ?array $money = null): bool
     {
         if ($op->action !== 'transfer') { return false; }
@@ -29,7 +31,7 @@ final class TransferRejections
         $attempt = $op->acquisitionAttempt();
         return Accounts::known($op->registrar_key)&&$op->term===1
             &&$attempt?->sealed()&&PurchaseFinalAnswer::reviewable($attempt->facts)&&Operations::worker($op)===null
-            &&($op->registrar_key==='namesilo'||is_string($attempt->reply()['evidence']['evidence']['transferReference']??null))
+            &&(!self::numbered($op->registrar_key)||is_string($attempt->reply()['evidence']['evidence']['transferReference']??null))
             &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,['pending','uncertain','held'],true)
                 &&($op->policy['reconciliation']['transfer_status']??null)==='rejected'
                 &&in_array($op->policy['reconciliation']['reason']??null,['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed','transfer_rejection_contradiction'],true))
@@ -66,7 +68,7 @@ final class TransferRejections
     }
     public static function reference(Operation $op, PurchaseEvidence $evidence): ?string
     {
-        return $op->registrar_key === 'enom' ? $op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'] ?? null
+        return self::numbered($op->registrar_key) ? $op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'] ?? null
             : $evidence->order['reference'] ?? null;
     }
     public static function matchesAccounting(Operation $op, PurchaseEvidence $evidence, array $answer): bool
@@ -76,8 +78,8 @@ final class TransferRejections
         if (($answer['final_confirmed'] ?? null) !== true || ($answer['currency'] ?? null) !== 'USD'
             || !is_string($reference) || !preg_match('/^[1-9][0-9]{0,19}$/D', $reference)
             || ($answer['billing_reference'] ?? null) !== ($order['reference'] ?? null)
-            || (($op->registrar_key === 'enom' || $order) && $reference !== self::reference($op, $evidence))
-            || ($op->registrar_key !== 'enom' && TransferState::read($answer['transfer_status'] ?? null) !== TransferStatus::Rejected)) { return false; }
+            || ((self::numbered($op->registrar_key) || $order) && $reference !== self::reference($op, $evidence))
+            || (!self::numbered($op->registrar_key) && TransferState::read($answer['transfer_status'] ?? null) !== TransferStatus::Rejected)) { return false; }
         try {
             $charge = PricingRule::units($answer['charge'] ?? '', 2);
             $refund = PricingRule::units($answer['registrar_refund'] ?? '', 2);
