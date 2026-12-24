@@ -33,7 +33,7 @@ final class ObservationSchema extends TableSchema
                 $t->string('account_fingerprint', 64);
                 $t->unsignedBigInteger('domain_id');
                 $t->unsignedBigInteger('generation');
-                $t->unsignedBigInteger('due_at')->index();
+                $t->unsignedBigInteger('due_at');
                 $t->unsignedInteger('tries')->default(0);
                 $t->unsignedInteger('resumes')->default(0);
                 $t->string('claim', 32)->nullable();
