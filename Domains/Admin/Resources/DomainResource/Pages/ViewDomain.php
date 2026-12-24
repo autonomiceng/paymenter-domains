@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices, DomainSlots};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
@@ -114,25 +114,8 @@ class ViewDomain extends RecordDetailPage
         }
         return $head->note('Not in our registrar account.');
     }
-    /** Each slot's row in the facts. */
-    private const SLOTS=['expires'=>'Expires','renewal_price'=>'Renewal price','restore_fee'=>'Restore fee','invoice'=>'Open invoice','due'=>'Next invoice','auto_pay'=>'Auto Pay'];
-    /** The slots the head shows, by the customer's keys. One that needs staff, with no value or something to add, stays a row. @return array<string,array> */
-    private function slots(): array
-    {
-        $facts=$this->facts();$slots=[];
-        foreach ($this->departureSuspected()?[]:array_keys($this->sheet()->slots) as $slot) {
-            $fact=$facts[self::SLOTS[$slot]??'']??null;
-            if (!is_string($fact['value']??null)||($fact['tone']??null)!==null||$slot!=='invoice'&&($fact['sub']??null)!==null||$slot==='due'&&!isset($fact['due'])) { continue; }
-            $expiry=$this->getRecord()->provider_expires_at?->format('Y-m-d');$past=isset($fact['due'])&&StaffTime::pastDue($fact['due'],app(Clock::class)->now());
-            $slots[$slot]=['url'=>$fact['url']??null,'label'=>$slot==='expires'?DomainPage::expiryLabel(BillingCalendar::daysLeft($expiry,app(Clock::class)->now())):DomainSheet::SLOTS[$slot],
-                'state'=>match ($slot) { 'invoice'=>$fact['state'],'due'=>$past?'past_due':null,'auto_pay'=>$facts['Open invoice']['covers']?'on':'off',default=>null },'date'=>$slot==='expires'?$expiry:$fact['due']??null,'value'=>match ($slot) {
-                'invoice'=>$fact['value'].' ('.$fact['sub'].')',
-                'due'=>StaffTime::day($fact['due']).($past?', Past due':''),
-                default=>$fact['value'],
-            }];
-        }
-        return $slots;
-    }
+    /** The slots the head shows (DomainSlots). @return array<string,array> */
+    private function slots(): array { return DomainSlots::of($this->getRecord(),$this->facts(),$this->departureSuspected()?[]:array_keys($this->sheet()->slots)); }
     /** Each fact's row in the sheet. The other facts are for staff alone and always show. */
     private const ROWS=['Nameservers'=>'nameservers','DNS records'=>'dns','Forwarding'=>'forwarding','DS records'=>'ds','Glue records'=>'glue','Renewal'=>'auto_renew','Contacts'=>'contacts','Transfer lock'=>'lock','WHOIS privacy'=>'privacy','Email auth code'=>'auth_code_email'];
     /** Keys of rows only staff see. */
@@ -357,7 +340,7 @@ class ViewDomain extends RecordDetailPage
         // Late money's invoice is a second next step beside a read problem. A notice keeps one link, so the invoice gets its own row.
         $paid=$this->notice()['invoice']??null;
         if ($paid&&isset($this->notice()['link'])&&($url=\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceUrl((int)$paid))) { $facts['Invoice to check']=\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::row(\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::invoiceName((int)$paid),url:$url); }
-        foreach (array_keys($this->slots()) as $shown) { unset($facts[self::SLOTS[$shown]]); }
+        foreach (array_keys($this->slots()) as $shown) { unset($facts[DomainSlots::ROWS[$shown]]); }
         $placed=array_filter(DomainDecisions::SECTIONS,fn(array $labels)=>array_intersect($labels,array_keys($facts))!==[]);
         // DNS always opens the sheet: it also says when the registrar was read.
         $recordsHeld=isset($placed[self::HELD_SECTION]);unset($placed[self::HELD_SECTION]);
@@ -637,7 +620,7 @@ class ViewDomain extends RecordDetailPage
         if ($label==='Service'&&$fact['value']!==null) { $fact['value']=$this->getRecord()->domain.' registration'; }
         $key=['Transfer lock'=>'locked','WHOIS privacy'=>'privacy','Registrar auto-renew'=>'auto_renew'][$label]??null;
         if ($key) { $fact['confirmed']=$this->familyState()['switches'][$key]??null; $fact['shownReads']=$this->shownReads(); }
-        $name=self::ROWS[$label]??self::STAFF_ROWS[$label]??(array_search($label,self::SLOTS,true)?:null);
+        $name=self::ROWS[$label]??self::STAFF_ROWS[$label]??(array_search($label,DomainSlots::ROWS,true)?:null);
         $stopped=$name==='dns'&&$this->departureSuspected()&&\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()?DepartureChecks::dnsStopped($this->getRecord()):null;
         if ($stopped!==null) { $stopped.=" Confirm doesn't change DNS."; }
         if ($name==='dns' && ($stopped!==null || $waiting || !$side || isset($this->blocked[$label]))) {
