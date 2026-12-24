@@ -53,13 +53,13 @@ final class RequestHoldReasons
             'cost','renewal_cost_unconfirmed','registrar_price_missing'=>$registrar+['line'=>'Ask domain staff to check the missing price with the registrar.','fallback'=>'Ask domain staff to check the missing price with the registrar before releasing the hold.'],
             'registrar_price_increased','renewal_cost_overrun'=>$domain+['line'=>'Check the spending limit on the domain because the registrar price exceeds it.'],
             'reads','registrar_read_failed','renewal_reads_unavailable','read_failed','read_exception','read_deadline','read_no_evidence','usd_balance_required','enom_test_transfer_usd_balance_required'=>['step'=>'check the registrar account'],
-            'write_rate_limited','renewal_rate_limited','enom_test_call_cap','enom_test_transfer_call_cap','enom_test_management_call_cap','enom_test_renewal_call_cap'=>
+            'write_rate_limited','renewal_rate_limited','enom_test_call_cap','enom_test_transfer_call_cap','enom_test_renewal_call_cap'=>
                 $registrar+['line'=>'Ask the site administrator '.(Labels::requestStatus($op)['reason']===Labels::NOT_SENT_TO_ENOM?'why the request wasn’t sent to Enom.':'to check why our request limit stopped this order.')],
             'owner','provider_membership_unconfirmed','domain_not_in_account'=>$registrar+['step'=>'verify the domain belongs to this registrar account'],
             'provider_auto_renew_unconfirmed','renewal_state_unconfirmed','state','target_changed'=>$domain+['step'=>'check the domain at the registrar'],
             'name_unavailable','premium_name','registrar_refused_restoration'=>$domain,
             'order_not_supported','term','renewal_restore_refused'=>$domain+['line'=>'Review cancellation on the domain page because this order is unsupported.','blocked'=>'Cancel this unsupported order on the domain page.'],
-            'prior_attempt','reconciliation_required','renewal_prior_outcome_unresolved','management_unconfirmed','renewal_confirmation_required','renewal_definitely_unsent','management_definitely_unsent'=>$outcome,
+            'prior_attempt','reconciliation_required','renewal_prior_outcome_unresolved','management_unconfirmed','renewal_confirmation_required','renewal_definitely_unsent'=>$outcome,
             default=>$domain+['step'=>'check the request history on the domain page','blocked'=>'Review the request history on the domain page before retrying.'],
         };
         if (ComplimentaryCosts::awaitingApproval($op)) { $fix=$domain+['blocked'=>'Registrar cost needs approval on the domain page.']; }

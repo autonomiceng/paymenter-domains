@@ -79,7 +79,7 @@ trait ManagementRequests
                 && $peer->authority_generation===$d->authority_generation && $peer->account_fingerprint===$d->account_fingerprint
                 && (ManagementProgress::pending($peer,$d) || ManagementSequence::unsent($peer,$l['operations'],$configuration)));
             // A claimed/sealed write owns the setting, even if an older release queued a newer unsent choice.
-            $unsent=fn($peer)=>!ManagementSequence::started($peer,$l['operations']) && ManagementEvidence::idle($peer) && !$peer->invoice_id && (!$peer->managementAttempt()?->sealed() || $peer->safe_code==='management_definitely_unsent' && $peer->managementAttempt()?->unsent===true);
+            $unsent=fn($peer)=>!ManagementSequence::started($peer,$l['operations']) && ManagementEvidence::idle($peer) && !$peer->invoice_id && !$peer->managementAttempt()?->sealed();
             $keep=$pending->first(fn($peer)=>!$unsent($peer))
                 ?? $pending->first(static fn($peer)=>$peer->action===$action && !ManagementSequence::unsent($peer,$l['operations'],$configuration)
                     && ManagementSequence::replayInput($peer->policy['management'])===$clean);

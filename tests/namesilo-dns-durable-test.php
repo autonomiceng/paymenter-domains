@@ -104,14 +104,15 @@ foreach (['first','partial'] as $scenario) {
     $driver=$refusal();$op=$submit($d,$driver,'dns',['records'=>[$want,$add]]);$ms->route='apibatch';
     if($partial){$management->run($op->id,$driver,RequestOrigin::Background);Cache::flush();}
     $wire->fault='prewire';$management->run($op->id,$driver,RequestOrigin::Background);
-    $stuck=$d->operations()->where('action','dns')->where('safe_code','management_definitely_unsent')->sole();$evidence=managementEvidence($stuck);
-    same(true,$stuck->managementAttempt()->sealed(),'Unconsumed child retains its original seal');
+    $stuck=$d->operations()->where('action','dns')->where('safe_code','management_definitely_unsent')->get()->sole(fn($step)=>$step->managementAttempt()?->sealed());$evidence=managementEvidence($stuck);
+    same([['rejected',true],['rejected','management_definitely_unsent']],[[$stuck->state,$stuck->completed_at!==null],[$op->fresh()->state,$op->fresh()->safe_code]],'The step that never left ends, and the request ends with it');
     expect(!ManagementProgress::for($d)['dns']['pending'],'Proven-unsent child restores the existing save control');
+    $read=ManagementProgress::for($d)['dns'];$drift=\App\Models\Server::findOrFail($d->server_id)->settings()->create(['key'=>'synthetic_revision','value'=>$scenario]);
+    same($read,ManagementProgress::for($d->fresh())['dns'],'A later settings change leaves the ended request reading as it did');$drift->delete();
     $wire->fault='';$ms->route='api';$driver=new Management($binding,$dnsExchange);Cache::flush();
     $desired=$partial?[$wire->records[0],$add]:[$want,$add];$fresh=$submit($d,$driver,'dns',['records'=>$desired]);
     expect($fresh->id!==$op->id,'Ordinary fresh save replaces the proven-unsent sequence');
-    same('rejected',$stuck->fresh()->state,'Proven-unsent child closes locally');
-    same($evidence,array_diff_key(managementEvidence($stuck->fresh()),['terminal'=>true]),'Closing preserves every seal and reservation proof byte');
+    same($evidence,managementEvidence($stuck->fresh()),'The fresh save leaves every seal and reservation proof byte');
     $management->run($fresh->id,$driver);Cache::flush();$management->run($fresh->id,$driver);
     same('succeeded',$fresh->fresh()->state,'Fresh sequence finishes only the remaining deltas');
     same(['dnsUpdateRecord','dnsAddRecord'],$wire->writes,'Completed prefix and unsent old child never replay');

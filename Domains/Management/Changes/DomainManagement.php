@@ -160,9 +160,11 @@ final class DomainManagement
             $sealed = $facts->sealed();
             $refusal = $driver->sendRefusal($op, AccountBindings::binding($l['account']), $sealed, $error, $refusals);
             if ($refusal !== null) {
-                $this->attempts->stop($op, $token, refusal: $refusal);
-                Operations::apply($op, OperationEvent::Hold, ['safe_code'=>$refusal === 'unsent' ? 'management_definitely_unsent' : 'enom_test_management_call_cap',
-                    'policy'=>[...$op->policy, 'send_refusal'=>ManagementProtocol::refusalCause($error)]]);
+                // Nothing left our server and this request never sends again, so it ends here, and so does the request it is a step of.
+                $this->attempts->stop($op, $token, refusal: $refusal); $now = $this->clock->now();
+                Operations::apply($op, OperationEvent::Close, ['safe_code'=>$refusal === 'unsent' ? 'management_definitely_unsent' : 'enom_test_management_call_cap',
+                    'completed_at'=>$now, 'policy'=>[...$op->policy, 'send_refusal'=>ManagementProtocol::refusalCause($error)]]);
+                ManagementSequence::end($op, $l['operations'], $now);
                 return $op;
             }
 
@@ -189,7 +191,8 @@ final class DomainManagement
             if (!$this->accepted || $l['stamp'] !== $g->stamp || $ctx->deadline < $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+25 seconds')
                 || !self::holds($op, $g->attempt, false)) { throw new \DomainException('Management authority changed.'); }
             $driver->requireAtSeal($r, $ctx);
-            if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException(ManagementProgress::EMAIL_COOLING);}}}
+            // An email our own check stopped never left, so it starts no wait. One whose reply was lost may have left, and does.
+            if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$m=$peer->managementAttempt();$at=$m?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&!$m->unsent&&!$m->testUnsent&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException(ManagementProgress::EMAIL_COOLING);}}}
             if(!($this->slot=WriteAcceptance::slot($op->account_fingerprint,$this->intervalSeconds))){throw new WriteHeld('write_rate_limited');}
             $read = $this->attempts->seal($op, $g->attempt, $ctx);
             $seen = $projection = $l['domain']->observation ?? [];
