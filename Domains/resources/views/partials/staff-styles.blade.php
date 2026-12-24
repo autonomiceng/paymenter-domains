@@ -187,7 +187,7 @@ td.domains-history-detail{min-width:20rem}
 @media(max-width:39.99rem){.domains-panel-row[data-domains-actions]>.domains-panel-row-a,.domains-panel-row[data-domains-actions]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start}}
 :where(.domains-panel-nw){white-space:nowrap}:where(.domains-panel-nw .domains-help){display:inline-flex;vertical-align:middle}
 :where(.domains-panel-blocked){cursor:not-allowed}
-@media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:156px minmax(0,1fr) auto}:where(.domains-panel-row[data-domains-row=setting]){grid-template-columns:240px minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
+@media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:156px minmax(0,1fr) auto}:where(.domains-panel-row[data-domains-row=setting]){grid-template-columns:232px minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
 :where(.domains-panel-row[data-domains-row=notice]){grid-template-columns:minmax(0,1fr) auto}
 .domains-panel-row-a:has(.domains-choose-dns){grid-column:1/-1;justify-self:start}
 /* A hold on the whole page is one notice under the page head: its state mark and a 1px edge in the state's tone, no
