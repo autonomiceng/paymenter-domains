@@ -51,12 +51,12 @@
 {{-- A new record, or one whose row now shows a change that is not finished. --}}
 @if ($form && !in_array($form['key'], array_column($page->list, 'key'), true))@include('domains::management.dns-form')@endif
 @if ($page->list)
-<div role="table" aria-label="DNS records" @if (!$form && request()->has('sent')) data-dns-sent @endif>
+<div role="table" aria-label="DNS records">
 <div class="domains-dns-row domains-dns-head" role="row"><span role="columnheader">Name</span><span role="columnheader">Type</span><span role="columnheader">Value</span><span role="columnheader"><span class="domains-sr">Edit</span></span></div>
 @foreach ($page->list as $item)
 @if ($form && $form['key'] === $item['key'])<div role="row"><div role="cell">@include('domains::management.dns-form')</div></div>@continue @endif
 @php [$value, $detail] = $page::value($item['row']); $owner = DnsRecord::owner($item['row']); $sending = $item['sending'] ?? false; @endphp
-<div @class(['domains-dns-row', 'domains-dns-row--pending' => $sending]) role="row" data-domains-key="{{ $item['key'] }}" @if ($sending) tabindex="-1" @endif>
+<div @class(['domains-dns-row', 'domains-dns-row--pending' => $sending]) role="row" data-domains-key="{{ $item['key'] }}" @if ($sending && request()->integer('sent') === $page->sending['id']) tabindex="-1" data-dns-saved @endif>
 <span role="cell">@if ($owner !== ''){{ $owner }}<span class="domains-muted">.{{ $domain->name }}</span>@else{{ $domain->name }}@endif</span>
 <span role="cell">{{ $item['row']['type'] }}</span>
 <span role="cell">{{ $value }}@if ($detail)<span class="domains-sub">{{ $detail }}</span>@endif @if ($sending)<span class="domains-sub">@include('domains::management.pending', ['setting' => 'dns', 'progress' => $page->sending])</span>@endif</span>

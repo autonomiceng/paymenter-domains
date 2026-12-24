@@ -86,14 +86,14 @@ foreach ($cases as $view => $data) {
 writeRenderArtifact($out.'/dns-types.json', json_encode(array_map(static fn ($type) => view('domains::dns', ['form' => ['key' => null, 'row' => DnsRecord::blank($type)]] + $cases['dns'])->render(),
     ['A' => 'A', 'SRV' => 'SRV']), JSON_THROW_ON_ERROR));
 
-// The DNS pages that move the focus: a form opened beside a saved list and one refused, then the list right after a save and once the registrar has answered.
+// The DNS pages that move the focus: a form opened beside a saved list and one refused, then the list right after a save.
 $made = ['key' => 'made', 'row' => ['type' => 'TXT', 'name' => '', 'value' => 'v=spf1 -all'], 'action' => 'dns', 'index' => 0];
 $listed = static fn (?array $form, bool $sending = false) => view('domains::dns', ['page' => new DnsPage($cases['dns']['page']->domain, [$made + ['sending' => $sending]], [$made], '', ['A', 'SRV'], true, !$sending,
     $sending ? ['id' => 7, 'plain' => 'Sending', 'sent' => true] : null, false, null, ['state' => 'saved', 'wait' => null, 'ready' => true, 'now' => ['ns1.example.net'], 'ours' => true, 'new' => ['ns2.example.net']]),
     'form' => $form, 'switch' => null] + $cases['dns'])->render();
 $wrong = DnsRecord::blank('A', ['name' => 'www', 'value' => 'shop.example.net']);
 $focus = ['open' => $listed(['key' => null, 'row' => DnsRecord::blank('A')]), 'refused' => $listed(['key' => null, 'row' => $wrong, 'errors' => DnsRecord::errors($wrong, 'example.com', [])])];
-request()->query->set('sent', '7'); $focus += ['sent' => $listed(null, true), 'done' => $listed(null)]; request()->query->remove('sent');
+request()->query->set('sent', '7'); $focus += ['sent' => $listed(null, true)]; request()->query->remove('sent');
 // What is typed, with the whole name the server draws for it. The script has to show the same one while it is typed.
 $focus['names'] = array_map(static fn (array $typed) => [$typed, trim((string) storefrontDom(view('domains::dns', ['form' => ['key' => null, 'row' => DnsRecord::blank($typed['type'], $typed)]] + $cases['dns'])->render())
     ->query('//*[@data-dns-name]')->item(0)?->textContent)], [['type' => 'A', 'name' => 'WWW'], ['type' => 'A', 'name' => 'Shop.Example.com.'], ['type' => 'A', 'name' => 'www.example.net.'],

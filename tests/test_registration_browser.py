@@ -410,12 +410,14 @@ const localUrl = path => new URL(path, localOrigin).href;
             const focused = () => page.evaluate(() => { const at = document.activeElement; return at.getAttribute('name') ?? [at.closest('[data-domains-key]')?.dataset.domainsKey, at.tagName]; });
             await page.goto(localUrl('/dns-form/open#record'));
             assert.equal(await focused(), 'record[name]', 'An opened record form starts in its first field');
+            // Someone who has moved on while the page was still loading keeps their place.
+            await page.locator('[name="record[value]"]').focus();
+            await page.evaluate(() => dispatchEvent(new Event('load')));
+            assert.equal(await focused(), 'record[value]', 'A focus someone placed stays');
             await page.goto(localUrl('/dns-form/refused'));
             assert.equal(await focused(), 'record[value]', 'A refused record form starts in its first wrong field');
             await page.goto(localUrl('/dns-form/sent?sent=7'));
             assert.deepEqual(await focused(), ['made', 'DIV'], 'A saved record has the focus on its row');
-            await page.goto(localUrl('/dns-form/done?sent=7'));
-            assert.deepEqual(await focused(), ['made', 'A'], 'The row keeps the focus once the registrar has answered');
             // The line under Name follows the typing, and reads it as the server does at the save.
             let shown;
             for (const [{type, ...typed}, name] of dnsForm.names) {

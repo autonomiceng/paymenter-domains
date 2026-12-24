@@ -12,14 +12,11 @@
         if (selected.left < bounds.left) strip.scrollBy({left: Math.floor(selected.left - bounds.left), behavior: 'instant'});
         else if (selected.right > bounds.right) strip.scrollBy({left: Math.ceil(selected.right - bounds.right), behavior: 'instant'});
     });
-    // The DNS records page puts the focus where the work is, once it has loaded: the browser's own autofocus skips a link to #record, and inside the panel it does not land.
-    // After a save that is the changed row, and again once the registrar has answered and the page has loaded anew.
+    // The DNS records page puts the focus where the work is once it has loaded, unless someone has put it elsewhere by then: on the row this page was opened to
+    // show saved, else in the form's field. The browser's own autofocus skips a link to #record, and inside the panel it does not land.
     addEventListener('load', () => {
         document.querySelectorAll('[data-grow]').forEach(grow); // The fonts are in by now, so a long text is measured again.
-        const list = document.querySelector('[data-dns-sent]');
-        const row = list?.querySelector('.domains-dns-row--pending') ?? list?.querySelector(`[data-domains-key="${sessionStorage.getItem('domains-dns-row')}"] a`);
-        if (row?.tabIndex === -1) sessionStorage.setItem('domains-dns-row', row.dataset.domainsKey);
-        (row ?? document.querySelector('[data-dns-record] > form [autofocus]'))?.focus();
+        if (document.activeElement === document.body) document.querySelector('[data-dns-saved], [data-dns-record] > form [autofocus]')?.focus();
     });
     // A long text shows whole in a box that grows with it, and Enter saves as in any other field.
     const grow = box => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 2 + 'px'; };
