@@ -105,6 +105,10 @@ final readonly class RuntimeWork
             ->orWhere(fn($q)=>$q->where('state','succeeded')->where('safe_code','registration_correction_required'))
             ->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','management_unconfirmed'))
             ->orWhere(fn($q)=>$q->where('action','renew')->where('state','held')->where('safe_code','renewal_definitely_unsent')));
+        // A change that was never sent goes first in every pass, so it does not wait behind rows nobody can move. The ring below still gives each row its turn.
+        $fresh=FairDueScan::room()?(clone $q)->where('state','queued')->where('funding_basis','non_billable_management')
+            ->where(fn($q)=>$q->whereNull('safe_code')->orWhere('safe_code','management_deferred'))->orderBy('id')->limit(25)->get():[];
+        foreach($fresh as $op){$this->attempt('operation',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);}
         // Unreadable priority evidence cannot pin a page; the dispatch gate still checks the row.
         $priority=static function(Operation $op):array{try{return TransferPolling::priority($op);}catch(\Throwable){return [1,0,$op->id];}};
         foreach(FairDueScan::rows('operation',(int)$a->server_id,$q,25,$priority) as $op){
