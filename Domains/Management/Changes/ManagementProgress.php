@@ -16,6 +16,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 final class ManagementProgress
 {
     public const UNREADABLE='This change cannot be read. Contact support.';
+    /** A plain change that went through. On a staff row Completed says it alone. */
+    public const SAVED='Saved.';
     public const ACTIONS=['lock','nameservers','contacts','contact_profile','dns','srv','forwarding','auth_code_email',
         'privacy_enable','privacy_disable','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     /** The tail of a failed change's words. OwnedDomains swaps it when the customer can't make the change. */
@@ -53,6 +55,9 @@ final class ManagementProgress
         || in_array($op->state,['queued','waiting','pending','uncertain'],true) || ManagementEvidence::recoverable($op)); }
     public static function for(Domain $d): array
     { return AccountPageReads::get(__METHOD__,$d->id.'|'.$d->authority_generation.'|'.$d->account_fingerprint,static fn()=>self::read($d)); }
+    /** The same rows as a customer reads them: what happened, never our request number or step counts. */
+    public static function forCustomer(Domain $d): array
+    { return array_map(static fn(array $row)=>array_diff_key([...$row,'text'=>$row['words']??$row['text']],['words'=>true]),self::for($d)); }
     private static function read(Domain $d): array
     {
         $rows=[];$priorities=[];
@@ -113,7 +118,7 @@ final class ManagementProgress
             $op->state==='succeeded' && $op->action==='contact_profile'=>'Details approved. Use the approved details to finish.',
             $op->state==='succeeded' && $op->action==='nameservers' && self::nameserversChanged($op,$d)=>'Nameservers changed after this request. Check them and change them if needed.',
             $op->state==='succeeded' && $op->action==='forwarding'=>'Changes can take up to 72 hours.',
-            $op->state==='succeeded'=>'Saved.',
+            $op->state==='succeeded'=>self::SAVED,
             $op->safe_code==='management_retired'=>'Replaced by your latest choice.',
             $refused=>self::nameserversRefused($op),
             ManagementEvidence::staffFailed($op)=>$op->action==='auth_code_email'?RequestStatus::EMAIL_NOT_CONFIRMED:RequestStatus::NOT_CONFIRMED.self::CHECK_FIRST,
@@ -175,31 +180,32 @@ final class ManagementProgress
                 $row['sent']=$done>0||$members->contains(fn($child)=>$child->managementAttempt()?->sealed()??false);
                 $row['plain']=$row['slow']?$row['text']:($row['sent']?'Checking':ManagementForms::REQUESTED);
             }
-            // Owner and staff read the same request number and counts.
+            // Staff read the request number and counts in front. The customer reads the words alone (forCustomer).
             $total=$members->count();$request='Request #'.$op->id.': ';
-            if ($done===$total) { return [...$row,'text'=>$request.($total===1?'1 change verified.':'all '.$total.' changes verified.')]; }
+            if ($done===$total) { return [...$row,'text'=>$request.($total===1?'1 change verified.':'all '.$total.' changes verified.'),'words'=>$row['text']]; }
             $prefix=$request.$done.' of '.$total.($total===1?' change':' changes').' verified. ';
+            $say=static fn(string $words): array=>['text'=>$prefix.$words,'words'=>$words];
             if (in_array(($step=ManagementSequence::deciding($op,$members))->safe_code,['management_provider_refused',ManagementEvidence::STAFF_FAILED],true)) {
-                $row=[...self::row($step,$d),'id'=>(int)$op->id]; return [...$row,'text'=>$prefix.$row['text']];
+                $row=[...self::row($step,$d),'id'=>(int)$op->id]; return [...$row,...$say($row['text'])];
             }
             // A later settings change cannot finish this request, but a fresh save still replaces it when the rest was never sent.
             $stale = $plan['configuration'] !== ($configuration ??= ManagementSequence::currentConfiguration($d));
             if ((int)$d->service->user_id!==(int)$d->user_id || $stale && !ManagementSequence::unsent($op,$members,$configuration)) {
-                return [...$row,'text'=>$prefix.'The account or ownership changed. Contact support to finish the remaining changes.','plain'=>null,'tone'=>'warning'];
+                return [...$row,...$say('The account or ownership changed. Contact support to finish the remaining changes.'),'plain'=>null,'tone'=>'warning'];
             }
             $working = $blocked && Operations::worker($blocked) !== null;
             if (!$stale && $blocked?->state==='queued' && !$working && $row['slow']) {
-                return [...$row,'text'=>$prefix.'This is taking longer than usual. Contact support to finish the remaining changes.','tone'=>'warning'];
+                return [...$row,...$say('This is taking longer than usual. Contact support to finish the remaining changes.'),'tone'=>'warning'];
             }
             if ($blocked && ($stale || $blocked->state==='uncertain' || $blocked->state==='held' || $blocked->state==='rejected'
                 || $working && $row['slow'])) {
                 $unsent=ManagementEvidence::idle($blocked);
                 $retry = !$stale && ManagementEvidence::recoverable($blocked);
                 $next = $retry ? RequestStatus::AUTOMATIC_RETRY : 'Save again to retry.';
-                return [...$row,'pending'=>!$unsent || $retry,'text'=>$prefix.($unsent?'The remaining changes were not sent. '.$next:'The result is not confirmed. Contact support before making more changes.'),...($unsent?[]:['plain'=>null]),'tone'=>'warning'];
+                return [...$row,'pending'=>!$unsent || $retry,...$say($unsent?'The remaining changes were not sent. '.$next:'The result is not confirmed. Contact support before making more changes.'),...($unsent?[]:['plain'=>null]),'tone'=>'warning'];
             }
             if (!$row['sent'] && $blocked?->state==='queued' && !$working) { $row['queued']=$total; }
-            return [...$row,'text'=>$prefix.'Saving the remaining changes.'];
+            return [...$row,...$say('Saving the remaining changes.')];
         }
         $key=ManagementSequence::prerequisite($op->policy['management'] ?? null)['key']??null;
         if ($op->action!=='contacts' || !is_string($key) || $op->managementAttempt()?->terminal!==null) { return $row; }

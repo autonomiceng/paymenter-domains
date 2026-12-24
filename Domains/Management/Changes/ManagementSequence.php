@@ -103,13 +103,14 @@ final class ManagementSequence
     /** The step that says how a request stands: the first one not confirmed. A refusal is that step's own, never the request's unsent last step's. */
     public static function deciding(Operation $request, $operations): Operation
     {
-        $steps=self::plan($request->policy['management'] ?? null)['steps'] ?? [];
-        // History holds the last 100 requests, so the first steps of its oldest one can be missing.
-        if (array_diff(array_column($steps,'key'),$operations->pluck('operation_key')->all())) { $operations=self::retained($request,$request->domain); }
-        foreach ($steps as $step) {
-            $op=$operations->firstWhere('operation_key',$step['key']);
-            if ($op && $op->state!=='succeeded') { return $op; }
-        } return $request;
+        return self::steps($request,$operations)->first(fn($step)=>$step->state!=='succeeded')??$request;
+    }
+    /** A request's own steps in order. History holds the last 100 requests, so the first steps of its oldest one can be missing there. */
+    public static function steps(Operation $request, $operations)
+    {
+        $keys=array_column(self::plan($request->policy['management'] ?? null)['steps'] ?? [],'key');
+        if (array_diff($keys,$operations->pluck('operation_key')->all())) { $operations=self::retained($request,$request->domain); }
+        return $operations->whereIn('operation_key',$keys)->sortBy(fn($step)=>array_search($step->operation_key,$keys,true))->values();
     }
     /** Enter the predecessor through the same engine. Unknown sealed work is only read, never sent again. */
     public static function prepare(int $id, DomainManagement $engine, ManagementProtocol $driver, RequestOrigin $origin, \DateTimeImmutable $now, int $seconds): bool

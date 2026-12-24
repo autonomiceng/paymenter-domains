@@ -43,7 +43,8 @@ $edit('contacts',$contact)->assertNotified(ManagementForms::REQUESTED);
 $op=$last('contacts');same((int)$staff->id,(int)$op->authorized_by,'One staff save owns the contact change');
 $stage=$last('contact_profile');same((int)$staff->id,(int)$stage->authorized_by,'The automatic prerequisite retains the staff actor');
 same(['all',$contact],[$op->payload['role'],$op->payload['contact']],'The request freezes the owner contact shape');
-same('queued',$management->run($op->id,$driver)->state,'Creation finishes before association');
+// Another write has the account when the association is due, so the request shows between its two steps.
+$ms->during=fn()=>Cache::put('domains-write-slot:'.$op->account_fingerprint,true,25);same('queued',$management->run($op->id,$driver)->state,'Creation finishes before association');$ms->during=null;
 $partial='Contact details saved. Applying them to the domain.';
 same($partial,\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['contacts']['text'],'Shared progress shows the verified prerequisite awaiting association');
 $checkProgress($partial);
@@ -62,4 +63,16 @@ same($before,$d->operations()->count(),'A stale contact modal queues no sequence
 $unknown=$submit($d,$driver,'contacts',['role'=>'all','contact'=>$original->payload['contacts']['registrant']]);$ms->fault='lost';
 $management->run($unknown->id,$driver);
 $checkProgress("We couldn't confirm the new contact details. Nothing else was changed. Contact support and we'll sort it out.",true);
+// Staff turn WHOIS privacy on and off with the customer's own change. While it is queued the row shows it and offers no second one.
+[$d,$driver]=$holding('staff-privacy');Cache::flush();same('succeeded',$management->run($submit($d,$driver,'privacy_enable')->id,$driver)->state,'The customer turned privacy on, so its state is read');Auth::setUser($staff);
+$rows=static fn()=>array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions::for($d->fresh())['rows']);
+$queued=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::withProgress(['WHOIS privacy'=>['value'=>'Off']],\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh()))['WHOIS privacy']['progress']['state']??null;
+foreach(['privacy_disable'=>false,'privacy_enable'=>true] as $action=>$private){
+    expect(in_array('WHOIS privacy',$rows(),true),'Staff can start '.$action);
+    Cache::put('domains-write-slot:'.$d->account_fingerprint,true,25); // Another write has the account, so the change waits where the row can show it.
+    Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->callAction(TestAction::make('edit_'.$action)->schemaComponent('relationManagerTabs.sheet','content'))->assertNotified(ManagementForms::REQUESTED);$op=$d->operations()->where('action',$action)->orderByDesc('id')->first();
+    same([(int)$staff->id,\Paymenter\Extensions\Servers\Domains\Presentation\State::Queued,false],[(int)$op->authorized_by,$queued(),in_array('WHOIS privacy',$rows(),true)],'The queued '.$action.' shows on the row and takes its button');
+    Cache::flush();same(['succeeded',$private,null],[$management->run($op->id,$driver)->state,$ms->privacy,$queued()],'The registrar has '.$action.' and the row is no longer queued');
+}
+Auth::setUser(staffUser([Staff::VIEW]));same([],$rows(),'Staff without the right to manage domains get no change');
 echo "Staff automatic contacts passed.\n";$nativeSuccessful=true;

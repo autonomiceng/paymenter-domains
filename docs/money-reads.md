@@ -6,7 +6,8 @@
 reads native ownership, exact invoice lines and retained operation closures. It works
 inside the Paid event's `afterCommit`, before the return sweep. It makes no provider
 or gateway calls, takes no locks and writes nothing. Null means no matching closed
-Domains line belongs to this owner; it says nothing about other invoice items.
+Domains line belongs to this owner, or the payment covered only the rest of a shared invoice;
+it says nothing about other invoice items.
 
 The result has `kind`, `money`, nullable formatted `amount`, `domains` (names), and
 `lines` (each `kind` and `domain`). Kinds are `renewal_cancelled_unpaid`,

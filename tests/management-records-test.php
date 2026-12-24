@@ -121,13 +121,25 @@ foreach(['URL'=>'https://EXAMPLE.com/a%20b','FRAME'=>'http://example.com/Case?ip
 foreach([[['type'=>'MX','name'=>' @ ','value'=>'Mail.Example.COM.','priority'=>'5'],['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'5']],
     [['type'=>'CNAME','name'=>'WWW.example.org','value'=>'shop'],['type'=>'CNAME','name'=>'www','value'=>'shop.example.org']],
     [['type'=>'TXT','name'=>'example.org.','value'=>' "v=spf1 -all" '],['type'=>'TXT','name'=>'','value'=>'v=spf1 -all']],
+    // A whole line pasted into one field: its number wins, a web address is a name, and a long key loses its line breaks.
+    [['type'=>'MX','name'=>'','value'=>'1  https://SMTP.Example.net/','priority'=>'10'],['type'=>'MX','name'=>'','value'=>'smtp.example.net','priority'=>'1']],
+    [['type'=>'CNAME','name'=>'shop','value'=>'HTTP://shops.example.net/'],['type'=>'CNAME','name'=>'shop','value'=>'shops.example.net']],
+    [['type'=>'CAA','name'=>'@','flags'=>'128','tag'=>'iodef','value'=>'0 IssueWild "ca.example.net"'],['type'=>'CAA','name'=>'','flags'=>'0','tag'=>'issuewild','value'=>'ca.example.net']],
+    [['type'=>'TXT','name'=>'key._domainkey','value'=>"\"k=rsa; p=AB\r\nCD\nEF\""],['type'=>'TXT','name'=>'key._domainkey','value'=>'k=rsa; p=ABCDEF']],
+    // Numbers and an IPv6 address come out as they are sent, so the same record typed another way is the same record. A pasted nonbreaking space goes like any other.
+    [['type'=>'MX','name'=>"\u{A0}@\u{A0}",'value'=>'mail.example.com','priority'=>'010'],['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'10']],
+    [['type'=>'AAAA','name'=>'www','value'=>'2001:0DB8:0000:0000:0000:0000:0000:0010'],['type'=>'AAAA','name'=>'www','value'=>'2001:db8::10']],
+    [['type'=>'SRV','service'=>'_sip._tcp.office','protocol'=>'udp','name'=>'','value'=>'sip','port'=>'05060','priority'=>'10','weight'=>'000'],
+        ['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'office','value'=>'sip.example.org','port'=>'5060','priority'=>'10','weight'=>'0']],
     [['type'=>'SRV','service'=>'_sip._tcp.office','protocol'=>'udp','name'=>'','value'=>'sip','port'=>'5060','priority'=>'10','weight'=>'5'],
         ['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'office','value'=>'sip.example.org','port'=>'5060','priority'=>'10','weight'=>'5']]] as [$typed,$want]){
     same($want,DnsRecord::typed($typed,'example.org'),'Typed '.$typed['type'].' record is fixed');same([],DnsRecord::errors($want,'example.org',[]),'A fixed '.$typed['type'].' record has no mistakes');
     same($want,DnsRecord::row(DnsRecord::record($want)),'A saved '.$typed['type'].' record reads back as it was entered');
 }
-$www=['type'=>'CNAME','name'=>'www','value'=>'shop.example.org'];$a=['type'=>'A','name'=>'www','value'=>'192.0.2.1'];
-foreach([[['value'=>'mail.example.com']+$a,[],['value']],[$www+[],[$a],['name']],[$a,[$www],['name']],[$a,[['name'=>'shop']+$www],[]],[['value'=>'192.0.2.1']+$www,[],['value']],[['name'=>'a b']+$a,[],['name']],[DnsRecord::typed(['name'=>'www.example.net.']+$a,'example.org'),[],['name']],
+$www=['type'=>'CNAME','name'=>'www','value'=>'shop.example.org'];$a=['type'=>'A','name'=>'www','value'=>'192.0.2.1'];$mx=['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'5'];
+// The same record twice is wrong on its value alone, also where the name would be taken. A stored number is the typed one.
+foreach([[$www,[$a,$www],['value']],[$mx,[array_replace($mx,['priority'=>5])],['value']],[$mx,[array_replace($mx,['priority'=>'6'])],[]],
+    [['value'=>'mail.example.com']+$a,[],['value']],[$www+[],[$a],['name']],[$a,[$www],['name']],[$a,[['name'=>'shop']+$www],[]],[['value'=>'192.0.2.1']+$www,[],['value']],[['name'=>'a b']+$a,[],['name']],[DnsRecord::typed(['name'=>'www.example.net.']+$a,'example.org'),[],['name']],
     [['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'70000'],[],['priority']],[['type'=>'SRV','service'=>'','protocol'=>'x','name'=>'','value'=>'','port'=>'','priority'=>'','weight'=>'-1'],[],['service','protocol','value','port','priority','weight']]] as [$row,$others,$want]){
     same($want,array_keys(DnsRecord::errors($row,'example.org',$others)),'Mistakes in '.json_encode($row));
 }

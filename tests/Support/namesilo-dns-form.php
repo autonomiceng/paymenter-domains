@@ -73,13 +73,17 @@ $setup=function(string $label,array $rows,array $nameservers=['NS1.DNSOWL.COM.',
     $wire->records=$rows;$wire->writes=[];$wire->fault='';$wire->answer=null;$driver=new Management($binding,$dnsExchange);
 };
 $staffPage=function()use(&$d,$staff){return Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);};
-$progress=function(string $want,bool $warning=false)use(&$d,$owners,$request,$page,$text,$staffPage):void {
-    $row=(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']??null;same($want,$row['text']??null,'Owner polling shows the request number and counts');
+// $counts: the verified changes and, while some are left, the total after them.
+$progress=function($op,array $counts,bool $warning=false)use(&$d,$owners,$request,$page,$text,$staffPage):void {
+    $row=(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']??null;$told=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh())['dns'];
+    preg_match_all('/\d+/',$told['text'],$numbers);
+    same([[$op->id,...$counts],$op->id,count($counts)===2],[array_map('intval',$numbers[0]),$told['id'],$told['pending']],'Staff read the request number and counts, and the request stays open while changes are left');
+    same([$told['words'],0],[$row['text']??null,preg_match('/#|\d/',$row['text']??'')],'Owner polling gets the words alone, with no request number');$want=$row['text'];
     same($warning,($row['tone']??null)==='warning','Amber only where a person must act');
     $status=$page()->query('//li[@id="dns"]//*[@role="status"]')->item(0);same($want,$text($status),'Owner page shows the same words');
     same($warning,str_contains((string)$status?->getAttribute('class'),'domains-tone-text-warn'),'Owner tone matches');
-    $staff=$staffPage();same($row,$staff->instance()->managementProgress()['dns'],'Staff and owner share every progress fact');
-    expect(str_contains(html_entity_decode($staff->html(),ENT_QUOTES|ENT_HTML5),$want),'Staff page shows the same words');
+    $staff=$staffPage();same([$told,array_diff_key($told,['text'=>true,'words'=>true])],[$staff->instance()->managementProgress()['dns'],array_diff_key($row,['text'=>true])],'Staff and owner share every other progress fact');
+    expect(str_contains(html_entity_decode($staff->html(),ENT_QUOTES|ENT_HTML5),$told['text']),'Staff page shows the request number and counts');
 };
 $latest=function()use(&$d){return $d->operations()->where('action','dns')->orderByDesc('id')->first();};
 $drive=function()use($latest,$management,&$driver){$op=$latest();for($i=0;$i<4&&$op->fresh()->state==='queued';$i++){Cache::flush();$management->run($op->id,$driver);}return $op->fresh();};

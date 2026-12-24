@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Records;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementPayload, ManagementSequence, OwnerFormValidation};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementForms, ManagementPayload, ManagementSequence, OwnerFormValidation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
@@ -42,7 +42,7 @@ final class OwnerRecords
     public const LIMIT=50;
     public const FULL='Up to 50 records. Delete one first.';
     /** Why a save was refused on the records page. The form comes back on the list as it is now, with what was typed. */
-    public const CHANGED='The list changed. Your edit wasn’t saved. Check the list and try again.', WAITS='Your edit wasn’t saved. Try again when the other change finishes.',
+    public const CHANGED='The list changed. Your edit wasn’t saved. Check the list and try again.', WAITS='Your edit wasn’t saved. Try again when the other change finishes.', MOVING='Your record wasn’t saved. Try again after the nameserver change.',
         NOW_LIVE='These records are now in use. Your edit wasn’t saved. Check it before saving again.',
         NOT_LIVE='These records are no longer in use. Your edit wasn’t saved. Check it before saving again.',
         KEPT='The list changed. We didn’t delete anything. Check whether the record is still there.';
@@ -81,6 +81,14 @@ final class OwnerRecords
         }
         $asked=array_map(DnsRecord::row(...),$management['input']['records']);$without=fn($rows,$others)=>array_values(array_filter($rows,fn($row)=>!in_array($row,$others,true)));
         return [$without($saved,$asked),$without($asked,$saved),false];
+    }
+    /** What a DNS request made of steps changed: each confirmed record as added, edited or deleted, with its type and the name in front of the domain. */
+    public static function changes(Operation $op,Domain $d,$operations): array
+    {
+        return ManagementSequence::steps($op,$operations)->filter(fn(Operation $step)=>$step->state==='succeeded'&&ManagementEvidence::resolved($step,$d))->map(function(Operation $step): array {
+            ['before'=>$old,'after'=>$new]=$step->policy['management']['input']['delta']+['before'=>null,'after'=>null];$row=DnsRecord::row(RegistrarRegistry::dnsFields($new??$old));
+            return [$old?($new?'edited':'deleted'):'added',$row['type'],DnsRecord::owner($row)];
+        })->values()->all();
     }
     /** The lists and a form's source indexes use the same order; evidence digests keep their canonical order. */
     private static function ordered(string $kind,array $rows): array

@@ -36,7 +36,7 @@ final readonly class OwnerAutoRenew
         OperationClaims::outside();$seed=Domain::findOrFail($id);
         FreshTransaction::run(function()use($seed,$owner):void {
             $l=HoldingLocks::take($seed);$d=$l['domain'];
-            if(!$owner->is($l['user'])||!$d->provider_expires_at||!self::canKeep($l,BillingCalendar::dates($d->provider_expires_at,...BillingCalendar::timing($l['settings'])),$this->clock->now())
+            if(!$owner->is($l['user'])||!$d->provider_expires_at||!self::canKeep($l,BillingCalendar::dates($d->provider_expires_at,...BillingCalendar::timing()),$this->clock->now())
                 ||!$l['cancel']->where('service_id',$d->service_id)->sole()->delete()){throw new \DomainException('Service cancellation changed.');}
         });
     }

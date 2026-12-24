@@ -6,6 +6,8 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\{ShouldQueue,ShouldBeUnique};
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\{InteractsWithQueue,SerializesModels};
+use Illuminate\Support\Facades\Cache;
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
 final class RunOperation implements ShouldQueue,ShouldBeUnique
 {
     use Dispatchable,InteractsWithQueue,Queueable,SerializesModels;
@@ -31,5 +33,17 @@ final class RunOperation implements ShouldQueue,ShouldBeUnique
     public bool $failOnTimeout=true;
     public function __construct(public readonly int $operationId, public readonly ?int $revision = null) {}
     /** A wake requests work against current authority, regardless of its queue deduplication revision. */
-    public function handle(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork $work): void {$work->operation($this->operationId);}
+    public function handle(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork $work): void
+    {
+        $work->operation($this->operationId);$wait=self::wait($this->operationId);
+        // It comes back once: a release costs a try, and after that the scheduler takes the change up.
+        if($wait!==null&&$this->attempts()<$this->tries){$this->release($wait);}
+    }
+    /** Seconds until a change still queued after its run can go on: a second after the taken write slot ends, or none when the slot is free. */
+    public static function wait(int $id): ?int
+    {
+        $op=Operation::find($id);if($op?->state!=='queued'||!isset($op->policy['management'])){return null;}
+        $ends=Cache::get('domains-write-slot:'.$op->account_fingerprint);
+        return is_numeric($ends)?max(0,(int)$ends-now()->getTimestamp())+1:0;
+    }
 }

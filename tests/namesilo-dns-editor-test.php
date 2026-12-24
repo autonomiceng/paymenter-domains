@@ -39,7 +39,7 @@ for($round=0;$round<8&&$steps[1]->fresh()->state!=='rejected';$round++){
 }
 same(['rejected','management_preparation_failed','queued'],[$steps[1]->fresh()->state,$steps[1]->fresh()->safe_code,$op->fresh()->state],'The middle change stops after five unsent tries');
 $wire->fault='';\App\Models\Server::findOrFail($d->server_id)->settings()->create(['key'=>'synthetic_revision','value'=>'changed']);Cache::flush();
-$want='Request #'.$op->id.': 1 of 3 changes verified. The remaining changes were not sent. Save again to retry.';
+$told=ManagementProgress::for($d->fresh())['dns'];$want=$told['words'];preg_match_all('/\d+/',$told['text'],$numbers);same([(string)$op->id,'1','3'],array_slice($numbers[0],0,3),'Staff read the request number and counts');expect(!str_contains($want,(string)$op->id),'The customer reads what happened, without the number');
 $row=(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']??null;same([$want,false],[$row['text']??null,$row['pending']??null],'Owner polling says the rest was not sent and frees the row');
 $dom=$page();same($want,$text($dom->query('//li[@id="dns"]//*[@role="status"]')->item(0)),'The owner page says the same and how to retry');same(0,$dom->query('//li[@id="dns"]//*[@data-management-pending]')->length,'The unsent request does not hold the row');
 same(1,$dom->query('//li[@id="dns"]//a[@href="'.route('domains.domains.dns',$d->id).'"]')->length,'The owner can open the DNS records');
@@ -72,19 +72,33 @@ same($count,$d->operations()->count(),'Records changed at the registrar since th
 $wire->records=array_map(fn($r)=>$r['type']==='TXT'?$txt:$r,$wire->records);
 // Partial progress: the same request number and counts on both pages.
 $rows=$edited('A','192.0.2.4');$post(array_filter($rows,fn($row)=>$row['type']!=='CNAME'));$op=$latest();Cache::flush();$management->run($op->id,$driver);
-$progress('Request #'.$op->id.': 1 of 2 changes verified. Saving the remaining changes.');
+$progress($op,[1,2]);
 Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'The second change completes');
-$progress('Request #'.$op->id.': all 2 changes verified.');same(['dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],$wire->writes,'One write per change');
+$progress($op,[2]);same(['dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],$wire->writes,'One write per change');
 // Staff save through the same editor and sequence.
 $rows=$edited('TXT','v=spf1 mx -all');
 $staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']])->assertNotified(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED);
 $op=$latest();same((int)$staff->id,(int)$op->authorized_by,'The staff save is one request');Cache::flush();$management->run($op->id,$driver);
 // Owner and staff progress parity is proven above; the staff request reports through the same polling row.
-same('Request #'.$op->id.': 1 change verified.',(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']['text']??null,'The staff save reports its request progress');
+// A finished change tells the customer no request number, on the page or in the status answer. Staff keep it.
+$done=(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns'];
+same([false,0,0,1],[$done['pending'],preg_match('/[#0-9]/',$done['text']),substr_count($text($page()->query('//li[@id="dns"]')->item(0)),'#'),substr_count(ManagementProgress::for($d->fresh())['dns']['text'],'#'.$op->id)],'Only staff read the request number of a finished change');
 same($caa,$by('CAA'),'Staff edits keep read-only rows');
 // A customer adds a CAA record, changes only its value and deletes the saved row.
 $add=$dnsSend(['shown'=>'A','record'=>['type'=>'CAA']])->getOriginalContent()->getData()['form']['row'];
 same(['0','issue'],[$add['flags'],$add['tag']],'Default CAA choices');
+// Each tag takes only what it can carry, and a refused value goes back to its field with nothing queued.
+$count=$d->operations()->count();$caaErrors=fn(string $tag,string $value)=>Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord::errors(['type'=>'CAA','name'=>'','flags'=>'0','tag'=>$tag,'value'=>$value],$d->domain,[]);
+foreach(['issue'=>[['letsencrypt.org',';'],['not a certificate authority!','mailto:dns@example.com','','letsencrypt.org; validationmethods=dns-01']],'issuewild'=>[['ca.example.net',';'],['https://example.com/report','localhost']],'iodef'=>[['mailto:dns@example.com','https://example.com/report'],['letsencrypt.org','mailto:nobody',';']]] as $tag=>[$good,$bad]){
+    foreach($good as $value){same([],$caaErrors($tag,$value),'A '.$tag.' value: '.$value);}
+    foreach($bad as $value){same(['value'],array_keys($caaErrors($tag,$value)),'Not a '.$tag.' value: '.$value);}
+}
+$back=$dnsSend(['record'=>array_replace($add,['value'=>'not a certificate authority!'])]);
+same([422,['value'],$count],[$back->getStatusCode(),array_keys($back->getOriginalContent()->getData()['form']['errors']),$d->operations()->count()],'The customer form refuses it on the field');
+$dom=storefrontDom($back->getContent());$help=[];foreach($dom->query('//*[@id=//input[@id="record-value"]/@aria-describedby]/*') as $line){$help[$line->getAttribute('data-caa-hint')]=trim($line->textContent);}
+same(['issue'=>$back->getOriginalContent()->getData()['form']['errors']['value'],'iodef'=>Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord::fields('CAA','iodef')['value'][1]],$help,'The refusal stands in for its own tag, and the other tag keeps its hint');
+$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>[...$form(),['type'=>'CAA','name'=>'','flags'=>'0','tag'=>'issue','value'=>'not a certificate authority!']],'preimage_digest'=>$section()['digest']]);
+same($count,$d->operations()->count(),'The staff editor refuses it too');
 $record=array_replace($add,['flags'=>'128','tag'=>'iodef','value'=>'mailto:dns@example.com']);
 $wire->writes=[];$dnsSend(['record'=>$record]);same('succeeded',$drive()->state,'CAA added');
 $key=$dnsKey('CAA',$record['value']);$edit=$dnsOpen(['edit'=>$key])->getOriginalContent()->getData()['form']['row'];
@@ -97,6 +111,7 @@ same('succeeded',$drive()->state,'Staff can edit CAA');
 expect(in_array('128:iodef:mailto:staff@example.com',array_column($wire->records,'address'),true),'Staff preserve flags and tag');
 $dnsSend(['key'=>$dnsKey('CAA','mailto:staff@example.com'),'do'=>'delete']);same('succeeded',$drive()->state,'CAA deleted');
 same([['dnsAddRecord','dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],[$caa]],[$wire->writes,array_values(array_filter($wire->records,fn($r)=>$r['type']==='CAA'))],'Only the chosen CAA changed');
+same([[['deleted','CAA','']],[['edited','CAA','']],[['edited','CAA','']],[['added','CAA','']]],array_column(array_slice($owners->present($d->fresh())->progress,0,4),'changed'),'History keeps what each request changed, newest first');
 // A valid save that changes a saved row's type sends that row as new, with the registrar default TTL; other rows stay.
 $rows=$form();$i=array_search('TXT',array_column($rows,'type'),true);expect($i!==false,'A saved TXT row is on the form');
 $others=array_values(array_filter($wire->records,fn($r)=>$r['type']!=='TXT'));$sent=count($wire->writes);$count=$d->operations()->count();
@@ -124,6 +139,7 @@ same([['CNAME'],$words(),null],$seen(['sent'=>$op->id]),'The new record waits in
 Cache::flush();$management->run($op->id,$driver);same([['CNAME'],$words(),null],$seen(),'The old record went and the new one still waits');
 $stop=function()use(&$op,$wire,$clock,$management,&$driver):void{$wire->fault='missing';for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}$wire->fault='';};$stop();
 same(['management_preparation_failed',['dnsDeleteRecord']],[$op->fresh()->safe_code,$wire->writes],'The second change was never sent');
+same([['deleted','A','shop']],$owners->present($d->fresh())->progress[0]['changed'],'History names only the change that was made');
 same([[],'',[null,['type'=>'CNAME','name'=>'shop','value'=>'example.net'],'save left']],$seen(['sent'=>$op->id]),'The list is the registrar’s, and the form adds what is missing');
 // Another type that can stand beside the old one goes in first. When only the delete is left, the old record is the one that comes back.
 $dnsSend(['record'=>['type'=>'A','name'=>'shop','value'=>'192.0.2.8']]);Cache::flush();$management->run($latest()->id,$driver);

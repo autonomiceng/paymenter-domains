@@ -3,7 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DnsFacts,OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement,ManagementForms,OwnerFormValidation,OwnerPorts};
@@ -44,8 +46,8 @@ final readonly class OwnedDnsController
             $in=RawPost::body($request);$row=is_array($in['record']??null)?array_filter($in['record'],is_string(...)):[];$old=$page->entry($in['key']??null);
             if (($in['do']??null)==='switch') { return $this->use($request,$d,$page,$in,$nonce); }
             $delete=($in['do']??null)==='delete';$type=$row['type']??'';$type=isset(DnsRecord::TYPES[$type])?$type:'A';
-            // A new type shows its own fields first, still for the list the form was opened on. The script asks for them too.
-            if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$in['shown']??$type]+$row)]+array_map(fn($v)=>is_string($v)?$v:'',['digest'=>$in['digest']??'','live'=>$in['live']??''])); }
+            // A new type shows its own fields first, still for the list the form was opened on. The script asks for them too. During a nameserver change the form says why it has no Save.
+            if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,$row)]+($page->moving?['said'=>OwnerRecords::MOVING]:[])+array_map(fn($v)=>is_string($v)?$v:'',['digest'=>$in['digest']??'','live'=>$in['live']??''])); }
             if (!$page->editable) { throw new \DomainException($page->sending||$page->moving?DomainManagement::PRIOR_UNRESOLVED:(string)$page->domain->changesRefused); }
             $same=$page->digest===($in['digest']??null);
             if ($delete?!$old&&$same:$old&&!array_diff_assoc($old['row'],$row)) { return redirect()->route('domains.domains.dns',$domain); }
@@ -55,23 +57,27 @@ final readonly class OwnedDnsController
             $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,$action,$records+['confirmed'=>'1'],$nonce);
             return redirect()->route('domains.domains.dns',[$domain,'sent'=>$op->id]);
         } catch (OwnerFormValidation $error) {
+            // The reasons are about the record as it was read, so the form shows that reading: a pasted whole value in its parts.
             $wrong=[];foreach ($error->messages($d->domain,[],$d->registrar_key) as $field=>$text) { $wrong[substr(strrchr($field,'.'),1)]=$text; }
-            return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$type]+$row),'errors'=>$wrong],422);
+            return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,DnsRecord::typed(['type'=>$type]+$row,$d->domain)),'errors'=>$wrong],422);
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
-            UnexpectedError::log($error,'customer dns',$domain);
             // A delete whose record left the list has no form to come back to.
-            $back=$row?DnsRecord::blank($type,['type'=>$type]+$row):$old['row']??null;$said=self::said($error,$delete,($in['live']??null)===($page->saved?'1':'0')?!$page->saved:null);
+            $back=$row?DnsRecord::blank($type,$row):$old['row']??null;$said=self::said($error,$delete,($in['live']??null)===($page->saved?'1':'0')?!$page->saved:null,$page->moving!==null);
+            UnexpectedError::log($error,'customer dns',$domain,$said===UnexpectedError::CUSTOMER);
+            // The stored list is behind the registrar's, so every retry would be refused the same way: its next routine read comes now.
+            if ($error->getMessage()===ManagementProtocol::DNS_CHANGED) { HoldingObservationWork::expedite($d,app(Clock::class)->now()); }
             return $this->page($request,$d,$page,$back?['key'=>$old['key']??null,'row'=>$back,'said'=>$said]:null,422,said:$back?null:$said);
         }
     }
-    /** Why a save was refused here, before anything went to the registrar. $live says that the records came into use or went out of it since the form was opened. */
-    private static function said(\Throwable $error,bool $delete,?bool $live): string
+    /** Why a save was refused here, before anything went to the registrar. $live says that the records came into use or went out of it since the form was opened, $moving that a nameserver change is not finished. */
+    private static function said(\Throwable $error,bool $delete,?bool $live,bool $moving): string
     {
         return match(true) {
             $error instanceof ReadDeferred=>ManagementForms::REGISTRAR_BUSY,
             $error->getMessage()===ManagementForms::RECORDS_REQUIRED=>$delete?OwnerRecords::KEPT:match($live) { true=>OwnerRecords::NOW_LIVE,false=>OwnerRecords::NOT_LIVE,null=>OwnerRecords::CHANGED },
+            $error->getMessage()===ManagementProtocol::DNS_CHANGED=>OwnerRecords::CHANGED,
             $error->getMessage()===OwnerRecords::FULL=>OwnerRecords::FULL,
-            $error->getMessage()===DomainManagement::PRIOR_UNRESOLVED=>OwnerRecords::WAITS,
+            $error->getMessage()===DomainManagement::PRIOR_UNRESOLVED=>$moving&&!$delete?OwnerRecords::MOVING:OwnerRecords::WAITS,
             default=>DomainPage::HELD[$error->getMessage()]??UnexpectedError::CUSTOMER,
         };
     }
@@ -84,7 +90,7 @@ final readonly class OwnedDnsController
             $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,'nameservers',['set'=>'registrar','confirmed'=>'1'],$nonce);
             return redirect()->route('domains.domains.dns',[$d->id,'sent'=>$op->id]);
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
-            UnexpectedError::log($error,'customer dns switch',$d->id);return $this->page($request,$d,$page,null,422,'failed');
+            UnexpectedError::log($error,'customer dns switch',$d->id,true);return $this->page($request,$d,$page,null,422,'failed');
         }
     }
     private function page(Request $request,Domain $d,DnsPage $page,?array $form,int $status=200,?string $switch=null,?string $said=null)

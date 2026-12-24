@@ -11,16 +11,16 @@ final class DnsRecord
     public const CHOICES = ['flags' => ['0' => '0', '128' => '128'], 'tag' => ['issue' => 'issue', 'issuewild' => 'issuewild', 'iodef' => 'iodef']];
     /** Each type as people edit it: its label, what its value is called and the kind of value. URL, FRAME and MXE are Enom's own. */
     public const TYPES = ['A' => ['A (IPv4)', 'IPv4 address', 'ipv4'], 'AAAA' => ['AAAA (IPv6)', 'IPv6 address', 'ipv6'], 'CNAME' => ['CNAME (alias)', 'Points to', 'host'],
-        'MX' => ['MX (mail)', 'Mail server', 'host'], 'TXT' => ['TXT (text)', 'Text', 'text'], 'SRV' => ['SRV (service)', 'Target', 'host'],
+        'MX' => ['MX (mail)', 'Mail server', 'host'], 'TXT' => ['TXT (text)', 'Value', 'text'], 'SRV' => ['SRV (service)', 'Target', 'host'],
         'CAA' => ['CAA (certificate authority)', 'Value', 'caa'], 'URL' => ['URL (redirect)', 'Web address', 'url'], 'FRAME' => ['FRAME (masked redirect)', 'Web address', 'url'], 'MXE' => ['MXE (mail IP)', 'IPv4 address', 'ipv4']];
     private const SERVICE = '/^[a-z0-9](?:[a-z0-9-]{0,12}[a-z0-9])?$/D';
     private const LABEL = '[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?';
 
-    /** @return array<string,array{0:string,1:?string}> the form's fields for a type, in order: label and help. */
-    public static function fields(string $type): array
+    /** @return array<string,array{0:string,1:?string}> the form's fields for a type, in order: label and help. A CAA value's help follows the tag. */
+    public static function fields(string $type, ?string $tag = null): array
     {
-        $name = ['name' => ['Name', $type === 'CNAME' ? null : 'Leave empty for the domain itself.']];
-        $value = ['value' => [self::TYPES[$type][1], $type === 'CNAME' ? 'A name, such as shop.example.com.' : null]];
+        $name = ['name' => ['Name', null]];
+        $value = ['value' => [self::TYPES[$type][1], ['CNAME' => 'A name, such as shop.example.com.', 'CAA' => $tag === 'iodef' ? 'Such as mailto:security@example.com.' : 'Enter the domain without quotes, such as letsencrypt.org.'][$type] ?? null]];
         return match ($type) {
             'CAA' => $name + ['flags' => ['Flags', null], 'tag' => ['Tag', null]] + $value,
             'MX' => $name + $value + ['priority' => ['Priority', 'Lowest is tried first.']],
@@ -29,10 +29,9 @@ final class DnsRecord
             default => $name + $value,
         };
     }
-    /** The form for a type. What was typed for another type stays where it still fits. */
+    /** The form for a type. What was typed for another type stays. */
     public static function blank(string $type, #[\SensitiveParameter] array $in = []): array
     {
-        if (self::TYPES[$in['type'] ?? $type][2] !== self::TYPES[$type][2]) { unset($in['value']); }
         $row = ['type' => $type]; foreach (self::fields($type) as $field => $_) { $row[$field] = $in[$field] ?? ['flags' => '0', 'tag' => 'issue', 'protocol' => 'tcp', 'priority' => '10', 'weight' => '5'][$field] ?? ''; }
         return $row;
     }
@@ -52,11 +51,13 @@ final class DnsRecord
     /** A row's name in front of the domain, empty for the domain itself. */
     public static function owner(array $row): string
     { return $row['type'] === 'SRV' ? rtrim('_'.$row['service'].'._'.$row['protocol'].'.'.$row['name'], '.') : $row['name']; }
-    /** What someone typed, as a row. Fixed without a word: spaces and capitals, the domain inside a name, a root dot, a target without its domain, a service's whole name and quotes around a text. */
+    /** What someone typed, as a row. Fixed without a word: spaces and capitals, the domain inside a name, a root dot, a target without its domain, a service's whole name, quotes around a text and its
+     * line breaks, a whole MX or CAA value in one field, and a target pasted as a web address. Numbers and an IPv6 address come out as they are sent,
+     * so the same record typed another way is the same row. */
     public static function typed(#[\SensitiveParameter] array $in, string $domain): array
     {
         $type = is_string($in['type'] ?? null) && isset(self::TYPES[$in['type']]) ? $in['type'] : 'A'; $r = ['type' => $type];
-        foreach (self::fields($type) as $field => $_) { $v = $in[$field] ?? ''; $r[$field] = is_string($v) && preg_match('//u', $v) ? trim($v) : ''; }
+        foreach (self::fields($type) as $field => $_) { $v = $in[$field] ?? ''; $r[$field] = is_string($v) ? (string) preg_replace('/^\s+|\s+$/u', '', $v) : ''; }
         $short = static function (string $name) use ($domain): string {
             // A root dot ends a whole name. One outside the domain keeps it, and is no name here.
             $whole = strtolower($name); $name = rtrim($whole, '.');
@@ -69,15 +70,22 @@ final class DnsRecord
             $r['service'] = ltrim($service, '_');
         }
         $value = $r['value'];
+        if ($type === 'MX' && preg_match('/^(\d{1,5})\s+(\S+)$/D', $value, $m)) { [, $r['priority'], $value] = $m; }
+        if ($type === 'CAA' && preg_match('/^(\d+)\s+('.implode('|', self::CHOICES['tag']).')\s+(.+)$/iD', $value, $m)) { [$r['flags'], $r['tag'], $value] = [$m[1], strtolower($m[2]), $m[3]]; }
+        if (self::TYPES[$type][2] === 'host') { $value = preg_replace('~^https?://|/$~i', '', $value); }
         $r['value'] = match (self::TYPES[$type][2]) {
             'host' => match (true) { $value === '@' => $domain, $value === '' || strpbrk($value, '.:') !== false => strtolower(rtrim($value, '.')), default => strtolower($value).'.'.$domain },
-            'text', 'caa' => preg_replace('/^"([^"]*)"$/D', '$1', $value), default => $value,
+            'text', 'caa' => preg_replace('/^"([^"]*)"$/D', '$1', str_replace(["\r", "\n"], '', $value)),
+            'ipv4', 'ipv6' => rescue(fn () => self::value($type, $value), $value, false), default => $value,
         };
+        foreach (array_intersect_key($r, ['port' => 1, 'priority' => 1, 'weight' => 1]) as $field => $v) { $r[$field] = preg_replace('/^0+(?=\d)/', '', $v); }
         return $r;
     }
     /** @return array<string,string> what is wrong with a typed row, by field. $others are the list's other rows. */
     public static function errors(#[\SensitiveParameter] array $r, string $domain, #[\SensitiveParameter] array $others): array
     {
+        // The same record twice is one record, and says so before anything about its name.
+        if (in_array($r, array_map(fn ($row) => array_map(strval(...), $row), $others), true)) { return ['value' => 'This record already exists.']; }
         $kind = self::TYPES[$r['type']][2]; $wrong = [];
         foreach (self::fields($r['type']) as $field => $_) {
             $v = $r[$field];
@@ -85,7 +93,7 @@ final class DnsRecord
                 'name' => $v === '' || strlen(self::owner($r).'.'.$domain) <= 253 && preg_match('/^(?:'.($r['type'] === 'SRV' ? '' : '\*|').self::LABEL.')(?:\.'.self::LABEL.')*$/D', $v),
                 'flags', 'tag' => isset(self::CHOICES[$field][$v]),
                 'service' => preg_match(self::SERVICE, $v), 'protocol' => in_array($v, ['tcp', 'udp'], true),
-                'value' => $v !== '' && !($kind === 'host' && filter_var($v, FILTER_VALIDATE_IP)) && rescue(fn () => self::value($r['type'] === 'SRV' ? 'CNAME' : $r['type'], $v), report: false) !== null,
+                'value' => $v !== '' && !($kind === 'host' && filter_var($v, FILTER_VALIDATE_IP)) && rescue(fn () => self::value($r['type'] === 'SRV' ? 'CNAME' : $r['type'], $v), report: false) !== null && ($kind !== 'caa' || self::caa($r['tag'], $v)),
                 default => preg_match('/^[0-9]{1,5}$/D', $v) && (int) $v <= 65535,
             };
             if ($ok) { continue; }
@@ -97,7 +105,12 @@ final class DnsRecord
                     'ipv4' => 'Enter an IPv4 address, such as 203.0.113.10. To point to a name, choose '.($r['type'] === 'MXE' ? 'MX.' : 'CNAME.'),
                     'ipv6' => 'Enter an IPv6 address, such as 2001:db8::10. To point to a name, choose CNAME.',
                     'host' => 'Enter a name, such as mail.example.com, not an address.',
-                    'url' => 'Enter a web address, such as https://example.com.', 'text' => 'Enter the text for this record.', 'caa' => 'Enter a value for this record.',
+                    'url' => 'Enter a web address, such as https://example.com.', 'text' => 'Enter the text for this record.',
+                    'caa' => match (true) {
+                        $r['tag'] === 'iodef' => 'Enter a full web address or mailto: followed by an email address.',
+                        self::caa($r['tag'], trim((string) strstr($v, ';', true))) => 'This form doesn’t support CAA parameters.',
+                        default => 'Enter the certificate authority’s domain, such as letsencrypt.org, or ; to allow none.',
+                    },
                 },
                 default => 'Enter a number from 0 to 65535.',
             };
@@ -108,6 +121,12 @@ final class DnsRecord
             $wrong += ['name' => $r['type'] === 'CNAME' ? 'This name already has records. Choose a different name for the CNAME.' : 'This name already has a CNAME record. Check the name with your provider.'];
         }
         return $wrong;
+    }
+    /** A CAA value its tag can carry: a certificate authority's host name, or ; for none; for iodef, where reports go. */
+    private static function caa(string $tag, string $v): bool
+    {
+        if ($tag !== 'iodef') { return $v === ';' || str_contains($v, '.') && filter_var($v, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false; }
+        return str_starts_with($v, 'mailto:') ? filter_var(substr($v, 7), FILTER_VALIDATE_EMAIL) !== false : rescue(fn () => self::value('URL', $v), report: false) !== null;
     }
     /** A checked row as the engine takes it. */
     public static function record(#[\SensitiveParameter] array $row): array

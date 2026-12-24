@@ -44,6 +44,9 @@ $dom=$refused($dnsSend(['record'=>['type'=>'A','name'=>'shop','value'=>'shops.ex
 same('shops.example.com',$dom->query('//input[@name="record[value]"][@aria-invalid="true"]')->item(0)?->getAttribute('value'),'What was typed stays');
 $described=$dom->query('//input[@name="record[value]"]')->item(0)->getAttribute('aria-describedby');expect($dom->query('//*[@id="'.$described.'"]')->length===1,'The reason is tied to its field');
 $refused($dnsSend(['record'=>['type'=>'CNAME','name'=>'','value'=>'shop.example.com']]),'A CNAME beside other records is refused');same($before,Operation::count(),'A refused record sends nothing');
+// The same record again is refused before anything is queued, also as one pasted line. The form shows the record as it was read.
+$dom=$refused($dnsSend(['record'=>['type'=>'MX','name'=>'@','value'=>'10 https://Mail.Example.com/','priority'=>'20']]),'A record the list already has');
+same(['mail.example.com','10',$before],[$dom->query('//input[@name="record[value]"][@aria-invalid="true"]')->item(0)?->getAttribute('value'),$dom->query('//input[@name="record[priority]"]')->item(0)?->getAttribute('value'),Operation::count()],'A duplicate stops at its value and sends nothing');
 // SRV saves in its own list at this registrar, and the page hides that.
 $dnsSend(['record'=>['type'=>'SRV','service'=>'_xmpp._udp.chat','protocol'=>'tcp','name'=>'','value'=>'Chat','port'=>'5222','priority'=>'10','weight'=>'5']]);
 // The domain page's poll reloads for a change its status read doesn't name, so an SRV change waits under the DNS row's name.
@@ -52,9 +55,9 @@ $known=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainCon
 same([[['dns',(int)$last()->id]],'srv'],[$marks,$last()->action],'The domain page waits on one row');same([true,$marks[0][1]],[$known['dns']['pending'],$known['dns']['id']],'The status read names the same change');
 same(['srv',2],[$last()->action,count($sent($last()))],'The new service joins the saved one');$new=collect($sent($last()))->firstWhere('service','xmpp');
 same(['udp','chat','chat.'.$name.'.'],[$new['protocol'],$new['name'],$new['target']],'A whole service name and a short target are filled in');$finish();same(5,count($rows()),'Both services show');
-// Without script a new type first shows its own fields. Name stays, a value of another kind goes.
+// Without script a new type first shows its own fields. Name and value stay, whatever the kind.
 $dom=storefrontDom($dnsSend(['shown'=>'A','record'=>['type'=>'MX','name'=>'shop','value'=>'192.0.2.1']])->getContent());
-same(['shop','','10'],array_map(fn($f)=>$dom->query('//input[@name="record['.$f.']"]')->item(0)?->getAttribute('value'),['name','value','priority']),'The form for the new type');
+same(['shop','192.0.2.1','10'],array_map(fn($f)=>$dom->query('//input[@name="record['.$f.']"]')->item(0)?->getAttribute('value'),['name','value','priority']),'The form for the new type');
 // Delete asks first, also without script, and takes only its record.
 $key=$dnsKey('MX');$dom=storefrontDom($dnsOpen(['edit'=>$key,'delete'=>'1'])->getContent());same(1,$dom->query('//dialog[@open]//input[@name="do"][@value="delete"]')->length,'The question is open');
 $dnsSend(['key'=>$key,'do'=>'delete']);same(['A','TXT'],collect($sent($last()))->pluck('type')->sort()->values()->all(),'Only the record asked for goes');$finish();
@@ -164,11 +167,18 @@ $waits=static function()use($dnsOpen,$dns,$owners,$post,$d):bool{
 };
 same([true,null],[$waits(),$moved()],'The page waits, and the nameservers in use are still known');
 // Until the change ends nobody knows whether a saved record would go live, so the page offers no add, edit or delete and a record sent anyway is refused before it is queued.
-$held=static function(string $why)use($dnsOpen,$dnsSend,$dnsKey,$refused,$management,$ports,$user,&$d):void{
-    $before=Operation::count();$page=$dnsOpen()->getOriginalContent()->getData()['page'];$key=$dnsKey('A');$record=['type'=>'A','name'=>'late','value'=>'198.51.100.5'];
-    $offered=storefrontDom($dnsOpen(['edit'=>$key,'delete'=>'1'])->getContent())->query('//a[contains(@href,"add=1") or contains(@href,"edit=")] | //input[@name="record[value]"] | //dialog[@open]')->length;
+$key=$dnsKey('A');
+$held=static function(string $why)use($dnsOpen,$dnsSend,$key,$refused,$management,$ports,$user,&$d):void{
+    $before=Operation::count();$shown=$dnsOpen(['edit'=>$key,'delete'=>'1']);$page=$shown->getOriginalContent()->getData()['page'];$record=['type'=>'A','name'=>'late','value'=>'198.51.100.5'];
+    $offered=storefrontDom($shown->getContent())->query('//a[contains(@href,"add=1") or contains(@href,"edit=")] | //input[@name="record[value]"] | //dialog[@open]')->length;
     same([false,0],[$page->editable,$offered],'No add, edit or delete: '.$why);
-    $refused($dnsSend(['record'=>$record]),'A new record: '.$why);$refused($dnsSend(['key'=>$key,'do'=>'delete']),'A delete: '.$why);
+    $answer=$dnsSend(['digest'=>$page->digest,'record'=>$record]);$dom=$refused($answer,'A new record: '.$why);$refused($dnsSend(['digest'=>$page->digest,'key'=>$key,'do'=>'delete']),'A delete: '.$why);
+    // The refused form names the nameserver change, keeps what was typed and has no Save to try again with. A form already open that changes its type says the same, and offers no Delete either.
+    $typed=$dnsSend(['digest'=>$page->digest,'key'=>$key,'shown'=>'A','record'=>['type'=>'MX']+$record]);
+    foreach(['A refused save'=>[$answer,$dom],'A new type'=>[$typed,storefrontDom($typed->getContent())]] as $what=>[$form,$dom]){
+        same([OwnerRecords::MOVING,'late','198.51.100.5',0],[$form->getOriginalContent()->getData()['form']['said']??null,...array_map(fn($f)=>$dom->query('//input[@name="record['.$f.']"]')->item(0)?->getAttribute('value'),['name','value']),
+            $dom->query('//*[@data-dns-record]//button[@type="submit"] | //*[@data-dns-record]//a[contains(@href,"delete=1")] | //*[@data-dns-record]//dialog')->length],$what.' waits for the nameserver change: '.$why);
+    }
     foreach([$record,['type'=>'SRV','service'=>'_xmpp','protocol'=>'tcp','name'=>'','value'=>'chat.example.com','port'=>'5222','priority'=>'10','weight'=>'5']] as $row){
         [$action,$input]=$page->change(null,$row);
         try{(new ManagementForms($management,$ports))->submit($user,$d->fresh(),$action,$input+['confirmed'=>'1'],bin2hex(random_bytes(32)));$said=null;}catch(Throwable $error){$said=$error->getMessage();}

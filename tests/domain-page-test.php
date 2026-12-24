@@ -112,6 +112,13 @@ foreach([
     same([null,[]],[$retained['opens'],$retained['forms']],'Saved '.$cap.' values grant no edits');
 }
 same(null,$unreadRow('nameservers'),'An unread setting without values or actions remains hidden');
+mkdir($offer=storage_path('framework/testing/hosting-offer/components'),0775,true);
+file_put_contents($offer.'/domain-actions.blade.php','@props(["domain"])<a href="/plans/{{ $domain }}">Plans</a>');
+$paths=app('view')->getFinder()->getPaths();app('view')->addLocation(dirname($offer));app('view')->getFinder()->flush();
+$family=['kind'=>'dns','state'=>'unknown','value'=>'Unknown','at'=>null,'last_good_at'=>null,'customer'=>''];
+$first=$domain(['management'=>['dns'=>['label'=>'DNS records','actions'=>[],'url'=>null,'family'=>$family],'hosting'=>['actions'=>['hosting'=>true]]]]);
+expect(isset(domainPage(view('domains::show',['domain'=>$first,'recordFamilies'=>['rows'=>[$family],'stale'=>false]])->render())['hosting']),'The hosting offer shows while the first registrar read runs');
+app('view')->getFinder()->setPaths($paths);app('view')->getFinder()->flush();
 same(false,isset($page['ds']),'No DNSSEC row where nobody signs');
 same(['on','lock'],$shown($page,'lock'),'Transfer lock row');
 expect(str_contains($page['contacts']['text'],'Jane Doe')&&str_contains($page['contacts']['text'],'jane@example.com'),'Owner row: registrant name and email');
@@ -367,6 +374,10 @@ foreach([
 same([['/invoices/9'],['/tickets/create'],[]],[$page['invoice']['links'],$page['keep_support']['links'],$page['auto_renew']['links']],'An ending domain keeps its invoice link and one request for help');
 same(['paused','ending',true],[$read($domain($pays+['invoicesScheduled'=>false]))['auto_renew']['state'],$page['status']['state'],$read($domain($pays+['invoicesScheduled'=>false]+$auto(false)))['auto_renew']['blocked']],'Paused and Ending say so, and Turn on waits while renewal invoices are paused');
 same([['/account/payment-methods'],['2027-02-28']],[$read($domain($open))['auto_pay']['links'],$read($domain($pays+['daysLeft'=>16,'renewBy'=>'2027-02-28']))['renew_by']['dates']],'Auto Pay opens the payment methods, and the last day online is a date');
+// Renewal invoices are paused and Turn on waits. Its help points to a manual renewal only where one is offered.
+$help=static function(array $facts)use($render,$domain,$pays,$auto):string{$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$render($domain($facts+$pays+['invoicesScheduled'=>false]+$auto(false))));return trim($dom->getElementById('auto-renew-paused')?->textContent??'');};
+[$offered,$none,$paid]=[$help([]),$help(['renewNow'=>[]]),$help(['renewNow'=>['status'=>'paid']])];
+expect($none!==''&&$none!==$offered&&$paid===$none&&str_starts_with($offered,$none),'Paused invoices point to a manual renewal only when one is offered');
 // The auth code row says where the code goes, whatever else it says.
 foreach(['redemption'=>['redemption'=>true,'management'=>$management(['auth_code_email'=>['actions'=>[]]])],'a request under way'=>['management'=>$management(['auth_code_email'=>['progress'=>['id'=>7,'pending'=>true,'text'=>'Synthetic progress.']]])],
     'a request accepted'=>['management'=>$management(['auth_code_email'=>['progress'=>['id'=>7,'pending'=>false,'accepted'=>true,'text'=>'Synthetic progress.']]])]]as$state=>$facts){
@@ -378,6 +389,9 @@ $d=$domain(['progress'=>[['label'=>'Nameservers','state'=>'Completed','date'=>'2
 same([['completed',['2026-10-21'],[]],['completed',['2026-10-20'],[]],['paid',['2026-09-30'],['/invoices/7']]],array_map(static fn($step)=>[$step['state'],array_map(static fn($at)=>substr($at,0,10),$step['dates']),$step['links']],$history),'History steps, newest first: how each ended, when, and its invoice');
 expect(str_contains($history[0]['text'],'Ada'),'A privacy change keeps its actor');
 expect(str_contains($history[2]['text'],'INV-7'),'An invoice step names its invoice');
+// Rows carry the site's time zone, so the order is the moment's and not the text's. A row without a date stays last.
+$d=$domain(['progress'=>[['label'=>'WHOIS privacy','state'=>'Completed'],['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-21T01:00:00+00:00'],['label'=>'Registrar lock','state'=>'Completed','date'=>'2026-10-20T23:30:00-08:00']]]);
+same(['Registrar lock','Nameservers','WHOIS privacy'],array_column($d->historySteps(),'label'),'History is in the order things happened');
 
 same(['/domains/1?edit=nameservers#edit-nameservers'],$read($domain(['dnsCorrection'=>true]))['notice']['links'],'Refused registration DNS leads to the nameserver editor');
 same(['/tickets/create'],$read($domain(['dnsCorrection'=>true,'management'=>[]]))['notice']['links'],'Support handles correction when editing is disabled');

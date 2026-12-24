@@ -138,7 +138,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         if (!StripeGateway::known($gateway) || !$gateway->enabled) { return null; }
         try {
             return ['agreement_id'=>(int)$agreement->id,'gateway_id'=>(int)$gateway->id,
-                'generation'=>StripeGateway::checked($gateway)->generation($s->user,$lock)];
+                'generation'=>StripeGateway::checked($gateway)->generation($s->user)];
         } catch (\DomainException) { return null; }
     }
 }

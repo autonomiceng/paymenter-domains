@@ -41,6 +41,6 @@ final readonly class OwnedDomain
     {
         $rows = array_map(fn ($row) => [...$row, 'moment' => true], [...$this->events, ...$this->progress]);
         $named = array_column(array_column($rows, 'invoice'), 1);
-        return collect($rows)->concat(array_filter($this->history, fn ($bill) => !in_array($bill['url'], $named, true)))->sortByDesc('date')->values()->all();
+        return collect($rows)->concat(array_filter($this->history, fn ($bill) => !in_array($bill['url'], $named, true)))->sortByDesc(fn ($row) => strtotime($row['date'] ?? '') ?: PHP_INT_MIN)->values()->all();
     }
 }

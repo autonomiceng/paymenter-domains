@@ -45,7 +45,7 @@ $sub=static fn(Domain $d,string $label)=>DomainDecisions::for($d->fresh())[$labe
 
 // A hold says what is really in the way, and never a request that doesn't exist.
 Illuminate\Support\Facades\Route::get('/admin/registrar-account/{account}',fn()=>'')->name('filament.admin.pages.registrar-account'); app('router')->getRoutes()->refreshNameLookups();
-$processing=Account::where('server_id',$active->server_id)->value('processing_enabled'); Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);
+$processing=Account::where('server_id',$active->server_id)->toBase()->value('processing_enabled'); Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);
 $manager=[Staff::VIEW,'admin.domains.manage'];
 $testManagement=StaffSettingsReview::permission('test_management');
 $liveManagement=StaffSettingsReview::permission('live_management');

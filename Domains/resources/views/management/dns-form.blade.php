@@ -5,7 +5,10 @@
     // Columns of 12 on a wide screen; on a phone the short fields go two to a line.
     $wide = ['CAA' => ['name' => 9, 'flags' => 2, 'tag' => 3, 'value' => 7], 'MX' => ['name' => 4, 'value' => 3, 'priority' => 2], 'TXT' => ['name' => 9, 'value' => 12], 'SRV' => ['service' => 3, 'protocol' => 2, 'name' => 4, 'value' => 6, 'port' => 2, 'priority' => 2, 'weight' => 2]][$type] ?? ['name' => 5, 'value' => 4];
     $first = array_key_first($form['errors'] ?? []) ?? ($form['key'] === null ? array_key_first(DnsRecord::fields($type)) : 'value');
-    $old = $page->entry($form['key']); $hidden = ['key' => $form['key'], 'digest' => $form['digest'] ?? $page->digest, 'live' => $form['live'] ?? ($page->saved ? '0' : '1')];
+    // The name as a save would read it. A service record has none until its service is typed.
+    $typed = DnsRecord::typed($row, $domain->name); $owner = ($typed['service'] ?? null) === '' ? null : DnsRecord::owner($typed);
+    $whole = [...match ($owner) { null => ['', ''], '' => [$domain->name, ''], default => [$owner, '.'.$domain->name] }, $domain->name];
+    $old = $page->entry($form['key']); $deletable = $old && !$page->moving; $hidden = ['key' => $form['key'], 'digest' => $form['digest'] ?? $page->digest, 'live' => $form['live'] ?? ($page->saved ? '0' : '1')];
 @endphp
 <div id="record" data-dns-record>
 <form method="POST" action="{{ $here }}" class="domains-dns-form" novalidate>
@@ -18,16 +21,18 @@
 @include('domains::management.record-field', ['key' => 'type', 'id' => 'record-type', 'name' => 'record[type]', 'label' => 'Type', 'current' => $type, 'options' => $page->types($form['key']), 'width' => 3])
 @foreach (DnsRecord::fields($type) as $field => [$label, $help])
 @include('domains::management.record-field', ['key' => $field, 'id' => 'record-'.$field, 'name' => 'record['.$field.']', 'label' => $label, 'current' => $row[$field], 'options' => $field === 'protocol' ? ['tcp' => 'TCP', 'udp' => 'UDP'] : (DnsRecord::CHOICES[$field] ?? null),
-    'type' => 'text', 'limit' => $field === 'value' ? 2048 : 253, 'autofocus' => $field === $first, 'hint' => isset($form['errors'][$field]) ? null : $help, 'hintId' => $help && !isset($form['errors'][$field]) ? 'record-'.$field.'-hint' : null, 'suffix' => $field === 'name' ? '.'.$domain->name : null, 'width' => $wide[$field], 'half' => in_array($type, ['SRV', 'CAA'], true) && !in_array($field, ['name', 'value'], true)])
+    'type' => 'text', 'limit' => $field === 'value' ? 2048 : 253, 'autofocus' => $field === $first, 'hint' => isset($form['errors'][$field]) ? null : $help, 'hintId' => $field === 'name' ? 'record-name-line' : ($help && ($type === 'CAA' || !isset($form['errors'][$field])) ? 'record-'.$field.'-hint' : null), 'named' => $field === 'name' ? $whole : null, 'width' => $wide[$field], 'tags' => $type === 'CAA' && $field === 'value' ? ['issue' => $help, 'iodef' => DnsRecord::fields('CAA', 'iodef')['value'][1]] : null, 'tag' => ($row['tag'] ?? '') === 'iodef' ? 'iodef' : 'issue',
+    'grow' => $type === 'TXT' && $field === 'value', 'numeric' => $number = in_array($field, ['port', 'priority', 'weight'], true), 'third' => $number && $type === 'SRV', 'half' => in_array($type, ['SRV', 'CAA'], true) && !in_array($field, ['name', 'value'], true)])
 @endforeach
 </div>
 <div class="domains-buttons">
-@if ($old)<a class="domains-btn domains-btn--secondary domains-btn--sm domains-dns-delete" href="{{ $here }}?edit={{ $old['key'] }}&amp;delete=1#delete-record" data-dialog-open>Delete</a>@endif
+@if ($deletable)<a class="domains-btn domains-btn--secondary domains-btn--sm domains-dns-delete" href="{{ $here }}?edit={{ $old['key'] }}&amp;delete=1#delete-record" data-dialog-open>Delete</a>@endif
 <a class="domains-btn domains-btn--secondary domains-btn--sm" href="{{ $here }}">Cancel</a>
-<button type="submit" class="domains-btn domains-btn--primary domains-btn--sm">{{ $page->saved ? 'Save for later' : 'Save' }}</button>
+{{-- Nobody knows during a nameserver change whether a saved record would go live, so the form offers no Save and no Delete. --}}
+@unless ($page->moving)<button type="submit" class="domains-btn domains-btn--primary domains-btn--sm">{{ $page->saved ? 'Save for later' : 'Save' }}</button>@endunless
 </div>
 </form>
-@if ($old)
+@if ($deletable)
 <dialog class="domains-confirm" id="delete-record" aria-labelledby="delete-record-title" @if ($form['delete'] ?? false) open @endif>
 <form method="POST" action="{{ $here }}">
 @include('domains::partials.form-key', ['action' => 'dns'])

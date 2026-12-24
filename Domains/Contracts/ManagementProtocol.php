@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestWriteReservation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred, ReadFailed};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarFactories};
+use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementRequest, ManagementResult};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Named capability port. No default exchange, public command execution, purchase or retry path. */
@@ -145,7 +146,11 @@ abstract class ManagementProtocol implements ObservationReader
         catch (EnomTestCallLimit $limit) { throw new EnomTestCallLimit($limit->reason); }
         // Refused at our daily cap before sending: the failure keeps that cause instead of reading as no reply.
         catch (LiveReservationLimit $e) { throw $e->cause()===null ? new \RuntimeException(self::TRANSPORT_UNAVAILABLE) : new ReadFailed($e->cause()); }
-        catch (\Throwable) { throw new \RuntimeException(self::TRANSPORT_UNAVAILABLE); }
+        catch (\Throwable $e) {
+            // The failure stays what its callers know, and carries the fixed kind of a call that got no answer (SendFailure) for the log.
+            $kind = $e instanceof SendFailure ? $e : $e->getPrevious();
+            throw new \RuntimeException(self::TRANSPORT_UNAVAILABLE, 0, $kind instanceof SendFailure ? new SendFailure($kind->category, $kind->timeoutMs) : null);
+        }
         if (!is_string($body) || strlen($body) > 1048576) { throw new \RuntimeException(self::RESPONSE_UNAVAILABLE); }
         return $body;
     }

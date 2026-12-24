@@ -79,7 +79,7 @@ final class Writer
     { return (new DefaultPricing($this, $this->current))->publish($review, $rule, $fee); }
 
     /** One reviewed batch, with the complete shared prefix locked before any row mutation.
-     * @return array{rows:array<string,Revision>,failures:array<string,string>} */
+     * @return array{rows:array<string,Revision>|list<string>,failures:array<string,string>,unchanged?:list<string>,outcomes?:array,binding?:object} Sales setup adds the last three. */
     public function reviewed(StaffSettingsReview $review, array|SalesSetupDraft $entries, ?\Closure $stamp = null): array
     {
         return (new ReviewedPublication($this->publication(), $this->projection, $this->clock, $this->authorize, $this->current))

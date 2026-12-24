@@ -122,7 +122,7 @@ final class DomainHistory
         return $proof!==null&&array_key_exists('base_expiry',$proof)&&$proof['base_expiry']===null?"We couldn't verify the extra year without the old expiry date.":null;
     }
     public static function ordersOff(Domain $domain): bool
-    { return !Account::where('server_id',$domain->server_id)->value('processing_enabled'); }
+    { return !Account::where('server_id',$domain->server_id)->first()?->processing_enabled; }
     /** @return array{time:?\DateTimeInterface,event:string,sub:?string,status:?array,by:string} */
     public static function row(Operation|array $entry, Domain $domain, bool $ordersOff): array
     {

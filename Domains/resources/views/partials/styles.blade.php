@@ -502,9 +502,9 @@
 .domains .domains-dns-grid > div { grid-column: span var(--w); }
 .domains .domains-dns-grid .domains-label { font-weight: 400; color: var(--e-muted); }
 .domains .domains-dns-form .domains-error { font-size: .8125rem; line-height: 1.1875rem; font-weight: 400; }
-.domains .domains-suffixed { display: flex; align-items: center; gap: .5rem; }
-.domains .domains-suffixed > .domains-input { flex: 1; min-width: 0; }
-.domains .domains-suffixed > span { color: var(--e-muted); font-size: .875rem; overflow-wrap: normal; max-width: 60%; }
+.domains .domains-dns-name { min-height: 1.125rem; color: var(--e-fg); overflow-wrap: anywhere; } /* Its place is kept while empty, so the form does not jump. */
+.domains .domains-dns-grid:has(option[value=iodef]:checked) [data-caa-hint=issue], .domains .domains-dns-grid:not(:has(option[value=iodef]:checked)) [data-caa-hint=iodef] { display: none; }
+.domains .domains-dns-grid textarea { min-height: 2.625rem; resize: none; overflow-wrap: anywhere; }
 .domains .domains-dns-form .domains-buttons { justify-content: flex-end; margin-top: 1.125rem; }
 .domains .domains-dns-delete { margin-inline-end: auto; }
 .domains .domains-dns-form .domains-dns-delete { color: var(--e-err); border-color: color-mix(in srgb, var(--e-err) 55%, transparent); }
@@ -517,6 +517,7 @@
     .domains :is(.domains-dns-form, .domains-dns-none) { padding-inline: 1rem; }
     .domains .domains-dns-grid > div { grid-column: 1 / -1; }
     .domains .domains-dns-grid > .domains-dns-half { grid-column: span 6; }
+    .domains .domains-dns-grid > .domains-dns-third { grid-column: span 4; }
     .domains .domains-dns-form .domains-input { min-height: 2.75rem; }
 }
 .domains .domains-record-card { border: 1px solid var(--e-line); border-radius: .5rem; padding: .75rem 1rem; margin-block: .75rem; }

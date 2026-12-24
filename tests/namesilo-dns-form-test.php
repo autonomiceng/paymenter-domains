@@ -5,7 +5,7 @@ require __DIR__.'/Support/namesilo-dns-form.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,Cache};
+use Illuminate\Support\Facades\{Auth,Cache,Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
@@ -15,12 +15,15 @@ use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, ObservationProjection};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementForms, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
+use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
+use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
@@ -83,6 +86,27 @@ foreach(['unchanged','changed','lost'] as $case){
     $clock->instant=$clock->now()->modify('+7 minutes');$ms->route='apibatch';$got[$case]=[$first->state,$management->reconcile($first->id,$driver)->state,$first->fresh()->safe_code,count($wire->writes)];
 }
 same(['unchanged'=>['uncertain','rejected','management_provider_refused',1],'changed'=>['uncertain','uncertain','management_unconfirmed',1],'lost'=>['uncertain','uncertain','management_unconfirmed',1]],$got,'A refusal outlives a failed read, and a lost answer stays unconfirmed');
+// A save refused while the plan is made, before anything is sent. $told gives the answer and the sentence; $lines holds what was logged meanwhile.
+$lines=[];Log::listen(function($log)use(&$lines){$lines[]=[$log->level,$log->message,$log->context];});
+$told=function(callable $arrange)use($restore,&$d,&$lines,$dnsSend,$new,$wire,$ms):array{
+    $restore();$d=$d->fresh();$arrange();$lines=[];$answer=$dnsSend($new);$wire->fault=$ms->fault='';$ms->during=null;
+    return [$answer->getStatusCode(),$answer->getOriginalContent()->getData()['form']['said']];
+};
+// The registrar holds the domain back, and the customer reads the general sentence: staff find the refusal in the log by its place, never by its words.
+same([422,UnexpectedError::CUSTOMER],$told(function()use($ms){$ms->fault='owner';}),'A domain the registrar holds back gets the general sentence');
+same([['info','Domains customer dns refused.',['record'=>$d->id,'exception_class'=>DomainException::class,'file'=>'Registrars/NameSilo/Management.php']]],
+    array_map(fn($line)=>[$line[0],$line[1],array_diff_key($line[2],['line'=>true])],$lines),'A refusal the customer cannot read is logged with its place alone');
+// The registrar's list is ahead of the stored one. The customer reads that the records changed, and the stored list is read again at once, so the next save can pass.
+$later=$clock->now()->getTimestamp()+86400;
+same([422,OwnerRecords::CHANGED],$told(function()use($wire,&$d,$clock,$later){
+    $wire->records[]=['name'=>'other','type'=>'A','address'=>'192.0.2.7','mx_pref'=>10,'record_id'=>'other','ttl'=>7207];
+    HoldingObservationWork::queueInitial($d,$clock->now());HoldingObservationWork::current($d)->update(['due_at'=>$later,'tries'=>0,'claim'=>null]);
+}),'Records changed at the registrar say so');
+same([[],$clock->now()->getTimestamp()],[$lines,(int)HoldingObservationWork::current($d)->value('due_at')],'Its own sentence needs no log line, and the next read is due now');
+// The registrar gives no answer while the plan is read. Nothing was sent and it passes by itself, so the customer is asked to try again, and staff find the kind of failure in the log.
+same([422,ManagementForms::REGISTRAR_BUSY],$told(function()use($ms){$ms->during=fn()=>throw new RuntimeException('Synthetic unanswered read',0,new SendFailure('http 502',25000));}),'A registrar that does not answer the plan asks for another try');
+same([['warning','Domains request plan failed.',['record'=>$d->id,'exception_class'=>RuntimeException::class,'file'=>'Contracts/ManagementProtocol.php','kind'=>'http 502']]],
+    array_map(fn($line)=>[$line[0],$line[1],array_diff_key($line[2],['line'=>true])],$lines),'The failed read is logged with its kind');
 // Nobody can confirm the first of two steps. Staff end it: both steps close, nothing more is sent, and the customer can save again.
 $restore();$d=$d->fresh();$wire->answer=fn()=>throw new RuntimeException('Synthetic lost DNS response');$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>$text]);$last=$drive();$wire->answer=null;
 $step=$d->operations()->where('action','dns')->where('state','uncertain')->sole();$staffRole=$staff->role;$staffRole->update(['permissions'=>[...$staffRole->permissions,StaffOperationReview::permission('mark_failed')]]);

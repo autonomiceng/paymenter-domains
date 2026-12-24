@@ -57,12 +57,16 @@ final class DomainEditActions
         if (!empty($m['contacts']['actions'])) { $rows['Contacts']=self::contacts($d,$m['contacts']); }
         if (isset($m['nameservers']['actions']['nameservers'])) { $rows['Nameservers']=[self::nameservers($d,$m['nameservers'])]; }
         if (isset($m['lock']['actions']['lock'])) { $rows['Transfer lock']=[self::lock($d,$m['lock']['state'])]; }
+        $private=$m['privacy']['state']??null;
+        if (is_bool($private) && isset($m['privacy']['actions'][$toggle=$private?'privacy_disable':'privacy_enable'])) {
+            $rows['WHOIS privacy']=[self::edit($d,$toggle,self::lockLabel($private),$private?'Turn off WHOIS privacy?':'Turn on WHOIS privacy?',[],fn(array $data)=>[],$private?'The customer’s contact details may become public.':null,submit:self::lockLabel($private))];
+        }
         foreach (['dns'=>'Edit','srv'=>'Edit SRV'] as $kind=>$label) {
             if (empty($m[$kind]['blocked']) && isset($m[$kind]['records'],$m[$kind]['actions'][$kind])) { $rows['DNS records'][]=self::records($d,$kind,$label,$m[$kind]); }
         }
         if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],$m['auth_code_email']['route'],submit:'Email auth code')]; }
         $progress=ManagementProgress::for($d);
-        foreach (['Contacts'=>'contacts','Nameservers'=>'nameservers','Transfer lock'=>'lock','DNS records'=>'dns','Email auth code'=>'auth_code_email'] as $label=>$setting) {
+        foreach (DomainDecisions::CHANGES as $label=>$setting) {
             if (($progress[$setting]['pending']??false)||$setting==='dns'&&($progress['nameservers']['pending']??false)) { unset($rows[$label]); }
         }
         return ['rows'=>$rows,'autoPay'=>$page->autoPayCovers,'reads'=>$reads,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];
@@ -74,7 +78,7 @@ final class DomainEditActions
         $plain=static fn(string $held,?int $request=null,?string $first=null)=>['held'=>$held,'note'=>$held,'request'=>$request,'first'=>$first];
         return match(true) {
             \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::policy($d)===null=>$plain(DomainDecisions::UNREADABLE),
-            !is_int($refused)&&!Account::where('server_id',$d->server_id)->value('processing_enabled')=>[...$plain('Orders are off for this registrar account. Turn Orders on in Registrars to make changes.',first:'Orders are off. Turn them on in Registrars'),'note'=>null,'paused'=>'Requests to the registrar are paused.'],
+            !is_int($refused)&&!Account::where('server_id',$d->server_id)->first()?->processing_enabled=>[...$plain('Orders are off for this registrar account. Turn Orders on in Registrars to make changes.',first:'Orders are off. Turn them on in Registrars'),'note'=>null,'paused'=>'Requests to the registrar are paused.'],
             (bool)($d->renewal_policy['automatic_spend_paused']??false)=>$plain('Changes are on hold: orders are paused for this domain. Check the alerts on this page.'),
             $refused===DomainManagement::SWITCH_OFF=>self::switchOff($d),
             is_int($refused)=>$plain('On hold until request #'.$refused.' is checked.',$refused,'Wait until request #'.$refused.' is checked'),
@@ -103,14 +107,14 @@ final class DomainEditActions
             'Registrar: '.$m['registrar'].'. '.($m['risk']??ManagementForms::NAMESERVERS_RISK),['nameservers'=>implode("\n",$m['current']??[])]);
     }
     /** An unknown state needs a choice; a known one has only one next step. */
-    /** The lock button names its one step; with the state unread it is Change. A blocked button reads the same. */
+    /** The lock button names its one step, as the button that confirms it does; with the state unread it is Change. A blocked button reads the same. */
     public static function lockLabel(?bool $state): string
     { return $state===null?'Change':($state?'Turn off':'Turn on'); }
     private static function lock(Domain $d, ?bool $state): Action
     {
         $form=[$state===null?Select::make('locked')->label('Transfer lock')->options(['1'=>'On','0'=>'Off'])->required():Hidden::make('locked'),Hidden::make('opened')];
         return self::edit($d,'lock',self::lockLabel($state),$state===false?'Turn on transfer lock?':'Turn off transfer lock?',$form,
-            fn(array $data)=>['locked'=>(string)($data['locked']??'')],$state===false?null:ManagementForms::lockRisk($d->domain),$state===null?[]:['locked'=>$state?'0':'1'],bound:['opened'=>json_encode($state)]);
+            fn(array $data)=>['locked'=>(string)($data['locked']??'')],$state===false?null:ManagementForms::lockRisk($d->domain),$state===null?[]:['locked'=>$state?'0':'1'],$state===null?'Save':self::lockLabel($state),bound:['opened'=>json_encode($state)]);
     }
     /** @return list<Action> One save freezes all contact steps for either registrar. */
     private static function contacts(Domain $d, array $m): array
@@ -145,7 +149,6 @@ final class DomainEditActions
                 $fields[]=Grid::make(['default'=>2])->columnSpan(['lg'=>2])->schema($choices)->visible(fn(Get $get)=>$get('type')==='CAA');
             }
             $input=TextInput::make($field)->label($name)->default(DnsRecord::blank('SRV')[$field])->visible(fn(Get $get)=>in_array($get('type'),$shown,true));
-            if ($field==='name') { $input->helperText(fn(Get $get)=>$get('type')==='CAA'?DnsRecord::fields('CAA')['name'][1]:null); }
             $fields[]=$input->columnSpan($span);
         }
         // A row's source is its place in the saved list, so the registrar's record ids stay server-side.
