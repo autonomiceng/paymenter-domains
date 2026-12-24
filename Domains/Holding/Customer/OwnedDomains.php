@@ -274,7 +274,7 @@ final readonly class OwnedDomains
                 $changed=[];
                 if (ManagementSequence::index($entry->policy['management']??null)!==null) {
                     if (ManagementSequence::parentKey($entry->policy['management'])!==null) { continue; }
-                    if (in_array($entry->action,['dns','srv'],true)) { $changed=OwnerRecords::changes($entry,$entries); } $entry=ManagementSequence::deciding($entry,$entries);
+                    if (in_array($entry->action,['dns','srv'],true)) { $changed=OwnerRecords::changes($entry,$d,$entries); } $entry=ManagementSequence::deciding($entry,$entries);
                 }
                 $key=ManagementProgress::statusKey($entry,$d);
                 $label=self::CHANGES[$entry->action]??null;

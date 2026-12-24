@@ -72,9 +72,9 @@ same($count,$d->operations()->count(),'Records changed at the registrar since th
 $wire->records=array_map(fn($r)=>$r['type']==='TXT'?$txt:$r,$wire->records);
 // Partial progress: the same request number and counts on both pages.
 $rows=$edited('A','192.0.2.4');$post(array_filter($rows,fn($row)=>$row['type']!=='CNAME'));$op=$latest();Cache::flush();$management->run($op->id,$driver);
-$progress('Request #'.$op->id.': 1 of 2 changes verified. Saving the remaining changes.');
+$progress($op,[1,2]);
 Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'The second change completes');
-$progress('Request #'.$op->id.': all 2 changes verified.');same(['dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],$wire->writes,'One write per change');
+$progress($op,[2]);same(['dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],$wire->writes,'One write per change');
 // Staff save through the same editor and sequence.
 $rows=$edited('TXT','v=spf1 mx -all');
 $staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']])->assertNotified(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED);
@@ -137,6 +137,7 @@ same([['CNAME'],$words(),null],$seen(['sent'=>$op->id]),'The new record waits in
 Cache::flush();$management->run($op->id,$driver);same([['CNAME'],$words(),null],$seen(),'The old record went and the new one still waits');
 $stop=function()use(&$op,$wire,$clock,$management,&$driver):void{$wire->fault='missing';for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}$wire->fault='';};$stop();
 same(['management_preparation_failed',['dnsDeleteRecord']],[$op->fresh()->safe_code,$wire->writes],'The second change was never sent');
+same([['deleted','A','shop']],$owners->present($d->fresh())->progress[0]['changed'],'History names only the change that was made');
 same([[],'',[null,['type'=>'CNAME','name'=>'shop','value'=>'example.net'],'save left']],$seen(['sent'=>$op->id]),'The list is the registrar’s, and the form adds what is missing');
 // Another type that can stand beside the old one goes in first. When only the delete is left, the old record is the one that comes back.
 $dnsSend(['record'=>['type'=>'A','name'=>'shop','value'=>'192.0.2.8']]);Cache::flush();$management->run($latest()->id,$driver);

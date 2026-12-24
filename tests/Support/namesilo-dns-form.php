@@ -73,9 +73,12 @@ $setup=function(string $label,array $rows,array $nameservers=['NS1.DNSOWL.COM.',
     $wire->records=$rows;$wire->writes=[];$wire->fault='';$wire->answer=null;$driver=new Management($binding,$dnsExchange);
 };
 $staffPage=function()use(&$d,$staff){return Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);};
-$progress=function(string $want,bool $warning=false)use(&$d,$owners,$request,$page,$text,$staffPage):void {
+// $counts: the verified changes and, while some are left, the total after them.
+$progress=function($op,array $counts,bool $warning=false)use(&$d,$owners,$request,$page,$text,$staffPage):void {
     $row=(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']??null;$told=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh())['dns'];
-    same([$want,$told['words']],[$told['text'],$row['text']??null],'Staff read the request number and counts, owner polling the words alone');$want=$row['text'];
+    preg_match_all('/\d+/',$told['text'],$numbers);
+    same([[$op->id,...$counts],$op->id,count($counts)===2],[array_map('intval',$numbers[0]),$told['id'],$told['pending']],'Staff read the request number and counts, and the request stays open while changes are left');
+    same([$told['words'],0],[$row['text']??null,preg_match('/#|\d/',$row['text']??'')],'Owner polling gets the words alone, with no request number');$want=$row['text'];
     same($warning,($row['tone']??null)==='warning','Amber only where a person must act');
     $status=$page()->query('//li[@id="dns"]//*[@role="status"]')->item(0);same($want,$text($status),'Owner page shows the same words');
     same($warning,str_contains((string)$status?->getAttribute('class'),'domains-tone-text-warn'),'Owner tone matches');
