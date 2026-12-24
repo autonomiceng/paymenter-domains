@@ -36,14 +36,19 @@ function syntheticApproval(Paymenter\Extensions\Servers\Domains\Models\Account $
         ['encrypted' => true, 'type' => 'string', 'value' => json_encode($named, JSON_THROW_ON_ERROR)]);
 }
 
-/** A Live Enom fixture account listed on its site and approved: it sells and renews only inside the site's Live runtime. */
-function approvedEnomLiveFixture(int $serverId): void
+/** A Live Enom fixture account listed on its site and approved: it sells and renews only inside the site's Live runtime.
+ * With $renewals its Renewals switch is on as well, so it gets renewal invoices and sends paid renewals. */
+function approvedEnomLiveFixture(int $serverId, bool $renewals = false): void
 {
     $account = Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $serverId)->sole();
     config(['domains.enom_identity.environment' => 'live', 'domains.enom_live.site' => rtrim(config('app.url'), '/'), 'domains.enom_live.catalogue' => true,
         'domains.enom_live.registration' => true, 'domains.enom_live.renewal' => true, 'domains.enom_live.accounts' => [...config('domains.enom_live.accounts', []),
             $account->stable_identity => ['fingerprint' => $account->account_fingerprint, 'daily_call_cap' => 1000, 'daily_spend_limit_usd' => '1000.00']]]);
     Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install(); syntheticApproval($account);
+    if (!$renewals) { return; }
+    $binding = Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account); $renewal = Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
+    App\Models\Server::findOrFail($serverId)->settings()->updateOrCreate(['key' => Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($binding, $renewal::KEY)],
+        ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $binding->fingerprint, ...$renewal::protocol($binding)], JSON_THROW_ON_ERROR)]);
 }
 
 /** A Live NameSilo fixture account listed on its site with a dated answer and approved: customers buy only from an account that is on. */

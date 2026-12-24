@@ -27,6 +27,7 @@ $old->items()->create(['reference_type'=>$service->getMorphClass(),'reference_id
 DB::table('invoices')->where('id',$old->id)->update(['number'=>'H-100']);
 $collision=App\Models\Invoice::create(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>'paid']);DB::table('invoices')->where('id',$collision->id)->update(['number'=>(string)$old->id]);
 $r=$reader->preview($target,new StaffContext($staff->id,'Verified original customer',true));$a=$r;$d=$commit->confirm($a->ticket(), $staff);
+approvedEnomLiveFixture($binding->serverId, renewals: true); // New renewal invoices need a Live account that is listed, on and renewing.
 config(['settings.company_name'=>' <Synthetic & Company> ']);
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);$owners=new OwnedDomains($clock,new OwnerPorts(),billing:$billing);$dto=$owners->present($d);
 $prepared=get_defined_vars();
