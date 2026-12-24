@@ -210,7 +210,7 @@ final class OfferState
     {
         $intent=get_object_vars(self::intent($tld,$defaults));
         $costs = $retail = []; $annual = false;
-        $freshness ??= \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::forAccount($binding->serverId);
+        $freshness ??= \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::current();
         foreach ($prices as $p) {
             if ($p->cost_enabled === null || $p->currency !== 'USD') { continue; }
             $c = $freshness->cost(CurrentCost::read($p)); $costs[] = $c;

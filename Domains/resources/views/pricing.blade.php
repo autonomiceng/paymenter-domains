@@ -85,8 +85,7 @@
                         <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'Varies by TLD' : reset($fees) }}<small>{{ \Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry::INCLUDES }} Your fee may differ. Check your domain’s page.</small></dd></div>
                     @endif
                     @if ($afterExpiry['emails'])
-                        @php $days = \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::describe(...$afterExpiry['emails']); @endphp
-                        <div class="domains-fact"><dt>Expiry emails</dt><dd>@if ($days){{ $days }}<small>To your account email. You may get fewer with Auto-renew.</small>@else We email your account address before and after expiry.@endif</dd></div>
+                        <div class="domains-fact"><dt>Expiry emails</dt><dd>{{ \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::describe(...$afterExpiry['emails']) }}<small>To your account email. You may get fewer with Auto-renew.</small></dd></div>
                     @endif
                 </dl>
                 <p class="domains-panel__b domains-sub">If you don’t see Renew now, open a ticket.</p>

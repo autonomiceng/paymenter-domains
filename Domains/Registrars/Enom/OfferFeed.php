@@ -49,7 +49,7 @@ final class OfferFeed implements PricedFeed
     {
         $this->reader->binding()->requireMatch($context->binding);
         if ($context->budget->remaining() < $this->priceReads()) { throw new \DomainException('Offer feed capacity unavailable.'); }
-        $at = $context->now(); $until = $at->modify('+'.($this->freshness ?? CatalogueFreshness::forAccount($context->binding->serverId))->maxAge().' seconds'); $rows = $unread = [];
+        $at = $context->now(); $until = $at->modify('+'.($this->freshness ?? CatalogueFreshness::current())->maxAge().' seconds'); $rows = $unread = [];
         // Buffer the whole run: a failed later bucket/list must expose no earlier commands.
         foreach (array_keys(Pricing::BRACKET_TERMS) as $bucket) {
             $read = $this->read($this->reader->bulkPricing(false, $bucket, $context), $context);

@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{
-    CatalogueActivation, CatalogueFreshness, Edit, OfferState, Pricing, Projection, StaffCommands, Writer,
+    CatalogueActivation, Edit, OfferState, Pricing, Projection, StaffCommands, Writer,
 };
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
@@ -92,10 +92,8 @@ Event::listen(TransactionCommitted::class,static function()use(&$editPending,$wr
     $editPending=false;
     $writes->run($review('tld_settings',$binding->serverId,$com->id),['retained_annual_retail'=>'23.00'],$now);
     same('23.00',OfferState::money($com->fresh()->catalogue_retained_annual_retail,2),'Concurrent retained renewal edit reached the writer');
-    $id=$second->serverId;$action='price_freshness';$actor=Auth::id();
-    $freshnessReview=new Review($actor,$id,null,$action,Review::ticket($actor,$id,null,$action,Review::stamp($id,null)),'Synthetic concurrent freshness review');
-    expect(CatalogueFreshness::save($freshnessReview,['hours'=>72]),'Concurrent freshness save invalidates the offer');
-    expect($commands->republishSold($id,0)['left']>0,'Freshness republish leaves a sold offer beyond its immediate budget');
+    \Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::save(fixtureRuleReview(Auth::user(),'price_freshness'),['hours'=>72]);
+    expect($commands->republishSold($second->serverId,0)['left']>0,'Freshness republish leaves a sold offer beyond its immediate budget');
 });
 $fail=true;$result=$save('50.00');$fail=false;
 same('$56.00',$storefront->offer('com','register',1)['price'],'Concurrent retained renewal edit must not hide old registration pricing');
@@ -132,9 +130,9 @@ $staleReview=$review('default_pricing');advanceOfferGeneration();$before=StaffCo
 commerceReject(fn()=>$writes->run($review('default_pricing',$binding->serverId),$data('50.00'),$now));
 same($ids,Product::orderBy('id')->pluck('id')->all(),'All saves retain native product identities');same($calls,$reads->calls,'Global save and retry require no provider I/O');
 
-// Publication prechecks use the account's current age policy, not the feed's original deadline.
+// Publication prechecks use the site's current price age, not the feed's original deadline.
+fixtureRules($binding->serverId, ['price_hours'=>72]);
 foreach([$binding,$second] as $b){
-    App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::KEY],['value'=>'72','type'=>'integer','encrypted'=>false]);
     foreach(DB::table('domains_prices')->where('server_id',$b->serverId)->get() as $p){
         $cost=OfferState::decode(costEvidence($p));$cost['source']='enom_bulk_bucket_'.((int)$p->term===3?2:1);
         $cost['observed_at']=$now->modify('-60 hours')->format(DATE_ATOM);$cost['fresh_until']=$now->modify('-12 hours')->format(DATE_ATOM);
@@ -146,7 +144,16 @@ same('$47.00',$storefront->offer('com','register',1)['price'],'Fresh-under-polic
 DB::table('domains_prices')->where(['server_id' => $binding->serverId, 'tld' => 'com', 'action' => 'register', 'term' => 3])
     ->update(['cost_enabled' => false, 'wholesale' => null, 'observed_at' => $now->modify('-4 days'), 'fresh_until' => $now->modify('-3 days')]);
 same([], $save('41.50')['failed'], 'An expired withdrawal cannot block Default pricing for the remaining terms');
-foreach([$binding,$second] as $b){App\Models\Server::findOrFail($b->serverId)->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::KEY)->update(['value'=>'24']);}
-$result=$save('42.00');expect(count($result['failed'])>=2,'Shorter account policy rejects the same old observations');
-same($calls,$reads->calls,'Account freshness uses retained prices without provider I/O');
+// A new price age publishes both accounts' offers again in the one save, and both histories keep it.
+$offers=static fn()=>[$storefront->offer('com','register',1)['price'],$storefront->offer('net','register',1)['price']];$shown=$offers();
+$revisions=static fn()=>Tld::orderBy('id')->pluck('catalogue_revision')->map(intval(...))->all();$older=$revisions();
+same([],$writes->run(fixtureRuleReview($actor,'price_freshness'),['hours'=>96],$now)['failed'],'Every account publishes under the new price age');
+expect(min(array_map(static fn(int $new,int $old)=>$new-$old,$revisions(),$older))>0,'Every offer got a new revision');same($shown,$offers(),'Both accounts keep their TLDs on sale');
+foreach([$binding,$second] as $b){
+    $entry=collect(Review::historyRows(App\Models\Server::findOrFail($b->serverId)))->last(fn($row)=>$row['action']===Review::ACTIONS['price_freshness']);
+    same([$actor->id,72,96],[$entry['actor_id'],$entry['before']['price_freshness'],$entry['after']['price_freshness']],'Each account history keeps who changed the price age, from what to what');
+}
+fixtureRules($binding->serverId, ['price_hours'=>24]);
+$result=$save('42.00');expect(count($result['failed'])>=2,'A shorter price age rejects the same old observations');
+same($calls,$reads->calls,'Price age uses retained prices without provider I/O');
 $nativeSuccessful=true;echo "Offer global pricing and account freshness: ok\n";

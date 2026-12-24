@@ -65,11 +65,6 @@ final class FoundationSchema extends TableSchema
                 $t->unsignedBigInteger('offer_lease')->default(0);
                 // Staff call caps for this login; null keeps the configured defaults.
                 $t->text('call_limits')->nullable();
-                // Reminder delivery; a null revision means not enrolled yet.
-                $t->unsignedBigInteger('reminder_revision')->nullable();
-                $t->boolean('reminders_enabled')->default(false);
-                $t->string('reminder_before_days', 200)->nullable();
-                $t->string('reminder_after_days', 200)->nullable();
                 $t->unique(['server_id']);
             },
             // A staff grant of free domains to one customer, kept with who changed it and why.
@@ -82,13 +77,17 @@ final class FoundationSchema extends TableSchema
                 $t->text('reason');
                 $t->unsignedBigInteger('changed_at');
             },
-            // One row of site-wide choices: default pricing, card fee and DNS. Locking it serializes their writers.
+            // One row of site-wide choices: pricing, DNS and rules every registrar account follows. Locking it serializes their writers.
             'domains_business_choices' => static function (Blueprint $t): void {
                 $t->id();
                 $t->text('pricing_rule')->nullable();
                 $t->text('card_fee')->nullable();
                 $t->text('site_dns_template')->nullable();
                 $t->text('dns_template_revision')->nullable();
+                $t->text('price_age_hours')->nullable();
+                $t->text('unpaid_minutes')->nullable();
+                $t->text('reminders')->nullable();
+                $t->text('transfer_lock_days')->nullable();
             },
         ];
     }

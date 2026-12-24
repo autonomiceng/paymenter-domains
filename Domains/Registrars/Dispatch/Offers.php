@@ -178,13 +178,12 @@ final class Offers
     public static function transferKeepsNameservers(string $registrar): bool { return $registrar === 'enom'; }
     public static function transferCustomNameservers(string $registrar): bool { return $registrar === 'namesilo'; }
 
-    /** A saved list narrows support. Paid and checkout preflight also recheck the Enom catalogue fallback. */
-    public static function transferEnding(string $registrar, string $tld, mixed $saved, ?int $serverId = null): bool
+    /** Checkout and paid preflight also require current Enom approval and catalogue support. */
+    public static function transferEnding(string $registrar, string $tld, ?int $serverId = null): bool
     {
         return self::supportsSales($registrar)
             && !in_array(substr($tld, (int) strrpos('.'.$tld, '.')), ['uk', 'ca', 'eu', 'ai', 'de'], true)
             && !str_ends_with($tld, '.us')
-            && (is_string($saved) ? in_array($tld, array_map('trim', explode(',', $saved)), true)
-                : ($registrar === 'namesilo' || $serverId === null || in_array($tld, EnomTestTransfer::endings($serverId), true)));
+            && ($registrar === 'namesilo' || $serverId === null || in_array($tld, EnomTestTransfer::endings($serverId), true));
     }
 }

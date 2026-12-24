@@ -13,7 +13,7 @@ use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarPage, RegistrarRows, Sheet};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\{LiveActivationAction, PriceFreshnessAction, RestoreCostAction, SettingsActions};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\{LiveActivationAction, RestoreCostAction, SettingsActions};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, RegistrarFacts, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Section};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueFreshness, StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Plain,Reader,StaffTime,State};
 /** One registrar account (a Domains server): its own state in the head, then Account, Balance, Sales,
@@ -110,10 +110,10 @@ class RegistrarAccount extends DetailPage
             Section::make('Account', [...$this->notice('account'), ...$this->rows([...$this->accountRows($a), ...$pick('API connection'), ...$this->activityRows($s, $a), $this->sharedSettings()])], null, 'account'),
             ...($balance === null ? [] : [$balance]),
             Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('Orders', 'Registrations', AccountChecklist::TRANSFER_LABEL, 'TLDs for sale', 'TLD prices')),
-                ...$this->rows([$this->freshness($s, $a)]), ...$this->liveSales($a)], null, 'sales'),
+                ...$this->liveSales($a)], null, 'sales'),
             Section::make('Renewals', [...$this->rows($pick('Renewals', 'Customer can renew early', 'Late renewal')), ...$this->rows($this->restoreCost($a)),
                 ...$this->rows($pick('Scheduled renewals', 'Selected TLD terms'))], null, 'renewal'),
-            Section::make('Renewal invoices and reminders', $this->rows($pick('Reminder emails', 'Reminder schedule', 'Invoice issued', 'Invoice due', 'Unpaid hold')), null, 'renewal-invoices'),
+            Section::make('Renewal invoices', $this->rows($pick('Invoice issued', 'Invoice due')), null, 'renewal-invoices'),
             Section::make('Domain settings', $this->rows($pick('DNS, nameservers and contacts', 'WHOIS privacy')), null, 'settings'),
         ];
     }
@@ -209,13 +209,13 @@ class RegistrarAccount extends DetailPage
     { return ['label' => $label, 'value' => $value, 'tone' => null, 'cause' => $cause, 'action' => null, 'help' => $help]; }
     /** Where the rules every account shares are kept. */
     private function sharedSettings(): array
-    { return [...self::fact('Shared settings', 'Default pricing, order review and DNS'), 'buttons' => [Sheet::link('shared_settings', 'View settings', DomainSettings::canAccess() ? DomainSettings::getUrl() : null)]]; }
+    { return [...self::fact('Shared settings', 'Prices, orders, renewals and DNS'), 'buttons' => [Sheet::link('shared_settings', 'View settings', DomainSettings::canAccess() ? DomainSettings::getUrl() : null)]]; }
     /** Enom charges for WHOIS privacy and this site does not sell it. */
     private static function whois(Account $a): array
     {
         return $a->registrar_key === 'enom'
             ? self::fact('WHOIS privacy', State::NotForSale->label())
-            : self::fact('WHOIS privacy', 'Free when supported by the TLD.');
+            : self::fact('WHOIS privacy', 'Free for supported TLDs');
     }
     private function accountRows(Account $a): array
     {
@@ -244,7 +244,7 @@ class RegistrarAccount extends DetailPage
         if ($b['value'] === null && $b['attempted'] && $this->pause === null) { $checked = trim($checked.' Last attempt '.StaffTime::at($b['attempted']).'.'); }
         return [
             [...self::fact('Balance', $b['value'], $checked), 'state' => $b['low'] ? State::LowBalance : $b['missing'], 'quiet' => $this->pause !== null && !$b['low'], 'buttons' => [$this->checkBalanceAction()]],
-            self::fact('Due in 30 days', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)), RegistrarFacts::DUE_HELP),
+            self::fact('Renewal costs', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)) ?? 'Next 30 days and all unsent renewal requests'),
         ];
     }
     private function activityRows(Server $s, Account $a): array
@@ -259,8 +259,8 @@ class RegistrarAccount extends DetailPage
                     return view('domains::admin.api-calls', ['calls'=>RegistrarFacts::nameSiloCalls($this->record())]);
                 })
                 ->modalSubmitAction(false)->modalCancelActionLabel('Close'));
-            $rows[] = [...self::fact('API calls, today (UTC)', $calls['value'], $calls['sub'], $calls['help']), 'tone'=>$calls['tone'], 'state'=>$calls['state'], 'buttons'=>[$breakdown]];
-        } elseif ($calls) { $rows[] = [...self::fact($a->environment === 'live' ? 'API calls, today (UTC)' : 'API calls, this 24-hour window', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'state' => $calls['state'], 'edit' => true, 'buttons' => [$this->setup('call_limits')]]; }
+            $rows[] = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone'=>$calls['tone'], 'state'=>$calls['state'], 'buttons'=>[$breakdown]];
+        } elseif ($calls) { $rows[] = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'state' => $calls['state'], 'edit' => true, 'buttons' => [$this->setup('call_limits')]]; }
         try { $domains = DomainResource::getUrl('index', ['filters' => ['server_id' => ['value' => (string) $s->id]]]); } catch (\Throwable) { $domains = null; }
         $rows[] = [...self::fact('Domains', (string) Domain::where('server_id', $s->id)->count()), 'buttons' => [Sheet::link('view_domains', 'View domains', $domains)]];
         // Keep one link so the value and its counts remain readable on phones.
@@ -276,19 +276,12 @@ class RegistrarAccount extends DetailPage
             'buttons' => [Sheet::link('view_requests', 'View requests', RegistrarFacts::requestsUrl((int) $s->id, RegistrarFacts::OPEN_REQUESTS))]];
         return $rows;
     }
-    private function freshness(Server $s, Account $a): array
-    {
-        $freshness=CatalogueFreshness::readableForAccount((int) $s->id);
-        return [...self::fact(PriceFreshnessAction::LABEL, $freshness ? $freshness->hours.' hours' : State::CouldntRead->label(),
-            $freshness ? 'Older prices block new orders.' : 'Edit the price age limit before selling this account’s TLDs.', 'Prices sync daily.'),
-            'edit' => true, 'buttons' => [PriceFreshnessAction::make($a, $this->reviewStamp)]];
-    }
     /** Only for staff who can see costs. @return list<array> */
     private function restoreCost(Account $a): array
     {
         if (!Staff::can(Staff::COSTS)) { return []; }
         $cost = RestoreCost::read((int) $a->server_id);
-        return [[...self::fact(RestoreCostAction::LABEL, MoneyDisplay::charge($cost), 'For TLDs whose registrar gives no restore price.'),
+        return [[...self::fact(RestoreCostAction::LABEL, MoneyDisplay::charge($cost), 'For TLDs without their own restore cost.'),
             'edit' => true, 'buttons' => [RestoreCostAction::make($a, $this->reviewStamp)]]];
     }
     /** Live sales, for staff who can activate: what activation does, its open causes, and Activate. The full summary is in its dialog. @return list<Row> */

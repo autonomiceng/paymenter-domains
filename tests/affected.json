@@ -34,6 +34,7 @@
     "Domains/Operations/Authority/OperationInvariants.php": ["tests/settings-inventory-test.php"],
     "Domains/Staff/Settings/SettingsInventory.php": ["tests/binding-local-enrollment-test.php", "tests/settings-inventory-test.php"],
     "scripts/metrics.py": ["tests/test_metrics.py"],
+    "Domains/Installation/Baseline/*Schema.php": ["tests/test_metrics.py"],
     ".github/workflows/ci.yml": ["tests/test_metrics.py"],
     "Domains/Http/Controllers/OwnedTransferController.php": ["tests/test_registration_browser.py"],
     "Domains/Http/Controllers/StorefrontController.php": ["tests/test_registration_browser.py"],

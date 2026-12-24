@@ -48,16 +48,13 @@ final class EventRetention
         if($r->subject_id===null||($r->notice_key===null?$r->subject_type==='server':!preg_match('/^[a-f0-9]{64}$/D',(string)$r->notice_key))){return null;}
         if(($entry['actor_id']??null)!==($r->actor_id===null?null:(int)$r->actor_id)){return null;}
         if($r->subject_type==='server'){
-            if($kind==='reminders'){if(!is_int($entry['revision']??null)||$entry['revision']<1){return null;}}
-            else{
-                if(($entry['phase']??null)!=='completed'||isset($entry['input']['operation_id'])){return null;}
-                $actions=match($kind){
-                    'catalogue_sync'=>['catalogue_feed','catalogue_facts','catalogue_republish','catalogue_sync'],
-                    'staff_settings'=>array_values(array_diff_key(StaffSettingsReview::ACTIONS,array_flip(['history','delivery_review','alert_review']))),
-                    default=>[],
-                };
-                if(!in_array($entry['action']??null,$actions,true)){return null;}
-            }
+            if(($entry['phase']??null)!=='completed'||isset($entry['input']['operation_id'])){return null;}
+            $actions=match($kind){
+                'catalogue_sync'=>['catalogue_feed','catalogue_facts','catalogue_republish','catalogue_sync'],
+                'staff_settings'=>array_values(array_diff_key(StaffSettingsReview::ACTIONS,array_flip(['history','delivery_review','alert_review']))),
+                default=>[],
+            };
+            if(!in_array($entry['action']??null,$actions,true)){return null;}
         }elseif($r->subject_type==='domain'&&in_array($kind,['notice_accepted','notice_suppressed','notice_reviewed'],true)){
             if(!$r->owner_id||$r->notice_key===null||!is_string($entry['template']??null)||!is_int($entry['claimed_at']??null)){return null;}
         }elseif($r->subject_type==='domain'&&$kind==='owner_auto_renew'){

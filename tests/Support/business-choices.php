@@ -19,43 +19,61 @@ function fixtureClearBusinessChoice(string $key): void
 /**
  * The renewal, order and transfer rules staff edit, in the words tests use. Only this function names their storage.
  * Null clears a saved value and text saves unreadable bytes. True for late renewal saves the account's own approval.
+ * Price age, unpaid minutes, transfer locks and reminders are the site's; the rest belong to the account given.
  */
 function fixtureRules(int|\App\Models\Server $server, array $rules): void
 {
-    $keys = ['scheduled_invoices' => 'domains_billing_enabled', 'early_renewal' => 'domains_manual_renewals_enabled',
-        'late_renewal' => 'domains_enom_test_late_renewal', 'issue_days' => 'domains_issue_days', 'due_days' => 'domains_due_days',
-        'unpaid_minutes' => 'domains_unpaid_hold_minutes', 'price_hours' => 'domains_price_freshness_hours',
-        'creation_lock_days' => 'domains_transfer_creation_lock_days', 'previous_lock_days' => 'domains_transfer_previous_lock_days'];
+    $account = ['scheduled_invoices' => 'domains_billing_enabled', 'early_renewal' => 'domains_manual_renewals_enabled', 'late_renewal' => 'domains_enom_test_late_renewal',
+        'issue_days' => 'domains_issue_days', 'due_days' => 'domains_due_days'];
+    $site = ['unpaid_minutes' => ['unpaid_minutes'], 'price_hours' => ['price_age_hours'],
+        'creation_lock_days' => ['transfer_lock_days', 'creation'], 'previous_lock_days' => ['transfer_lock_days', 'previous']];
     $server = is_int($server) ? \App\Models\Server::findOrFail($server) : $server;
     foreach ($rules as $rule => $value) {
-        $setting = $server->settings()->firstOrNew(['key' => $keys[$rule]]);
-        if ($value === null) { $setting->exists && $setting->delete(); continue; }
-        if ($rule === 'late_renewal' && $value === true) {
-            $value = json_encode(['fingerprint' => \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $server->id)->sole()->account_fingerprint,
-                'contract' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::CONTRACT]);
+        if (isset($account[$rule])) {
+            $setting = $server->settings()->firstOrNew(['key' => $account[$rule]]);
+            if ($value === null) { $setting->exists && $setting->delete(); continue; }
+            if ($rule === 'late_renewal' && $value === true) {
+                $value = json_encode(['fingerprint' => \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $server->id)->sole()->account_fingerprint,
+                    'contract' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::CONTRACT]);
+            }
+            $setting->fill(['value' => $value, 'encrypted' => $rule === 'late_renewal', 'type' => is_bool($value) ? 'boolean' : (is_int($value) || $rule === 'price_hours' ? 'integer' : 'string')])->save();
+            continue;
         }
-        $setting->fill(['value' => $value, 'encrypted' => $rule === 'late_renewal',
-            'type' => is_bool($value) ? 'boolean' : (is_int($value) || $rule === 'price_hours' ? 'integer' : 'string')])->save();
+        [$choice, $part] = [...$site[$rule], null];
+        if ($part !== null) {
+            $default = \Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory::BUSINESS[$choice]['default'];
+            $saved = json_decode((string) fixtureBusinessRaw($choice), true) ?? $default;
+            fixtureBusinessChoice($choice, [...$saved, $part => $value ?? $default[$part]]);
+        } elseif ($value === null) { fixtureClearBusinessChoice($choice); }
+        else { fixtureBusinessChoice($choice, $value, is_string($value)); }
     }
 }
-function fixtureReminderPolicy(int $server,?array $changes=null): ?object
+/**
+ * Reads the site's reminder schedule, whichever server asks: its days as saved JSON and its revision as staff forms carry it.
+ * Changes save it, and also permit days the staff form refuses.
+ */
+function fixtureReminders(int $server = 0, ?array $changes = null): object
 {
-    $columns=['enabled'=>'reminders_enabled','revision'=>'reminder_revision','before_days'=>'reminder_before_days','after_days'=>'reminder_after_days'];
-    if($changes!==null){\Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$server)
-        ->update(array_combine(array_map(static fn($key)=>$columns[$key],array_keys($changes)),$changes));}
-    return \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::read($server);
-}
-/** Reads an account's reminder schedule. Changes start it first, and also permit saved bytes the staff form refuses. */
-function fixtureReminders(int $server, ?array $changes = null): ?object
-{
+    $default = \Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory::BUSINESS['reminders']['default'];
+    $saved = json_decode((string) fixtureBusinessRaw('reminders'), true) ?? $default;
     if ($changes !== null) {
-        \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::enroll($server);
+        foreach (['enabled' => 'enabled', 'before_days' => 'before', 'after_days' => 'after'] as $key => $part) {
+            if (isset($changes[$key])) { $saved[$part] = $part === 'enabled' ? $changes[$key] : json_decode($changes[$key], true); }
+        }
+        fixtureBusinessChoice('reminders', $saved);
     }
-    return fixtureReminderPolicy($server,$changes ?: null);
+    return (object) ['enabled' => $saved['enabled'], 'before_days' => json_encode($saved['before']), 'after_days' => json_encode($saved['after']),
+        'revision' => \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ruleStamp('reminders')];
 }
-/** Saves the schedule as staff do, from the revision they read. */
-function fixtureSaveReminders(\App\Models\User $staff, int $server, bool $enabled, string $before, string $after, string $reason, ?int $revision = null): void
+/** The review behind a site rule's form, from the revision staff read. */
+function fixtureRuleReview(\App\Models\User $staff, string $rule, string $reason = 'Synthetic site rule', ?string $revision = null): \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview
 {
-    \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::save($staff, $server,
-        $revision ?? (int) fixtureReminders($server)->revision, $enabled, $before, $after, $reason);
+    $review = \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class;
+    return new $review((int) $staff->id, $review::ALL_ACCOUNTS, null, $rule,
+        $review::ticket((int) $staff->id, $review::ALL_ACCOUNTS, null, $rule, $revision ?? $review::ruleStamp($rule)), $reason);
 }
+function fixtureSaveRule(\App\Models\User $staff, string $rule, array $data, string $reason = 'Synthetic site rule', ?string $revision = null): mixed
+{ return app(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class)->run(fixtureRuleReview($staff, $rule, $reason, $revision), $data); }
+/** Saves the reminder schedule as staff do. */
+function fixtureSaveReminders(\App\Models\User $staff, int $server, bool $enabled, string $before, string $after, string $reason, ?string $revision = null): void
+{ fixtureSaveRule($staff, 'reminders', ['on' => $enabled, 'before' => $before, 'after' => $after], $reason, $revision); }

@@ -18,10 +18,13 @@ final class SettingsInventory
     public const CARD_FEE = 'card_fee';
     public const SITE_DNS_TEMPLATE = 'site_dns_template';
     public const DNS_TEMPLATE_REVISION = 'dns_template_revision';
+    public const PRICE_AGE = 'price_age_hours';
+    public const UNPAID_MINUTES = 'unpaid_minutes';
+    public const REMINDERS = 'reminders';
+    public const TRANSFER_LOCKS = 'transfer_lock_days';
 
     public const SETUP_NOTE = 'domains_setup_note';
     public const STAFF_AUDIT = 'domains_staff_settings_audit';
-    public const REMINDER_AUDIT = 'domains_reminder_audit';
     public const CREDENTIALS = 'domains_credentials';
     public const VERIFIED_CREDENTIALS = 'domains_verified_credentials';
     public const LOCAL_ENROLLMENT = 'domains_local_account_enrollment';
@@ -33,14 +36,8 @@ final class SettingsInventory
     public const ISSUE_DAYS = 'domains_issue_days';
     public const DUE_DAYS = 'domains_due_days';
     public const CALENDAR = [self::ISSUE_DAYS, self::DUE_DAYS];
-    public const UNPAID_HOLD = 'domains_unpaid_hold_minutes';
     public const PRIVACY_PRICE = 'domains_privacy_price';
     public const RESTORE_COST = 'domains_restore_cost';
-    public const PRICE_FRESHNESS = 'domains_price_freshness_hours';
-    public const TRANSFER_ENDINGS = 'domains_transfer_endings';
-    public const CREATION_LOCK = 'domains_transfer_creation_lock_days';
-    public const PREVIOUS_LOCK = 'domains_transfer_previous_lock_days';
-    public const TRANSFER_LOCKS = [self::CREATION_LOCK, self::PREVIOUS_LOCK];
 
     public const HISTORY = 'domains_history_acceptance';
     public const HISTORY_RENEWAL = self::HISTORY.'_renewal';
@@ -71,6 +68,11 @@ final class SettingsInventory
         self::CARD_FEE => ['owner'=>'CardFee', 'type'=>'json', 'default'=>['percent'=>'2.90', 'fixed'=>'0.30']],
         self::SITE_DNS_TEMPLATE => ['owner'=>'SiteDnsDefault', 'type'=>'id-string', 'default'=>null],
         self::DNS_TEMPLATE_REVISION => ['owner'=>'DnsTemplateWrites', 'type'=>'integer-string', 'default'=>0],
+        self::PRICE_AGE => ['owner'=>'CatalogueFreshness', 'type'=>'json', 'default'=>48],
+        self::UNPAID_MINUTES => ['owner'=>'UnpaidHoldSetting', 'type'=>'json', 'default'=>60],
+        // Three days before is the last one every registrar still renews in time for.
+        self::REMINDERS => ['owner'=>'ReminderSchedules', 'type'=>'json', 'default'=>['enabled'=>true, 'before'=>[1, 3, 7, 30, 60], 'after'=>[3]]],
+        self::TRANSFER_LOCKS => ['owner'=>'TransferPrecheck', 'type'=>'json', 'default'=>['creation'=>60, 'previous'=>60]],
     ];
     public const SERVER = [
         self::SETUP_NOTE => ['owner'=>'Domains', 'type'=>'placeholder', 'default'=>null, 'fresh'=>true],
@@ -85,13 +87,8 @@ final class SettingsInventory
         self::MANUAL_RENEWALS => ['owner'=>'RenewalBillingSettings', 'type'=>'boolean', 'default'=>false],
         self::ISSUE_DAYS => ['owner'=>'RenewalBillingSettings', 'type'=>'integer', 'default'=>21],
         self::DUE_DAYS => ['owner'=>'RenewalBillingSettings', 'type'=>'integer', 'default'=>7],
-        self::UNPAID_HOLD => ['owner'=>'UnpaidHoldSetting', 'type'=>'integer', 'default'=>60],
         self::PRIVACY_PRICE => ['owner'=>'ManagementPrivacy', 'type'=>'decimal-string', 'default'=>null],
         self::RESTORE_COST => ['owner'=>'RestoreCost', 'type'=>'decimal-string', 'default'=>null],
-        self::PRICE_FRESHNESS => ['owner'=>'CatalogueFreshness', 'type'=>'integer', 'default'=>48],
-        self::TRANSFER_ENDINGS => ['owner'=>'TransferPrecheck', 'type'=>'csv', 'default'=>null],
-        self::CREATION_LOCK => ['owner'=>'TransferPrecheck', 'type'=>'integer', 'default'=>60],
-        self::PREVIOUS_LOCK => ['owner'=>'TransferPrecheck', 'type'=>'integer', 'default'=>60],
     ];
     private const PRODUCT = [
         self::CATALOGUE => ['owner'=>'Projection', 'type'=>'string', 'default'=>null],
@@ -115,7 +112,6 @@ final class SettingsInventory
     {
         $keys = [
             self::STAFF_AUDIT.'.*' => ['owner'=>'StaffSettingsReview', 'type'=>'json', 'default'=>null],
-            self::REMINDER_AUDIT.'.*' => ['owner'=>'StaffSettingsReview', 'type'=>'json', 'default'=>null],
         ];
         foreach ([self::HISTORY, self::HISTORY_RENEWAL, self::HISTORY_TRANSFER] as $key) {
             $keys[$key] = ['owner'=>'HistoryAcceptances', 'type'=>'encrypted-json', 'default'=>null];

@@ -50,6 +50,6 @@ foreach(['staff-held'=>[ViewDomain::class,['record'=>$d->id]],'staff-unknown'=>[
     $html=str_replace('</head>','<style>'.$css.'</style>'.\Livewire\Mechanisms\FrontendAssets\FrontendAssets::styles().'</head>',$html);
     expect(!str_contains($html,'PRIVATE-')&&!str_contains($html,'account-enom'),'Staff fixture protects private facts');writeRenderArtifact($out.'/'.$name.'.html',$html);
 }
-$strings['staff']=ObligationAlerts::LABELS;$strings['setup']=\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::schedule($d->server_id);
+$strings['staff']=ObligationAlerts::LABELS;$strings['setup']=\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::describe('reminders',\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::read('reminders'));
 writeRenderArtifact($out.'/strings.json',json_encode($strings,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE));
 echo "Ten native customer cases HTML/text both holders and three native staff surfaces rendered.\n";$nativeSuccessful=true;

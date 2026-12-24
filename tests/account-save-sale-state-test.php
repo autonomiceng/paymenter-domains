@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,Pricing,Projection,StaffCatalogue,StaffCommands,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{
-    AccountChecklist, RegistrarFacts, StaffSettingsReview as Review,
+    AccountChecklist, RegistrarFacts, SiteRules, StaffSettingsReview as Review,
 };
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
@@ -45,12 +45,12 @@ same('Active',$staff(fn()=>RegistrarFacts::status($server,$account()))['label'],
 
 // Saving the same freshness changes nothing customers see.
 $revision=$com->fresh()->catalogue_revision;
-$writes->run($review('price_freshness'),['hours'=>48],$now);
+tldRefusal(fn()=>$writes->run(fixtureRuleReview($actor,'price_freshness'),['hours'=>48],$now),SiteRules::UNCHANGED);
 same($revision,$com->fresh()->catalogue_revision,'An unchanged freshness save leaves the offer revision alone');
 same($before,$price(),'An unchanged freshness save keeps .com for sale');
 
 // A real freshness change republishes what the account sells at once, with no background turn.
-$result=$writes->run($review('price_freshness'),['hours'=>72],$now);
+$result=$writes->run(fixtureRuleReview($actor,'price_freshness'),['hours'=>72],$now);
 same([],$result['failed']??null,'A freshness change publishes every TLD the account sells');
 same($before,$price(),'A freshness change keeps .com for sale without a background turn');
 
@@ -102,7 +102,7 @@ same('Active',$staff(fn()=>RegistrarFacts::status($server,$account()))['label'],
 
 // A freshness change publishes what one save can. The background turn takes the sold TLD left over before any
 // unsold row, so it is published after one turn.
-$result=$writes->run($review('price_freshness'),['hours'=>96],$now);
+$result=$writes->run(fixtureRuleReview($actor,'price_freshness'),['hours'=>96],$now);
 same(['failed'=>[],'pending'=>false,'left'=>1],$result,'A freshness change leaves the sold TLD past the limit for the background turn');
 commerceReject(fn()=>$lastPrice());
 $worker=new Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork($ports->writer(),$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock,25),

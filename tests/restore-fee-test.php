@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules, ReminderTemplates};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
@@ -116,21 +116,19 @@ fixtureClearBusinessChoice(PricingRules::KEY);
 $enter($first, '')->assertHasNoActionErrors();
 same('250.00', RestoreCost::read($first), 'An empty cost returns to the default');
 
-// Expiry emails: only days every account sends on, and only while every customer gets them.
+// Expiry emails: the site's days, and only while every customer gets them.
 ReminderTemplates::ensure(); config(['mail.from.address' => 'store@example.test', 'settings.mail_disable' => false]);
-foreach ([$first, $second] as $server) { ReminderSchedules::enroll($server); }
 $days = static fn (): ?array => AfterExpiry::read(['com', 'net'])['emails'];
-$set = static fn (array $values) => DB::table('domains_accounts')->where('server_id', $second)->update($values);
-same([ReminderSchedules::DEFAULT_BEFORE, [3]], $days(), 'The saved schedule');
-$set(['reminder_before_days' => '[7,45]']); same([[7], [3]], $days(), 'Only shared days count');
-$set(['reminder_before_days' => '[45]']); same([[], []], $days(), 'Both send before and after, on no shared day before');
-$set(['reminder_before_days' => '[7]', 'reminder_after_days' => '[0]']); same([[7], []], $days(), 'Day 0 is the expiry day, not after it');
-$set(['reminder_after_days' => '[3]']);
+$set = static fn (array $values) => fixtureReminders(changes: $values);
+same([[1, 3, 7, 30, 60], [3]], $days(), 'The default schedule');
+$set(['before_days' => '[7,45]']); same([[7, 45], [3]], $days(), 'The saved days');
+$set(['before_days' => '[7]', 'after_days' => '[0]']); same([[7], []], $days(), 'Day 0 is the expiry day, not after it');
+$set(['after_days' => '[3]']);
 $emails = static fn (): int => $rendered()->query('//section[@aria-labelledby="domains-after-expiry"]//dt')->length;
 $listed = $emails();
 config(['settings.mail_disable' => true]); same([null, $listed - 1], [$days(), $emails()], 'No promise while the site sends no mail'); config(['settings.mail_disable' => false]);
 $template = NotificationTemplate::where('key', 'domains_domain_expired')->sole();
 $template->update(['mail_enabled' => 'choice_on']); same(null, $days(), 'No promise while customers can turn an expiry email off');
 ReminderTemplates::ensure(); same([[7], [3]], $days(), 'An upgrade makes the earlier optional default required');
-$set(['reminders_enabled' => false]); same(null, $days(), 'No promise while an account sends none');
+$set(['enabled' => false]); same(null, $days(), 'No promise while reminder emails are off');
 $nativeSuccessful = true; echo "Restore fees follow the registrar's price, the account's cost and Default pricing.\n";

@@ -19,7 +19,7 @@ final readonly class ReadOffer implements \JsonSerializable
     public function siteNameservers(): bool { return $this->snapshot?->siteNameservers ?? false; }
     /** Original observation, including source unit/age, is not a spending grant. */
     public function observation(): ?Cost
-    { return $this->orderCost ?? ($this->row?->cost_enabled === null ? null : ($this->freshness ?? \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::forAccount($this->binding->serverId))->cost(CurrentCost::read($this->row))); }
+    { return $this->orderCost ?? ($this->row?->cost_enabled === null ? null : ($this->freshness ?? \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::current())->cost(CurrentCost::read($this->row))); }
 
     /** Local row fence for a server-held order quote; never a price or spending grant. */
     public function identity(): array
@@ -76,14 +76,14 @@ final readonly class ReadOffer implements \JsonSerializable
     public function closed(): bool
     { return $this->snapshot !== null && $this->query !== null && (new Evaluator)->closed($this->snapshot, $this->query); }
 
-    public function transferOpen(mixed $savedEndings, \DateTimeImmutable $now): bool
+    public function transferOpen(\DateTimeImmutable $now): bool
     {
         $facts = $this->snapshot?->facts;
         $registrar = $this->binding->registrarKey; $tld = $this->decision->tld;
         return $this->snapshot?->accountReady && !$this->closed() && $facts?->fresh($now)
             && $facts->supports('transfer', 1)
             && RegistryInputs::supported($registrar, $tld, $facts->registryFields)
-            && Offers::transferEnding($registrar, $tld, $savedEndings);
+            && Offers::transferEnding($registrar, $tld);
     }
 
     /** Server-only list fence; published retail alone never grants a purchase. The annual renewal lists the offer's

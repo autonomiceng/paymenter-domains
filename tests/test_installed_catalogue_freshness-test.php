@@ -32,10 +32,9 @@ $nativeId=$plan->prices()->where('currency_code','USD')->sole()->id;
 same('20.00',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine::decimal($plan->prices()->whereKey($nativeId)->sole()->price),'Stale publication writes the new price to the native plan');
 $worker=new OfferWork($ports->writer(),$clock,new AccountReadBudget($clock,25),static fn()=>throw new LogicException('Freshness repair must stay local'),static fn()=>0);
 $worker->accountTurn($binding->serverId);
-$setting=\App\Models\Server::findOrFail($binding->serverId)->settings()->create(['key'=>CatalogueFreshness::KEY,'type'=>'integer','value'=>48,'encrypted'=>false]);
-DB::table('settings')->where('id',$setting->id)->update(['value'=>'48broken']);
-same(null,CatalogueFreshness::readableForAccount($binding->serverId),'The age editor cannot prefill malformed hours');
-$review=new Review($actor->id,$binding->serverId,null,'price_freshness',Review::ticket($actor->id,$binding->serverId,null,'price_freshness',Review::stamp($binding->serverId,null)),'Synthetic freshness recovery');
+fixtureRules($binding->serverId, ['price_hours'=>'48broken']);
+same(null,CatalogueFreshness::readable(),'The age editor cannot prefill malformed hours');
+$review=fixtureRuleReview($actor,'price_freshness','Synthetic freshness recovery');
 // The save republishes what the account sells at once, through the same writer as this fixture's storefront.
 $writes=new class($bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};
 $writes->commands=new StaffCommands($ports->writer());
@@ -44,9 +43,9 @@ same('$20.00',$storefront->offer('com','register',1)['price'],'Saving longer fre
 $worker->accountTurn($binding->serverId);
 same('$20.00',$storefront->offer('com','register',1)['price'],'The background turn keeps the republished native offer');
 same($nativeId,$plan->prices()->where('currency_code','USD')->sole()->id,'Freshness recovery retains the native price identity');
-same(72,CatalogueFreshness::forAccount($binding->serverId)->hours,'Reviewed account policy remains saved');
+same(72,CatalogueFreshness::current()->hours,'The reviewed price age remains saved');
 $audit=collect(Review::historyRows(\App\Models\Server::findOrFail($binding->serverId)))->firstWhere('reason','Synthetic freshness recovery');
-same('unavailable',$audit['before']['price_freshness'],'Audit records the previous policy as unreadable');
+same(null,$audit['before']['price_freshness'],'Audit records the previous policy as unreadable');
 same(72,$audit['after']['price_freshness'],'Audit records the repaired age');
 $nativeSuccessful=true;
 echo "Reviewed freshness republication: ok\n";

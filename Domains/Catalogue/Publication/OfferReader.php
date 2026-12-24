@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Decision, Evaluator, OfferState, Query, Retail, Revision, StaffCatalogue, TermSupport};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueFreshness, Context, Decision, Evaluator, OfferState, Query, Retail, Revision, StaffCatalogue, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
@@ -94,7 +94,7 @@ final class OfferReader
             }
         }
         $retail = $tlds->map(static fn ($t) => $native[$t->id]);
-        $freshness = \Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::forAccounts($ids, $lock, omitInvalid: $display);
+        $freshness = $display ? CatalogueFreshness::readable() : CatalogueFreshness::current($lock);
         // One site nameserver read per registrar, not per ending.
         $dns = [];
         foreach ($bindings as $binding) { $dns[$binding->registrarKey] ??= SiteDnsDefault::serves($binding->registrarKey); }
@@ -115,18 +115,18 @@ final class OfferReader
                     $decision = new Decision($name, $query->action, $query->term, false, null,
                         new Revision(0, $d['_revision'] ?? 0, (int) ($policy?->revision ?? 0)), 'unavailable');
                 } else {
-                    $snapshot = OfferState::snapshot($binding, $tld, $d, $policy, $rows, $retail[$key], $readiness[$i], freshness: $freshness[$binding->serverId], nameservers: $dns[$binding->registrarKey]);
+                    $snapshot = OfferState::snapshot($binding, $tld, $d, $policy, $rows, $retail[$key], $readiness[$i], freshness: $freshness, nameservers: $dns[$binding->registrarKey]);
                     $decision = $evaluator->evaluate($snapshot, $query, $context, $now);
                 }
                 $price = $rows->first(static fn ($p) => $p->action === $query->action && (int) $p->term === $query->term && $p->currency === $query->currency);
-                $batch[] = new ReadOffer($decision, $binding, $price, $context, $freshness[$binding->serverId], $snapshot ?? null, $query);
+                $batch[] = new ReadOffer($decision, $binding, $price, $context, $freshness, $snapshot ?? null, $query);
             }
             $result[] = $batch;
         }
         return $result;
     }
 
-    private function displayRows(array $queries, $servers, $accounts, array $defaults, $policies, $tlds, $prices, $retail, Context $context, array $freshness, array $dns, ?\Closure $project): array
+    private function displayRows(array $queries, $servers, $accounts, array $defaults, $policies, $tlds, $prices, $retail, Context $context, ?CatalogueFreshness $freshness, array $dns, ?\Closure $project): array
     {
         $result = []; $ready = []; $evaluator = new Evaluator; $now = $this->clock->now();
         foreach ($queries as $query) {
@@ -135,7 +135,7 @@ final class OfferReader
                 $batch[$name] = [];
                 try {
                     $tld = $tlds[$id.':'.$name] ?? null; $rows = $prices[$id.':'.$name] ?? collect();
-                    if (!$tld || !isset($freshness[$id])) { continue; }
+                    if (!$tld || !$freshness) { continue; }
                     foreach ([$tld, ...$rows] as $row) {
                         if ($row->account_fingerprint !== $b->fingerprint || $row->registrar_key !== $b->registrarKey) { throw new \DomainException(self::BINDING_CHANGED); }
                     }
@@ -145,13 +145,13 @@ final class OfferReader
                         $key = $id.':'.$action;
                         $ready[$key] ??= $servers[$id]->enabled && $servers[$id]->extension === 'Domains'
                             && ($this->ready)($b, $servers[$id], $accounts[$id], $seed, $context);
-                        $snapshot = $snapshots[(int) $ready[$key]] ??= OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $retail[$id.':'.$name], $ready[$key], freshness: $freshness[$id], nameservers: $dns[$b->registrarKey]);
+                        $snapshot = $snapshots[(int) $ready[$key]] ??= OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $retail[$id.':'.$name], $ready[$key], freshness: $freshness, nameservers: $dns[$b->registrarKey]);
                         foreach ($context === Context::Public ? TermSupport::saleYears($action) : TermSupport::publicYears($action) as $term) {
                             // load() authorized this query's binding and context once; per-term reads add no new grant.
                             $q = new Query($b, [$name], $action, $term);
                             $d = $evaluator->evaluate($snapshot, $q, $context, $now);
                             $row = $rows->first(static fn ($p) => $p->action === $action && (int)$p->term === $term && $p->currency === 'USD');
-                            $batch[$name][$action.':'.$term] = new ReadOffer($d, $b, $row, $context, $freshness[$id], $snapshot, $q);
+                            $batch[$name][$action.':'.$term] = new ReadOffer($d, $b, $row, $context, $freshness, $snapshot, $q);
                         }
                     }
                 } catch (\PDOException $error) { throw $error; } catch (\Throwable) { $batch[$name] = []; } // One malformed ending cannot poison its siblings.

@@ -42,7 +42,7 @@ commerceReject(fn()=>$storefront->offer('com','register',1));expect($storefront-
 $transferSnapshot=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::snapshot(Tld::find($id),null,$source);
 same('For sale',$transferSnapshot['sales']['label'],'TLD acquisition status includes available transfers');same(null,$transferSnapshot['sales']['reason'],'Transfer-only TLD has no stopped registration explanation');
 $transferPage=[];$transferTable=new \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SellTable([$binding->serverId=>$binding],1,true,static function()use(&$transferPage){return $transferPage;},$source);$transferPage=$transferTable->rows('com')->get()->all();
-same('Renewals and transfers only',$transferTable->status($transferPage[0])['label'],'What you sell preserves its transfer-only wording');
+same('Renewals and transfers only',$transferTable->status($transferPage[0])['label'],'TLDs for sale preserves its transfer-only wording');
 $writes->run($review('tld_settings',$id),$restore,$now);
 $nativeIds=Product::orderBy('id')->pluck('id')->all();$calls=$reads->calls;
 $before=count(Review::historyRows(Server::find($binding->serverId)));
@@ -114,7 +114,7 @@ $entries=[];foreach([Tld::find($id),$org] as $t){$entries[]=[\Paymenter\Extensio
 DB::table('domains_tlds')->where('id',$org->id)->increment('catalogue_revision');$r=$review('acceptance');$before=StaffCommands::stamp($binding->serverId);$audits=count(Review::historyRows(Server::find($binding->serverId)));
 commerceReject(fn()=>$writer->reviewed($r,$entries,static fn()=>StaffCommands::stamp($binding->serverId)));same($before,StaffCommands::stamp($binding->serverId),'Second stale expected revision refuses before either batch write');same($audits,count(Review::historyRows(Server::find($binding->serverId))),'Stale batch has no audit');
 // A non-catalogue setting can compose a trusted current-mode guard without being forced through legacy().
-$r=new Review($actor->id,$binding->serverId,null,'unpaid_hold',Review::ticket($actor->id,$binding->serverId,null,'unpaid_hold',Review::stamp($binding->serverId,null)),'Synthetic non-catalogue review',static function(){same(1,DB::transactionLevel(),'Non-catalogue guard under review locks');});
-$writes->run($r,['confirmed'=>true,'minutes'=>90],$now);same(90,\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting::minutes($binding->serverId),'Normal settings retain reviewed flow');
+$r=new Review($actor->id,Review::ALL_ACCOUNTS,null,'unpaid_hold',Review::ticket($actor->id,Review::ALL_ACCOUNTS,null,'unpaid_hold',Review::ruleStamp('unpaid_hold')),'Synthetic non-catalogue review',static function(){same(1,DB::transactionLevel(),'Non-catalogue guard under review locks');});
+$writes->run($r,['minutes'=>90],$now);same(90,\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting::minutes(),'Normal settings retain reviewed flow');
 $staleReview=$review('publish',$id);advanceOfferGeneration();$before=StaffCommands::stamp($binding->serverId);commerceReject(fn()=>$commands->run($staleReview,[]));same($before,StaffCommands::stamp($binding->serverId),'Superseded reviewed publication writes nothing');
 $nativeSuccessful=true;echo "Offer staff reverse policy: ok\n";

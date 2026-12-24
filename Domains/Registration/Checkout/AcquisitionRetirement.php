@@ -98,7 +98,7 @@ final readonly class AcquisitionRetirement
     {
         $diagnostics=new RuntimeDiagnostics($this->clock);
         if($review){$this->reviewUnpaid($a);}
-        $cut=\DateTimeImmutable::createFromInterface($this->clock->now())->modify('-'.UnpaidHoldSetting::minutes((int)$a->server_id).' minutes')
+        $cut=\DateTimeImmutable::createFromInterface($this->clock->now())->modify('-'.UnpaidHoldSetting::minutes().' minutes')
             ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
         $q=Operation::where('server_id',$a->server_id)->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
             ->where('created_at','<',$cut)

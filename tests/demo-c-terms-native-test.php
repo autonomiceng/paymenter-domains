@@ -54,7 +54,7 @@ foreach (['enom', 'namesilo'] as $registrar) {
     $bulk = new Cost('renew', 1, true, '14.0000', CostUnit::TermTotal,
         $registrar === 'enom' ? 'enom_bulk_bucket_1' : 'namesilo_account_annual', $now->modify('-25 hours'), $now->modify('+23 hours'));
     DB::table('domains_prices')->where('id', $annualPrice->id)->update([...costColumns(OfferState::json(OfferState::encodeCost($bulk)))]);
-    $server->settings()->updateOrCreate(['key' => 'domains_price_freshness_hours'], ['value' => 24, 'type' => 'integer']);
+    fixtureRules($server, ['price_hours'=>24]);
     $policyPrices = Price::where(['server_id' => $server->id, 'tld' => 'com', 'action' => 'renew'])->get();
     $policyTerms = $caps->renewalTerms($binding, $tld, $policyPrices, new DateTimeImmutable('2027-11-20T00:00:00+00:00'));
     $policyReady = $caps->termReadiness($binding, 'com');
@@ -67,11 +67,11 @@ foreach (['enom', 'namesilo'] as $registrar) {
         DB::table('domains_prices')->where('id', $twoYear->id)->update([...costColumns(OfferState::json(OfferState::encodeCost($derived)))]);
         $checkDerived = static fn () => $caps->renewalTerms($binding, $tld, Price::where(['server_id' => $server->id, 'tld' => 'com', 'action' => 'renew'])->get(), new DateTimeImmutable('2027-11-20T00:00:00+00:00'));
         same('stale_price', $checkDerived()[2]['reason'], 'Shortened account age removes a derived two-year quote');
-        $server->settings()->updateOrCreate(['key' => 'domains_price_freshness_hours'], ['value' => 48, 'type' => 'integer']);
+        fixtureRules($server, ['price_hours'=>48]);
         same('24.0000', $checkDerived()[2]['cost'], 'Current account age restores the same derived observation without redating it');
         DB::table('domains_prices')->where('id', $twoYear->id)->update([...costColumns($savedTwoYear)]);
     }
-    $server->settings()->updateOrCreate(['key' => 'domains_price_freshness_hours'], ['value' => 48, 'type' => 'integer']);
+    fixtureRules($server, ['price_hours'=>48]);
     $policyTerms = $caps->renewalTerms($binding, $tld, $policyPrices, new DateTimeImmutable('2027-11-20T00:00:00+00:00'));
     same('14.0000', $policyTerms[1]['cost'], $registrar.': current account age restores the same observation without redating it');
     DB::table('domains_prices')->where('id', $annualPrice->id)->update([...costColumns($original)]);
@@ -79,7 +79,7 @@ foreach (['enom', 'namesilo'] as $registrar) {
     $empty = $caps->renewalTerms($binding, $tld, [], new DateTimeImmutable('2027-11-20T00:00:00+00:00'));
     same([true, null, 'unknown_price'], [$empty[1]['available'], $empty[1]['cost'], $empty[2]['reason']], $registrar.': empty inventory');
     // Publishing a renew:2 observation after renew:1 never replaces the stored annual retail.
-    (new PriceWriter)->quote($tld, OfferState::query('domains_prices')->where('server_id', $tld->server_id)->where('tld', $tld->tld)->orderBy('id')->get(), CatalogueFreshness::forAccount($tld->server_id), $now);
+    (new PriceWriter)->quote($tld, OfferState::query('domains_prices')->where('server_id', $tld->server_id)->where('tld', $tld->tld)->orderBy('id')->get(), CatalogueFreshness::current(), $now);
     $annual = Retail::quote(OfferState::cost(OfferState::decode($observe('renew', 1, '14.0000'))), Pricing::rule($tld));
     $longer = Retail::quote(OfferState::cost(OfferState::decode($observe('renew', 2, '24.0000'))), Pricing::rule($tld));
     expect($annual !== $longer, $registrar.': fixture separates annual and two-year retail');

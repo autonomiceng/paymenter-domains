@@ -123,7 +123,7 @@ final class Capabilities
             if ($p->action !== 'renew' || (int)$p->term !== 1 || $p->currency !== 'USD') { continue; }
             if ($row !== null) { throw new \DomainException('Duplicate holding cost.'); }
             $row = $p;
-            if ($p->cost_enabled !== null) { $cost = $this->current(\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::forAccount($b->serverId)->cost(CurrentCost::read($p))); }
+            if ($p->cost_enabled !== null) { $cost = $this->current(\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::current()->cost(CurrentCost::read($p))); }
         }
         $value = OfferState::money($t->catalogue_retained_annual_retail, 2);
         $warning = $value !== null && $cost !== null && PricingRule::minor($value) * 100 < PricingRule::units($cost->total)
@@ -135,7 +135,7 @@ final class Capabilities
     public function renewalTerms(AccountBinding $b, Tld $t, iterable $prices, \DateTimeImmutable $expiry): array
     {
         ($this->authorize)(new Query($b, [$t->tld], 'renew'), Context::Holder);
-        $this->identity($b, $t->tld, $t); $costs = []; $freshness = CatalogueFreshness::forAccount($b->serverId);
+        $this->identity($b, $t->tld, $t); $costs = []; $freshness = CatalogueFreshness::current();
         foreach ($prices as $p) {
             if ((int)$p->server_id !== $b->serverId || $p->account_fingerprint !== $b->fingerprint
                 || $p->registrar_key !== $b->registrarKey || $p->tld !== $t->tld) { throw new \DomainException('Holding cost binding changed.'); }
@@ -154,7 +154,7 @@ final class Capabilities
         $t = Tld::where('server_id', $b->serverId)->where('tld', $name)->sole(); $this->identity($b, $name, $t);
         if (!TermSupport::annualBilling($name)) { return ['renew' => []]; }
         $prices = OfferState::query('domains_prices')->where('server_id', $b->serverId)->where('tld', $name)->where('action', 'renew')->orderBy('id')->get();
-        return $this->readTermReadiness($b, $t, $prices, CatalogueFreshness::forAccount($b->serverId));
+        return $this->readTermReadiness($b, $t, $prices, CatalogueFreshness::current());
     }
     /** The account overview previews at most ten endings. A missing row keeps that ending's own fallback. */
     public function staffTermFacts(AccountBinding $b, array $names): array
@@ -164,8 +164,7 @@ final class Capabilities
         $tlds = Tld::where('server_id', $b->serverId)->whereIn('tld', $names)->get()->keyBy('tld');
         $prices = OfferState::query('domains_prices')->where('server_id', $b->serverId)->whereIn('tld', $names)
             ->where('action', 'renew')->orderBy('id')->get()->groupBy('tld');
-        try { $freshness = CatalogueFreshness::readableForAccount($b->serverId); }
-        catch (\Throwable) { $freshness = null; }
+        $freshness = CatalogueFreshness::readable();
         $out = [];
         foreach ($names as $name) {
             try {

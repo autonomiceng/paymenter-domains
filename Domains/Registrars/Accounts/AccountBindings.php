@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environme
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
@@ -141,7 +140,6 @@ final class AccountBindings
     private function scheduleReads(AccountBinding $binding, bool $newAccount): void
     {
         if ($newAccount && Schema::hasTable('domains_runtime_turns')) {
-            ReminderSchedules::enroll($binding->serverId);
         }
         if (app()->bound(Runtime::class)) {
             // The verified save has committed. The regular schedule recovers a missed queue hint.

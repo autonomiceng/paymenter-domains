@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,SalesPolic
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SiteRules};
 /** Saved facts only. No reader factory, credentials or provider calls. */
 final class TldFacts
 {
@@ -240,6 +240,7 @@ final class TldFacts
                 if($r['action']==='Edit renewal schedule'){$change=self::scheduleChange((array)($r['before']['renewal_billing']??[]),(array)($r['after']['renewal_billing']??[]))??$change;}
                 if($r['action']==='Sync TLD prices'&&is_string($r['input']['ending']??null)){$change.=' for .'.$r['input']['ending'];}
                 $detail=[];
+                if(($rule=SiteRules::change($r))!==null){[$change,$line]=$rule;if($line!==null){$detail[]=$line;}}
                 if($r['action']==='catalogue_republish'){$detail[]='.'. $r['tld'].': Prices recalculated using the current pricing and sales settings.';}
                 if($r['action']==='catalogue_feed'){$detail[]='.'. $r['tld'].': Registrar costs checked.';}
                 if($r['action']==='catalogue_facts'){$detail[]='.'. $r['tld'].': Registrar terms and requirements checked.';}
@@ -284,13 +285,11 @@ final class TldFacts
             },array_reverse(array_values($rows)));
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return null;}
     }
-    /** Account history: settings and price changes plus reminder email changes, newest first. Back-to-back system
-     * runs of one kind read as one row with a count, so they don't push staff changes off the first page. */
+    /** Account history: settings and price changes, newest first. Back-to-back system runs of one kind read as one
+     * row with a count, so they don't push staff changes off the first page. */
     public static function accountHistory(int $serverId): ?array
     {
         $rows=self::history($serverId);if($rows===null){return null;}
-        $reminders=self::reminderHistory($serverId);if($reminders===null){return null;}
-        $rows=[...$rows,...$reminders];
         usort($rows,static fn(array $a,array $b)=>self::historyTime($b['time'])<=>self::historyTime($a['time']));
         return self::group($rows);
     }
@@ -327,24 +326,6 @@ final class TldFacts
         if($changed('scheduled')){return 'Renewals turned '.($after['scheduled']?'on':'off');}
         if($changed('manual')){return 'Customer can renew early turned '.($after['manual']?'on':'off');}
         return null;
-    }
-    /** Reminder emails switch and schedule changes, from the reminder schedule's own audit. */
-    private static function reminderHistory(int $serverId): ?array
-    {
-        try{
-            $audit=\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($serverId,'reminders',100);
-        }catch(\Throwable){return null;}
-        $names=Staff::can('admin.users.view')?\App\Models\User::whereIn('id',array_column($audit,'actor_id'))->get(['id','first_name','last_name','email'])->mapWithKeys(fn($u)=>[$u->id=>trim($u->first_name.' '.$u->last_name)?:$u->email])->all():[];
-        $days=static fn($json)=>implode(', ',(array)(\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::storedDays($json)??[]))?:'none';
-        return array_values(array_filter(array_map(static function($e)use($names,$days):?array {
-            if(!is_array($e)||!is_string($e['at']??null)){return null;}
-            $b=(array)($e['before']??[]);$a=(array)($e['after']??[]);
-            $change=($b['enabled']??null)!==($a['enabled']??null)?'Reminder emails turned '.(($a['enabled']??false)?'on':'off'):'Reminder schedule changed';
-            $detail=$change==='Reminder schedule changed'?'Days before expiry: '.$days($a['before_days']??null).'; days after: '.$days($a['after_days']??null):'';
-            $reason=(string)($e['reason']??'');if(in_array($reason,['Turned on','Turned off'],true)){$reason='';}
-            try{$at=\Carbon\CarbonImmutable::parse($e['at'])->utc()->toIso8601String();}catch(\Throwable){return null;}
-            return ['time'=>$at,'change'=>$change,'reason'=>implode('. ',array_filter([$detail,$reason])),'by'=>isset($e['actor_id'])?($names[$e['actor_id']]??'Staff #'.$e['actor_id']):'System'];
-        },$audit)));
     }
     /** Plain causes for the stored catalogue failure codes. */
     public const CAUSES=['read_failed'=>'Registrar read failed','read_unavailable'=>'Registrar read failed',

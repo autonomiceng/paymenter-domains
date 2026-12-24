@@ -1,24 +1,24 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-// Account switches that reach customers ask first and say who the change reaches. The page click-through is in registrars-account-history-test.
+// Switches that reach customers ask first, both ways: opening the question changes nothing, and answering it saves.
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
-use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\{ReminderAction, SettingsActions};
+use Illuminate\Support\Facades\Auth;
+use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SiteRules, StaffSettingsWrites};
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
-Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY]));
-ReminderSchedules::enroll($server);
-fixtureReminderPolicy($server,['enabled'=>true]);
-$on=ReminderAction::toggle($server);
-expect($on->isConfirmationRequired(),'The Reminder emails switch asks first');
-same(['Turn off reminder emails?','Turn off','Customers stop getting renewal reminder emails for this account’s domains until you turn this back on.'],
-    [$on->getModalHeading(),$on->getModalSubmitActionLabel(),$on->getModalDescription()],'Turning reminders off says who it reaches');
-fixtureReminderPolicy($server,['enabled'=>false]);
-$off=ReminderAction::toggle($server);
-same(['Turn on reminder emails?','Turn on'],[$off->getModalHeading(),$off->getModalSubmitActionLabel()],'Turning reminders on asks first');
-expect(str_starts_with((string)$off->getModalDescription(),'Customers start getting renewal reminder emails'),'Turning reminders on says who it reaches: '.$off->getModalDescription());
+$staff=staffUser([Staff::VIEW,Staff::POLICY]);Auth::setUser($staff);
+app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings));
+$rule='reminders';
+foreach([1,2] as $turn){
+    $was=SiteRules::on($rule);$switch=siteAction($rule.'_switch');
+    $page=Livewire::actingAs($staff)->test(DomainSettings::class)->mountAction($switch)->assertActionMounted($switch);
+    same($was,SiteRules::on($rule),'Opening the question changes nothing: '.$rule);
+    $page->callMountedAction()->assertNotified();same(!$was,SiteRules::on($rule),'Answering it saves: '.$rule);
+}
 $popups=(new ReflectionClassConstant(SettingsActions::class,'POPUPS'))->getValue();
 same(['DNS, nameservers and contacts','DNS, nameservers and contacts'],[$popups['test_management']??null,$popups['live_management']??null],'The DNS, nameservers and contacts switch asks first');
 $warning=(new ReflectionMethod(SettingsActions::class,'switchWarning'))->invoke(null,'test_management',$server);

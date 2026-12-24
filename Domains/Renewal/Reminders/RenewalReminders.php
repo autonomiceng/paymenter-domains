@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
 /** Produces only scalar customer data from current locked holding/obligation evidence. */
 final class RenewalReminders
 {
-    public static function plan(array $l,object $schedule,\DateTimeImmutable $now,array &$alerts,AccountBindings $bindings):?array
+    public static function plan(array $l,array $schedule,\DateTimeImmutable $now,array &$alerts,AccountBindings $bindings):?array
     {
         $d=$l['domain'];
         if($d->adoptionPending()||RenewalOwnership::blocked($d)||!in_array($d->status,['active','grace','expired'],true)){return null;}
@@ -28,7 +28,7 @@ final class RenewalReminders
         return $billed??self::required($l,$schedule,$now);
     }
     /** ICANN requires the 30 day, 7 day and after-expiry notices for every name we hold, whatever its billing state (ERRP 2.1.1, 2.1.2). */
-    private static function required(array $l,object $schedule,\DateTimeImmutable $now):?array
+    private static function required(array $l,array $schedule,\DateTimeImmutable $now):?array
     {
         $days=BillingCalendar::daysLeft($l['domain']->provider_expires_at?->format('Y-m-d'),$now);
         $offset=$days===null?null:self::offset($schedule,$days);
@@ -49,9 +49,9 @@ final class RenewalReminders
             ->filter(fn($op)=>$op->safe_code!=='renewal_cancelled_unpaid'&&!RenewalReplacements::reviewed($op,$l['domain']));
     }
     /** The closest scheduled day, up to two days late. */
-    private static function offset(object $schedule,int $days):?int
+    private static function offset(array $schedule,int $days):?int
     {
-        $offsets=[...json_decode($schedule->before_days,true,8,JSON_THROW_ON_ERROR),...array_map(fn($v)=>-$v,json_decode($schedule->after_days,true,8,JSON_THROW_ON_ERROR))];
+        $offsets=[...$schedule['before'],...array_map(fn($v)=>-$v,$schedule['after'])];
         $due=array_filter($offsets,fn($offset)=>$offset>=$days&&$offset-$days<=2&&(($days<0)==($offset<0)));
         return $due?min($due):null;
     }
@@ -66,7 +66,7 @@ final class RenewalReminders
                 'can_turn_on'=>false],...$data]];
     }
     /** The before-expiry notice with invoice or auto-renew facts, or null without them. Raises the staff alerts on every check. */
-    private static function billed(array $l,object $schedule,\DateTimeImmutable $now,array &$alerts,AccountBindings $bindings):?array
+    private static function billed(array $l,array $schedule,\DateTimeImmutable $now,array &$alerts,AccountBindings $bindings):?array
     {
         $d=$l['domain'];$at=$now->getTimestamp();$utc=$now->setTimezone(new \DateTimeZone('UTC'));
         $alert=static function(string $code,?int $op=null)use(&$alerts,$d,$at):void {$alerts[]=ObligationAlerts::record($d,$code,$at,$op);};

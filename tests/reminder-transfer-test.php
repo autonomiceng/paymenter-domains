@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules,ReminderTemplates};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
     $template=NotificationTemplate::where('key',$key)->sole();$default=Reads::stockTemplates()[$key]['body'];
@@ -24,7 +24,7 @@ foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key)
     $template->update(['body'=>$default]);ReminderTemplates::ensure();same($default,$template->fresh()->body,'Transfer upgrade is stable');
 }
 $staff=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::POLICY]);
-foreach($tlds as $t){ReminderSchedules::enroll($t->server_id);ReminderSchedules::save($staff,$t->server_id,1,true,'60,30,7,1','3','transfer_test');}
+fixtureSaveReminders($staff, $tlds[0]->server_id, true, '60,30,7,1', '3', 'transfer_test');
 $reminders=new Reminders($clock,$bindings);$renders=[];
 // The day a notice shows is the last full one before the real cutoff, so nobody who trusts it is too late.
 $lastFullDay=static function(string $shown,\Paymenter\Extensions\Servers\Domains\Models\Operation $op)use($clock):bool{
@@ -33,7 +33,12 @@ $lastFullDay=static function(string $shown,\Paymenter\Extensions\Servers\Domains
 };
 foreach([0,1] as $i){
     $clock->instant=$now;$op=$newTransfer('transfer-notice-placeholder-'.$i.'.com',$i,true,false);$d=$op->domain;if($i===1){$op->update(['state'=>'held','safe_code'=>'contact_details_required']);}
+    if($i===1){fixtureReminders($tlds[0]->server_id, ['before_days'=>'[366]']);}
     expect($reminders->remind($d->id),'Paid transfer with missing code is notified for each holder');
+    if($i===1){
+        expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','reminder_failed')->whereNull('resolved_at')->exists(),'Unreadable days still alert staff');
+        fixtureReminders($tlds[0]->server_id, ['before_days'=>'[1,7,30,60]']);
+    }
     expect(Reads::transferAwaitsCode($op->domain->service),'Published read: the code request goes out');
     same(false,$reminders->remind($d->id),'Paid notice deduplicates');
     $mail=Mail::queued(DomainNotice::class)->last();same('domains_transfer_code_paid',$mail->emailTemplate->key,'Initial paid template');

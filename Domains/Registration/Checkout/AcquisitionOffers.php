@@ -3,13 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
-use App\Models\{Server, Setting};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, CatalogueActivation, Context, OfferState, Query};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\SalesPolicy, Models\Tld, Money\MoneyDisplay};
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, RetailLine};
 
 /** Public prices come only from the daily table. Checkout and invoice payment use OfferAdmission. */
@@ -151,16 +149,12 @@ final class AcquisitionOffers
         $policies = SalesPolicy::whereIn('tld', $endings)->when($serverId !== null, static fn ($q) => $q->where('server_id', $serverId))->get();
         $ids = $policies->pluck('server_id')->filter()->unique();
         $accounts = Account::whereIn('server_id', $ids)->get()->keyBy('server_id');
-        $settings = $transferOpen === null ? null : Setting::where('settingable_type', (new Server)->getMorphClass())
-            ->whereIn('settingable_id', $ids)->where('key', TransferPrecheck::ENDINGS_KEY)->get()->keyBy('settingable_id');
         $now = app(Clock::class)->now();
         foreach ($policies->groupBy('server_id') as $id => $group) {
             try {
                 $b = AccountBindings::binding($accounts[$id]);
                 $credential = $this->bindings->offerCredentialRevision($b);
             } catch (\PDOException $error) { throw $error; } catch (\Throwable) { continue; /* Missing/disabled/invalid account withdraws only its own endings. */ }
-            try { $savedEndings = $settings?->get($id)?->value; }
-            catch (\Throwable) { $savedEndings = ''; }
             $names = $group->pluck('tld')->all();
             foreach (array_filter([array_slice($names, 0, $first ?? 0), ...array_chunk(array_slice($names, $first ?? 0), $batch)]) as $names) {
                 $offers = $native = null; // the batch before this one
@@ -172,7 +166,7 @@ final class AcquisitionOffers
                 $native = $this->native->displayBatch($tlds->intersectByKeys($selling)->all());
                 foreach ($offers as $name => $rows) {
                     $tld = $tlds[$name] ?? null;
-                    if ($settings !== null && ($rows['transfer:1'] ?? null)?->transferOpen($savedEndings, $now)) {
+                    if ($transferOpen !== null && ($rows['transfer:1'] ?? null)?->transferOpen($now)) {
                         $transferOpen[$name] = true;
                     }
                     foreach ($rows as $key => $row) {

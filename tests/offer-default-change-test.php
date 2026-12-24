@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-// Native fixture: a change to Default for new TLDs never takes a TLD off sale while the account republishes.
+// Native fixture: a change to TLD defaults never takes a TLD off sale while the account republishes.
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';

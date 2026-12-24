@@ -19,7 +19,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{NativeServerGuard, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Missing,Reader,StaffTime};
@@ -35,7 +34,7 @@ final class AccountChecklist
     /** The worker runs every minute; no run for this long means it stopped. */
     public const WORKER_STALE_SECONDS=900;
     public const TRANSFER_LABEL='Transfers (Experimental)';
-    private const PRICES='Refreshes daily while the scheduler and queue worker run. If prices stop updating, check the full scheduler runs.';
+    private const PRICES='Prices sync daily. If updates stop, check the scheduler and background worker.';
     private const PAYMENTS='Starts domain orders when an invoice is paid. If it fails, restart the queue worker.';
     private const EDITOR='Adds the domain fields and warnings to Paymenter’s service page. If it fails, update Paymenter or Domains.';
     private const WORKER='Runs background work every minute: sending orders, retries and domain checks. If it stops, start the scheduler and the queue worker.';
@@ -53,7 +52,7 @@ final class AccountChecklist
     /** @return list<array> */
     public static function setup(Account $a,array $status,?StaffCatalogue $offers=null, ?\Closure $sales=null): array
     {
-        $check='Checks this site can log in to the registrar with the saved API details.';
+        $check='Tests the saved login with the registrar.';
         // One connection problem stops every request. The page's notice says it once, so no row repeats it.
         $paused=$status['paused']??false;
         $connection=$paused?[...self::row('API connection','Last worked '.StaffTime::at($at=RegistrarFacts::lastWorked($a)),null,null,$status['act']?'probe':null,$check),'fact'=>Fact::date($at,Reader::Staff,'Last worked')]:match($status['label']){AccountStatus::SET['connection_failed'][0]=>self::row('API connection','Connection failed','danger',$status['reason'],'probe',$check),
@@ -230,7 +229,7 @@ final class AccountChecklist
             // The read is done; the worker saves its prices over several turns.
             if($updated&&!empty($status['remaining'])){return [...self::row('TLD prices','Running',null,'Saving the latest prices.',null,self::PRICES),'buttons'=>self::priceButtons($a)];}
             $word=match($status['state']) {
-                'ready'=>$updated?self::priceAge($a,(int)$status['succeeded_at']):'Not read yet',
+                'ready'=>$updated?self::priceAge((int)$status['succeeded_at']):'Not read yet',
                 'idle'=>'Not read yet',
                 default=>ucfirst($status['state']),
             };
@@ -243,13 +242,13 @@ final class AccountChecklist
             return [...$row,'buttons'=>self::priceButtons($a)];
         }
         $synced=RegistrarFacts::lastSync((int)$a->server_id);
-        return [...self::row('TLD prices',$synced?self::priceAge($a,$synced):null,null,$synced?Sheet::moment($synced,'Updated'):'No price refresh has finished yet. Check Site setup and the background worker. Sync prices is an optional retry.',null,self::PRICES),'buttons'=>self::priceButtons($a)];
+        return [...self::row('TLD prices',$synced?self::priceAge($synced):null,null,$synced?Sheet::moment($synced,'Updated'):'No price refresh has finished yet. Check Site setup and the background worker. Sync prices is an optional retry.',null,self::PRICES),'buttons'=>self::priceButtons($a)];
     }
-    private static function priceAge(Account $account,int $updatedAt): string
+    private static function priceAge(int $updatedAt): string
     {
         $age=app(Clock::class)->now()->getTimestamp()-$updatedAt;
-        $freshness=CatalogueFreshness::readableForAccount((int)$account->server_id);
-        return $freshness===null ? 'Couldn’t read price age limit' : ($age<$freshness->maxAge()?'Ready':'Out of date');
+        $freshness=CatalogueFreshness::readable();
+        return $freshness===null ? 'Couldn’t read the maximum price age' : ($age<$freshness->maxAge()?'Ready':'Out of date');
     }
     /** Sync covers every TLD of the account at once. Staff who can't sync can still open the TLD list. */
     private static function priceButtons(Account $a): array
@@ -265,7 +264,6 @@ final class AccountChecklist
         foreach(['issue_days'=>['Invoice issued','How long before expiry the renewal invoice goes out.'],'due_days'=>['Invoice due','How long before expiry the customer must pay.']] as $key=>[$label,$help]){
             $rows[]=$billing[$key]===null?self::row($label,null,null,'Saved invoice days are invalid. New renewal invoices wait.','renewal_billing',$help):self::row($label,$billing[$key].' days before expiry',null,null,'renewal_billing',$help);
         }
-        $rows[]=self::row('Unpaid hold',UnpaidHoldSetting::minutes($server).' minutes',null,null,'unpaid_hold',SettingsActions::details('unpaid_hold'));
         $rows[]=self::renewEarly($server);
         try{$a=Account::where('server_id',$server)->sole();$binding=AccountBindings::binding($a);
             // Use the same effective sales projection as TLDs & pricing; don't fill the preview with unsold catalogue entries.
@@ -305,8 +303,6 @@ final class AccountChecklist
             'Whether the current registrar renewal terms are saved for each TLD you sell. They refresh on a schedule.'),
             'buttons'=>$attention?[Sheet::link('selected_terms','View TLDs needing attention',$url)]:[]];
         $rows[]=self::row('Scheduled renewals','1 year',null,null,null,'Scheduled renewal invoices remain annual.');
-        $rows[]=ReminderFacts::emails($server);
-        if(($schedule=ReminderFacts::scheduleRow($server))!==null){$rows[]=$schedule;}
         return $rows;
     }
     /** Failing checks first. @return array{failing:list<array>,passing:list<array>} */

@@ -27,7 +27,7 @@ use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SiteRules, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestSendLimit};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry,RegistrarFactories};
@@ -158,7 +158,6 @@ final class SettingsActions
     public static function details(string $name): ?string
     {
         return match($name){
-            'unpaid_hold'=>'After this time the order closes and anyone can buy the name. Orders with a payment in progress stay open.',
             'renewal_billing'=>'Invoices go out from the issue day until the due day for domains with auto-renew on. They need orders on and a confirmed expiry date.',
             'tld_settings'=>'More years or turning sales back on must match this account’s setup. Renewals stay on while customers own this TLD.',
             'seller'=>'Renewals stay with the registrar that holds the domain. If this one can’t sell, no other takes over. On some test accounts, this TLD’s cart items from the old registrar are removed.',
@@ -210,7 +209,7 @@ final class SettingsActions
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
     public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null): array
     {
-        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','late_renewal','processing','renew_early','renewal_billing','unpaid_hold','default_pricing']:['override','tld_settings','seller'];
+        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','late_renewal','processing','renew_early','renewal_billing','default_pricing']:['override','tld_settings','seller'];
         if($only!==null){$names=array_values(array_intersect($names,$only));}
         $target=fn()=>\App\Models\Server::find($server)?->name ?? 'Server #'.$server;
         foreach($names as $id){
@@ -326,10 +325,6 @@ final class SettingsActions
                 $fields[]=TextInput::make('issue_days')->label('Issue invoices this many days before expiry')->integer()->minValue(BillingCalendar::MIN_DUE + 1)->maxValue(BillingCalendar::MAX_ISSUE)->required()->default(fn()=>$billing()['issue_days']??BillingCalendar::DEFAULT_ISSUE)->helperText('Default '.BillingCalendar::DEFAULT_ISSUE.'. Must be more than the due days; at most '.BillingCalendar::MAX_ISSUE.'.')
                     ->rule(fn(\Filament\Schemas\Components\Utilities\Get $get)=>FieldRules::rule(static function(mixed $value,\Closure $fail)use($get):void {$due=filter_var($get('due_days'),FILTER_VALIDATE_INT);if($due!==false&&filter_var($value,FILTER_VALIDATE_INT)!==false&&(int)$value<=$due){$fail('Must be more than the due days ('.$due.').');}}));
                 $fields[]=TextInput::make('due_days')->label('Invoices fall due this many days before expiry')->integer()->minValue(BillingCalendar::MIN_DUE)->maxValue(BillingCalendar::MAX_ISSUE - 1)->required()->default(fn()=>$billing()['due_days']??BillingCalendar::DEFAULT_DUE)->helperText('Default '.BillingCalendar::DEFAULT_DUE.'. At least '.BillingCalendar::MIN_DUE.'.');
-            }
-            if($name==='unpaid_hold'){
-                $hold=\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting::class;
-                $fields[]=TextInput::make('minutes')->label('Minutes an unpaid order keeps its name')->integer()->minValue($hold::MIN)->maxValue($hold::MAX)->required()->default(fn()=>$hold::minutes($server))->helperText('Default '.$hold::DEFAULT.'. Between '.$hold::MIN.' and '.$hold::MAX.' (7 days).');
             }
             if($name==='enroll_sandbox'){
                 $fields[]=Hidden::make('environment')->default('test');
@@ -529,12 +524,12 @@ final class SettingsActions
         $servers=$followers->pluck('server_id')->unique()->values()->all();
         $prices=\Paymenter\Extensions\Servers\Domains\Models\Price::whereIn('server_id',$servers)->whereIn('tld',$followers->pluck('tld')->unique())->whereIn('action',Tld::ACTIONS)->where('currency','USD')->orderBy('id')->get()
             ->groupBy(fn($p)=>$p->server_id.':'.$p->registrar_key.':'.$p->account_fingerprint.':'.$p->tld);
-        $freshness=CatalogueFreshness::forAccounts($servers, omitInvalid: true);
+        $freshness=CatalogueFreshness::readable();
         $clock=app(Clock::class);
         $waiting=$followers->filter(function(Tld $t)use($accounts,$freshness,$clock,$prices):bool{
             $rows=$prices->get($t->server_id.':'.$t->registrar_key.':'.$t->account_fingerprint.':'.$t->tld,collect());
-            if(!isset($accounts[$t->server_id],$freshness[$t->server_id])){return true;}
-            try{return !Pricing::currentCosts($t,$rows,$freshness[$t->server_id],$clock);}
+            if($freshness===null||!isset($accounts[$t->server_id])){return true;}
+            try{return !Pricing::currentCosts($t,$rows,$freshness,$clock);}
             catch(\Throwable){return true;}
         });
         return ['default'=>SettingsCatalogue::followers(),'own'=>$tlds->count()-$followers->count(),'waiting'=>$waiting->pluck('tld')->unique()->values()->all(),'off'=>$off->values()->all()];
@@ -593,7 +588,6 @@ final class SettingsActions
         $billing=isset(self::SHARED[$id])||$id==='renewal_billing'?\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::read($server):[];
         return match(true){$id==='processing'=>['enabled'=>!self::switchOn($id,$server),'confirmed'=>true],
             $id==='renewal_billing'=>['scheduled'=>$billing['scheduled'],'manual'=>$billing['manual'],'confirmed'=>true],
-            $id==='unpaid_hold'=>['confirmed'=>true],
             $id==='renew_early'=>[...$billing,'manual'=>!$billing['manual'],'confirmed'=>true],
             in_array($id,self::SWITCHES,true)=>['accept'=>!self::switchOn($id,$server),...(str_starts_with($id,'test_')?['verified'=>true]:[])],default=>[]};
     }
@@ -609,7 +603,7 @@ final class SettingsActions
     private static function setupLabel(string $name,bool $connected): string
     {
         return match(true){$name==='late_renewal'=>'Late renewal',$name==='processing'=>'Orders',$name==='configure'=>$connected?'Edit API credentials':'Connect account',
-            $name==='call_limits'=>'Edit',$name==='renewal_billing'=>'Edit schedule',$name==='unpaid_hold'=>'Edit unpaid hold',$name==='default_pricing'=>'Default pricing',default=>Review::ACTIONS[$name]??$name};
+            $name==='call_limits'=>'Edit',$name==='renewal_billing'=>'Edit schedule',$name==='default_pricing'=>'Default pricing',default=>Review::ACTIONS[$name]??$name};
     }
     /** Dialog title: what the button does, as a question. */
     private static function setupHeading(string $name,bool $connected): string
@@ -720,6 +714,6 @@ final class SettingsActions
                 Accounts::RENEWAL_UNAVAILABLE['TEST']=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
                 Accounts::TRANSFER_UNAVAILABLE['Live']=>'Live transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
                 Accounts::TRANSFER_UNAVAILABLE['TEST']=>'Test transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
-                default=>match(true){$name==='probe'&&$error instanceof ReadDeferred=>'We’ve reached our API call limit. Try again later.',default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>!$error instanceof \DomainException?UnexpectedError::STAFF:'Check this page, then try again. If it fails again, open System checks on the registrar account.'}}};
+                default=>match(true){$name==='probe'&&$error instanceof ReadDeferred=>'We’ve reached our API call limit. Try again later.',default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>!$error instanceof \DomainException?UnexpectedError::STAFF:(isset(SiteRules::CHOICES[$name])?$error->getMessage():'Check this page, then try again. If it fails again, open System checks on the registrar account.')}}};
     }
 }

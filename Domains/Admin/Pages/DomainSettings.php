@@ -20,7 +20,9 @@ use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderDelivery;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\SuggestedEndings;
 /** Domains > Settings: every rule that holds for all registrar accounts, once. The rules staff can change come first, the fixed outcomes last. */
 class DomainSettings extends SettingsPage
@@ -46,14 +48,23 @@ class DomainSettings extends SettingsPage
     {
         Staff::requireView();
         return [
-            Section::make('Prices',[$this->defaultPricing()]),
+            Section::make('Prices',[$this->defaultPricing(),
+                self::rule('price_freshness',SiteRuleActions::priceAge(),'Older registrar prices block new orders.')->help('Prices sync daily.')]),
             Section::make('New orders',[
                 SettingsRow::make('Search suggestions',Value::fact(Fact::names(array_map(static fn(string $ending)=>'.'.$ending,SuggestedEndings::saved()))))
                     ->actions(Sheet::edit(SiteRuleActions::searchSuggestions(),'Search suggestions'))->help('After the requested name, we check these TLDs in order.'),
-                self::orderReview()]),
+                self::orderReview(),
+                self::rule('unpaid_hold',SiteRuleActions::unpaidOrders(),'Orders stay open while payment is in progress.')->help('Once an order closes, another customer can order the same name here.')]),
+            Section::make('Renewals',[self::reminders()]),
             Section::make('DNS',$this->dns()),
             self::paidOrders(),
         ];
+    }
+    /** One rule's saved value with its form. */
+    private static function rule(string $rule,Action $edit,?string $sub=null): SettingsRow
+    {
+        $value=SiteRules::describe($rule,SiteRules::read($rule));$label=SiteRules::LABELS[$rule];
+        return SettingsRow::make($label,$value===null?Value::state(State::CouldntRead,Reader::Staff,'Edit it to save a new value.'):Value::fact(Fact::words($value),$sub))->actions(Sheet::edit($edit,$label));
     }
     private function defaultPricing(): SettingsRow
     {
@@ -67,6 +78,15 @@ class DomainSettings extends SettingsPage
         return SettingsRow::make('Order review',$limits===null?Value::state(State::CouldntRead,Reader::Staff,'Staff review every order until you save a new value.')
             :Value::fact(Fact::words('Over '.MoneyDisplay::charge(PricingRule::decimal($limits['limit_minor'])).' per order'),'Staff review larger orders unless the customer has a payment older than '.$limits['age_days'].' '.($limits['age_days']===1?'day':'days').'.'))
             ->actions(Sheet::edit(SiteRuleActions::orderReview(),'Order review'))->help('Payment history decides, even for an old account.');
+    }
+    /** The saved days stay in view while the emails are off. */
+    private static function reminders(): SettingsRow
+    {
+        $saved=SiteRules::read('reminders');$edit=Sheet::edit(SiteRuleActions::reminders(),'Reminder emails');$on=$saved['enabled']??false;
+        $sub=($on?'':'Saved schedule: ').SiteRules::describe('reminders',$saved).($on&&ReminderDelivery::mailOff()?'. Mail is not set up. Set up and enable email in Settings → Mail.':'');
+        $row=$saved===null?SettingsRow::make('Reminder emails',Value::state(State::CouldntRead,Reader::Staff,'No reminders go out until you save new days.'))->actions($edit)
+            :SettingsRow::toggle('Reminder emails',$on,SiteRuleActions::toggle('reminders'),$sub)->also($edit);
+        return $row->help('We skip reminders while payment is in progress.');
     }
     /** @return list<Row> The resolver only for staff who may see DNS settings. */
     private function dns(): array

@@ -51,7 +51,7 @@ $writer = new RenewalWriter($binding, $features, $accepted, fn () => $engine, st
     return json_encode(['request' => ['operation' => $command], 'reply' => ['code' => 300, 'detail' => 'synthetic', 'domain' => 'native-history-placeholder.com', 'order_amount' => '8.95']]);
 });
 $completion = new RenewalCompletion($renewBindings, $clock);
-foreach (['domains_billing_enabled', 'domains_manual_renewals_enabled'] as $key) { $holding->service->product->server->settings()->updateOrCreate(['key' => $key], ['value' => true, 'type' => 'boolean']); }
+fixtureRules($holding->service->product->server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 $observeRenewal = static function () use ($clock,$ports,$binding): void {
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);
     $q=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');
@@ -70,7 +70,7 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
         config(['domains.namesilo_test.renewal' => true]);
         // NameSilo stops at 17:00 on 16 October in Los Angeles, so nobody can order one that day: not the owner, the schedule or staff.
         $day = static fn (string $at) => new DateTimeImmutable($at, new DateTimeZone('America/Los_Angeles'));
-        foreach ([Inventory::ISSUE_DAYS => BillingCalendar::MIN_DUE + 1, Inventory::DUE_DAYS => BillingCalendar::MIN_DUE] as $key => $days) { $holding->service->product->server->settings()->updateOrCreate(['key' => $key], ['value' => $days, 'type' => 'integer']); }
+        fixtureRules($holding->service->product->server, ['issue_days' => BillingCalendar::MIN_DUE + 1, 'due_days' => BillingCalendar::MIN_DUE]);
         $clock->instant = $day('2027-10-16T09:00:00');
         foreach (['owner page' => fn () => $billing->renewalChoices($holding->fresh()), 'owner' => fn () => $billing->invoice($holding->id, $user), 'schedule' => fn () => $billing->invoice($holding->id)] as $who => $order) {
             try { $order(); $reason = null; } catch (Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e) { $reason = $e->reason; }
@@ -94,7 +94,7 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
         foreach (['23:59:59' => -2, '00:00:00' => -1] as $time => $day) {
             $now = $clock->instant = new DateTimeImmutable($year.'-10-18T'.$time.'Z '.$day.' days'); $d = $holding->fresh();
             $payable[] = [(new PayCheck($bindings, $clock))->held($bill->fresh())['why'] ?? null, DomainStates::renewalInvoice($d, DomainStateInputs::one($d), $now)['action'],
-                DB::transaction(static function () use ($d, $now, $bindings) { $alerts = []; return RenewalReminders::plan(HoldingLocks::take($d), (object) ['before_days' => '[3]', 'after_days' => '[]'], $now, $alerts, $bindings)['data']['invoice'] ?? null; })];
+                DB::transaction(static function () use ($d, $now, $bindings) { $alerts = []; return RenewalReminders::plan(HoldingLocks::take($d), ['before' => [3], 'after' => []], $now, $alerts, $bindings)['data']['invoice'] ?? null; })];
         }
         same([[null, 'pay', true], ['deadline', null, null]], $payable, 'The invoice is payable until NameSilo\'s last moment'); $clock->instant = $ordered;
         $cycles->retireUnpaid($op->id);

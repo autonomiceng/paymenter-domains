@@ -14,18 +14,18 @@ use Illuminate\Support\Facades\{DB, Schema as Tables};
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
-use Paymenter\Extensions\Servers\Domains\Admin\Actions\ReminderAction;
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\SiteRuleActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, SettingsRow, Trace, Value};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Plain, Reader, State};
 use Paymenter\Extensions\Servers\Domains\Presentation\Codes\InvoiceStatus;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** The approved M0 panel kit drawn by the real pieces (Head, Value, Row, SettingsRow, Trace), so a skin can be checked
  * against the mock. Demo systems only: it opens while a seeded demo registrar account exists, and it is not in the menu.
- * Its data is made up and its buttons run nothing, except Edit reminders, which is the account page's own action on the
- * demo account. */
+ * Its data is made up and its buttons run nothing, except Edit reminder emails, which is the Settings page's own
+ * action. */
 class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
 {
     use \Filament\Tables\Concerns\InteractsWithTable;
@@ -152,7 +152,7 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
                     Row::make('Balance', Value::fact(Fact::money('1240.00')))->actions(self::kit('balance', 'Check balance'), Sheet::link('kit_funds', 'Add funds', '#kit-rows')),
                     SettingsRow::toggle('Auto-renew', true, self::kit('invoices', 'Auto-renew'), 'Paid by an invoice we email 30 days before expiry.'),
                     SettingsRow::make('Mode', Value::plain(Plain::Test))->help('Test and Live are separate registrar accounts, each with its own login, domains and money.'),
-                    SettingsRow::make('Reminder schedule', $this->reminderDays())->actions(Sheet::edit(ReminderAction::make($this->server), 'Reminder schedule')),
+                    SettingsRow::make('Reminder schedule', $this->reminderDays())->actions(Sheet::edit(SiteRuleActions::reminders(), 'Reminder schedule')),
                 ], null, 'kit-rows-account'),
             ], [
                 Sheet::section('Account', [
@@ -253,16 +253,11 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
     /** Every word of one tone, as staff read it. @param list<State> $states */
     private static function words(array $states): Component
     { return Html::make(new HtmlString('<div class="domains-panel-kit-words">'.implode('', array_map(static fn (State $s): string => Value::state($s, Reader::Staff)->toHtml(), $states)).'</div>')); }
-    /** The demo account's saved reminder days, read the way the account page reads them. */
+    /** The saved reminder days, read the way the Settings page reads them. */
     private function reminderDays(): Value
     {
-        $row = ReminderSchedules::read($this->server);
-        if ($row === null) { return Value::state(State::NotReadYet, Reader::Staff); }
-        $before = ReminderSchedules::storedDays($row->before_days);$after = ReminderSchedules::storedDays($row->after_days);
-        if ($before === null || $after === null) { return Value::state(State::CouldntRead, Reader::Staff, 'Saved reminder days can\'t be read.'); }
-        rsort($before, SORT_NUMERIC);sort($after, SORT_NUMERIC);
-        $days = Fact::days($before, $after);
-        return $days === null ? Value::plain(Plain::None) : Value::fact($days);
+        $days = SiteRules::describe('reminders', SiteRules::read('reminders'));
+        return $days === null ? Value::state(State::CouldntRead, Reader::Staff, 'Saved reminder days can\'t be read.') : Value::fact(Fact::words($days));
     }
     /** A kit button: a native action that runs nothing. $row names the row for screen readers ("Edit Nameservers"). */
     public static function kit(string $name, string $label, ?string $row = null): Action

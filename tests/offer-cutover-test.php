@@ -88,23 +88,21 @@ foreach ($nativePricesBefore as $id=>$values) {
     // The three-year Enom bracket costs 18.00, with a 30% markup.
     same($years===3?'23.40':number_format((float)$values[2],2,'.',''),number_format((float)$p->price,2,'.',''),'Current retail republishes without replacing bridge price rows');
 }
-// The real account row reuses the neighbouring permissions, one-use revision ticket and audit path.
+// The Settings row reuses the neighbouring permissions, one-use revision ticket and audit path.
 require_once __DIR__.'/Support/staff-tlds.php'; tldPanel();
-$accountPage = Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class, ['account'=>$binding->serverId]);
-$accountPage->assertSee('48 hours');
+$settingsPage = Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::class);
 $bulkClock->instant = $now->modify('+49 hours');
 same('stale_price',$ports->readOffers($q,Context::Staff)[0]->reason,'Default 48-hour bulk observation expires');
-$accountPage->mountAction(Filament\Actions\Testing\TestAction::make('price_freshness_'.$binding->serverId)->schemaComponent(true,'content'))->setActionData(['hours'=>72,'reason'=>'Allow a missed daily catalogue read'])->callMountedAction()->assertHasNoActionErrors();
+$settingsPage->mountAction(siteAction('price_freshness'))->assertActionDataSet(['hours'=>48])->setActionData(['hours'=>72,'reason'=>'Allow a missed daily catalogue read'])->callMountedAction()->assertHasNoActionErrors();
 // The saved policy invalidates publication; finish the local republish before checking offers.
 $ports->apply(Edit::republish($binding,'com'),$revision());
 same(true,$ports->readOffers($q,Context::Public)[0]->available,'Saving 72 hours changes freshness of the same original observation');
-same(72,\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::forAccount($binding->serverId)->hours,'Account setting is saved');
+same(72,\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness::current()->hours,'The site setting is saved');
 $bulkClock->instant = $now;
 $ageHistory = StaffSettingsReview::historyRows(App\Models\Server::findOrFail($binding->serverId));
 expect(count(array_filter($ageHistory,fn($h)=>($h['action']??null)===StaffSettingsReview::ACTIONS['price_freshness']))===1,'Setting save records its audited action');
 foreach ([23,169] as $hours) {
-    $review=new StaffSettingsReview($staff->id,$binding->serverId,null,'price_freshness',StaffSettingsReview::ticket($staff->id,$binding->serverId,null,'price_freshness',StaffSettingsReview::stamp($binding->serverId,null)),'Synthetic invalid freshness');
-    commerceReject(fn()=>app(StaffSettingsWrites::class)->run($review,['hours'=>$hours]));
+    commerceReject(fn()=>fixtureSaveRule($staff,'price_freshness',['hours'=>$hours]));
 }
 
 
