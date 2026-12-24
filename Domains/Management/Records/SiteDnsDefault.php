@@ -9,12 +9,12 @@ use App\Models\User;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Dns\{CompanyLabels, RoutingProfile};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
-/** The nameserver template selected for new registrations. */
+/** The nameserver template selected for new registrations with hosting. */
 final class SiteDnsDefault
 {
     public const KEY=SettingsInventory::SITE_DNS_TEMPLATE;
     public const MANAGE='admin.domains.settings.new_domain_dns';
-    public const MISSING='Choose a default nameserver template for new domains.';
+    public const MISSING='Choose a nameserver template for new domains with hosting.';
     public const REPLACE='Choose another template in Default nameservers first.';
     public const RETAINED='Can’t be used. Choose another template in Default nameservers.';
     public const ASK='Ask staff who can change the default nameservers.';

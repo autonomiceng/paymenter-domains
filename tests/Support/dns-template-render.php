@@ -10,7 +10,7 @@ use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\{EditConfiguration, ListConfiguration, ViewConfiguration};
-use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate};
 
 $off = DB::transaction(fn () => DnsTemplate::create(['name'=>'Previous hosting template','nameservers'=>['ns1.old.test','ns2.old.test'],
     'edited_by'=>$manager->id,'reason'=>'Synthetic former template']));
@@ -20,7 +20,11 @@ $manager->role->update(['permissions'=>[...$manager->role->permissions,\Paymente
     \Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::MANAGE]]);
 \Paymenter\Extensions\Servers\Domains\Admin\Support\DialogFooter::boot();
 panelTheme(getenv('PAYMENTER_TEST_FIXTURE'));
-foreach (['templates'=>[ListConfiguration::class,null], 'template'=>[ViewConfiguration::class,$off->id], 'edit'=>[EditConfiguration::class,$profile->id]] as $name=>[$class,$record]) {
+foreach (['enom','namesilo'] as $key) {
+    $server = App\Models\Server::create(['name'=>'Synthetic '.$key,'extension'=>'Domains','type'=>'server','enabled'=>true]);
+    Account::withVerifiedBindingWrite(fn () => Account::create(['server_id'=>$server->id,'registrar_key'=>$key,'environment'=>'test','stable_identity'=>'synthetic-'.$key,'processing_enabled'=>false]));
+}
+foreach (['settings'=>[Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::class,null], 'templates'=>[ListConfiguration::class,null], 'template'=>[ViewConfiguration::class,$off->id], 'edit'=>[EditConfiguration::class,$profile->id]] as $name=>[$class,$record]) {
     $page = Livewire::actingAs($manager)->test($class, $record ? ['record'=>$record] : []);
     $path = $argv[1].'/'.$name.'.html';
     writePanelPage($path, $page, implode('', $page->effects['partials'] ?? []));

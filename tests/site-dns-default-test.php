@@ -111,6 +111,12 @@ foreach([1,13]as$count){$refuse(fn()=>DB::transaction(fn()=>$default->fresh()->u
 $twelve=$make(12);SiteDnsDefault::save($manager,$twelve->id);same(12,count(SiteDnsDefault::profile()->nameservers),'Both connected registrars accept twelve');
 DB::transaction(fn()=>$twelve->fresh()->update(['nameservers'=>$servers(2),'revision'=>$twelve->revision+1]));
 same(2,count(SiteDnsDefault::profile()->nameservers),'Both connected registrars accept editing to two');
+// Each connected registrar's own set, which new domains without hosting get, is a row to read: marked, saved nowhere and without a page.
+$list=\Livewire\Livewire::actingAs($manager)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration::class)->instance();$table=$list->getTable();
+$rows=$list->getTableRecords();$said=static fn($row)=>trim(strip_tags((string)$table->getColumn('default')->record($row)->formatState($table->getColumn('default')->getState())));
+$own=$rows->reject(static fn($row)=>$row->exists)->values();$with=$said($rows->firstWhere('id',$twelve->id));$no=$said($rows->firstWhere('id',$replacement->id));
+same(array_map(static fn($key)=>\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($key)->nameservers,['enom','namesilo']),$own->pluck('nameservers')->all(),'One row for each connected registrar');
+foreach($own as $row){expect(!in_array($said($row),[$with,$no],true)&&$table->getRecordUrl($row)===null,'A registrar row says when its set is used and opens nothing');}
 // Hostname refusals are not server-count failures; no saved default means create/select recovery.
 try{SiteDnsDefault::validateRegistrars(['invalid host','ns2.example.test']);expect(false,'Invalid hostname refused');}
 catch(DomainException $e){expect(str_contains(strtolower($e->getMessage()),'hostname')&&!str_contains($e->getMessage(),'takes 2 to'),'Hostname refusal explains the relevant rule');}
