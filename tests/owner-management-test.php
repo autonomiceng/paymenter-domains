@@ -22,6 +22,8 @@ foreach (['ftp://example.org','https:///path','https://example.org/'.str_repeat(
     commerceReject(fn()=>$driver->validate('forwarding',['before'=>false,'target'=>$invalid],$d->domain));
 }
 $first='https://example.org';$next='http://example.org/shop?q=1';
+// A nameserver form opened while forwarding was off, sent once the forward is queued.
+$open=$post('nameservers',['nameservers'=>"ns1.example.net\nns2.example.net"]);
 foreach ([[$first,'','succeeded'],[false,'refused','rejected'],[$next,'','succeeded'],[false,'','succeeded'],[$first,'SetHosts','uncertain']] as [$target,$fault,$expected]) {
     Cache::flush();$state->calls=[];$state->fault=$fault;$row=$forward();
     $input=['digest'=>$row['digest']]+($target?['target'=>$target]:['stop'=>'1']);
@@ -29,6 +31,11 @@ foreach ([[$first,'','succeeded'],[false,'refused','rejected'],[$next,'','succee
     $op=$d->operations()->where('action','forwarding')->latest('id')->firstOrFail();
     $queued=$owners->present($d->fresh())->management;
     same([[],[]],[$queued['dns']['actions'],$queued['nameservers']['actions']],'A queued forward withholds competing editors');
+    if ($open) {
+        $had=$d->operations()->where('action','nameservers')->count();
+        $controller->manage($open,$d->id,'nameservers');$open=null;
+        same($had,$d->operations()->where('action','nameservers')->count(),'A queued forward refuses a nameserver form opened before it');
+    }
     same($expected,$management->run($op->id,$driver)->state,'Forwarding outcome');
     $management->run($op->id,$driver);
     same(1,count(array_filter($state->calls,fn($call)=>$call[0]==='SetHosts')),'A forward uses one host save');

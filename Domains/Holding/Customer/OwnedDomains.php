@@ -280,9 +280,10 @@ final readonly class OwnedDomains
                 if ($key===null || !$label) { continue; }
                 $locked=$entry->policy['management']['input']['locked']??null;
                 if ($entry->action==='lock' && is_bool($locked)) { $label.=$locked?' On':' Off'; }
-                // The same word staff read on the domain's Activity rail.
+                // The same word staff read on the domain's Activity rail. A forward under way says what its settings row says.
                 $word=RequestStatus::SET[$key][0];
-                $progress[]=['label'=>$label,'state'=>$word,'date'=>$entry->updated_at?->toIso8601String(),'note'=>$word==='Failed'?self::failure($entry):null,
+                $row=$entry->action==='forwarding' && $key==='in_progress'?ManagementProgress::for($d)['forwarding']??null:null;
+                $progress[]=['label'=>$label,'state'=>$word,'says'=>($row['id']??null)===(int)$entry->id?$row['text']:null,'date'=>$entry->updated_at?->toIso8601String(),'note'=>$word==='Failed'?self::failure($entry):null,
                     'noteComplete'=>$entry->action==='nameservers' && $entry->safe_code==='management_provider_refused' || $entry->action==='auth_code_email' && ManagementEvidence::staffFailed($entry),
                     'by'=>(int)$entry->authorized_by!==(int)$d->user_id?'Staff':null,'setting'=>ManagementProgress::setting($entry->action)];
             } catch (\Illuminate\Contracts\Encryption\DecryptException) {
@@ -359,7 +360,7 @@ final readonly class OwnedDomains
             if ($forward && isset($management['dns'])) {
                 $management['dns']['blocked']=$forward['blocked'];
                 if (isset($management['nameservers'])) { $management['nameservers']['risk']=$forward['risk']; }
-                if ($forward['show']) { $management['forwarding']=['label'=>'Forwarding']+$forward; }
+                if ($forward['show']) { $management['forwarding']=['label'=>'Forwarding','redirecting'=>$progressBySetting['forwarding']['redirecting']??false]+$forward; }
             }
             if (isset($management['ds'])) { $management['ds']['types']=$profile?->dsTypes??RegistrarProfile::COMMON_DS; }
         }
@@ -382,7 +383,6 @@ final readonly class OwnedDomains
             // While one change runs the registrar takes no other (DomainManagement::available refuses with its id), so the rows
             // the registrar supports keep their values and say when they open.
             $forwardPending=$progressBySetting['forwarding']['pending']??false;
-            if ($forwardPending) { $allowed=array_diff($allowed,['nameservers','dns','srv','forwarding']); }
             $busy=is_int($refused)?array_key_first(array_filter($progressBySetting,fn($row)=>$row['pending'])):null;
             $busyLabel=$busy===null?null:self::lowerKeepingAcronyms(collect($management)->first(fn($section,$key)=>ManagementProgress::setting($key)===$busy)['label']??str_replace('_',' ',$busy));
             foreach ($management as $key=>&$section) {

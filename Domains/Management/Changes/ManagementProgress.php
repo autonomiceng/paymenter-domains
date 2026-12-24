@@ -131,7 +131,11 @@ final class ManagementProgress
             ...($op->action==='auth_code_email'&&$op->state==='succeeded'?['accepted'=>true]:[]),
             ...($refused?['tone'=>'err','support'=>true]:[]),...($op->safe_code==='glue_host_exists'?['host'=>$op->policy['management']['input']['host']]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
         if ($pending && !$slow && !$sent && $op->state==='queued' && Operations::unclaimed($op) && !ManagementSequence::linked($op->policy['management'])) { $row['queued']=1; }
-        if ($op->action==='forwarding' && $op->state==='succeeded') { $row['stopped']=($op->policy['management']['input']['target']??null)===false; }
+        if ($op->action==='forwarding' && $op->state==='succeeded') {
+            $row['stopped']=($op->policy['management']['input']['target']??null)===false;
+            // Resolvers may keep the old answer this long after a stop.
+            $row['redirecting']=$row['stopped'] && $op->updated_at->getTimestamp()>now()->getTimestamp()-72*3600;
+        }
         if ($privacy || $op->action==='forwarding') {
             $row['unknown']=$op->state==='uncertain'||$op->safe_code==='management_unconfirmed'||ManagementEvidence::staffFailed($op);
             $row['refused']=$op->safe_code==='management_provider_refused' && !$pending;

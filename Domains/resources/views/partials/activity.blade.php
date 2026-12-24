@@ -15,7 +15,7 @@
         }
         return [
             'label' => ($step['url'] ?? null) ? $values::invoice($step['number']) : $step['label'],
-            'url' => $step['url'] ?? null, 'invoice' => $step['invoice'] ?? null, 'state' => $values::step($word), 'word' => $word, 'by' => $step['by'] ?? null,
+            'url' => $step['url'] ?? null, 'invoice' => $step['invoice'] ?? null, 'state' => $values::step($word), 'word' => $word, 'says' => $step['says'] ?? null, 'by' => $step['by'] ?? null,
             'reason' => $note, 'date' => $step['date'] ?? null, 'moment' => $step['moment'] ?? false,
         ];
     }, $domain->historySteps());

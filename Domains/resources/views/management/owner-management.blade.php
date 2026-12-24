@@ -63,6 +63,7 @@
 @elseif ($state === null)<a class="domains-a" href="{{ $domain->management['dns']['url'] }}">{{ $section['value'] }}</a>
 @else{{ $waiting ? 'Last confirmed · ' : '' }}{{ $section['value'] }}@endif
 @if ($p['refused'] ?? false)<span class="domains-sub"><span class="domains-tone-text-err">The registrar refused the change.</span>@if ($ticket) <a class="domains-a domains-nowrap" href="{{ $ticket }}">Open a ticket</a>@endif</span>
+@elseif ($state === false && $section['unavailable'])<span class="domains-sub">Setup unavailable with these DNS records.@if ($section['redirecting']) Visitors may still be redirected for up to 72 hours.@endif</span>
 @elseif (!$unknown && !$waiting && $p)<span class="domains-sub">{{ $p['text'] }}</span>@endif
 </span>
 @if ($waiting)<span class="domains-row__a domains-checking" role="status" data-management-pending="forwarding" data-operation="{{ $p['id'] }}">{{ $p['text'] }}</span>

@@ -139,9 +139,16 @@ $enabled=new class($binding,$wire) extends Management {
     public function capabilities(): Capabilities { return new Capabilities($this->binding,['forwarding'=>new Capability(Support::Supported)]); }
 };
 $first='https://example.org';$next='http://example.org/shop?q=1';
+// The key of a nameserver form opened while forwarding was off.
+$open=$key();
 foreach ([[false,$first,'','succeeded'],[$first,$next,'refused','rejected'],[$first,$next,'','succeeded'],[$next,false,'','succeeded'],[false,$first,'missing','uncertain']] as [$before,$target,$fault,$expected]) {
     $ms->calls=[];$ms->fault=$fault;Cache::flush();
     $op=$submit($d,$enabled,'forwarding',compact('before','target'));
+    if ($open) {
+        try { $management->request($user,$d->id,'nameservers',['nameservers'=>['ns1.example.net','ns2.example.net']],$open,$driver); throw new LogicException('A queued forward admitted a nameserver change'); }
+        catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementDeferred) { same(0,$d->operations()->where('action','nameservers')->count(),'A queued forward refuses a nameserver form opened before it'); }
+        $open=null;
+    }
     same($expected,$management->run($op->id,$enabled)->state,'Only an exact readback confirms the forward');
     $management->run($op->id,$enabled);
     $sent=array_values(array_filter($ms->calls,fn($call)=>in_array($call[0],['domainForward','changeNameServers'],true)));
