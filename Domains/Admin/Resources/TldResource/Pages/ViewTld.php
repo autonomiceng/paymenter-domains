@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages;
 use Filament\Actions\Action;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Sheet, TldRows};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldRegistrar};
@@ -19,7 +18,6 @@ class ViewTld extends RecordDetailPage
 {
     use Concerns\TldSalesPage;
     protected static string $resource=TldResource::class;
-    protected static ?SubNavigationPosition $subNavigationPosition=SubNavigationPosition::Top;
     public const CHOOSE_SELLER='Use More → Change registrar.';
     protected function actions(): array
     {
