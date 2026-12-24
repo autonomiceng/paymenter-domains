@@ -59,7 +59,7 @@ final class HistoryRecovery
         // A sealed renewal its worker still holds has no reply yet; that is not a lost one.
         if($op->action!=='renew'||self::values($op)===null||!in_array($op->state,OperationEvent::UNCONFIRMED,true)||Operations::worker($op)!==null){return null;}
         try{
-            $a=Account::where('server_id',$op->server_id)->sole();
+            $a=Account::pageOrFail((int)$op->server_id);
             if($a->environment!=='test'){return null;}
             $attempt=ReconciliationEvidence::attempt($op,$op->domain,AccountBindings::binding($a));
             return $attempt->replyLost()?$attempt:null;

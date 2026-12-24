@@ -241,7 +241,7 @@ final class RegistrarCheck
         if (!in_array($op->action, ['register', 'renew'], true) || self::readBeforeAnswer($op->registrar_key)) { return false; }
         try {
             if (CapturedChargeReview::hasProof($op)) { return false; }
-            $attempt = ReconciliationEvidence::attempt($op, $op->domain, AccountBindings::binding(Account::where('server_id', $op->server_id)->firstOrFail()));
+            $attempt = ReconciliationEvidence::attempt($op, $op->domain, AccountBindings::binding(Account::pageOrFail((int) $op->server_id)));
             return self::unreadable($op, $attempt, app(Clock::class)->now());
         } catch (DecryptException|\DomainException|\Illuminate\Database\Eloquent\ModelNotFoundException|\JsonException) { return false; }
     }
@@ -293,7 +293,7 @@ final class RegistrarCheck
         try {
             $now = app(Clock::class)->now();
             if (Operations::claimLive($op, $now, $renewal->attempt())) { return $check; }
-            $account = $known === null ? Account::where('server_id', $op->server_id)->sole() : $known['accounts']->sole();
+            $account = $known === null ? Account::pageOrFail((int) $op->server_id) : $known['accounts']->sole();
             $domain = $op->domain;
             if ($op->account_fingerprint !== $account->account_fingerprint || $op->account_fingerprint !== $domain->account_fingerprint
                 || $op->authority_generation !== $domain->authority_generation) { return $check; }

@@ -31,7 +31,7 @@ final class NextSteps
         if(in_array($reason,StaffCatalogue::STARTS,true)){return $this->stopped($t,$action,$once);}
         // Account reads and queue hints are per account, so the rows of one page share them.
         $server=(int)$t->server_id;
-        $binding=static function()use($server,&$once){return $once['binding'][$server]??=AccountBindings::binding(Account::where('server_id',$server)->sole());};
+        $binding=static function()use($server,&$once){return $once['binding'][$server]??=AccountBindings::binding(Account::pageOrFail($server));};
         $readable=function($b)use($server,&$once):bool {return $once['readable'][$server]??=$this->catalogue->readable($b);};
         if($reason==='publication_pending'&&$this->work){return $this->publication($binding,$server,$once,$queueRecovery,$now);}
         try{$facts=OfferState::facts($t->catalogue_facts);}catch(\Throwable){return self::missing('Check saved settings on .'.$t->tld.'.');}

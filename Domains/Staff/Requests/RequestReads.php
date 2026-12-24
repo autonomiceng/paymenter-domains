@@ -29,7 +29,8 @@ final class RequestReads
     public static function account(Operation $op): array
     {
         return self::once('account',$op,static function() use ($op): array {
-            $account=Account::where('server_id',$op->server_id)->where('registrar_key',$op->registrar_key)->where('account_fingerprint',$op->account_fingerprint)->first();
+            $account=Account::page((int)$op->server_id);
+            if ($account?->registrar_key!==$op->registrar_key||$account?->account_fingerprint!==$op->account_fingerprint) { $account=null; }
             $name=\App\Models\Server::whereKey($op->server_id)->value('name');
             if (!$name) { return ['value'=>null,'sub'=>'Registrar account not found. Check Registrars.','account'=>null]; }
             return ['value'=>$name,'sub'=>implode(', ',array_filter([Accounts::displayName($op->registrar_key),['test'=>'Test','live'=>'Live'][$account?->environment]??null])) ?: null,'account'=>$account];

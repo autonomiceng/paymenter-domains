@@ -16,7 +16,7 @@ final readonly class OwnerPorts
     private function read(Domain $domain): ManagementProtocol
     {
         if (!Accounts::known($domain->registrar_key)) { throw new \DomainException('Unsupported owner setup.'); }
-        $account = Account::where('server_id', $domain->server_id)->firstOrFail();
+        $account = Account::pageOrFail((int) $domain->server_id);
         $binding = AccountBindings::binding($account);
         if ($binding->fingerprint !== $domain->account_fingerprint || $binding->registrarKey !== $domain->registrar_key) { throw new \DomainException('Holding changed.'); }
         $port = $this->factory ? ($this->factory)($binding) : null;

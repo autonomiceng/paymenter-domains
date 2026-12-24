@@ -19,7 +19,7 @@ final class HolderPricing
     {
         if ($offers = $this->offers ?? Capabilities::routed()) {
             if ($currency !== 'USD') { throw new \DomainException('USD holder retail required.'); }
-            $b = AccountBindings::binding(Account::where('server_id', $domain->server_id)->sole());
+            $b = AccountBindings::binding(Account::pageOrFail((int) $domain->server_id));
             if ($domain->account_fingerprint !== $b->fingerprint || $domain->registrar_key !== $b->registrarKey) { throw new \DomainException('Holder binding changed.'); }
             return $offers->holder($b, $domain->tld, $lock ? ($locked ?? throw new \LogicException('Locked holding TLD required.')) : null);
         }
@@ -32,7 +32,7 @@ final class HolderPricing
         $memo = [];
         foreach (collect($domains)->where('price_mode', 'standard')->groupBy('server_id') as $server => $own) {
             try {
-                $b = AccountBindings::binding(Account::where('server_id', $server)->sole());
+                $b = AccountBindings::binding(Account::pageOrFail((int) $server));
                 $names = $own->where('account_fingerprint', $b->fingerprint)->where('registrar_key', $b->registrarKey)->pluck('tld')->unique()->values()->all();
                 foreach ((app(self::class)->offers ?? Capabilities::routed())->holders($b, $names) as $offer) { $memo['offers'][$server.'|'.$b->fingerprint.'|'.$offer->decision->tld] = $offer; }
             } catch (\Throwable) { /* One bad ending fails its account's read, so each is read by itself. */ }

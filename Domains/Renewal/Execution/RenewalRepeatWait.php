@@ -38,7 +38,7 @@ final class RenewalRepeatWait
             // Read recent candidates in bounded pages: invalid rows must not hide an authoritative completion.
             $ops = Operation::where('domain_id', $d->id)->where('action', 'renew')->whereNotNull('completed_at')
                 ->where('completed_at', '>', $now->setTimezone(new \DateTimeZone(date_default_timezone_get()))->modify('-'.$hours.' hours'))->lazyByIdDesc(100);
-            return self::next($d, $ops, $now, AccountBindings::binding(Account::where('server_id', $d->server_id)->sole()));
+            return self::next($d, $ops, $now, AccountBindings::binding(Account::pageOrFail((int) $d->server_id)));
         } catch (\Throwable $error) {
             \Illuminate\Support\Facades\Log::warning('Domains renewal wait unavailable.', ['exception_class' => $error::class]);
             throw $error;

@@ -54,7 +54,7 @@ final class SettingsCatalogue
     public static function allowedTerms(int $server,?int $tld): ?array
     {
         try{
-            $account=Account::where('server_id',$server)->sole();$t=Tld::findOrFail($tld);
+            $account=Account::pageOrFail($server);$t=Tld::findOrFail($tld);
             $catalogue=self::catalogue();
             $safe=$catalogue->restorable($t);$register=$safe['register'];
             $max=max(TermSupport::MIN_YEARS,$catalogue->setting($t,'max_years'),...$register);

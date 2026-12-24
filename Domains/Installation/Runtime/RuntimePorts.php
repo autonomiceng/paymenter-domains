@@ -63,7 +63,7 @@ final class RuntimePorts
     }
     private function boundComposition(AccountBinding $expected): array
     {
-        $binding = AccountBindings::binding(Account::where('server_id', $expected->serverId)->firstOrFail());
+        $binding = AccountBindings::binding(Account::pageOrFail($expected->serverId));
         $expected->requireMatch($binding);
         return $this->composition($binding);
     }

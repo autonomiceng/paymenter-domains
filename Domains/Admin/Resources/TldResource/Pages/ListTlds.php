@@ -22,7 +22,6 @@ class ListTlds extends RecordListPage
     protected static string $resource=TldResource::class;
     /** Request-scoped facts of the visible page and this reader's grants; protected, so never part of the Livewire snapshot. */
     protected ?array $visible=null;
-    protected array $demo=[];
     protected ?\Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants $read=null;
     public function getSubNavigation(): array{return StaffTabs::tlds('All TLDs');}
     public function getBreadcrumbs(): array{return [];}
@@ -60,7 +59,6 @@ class ListTlds extends RecordListPage
         }
         return $this->visible['facts'][$t->id]??TldFacts::page(collect([$t]),$this->grants())[$t->id];
     }
-    private function isDemo(Tld $t): ?Account{return $this->demo[$t->server_id]??=Account::where('server_id',$t->server_id)->first();}
     /** A price cell: the amount, or the one word for why there is none, with its cause on the line below. */
     private function price(Tld $t,string $field): Value
     {
@@ -88,7 +86,7 @@ class ListTlds extends RecordListPage
             Column::value('tld','TLD',fn(Tld $t): Value=>Value::fact(Fact::tlds([$t->tld])))->searchable()->sortable(),
             Column::value('account','Registrar account',fn(Tld $t): Value=>Value::fact(Fact::names([(string)$t->server->name]),
                 TldFacts::registrar($t->registrar_key).', '.strtolower($this->fact($t)['pricing']).($this->fact($t)['seller']===(int)$t->server_id?', new orders':'')))
-                ->demoOf(fn(Tld $t)=>$this->isDemo($t)),
+                ->demoOf(static fn(Tld $t)=>Account::page((int)$t->server_id)),
             Column::value('renewal','Renewal price',fn(Tld $t): Value=>$this->price($t,'retail'))->end(),
             Column::value('cost','Cost',fn(Tld $t): Value=>$this->price($t,'cost'))->end()->visibleWhen(fn()=>$this->grants()->costs),
             Column::value('holders','Domains',fn(Tld $t): Value=>Value::fact(Fact::count((int)$this->fact($t)['holders']))),
