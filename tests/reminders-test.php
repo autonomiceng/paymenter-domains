@@ -72,6 +72,13 @@ foreach(['expiry','cost','price','held','missing'] as $case){
     if($case!=='expiry'){same(in_array($case,['cost','price'],true)?true:null,Mail::queued(DomainNotice::class)->last()->data['invoice'],'Known issued invoice is independent of current quote/cost: '.$case);}
     $code=['expiry'=>'unknown_expiry','cost'=>'unknown_cost','price'=>'unknown_price','held'=>'held_obligation','missing'=>'missing_obligation'][$case];
     expect(DB::table('domains_obligation_alerts')->where('domain_id',$x->id)->where('code',$code)->exists(),'Durable staff alert: '.$case);
+    if($case==='missing'){
+        // Days that can't be read send nothing, but the renewal checks still run: the invoice is still missing.
+        $days=fixtureReminders()->before_days;fixtureReminders(['before_days'=>'[366]']);same(false,$reminders->remind((int)$x->id),'Unreadable days send no notice');
+        same([1,1],array_map(static fn(string $open)=>DB::table('domains_obligation_alerts')->where('domain_id',$x->id)->where('code',$open)->whereNull('resolved_at')->count(),['missing_obligation','reminder_failed']),
+            'Unreadable days keep the open missing invoice alert beside their own');
+        fixtureReminders(['before_days'=>$days]);
+    }
     DB::table('domains_prices')->where('id',$rate->id)->update($original);DB::table('domains_tlds')->where('id',$tld->id)->update(['catalogue_retained_annual_retail'=>$retained]);
 }
 // Owner Off sends expiry information without promising scheduled renewal or a new invoice.
