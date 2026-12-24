@@ -66,7 +66,7 @@ foreach($cases as$action=>$payload){
     same('succeeded',$management->run($op->id,$driver)->state,$action.' uses existing grant and typed readback');
     if($action==='ds_add'){same(1,count($owners->present($d->fresh())->management['ds']['records']),'Single DS tuple renders');}
     if($action==='ds_add'){
-        $refused(DsState::REMOVE,'while a DS record exists',[$move('other.example'),['registrar'=>'1']]);
+        $refused(DsState::REMOVE,'while a DS record exists',[$move('other.example'),['set'=>'registrar']]);
         // The record can also be read after the form was sent. The last check before the send ends the request.
         Cache::flush();$sent=$writes();$op=$management->run($submit($d,$driver,'nameservers',['nameservers'=>['ns1.other.example','ns2.other.example']])->id,$driver);
         same(['rejected','nameservers_ds',$sent],[$op->state,$op->safe_code,$writes()],'A queued switch is not sent');
@@ -115,12 +115,12 @@ same('rejected',$save('srv',$srv(8445),true),'The registrar refuses the SRV chan
 expect(!in_array($newest(),[$saved,$dnsFailed],true)&&str_contains($rowText(),$newest()),'The SRV failure names SRV records, not DNS records');
 $dto=$owners->present($d->fresh());
 same('The registrar confirmed the last DS record was deleted. DNSSEC is Off.',$dto->management['ds']['progress']['text']??null,'DNSSEC keeps its confirmed final-deletion status');expect(isset($dto->management['glue']),'Glue follows its own engine authority');
-// The day after the last DS record: saving the nameservers in use is no switch, and any other ones wait.
+// The day after the last DS record: the nameservers in use are no switch and send nothing, and any other ones wait.
 $passes=static function(string $host,string $when)use($controller,$post,&$d,&$driver,$management):void{
     Cache::flush();$before=Operation::count();$controller->manage($post('nameservers',['nameservers'=>$host]),$d->id,'nameservers');same($before+1,Operation::count(),$when);
     same('succeeded',$management->run($d->operations()->orderByDesc('id')->firstOrFail()->id,$driver)->state,$when.' and is made');
 };
-$passes(implode("\n",$ours),'The nameservers in use can be saved');
+$before=Operation::count();$controller->manage($post('nameservers',['nameservers'=>implode("\n",$ours)]),$d->id,'nameservers');same($before,Operation::count(),'The nameservers in use send nothing');
 $refused('You can switch on ','for the day after the last DS record',[$move('other.example')]);
 $clock->instant=$clock->now()->modify('+1 day +1 minute');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 $passes($move('other.example')['nameservers'],'A day later the switch passes');

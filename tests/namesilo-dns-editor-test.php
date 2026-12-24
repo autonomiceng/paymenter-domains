@@ -153,6 +153,13 @@ foreach([[$bad],[$ds[0],$bad]] as $rows){
     $read($rows);same([false,true],[isset(ObservationProjection::sections($d->fresh())['ds']),DsState::nameserversWait($d->fresh())],'A partly read DS list: '.count($rows));}
 same($remove,(function()use($move,$user,$d){try{$move('other.example.net',$user);}catch(OwnerFormValidation $e){return $e->messages($d->domain,[],$d->registrar_key)['nameservers'];}})(),'So a partly read list blocks the switch');
 same([302,1],$switch([]),'A domain without DS records can switch');
+// The nameserver editor's registrar choice, without script, shows this registrar's own nameservers to confirm: the ones the switch above sent.
+$own=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of('namesilo')->nameservers;
+$choose=static function()use(&$d,$user,$session,$controller):array{
+    $r=Request::create('/domains/'.$d->id.'/manage/nameservers','POST',['set'=>'registrar','confirmed'=>'1']);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);$r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':nameservers'));
+    return [$controller->manage($r,$d->id,'nameservers')->getStatusCode(),$r->input('nameservers'),$d->operations()->where('action','nameservers')->count()];
+};
+same([[422,implode("\n",$own),1],['nameservers'=>$own]],[$choose(),$d->operations()->where('action','nameservers')->sole()->payload],'The registrar choice asks first for this registrar\'s own nameservers');
 $read([$bad]);same(false,DsState::nameserversWait($d->fresh()),'After a whole list without records, an unread one proves nothing');
 $read([$ds[0],$bad]);same(true,DsState::nameserversWait($d->fresh()),'One valid record in a partly read list proves the domain is signed');$read([]);
 $op=$move('other.example.net',$staff);same('queued',$op->state,'So can it to any other nameservers');

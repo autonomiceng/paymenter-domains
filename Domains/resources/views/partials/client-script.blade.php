@@ -1,6 +1,6 @@
 {{-- Shared progressive enhancement adapted from Enom 444f31c; MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @once
-<p class="domains-sr" aria-live="polite" id="domains-live" data-nameservers-filled="{{ ucfirst(\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::nameservers()).' filled in. Save to apply them.' }}"></p>
+<p class="domains-sr" aria-live="polite" id="domains-live"></p>
 @verbatim
 <script>
 (() => {
@@ -93,12 +93,11 @@
             return true;
         };
         const servers = form.elements.nameservers;
-        form.querySelector('[data-fill-defaults]')?.addEventListener('click', event => {
-            event.preventDefault();
-            servers.value = form.dataset.defaultServers;
-            servers.dispatchEvent(new Event('input', {bubbles: true})); servers.focus();
-            if (live) live.textContent = live.dataset.nameserversFilled;
-        });
+        // The Nameservers editor: a ready set sends its own hosts in place of the typed ones, and Save stays off while the set in use is unchanged.
+        const sets = JSON.parse(form.dataset.sets || '{}'), inUse = form.dataset.inUse, save = form.querySelector('.domains-edit__buttons .domains-btn--primary');
+        const same = () => Boolean(inUse) && form.elements.set.value === inUse && (inUse !== 'custom' || servers.value.trim() === servers.defaultValue.trim());
+        if (inUse) { const mark = () => save.setAttribute('aria-disabled', same()); form.addEventListener('input', mark); mark(); }
+        let typed = null;
         // The same rules the server applies to a nameserver list (OwnerNameservers::parse), so a list it would refuse
         // says why inside the editor and never reaches the warning.
         const nameserverProblem = () => {
@@ -132,13 +131,14 @@
         // The warning takes the editor's place instead of opening on top of it. A close event from reopening an open
         // warning arrives after the warning is open again, so the editor stays hidden while it is.
         const editor = form.closest('dialog.domains-edit');
-        dialog.addEventListener('close', () => { if (!dialog.open) editor?.classList.remove('domains-edit--behind'); });
+        dialog.addEventListener('close', () => { if (!dialog.open) editor?.classList.remove('domains-edit--behind'); if (typed !== null) { servers.value = typed; typed = null; } });
         form.addEventListener('submit', event => {
             if (event.submitter?.name === 'confirmed') return;
-            if (!event.submitter?.hasAttribute('formnovalidate')) {
-                const problem = nameserverProblem();
-                if (problem) { event.preventDefault(); showProblem(problem); return; }
-            }
+            if (same()) { event.preventDefault(); return; }
+            const ready = sets[form.elements.set?.value];
+            if (ready) { typed ??= servers.value; servers.value = ready.join('\n'); }
+            const problem = nameserverProblem();
+            if (problem) { event.preventDefault(); showProblem(problem); return; }
             if (!needed()) return;
             event.preventDefault();
             if (servers) fill('nameservers', servers.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean));

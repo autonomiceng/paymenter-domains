@@ -81,7 +81,7 @@ final readonly class OwnedDnsController
         FormKeys::consume($request,'owner:'.$d->id.':dns');
         try {
             if (!$page->saved||$page->digest!==($in['digest']??null)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
-            $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,'nameservers',['registrar'=>'1','confirmed'=>'1'],$nonce);
+            $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,'nameservers',['set'=>'registrar','confirmed'=>'1'],$nonce);
             return redirect()->route('domains.domains.dns',[$d->id,'sent'=>$op->id]);
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
             UnexpectedError::log($error,'customer dns switch',$d->id);return $this->page($request,$d,$page,null,422,'failed');

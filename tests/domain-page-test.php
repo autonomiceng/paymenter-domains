@@ -148,12 +148,30 @@ same(['auth_code_email',false],[$page['auth_code_email']['opens'],isset($page['a
 foreach(['lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anchor){
     same(1,$dom->query('//*[@data-domains-key="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help: '.$id);
 }
-// Only support changes records on our own nameservers. No read sees them, so the row has a ticket link and no value, also after a failed read.
+// The DNS records row says who runs the DNS now. Only support changes records on our own nameservers, also after a failed read; another provider's row opens nothing.
+$elsewhere=static fn(string $host,bool $unread=false)=>['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>['kind'=>'dns','state'=>'unsupported','host'=>$host,'customer'=>'Who '.$host,'read_failed'=>$unread]];
 foreach([false,true]as$unread){
-    $m=$management();$m['dns']=['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>['kind'=>'dns','state'=>'unsupported','host'=>'ours','read_failed'=>$unread]];
-    $row=$read($domain(['management'=>$m]))['dns'];
-    same(['support',null,[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()]],[$row['opens'],$row['state'],$row['links']],'Records on our own nameservers');
+    $have=$management();$have['dns']=$elsewhere('ours',$unread);
+    $dnsRow=$read($domain(['management'=>$have]))['dns'];
+    same(['support','Who ours',[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()]],[$dnsRow['opens'],$dnsRow['value'],$dnsRow['links']],'Records on our own nameservers');
 }
+$have=$management();$have['dns']=$elsewhere('other');$have['ds']['actions']=[];$dnsRow=$read($domain(['management'=>$have]))['dns'];same([null,'Who other',[]],[$dnsRow['opens'],$dnsRow['value'],$dnsRow['links']],'Records at another provider');
+$dnsRow=$read($domain(['registrar'=>'Enom']))['dns'];same(['dns','Enom',[2]],[$dnsRow['opens'],$dnsRow['value'],$dnsRow['counts']],'Records at the registrar: its name, their count and the editor');
+// A nameserver change on its way: nobody knows yet who answers, whoever answered before.
+foreach([$management(),$have] as $was){
+    $dnsRow=$read($domain(['registrar'=>'Enom','management'=>array_replace_recursive($was,['nameservers'=>['progress'=>['id'=>9,'pending'=>true,'text'=>'Sending']]])]))['dns'];
+    same([null,\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->value,[]],[$dnsRow['opens'],$dnsRow['state'],$dnsRow['links']],'The DNS records row waits for a nameserver change');
+}
+// The nameserver editor offers the site's set, this registrar's own and Custom, with the one in use chosen. The registrar's choice counts the records it keeps and leads to them.
+$own=['dns1.registrar.example','dns2.registrar.example'];
+foreach([0,1,5] as $kept){foreach([true,false] as $idle){
+    $have=$management(['nameservers'=>['own'=>$own,'inUse'=>$idle?'site':'registrar'],'dns'=>['saved'=>$idle,'fixed'=>[]]]);$have['dns']['records']=array_fill(0,$kept,['name'=>'@','type'=>'A','address'=>'192.0.2.1']);
+    $owned=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($domain(['registrar'=>'Enom','management'=>$have]),['rows'=>[],'registrar_key'=>'namesilo','notice'=>null,'last_complete_at'=>null]);
+    $nsEditor=storefrontDom($render($owned,$summary($owned)));$choice=$nsEditor->query('//dialog[@id="edit-nameservers"]//form')->item(0);$line=$nsEditor->query('.//input[@name="set"][@value="registrar"]/following::p[1]',$choice)->item(0);
+    same([$kept,$have['dns']['url'],$idle?'site':'registrar',!$idle],[(int)preg_replace('/\D+/','',$line->textContent),$line->getElementsByTagName('a')->item(0)->getAttribute('href'),$nsEditor->query('.//input[@name="set"][@checked]/@value',$choice)->item(0)->value,isset($owned->management['dns'])],'The registrar choice counts '.$kept.' records, '.($idle?'saved':'in use'));
+    same([['site','registrar','custom'],['site'=>$have['nameservers']['defaultServers'],'registrar'=>$own]],[array_map(static fn($set)=>$set->value,iterator_to_array($nsEditor->query('.//input[@name="set"]/@value',$choice))),json_decode($choice->getAttribute('data-sets'),true)],'The sets are the site\'s and this registrar\'s own');
+}}
+$nsEditor=storefrontDom($render($plain=$domain(),$summary($plain)));same(['site','custom'],array_map(static fn($set)=>$set->value,iterator_to_array($nsEditor->query('//dialog[@id="edit-nameservers"]//input[@name="set"]/@value'))),'A registrar without nameservers of its own is no choice');
 // Editors open in a dialog; without script the link opens it on the server.
 same(['/domains/1?edit=nameservers#edit-nameservers'],$page['nameservers']['links'],'Change opens the editor');
 same(1,$dom->query('//dialog[@id="edit-nameservers"][not(@open)]//textarea[@name="nameservers"]')->length,'Editor dialog closed by default');

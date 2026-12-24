@@ -16,6 +16,9 @@ final readonly class ManagementForms
     public const CONTACTS_RISK='Changing the owner’s name, organization or email can block transfers for 60 days.';
     public const RECORDS_RISK='Anything that uses these records, like your website or email, can stop working.';
     public const RECORDS_REQUIRED='Current records required.';
+    /** The warning before the registrar's own nameservers answer, by how many records it keeps. Null: nobody could count them. */
+    public static function ownRisk(?int $records): string
+    { return $records===0?'Your website and email won’t work until you add records here.':'Your website or email may stop working if records are missing.'; }
     public function __construct(private DomainManagement $management, private OwnerPorts $ports) {}
     public static function lockRisk(string $domain, ?string $transferOutDate = null): string
     {

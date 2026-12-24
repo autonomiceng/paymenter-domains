@@ -136,8 +136,11 @@ same('refreshed',$observer->run($d->id),'Records are read on other nameservers t
 $dnsSend(['record'=>['type'=>'A','name'=>'www','value'=>'198.51.100.4']]);$finish();same(2,count($rows()),'A record is saved for later');same($theirs,$state->ns,'Saving a record leaves the nameservers');
 // The domain page leads here, and both panels count what is saved apart from what answers.
 $viewer=staffUser(['admin.domains.view']);$staff=static function()use(&$d,$viewer,$user):array{Auth::setUser($viewer);try{return DomainDecisions::for($d->fresh())['DNS records'];}finally{Auth::setUser($user);}};
-$found=$way();same(1,$found->length,'The domain page leads to the saved records');same('2',trim(preg_replace('/\D+/',' ',$found->item(0)->textContent)),'It counts them');same([2,2],[$staff()['saved'],\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($owners->present($d->fresh()),\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()))->management['dns']['prepared']??null],'Both panels count the same records');
-$known=$d->fresh()->observation;$without('srv');same([null,null],[$names($way()->item(0)->textContent),$names($staff()['value'])],'Neither panel counts them while the SRV list is unread');$d->fresh()->update(['observation'=>$known]);
+$kept=static fn()=>\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($owners->present($d->fresh()),\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()))->management['nameservers']['kept'];
+$row=domainPage($page())['dns'];same([null,[],[]],[$row['opens'],$row['links'],$row['counts']],'The DNS records row of another provider opens and counts nothing');
+same([2,2,route('domains.domains.dns',$d->id)],[$staff()['saved'],...array_values(array_reverse($kept()))],'Both panels count the same records, and the nameserver editor leads to them');
+$notice=domainPage($dnsOpen()->getContent())['notice'];same([false,true,[]],[$saved()['ours'],$notice['blocked'],$notice['links']],'The page says another provider answers, and its one step waits for the DS record');
+$known=$d->fresh()->observation;$without('srv');same([null,null],[$kept()['count'],$names($staff()['value'])],'Neither panel counts them while the SRV list is unread');$d->fresh()->update(['observation'=>$known]);
 // owner-record-errors-test.php has the same rule in the ordinary nameserver form, staff-domain-record-edits-test.php in the staff form.
 $switch=static function(string $why)use($dnsSend,$refused,$rows,$saved):void{
     $before=Operation::count();$count=count($rows());$refused($dnsSend(['do'=>'switch']),$why);
@@ -148,7 +151,8 @@ $known=$d->fresh()->observation;$unread=$known;unset($unread['records']['familie
 same('ds',$saved()['state'],'The page says what to remove first');same(0,storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog')->length,'No question while a DS record is there');$switch('A DS record blocks the switch');
 Cache::flush();same('succeeded',$management->run($submit($d,$driver,'ds_delete',['ds'=>$ds])->id,$driver)->state,'The DS record is removed');Cache::flush();
 $opens=$clock->now()->modify('+1 day')->getTimestamp();$clock->instant=$clock->now()->modify('+23 hours');same(['wait',$opens],[$saved()['state'],$saved()['wait']->getTimestamp()],'The page says from when');$switch('Less than a day after the DS record went');
-$clock->instant=$clock->now()->modify('+61 minutes');same(1,storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog[@open]//input[@name="do"][@value="switch"]')->length,'After a day the question opens');
+$clock->instant=$clock->now()->modify('+61 minutes');same(1,storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//form[input[@name="do"][@value="switch"]]//dialog[@open]//button[@name="confirmed"]')->length,'After a day the question opens');
+same([route('domains.domains.dns',$d->id).'?switch=1#confirm-nameservers'],domainPage($dnsOpen()->getContent())['notice']['links'],'The notice opens the question');
 $refused($dnsSend(['do'=>'switch','digest'=>str_repeat('a',64)]),'Another list than the one asked about');
 $later=$dnsOpen()->getOriginalContent()->getData()['page'];
 $response=$dnsSend(['do'=>'switch']);$op=$last();same(['nameservers',302],[$op->action,$response->getStatusCode()],'The switch is sent');
@@ -163,7 +167,11 @@ $state->fault='refused';Cache::flush();$management->run($op->id,$driver);$state-
 // One staff closed without the registrar's answer may have been made, so the page doesn't say it wasn't.
 $dnsSend(['do'=>'switch']);$op=$last();$state->apply=false;Cache::flush();same('uncertain',$management->run($op->id,$driver)->state,'This switch has no answer');$close($op);$state->apply=true;Cache::flush();
 same('unconfirmed',$dnsOpen(['sent'=>$op->id])->getOriginalContent()->getData()['page']->saved['state'],'A switch staff closed is not called unmade');
-$dnsSend(['do'=>'switch']);$state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'The switch was sent and has no answer yet');$ours=array_map(static fn($i)=>'dns'.$i.'.name-services.com',range(1,5));
+// The nameserver editor's registrar choice, without script: the first post shows this registrar's own nameservers, and confirming them sends the same switch.
+$ours=array_map(static fn($i)=>'dns'.$i.'.name-services.com',range(1,5));$before=Operation::count();$ask=$post('nameservers',['set'=>'registrar']);$asked=$controller->manage($ask,$d->id,'nameservers');
+$controller->manage($post('nameservers',['set'=>'registrar','nameservers'=>implode("\n",$ours)]),$d->id,'nameservers');
+same([422,implode("\n",$ours),$before+1,['nameservers'=>[],'use_default'=>true]],[$asked->getStatusCode(),$ask->input('nameservers'),Operation::count(),$last()->payload],'The registrar choice asks first, then sends this registrar\'s own nameservers');
+$state->apply=false;Cache::flush();same('uncertain',$management->run($last()->id,$driver)->state,'The switch was sent and has no answer yet');
 same([[$theirs,$ours,true],0],[$moved(),storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//dialog[@open]')->length],'The old nameservers are only the previous ones, and no second switch is offered');
 // A sync that already reads the new ones leaves no previous nameservers to name, in both directions.
 $synced=static function(array $to,string $why)use($clock,&$d,$moved):void{

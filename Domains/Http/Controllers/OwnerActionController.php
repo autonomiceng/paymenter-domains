@@ -80,10 +80,11 @@ final readonly class OwnerActionController
             if ($action==='contacts' && !hash_equals(OwnedDomains::contactsFormDigest($d),$contactsDigest??'')) {
                 throw new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
             }
-            if ($action==='nameservers' && ($p['fill_site_default']??null)==='1') {
-                $servers=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::choice($d,$this->ports)['servers'];
+            // A ready set is read when the form arrives. Its confirmation counts only for the hosts it showed.
+            if ($action==='nameservers' && in_array($set=$p['set']??null,['site','registrar'],true)) {
+                $servers=$set==='site'?\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::choice($d,$this->ports)['servers']:(Profiles::of($d->registrar_key)?->nameservers??[]);
                 if (!$servers) { throw new OwnerFormValidation(['nameservers']); }
-                unset($p['confirmed']);$request->request->remove('confirmed');
+                if (OwnerNameservers::lines($p['nameservers']??null)!==$servers) { unset($p['confirmed']);$request->request->remove('confirmed'); }
                 $p['nameservers']=implode("\n",$servers);
                 $request->request->set('nameservers',$p['nameservers']);
             }
