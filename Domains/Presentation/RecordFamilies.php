@@ -39,6 +39,8 @@ final class RecordFamilies
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;$had[$key]=$section['actions'];
+            // Contacts that cannot change now show the registrant last read, whatever was asked before. A running change keeps its own line.
+            if ($key==='contacts'&&!$section['actions']&&!isset($section['waiting'])&&!($section['progress']['pending']??false)) { $section['family_only']=true; }
             if ($key==='dns'&&$idle) { $section['idle']=$idle; }
             if ($key==='dns'&&isset($section['records'])&&self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)) { $section['partial']=true; }
             // A failed recheck can leave only the last confirmed DNS list for the owner to copy.
