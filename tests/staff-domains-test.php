@@ -314,7 +314,7 @@ $excluded=[
     'Rdap.php'=>['transfer_creation_lock','transfer_previous_lock'],
     'DomainObservation.php'=>['records_disabled'], // Manual result rendered by SyncDomainRecords; scheduled work passes readRecords:false.
     'AccountBindings.php'=>['matched','server_unavailable','server_disabled','not_configured','site_invalid','site_mismatch','configuration_unavailable'],
-    'RegistrarBalances.php'=>['rate_limited','configuration_unavailable','read_failed','test_call_refused'], // Balance facts.
+    'RegistrarBalances.php'=>['rate_limited','configuration_unavailable','read_failed','test_call_refused','not_answering'], // Balance facts.
     'AdoptionReader.php'=>['identity_unconfirmed','expiry_disagrees','read_failed','auto_renew_on','auto_renew_unknown',
         'expired','expiry_unconfirmed','state_unconfirmed'], // Adoption Review::LABELS presenter.
     'PublicRegistryReader.php'=>['no_expiry','facts','endpoint_failed','deferred'], // Result reason, distinct safe_code.

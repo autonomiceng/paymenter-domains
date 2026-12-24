@@ -57,6 +57,8 @@ $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.sec
 Illuminate\Support\Facades\Auth::setUser($staff);
 foreach ([['timeout',28,200,false],['connect',7,200,false],['tls',60,200,false],['http 503',0,503,false],['parse',0,200,true],['other',0,200,false]] as $index=>[$category,$errno,$status,$parse]) {
     Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');
+    // Each kind of lost reply is its own case. Two in a row would make the account wait, and the next order would not be sent.
+    DB::table('domains_read_budgets')->update(['down_since'=>null,'down_until'=>0]);
     $op=$new(placeholderComFixtureName('lost-reply-'.$index.'-placeholder.com'));
     $GLOBALS['failureErrno']=$errno;
     $expectedTimeout=$parse?24900:25000;

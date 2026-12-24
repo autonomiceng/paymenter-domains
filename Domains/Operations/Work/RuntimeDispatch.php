@@ -47,8 +47,8 @@ final readonly class RuntimeDispatch
     /** Both wakes and deliveries classify current authority and inputs; only delivery readmits a renewal. */
     public function route(Operation $op,bool $delivered,?RuntimePorts $ports=null): ?array
     {
-        // Nothing is claimed while the registrar refuses the login, so every request keeps its tries and money until it works.
-        if(!($account=Account::where('server_id',$op->server_id)->first())||AccountReadBudget::loginRefused((int)$op->server_id)){return null;}
+        // Nothing is claimed while the registrar refuses the login or does not answer, so every request keeps its tries and money until it works.
+        if(!($account=Account::where('server_id',$op->server_id)->first())||AccountReadBudget::loginRefused((int)$op->server_id)||AccountReadBudget::down((int)$op->server_id)){return null;}
         if(AcquisitionAttempt::key($op->action)!==null){
             if(!($route=$this->acquisition($op,$account,$delivered,$ports))){return null;}
         }else{
