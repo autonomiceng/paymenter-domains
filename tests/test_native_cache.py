@@ -37,6 +37,32 @@ class NativeCacheTests(unittest.TestCase):
                                     'Restoring mtime cannot hide a same-size edit')
                 self.assertEqual(digest.call_count, 2)
 
+    def test_named_test_runs_reuse_kept_digests_of_unchanged_files_and_complete_runs_hash_every_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, kept, pending = Path(temp)/'vendor', Path(temp)/'kept.json', Path(temp)/'pending.json'
+            root.mkdir()
+            for name in ('same', 'edited'):
+                (root/name).write_bytes(b'original')
+            expected = {name: hashlib.sha256(b'original').hexdigest() for name in ('same', 'edited')}
+            def run(reuse):
+                pending.unlink(missing_ok=True)
+                with mock.patch.dict(native._VENDOR_ADMISSIONS, clear=True), mock.patch.dict(native._VENDOR_WATCHES, clear=True), \
+                     mock.patch.object(native.hashlib, 'file_digest', wraps=native.hashlib.file_digest) as digest, \
+                     native.keep_admission(root, kept, pending, reuse=reuse):
+                    self.assertEqual(native.admitted_vendor_hashes(root, force=True), expected)
+                if pending.exists():
+                    pending.replace(kept)
+                    return digest.call_count, True
+                return digest.call_count, False
+            self.assertEqual(run(True), (2, True), 'Nothing kept yet')
+            self.assertEqual(run(True), (0, False), 'Unchanged files are not read again, and their digests not rewritten')
+            before = (root/'edited').stat()
+            (root/'edited').write_bytes(b'modified')
+            os.utime(root/'edited', ns=(before.st_atime_ns, before.st_mtime_ns))
+            expected['edited'] = hashlib.sha256(b'modified').hexdigest()
+            self.assertEqual(run(True), (1, True), 'A write that restores mtime still changes ctime')
+            self.assertEqual(run(False), (2, False), 'A complete run hashes every file itself')
+
     def test_ctime_change_during_a_scan_does_not_refuse_admission(self):
         # A chmod or chown elsewhere on a shared release tree changes only ctime mid-scan.
         class LaterCtime:

@@ -1,4 +1,4 @@
-"""Verify reuse and cleanup of the runner's extracted PHP suite image and kept vendor opcodes."""
+"""Verify reuse and cleanup of the runner's extracted PHP suite image and what runs keep of the vendor tree."""
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 import hashlib
 import json
@@ -69,46 +69,59 @@ esac
                     self.assertFalse(abandoned.exists())
                     self.assertEqual(exports.read_text().splitlines(), ['export']*count)
 
-    def test_vendor_opcodes_are_kept_only_from_a_finished_build_of_an_unchanged_dependency(self):
+    def test_vendor_opcodes_and_digests_are_kept_only_from_finished_writes_of_an_unchanged_dependency(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             vendor = root/'release/vendor'
             vendor.mkdir(parents=True)
             cache = root/'cache/domains-php-suite'
-            def run(image, *, built=True, unchanged=True, receipt=True):
+            def run(image, *, built=True, digests=None, unchanged=True, receipt=True):
                 output = Path(tempfile.mkdtemp(dir=root))
-                with php_suite.vendor_opcodes(image, ROOT, vendor, output) as (opcodes, kept):
-                    if not kept:
-                        self.assertEqual(opcodes, output/'vendor-opcodes')
+                env, mounts = {}, {}
+                with php_suite.kept_vendor(image, ROOT, vendor, output, env, mounts):
+                    opcodes = Path(env['DOMAINS_TEST_VENDOR_OPCODES'])
+                    if opcodes == output/'vendor-opcodes':
                         (opcodes/'system').mkdir()
                         (opcodes/'system/autoload.php.bin').write_text(image)
                         if built:
                             (opcodes/php_suite.VENDOR_BUILT).touch()
+                    if digests:
+                        (output/php_suite.VENDOR_DIGESTS).write_text(digests)
                     if receipt:
                         (output/'receipt.json').write_text(json.dumps({'dependency_unchanged': unchanged}))
-                self.assertFalse((output/'vendor-opcodes').exists(), 'A build is published or removed')
-                return opcodes, kept
+                self.assertEqual(sorted(path.name for path in output.iterdir()), ['receipt.json'] if receipt else [],
+                                 'What a run made is kept or removed')
+                return opcodes, Path(env['DOMAINS_TEST_VENDOR_DIGESTS']), mounts
             with mock.patch.dict(os.environ, XDG_CACHE_HOME=str(root/'cache')):
-                for refused in ({'built': False}, {'unchanged': False}, {'receipt': False}):
-                    self.assertFalse(run('sha256:first', **refused)[1])
-                    self.assertEqual(list(cache.glob('opcodes-*')), [], refused)
-                published, kept = run('sha256:first')
-                self.assertFalse(kept)
-                published, = cache.glob('opcodes-*')
-                stale = cache/'opcodes-stale'
-                stale.mkdir()
-                os.utime(stale, (0, 0))
-                os.utime(published, (0, 0))
-                self.assertEqual(run('sha256:first'), (published, True))
-                self.assertEqual((published/'system/autoload.php.bin').read_text(), 'sha256:first')
-                self.assertFalse(run('sha256:second')[1], 'Another image compiles its own')
-                self.assertFalse(stale.exists(), 'A key unused for a day is removed')
-                self.assertEqual(len(set(cache.glob('opcodes-*'))-{published}), 1, 'One used since stays')
-                with self.assertRaises(RuntimeError), php_suite.vendor_opcodes('sha256:third', ROOT, vendor, root) as (opcodes, _):
-                    (opcodes/php_suite.VENDOR_BUILT).touch()
+                for refused, kinds in (({'built': False}, ['digests']), ({'unchanged': False}, []), ({'receipt': False}, [])):
+                    run('sha256:first', digests='refused', **refused)
+                    self.assertEqual([path.name.split('-')[0] for path in cache.iterdir() if path.name != 'lock'], kinds, refused)
+                    for kept in cache.glob('digests-*'):
+                        kept.unlink()
+                run('sha256:first', digests='one')
+                opcodes, digests = cache.glob('opcodes-*'), cache.glob('digests-*')
+                (opcodes,), (digests,) = opcodes, digests
+                stale = [cache/'opcodes-stale', cache/'digests-stale']
+                stale[0].mkdir()
+                stale[1].touch()
+                for path in (*stale, opcodes, digests):
+                    os.utime(path, (0, 0))
+                self.assertEqual(run('sha256:first'), (opcodes, digests, {opcodes: opcodes, digests: digests}))
+                self.assertEqual(((opcodes/'system/autoload.php.bin').read_text(), digests.read_text()), ('sha256:first', 'one'))
+                self.assertEqual(run('sha256:first', digests='two')[0], opcodes, 'An opcode key keeps its first build')
+                self.assertEqual(digests.read_text(), 'two', 'Newer digests replace kept ones')
+                second, _, mounts = run('sha256:second')
+                self.assertEqual((second.parent, mounts), (root/second.parent.name, {digests: digests}),
+                                 'Another image compiles its own')
+                self.assertEqual([path.exists() for path in stale], [False, False], 'What no run used for a day is removed')
+                self.assertEqual(len(list(cache.glob('opcodes-*'))), 2, 'What a run used since stays')
+                env = {}
+                with self.assertRaises(RuntimeError), php_suite.kept_vendor('sha256:third', ROOT, vendor, root, env, {}):
+                    (Path(env['DOMAINS_TEST_VENDOR_OPCODES'])/php_suite.VENDOR_BUILT).touch()
+                    (root/php_suite.VENDOR_DIGESTS).write_text('three')
                     raise RuntimeError('run failed')
-                self.assertFalse((root/'vendor-opcodes').exists())
-                self.assertEqual(len(list(cache.glob('opcodes-*'))), 2)
+                self.assertEqual([(root/name).exists() for name in ('vendor-opcodes', php_suite.VENDOR_DIGESTS)], [False, False])
+                self.assertEqual((len(list(cache.glob('opcodes-*'))), digests.read_text()), (2, 'two'))
 
     def test_runs_read_the_shared_vendor_tree_from_kept_opcodes_and_compile_it_once(self):
         with tempfile.TemporaryDirectory() as directory:

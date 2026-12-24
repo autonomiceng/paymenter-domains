@@ -723,7 +723,7 @@ def main(*, launch=False):
                 mounted = Path(source).is_dir() and bool(os.statvfs(source).f_flag & os.ST_RDONLY)
                 shared = mounted or (args.jobs == 1 and bool(requested)
                                      and requested <= set(suites['native']) | set(suites['ui']))
-                snapshot = native.prepare(source, fixture, share_vendor=shared)
+                snapshot = test_workers.prepare_fixture(source, fixture, output, shared=shared, reuse=bool(args.only))
             dependency = (source, snapshot)
         binary = extension = None
         if selected != ['mariadb']:

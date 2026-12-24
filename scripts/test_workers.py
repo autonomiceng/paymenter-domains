@@ -25,7 +25,8 @@ TEST_SETTINGS = ['DOMAINS_TEST_JOBS', 'DOMAINS_TEST_FIXTURE_COSTS', *TEST_OPTION
 # Runner controls and test settings that reach commands; other DOMAINS_TEST_ values stay with the caller.
 RUNNER_ENV = ['DOMAINS_TEST_CGROUP', 'DOMAINS_TEST_BUDGET', 'DOMAINS_TEST_LIMITS', *TEST_SETTINGS]
 # Caller inputs the runner reads itself, and the names it sets for its own commands, which a nested run inherits.
-RUNNER_INPUTS = {'PAYMENTER_TEST_APP', 'DOMAINS_TEST_AE', 'DOMAINS_HOSTED_RUNC', 'DOMAINS_TEST_OVERLAY', 'DOMAINS_TEST_VENDOR_OPCODES'}
+RUNNER_INPUTS = {'PAYMENTER_TEST_APP', 'DOMAINS_TEST_AE', 'DOMAINS_HOSTED_RUNC', 'DOMAINS_TEST_OVERLAY',
+                 'DOMAINS_TEST_VENDOR_OPCODES', 'DOMAINS_TEST_VENDOR_DIGESTS'}
 # Databases the runner prepares once, each by the script that exports it. Later scripts start from earlier databases.
 SNAPSHOTS = {'tests/native-database.php': ['PAYMENTER_TEST'], 'tests/commerce-database.php': ['PAYMENTER_TEST_COMMERCE'],
              'tests/Support/export-catalogue.php': ['PAYMENTER_TEST_CATALOGUE'],
@@ -312,6 +313,16 @@ def prepare(env, output, root, script, writable, settings, options=(), *, adopt=
                 shutil.copytree(generated, Path(env['PAYMENTER_TEST_FIXTURE'])/area, dirs_exist_ok=True)
 
 
+def prepare_fixture(source, fixture, output, *, shared, reuse):
+    """native.prepare, admitting the vendor tree from DOMAINS_TEST_VENDOR_DIGESTS, the digests the host kept from earlier
+    runs (see php_suite.kept_vendor), when REUSE: only a run of named tests, never a complete one. Leaves what it
+    admitted in OUTPUT for the host to keep."""
+    if kept := os.environ.get('DOMAINS_TEST_VENDOR_DIGESTS'):
+        with native.keep_admission(Path(source)/'vendor', kept, output/php_suite.VENDOR_DIGESTS, reuse=reuse):
+            return native.prepare(source, fixture, share_vendor=shared)
+    return native.prepare(source, fixture, share_vendor=shared)
+
+
 def prepare_databases(env, output, root):
     """Export each shared starting database. Commands restore them into private in-memory databases."""
     directory = output/'databases'
@@ -324,7 +335,7 @@ def prepare_databases(env, output, root):
 
 def prepare_opcodes(env, output, root, *, whole):
     """Compile once the PHP and Blade sources native tests load, at the paths every command sees. The Paymenter
-    dependency's opcodes come from DOMAINS_TEST_VENDOR_OPCODES, kept between runs (see php_suite.vendor_opcodes), and
+    dependency's opcodes come from DOMAINS_TEST_VENDOR_OPCODES, kept between runs (see php_suite.kept_vendor), and
     are compiled into it only when it has none yet. Unless WHOLE, the rest is left for each command to compile."""
     opcodes = output/'opcodes'
     vendor = Path(env['PAYMENTER_TEST_FIXTURE'])/'vendor'
