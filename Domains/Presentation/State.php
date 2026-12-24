@@ -104,7 +104,7 @@ enum State: string implements HasLabel
             self::Paused => 'Paused', self::Stopped => 'Stopped', self::Cancelled => 'Cancelled', self::TransferredAway => 'Transferred away', self::Deleted => 'Deleted', self::NotRecognized => 'Not recognized', self::Unpaid => 'Unpaid',
             self::Checking => 'Checking', self::Queued => 'Queued', self::Running => 'Running', self::PendingRegistration => 'Pending registration',
             self::PendingTransfer => 'Pending transfer', self::UnderReview => 'Under review',
-            self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Orders off',
+            self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Requests off',
             self::ExpiresToday => 'Expires today', self::LowBalance => 'Low balance', self::BelowCost => 'Below cost', self::Delayed => 'Delayed', self::OutOfDate => 'Out of date',
             self::CouldntRead => 'Couldn\'t read', self::Failed => 'Failed', self::Suspended => 'Suspended', self::ConnectionFailed => 'Connection failed', self::Expired => 'Expired', self::Redemption => 'Redemption', self::Ending => 'Ending',
         };
