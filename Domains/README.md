@@ -24,9 +24,7 @@ The distributable license is [MIT](LICENSE).
 ## TLDs for sale
 
 Domains → TLDs & pricing → For sale lists the TLDs the Enom account offers, with one GetTLDList call. Terms and prices are read
-only for TLDs staff turn on. To hide TLDs we never want, list them in config `domains.hidden_endings`
-(for example `['xxx','zip']`). A hidden TLD stops selling, including one already on sale. It stays on the list as
-Renewals only, so names already held keep renewing.
+only for TLDs staff turn on.
 
 ## Contact support
 

@@ -31,7 +31,6 @@ final class SalesSetupReview
             StaffCommands::PRICE_UNREADABLE => 'The saved prices on this account cannot be read.',
             SalesSetupDraft::TERMS_UNSUPPORTED, OfferTerms::WIDENING_REQUIRED =>
                 'This registrar does not offer the requested terms. Check what to sell and the longest term.',
-            OfferTerms::HIDDEN => 'This TLD is hidden.',
             OfferReader::PRICE_BINDING_CHANGED => 'The saved prices belong to a different registrar account.',
             default => 'The saved TLD settings or prices could not be used. Check the TLD’s settings.',
         };

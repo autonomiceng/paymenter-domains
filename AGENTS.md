@@ -26,7 +26,7 @@ translate:
 
 | Code says | Pages say |
 | --- | --- |
-| ending, `tld` (`EndingChoices`, `SuggestedEndings`) | TLD |
+| ending, `tld` (`SuggestedEndings`) | TLD |
 | seller, sales policy (`SalesPolicy`, `domains_sales_policies`) | Registrar for new orders |
 | server, account (`Server`, `domains_accounts`) | Registrar account |
 | operation, attempt, intent (`Operation`, `domains_operations`) | Request |

@@ -164,7 +164,6 @@ final readonly class SalesSetupDraft
                 $source = $prices[$this->serverId.':'.$name] ?? collect();
                 $before = $this->snapshot($binding, $t, $account, $policy, $source, $retail[$t->id], $freshness, $dns[$binding->registrarKey]);
                 $evidence[] = [$name, $before->facts?->fresh($now), array_map(static fn ($c) => $c->fresh($now), $before->costs)];
-                if ($before->hidden) { throw new \DomainException(OfferTerms::HIDDEN); }
                 $intent = $before->intent->forSeller($this->actions, get_object_vars($before->intent));
                 if ($this->longest !== null) { $intent = new Intent(...[...get_object_vars($intent), 'longest' => $this->longest]); }
                 $facts = $before->facts;
@@ -302,7 +301,7 @@ final readonly class SalesSetupDraft
         }
         $projected = $needsWrite || $block !== null;
         $after = $projected ? new Snapshot($before->feed, $before->facts, $intent, $before->revision, $before->revision,
-            $quotes, $binding, $this->actions, true, $before->hidden, $row['retained_after'], siteNameservers: $before->siteNameservers) : $before;
+            $quotes, $binding, $this->actions, true, $row['retained_after'], siteNameservers: $before->siteNameservers) : $before;
         $terms = !$projected && isset($existing) ? $existing : $this->terms($after, $ready, $now, $projected ? null : $native, $block);
         foreach ($terms as $key => $term) {
             $row['prices'][$key] = ['before' => $before->retail[$key] ?? null, 'after' => $term['retail'],

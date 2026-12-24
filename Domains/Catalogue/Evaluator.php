@@ -41,7 +41,7 @@ final class Evaluator
     private function staffReason(Snapshot $offer, Query $query): ?string
     {
         $intent = $offer->intent; $action = $query->action; $term = $query->term;
-        if ($action !== 'renew' && $intent->salesPaused || $offer->hidden || !($intent->sell ?? $intent->defaultSell) || in_array($action, $intent->stops, true)) { return 'staff_stopped'; }
+        if ($action !== 'renew' && $intent->salesPaused || !($intent->sell ?? $intent->defaultSell) || in_array($action, $intent->stops, true)) { return 'staff_stopped'; }
         if ($action !== 'renew' && in_array('renew', $intent->stops, true)) { return 'renewal_stopped'; }
         if ($action === 'register' && $term > ($intent->longest ?? $intent->defaultLongest)
             || $action === 'transfer' && !($intent->transfers ?? $intent->defaultTransfers)) { return 'staff_term_stopped'; }
@@ -71,7 +71,7 @@ final class Evaluator
         if ($published === null || $offer->publishedIntent === null || $published->offer !== $revision->offer
             || $published->selection !== $revision->selection || $published->retailRule !== $revision->retailRule) { return null; }
         return new Snapshot($offer->feed, $offer->facts, $offer->publishedIntent, $revision, $revision, $offer->retail,
-            $offer->seller, $offer->sellerActions, $offer->accountReady, $offer->hidden, $offer->retainedAnnualRetail,
+            $offer->seller, $offer->sellerActions, $offer->accountReady, $offer->retainedAnnualRetail,
             siteNameservers: $offer->siteNameservers);
     }
 

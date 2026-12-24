@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Models\Tld;
 final class OfferTerms
 {
     public const WIDENING_REQUIRED='Explicit verified widening required.';
-    public const HIDDEN='This TLD is hidden.';
     public const PRICE_CHANGED='Price binding changed.';
     /** Staff may record pending intent; the evaluator still requires independent evidence before selling. */
     public static function intentRefusal(Edit $edit, Tld $t, array $defaults, \DateTimeImmutable $now): ?string
@@ -43,7 +42,6 @@ final class OfferTerms
             || $intentWidens || $transfer && !($intended($old) && $sellerBefore)
             || array_diff($old['stops'] ?? [], $new->stops) !== []
             || ($old['salesPaused'] ?? false) && !$new->salesPaused;
-        if ($sell && EndingChoices::hidden($t->tld)) { return self::HIDDEN; }
         if (!$widen) { return null; }
         // An override keeps the current seller's registration flag. Unbound edits retain their registration check.
         $register = $sellerEdit ? in_array('register', $edit->actions, true)

@@ -60,11 +60,6 @@ foreach ([$registration->acquisitionAttempt()->facts->token->attemptId,
     } finally { $db::rollBack(); }
 }
 config(['domains.enom_identity.environment'=>$priorEnvironment]);
-// Hiding a TLD stops new sales only. Names already held keep renewing.
-config(['domains.hidden_endings'=>['com']]);
-same('staff_stopped',$ports->readOffers(new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($b,['com'],'register'),\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->reason,'Hidden TLD takes no new registrations');
-same($d->domain,$authority->capture(new RenewalRequest($d->id,1,2,'2028-10-18','456'))[1],'Hidden TLD keeps renewing');
-config(['domains.hidden_endings'=>[]]);
 [$op,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-transient-placeholder.com')); [$engine,$writer,$completion]=$compose($b);
 same('pending',$engine->run($op->id,$writer)->state,'Original transient cycle sent');
 $state->fail=ReadCommand::Info;

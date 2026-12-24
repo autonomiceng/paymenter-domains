@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CurrentCost, PricingRule};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\EndingChoices;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit};
 
@@ -233,8 +232,7 @@ final class OfferState
         $facts = self::facts($tld->catalogue_facts);
         return new Snapshot(new FeedObserved($binding, $tld->tld, $costs), $facts, new Intent(...$intent),
             $revision, $publishing ? $revision : $published, $retail, $selected ? $binding : null, $actions,
-            $ready, hidden: EndingChoices::hidden($tld->tld),
-            retainedAnnualRetail: $retained, publishedIntent: $publishedIntent,
+            $ready, retainedAnnualRetail: $retained, publishedIntent: $publishedIntent,
             siteNameservers: $nameservers ?? \Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::serves($binding->registrarKey));
     }
 }

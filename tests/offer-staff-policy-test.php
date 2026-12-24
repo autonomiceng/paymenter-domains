@@ -61,7 +61,6 @@ $run('acceptance',['sell'=>['rule'=>['mode'=>'except','max_cost'=>null,'years'=>
 $routed->publish($id,$now);same('$20.00',$storefront->offer('com','register',1)['price'],'Republish applies the widened default to independently observed facts');
 same(1,count($result['rows']),'Only valid batch row applies');
 $before=StaffCommands::stamp($binding->serverId);commerceReject(fn()=>$run('acceptance',['sell'=>['choices'=>array_fill_keys(array_map(static fn($i)=>'ending'.$i,range(1,26)),'skip')]]));same($before,StaffCommands::stamp($binding->serverId),'Oversized batch writes nothing');
-config(['domains.hidden_endings'=>['com']]);commerceReject(fn()=>$run('acceptance',['sell'=>['choices'=>['com'=>'sell']]]));config(['domains.hidden_endings'=>[]]);
 // A checkbox cannot manufacture missing terms/registry facts when restoring a staff stop.
 $run('tld_settings',['enabled'=>true,'max_years'=>3,'register'=>false,'renew'=>true,'transfer'=>false],$id);
 $facts=Tld::find($id)->catalogue_facts;DB::table('domains_tlds')->where('id',$id)->update(['catalogue_facts'=>null]);$before=StaffCommands::stamp($binding->serverId);

@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Intent;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{EndingChoices, OfferTerms};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\StatusMark;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\{Models\OfferRow, Models\Tld, Money\MoneyDisplay};
@@ -103,8 +102,6 @@ final class SellTable
     /** The viewer's rights, read once for this table build: a cell or a saved-price read never asks again. */
     private function grants(): StaffGrants { return $this->grants??=Staff::requireView(); }
     public function rule(int $server): array { return $this->rules[$server]??=$this->source()->rule($server); }
-    /** Why this row can't be saved, or null when it can. */
-    public function blocked(OfferRow $row): ?string { return EndingChoices::hidden($row->tld)?OfferTerms::HIDDEN:null; }
     /** @return array{label:string,tone:string,next?:string|\Illuminate\Support\HtmlString,open?:?string,sellerChoice?:bool,feedWait?:bool,accountFailure?:bool,state?:string} */
     public function status(OfferRow $row): array
     {

@@ -14,7 +14,6 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\EndingChoices;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Partial};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage, Section};
@@ -276,8 +275,7 @@ class SetUpSales extends RecordDetailPage
         $this->problem = null;
         $review = $this->review;
         try {
-            if (self::stamp($this->records()) !== $this->origin['stamp']
-                || isset($this->origin['until']) && array_filter($this->selected, EndingChoices::hidden(...))) {
+            if (self::stamp($this->records()) !== $this->origin['stamp']) {
                 $this->updatedDraft();
                 $this->problem = self::SELECTION_CHANGED;
                 return;

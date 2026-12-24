@@ -128,8 +128,7 @@ final class Snapshots
             // The display batch read the site nameservers once; its register snapshot carries that fact.
             $dns=($all['register:1']??null)?->siteNameservers()??false;
             if(($block=StaffCatalogue::startFor($t,$raw,$d,$facts,$this->clock->now(),$policy,$dns)['block'])!==null){$reason=$block;}
-            elseif($reason==='staff_stopped'&&($raw['sell']??null)===null&&!($d['defaultSell']??true)&&($raw['stops']??[])===[]
-                &&!\Paymenter\Extensions\Servers\Domains\Catalogue\Publication\EndingChoices::hidden($t->tld)){$reason='not_sold_by_default';}
+            elseif($reason==='staff_stopped'&&($raw['sell']??null)===null&&!($d['defaultSell']??true)&&($raw['stops']??[])===[]){$reason='not_sold_by_default';}
         }
         return [$chosen,$reason,$sold,$facts,$stopped];
     }
