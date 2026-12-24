@@ -61,7 +61,6 @@ final class TldFacts
     public static function pricing(Tld $t): string
     { $catalogue=self::catalogue();return match($catalogue->own($t)){null=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL,
         false=>'Default pricing',true=>$catalogue->pricing((int)$t->server_id,$t)['mode']==='fixed'?'Fixed price':'Custom markup'}; }
-    /** Label from the already selected legacy page; no mode query per table row. */
 
     /** The renewal price row for one year, the row the list and the prices table show. */
     public static function renewal(array $rows): ?array
@@ -212,9 +211,9 @@ final class TldFacts
         'catalogue_republish'=>'Prices published','catalogue_feed'=>'Prices synced','catalogue_facts'=>'Terms checked',
         'catalogue_defaults'=>'Default sales settings changed','catalogue_override'=>'Sales settings changed',
         'catalogue_seller'=>'Registrar for new orders changed','catalogue_retail'=>'Renewal price changed','catalogue_sync'=>'Price sync queued'];
-    /** Large edits omit detail maps; older entries also omit whether the default changed. Neither proves a TLD was unaffected. */
+    /** Large edits omit detail maps, so they cannot prove a TLD was unaffected. */
     private static function unknownSalesScope(array $input): bool
-    {return !isset($input['rows'],$input['changes'])||!array_key_exists('rule_changed',$input);}
+    {return !isset($input['rows'],$input['changes']);}
     /** Newest first: time, change, reason and who made it. Null when the saved history can't be read. */
     public static function history(int $serverId,?int $tldId=null): ?array
     {
