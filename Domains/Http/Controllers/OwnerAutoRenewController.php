@@ -16,7 +16,7 @@ final readonly class OwnerAutoRenewController
         $this->owners->owned($request->user(),$domain);FormKeys::consume($request,"owner:$domain:keep");
         $response=redirect()->route('domains.domains.show',$domain);
         try{$this->preference->keep($request->user(),$domain);return $response;}
-        catch(\Throwable $error){UnexpectedError::log($error,'keep service',$domain);return $response->withErrors(['keep'=>'We couldn’t undo the cancellation. Reload the page or contact support.']);}
+        catch(\Throwable $error){UnexpectedError::log($error,'keep service',$domain,true);return $response->withErrors(['keep'=>'We couldn’t undo the cancellation. Reload the page or contact support.']);}
     }
     public function cancel(Request $request,int $domain)
     {
@@ -25,8 +25,8 @@ final readonly class OwnerAutoRenewController
         if(($request->request->all()['confirmed']??null)!=='1'){return $response->with('domains_confirm','cancel-order');}
         try{app(AcquisitionRetirement::class)->retire($domain,owner:$request->user());return $response;}
         catch(\Throwable $error){
-            UnexpectedError::log($error,'cancel order',$domain);
             $payment=$error->getMessage()===UnpaidAcquisitionProof::PAYMENT_SEEN;
+            UnexpectedError::log($error,'cancel order',$domain,!$payment);
             return $response->withErrors(['cancel-order'=>$payment?'A payment has started. Check the invoice and contact support to cancel the order.':'We couldn’t cancel the order. Reload the page or contact support.']);
         }
     }

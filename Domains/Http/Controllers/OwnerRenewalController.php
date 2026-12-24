@@ -27,7 +27,7 @@ final readonly class OwnerRenewalController
         if (!is_string($years)||!preg_match('/^[1-9][0-9]?$/',$years)) { return $this->failed($domain,'Choose how many years to renew for.'); }
         try { $invoice=$this->billing->invoice((int)$d->id,$request->user(),(int)$years,['expiry'=>$in['expiry']??null,'total'=>$in['totals'][$years]??null]); }
         catch (\Throwable $e) {
-            UnexpectedError::log($e,'customer renewal',$domain);
+            UnexpectedError::log($e,'customer renewal',$domain,self::refusal($e)===self::UNAVAILABLE);
             // Redemption: when the quote saved the read, the page already shows the restore step; a refusal notice would repeat it.
             // A read the holding no longer matches was not saved, so the refusal says it.
             if ($e instanceof \DomainException && $e->getMessage()===RenewalCode::Restore->value && RenewalRedemption::current($d->fresh())) { return redirect()->route('domains.domains.show',$domain); }

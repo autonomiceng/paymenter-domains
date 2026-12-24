@@ -59,9 +59,9 @@ final readonly class OwnedDnsController
             $wrong=[];foreach ($error->messages($d->domain,[],$d->registrar_key) as $field=>$text) { $wrong[substr(strrchr($field,'.'),1)]=$text; }
             return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,DnsRecord::typed(['type'=>$type]+$row,$d->domain)),'errors'=>$wrong],422);
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
-            UnexpectedError::log($error,'customer dns',$domain);
             // A delete whose record left the list has no form to come back to.
             $back=$row?DnsRecord::blank($type,$row):$old['row']??null;$said=self::said($error,$delete,($in['live']??null)===($page->saved?'1':'0')?!$page->saved:null,$page->moving!==null);
+            UnexpectedError::log($error,'customer dns',$domain,$said===UnexpectedError::CUSTOMER);
             return $this->page($request,$d,$page,$back?['key'=>$old['key']??null,'row'=>$back,'said'=>$said]:null,422,said:$back?null:$said);
         }
     }
@@ -85,7 +85,7 @@ final readonly class OwnedDnsController
             $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,'nameservers',['set'=>'registrar','confirmed'=>'1'],$nonce);
             return redirect()->route('domains.domains.dns',[$d->id,'sent'=>$op->id]);
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
-            UnexpectedError::log($error,'customer dns switch',$d->id);return $this->page($request,$d,$page,null,422,'failed');
+            UnexpectedError::log($error,'customer dns switch',$d->id,true);return $this->page($request,$d,$page,null,422,'failed');
         }
     }
     private function page(Request $request,Domain $d,DnsPage $page,?array $form,int $status=200,?string $switch=null,?string $said=null)
