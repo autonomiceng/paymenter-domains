@@ -48,15 +48,14 @@ $keys=[];$filtersRead=[];
 foreach ($cases as $case=>[$domain,$acquisition,$label,$reason]) {
     DB::table('domains_domains')->where('id',$d->id)->update([...$base,...$domain]);
     DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,...$acquisition]);
-    // All lists every domain that held a registration, ended ones included (mock 03: All 12 = Active 7, Under review 1, Inactive 4).
-    $all=$controller->index($request());$data=$all->getData();
-    same(1,$data['domains']->total(),'Default list: '.$case);
-    $list=storefrontDom($all->render());
-    if ($case==='cancelled') {
-        // An older ?status=cancelled link opens the Inactive tab, which lists the row.
-        $old=$controller->index($request(['status'=>'cancelled']));
-        same(['inactive',1],[$old->getData()['filter'],$old->getData()['domains']->total()],'An old cancelled link selects the Inactive tab');
+    $page=$controller->index($request());
+    $current=$case==='cancelled'?0:1;
+    same($current,$page->getData()['domains']->total(),'Default list: '.$case);
+    if (!$current) {
+        $page=$controller->index($request(['status'=>'cancelled']));
+        same(['inactive',1],[$page->getData()['filter'],$page->getData()['domains']->total()],'An old cancelled link selects the ended domain');
     }
+    $data=$page->getData();$list=storefrontDom($page->render());
     $row=$list->query('//tbody/tr')->item(0);
     $show=domainPage($controller->show($request(),$d->id)->render());
     $native=app()->make(NativePresenter::class,['owned'=>$owners])->service($user,(int)$d->service_id);
@@ -66,9 +65,9 @@ foreach ($cases as $case=>[$domain,$acquisition,$label,$reason]) {
     $reasons=['list'=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($list->query('td[@data-label="Status"]//*[contains(@class,"domains-panel-sub")]',$row)))];
     foreach ($reasons as $page=>$lines) { same($reason===null?[]:[$reason],$lines,'Same reason line on the '.$page.': '.$case); }
     // Status filters count and retain their members, including ended domains under inactive.
-    same([1,1],array_values($data['filterCounts']),'Numeric tab counts match the rows: '.$case);
+    same([$current,1],array_values($data['filterCounts']),'Numeric tab counts match the rows: '.$case);
     parse_str((string)parse_url($list->query('//a[contains(@class,"domains-tab")]/@href')->item(0)?->value??'',PHP_URL_QUERY),$first);
-    same('',(string)($first['status']??''),'The first tab is unfiltered: '.$case);
+    same('',(string)($first['status']??''),'The first tab opens Current: '.$case);
     parse_str((string)parse_url($list->query('//a[contains(@class,"domains-tab")]/@href')->item(1)?->value??'',PHP_URL_QUERY),$query);
     $key=(string)($query['status']??''); same($keys[$label]??$key,$key,'Every '.$label.' case opens the same tab: '.$case); $keys[$label]=$key;
     same(1,$data['filterCounts'][$key]??null,'The status link selects a counted filter: '.$case);

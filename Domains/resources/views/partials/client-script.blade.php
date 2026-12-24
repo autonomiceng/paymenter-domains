@@ -5,6 +5,13 @@
 <script>
 (() => {
     const live = document.getElementById('domains-live');
+    // A direct link can open a tab beyond the visible part of the strip.
+    document.querySelectorAll('.domains-tab[aria-current="true"]').forEach(async tab => {
+        await document.fonts.ready;
+        const strip = tab.parentElement, bounds = strip.getBoundingClientRect(), selected = tab.getBoundingClientRect();
+        if (selected.left < bounds.left) strip.scrollBy({left: Math.floor(selected.left - bounds.left), behavior: 'instant'});
+        else if (selected.right > bounds.right) strip.scrollBy({left: Math.ceil(selected.right - bounds.right), behavior: 'instant'});
+    });
     // The DNS record form: a new type asks the server for its own fields. Without script, Save does the same.
     document.addEventListener('change', async event => {
         const box = event.target.closest('[data-dns-record]');

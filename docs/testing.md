@@ -361,7 +361,7 @@ The extension entry and a server row activate native admin discovery, even for a
 
 `render-owned.py SHELL_DIR OUTPUT_DIR records` adds synthetic record/error/held/max-record and shared regression fixtures to the existing owner renderer. Paths are CLI arguments; the supplied site shell and assets remain external. Reference: MIT Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`, DNS/glue partials, DomainController record paths, shared styles/script and glue/single-DS regressions.
 
-These are presentation checks, not installed provider acceptance. DNS/SRV editing needs a complete current record read first. DNS tools remain opt-in. Enom glue shows only confirmed changes made here, not a complete provider list.
+These are presentation checks, not installed provider acceptance. DNS/SRV editing needs a complete current record read first. Enom glue shows only confirmed changes made here, not a complete provider list.
 
 ### Staff operation review
 

@@ -17,11 +17,8 @@ foreach([true,false] as $renewOpen){
         same(1,$dom->query('//dialog//button[@data-dialog-close and normalize-space(.)="Cancel"]')->length,'Script-opened renewal retains its close button');
     }
 }
-// A cancelled domain leads to Keep service where the host panel offers it, else to support.
-$ending=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($domain),'renewal'=>'Off','renewalOff'=>'cancellation','renewNow'=>[],'actions'=>['show'=>'/domains/1','keep'=>'/services/1']]);
-$link=static fn()=>domainPage(view('domains::management.owner-auto-renew-row',['domain'=>$ending,'summary'=>null,'support'=>'/support','keys'=>[]])->render())['auto_renew']['links'];
-same(['/support'],$link(),'Without the panel action the row leads to support');
-mkdir($panel=storage_path('framework/testing/panel-views/services'),0775,true);file_put_contents($panel.'/cancellation-actions.blade.php','');
-app('view')->addLocation(dirname($panel));app('view')->getFinder()->flush();
-same(['/services/1'],$link(),'With the panel action the row leads to Keep service');
+// Undoing the scheduled stop posts to this domain, even without a custom theme.
+$ending=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($domain),'renewal'=>'Off','renewalOff'=>'cancellation','renewNow'=>[],'actions'=>['show'=>'/domains/1','keep'=>'/domains/1/keep']]);
+$row=domainPage(view('domains::management.owner-auto-renew-row',['domain'=>$ending,'summary'=>null,'support'=>'/support','keys'=>['keep'=>'key']])->render())['auto_renew'];
+same(['keep',['/domains/1/keep'],[]],[$row['opens'],$row['forms'],$row['links']],'An ending domain has one local action');
 $nativeSuccessful=true;echo "Renewal dialog cancellation passed.\n";

@@ -29,10 +29,39 @@ foreach(['staff','cancellation'] as $stop){
     same(false,$held->fresh()->renewal_policy['owner_auto_renew'],'Refused HTTP toggle changes nothing');
     $html=$page($held);expect(!str_contains($html,'form-auto-renew')&&!str_contains($html,'Turn off auto-renew'),'Hard stop hides switch HTML: '.$stop);
     expect(!str_contains($html,'form="form-auto-renew"'),'Hard stop offers no customer renewal toggle: '.$stop);
-    same($cancel?route('services.show',$held->service_id):null,$dto->actions['keep']??null,'Only a cancellation at term end leads back to the service page: '.$stop);
+    same($cancel?route('domains.domains.keep',$held->id):null,$dto->actions['keep']??null,'Only a cancellation at term end can be withdrawn: '.$stop);
     if($cancel){DB::table('domains_domains')->where('id',$held->id)->update(['provenance'=>'adopted']);expect(!isset($owners->present($held->fresh())->actions['keep']),'A stop kept from the import offers no way back');
         DB::table('domains_domains')->where('id',$held->id)->update(['provenance'=>$held->provenance]);$cancel->update(['type'=>'immediate']);expect(!isset($owners->present($held->fresh())->actions['keep']),'An immediate cancellation offers no way back');}
     $cancel?->delete();
+}
+// A scheduled cancellation masks, but never overwrites, the customer's prior choice.
+$today=$clock->instant;
+foreach([false,true] as $on){
+    [$ending]=$holder($on?'last-day-keep-placeholder.com':'early-keep-placeholder.com');
+    if(!$on){$preference->set($user,$ending->id,false);}
+    $cancel=ServiceCancellation::create(['service_id'=>$ending->service_id,'type'=>'end_of_period','reason'=>'Synthetic']);
+    if($on){
+        $stale=$req($ending,[],intent:'keep');
+        foreach(['2027-10-11','2027-10-18'] as $day){
+            $clock->instant=new DateTimeImmutable($day.'T00:00:00Z');
+            $past=domainPage($page($ending));
+            same(['ending',false,null,[],[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()]],[$past['status']['state'],isset($past['renew_by']),$past['auto_renew']['opens'],$past['auto_renew']['links'],$past['keep_support']['links']],'After the billing window only support can help');
+        }
+        $clock->instant=new DateTimeImmutable('2027-10-11T00:00:00Z');
+        $controller->keep($stale,$ending->id);
+        expect($session->get('errors')?->has('keep')&&$cancel->fresh()!==null,'A stale form cannot withdraw the stop on the due date');
+        $clock->instant=new DateTimeImmutable('2027-10-10T23:59:00Z');
+    }
+    $before=domainPage($page($ending));
+    same(['ending','off','keep'],[$before['status']['state'],$before['auto_renew']['state'],$before['auto_renew']['opens']],'The end-of-period stop is reversible while billing can still issue');
+    commerceReject(fn()=>$preference->keep($other,$ending->id));
+    expect($cancel->fresh()!==null,'A different owner cannot withdraw the stop');
+    $post=$req($ending,[],intent:'keep');$session->forget('errors');
+    $controller->keep($post,$ending->id);
+    same([null,null,$on],[$session->get('errors'),$cancel->fresh(),$owners->present($ending->fresh())->autoRenew['enabled']??null],'Keeping restores the previous choice');
+    try{$controller->keep($post,$ending->id);expect(false,'Duplicate keep submission must be consumed');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(419,$e->getStatusCode(),'Keep key is single use');}
+    if($on){same('pending',$billing->invoice($ending->id)?->status,'The next scheduled run issues the kept renewal before the cutoff');}
+    $clock->instant=$today;
 }
 // All switch lifecycle refusals are checked at the write, independently of presentation.
 [$held]=$holder('owner-lifecycle-placeholder.com');$policy=$held->renewal_policy;

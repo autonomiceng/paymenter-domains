@@ -70,6 +70,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         };
         const pages = new Map([
             [localUrl('/'), 'search'],
+            [localUrl('/domains?status=inactive'), 'index'],
             [localUrl('/replace'), 'replace'],
             [localUrl('/replace-retry'), 'replace-retry'],
             [localUrl('/checkout'), 'checkout'],
@@ -129,6 +130,13 @@ const localUrl = path => new URL(path, localOrigin).href;
                 return typeof answer === 'string' ? {status: 'available', html: answer} : answer;
             })}});
         });
+        await page.goto(localUrl('/domains?status=inactive'));
+        await page.evaluate(async () => { await document.fonts.ready; });
+        const visible = await page.locator('nav a[aria-current="true"][href*="status=inactive"]').evaluate(tab => {
+            const strip = tab.parentElement.getBoundingClientRect(), selected = tab.getBoundingClientRect();
+            return selected.left >= strip.left - 1 && selected.right <= strip.right + 1 && window.scrollX === 0 && window.scrollY === 0;
+        });
+        assert.ok(visible, 'The whole selected tab is visible on direct entry without scrolling the page');
         await page.goto(localUrl('/'));
         const search = page.getByRole('search');
         const name = search.getByRole('textbox');

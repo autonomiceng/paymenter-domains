@@ -21,10 +21,11 @@ final readonly class OwnedDomainController
         // One list: registered domains and pending orders. Status depends on the order, renewal stops
         // and expiry, not only the status column, so chips, filters and sorting work on resolved rows.
         $rows=(new DomainSummaries())->listed($request->user(),now('UTC')->getTimestamp());
-        // All lists and counts every domain, so the tab counts add up (mock 03).
-        $filterCounts=[''=>count($rows),...array_count_values(array_filter(array_map(DomainListRow::tab(...),array_values($rows))))];
-        $rows=$filter===''?$rows:array_filter($rows,fn($row)=>DomainListRow::tab($row)===$filter);
+        $blank=!$rows;
         if ($search!=='') { $rows=array_filter($rows,fn($row)=>str_contains(strtolower($row->name),strtolower($search))); }
+        $current=array_filter($rows,DomainListRow::current(...));
+        $filterCounts=[''=>count($current),...array_count_values(array_filter(array_map(DomainListRow::tab(...),array_values($rows))))];
+        $rows=$filter===''?$current:array_filter($rows,fn($row)=>DomainListRow::tab($row)===$filter);
         $desc=$sort[0]==='-';$rows=array_values($rows);
         usort($rows,function($a,$b)use($sort,$desc){
             if (str_contains($sort,'expiry')) { [$x,$y]=[$a->expiry?substr($a->expiry,0,10):null,$b->expiry?substr($b->expiry,0,10):null];
@@ -38,7 +39,7 @@ final readonly class OwnedDomainController
         $store=app(Storefront::class);$transfersOffered=$store->hasTransferOffers();
         // A row's Test tag shows only where it differs from the store (Storefront::differs).
         $storeMode=array_filter($domains->items(),static fn($row)=>$row->testEnvironment)?$store->testMode():false;
-        return view('domains::index',compact('domains','search','filter','sort','perPage','filterCounts','transfersOffered','storeMode'));
+        return view('domains::index',compact('domains','blank','search','filter','sort','perPage','filterCounts','transfersOffered','storeMode'));
     }
     public function status(Request $request,int $domain)
     {
@@ -69,7 +70,7 @@ final readonly class OwnedDomainController
         abort_if($page==='code'&&!isset($domain->actions['code']),404);
         abort_if($page==='setup'&&!isset($domain->actions['setup']),404);
         $keys=[];
-        foreach (['setup','recovery','code','renew','auto-renew',...OwnerActionController::ACTIONS] as $action) {
+        foreach (['setup','recovery','code','renew','auto-renew','keep','cancel-order',...OwnerActionController::ACTIONS] as $action) {
             $keys[$action]=\Paymenter\Extensions\Servers\Domains\Http\FormKeys::issue($request,'owner:'.$id.':'.$action);
         }
         $recoveryContact=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($request->user())['registrant'];

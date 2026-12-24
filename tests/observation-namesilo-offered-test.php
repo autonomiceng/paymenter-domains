@@ -5,6 +5,9 @@ declare(strict_types=1);
 require __DIR__.'/Support/management-namesilo.php';
 use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,RecordFamilies,State};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationRecords, ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
@@ -32,7 +35,7 @@ $rows=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,
 foreach (['dns','srv'] as $kind) {
     same(State::NotSupported,DomainRows::family($rows[$kind])->state,'External DNS has no stale record warning for '.$kind);
 }
-// On our own nameservers the customer is told where to change records: the control panel only while hosting for this domain runs.
+// On our nameservers only the owner of the hosting service gets its action.
 $step=static fn(string $reader='customer'):string=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'][$reader];
 $external=$step();$staffExternal=$step('staff');
 $saveTemplate=static function(string $name,array $servers)use($user):void {
@@ -43,10 +46,59 @@ $saveTemplate('Our nameservers',array_reverse($record['settings']['nameservers']
 $opens=static fn():?string=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::of(false,['dns'=>['family'=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns']]])->action('dns');
 same(['','support'],[$step(),$opens()],'Our nameservers with no hosting and no saved list lead the customer to support');
 expect($step('staff')!==$staffExternal,'Staff are not sent to an outside DNS host for records on our own nameservers');
-$plan=commerceHosting();$plan->update(['server_id'=>App\Models\Server::create(['name'=>'Synthetic panel','extension'=>'Plesk','type'=>'server'])->id]);
-$hosting=App\Models\Service::create(['user_id'=>$d->user_id,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
-$hosting->properties()->create(['name'=>'Domain','key'=>'domain','value'=>$d->domain]);
-expect(str_contains($step(),'control panel'),'Running hosting for this domain has the control panel');
+require __DIR__.'/Support/owner-pages.php';
+$owners=new OwnedDomains($clock,new OwnerPorts(fn($b)=>$driver),$management);
+$get=Illuminate\Http\Request::create('/domains/'.$d->id);$get->setUserResolver(fn()=>$user);$get->setLaravelSession(app('request')->session());
+$customer=static fn()=>(new OwnedDomainController($owners))->show($get,$d->id)->render();
+same(false,isset(domainPage($customer())['hosting']),'No hosting row without a theme action');
+mkdir($views=storage_path('framework/testing/hosting-views/components'),0775,true);
+file_put_contents($views.'/domain-actions.blade.php','@props(["domain"])<a href="/plans/{{ $domain }}">Plans</a>');
+app('view')->addLocation(dirname($views));app('view')->getFinder()->flush();
+class HostingFixture extends App\Classes\Extension\Server {
+    public static string $mode='link';
+    public function getActions($service,$settings,$properties): array {
+        if (self::$mode==='throw') { throw new RuntimeException('Cannot load actions'); }
+        $skip=[['type'=>'view','url'=>'/view'],['type'=>'button','function'=>'login'],
+            ['type'=>'button','url'=>['/bad'],'label'=>'Link'],['type'=>'button','url'=>'/bad','label'=>['Link']]];
+        return self::$mode==='link'?[...$skip,['type'=>'button','url'=>'/panel/'.$properties['domain'],'label'=>$service->product->slug,'target'=>'_blank'],['type'=>'button','url'=>'/last','label'=>'Last']]:$skip;
+    }
+}
+class_alias(HostingFixture::class,'Paymenter\Extensions\Servers\HostingFixture\HostingFixture');
+$manual=commerceHosting();$manual->update(['name'=>'Synthetic Basic','slug'=>'basic']);
+$plan=commerceHosting();$plan->update(['name'=>'Synthetic Plus','server_id'=>App\Models\Server::create(['name'=>'Synthetic panel','extension'=>'HostingFixture','type'=>'server'])->id]);
+$host=static function($owner,$plan)use($d){
+    $service=App\Models\Service::create(['user_id'=>$owner,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
+    $service->properties()->create(['name'=>'Domain','key'=>'domain','value'=>$d->domain]);
+    return $service;
+};
+$host(commerceUser()->id,$plan);
+$none=static function()use($customer,$d){
+    $page=domainPage($customer());
+    same(['support',['/plans/'.$d->domain]],[$page['dns']['opens'],$page['hosting']['links']??[]],'Only support and the theme offer without hosting of our own');
+};
+$none();
+// The older plan has no server. At the same status the plan with a server wins.
+$basic=$host($d->user_id,$manual);
+$hosting=$host($d->user_id,$plan);
+$linked=static function($service,string ...$actions)use($customer){
+    $urls=[route('services.show',$service->id),...$actions];
+    $html=$customer();$page=domainPage($html);
+    same(['hosting',$urls,false,true],[$page['dns']['opens'],$page['dns']['links'],isset($page['hosting']),str_contains($page['dns']['value'],$service->product->name)],'The hosting row links to the service once and offers no editor or new plan');
+    return storefrontDom($html);
+};
+$links=$linked($hosting,'/panel/'.$d->domain)->query('//*[@data-domains-key="dns"]//a');
+same($plan->name,trim($links->item(0)->textContent),'The product name opens the service beside the panel action');
+$link=$links->item(1);
+same([$plan->slug,'_blank'],[trim($link->textContent),$link->getAttribute('target')],'The first URL button keeps its label and target');
+class_alias(App\Classes\Extension\Server::class,'Paymenter\Extensions\Servers\BasicHosting\BasicHosting');
+$plan->server->update(['extension'=>'BasicHosting']);
+$warnings=0;
+Illuminate\Support\Facades\Log::listen(static function($event)use(&$warnings){if($event->level==='warning'){$warnings++;}});
+$linked($hosting);
+same(0,$warnings,'A server without actions needs no warning');
+$plan->server->update(['extension'=>'HostingFixture']);
+foreach (['function','throw'] as $mode) { HostingFixture::$mode=$mode;$linked($hosting); }
+HostingFixture::$mode='link';
 $dnsRow=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'];
 expect(RecordFamilies::value($dnsRow,Reader::Customer)->state===null,'The control panel step is the row\'s value, not a note under Not supported');
 require_once __DIR__.'/Support/staff-panel.php';require_once __DIR__.'/Support/storefront.php';staffPanel();$staffLinks=static fn(string ...$more)=>domainPage(Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,...$more]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html())['dns']['links'];
@@ -58,7 +110,20 @@ $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A confirmed
 $newer['record_failure']=['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$clock->now()->format(DATE_ATOM),'code'=>'read_failed'];
 $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A failed read keeps the step for the nameservers in use');
 $d->fresh()->update(['observation'=>$saved]);
-$hosting->update(['status'=>'suspended']);same('support',$opens(),'Hosting that is not running offers no control panel');
+Illuminate\Support\Facades\Auth::setUser($user);
+$tools=App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
+$ds='//*[@data-domains-key="ds"]|//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]';
+expect($linked($hosting,'/panel/'.$d->domain)->query($ds)->length>0,'Active hosting can enable DNSSEC');
+$hosting->update(['status'=>'suspended']);
+$before=$warnings;
+same(0,$linked($basic)->query($ds)->length,'An active plan without a server wins over suspended hosting and leaves empty DNSSEC hidden');
+same($before,$warnings,'A plan without a server needs no extension lookup');
+$basic->update(['status'=>'suspended']);
+same(0,$linked($hosting)->query($ds)->length,'Suspended hosting leaves an empty DNSSEC row and its editor hidden');
+$hosting->update(['status'=>'cancelled']);
+same(0,$linked($basic)->query($ds)->length,'A suspended plan without a server still opens its service and leaves empty DNSSEC hidden');
+$tools->update(['value'=>'0']);
+$basic->update(['status'=>'cancelled']);$none();
 $saveTemplate('Other nameservers',['ns1.other.example.net','ns2.other.example.net']);
 same($external,$step(),'Nameservers that are not ours keep their own DNS host');
 // DNSSEC the registrar would not read leaves the record list it gave.
@@ -67,7 +132,7 @@ $partial=static function($origin,$cmd,$p,$timeout)use($exchange):string {
     return $cmd==='dnsListRecords'?json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'ok','resource_record'=>[['record_id'=>'A1','type'=>'A','host'=>$p['domain'],'value'=>'8.8.8.8','ttl'=>'300','distance'=>'0']]]],JSON_THROW_ON_ERROR):$exchange($origin,$cmd,$p,$timeout);
 };
 $observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),observationReader:static fn($b)=>new ObservationReader($b,$partial,records:true));
-$hosting->update(['status'=>'cancelled']);Illuminate\Support\Facades\Cache::flush();same('refreshed',$observer->run($d->id),'A domain with unread DNSSEC refreshes');
+Illuminate\Support\Facades\Cache::flush();same('refreshed',$observer->run($d->id),'A domain with unread DNSSEC refreshes');
 $sections=Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::sections($d->fresh());
 same([1,false,false],[count(Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::forDomain($d->fresh())['dns']??[]),isset($sections['ds']['facts']['records']),Paymenter\Extensions\Servers\Domains\Presentation\DsState::nameserversWait($d->fresh())],'The list can be edited and only the switch waits');
 same(['ds','reply_code:280'],[$d->fresh()->observation['record_hold']['family']??null,$d->fresh()->observation['record_hold']['detail']??null],'The refusal is not hidden');

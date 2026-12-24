@@ -39,7 +39,7 @@ $paidAt=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$old->id,'
 same('2026-01-20',$owners->present($d)->history[0]['date'],'History dates a paid invoice by its payment');DB::table('invoice_transactions')->where('id',$paidAt)->delete();DB::table('invoices')->where('id',$old->id)->update(['created_at'=>$issued]);
 $html=view('domains::show',['domain'=>$dto])->render();
 expect(!str_contains($html,'Company&gt; Registration')&&!str_contains($html,'<Synthetic & Company>'),'Detail has no registration badge and never renders the company unescaped');$page=domainPage($html);
-same(['off','support'],[$page['auto_renew']['state'],$page['auto_renew']['opens']],'A cancelled renewal reads Off and asks for support');
+same(['off',null,[route('tickets.create')]],[$page['auto_renew']['state'],$page['auto_renew']['opens'],$page['keep_support']['links']],'An imported stop keeps Auto-renew off and links to support in the header');
 same([['paid',[$dto->history[0]['url']]],['completed',[]]],array_map(static fn($step)=>[$step['state'],$step['links']],$page['history']),'Adoption and the historical invoice are visible in activity');
 same('cancellation',$dto->renewalOff,'Native cancellation takes precedence over adopted stop');
 DB::transaction(function()use($d,$bindings):void {
@@ -85,15 +85,23 @@ $clock->time=new DateTimeImmutable('2027-09-25T00:00:00Z');
 $product->server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
 $invoice=$billing->invoice($d->id,$owner);$op=Operation::where('invoice_id',$invoice->id)->sole();
 $product->server->settings()->updateOrCreate(['key'=>'domains_due_days'],['value'=>10,'type'=>'string']);
+foreach(['Management\\Records\\DnsTemplatesSchema','Storefront\\Search\\PublicQuotaSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\'.$schema)::install();}
+$session=app('request')->session();
+$request=static function(string $method,string $path,array $data=[])use($owner,$session):Request {
+    $r=Request::create($path,$method,$data);$r->setUserResolver(fn()=>$owner);$r->setLaravelSession($session);return $r;
+};
+$show=static fn()=>(new OwnedDomainController($owners))->show($request('GET','/domains/'.$d->id),$d->id)->render();
 if($part==='renewal'){
 $issued=$owners->present($d->fresh(),false);same('2027-10-13',$issued->renewalDue,'Issued due remains frozen after setting edit');
 $page=domainPage(view('domains::show',['domain'=>$issued])->render());same([[route('invoices.show',$invoice)],['2027-10-13']],[$page['invoice']['links'],$page['due']['dates']],'The issued invoice is one link, with its frozen due date');
 $c=App\Models\ServiceCancellation::create(['service_id'=>$service->id,'type'=>'end_of_period','reason'=>'Stop the next renewal after issued debt']);
 $stopped=$owners->present($d->fresh(),false);same('Off',$stopped->renewal,'Later stop turns future renewal off');same('pending',$stopped->renewalInvoice['state'],'Issued debt remains visible after later stop');
-$page=domainPage(view('domains::show',['domain'=>$stopped])->render());same(['off','support','pending',[route('invoices.show',$invoice)],['2027-10-13']],[$page['auto_renew']['state'],$page['auto_renew']['opens'],$page['invoice']['state'],$page['invoice']['links'],$page['due']['dates']],'Later stop asks for support and keeps the issued invoice open with its due date');
+$page=domainPage($show());
+same(['off','keep',[route('domains.domains.keep',$d->id)]],[$page['auto_renew']['state'],$page['auto_renew']['opens'],$page['auto_renew']['forms']],'A later stop can be withdrawn before the due date');
+same(['pending',[route('invoices.show',$invoice)],['2027-10-13']],[$page['invoice']['state'],$page['invoice']['links'],$page['due']['dates']],'The issued invoice stays open with its due date');
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);
 $paid=$owners->present($d->fresh(),false);same('paid',$paid->renewalInvoice['state'],'Paid debt presented distinctly');
-$page=domainPage(view('domains::show',['domain'=>$paid])->render());
+$page=domainPage($show());
 same(['paid',false,false],[$page['invoice']['state'],isset($page['due']),isset($page['renew'])],'Paid renewal remains visible, with no second payment');
 same($stopped->expiry,$paid->expiry,'Payment alone does not advance the registrar expiry');
 return;
@@ -101,12 +109,7 @@ return;
 $c=App\Models\ServiceCancellation::create(['service_id'=>$service->id,'type'=>'end_of_period','reason'=>'Stop the next renewal after issued debt']);
 DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);
 // The adopted page uses the current cycle for both retained debt and replacement requests.
-foreach(['Management\\Records\\DnsTemplatesSchema','Storefront\\Search\\PublicQuotaSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\'.$schema)::install();}
-$c->delete();$session=app('request')->session();$controller=new OwnerRenewalController($owners,$billing);
-$request=static function(string $method,string $path,array $data=[])use($owner,$session):Request {
-    $r=Request::create($path,$method,$data);$r->setUserResolver(fn()=>$owner);$r->setLaravelSession($session);return $r;
-};
-$page=static fn()=>(new OwnedDomainController($owners))->show($request('GET','/domains/'.$d->id),$d->id)->render();
+$c->delete();$controller=new OwnerRenewalController($owners,$billing);
 $post=static function()use($controller,$request,$d,$billing){$r=$request('POST','/domains/'.$d->id.'/renew',['years'=>'1','expiry'=>$d->fresh()->provider_expires_at->format('Y-m-d'),'totals'=>array_column(rescue(fn()=>$billing->renewalChoices($d->fresh())['lines']??[],[],false),'total','years')]);
     $r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':renew'));return $controller->renew($r,$d->id);};
 $debt=static fn()=>serialize([scenarioMoney(),Operation::where('domain_id',$d->id)->get()->map->getRawOriginal()->all()]);
@@ -120,7 +123,7 @@ $cycles=new RenewalCycles($bindings,$clock);$cycles->retireUnpaid($op->id);
 same(['state'=>'cancelled'],$owners->present($d->fresh(),false)->renewalInvoice,'Adopted retired cycle remains visible without forms');
 config(['settings.credits_auto_use'=>false]);
 foreach(['unpaid','refund'] as $replacementCase){
-    $before=$debt();$dto=$owners->present($d->fresh());$html=$page();
+    $before=$debt();$dto=$owners->present($d->fresh());$html=$show();
     same([],$dto->renewalInvoice,'Adopted replaceable cycle does not suppress form: '.$replacementCase);
     expect(isset($dto->renewNow['url']),'Adopted replacement request admitted: '.$replacementCase);
     $form=storefrontDom($html);
@@ -134,15 +137,15 @@ foreach(['unpaid','refund'] as $replacementCase){
     same($op->operation_key.':replacement:'.($replacementCase==='unpaid'?1:2),$replacement->operation_key,'Adopted replacement has its own cycle key: '.$replacementCase);
     same(route('invoices.show',['invoice'=>$replacement->invoice_id,'pay'=>1]),$response->getTargetUrl(),'Adopted POST returns replacement invoice: '.$replacementCase);
     $after=$debt();same($response->getTargetUrl(),$post()->getTargetUrl(),'Adopted replacement POST retry returns same invoice: '.$replacementCase);same($after,$debt(),'Adopted retry creates no duplicate debt: '.$replacementCase);
-    $html=$page();$pending=domainPage($html);$url=route('invoices.show',App\Models\Invoice::findOrFail($replacement->invoice_id));
-    same([[$url],[$url]],[$pending['invoice']['links'],$pending['pay']['links']],'The invoice and Pay lead to the same replacement: '.$replacementCase);
+    $html=$show();$pending=domainPage($html);$url=route('invoices.show',App\Models\Invoice::findOrFail($replacement->invoice_id));
+    same([[$url],[$response->getTargetUrl()]],[$pending['invoice']['links'],$pending['pay']['links']],'Only Pay opens the replacement payment dialog: '.$replacementCase);
     $shown=$owners->present($d->fresh());
     $steps=collect($pending['history']);
     same([[[$url]],1],[$steps->where('state','invoiced')->pluck('links')->all(),$steps->pluck('links')->flatten()->filter(fn($link)=>$link===$url)->count()],'The issued renewal links its invoice once in History');
     same([false,null,'off',[route('account.payment-methods')]],[$shown->autoPay,$shown->autoPayCovers,$pending['auto_pay']['state']??null,$pending['auto_pay']['links']??[]],'An unlinked service gives the owner the payment settings');
     expect($renewalControls($html)===0,'Adopted current debt replaces request form: '.$replacementCase);
     $item=App\Models\InvoiceItem::findOrFail($replacement->invoice_item_id);$rawItem=$item->getRawOriginal();
-    DB::table('invoice_items')->where('id',$item->id)->update(['price'=>'0.01']);$html=$page();
+    DB::table('invoice_items')->where('id',$item->id)->update(['price'=>'0.01']);$html=$show();
     same(['review',[],0],[domainPage($html)['invoice']['state'],$payLinks($html),$renewalControls($html)],'Adopted invalid retained item shows review and nothing to pay: '.$replacementCase);
     DB::table('invoice_items')->where('id',$item->id)->update($rawItem);
 

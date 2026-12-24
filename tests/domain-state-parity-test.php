@@ -133,7 +133,27 @@ foreach (array_combine(array_keys($copies),$services($copies)) as $case=>$id) { 
 same([],$apart,'A domain read with others is the domain read alone: '.implode('; ',$apart));
 $queries=static function(array $ids)use($presenter,$user):int { DB::flushQueryLog();DB::enableQueryLog();$read=count($presenter->services($user,$ids));$count=count(DB::getQueryLog());DB::disableQueryLog();same(count($ids),$read,'Every domain is read');return $count; };
 $three=array_values(array_intersect_key($copies,['renewal due'=>1,'order unpaid'=>1,'adopted, renewal due'=>1]));$thirty=$three;
+// The same current rows are available to a theme, including an order with no expiry yet.
+$clock->instant=(new DateTimeImmutable($expiry.'T12:00:00Z'))->modify('-10 days');
+$other=$copy($d->id);
+DB::table('domains_domains')->where('id',$other)->update(['user_id'=>$staff->id]);
+$listed=static function()use($user,$presenter):array {
+    DB::flushQueryLog();DB::enableQueryLog();$rows=$presenter->listed($user);$count=count(DB::getQueryLog());DB::disableQueryLog();
+    return [$rows,$count];
+};
+[$current,$before]=$listed();
+expect(!isset($current[$other]) && !isset($current[$copies['cancelled']]),'Current rows exclude another owner and an ended domain');
+foreach (['renewal due'=>'active','expired'=>'expired','order unpaid'=>'unpaid','renewal off, expiring soon'=>'active'] as $case=>$state) {
+    $id=$copies[$case];$row=$current[$id];
+    same([$id,route('domains.domains.show',$id),$state],[$row['id'],$row['url'],$row['status']['key']],$case.' links to its own domain with the list status');
+}
+same(null,$current[$copies['order unpaid']]['expires']['day'],'An unpaid order has no expiry');
+$soon=$current[$copies['renewal off, expiring soon']]['expires'];
+same([$expiry,'warn',10],[$soon['day'],$soon['tone'],$soon['daysLeft']],'An approaching expiry keeps its calendar day and warning');
 for ($i=1;$i<10;$i++) { foreach ($three as $from) { $thirty[]=$copy($from); } }
+[$larger,$after]=$listed();
+same([count($current)+27,$before],[count($larger),$after],'Adding 27 domains costs no more queries within a list batch');
+$reset();
 [$few,$many]=[$queries($services($three)),$queries($services($thirty))];
 same([30,$few],[count($thirty),$many],'Thirty domains take as many queries as three');
 DB::flushQueryLog();DB::enableQueryLog();same([[],1],[$presenter->services($user,[0]),count(DB::getQueryLog())],'Services without a domain cost one query');DB::disableQueryLog();

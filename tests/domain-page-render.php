@@ -57,7 +57,8 @@ $quiet=array_map(static fn($section)=>[...$section,'actions'=>[]],$ours);
 $unpaid=['renewNow'=>['invoice'=>'/invoices/198'],'invoiceLink'=>['name'=>'INV-198','url'=>'/invoices/198','paid'=>false,'status'=>'pending','action'=>'pay']];
 $redeemed=['status'=>'Redemption','tone'=>'err','expiry'=>'2026-09-14','daysLeft'=>-39,'redemption'=>true,'restoreFee'=>'$189.98','renewNow'=>[],'autoRenew'=>[],'management'=>$quiet];
 $cases+=[
-    'sheet-hosting'=>[$sheet($dns(['host'=>'hosting','hosting'=>1,'customer'=>'In your hosting control panel'])),$at],
+    'sheet-hosting'=>[$sheet($dns(['host'=>'hosting','hosting'=>1,'customer'=>'With Example Hosting'])),$at],
+    'sheet-suspended'=>[$sheet($dns(['host'=>'ours','hosting'=>1,'customer'=>'Example Hosting (Suspended)'])),$at],
     'sheet-no-hosting'=>[$sheet($ours),$at],
     'sheet-registrar'=>[$sheet($registrar),$at],
     'sheet-elsewhere'=>[$sheet($dns(['host'=>'other','customer'=>'Ask your DNS host for these records.'])),$at],

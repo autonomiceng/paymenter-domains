@@ -4,12 +4,32 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 final readonly class OwnerAutoRenewController
 {
     public function __construct(private OwnedDomains $owners,private OwnerAutoRenew $preference) {}
+    public function keep(Request $request,int $domain)
+    {
+        $this->owners->owned($request->user(),$domain);FormKeys::consume($request,"owner:$domain:keep");
+        $response=redirect()->route('domains.domains.show',$domain);
+        try{$this->preference->keep($request->user(),$domain);return $response;}
+        catch(\Throwable $error){UnexpectedError::log($error,'keep service',$domain);return $response->withErrors(['keep'=>'We couldn’t undo the cancellation. Reload the page or contact support.']);}
+    }
+    public function cancel(Request $request,int $domain)
+    {
+        $this->owners->owned($request->user(),$domain);FormKeys::consume($request,"owner:$domain:cancel-order");
+        $response=redirect()->route('domains.domains.show',$domain);
+        if(($request->request->all()['confirmed']??null)!=='1'){return $response->with('domains_confirm','cancel-order');}
+        try{app(AcquisitionRetirement::class)->retire($domain,owner:$request->user());return $response;}
+        catch(\Throwable $error){
+            UnexpectedError::log($error,'cancel order',$domain);
+            $payment=$error->getMessage()===UnpaidAcquisitionProof::PAYMENT_SEEN;
+            return $response->withErrors(['cancel-order'=>$payment?'A payment has started. Check the invoice and contact support to cancel the order.':'We couldn’t cancel the order. Reload the page or contact support.']);
+        }
+    }
     public function save(Request $request,int $domain)
     {
         $this->owners->owned($request->user(),$domain);$context='owner:'.$domain.':auto-renew';

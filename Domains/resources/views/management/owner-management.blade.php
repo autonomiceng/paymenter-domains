@@ -3,6 +3,10 @@
 @php $show = $domain->actions['show']; $sheet ??= \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($domain, $support ?? null); $initial = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::initialRead($domain); @endphp
 @php $fills = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::fills(...); $value = \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::class; $st = \Paymenter\Extensions\Servers\Domains\Presentation\State::class; $plain = \Paymenter\Extensions\Servers\Domains\Presentation\Plain::class; $customer = \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer; @endphp
 @foreach ($caps as $cap)
+@if ($cap === 'hosting')
+<x-domains::customer.hosting><x-dynamic-component component="domain-actions" :domain="$domain->name" /></x-domains::customer.hosting>
+@continue
+@endif
 @php
     $section = $domain->management[$cap] ?? null;
     $departurePaused = $domain->departureSuspected && in_array($cap, \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::DEPARTURE_PAUSED, true);
@@ -62,6 +66,8 @@
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Send code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
 @elseif ($action === 'support' && $prepared === null)
 {{-- No read of ours sees these records, so the row has no value, only the ticket below. --}}
+@elseif ($action === 'hosting' && isset($section['panel']))
+<span class="domains-row__v"><span data-record-family="dns">With <a class="domains-a domains-a--alone" href="{{ route('services.show', $section['family']['hosting']) }}">{{ $section['panel']['product'] }}</a></span></span>
 @elseif (!$display && !$glue && ($section['family_only'] ?? false) && !($section['progress']['pending'] ?? false))
 <span class="domains-row__v">@include('domains::management.record-family-status',['family'=>$section['family'],'asValue'=>true])</span>
 @elseif ($section['progress']['pending'] ?? false)
@@ -180,7 +186,15 @@
 @endif
 @endif
 @if ($action === 'support')<span class="domains-row__a">@include('domains::partials.contact-support', ['supportLabel' => 'Open a ticket'])</span>@endif
-@if ($action === 'hosting')<span class="domains-row__a"><a class="domains-a" href="{{ route('services.show', $section['family']['hosting']) }}">Open hosting</a></span>@endif
+@if ($action === 'hosting')
+<span class="domains-row__a">
+@if ($panel = $section['panel'] ?? null)
+<a class="domains-a" href="{{ $panel['url'] }}" @if (!empty($panel['target'])) target="{{ $panel['target'] }}" @endif @if (($panel['target'] ?? null) === '_blank') rel="noopener noreferrer" @endif>{{ $panel['label'] }}<x-ri-external-link-line class="domains-i" aria-hidden="true" /></a>
+@else
+<a class="domains-a" href="{{ route('services.show', $section['family']['hosting']) }}">Open hosting</a>
+@endif
+</span>
+@endif
 @if ($cap==='ds' && $departurePaused)<span class="domains-row__v">@if ($section['records'] ?? [])<span class="domains-sub">Observed DS records</span>@foreach ($section['records'] as $ds)<span class="domains-sub domains-mono">Key tag {{ $ds['key_tag'] }}, algorithm {{ $ds['algorithm'] }}, digest type {{ $ds['digest_type'] }}: {{ $ds['digest'] }}</span>@endforeach @endif</span>@endif
 @if ($cap==='dns' && $domain->dnsNotice && empty($section['unavailable']))<span class="domains-row__v domains-row__full domains-sub">{{ $domain->dnsNotice }}</span>@endif
 {{-- The editor lists the records, so the row lists them only without one. --}}

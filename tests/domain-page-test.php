@@ -189,7 +189,7 @@ $issued=['name'=>'INV-9','url'=>'/invoices/9','status'=>'pending','action'=>'pay
 $d=$domain(['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9'],'invoiceLink'=>$issued]);$dom=storefrontDom($render($d,$summary($d)));
 $page=$read($d);
 same(['pending','INV-9',['/invoices/9'],['2027-02-01']],[$page['invoice']['state'],$page['invoice']['invoice'],$page['invoice']['links'],$page['due']['dates']],'The invoice slots');
-same([['/invoices/9'],false,0],[$page['pay']['links'],isset($page['renew']),$dom->query('//dialog[@id="edit-renew"]')->length],'Pay is the one button, with no second request while an invoice is open');
+same([['/invoices/9?pay=1'],false,0],[$page['pay']['links'],isset($page['renew']),$dom->query('//dialog[@id="edit-renew"]')->length],'Pay is the one button, with no second request while an invoice is open');
 $d=$domain(['renewalDue'=>'2027-02-01','renewNow'=>['invoice'=>'/invoices/9','declined'=>true],'invoiceLink'=>$issued]);
 expect(str_contains($read($d)['invoice']['text'],DomainPage::DECLINED),'A failed charge says so with its next step');
 foreach(['paid'=>['open',['/invoices/9']],'cancelled'=>['support',[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()]],'review'=>[null,[]]]as$state=>[$opens,$links]){
@@ -302,7 +302,8 @@ foreach([
     'warning about a transfer'=>['uncertain',['transfer'=>['notice'=>['tone'=>'warning','title'=>'Wait','body'=>'Checking']]],[],'uncertain'],
     'staff confirmation'=>['held',['order'=>['kind'=>'transfer','state'=>'paid','confirmation'=>true]],[],'held'],
     'normal paid order'=>['uncertain',['order'=>['kind'=>'transfer','state'=>'paid','progress'=>'uncertain','retrying'=>true]],[],'uncertain'],
-    'unpaid order'=>[$awaitingPayment,['order'=>['state'=>'unpaid']],[],$awaitingPayment],
+    'unpaid order'=>[$awaitingPayment,['order'=>['state'=>'unpaid']],[],null],
+    'processing order'=>[$awaitingPayment,['order'=>['state'=>'unpaid','processing'=>true]],[],null],
     'suspected departure'=>['departure_suspected',['departureSuspected'=>true],[],'departure_suspected'],
     'paused sync'=>['active_no_expiry',['syncPaused'=>true],[],'active_no_expiry'],
     'unrelated nameserver correction'=>['active_no_expiry',['dnsCorrection'=>true],[],'active_no_expiry'],
@@ -318,7 +319,7 @@ foreach([
     same([$covers,$remaining],[$notice['covers']??[],DomainPage::statusReason($d,$notice,$sheet)===null?null:$key],'Reason under the status: '.$case);
 }
 $usual=['nameservers','dns','registrar','auto_renew','contacts','lock','auth_code_email'];$late=array_values(array_diff($usual,['auto_renew']));
-$buttons=['renew','pay','renewal_support'];
+$buttons=['renew','pay','renewal_support','keep_support'];
 foreach([
     'active'=>[$pays,['status','expires','renewal_price'],$usual,'renew','auto_renew'],
     'paused'=>[$pays+['invoicesScheduled'=>false],['status','expires','renewal_price'],$usual,'renew','auto_renew'],
@@ -330,12 +331,14 @@ foreach([
     'last 30 days, invoice open'=>[$open+['daysLeft'=>16,'renewBy'=>'2027-02-28'],['status','expires','renew_by','invoice','due','auto_pay'],$usual,'pay','auto_renew'],
     'expired'=>[$expired+['renewNow'=>[]],['status','expires'],$late,'renewal_support',null],
     'expired, late renewal'=>[$expired+['renewNow'=>['url'=>'/domains/1/renew','terms'=>[1],'late'=>true]],['status','expires','renewal_price'],$late,'renew',null],
-    'ending'=>[$pays+['renewal'=>'Off','renewalOff'=>'cancellation','autoRenew'=>[]],['status','expires'],$usual,null,'support'],
+    'ending'=>[$pays+['renewal'=>'Off','renewalOff'=>'cancellation','autoRenew'=>[]],['status','expires'],$usual,'keep_support',null],
+    'ending, invoice still payable'=>[$open+['renewal'=>'Off','renewalOff'=>'cancellation','autoRenew'=>[],'renewBy'=>'2027-02-07'],['status','expires','invoice','due','auto_pay'],$usual,'keep_support',null],
 ]as$state=>[$facts,$slots,$rows,$button,$opens]){
     $html=$render($d=$domain($facts),$summary($d));$page=domainPage($html);$keys=array_keys($page);
     same([$set($slots),$set($rows),$button===null?[]:[$button]],[$set(array_intersect($keys,array_keys(\Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::SLOTS))),$set(array_intersect($keys,$usual)),array_values(array_intersect($keys,$buttons))],'Slots, rows and the one button: '.$state);
     same([$opens,false,$button==='renew'],[$page['auto_renew']['opens']??null,isset($page['notice']),str_contains($html,'id="edit-renew"')],'What opens, and no notice: '.$state);
 }
+same([['/invoices/9'],['/tickets/create'],[]],[$page['invoice']['links'],$page['keep_support']['links'],$page['auto_renew']['links']],'An ending domain keeps its invoice link and one request for help');
 same(['paused','ending',true],[$read($domain($pays+['invoicesScheduled'=>false]))['auto_renew']['state'],$page['status']['state'],$read($domain($pays+['invoicesScheduled'=>false]+$auto(false)))['auto_renew']['blocked']],'Paused and Ending say so, and Turn on waits while renewal invoices are paused');
 same([['/account/payment-methods'],['2027-02-28']],[$read($domain($open))['auto_pay']['links'],$read($domain($pays+['daysLeft'=>16,'renewBy'=>'2027-02-28']))['renew_by']['dates']],'Auto Pay opens the payment methods, and the last day online is a date');
 // The auth code row says where the code goes, whatever else it says.

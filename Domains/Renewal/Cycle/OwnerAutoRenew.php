@@ -7,7 +7,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain};
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Holding\Retention\DepartureChecks, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
@@ -22,6 +22,22 @@ final readonly class OwnerAutoRenew
         $d=$l['domain'];$service=$l['service']??$d->service;
         return !$d->adoptionPending() && $d->billing_managed && $d->status==='active'
             && $d->provider_expires_at!==null && $service?->status==='active' && !RenewalStop::blocked($l) && !RenewalRedemption::current($d);
+    }
+    /** Only the native end-of-period request goes. The owner's saved choice stays as it was. */
+    public static function canKeep(array $l,?array $calendar,\DateTimeImmutable $now): bool
+    {
+        $d=$l['domain'];
+        return $calendar!==null && !BillingCalendar::reached($calendar['due'],$now) && $d->status==='active' && ($l['service']??$d->service)?->status==='active'
+            && RenewalStop::offReason($l)==='cancellation' && !RenewalStop::blocksRenewal($l) && !DepartureChecks::suspected($d);
+    }
+    public function keep(User $owner,int $id): void
+    {
+        OperationClaims::outside();$seed=Domain::findOrFail($id);
+        FreshTransaction::run(function()use($seed,$owner):void {
+            $l=HoldingLocks::take($seed);$d=$l['domain'];
+            if(!$owner->is($l['user'])||!$d->provider_expires_at||!self::canKeep($l,BillingCalendar::dates($d->provider_expires_at,...BillingCalendar::timing($l['settings'])),$this->clock->now())
+                ||!$l['cancel']->where('service_id',$d->service_id)->sole()->delete()){throw new \DomainException('Service cancellation changed.');}
+        });
     }
     public function set(User $actor,int $id,bool $enabled): void
     {

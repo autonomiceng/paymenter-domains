@@ -18,15 +18,17 @@ $row=(new DomainSummaries)->listed($owner,$clock->now()->getTimestamp())['manage
 expect($row!==null,'The departed domain stays with its owner');
 $pill=StatusPill::summary($row);
 same(['Transferred away','Moved to another registrar'],[$pill['label']??null,$pill['reason']??null],'Customers read the saved departure as transferred away with its reason');
-// The customer list shows it in All and in the Inactive tab.
+// A departed domain belongs only to the ended tab.
 foreach(['Audit\\EventSchema','Management\\Records\\DnsTemplatesSchema','Storefront\\Search\\PublicQuotaSchema','Holding\\Identity\\NativeIntentSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\'.$schema)::install();}
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();view()->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 $listed=static function(string $query)use($owner):array{
     $request=Illuminate\Http\Request::create('/domains'.$query);$request->setUserResolver(static fn()=>$owner);
     $data=app(Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController::class)->index($request)->getData();
     return [array_map(static fn($row)=>$row->name,$data['domains']->items()),$data['filterCounts']['inactive']??0,$data['filterCounts']['']??0];};
-same([[$d->domain],1,1],$listed(''),'All lists and counts the departed domain, and the Inactive tab counts it');
-same([[$d->domain],1,1],$listed('?status=inactive'),'The Inactive tab lists the departed domain');
+same([[],1,0],$listed(''),'The departed domain remains counted but is absent from Current');
+same([[$d->domain],1,0],$listed('?status=inactive'),'The ended tab lists the departed domain');
+same([[],1,0],$listed('?q='.urlencode($d->domain)),'Searching Current does not bring back a departed domain');
+same([[$d->domain],1,0],$listed('?status=inactive&q='.urlencode($d->domain)),'Searching Ended keeps its match');
 // Staff read the same word and reason, with no step, on the list and the domain page.
 $status=DomainDecisions::status($d->fresh());
 same(['transferred_away','Transferred away','Moved to another registrar',null,false],[$status['key'],$status['label'],$status['reason'],$status['step'],$status['act']],'Staff read the saved departure with nothing to do');

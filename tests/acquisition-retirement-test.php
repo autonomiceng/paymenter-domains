@@ -28,8 +28,9 @@ require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Do
 $listed=static function(string $query='')use($user):array {
     $request=Illuminate\Http\Request::create('/domains'.$query);$request->setUserResolver(static fn()=>$user);
     return array_map(static fn($row)=>$row->name,app(Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController::class)->index($request)->getData()['domains']->items());};
-same(false,in_array('unpaid-solo-placeholder.com',[...$listed(),...$listed('?status=cancelled')],true),'A never-paid order is never listed');
-same([true,true],[in_array('paid-cancelled-placeholder.com',$listed(),true),in_array('paid-cancelled-placeholder.com',$listed('?status=cancelled'),true)],'A cancelled domain is listed in All and behind its status filter');
+$current=$listed();$ended=$listed('?status=inactive');$cancelled=$listed('?status=cancelled');
+same(false,in_array('unpaid-solo-placeholder.com',[...$current,...$ended,...$cancelled],true),'A never-paid order is never listed');
+same([false,true,true],array_map(fn($names)=>in_array('paid-cancelled-placeholder.com',$names,true),[$current,$ended,$cancelled]),'A paid cancelled domain is under Ended, including through the old cancellation filter');
 $second=commerceUser();$cart=commerceCart($second);commerceAdd($cart,$product,placeholderComFixtureName('unpaid-solo-placeholder.com'));commerceCheckout($second,$cart);
 $again=Domain::where('reservation_name','unpaid-solo-placeholder.com')->sole()->operations()->sole();expect($again->domain_id!==$solo->domain_id,'Another customer can order a retired name');
 // Wake-up runs after outer commit and is discarded on rollback.
@@ -50,4 +51,52 @@ App\Helpers\ExtensionHelper::addPayment($rollback->invoice_id,null,$rollback->am
 AcquisitionRetirement::retainClosure($rollback->fresh(),collect(),'paid',$clock->now());
 DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding::lock((int)$rollback->invoice_id)->requireInitial($rollback->fresh(),$rollback->domain->fresh()));
 same(null,$invoicePresenter->invoiceOutcome($user,(int)$rollback->invoice_id),'A paid acquisition that can still run is not closed by a snapshot alone');
+// The customer's confirmation is bound to the login, domain and action.
+$billing=app(Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerAutoRenewController::class);
+$post=static function($op,$actor,bool $confirmed=true){
+    $r=Illuminate\Http\Request::create(route('domains.domains.cancel-order',$op->domain_id),'POST',$confirmed?['confirmed'=>'1']:[]);
+    $r->setUserResolver(fn()=>$actor);$r->setLaravelSession(app('session')->driver());
+    $r->request->set('_request_key',Paymenter\Extensions\Servers\Domains\Http\FormKeys::issue($r,'owner:'.$op->domain_id.':cancel-order'));return $r;
+};
+$purchase=$new(placeholderComFixtureName('cancel-transfer-placeholder.com'),false,action:'transfer');
+$before=$fixtureSendCount();
+commerceReject(fn()=>$billing->cancel($post($purchase,$second),$purchase->domain_id));
+commerceReject(fn()=>$retirement->retire($purchase->domain_id,owner:$second));
+$billing->cancel($post($purchase,$user,false),$purchase->domain_id);
+same('pending',App\Models\Invoice::find($purchase->invoice_id)->status,'Opening the confirmation changes nothing');
+$confirmed=$post($purchase,$user);$billing->cancel($confirmed,$purchase->domain_id);
+try{$billing->cancel($confirmed,$purchase->domain_id);expect(false,'Repeated cancellation refused');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(419,$e->getStatusCode(),'Cancel key is single use');}
+same(['cancelled','cancelled',null,UnpaidAcquisitionProof::CODE,$before],[App\Models\Invoice::find($purchase->invoice_id)->status,$purchase->domain->service->fresh()->status,$purchase->domain->fresh()->reservation_name,$purchase->fresh()->safe_code,$fixtureSendCount()],'Only the unpaid transfer closes, without a send');
+// A shared invoice keeps every issued line. The other order stays payable at its own price.
+$cart=commerceCart($user);
+foreach(['cancel-first-placeholder.com','keep-second-placeholder.com'] as $name){commerceAdd($cart,$product,placeholderComFixtureName($name));}
+checkedAttempt([Operation::count()+2,$fixtureSendCount()],fn()=>readyCheckout($cart,$admission),
+    fn()=>[Operation::count(),$fixtureSendCount()],'Shared checkout issues two orders without a send');
+$first=Domain::where('domain','cancel-first-placeholder.com')->sole()->operations()->sole();
+$peer=Domain::where('domain','keep-second-placeholder.com')->sole()->operations()->sole();
+StoredWait::unpaid($first,'pending')->check('The order to cancel starts unpaid');
+StoredWait::unpaid($peer,'pending')->check('The other order starts unpaid');
+$bill=App\Models\Invoice::findOrFail($first->invoice_id);$lines=$bill->items->modelKeys();
+$retirement->retire($first->domain_id,owner:$user);$bill->refresh();
+same([$peer->invoice_id,'pending',$lines,(float)$peer->amount,null,'pending'],[$bill->id,$bill->status,$bill->items->modelKeys(),$bill->remaining,$first->domain->fresh()->reservation_name,$peer->domain->service->fresh()->status],'Only the selected line was credited');
+same(false,AcquisitionRetirement::shared($bill),'The second order is now the only charge');
+$attempt=App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>$peer->amount,'fee'=>'0.00','status'=>'processing']));
+$request=$post($peer,$user);$request->session()->forget('errors');$billing->cancel($request,$peer->domain_id);
+expect($request->session()->get('errors')?->has('cancel-order')===true,'A stale cancellation is refused after payment starts');
+StoredWait::unpaid($peer,'pending')->check('The refused cancellation leaves payment in progress');
+same([$peer->domain->domain,1,$before],[$peer->domain->fresh()->reservation_name,$bill->adjustmentNotes()->count(),$fixtureSendCount()],'Payment keeps the remaining charge and name without a send');
+$attempt->forceFill(['status'=>'failed'])->saveQuietly();
+$receipt='missing';
+Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Paid::class,static function($e)use(&$receipt,$invoicePresenter,$user):void {
+    $receipt=$invoicePresenter->invoiceOutcome($user,(int)$e->invoice->id);
+});
+// The credit reduces the balance without changing the issued lines. Check payment against the adjusted invoice.
+checkedAttempt(['paid',0.0,$fixtureSendCount()],fn()=>App\Helpers\ExtensionHelper::addPayment($bill->id,null,$peer->amount),
+    fn()=>[$bill->refresh()->status,(float)$bill->remaining,$fixtureSendCount()],'Payment settles the remaining balance without a send');
+DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding::lock((int)$bill->id)->requireInitial($peer->fresh(),$peer->domain->fresh()));
+$retirement->inspect($first->domain_id);
+$late=DB::table('domains_obligation_alerts')->where('domain_id',$first->domain_id)->where('code','acquisition_late_money')->whereNull('resolved_at')->exists();
+same(['paid','active','cancelled','rejected',true,false],[$bill->fresh()->status,$peer->domain->service->fresh()->status,$first->domain->service->fresh()->status,
+    $first->fresh()->state,UnpaidAcquisitionProof::neverPaid($first->fresh()),$late],'Paying the remaining order cannot fund or reactivate the waived line');
+same(null,$receipt,'A payment for the remaining charges is not a late payment for the waived order');
 echo "Unpaid acquisition retirement case passed.\n";$nativeSuccessful=true;
