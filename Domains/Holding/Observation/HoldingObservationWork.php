@@ -228,13 +228,13 @@ final class HoldingObservationWork
                 DB::table('domains_observation_work')->insertOrIgnore(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,
                     'domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>self::phase($d),'due_at'=>$this->clock->now()->getTimestamp()]);
                 $this->recover($d);
-                // Older partial-family jobs stopped at their first failure. Keep their attempts and resume the bounded policy.
+                // A failed lookup stops the job while a retryable record hold is open. Keep its attempts and resume the bounded policy.
                 if(HoldingReadRetry::retryableHold($d)){
                     self::idle(self::current($d)->whereIn('safe_code',['records_incomplete','read_exception','read_no_evidence'])->where('tries','<',HoldingReadRetry::LIMIT),$this->clock->now()->getTimestamp())
                         ->update(['safe_code'=>'read_failed']);
                 }
-                // Legacy healthy ownership-only jobs must not postpone a missing or stale family read. Only a future
-                // due time moves forward: an overdue one keeps its age, which claim() uses to stop starvation.
+                // A domain that was expired or in grace reads no record families, so once active again its next daily
+                // read must not postpone them. Only a future due time moves forward: an overdue one keeps its age, which claim() uses to stop starvation.
                 if($this->observer->readsRecords()&&$d->status==='active'&&ObservationProjection::recordStatus($d,$this->clock->now())['stale']){
                     self::idle(self::current($d)->where('safe_code','refreshed'),$this->clock->now()->getTimestamp())
                         ->where('due_at','>',$this->clock->now()->getTimestamp())->update(['due_at'=>$this->clock->now()->getTimestamp()]);

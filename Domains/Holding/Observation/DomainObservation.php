@@ -81,7 +81,7 @@ final class DomainObservation
             if ($snapshot?->owned===true) {
                 try {
                     if($current){$current();}
-                    // A resolver may return null: that runtime has no dedicated reader, so the legacy read and row format stay.
+                    // A runtime without its own observation reader discovers through its management port and names no expected families.
                     $dedicated=($this->observationReader)?->__invoke($binding);
                     $port=$dedicated??$this->records?->forDomain($seed);
                     if (!$port instanceof \Paymenter\Extensions\Servers\Domains\Contracts\ObservationReader || !$port->bindsTo($binding)) { throw new \DomainException('Observation reader binding changed.'); }

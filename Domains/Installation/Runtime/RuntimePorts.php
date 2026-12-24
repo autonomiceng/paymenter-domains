@@ -73,7 +73,7 @@ final class RuntimePorts
     { return $this->boundComposition($binding)['management']; }
     public function observationReader(AccountBinding $binding): ObservationReader
     { $ports=$this->boundComposition($binding);return $ports['observation_reader']??$ports['management_protocol']; }
-    /** The factory's own read-only observation port, or null so refresh keeps the legacy management read. */
+    /** The factory's own read-only observation port, or null so refresh discovers through the management port. */
     public function dedicatedObservationReader(AccountBinding $binding): ?ObservationReader
     { return $this->boundComposition($binding)['observation_reader']??null; }
     public function corrections(Domain $domain): void
