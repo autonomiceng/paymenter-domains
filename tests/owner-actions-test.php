@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\{DB, Cache};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
 foreach([0,1]as$i){
@@ -101,16 +102,25 @@ same([null,false],[$nextStep($op),isset($owners->present($op->domain)->actions['
 $state->during=static function(int $read)use($state,$now2):void{$state->nameservers=$now2;};
 same([$now2,$now2,null],$sendRound($op,$old),'A list that changed before the send goes as it is now');$state->during=null;
 // No list, too short a list or a host this registrar can't take: nothing is sent, and the customer is asked with the reason. An answer later sends it without them.
-foreach(['unread'=>null,'one'=>['ns1.old.example'],'inside'=>['ns1.%s','ns2.old.example']]as$case=>$listed){
+// While we ask the registry again by ourselves the customer has no step.
+foreach(['unread'=>null,'none'=>[],'one'=>['ns1.old.example'],'inside'=>['ns1.%s','ns2.old.example']]as$case=>$listed){
     $op=$newTransfer('owner-ns-'.$case.'-placeholder.com',1);$listed=$listed===null?null:array_map(fn($host)=>sprintf($host,$op->domain->domain),$listed);
-    same([null,null,'setup_required'],$sendRound($op,$listed),'Nothing is guessed or left out: '.$case);
+    $waits=$case==='unread';same([null,null,$waits?null:'setup_required'],$sendRound($op,$listed),'Nothing is guessed or left out: '.$case);
     expect(($asked=$owners->present($op->domain->fresh()))->setup['reason']!==null&&isset($asked->actions['setup']),'The setup page gives the reason: '.$case);
+    same([$waits?'prog':'warn',$waits?'Pending transfer':'Action required',$waits],[DomainPage::notice($asked)['tone'],$asked->status,DomainPage::optionalSetup($asked)],'Only a list we can\'t read again is the customer\'s step: '.$case);
     $reads=$state->rdap;$sendRound($op,$old);same($reads,$state->rdap,'The registry is not asked at every pass');
     if($case==='inside'){$setup->save($user,$op->domain_id,['nameservers'=>['ns1.chosen.example','ns2.chosen.example']]);$expected=['ns1.chosen.example','ns2.chosen.example'];}
     else{$clock->instant=$clock->instant->modify('+16 minutes');$expected=$old;}
     same([$expected,$expected,null],$sendRound($op,$old),'The next list, or the customer\'s own choice, is sent: '.$case);
 }
-$state->nameservers=null;$state->rdapUnknown=false;$clock->instant=$now;
+$state->nameservers=null;$state->rdapUnknown=false;
+$state->rdap404=true;$op=$newTransfer('owner-ns-gone-placeholder.com',1);$makeTransfer(1);$op=$engine->execute($op->id);$state->rdap404=false;
+same('transfer_not_registered',$op->safe_code,'A domain the registry no longer has is refused, not read again and again');
+// Reads end at the cutoff every transfer has, with the hold that tells staff.
+$op=$newTransfer('owner-ns-cutoff-placeholder.com',1);$sendRound($op,null);$clock->instant=$now->modify('+31 days');$reads=$state->rdap;$sendRound($op,$old);
+same([$reads,null,'held','transfer_setup_review_required'],[$state->rdap,$state->sent,$op->fresh()->state,$op->fresh()->safe_code],'No list by the cutoff is a staff hold');
+$cut=$owners->present($op->domain->fresh());same([false,null,'prog'],[isset($cut->actions['setup']),$cut->order['next'],DomainPage::notice($cut)['tone']],'The customer has no step then');
+$state->nameservers=null;$clock->instant=$now;
 // JSON reaches the same owned boundary with the same form key and secret scrubbing.
 $jsonOp=$newTransfer(placeholderComFixtureName('owner-json-code-placeholder.com'),0,true,false);$exactJson='  + % é雪  ';
 $base=$req($jsonOp->domain,'code');$data=['transfer_code'=>$exactJson,'_request_key'=>$base->input('_request_key')];

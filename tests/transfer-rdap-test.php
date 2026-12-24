@@ -46,6 +46,7 @@ $compoundRdap = new Rdap(function ($url) use ($compound, &$compoundRequests) {
 });
 verify($compoundRdap->precheck('example.co.nz', 60, 60, $now)['warning'] === null
     && $compoundRequests[1] === 'https://rdap.example.com/domain/example.co.nz', 'Compound ending did not use its IANA bootstrap endpoint.');
+verify($compoundRdap->precheck('example.com')['nameservers'] === [], 'An ending without a public lookup has no list to wait for.');
 foreach (['clientTransferProhibited' => 'transfer_locked', 'server transfer prohibited' => 'transfer_locked', 'redemptionPeriod' => 'transfer_redemption',
     'pending delete' => 'transfer_pending_delete', 'pendingTransfer' => 'transfer_pending', 'CLIENT_TRANSFER_PROHIBITED' => 'transfer_locked'] as $status => $code) {
     $candidate = $body; $candidate['status'] = [$status];

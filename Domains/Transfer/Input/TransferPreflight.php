@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{ContactSetup, Sa
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationProfiles;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAuthority, OperationClaims};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, Profiles};
 /** Both observations are unlocked. The second immediately precedes the seal and local consumption. */
 final readonly class TransferPreflight implements SealPreflight
@@ -57,8 +56,8 @@ final readonly class TransferPreflight implements SealPreflight
         $capability = $this->accepted->requireCurrent($context->binding, $query, $op);
         $reader = $this->bindings->acquisitionPreflightReader($context->binding, Action::Transfer);
         $observed = $context->now(); $transfer = $this->precheck->check($query->name, self::selection($op, $domain), $reader, $context);
-        // Waits and reads again: an older list is never sent.
-        if ($kept) { $servers = TransferNameservers::usable($op, $transfer['nameservers']) ?? throw new ReadDeferred('Current nameservers unread.'); }
+        // A usable answer replaces the list saved before the claim. Without either, nothing is sent.
+        if ($kept) { $servers = TransferNameservers::usable($op, $transfer['nameservers']) ?? TransferNameservers::saved($op) ?? throw new WriteHeld('nameservers_required'); }
         unset($transfer['nameservers']); if ($servers) { $transfer['nameservers'] = $servers; }
         $quote = $reader->quote($query, $context); $balance = $retryBalance??BalanceReads::read($reader, $context, 'preflight');
         WriteMoney::requireRead($context->binding, price: $quote, balance: $balance);

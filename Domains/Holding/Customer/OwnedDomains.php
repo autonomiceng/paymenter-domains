@@ -41,7 +41,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferInputs, Transfe
 final readonly class OwnedDomains
 {
     /** Holds only the owner can clear. */
-    private const OWNER_HOLDS = ['contact_details_required','nameservers_required','transfer_setup_review_required'];
+    private const OWNER_HOLDS = ['contact_details_required','nameservers_required'];
     public function __construct(private Clock $clock, private OwnerPorts $ports, private ?DomainManagement $engine = null, private ?DomainBilling $billing = null) {}
     /** Always query current native AND ledger ownership; IDs are locators, never authority. */
     public function owned(User $user, int $id): Domain
@@ -96,12 +96,12 @@ final readonly class OwnedDomains
         $next=match (true) {
             $op->state==='held'&&in_array($op->safe_code,self::OWNER_HOLDS,true) => 'setup_required',
             $op->action==='transfer'&&!TransferInputs::validCode($op->payload['epp']??null) => 'awaiting_code',
-            $op->action==='transfer' => TransferNameservers::reason($op)===null ? null : 'setup_required',
+            $op->action==='transfer' => $op->state==='held'||TransferNameservers::reason($op)===null||TransferNameservers::checking($op) ? null : 'setup_required',
             // With default nameservers the registration goes ahead without the owner: choosing them is optional, never Action required.
             !Profiles::of($d->registrar_key)?->implicitNameservers&&!isset($op->policy['owner_setup'])&&in_array($op->state,OperationEvent::CLAIMABLE,true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
         };
-        return $invoice?->status==='paid'&&in_array($op->state,OperationEvent::OPEN,true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
+        return $invoice?->status==='paid'&&in_array($op->state,OperationEvent::OPEN,true)?['state'=>'paid','kind'=>$kind,'next'=>$next,...($next==='setup_required'&&$op->state!=='held'&&$op->action==='transfer'?['nameservers'=>true]:[]),'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
     }
     /** Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal. */
     private static function creditUnsafe(Operation $op, array $money): bool
@@ -126,6 +126,7 @@ final readonly class OwnedDomains
         return match (true) {
             ($order['state']??null)==='cancelled' => ($order['unpaid']??false)||in_array($order['money'][0]??null,['refunded','credited','returned'],true)?['cancelled',null]:['needs_review','Order cancelled'],
             ($order['state']??null)==='failed' => [$order['kind']==='transfer'?'transfer_rejected':'registration_rejected',null],
+            $order['nameservers']??false => ['setup_required','Enter nameservers'],
             ($order['state']??null)==='paid'&&in_array($state[0],['awaiting_payment','awaiting_code'],true) => [in_array($order['next']??null,['setup_required','awaiting_code'],true)?$order['next']:$d->status,null],
             default => $state,
         };
@@ -203,7 +204,7 @@ final readonly class OwnedDomains
             && in_array($d->status,Domain::PENDING,true)) {
             try { $defaults=NewDomainDns::forOperation($op);$setup['defaultNameservers']=NewDomainDns::label($op->payload??[]); } catch (\Throwable) { $defaults=[]; }
             $setup['defaults']=AcquisitionSetup::ownerDefaults($d,$op,$defaults);
-            $setup['reason']=TransferNameservers::reason($op);
+            $setup['reason']=TransferNameservers::reason($op);$setup['checking']=TransferNameservers::checking($op);$setup['asksHost']=$setup['reason']!==null&&count($op->policy['nameservers_read']['hosts']??[])>1;
             $setup['required']=$op->action==='transfer' ? $setup['reason']!==null : !isset($op->policy['owner_setup']);
         }
         if ($caps && $op?->state==='held' && $op->safe_code==='contact_details_required' && ContactRecovery::provenUnsent($op)

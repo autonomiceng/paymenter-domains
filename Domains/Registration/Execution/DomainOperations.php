@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     AcquisitionAuthority, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationClaims, OperationEvent, Operations,
 };
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPreflight;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferNameservers, TransferPreflight};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
@@ -68,7 +68,7 @@ final class DomainOperations
         OperationClaims::outside();
         $route = Operation::findOrFail($id);
         $expired = Operations::expiredClaim($route, $entry);
-        if (ExecutionWindow::pastTransferCutoff($route, $entry) && ($expired || AcquisitionRetryProof::interruptedHold($route,$entry))) {
+        if (ExecutionWindow::pastTransferCutoff($route, $entry) && ($expired || AcquisitionRetryProof::interruptedHold($route,$entry) || TransferNameservers::missing($route))) {
             return $this->claims->holdUnclaimed($id, 'transfer_setup_review_required');
         }
         if ($route->action === 'transfer' && !TransferInputs::validCode($route->payload['epp'] ?? null)) {

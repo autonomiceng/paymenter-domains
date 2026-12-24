@@ -38,9 +38,12 @@ final readonly class TransferPrecheck
         foreach ($days as $day) { if (!is_int($day) || $day < 0 || $day > 365) { throw new \DomainException(self::LOCK_POLICY_INVALID); } }
         return $days;
     }
-    /** The nameservers the registry lists now, or null when it gives no whole list. */
+    /** The nameservers the registry lists now, or null when it gives no whole list. A domain it does not have is refused, as check() does. */
     public function nameservers(string $name, \DateTimeImmutable $now): ?array
-    { return $this->rdap->precheck($name, today: $now)['nameservers'] ?? null; }
+    {
+        $rdap = $this->rdap->precheck($name, today: $now);
+        return $rdap['code'] === 'transfer_not_registered' ? throw new WriteHeld($rdap['code']) : $rdap['nameservers'] ?? null;
+    }
     public function check(string $name, SaleSelection $s, RegistrarDriver $driver, RequestContext $context): array
     {
         CanonicalName::parse($name, [$s->tld]); $days = self::rules($s);

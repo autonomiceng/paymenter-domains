@@ -45,7 +45,8 @@ final class Rdap
                     if (is_string($candidate) && $this->safeUrl($candidate)) { $endpoint = rtrim($candidate, '/'); break; }
                 }
             }
-            if ($endpoint === null) { return $unknown; }
+            // A TLD without a public lookup lists no nameservers, and asking again can't change that.
+            if ($endpoint === null) { return $unknown + (($bootstrap['services'] ?? []) ? ['nameservers' => []] : []); }
             $data = $this->request($endpoint.'/domain/'.rawurlencode($domain), true);
             if ($data === null) { return ['allowed' => false, 'code' => 'transfer_not_registered', 'warning' => null, 'expires_at' => null]; }
             if (($data['objectClassName'] ?? null) !== 'domain' || !is_string($data['ldhName'] ?? null)

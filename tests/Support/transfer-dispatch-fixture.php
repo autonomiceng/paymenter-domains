@@ -28,11 +28,11 @@ $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$mak
     // The registry's date from either fresh read is kept: the read right before the send can fail.
     $state->mode='ok';$state->reads=0;$op=$newTransfer(placeholderComFixtureName('second-read-lost-'.$i.'-placeholder.com'),$i);$makeTransfer($i);
     $state->during=static function(int $read)use($state):void{$state->rdapUnknown=$read===2;};
-    // A registrar that needs the nameservers waits instead: an older list is never sent.
-    checkedAttempt($i===1?['queued',2,null]:['pending',2,'2027-01-01'],static fn()=>$engine->execute($op->id),
-        static fn($r)=>[$r->state,$state->reads,$r->acquisitionAttempt()?->transferAdmission()['base_expiry']??null],'A date that only the first read saw is sealed');
+    // So are the nameservers saved before the claim: a claimed order never waits for them.
+    checkedAttempt(['pending',2,'2027-01-01',$i===1?['ns1.provider.example','ns2.provider.example']:null],static fn()=>$engine->execute($op->id),
+        static fn($r)=>[$r->state,$state->reads,...array_map(static fn($fact)=>$r->acquisitionAttempt()?->transferAdmission()[$fact]??null,['base_expiry','nameservers'])],'What only the earlier read saw is sealed');
     $state->during=null;$state->rdapUnknown=false;
-    if($i===1){$makeTransfer(1);same('pending',$engine->execute($op->id)->state,'The next answer sends the waiting transfer');}
+    $calls=$state->calls;$engine->execute($op->id);same($calls,$state->calls,'It is sent once');
 };
 
 // Only a registrar that refused our account or balance proves it took no transfer. Staff Release then sends it once more.
