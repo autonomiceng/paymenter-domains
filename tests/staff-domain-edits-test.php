@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
-$view()->assertSee('Email auth code');
+expect(isset(domainPage($view()->html())['auth_code_email']),'The page has the auth code row');
 require __DIR__.'/Support/staff-site-nameservers.php';
 // Nameservers: the owner's validation and messages, then one credited request.
 $before=Operation::count();$edit('Nameservers','nameservers',['nameservers'=>'ns1.example.com.'])->assertNotified("Couldn't save this change");

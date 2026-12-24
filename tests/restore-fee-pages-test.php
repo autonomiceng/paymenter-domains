@@ -112,4 +112,12 @@ $at(...$states['Redemption']); $ended = ['expires' => [$d->provider_expires_at->
 DB::table('domains_domains')->where('id', $d->id)->update(['price_mode' => 'standard']);
 DB::table('domains_tlds')->where('tld', 'com')->update(['catalogue_retained_annual_retail' => null]);
 same([$ended, $ended], $pages(), 'A fee that can\'t be worked out is left out');
+// Staff read the customer's help on Redemption, beside the state's word, and no help on another state.
+$help = static function () use (&$d, $staff): array {
+    $dom = new DOMDocument; @$dom->loadHTML('<?xml encoding="utf-8" ?>'.Livewire::actingAs($staff)->test(ViewDomain::class, ['record' => $d->id])->html());
+    return array_map(static fn ($tip) => str_contains($tip->value, (string) Illuminate\Support\Js::from(Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::REDEMPTION_HELP)),
+        iterator_to_array((new DOMXPath($dom))->query('//*[@data-piece="head-line"]//*[contains(concat(" ",@class," ")," domains-help ")]/@x-tooltip')));
+};
+$at(...$states['Redemption']); same([true], $help(), 'Staff read the help on Redemption');
+$at(...$states['Active']); same([], $help(), 'An active domain has no help beside its state');
 $nativeSuccessful = true; echo "Each domain page shows one price per state, from the registrar that holds the domain.\n";

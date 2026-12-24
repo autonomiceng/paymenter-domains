@@ -117,7 +117,7 @@ $read=DomainDecisions::for($active->fresh())['DNS records'];same(['0 records',nu
 $active->fresh()->update(['observation'=>$beforeGlue]);
 same([null,'Ask the customer to add them on the domain page'],[$f['Contacts']['value'],$f['Contacts']['sub']],'Unknown contacts say what to do next');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day(today()->addDays(120)),$f['Expires']['value'],'Expires date');
-same(['Synthetic registrar','Enom, Test, Orders off'],[$f['Registrar']['value'],$f['Registrar']['sub']],'New accounts start with orders paused');
+same(['Synthetic registrar','Enom, Test, '.DomainDecisions::ORDERS_OFF],[$f['Registrar']['value'],$f['Registrar']['sub']],'New accounts start with orders paused');
 DB::table('domains_accounts')->where('server_id',$active->server_id)->update(['processing_enabled'=>true]);$f=DomainDecisions::for($active);
 same(['Synthetic registrar','Enom, Test'],[$f['Registrar']['value'],$f['Registrar']['sub']],'Registrar account name and registrar sub-line');
 same(['Yes','On','Off'],[$f['In registrar account']['value'],$f['Transfer lock']['value'],$f['Registrar auto-renew']['value']],'Synced registrar facts');
@@ -180,7 +180,8 @@ foreach (['name'=>'other.example.com','generation'=>2,'fingerprint'=>str_repeat(
     same(['Yes','Off'],[$value($active,'In registrar account'),$value($active,'Registrar auto-renew')],'Stale ownership hold cannot override current facts: '.$field);
 }
 // With record checks off a read saves ownership but no records, so the hold stays. Only a strictly newer owned read of the same identity answers membership.
-$membershipRow=static fn(Domain $d):?string=>domainPage(Livewire::actingAs(Auth::user())->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html())['in_account']['value'];
+// The page keeps the row for any answer but a confirmed Yes.
+$membershipRow=static fn(Domain $d):string=>domainPage(Livewire::actingAs(Auth::user())->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html())['in_account']['value']??'Yes';
 $holdAt=$heldFacts['record_hold']['at'];$after=(new DateTimeImmutable($holdAt))->modify('+1 second')->format(DATE_ATOM);
 foreach (['newer'=>[$after,[],'Yes'],'equal'=>[$holdAt,[],'No'],'stale'=>[(new DateTimeImmutable($holdAt))->modify('-1 second')->format(DATE_ATOM),[],'No'],
     'unreadable time'=>['not-a-time',[],'No'],'foreign'=>[$after,['generation'=>2],'No'],'not owned'=>[$after,['owned'=>false],'No']] as $case=>[$at,$change,$expected]) {
@@ -216,21 +217,24 @@ fixtureRules($active->server_id, ['due_days'=>2]);
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertOk();
 same([false,'On'],[isset(DomainDecisions::for($active->fresh())['Next invoice']),$value($active,'Renewal')],'Neither row needs the saved days');
 fixtureRules($active->server_id, ['due_days'=>null]);
-// Only a confirmed Off explains how we renew after payment.
+// A confirmed Off is the answer staff expect: it needs no explanation and no row. Any other answer shows the row.
 $autoRenew=$active->fresh()->observation;
 foreach (['off'=>[false,'Off',true],'on'=>[true,'On',false],'unknown'=>[null,null,false]] as $case=>[$seen,$shown,$off]) {
     $saved=$autoRenew;if ($seen===null) { unset($saved['facts']['auto_renew']); } else { $saved['facts']['auto_renew']=$seen; }
     $active->fresh()->update(['observation'=>$saved]);$fact=DomainDecisions::for($active->fresh())['Registrar auto-renew'];
     same($shown,$fact['value'],'Registrar auto-renew reflects the last observed setting: '.$case);
-    same($off,$fact['sub']===$f['Registrar auto-renew']['sub'],'Renewal explanation only when seen off: '.$case);
-    $page=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id]);
-    $off?$page->assertSee($fact['sub']):$page->assertDontSee($f['Registrar auto-renew']['sub']);
+    same($off,$fact['sub']===null,'Only a confirmed Off stands without a line under it: '.$case);
+    same(!$off,isset(domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html())['registrar_renew']),'The registrar auto-renew row shows for any answer but a confirmed Off: '.$case);
 }
 $active->fresh()->update(['observation'=>$autoRenew]);
 DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>null]);
 same([null,'Fills in by itself within a day',false],[$value($active,'Expires'),$sub($active,'Expires'),isset(DomainDecisions::for($active->fresh())['Next invoice'])],'Active without expiry shows Missing with its cause, once');
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->domain)->assertSee(strtok((string)DomainDecisions::statusLine(DomainDecisions::status($active->fresh())),'.'));
 same(State::UnderReview->label(),DomainDecisions::status($active->fresh())['label'],'Active without expiry is under review');
+// Past expiry with no renewal to pay, the staff step is text alone: the head says it under the slots and the sheet does not say it again.
+DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>today()->subDays(5)->format('Y-m-d')]);
+$lateHtml=html_entity_decode(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html(),ENT_QUOTES|ENT_HTML5);$late=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainStatus::LATE;
+same([1,1],[preg_match('~data-piece="head-detail"[^>]*>\s*'.preg_quote($late,'~').'~',$lateHtml),substr_count($lateHtml,$late)],'The expired step stands in the head, once on the page');
 DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>today()->addDays(120)->format('Y-m-d')]);
 // An inactive domain's renewal timing is not Missing: the rows do not apply.
 $pending=DomainDecisions::for($held);
@@ -303,8 +307,8 @@ Auth::setUser($staff);$stoppedHead=DomainNotices::head($active->fresh(),DomainDe
 same('warning',$stoppedHead['tone'],'Active over a stopped sync turns amber');
 expect(str_contains((string)$stoppedHead['step'],'The registrar read stopped. Use Resume sync below.')&&!str_contains((string)$stoppedHead['step'],'data-domains-tone'),'The state is the one mark');
 Auth::setUser($viewer);expect(str_contains((string)DomainNotices::head($active->fresh(),DomainDecisions::status($active->fresh()))['step'],'Ask staff who can resume sync.'),'Without the right the step names who can');
-// A failed read past its quick retries reads again daily by itself. Staff who can resume but not sync read the customer's reason and, apart
-// from it, the next check, on a notice at the top of DNS and in the list Note, with no restart step and no second Last sync row.
+// A failed read past its quick retries reads again daily by itself. Staff who can resume but not sync read one line at the top of DNS:
+// since when the records are incomplete, with no restart step and no second Last sync row. The list Note keeps the customer's reason and the next check.
 $retryAt=$timestamp+86400;
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_failed','tries'=>HoldingReadRetry::LIMIT,'due_at'=>$retryAt]);
 same($retryAt,HoldingReadRetry::status($active->fresh())['read_retry_at'],'The exhausted read has a daily retry');
@@ -322,9 +326,8 @@ $view=static fn()=>Livewire::actingAs($staff)->test(ViewDomain::class,['record'=
 $notices=static fn(string $reason):array=>array_values(array_filter(domainPage($view()->html())['notices']??[],fn($n)=>str_contains($n['text'],$reason)));
 $retryPage=domainPage($view()->assertSuccessful()->assertActionVisible('resume_observation')->assertActionHidden('sync_now')->html());
 [$readNotice]=$retryPage['notices'];$noticeTimes=array_map('strtotime',$readNotice['dates']);
-same([1,true,[]],[count($retryPage['notices']),str_contains($readNotice['text'],$shared()['read_cause']),$readNotice['actions']],'One notice gives the reason the customer reads, with no restart step for a daily retry');
-same([$retryAt],array_values(array_intersect($noticeTimes,[$retryAt])),'The notice gives the next check once, as a time');
-same([true,['7'],['LogicException','ObservationReader.php:42']],[in_array($failingSince,$noticeTimes,true),$readNotice['facts']['count']??null,$readNotice['facts']['code']??null],'The notice gives the streak start, its real count and the saved error');
+same([1,State::CouldntRead->value,false,[]],[count($retryPage['notices']),$readNotice['state'],str_contains($readNotice['text'],$shared()['read_cause']),$readNotice['actions']],'One notice says the read failed, without the shared reason and with no restart step for a daily retry');
+same([[$failingSince],null,['LogicException','ObservationReader.php:42']],[$noticeTimes,$readNotice['facts']['count']??null,$readNotice['facts']['code']??null],'The notice gives one time, the start of the failing streak, then the saved error and no count');
 $retryList=static fn()=>Livewire::actingAs($staff)->test(ListDomains::class)->searchTable($active->domain);
 $noteReason=static fn()=>($list=$retryList()->instance())->getTable()->getColumn('note')->record($list->getTableRecords()->firstWhere('id',$active->id))->getState();
 same($shared()['read_cause'],$noteReason(),'The list Note gives the reason the customer reads');
@@ -333,26 +336,36 @@ same([$retryAt],$times($listX,$listX->query('//table//*[contains(concat(" ",@cla
 same('',$noteMark($listHtml)[0][1]??null,'A daily retry needs nothing from staff, so its Note is not amber');
 staffWordsAgree($staff,$active);
 same(false,isset($retryPage['last_sync']),'The read notice leaves no second Last sync row');
+// While the read fails the head still says who has to act: the owner's email step and its day come before the read's notice, and rows keep their unusual answers.
+$beforeStep=$active->fresh()->observation;$check=['required'=>true,'email'=>'owner@example.test','due'=>'2027-01-04','suspension'=>null];
+$active->fresh()->update(['observation'=>['facts'=>[...$beforeStep['facts'],'verification'=>$check]]+$beforeStep]);
+$stepHtml=$view()->html();$stepPage=domainPage($stepHtml);$stepDom=new DOMDocument;@$stepDom->loadHTML('<?xml encoding="UTF-8">'.$stepHtml);
+$slots=array_map(fn($n)=>$n->getAttribute('data-domains-key'),iterator_to_array((new DOMXPath($stepDom))->query('//*[@data-piece="head-line"]//*[@data-domains-key]')));
+same([State::ActionRequired->value,['2027-01-04'],true,State::CouldntRead->value],[$stepPage['status']['state'],$stepPage['verify_by']['dates'],str_contains(html_entity_decode($stepHtml,ENT_QUOTES|ENT_HTML5),(string)\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::verification($check,\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff)),$stepPage['notices'][0]['state']],'The owner\'s step shows over a failed read');
+same(['status','customer',true],[$slots[0],end($slots),count($slots)<=5],'Status leads, the customer closes, and the head holds five slots at most');
+$opens=static fn(App\Models\User $as):bool=>domainPage(Livewire::actingAs($as)->test(ViewDomain::class,['record'=>$active->id])->html())['customer']['links']!==[];
+same([false,true],[$opens($staff),$opens(staffUser([Staff::VIEW,'admin.users.update']))],'The customer slot is a link only for staff who may open the customer');
+$active->fresh()->update(['observation'=>$beforeStep]);
 // A lookup that timed out is its own failure, with the same reason for both readers.
 $primary=static function(string $code)use($active,$work,$timestamp,$shared,$noteReason):string{$p=$active->fresh()->observation;unset($p['record_hold']);
     $p['record_failure']=['identity'=>ObservationRecords::identity($active->fresh()),'at'=>gmdate(DATE_ATOM,$timestamp-60),'code'=>$code];$active->fresh()->update(['observation'=>$p]);
     DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>$code]);
     $read=$shared();same([$code,$read['read_cause']],[$read['failure_code'],$noteReason()],'Both readers get one reason for '.$code);return $read['read_cause'];};
 expect($primary('read_failed')!==$primary('read_deadline'),'A timeout has its own reason');
-// A failed read's saved fixed cause replaces the shared reason on the staff notice, as its one sentence; the reason both readers get stays the same.
+// A failed read's saved fixed cause is the staff notice's one sentence; the reason both readers get stays the same.
 $customerReason=$primary('read_failed');$p=$active->fresh()->observation;$p['record_failure']['detail']='reply_code:110';$active->fresh()->update(['observation'=>$p]);
 $causeLine=(string)HoldingReadRetry::reason('reply_code:110',$active->registrar_key);$explained=$notices($causeLine);
-same([1,false,$customerReason],[count($explained),str_contains($explained[0]['text']??'',$customerReason),$shared()['read_cause']],'Staff read the cause in place of the shared reason');
+same([1,false,$customerReason],[count($explained),str_contains($explained[0]['text']??'',$customerReason),$shared()['read_cause']],'Staff read the cause, not the shared reason');
 // A known failure's closed code adds nothing to its reason, so staff read the reason alone.
 same(false,isset($explained[0]['facts']['code']),'A read notice shows no closed code');
-// The cause replaces only the read's reason: payment text in the same notice and its links stay.
+// The cause adds only its own sentence: payment text in the same notice and its links stay.
 $withCause=$active->fresh()->observation;$withoutCause=$withCause;unset($withoutCause['record_failure']['detail']);
 DB::table('domains_obligation_alerts')->insert(['alert_key'=>hash('sha256','cause-late-money'),'domain_id'=>$active->id,'generation'=>$active->authority_generation,'operation_id'=>null,
     'code'=>'acquisition_late_money','first_seen'=>$timestamp,'last_seen'=>$timestamp]);
-$active->fresh()->update(['observation'=>$withoutCause]);[$plain]=$notices($customerReason);
+$active->fresh()->update(['observation'=>$withoutCause]);[$plain]=$notices(State::CouldntRead->label());
 $active->fresh()->update(['observation'=>$withCause]);[$explained]=$notices($causeLine);
-expect(strlen($plain['text'])>strlen($customerReason)+20,'The read notice carries payment text beside the reason');
-same([str_replace($customerReason,$causeLine,$plain['text']),$plain['links']],[$explained['text'],$explained['links']],'The cause replaces only the reason');
+expect(!str_contains($plain['text'],$customerReason)&&count($notices(State::CouldntRead->label()))===1,'One read notice carries the payment step, without the shared reason');
+same([$plain['text'].' '.$causeLine,$plain['links']],[$explained['text'],$explained['links']],'The cause adds only its sentence');
 DB::table('domains_obligation_alerts')->where('alert_key',hash('sha256','cause-late-money'))->delete();
 // An older failure's saved cause never labels a later read that failed for another reason.
 $readReason=static fn()=>Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadProjection::failure($active->fresh(),HoldingReadRetry::status($active->fresh()))['read_reason'];
@@ -451,7 +464,7 @@ $demo=Domain::create([...fixtureAccount((int)App\Models\Server::max('id')+1,'eno
     'status'=>'active','provider_expires_at'=>today()->addDays(200)->format('Y-m-d'),'snapshot'=>['offline_demo'=>true],'observation'=>['facts'=>[]],'renewal_policy'=>[]]);
 config(['domains.enom_identity.environment'=>'test']);
 same(['Paused','Demo registrar is off while Enom Test mode is on'],[$value($demo,'Last sync'),$sub($demo,'Last sync')],'Demo registrar paused under Enom Test mode');
-same('Enom, Test, Orders off',$sub($demo,'Registrar'),'Registrar sub-line says orders paused');
+same('Enom, Test, '.DomainDecisions::ORDERS_OFF,$sub($demo,'Registrar'),'Registrar sub-line says orders paused');
 same([null,'Fills in by itself when sync resumes'],[$value($demo,'Registrar auto-renew'),$sub($demo,'Registrar auto-renew')],'Unread registrar facts name the paused sync');
 same([null,'Fills in by itself when sync resumes',false],[$value($demo,'Nameservers'),$sub($demo,'Nameservers'),DomainDecisions::for($demo->fresh())['Nameservers']['demo']],'Demo without stored nameservers names the paused sync, with no Demo tag on Missing');
 $storeNs($demo,['ns1.demo.test','ns2.demo.test']);
@@ -468,7 +481,7 @@ same(["Can't read saved data. Ask your site admin to check the encryption key.",
 
 // The Registrar row leaves out only what the head says about orders.
 foreach([['Not sent: orders paused for this domain',true],['Turn Orders on to send it',false]] as [$said,$kept]){
-    same($kept,str_contains(DomainDecisions::besideHead(['Registrar'=>['sub'=>'Enom, Test, Orders off']],$said)['Registrar']['sub'],'Orders off'),'Registrar row beside: '.$said);
+    same($kept,str_contains(DomainDecisions::besideHead(['Registrar'=>['sub'=>'Enom, Test, '.DomainDecisions::ORDERS_OFF]],$said)['Registrar']['sub'],DomainDecisions::ORDERS_OFF),'Registrar row beside: '.$said);
 }
 
 // History: requests, staff renewal changes and owner auto-renew changes, newest first.

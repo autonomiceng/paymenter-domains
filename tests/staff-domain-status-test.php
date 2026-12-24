@@ -83,8 +83,8 @@ $cases['stored review']=[$row('needs_review','transfer','succeeded'),'under_revi
 $cases['no expiry']=[$row('active','transfer','succeeded',null,120),'under_review','Under review','Expiry missing. Check the domain.'];
 DB::table('domains_domains')->where('id',$cases['no expiry'][0]->id)->update(['provider_expires_at'=>null]);
 $cases['active']=[$row('active','transfer','succeeded'),'active','Active',null];
-$cases['past expiry']=[$row('active','transfer','succeeded',null,-1),'expired','Expired','Check renewal options and status at the registrar.'];
-$cases['grace']=[$row('grace','transfer','succeeded',null,-5),'expired','Expired','Check renewal options and status at the registrar.'];
+$cases['past expiry']=[$row('active','transfer','succeeded',null,-1),'expired','Expired',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainStatus::LATE];
+$cases['grace']=[$row('grace','transfer','succeeded',null,-5),'expired','Expired',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainStatus::LATE];
 // The list and the page give the same step for staff, whatever its words.
 $restorable=$row('redemption','transfer','succeeded',null,-40);$cases['redemption']=[$restorable,'redemption','Redemption',DomainDecisions::statusLine(DomainDecisions::status($restorable))];
 same(true,DomainDecisions::status($restorable)['act'],'Redemption is a job for staff');

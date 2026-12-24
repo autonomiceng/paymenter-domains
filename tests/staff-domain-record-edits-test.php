@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, O
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementProgress};
-$view()->assertSee('Email auth code');
+expect(isset(domainPage($view()->html())['auth_code_email']),'The page has the auth code row');
 $edit('Transfer lock','lock',['locked'=>'0'])->assertNotified(ManagementForms::REQUESTED);$finish($last('lock'));
 // The registrar's own nameservers don't sign, so staff can't move the domain there while nobody has read its DS records.
 $registrarDns=static fn()=>$edit('Nameservers','nameservers',['nameservers'=>"dns1.name-services.com\ndns2.name-services.com"]);

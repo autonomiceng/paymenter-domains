@@ -112,14 +112,16 @@ foreach (['ownership_drift'=>'Sync stopped: domain is not in the registrar accou
     $alert=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id]);
     $read=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($active->fresh(),app(Clock::class)->now());
     same($reason==='glue_unavailable'?'glue':null,$read['failed_family'],'Only a known family can be blamed by a legacy hold');
-    $alert->assertSee($label??$read['read_cause'])->assertActionHidden('sync_now')->assertDontSee('Check request #'.$requestId)->assertDontSee('unmapped_reason_code')->assertDontSee('Resume sync')->assertSet('data',null);
+    // A hold with its own step says it; any other failed read is one line, without the shared reason.
+    if ($label!==null) { $alert->assertSee($label); } else { $failedRead=domainPage($alert->html())['notices'][0]??[];same([\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->value,false],[$failedRead['state']??null,str_contains($failedRead['text']??'',$read['read_cause'])],'A failed read is one line: '.$reason); }
+    $alert->assertActionHidden('sync_now')->assertDontSee('Check request #'.$requestId)->assertDontSee('unmapped_reason_code')->assertDontSee('Resume sync')->assertSet('data',null);
     expect(!str_contains(json_encode($alert->snapshot),'record_hold'),'Encrypted hold is absent from public state');
 }
 $op=$active->operations()->sole();DB::table('domains_operations')->where('id',$op->id)->update(['authority_generation'=>$active->authority_generation+1]);
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee($read['read_cause'])->assertDontSee('Check request #');
+Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label())->assertDontSee('Check request #');
 DB::table('domains_operations')->where('id',$op->id)->update(['authority_generation'=>$active->authority_generation]);
 $copy=$active->fresh();$p=$copy->observation;$p['record_hold']['identity']['generation']=0;$copy->update(['observation'=>$p]);
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertDontSee($read['read_cause']);
+same([],array_filter(domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html())['notices']??[],fn(array $n)=>$n['state']===\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->value),'A hold of another identity is no failed read');
 $p=$copy->fresh()->observation;unset($p['record_hold']);$copy->update(['observation'=>$p]);
 same(null,DomainDecisions::recordHold($copy->fresh()),'An ordinary domain has no record alert');
 $work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$held->server_id,'account_fingerprint'=>$held->account_fingerprint,

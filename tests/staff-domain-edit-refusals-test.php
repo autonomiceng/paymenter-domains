@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, O
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
-$view()->assertSee('Email auth code');
+expect(isset(domainPage($view()->html())['auth_code_email']),'The page has the auth code row');
 // Same refusals as the owner, and the page says what to do.
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);same([],DomainEditActions::for($d->fresh())['rows'],'View-only staff get no edits');Auth::setUser($actor);
 $processing=static fn(bool $on)=>DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>$on]);$processing(false);
@@ -30,7 +30,7 @@ $blockedRow=$view();
 $blockedRow->assertSee($off['held'])->assertSeeHtml('aria-disabled="true"');
 // Email auth code is a row like the others: it names where the code goes, and is blocked with the reason when changes are on hold.
 $row=domainPage($blockedRow->html())['auth_code_email'];
-expect($row['blocked']&&$row['opens']===null&&str_contains($row['text'],\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::authCodeRoute($d))&&str_contains($blockedRow->html(),e($off['held'])),'The blocked row names the way and the reason');
+expect($row['blocked']&&$row['opens']===null&&str_contains($row['text'],\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::authCodeRoute(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::authCodeRecipient($d)))&&str_contains($blockedRow->html(),e($off['held'])),'The blocked row names the way and the reason');
 $processing(true);
 same(['auth_code_email',false],[($row=domainPage($view()->html())['auth_code_email'])['opens'],$row['blocked']],'The live row offers its action');
 $d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'automatic_spend_paused'=>true]]);
