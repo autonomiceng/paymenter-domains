@@ -73,7 +73,7 @@ final class AccountChecklist
                 $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
                 !$switch['available']=>self::unavailable($label,self::siteOff($a)),
                 default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
-            $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>$row['cause']??(!$paused&&($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':null),'help'=>$help]:$row;
+            $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>$row['cause']??($paused?null:self::managementLine($a)),'help'=>$help]:$row;
         }
         if($binding!==null&&($late=self::lateRenewal($a,$binding))!==null){$rows[]=$late;}
         if($binding!==null&&$a->environment==='live'&&!self::transfersAnswered($binding)){$rows[]=self::answer($a,'Transfers');}
@@ -123,27 +123,38 @@ final class AccountChecklist
             default=>'Set domains.enom_writes.transfer to true in the site config, then turn on Transfers here.'};
         return $gate===true?self::row(self::TRANSFER_LABEL,'On','success',self::transferCause(true),null,self::TRANSFERS):self::unavailable(self::TRANSFER_LABEL,$help);
     }
+    private const OFF='Turned off by staff.';
+    private const REQUESTS_FIRST='Turn Registrar requests on first.';
     private static function transferCause(bool $on): ?string
     {
-        return $on?null:'Turned off by staff. Review transfer readiness, then turn on when ready.';
+        return $on?null:self::OFF;
     }
     /** A Live feature needs Registrar requests approved first. Renewals also start invoices, so a bad calendar stops them turning on. */
     private static function writeSwitch(Account $a,string $label,string $key,bool $on,string $help): array
     {
         $live=$a->environment==='live';$action=($live?'live_':'test_').$key;
         $row=self::paused($a,match(true){$on=>self::row($label,'On','success',$key==='transfer'?self::transferCause(true):null,$action,$help),
-            $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,'Turn Registrar requests on first.',null,$help),
+            $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,self::REQUESTS_FIRST,null,$help),
             $key==='renewal'&&SiteRules::read('renewal_billing')===null=>self::row($label,'Off',null,'Renewal billing is paused. Save the invoice days in Domains > Settings first.',null,$help),
             default=>self::row($label,'Off',null,$key==='transfer'?self::transferCause(false):null,$action,$help)});
         return $row;
     }
-    /** Why DNS, nameservers and contacts changes are paused, first closure first: site or account setup, Registrar requests on a Live account, then the switch. A saved On can outlive all three. Null only when changes are sent; a failed read never is. */
-    public static function managementPause(Account $a): ?array
+    /** Why DNS, nameservers and contacts changes are paused, first closure first: 'setup' (site or account setup), 'requests' (a Live account
+     * not turned on), then 'off' (the switch). A saved On can outlive the first two. Null only when changes are sent; a failed read ('unread') never is. */
+    public static function managementPause(Account $a): ?string
     {
         try{$b=AccountBindings::binding($a);$settings=RegistrarRegistry::settings($b);
-            return match(true){$settings->managementAccepted()=>null,!$settings->managementEnabled()=>['changes are paused by site or account setup','ask your site admin to check setup'],
-                $a->environment==='live'&&!EnomLiveActivation::current($b)=>['Registrar requests are off','turn Registrar requests on first'],
-                default=>['changes are paused','ask staff who manage registrar settings to review management approval']};}catch(\Throwable){return ['management readiness could not be read','ask your site admin to check setup'];}
+            return match(true){$settings->managementAccepted()=>null,!$settings->managementEnabled()=>'setup',
+                $a->environment==='live'&&!EnomLiveActivation::current($b)=>'requests',default=>'off'};}catch(\Throwable){return 'unread';}
+    }
+    /** A pause only the site admin can lift, as [cause, fix] for a sentence that says why nothing was sent. */
+    public const SITE_PAUSES=['setup'=>['changes are paused by site or account setup','ask your site admin to check setup'],'unread'=>['management readiness could not be read','ask your site admin to check setup']];
+    /** The DNS row's line. The row already says Off, so staff who can turn it on only read who turned it off. */
+    private static function managementLine(Account $a): ?string
+    {
+        return match($pause=self::managementPause($a)){null=>null,'requests'=>self::REQUESTS_FIRST,
+            'off'=>Staff::can(Staff::POLICY)&&Staff::can(StaffSettingsReview::permission(($a->environment==='live'?'live_':'test_').'management'))?self::OFF:'Ask staff who manage registrar settings to turn this on.',
+            default=>ucfirst(self::SITE_PAUSES[$pause][0]).'. '.ucfirst(self::SITE_PAUSES[$pause][1]).'.'};
     }
     /** One switch stops or starts every registrar request on this account, and on a Live account turning it on is the approval.
      * Off names what blocks it, or what Off means. On has no next step, so it skips the setup checks, which can build the order runtime. */
@@ -309,7 +320,7 @@ final class AccountChecklist
     private static function supportContact(): array
     {
         if(Missing::supportUrl()!==null){return self::row('Support contact','OK',null,null,null,'Where customers go when they need help: the ticket form, or a link your site admin sets.');}
-        $cause=config('settings.tickets_disabled',false)?'Your site admin can also set a support link.'
+        $cause=config('settings.tickets_disabled',false)?'Your site admin can set a support link.'
             :"The ticket form is missing on this site and no working contact is set, so customers can't reach you. Ask your site admin to set a support link.";
         return self::row('Support contact',null,'danger',$cause,null,'It takes an http:, https:, mailto: or tel: link.');
     }

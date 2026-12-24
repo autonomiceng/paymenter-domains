@@ -476,6 +476,8 @@ Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->serv
 $activation->delete();same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Never turned on: off, with the Live account ID to copy');
 $stops=$activationClass::problems(Account::findOrFail($enom->id),$activationClass::features($liveBinding));
 expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::LIMITS,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
+$siteOff=array_map(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::siteOff(...),['catalogue','registration','management','renewal','transfer']);
+same([1,3],[count(array_unique(array_slice($siteOff,0,3))),count(array_unique($siteOff))],'A Live feature the site has not turned on is asked for by name: sales, renewals or transfers');
 same($stops[0],\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id)),'A stopped turn-on dialog gives the first reason alone, with no money line');
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
 same(['false',true,['Site setup']],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers','Site setup'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID, fails Site setup and has no answer check');
@@ -490,7 +492,7 @@ $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom
 same(0,App\Models\Server::findOrFail($enom->server_id)->settings()->where('key','domains_enom_live_renewal')->count(),'A Live switch with empty form data creates no acceptance');
 unset($page);gc_collect_cycles();gc_mem_caches();
 // A copy of another site. The switch row and Site setup name the first site. A row the copy stops keeps its word alone, and Balance its time, with nothing to press.
-$attempted=json_encode(['source'=>'manual','attempted_at'=>$clock->now()->getTimestamp(),'last_error_code'=>'read_failed','amount'=>null,'currency'=>null,'read_at'=>null],JSON_THROW_ON_ERROR);
+$attempted=json_encode(['source'=>'manual','attempted_at'=>$clock->now()->getTimestamp(),'last_error_code'=>'configuration_unavailable','amount'=>null,'currency'=>null,'read_at'=>null],JSON_THROW_ON_ERROR);
 DB::table('domains_accounts')->where('id',$enom->id)->update(['balance_observation'=>$attempted]);
 $rowParts=static function()use($admin,$enom):array {
     \Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads::end();$page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id]);$parts=[];
@@ -527,6 +529,10 @@ foreach(['Renewals'=>'test_renewal','DNS, nameservers and contacts'=>'test_manag
     // The row stays one plain line; System checks lists the managed domains that wait.
     same([null,1],[$offRows[$label]['tone'],$offRows[$label]['paused']['count']??null],$label.' leaves its managed domain to System checks');
 }
+// The rows already say Off. Staff who can turn DNS on read what Transfers says, who turned it off. Staff who can't read whom to ask.
+$acting=Auth::user();$dnsLine=static function(App\Models\User $as)use($checklist):array {Auth::login($as);$rows=$checklist();return [$rows['DNS, nameservers and contacts']['cause'],$rows['Transfers (Experimental)']['cause']];};
+[$mine,$transfers]=$dnsLine($admin);[$theirs]=$dnsLine(staffUser([Staff::VIEW]));$acting===null?Auth::logout():Auth::login($acting);
+same([true,true],[$mine===$transfers,trim((string)$theirs)!==''&&$theirs!==$mine],'An Off DNS switch names who turned it off, or whom to ask');
 $pausedChecks=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::pausedChecks($offRows);
 same(1,count($pausedChecks),'One System checks row covers every Off switch');$waiting=$pausedChecks[0];
 same(['1','warning','Open domain'],[$waiting['value'],$waiting['tone'],$waiting['buttons'][0]->getLabel()],'System checks names the waiting domain and the Off switches');

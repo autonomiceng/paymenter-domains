@@ -17,7 +17,9 @@ final class LiveActivation
 {
     public const KEY=SettingsInventory::LIVE_ACTIVATION;
     public const FEATURES=['registration','renewal','management','transfer'];
-    public const SETUP='Ask your site admin to set up this Live account and its daily limits.';
+    /** The site has not turned this Live feature on. */
+    public static function siteOff(string $feature): string
+    {return 'Ask your site admin to turn on '.match($feature){'renewal'=>'Live renewals','transfer'=>'Live transfers',default=>'Live sales'}.' for this site.';}
     /** The site lists this account without a daily call or spend limit. */
     public const LIMITS='Ask your site admin to set this account’s daily limits.';
     public static function loginRefused(string $registrar): string
@@ -118,7 +120,7 @@ final class LiveActivation
         if($status!=='matched'){$missing[]=self::loginRefused($b->registrarKey);}
         $check(function()use($a,$b,$features):void {
             foreach(['catalogue',...($b->registrarKey==='namesilo'&&(($features['registration']??false)||($features['transfer']??false))?['management']:[]),...array_keys(array_filter($features))] as $feature){
-                if(!$this->provider->enabled($b,$feature)){throw new \DomainException(self::SETUP);}
+                if(!$this->provider->enabled($b,$feature)){throw new \DomainException(self::siteOff($feature));}
             }
             if(!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Your site admin must finish Site setup.');}
         });

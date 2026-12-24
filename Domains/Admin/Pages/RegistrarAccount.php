@@ -244,7 +244,8 @@ class RegistrarAccount extends DetailPage
     {
         $b = $this->balance($a);
         $attempt = $b['value'] === null && $b['attempted'] && $this->pause === null ? 'Last attempt '.StaffTime::at($b['attempted']).'.' : null;
-        $checked = $b['value'] === null ? (trim($b['cause'].' '.$attempt) ?: null) : 'Checked '.StaffTime::at($b['checked']).'.';
+        $cause = $b['cause'] === RegistrarBalances::RECHECK ? null : $b['cause'];
+        $checked = $b['value'] === null ? (trim($cause.' '.$attempt) ?: null) : 'Checked '.StaffTime::at($b['checked']).'.';
         return [
             [...self::fact('Balance', $b['value'], $checked), 'when' => $attempt, 'state' => $b['low'] ? State::LowBalance : $b['missing'], 'quiet' => $this->pause !== null && !$b['low'], 'buttons' => [$this->checkBalanceAction()]],
             self::fact('Renewal costs', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)) ?? 'Next 30 days and all unsent renewal requests'),
