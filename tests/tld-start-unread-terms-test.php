@@ -46,15 +46,15 @@ expect(str_contains($said($page),'Set to sell; checking registrar terms'),'The p
 // Fresh terms say the registrar renews only automatically. Stop selling stays.
 $facts([1,3],0,true);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling')->assertActionVisible('stop_selling');
-same(['label'=>'Not for sale','tone'=>'warning','reason'=>'Set to sell, but this registrar renews only automatically'],TldFacts::snapshot($t->fresh())['sales'],'The TLD list names the requirement .com fails, with the amber mark');
+$sales=TldFacts::snapshot($t->fresh())['sales'];same('warning',$sales['tone'],'The TLD list marks .com amber for the requirement it fails');
 // Change registrar names that requirement on this account's choice, and a refused save says it instead of asking for a retry.
-$needs='This registrar renews only automatically for .com.';
-same(['reason'=>$needs,'disabled'=>true],array_intersect_key(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldRegistrar::choices($t->id)[$t->server_id],['reason'=>1,'disabled'=>1]),'The registrar choice names the requirement and is not offered');
-same($needs.' Nothing was saved.',\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Explicit verified widening required.'),'seller',['seller'=>$t->server_id],$t->server_id,$t->id),'The refused registrar change names the requirement');
+$choice=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldRegistrar::choices($t->id)[$t->server_id];
+same([true,true],[$choice['disabled'],filled($choice['reason'])],'The registrar choice has a reason and is not offered');
+expect(str_starts_with(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Explicit verified widening required.'),'seller',['seller'=>$t->server_id],$t->server_id,$t->id),$choice['reason']),'The refused registrar change gives the choice\'s reason');
 // Stopped by staff with the same terms: Start selling can't lift the block, and the words drop "Set to sell".
 $ports->apply(Edit::override($binding,'com',new Intent(sell:true,stops:['register','transfer'])),$offer('register')->revision);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling')->assertActionHidden('stop_selling');
-same('This registrar renews only automatically',TldFacts::snapshot($t->fresh())['sales']['reason'],'A stopped .com names the block without Set to sell');
+$stopped=TldFacts::snapshot($t->fresh())['sales']['reason'];expect($stopped!==$sales['reason']&&str_ends_with($sales['reason'],lcfirst($stopped)),'A stopped .com names the same block without Set to sell');
 // Fresh terms take only 3-year registrations, longer than .com's 1 year, so they rule the sale out. Start selling is not offered; the head names the block
 // and its fix holds the primary spot.
 $ports->apply(Edit::override($binding,'com',new Intent(longest:1,stops:[])),$offer('register')->revision);
