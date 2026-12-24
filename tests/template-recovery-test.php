@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/staff-templates.php';require __DIR__.'/Support/site-dns-default.php';
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\{ListConfiguration,ViewConfiguration};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ViewConfiguration;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites as Writes, SiteDnsDefault};
 $errors=[];$check=function(string $name,Closure $run)use(&$errors):void{try{$run();echo "PASS $name\n";}catch(Throwable $e){$errors[]=$name.': '.$e->getMessage();}};
@@ -20,14 +20,6 @@ $check('Unreadable saved site default cannot be deleted',function()use($make,$ma
  $row=$make();siteDnsFixture($row->id);DB::table('domains_dns_templates')->where('id',$row->id)->update(['enabled'=>true,'nameservers'=>'["bad host"]']);
  $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id]);same(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::RETAINED,$page->instance()->getAction('delete')->getTooltip(),'Unreadable saved reference remains guarded');
  $page->callAction('delete')->assertNotNotified('DNS template deleted');expect(DnsTemplate::find($row->id)!==null,'Unreadable saved default is retained');siteDnsFixture(null);
-});
-$check('New registrations reflect the current site choice',function()use($manager,$profile):void{
- siteDnsFixture(null);
- $page=Livewire::actingAs($manager)->test(ListConfiguration::class);
- siteDnsFixture($profile->id);
- $mark=SiteDnsDefault::marks()[$profile->id];
- $page->assertDontSee($mark);
- Livewire::actingAs($manager)->test(ListConfiguration::class)->assertSee($profile->name)->assertSee($mark);
 });
 $check('Stale mounted Turn on and Turn off give the shared unreadable guidance',function()use($make,$manager):void{
  $guidance='Saved DNS records cannot be read. Ask your site admin to restore this template.';

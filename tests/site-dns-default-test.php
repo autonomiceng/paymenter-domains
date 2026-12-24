@@ -8,16 +8,16 @@ use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\NewDomainDns;
 // Installation has no staff actor yet. Deployment supplies literal public names, never registrar credentials.
-config(['domains.site_dns_default.nameservers'=>['ns1.deployment.test','ns2.deployment.test']]);
+config(['domains.site_dns_default.nameservers'=>['ns1.deployment.test','ns2.deployment.test'],'settings.company_name'=>'Example Hosting']);
 extract(dnsFixture());
-same(1,DnsTemplate::where('name','Site DNS')->where('enabled',true)->count(),'Installation seeds one enabled deployment DNS template');
+same(['Example Hosting'],DnsTemplate::where('enabled',true)->pluck('name')->all(),'Installation seeds one enabled deployment DNS template under the company\'s name');
 $default=SiteDnsDefault::profile();
 same(['ns1.deployment.test','ns2.deployment.test'],$default->nameservers,'Deployment owns the nameservers');
 same((int)$default->id,NewDomainDns::capture('register')['nameservers_origin']['profile_id'],'Site default works independently of registrar account');
 same([],NewDomainDns::capture('transfer'),'Site DNS default never supplies transfer nameservers');
 same('site_default',NewDomainDns::capture('register')['nameservers_origin']['source'],'Registration freezes site-default provenance');
 $entry->upgraded();same($default->id,SiteDnsDefault::profile()->id,'Upgrade keeps one stable default reference');
-same([1,1],[DnsTemplate::where('name','Site DNS')->count(),\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::inventoryRevision()],'Upgrade does not duplicate the deployment template or advance its inventory revision');
+same([1,1],[DnsTemplate::count(),\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::inventoryRevision()],'Upgrade does not duplicate the deployment template or advance its inventory revision');
 $manager=staffUser(['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.new_domain_dns','admin.domains.dns.view','admin.domains.dns.manage']);
 \Illuminate\Support\Facades\Auth::setUser($manager);
 $viewer=staffUser(['admin.domains.view','admin.domains.dns.view','admin.domains.dns.manage']);
@@ -26,7 +26,7 @@ $replacement=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Explicit replac
 SiteDnsDefault::save($manager,$replacement->id);
 SiteDnsDefault::save($manager,$default->id);
 fixtureBusinessChoice(SiteDnsDefault::KEY,'0'.$default->id);
-same([$default->id,true,true],[SiteDnsDefault::profile()?->id,isset(SiteDnsDefault::marks()[$default->id]),SiteDnsDefault::uses($default->id)],'Saved reference selects, marks and protects the same template');
+same([$default->id,true,true],[SiteDnsDefault::profile()?->id,SiteDnsDefault::usesRefusal((int)$default->id)===SiteDnsDefault::REPLACE,SiteDnsDefault::uses($default->id)],'Saved reference selects, marks and protects the same template');
 DB::table('domains_dns_templates')->where('id',$default->id)->update(['enabled'=>false]);
 same([null,SiteDnsDefault::RETAINED],[SiteDnsDefault::profile(),SiteDnsDefault::usesRefusal($default->id)],'Unusable saved reference remains protected');
 SiteDnsDefault::save($manager,$replacement->id);same((string)$default->id,\Paymenter\Extensions\Servers\Domains\Audit\Audit::details(DB::table('domains_events')->where('kind','site_dns_default_changed')->latest('id')->first())['before_revision'],'Audit retains the prior unusable reference');

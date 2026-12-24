@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, Profiles};
 use App\Models\User;
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
+use Paymenter\Extensions\Servers\Domains\Dns\{CompanyLabels, RoutingProfile};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
 /** The DNS template selected for new registrations. */
 final class SiteDnsDefault
@@ -47,14 +47,6 @@ final class SiteDnsDefault
         if(!self::saves($row,$id)){return null;}
         return self::usable($row,$lock)?->id===$id?self::REPLACE:self::RETAINED;
     }
-    /** DNS template list markers from one settings read. @return array<int,string> */
-    public static function marks(): array
-    {
-        $row=self::row();
-        $id=self::reference($row);
-        if($id===null){return [];}
-        return [$id=>self::usable($row)?->id===$id?'Default nameservers':'Saved for new domains but cannot be used'];
-    }
     /** Called only after lifecycle initialization has proved and installed the retained schema. */
     public static function ensure(): void
     {
@@ -67,7 +59,7 @@ final class SiteDnsDefault
                 try{$routing=new RoutingProfile($names);}catch(\InvalidArgumentException|\TypeError){return false;}
                 try{self::validateRegistrars($routing->nameservers);}catch(\DomainException){return false;}
                 // System installation has no staff actor. Quiet maintenance preserves normal staff validation.
-                $p=new DnsTemplate(['name'=>'Site DNS','nameservers'=>$routing->nameservers,'enabled'=>true,'edited_by'=>0,'reason'=>'Deployment DNS default']);
+                $p=new DnsTemplate(['name'=>CompanyLabels::company(),'nameservers'=>$routing->nameservers,'enabled'=>true,'edited_by'=>0,'reason'=>'Deployment DNS default']);
                 DnsTemplateWrites::advanceInventory();
                 $p->saveQuietly();
                 self::write($p);

@@ -16,20 +16,19 @@ class ListConfiguration extends RecordListPage
 {
     protected const PAGE_CLASSES = [...parent::PAGE_CLASSES, 'domains-template-list'];
     protected static string $resource=RoutingProfileResource::class;
-    protected ?array $marks = null;
     #[Locked] public int $createRevision = -1;
     public function getSubNavigation(): array{return StaffTabs::settings('DNS templates');}
     public function getBreadcrumbs(): array{return [];}
     protected function head(): Head{return Head::make(StaffTabs::SETTINGS,Reader::Staff);}
     protected function actions(): array{return [DnsTemplateActions::addTemplate()];}
-    private function mark(int $id): ?string{$this->marks??=SiteDnsDefault::marks();return $this->marks[$id]??null;}
     protected function columns(): array
     {
-        // Saved references that cannot be used are marked too, matching the guard that keeps them.
         return [
-            Column::value('name','Template',fn(DnsTemplate $p): Value=>Value::fact(Fact::names([$p->name]),$this->mark((int)$p->id))),
+            Column::value('name','Template',fn(DnsTemplate $p): Value=>Value::fact(Fact::names([$p->name]))),
             // A retained template the editor would refuse reads Couldn't read, the same check as its detail page.
             Column::value('nameservers','Nameservers',fn(DnsTemplate $p): Value=>($r=$p->readProfile())?Value::fact(Fact::names([DefaultNameservers::summary($r->nameservers)])):Value::state(State::CouldntRead,Reader::Staff))->fill(),
+            // A saved choice that can't be used is still the choice, as on its detail page.
+            Column::value('default','Default',fn(DnsTemplate $p): Value=>Value::plain(($saved=SiteDnsDefault::usesRefusal($p->id))===null?Plain::No:Plain::Yes,$saved===SiteDnsDefault::RETAINED?$saved:null)),
             Column::value('enabled','Enabled',fn(DnsTemplate $p): Value=>Value::plain($p->enabled?Plain::On:Plain::Off)),
         ];
     }
