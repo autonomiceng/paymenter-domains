@@ -378,6 +378,9 @@ $d=$domain(['progress'=>[['label'=>'Nameservers','state'=>'Completed','date'=>'2
 same([['completed',['2026-10-21'],[]],['completed',['2026-10-20'],[]],['paid',['2026-09-30'],['/invoices/7']]],array_map(static fn($step)=>[$step['state'],array_map(static fn($at)=>substr($at,0,10),$step['dates']),$step['links']],$history),'History steps, newest first: how each ended, when, and its invoice');
 expect(str_contains($history[0]['text'],'Ada'),'A privacy change keeps its actor');
 expect(str_contains($history[2]['text'],'INV-7'),'An invoice step names its invoice');
+// Rows carry the site's time zone, so the order is the moment's and not the text's. A row without a date stays last.
+$d=$domain(['progress'=>[['label'=>'WHOIS privacy','state'=>'Completed'],['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-21T01:00:00+00:00'],['label'=>'Registrar lock','state'=>'Completed','date'=>'2026-10-20T23:30:00-08:00']]]);
+same(['Registrar lock','Nameservers','WHOIS privacy'],array_column($d->historySteps(),'label'),'History is in the order things happened');
 
 same(['/domains/1?edit=nameservers#edit-nameservers'],$read($domain(['dnsCorrection'=>true]))['notice']['links'],'Refused registration DNS leads to the nameserver editor');
 same(['/tickets/create'],$read($domain(['dnsCorrection'=>true,'management'=>[]]))['notice']['links'],'Support handles correction when editing is disabled');
