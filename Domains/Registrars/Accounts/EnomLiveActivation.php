@@ -56,8 +56,8 @@ final class EnomLiveActivation
             $engine=self::engine($b);HistoryAcceptances::saveLocked($engine->history($b,$engine->evidence($b),$feature));
         }
     }
-    public static function charges(Account $a): string
-    {$b=AccountBindings::binding($a);return self::engine($b)->charges($b,self::featureEnabled($b,'transfer'));}
+    public static function charges(Account $a,bool $transfers): string
+    {$b=AccountBindings::binding($a);return self::engine($b)->charges($b,$transfers&&self::featureEnabled($b,'transfer'));}
     /** What the switch may turn on: registrations where the site allows them, and renewals already approved. */
     public static function features(AccountBinding $b): array
     {return ['registration'=>self::featureEnabled($b,'registration'),'renewal'=>EnomTestRenewal::stored($b)];}

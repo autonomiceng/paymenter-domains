@@ -234,7 +234,7 @@ final class RegistrarFacts
             } catch (\Throwable) { $u=null; }
             if ($u===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>"Couldn't read our call count or limit. Check the API credentials and Live account setup.",'help'=>null]; }
             $full=$u['used']>=$u['limit'];$off=$u['limit']===0;
-            return ['value'=>$u['used'].' of '.$u['limit'],'tone'=>$off?'danger':null,'state'=>$full&&!$off?\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused:null,'sub'=>$off?'Our saved daily call limit is missing or 0. Ask your site admin to set a limit above 0 using Edit on API calls.':($full?'Limit reached. ':'').'Resets at midnight UTC','help'=>'Failed and unsent calls count.'];
+            return ['value'=>$off?null:$u['used'].' of '.$u['limit'],'tone'=>$off?'danger':null,'state'=>match(true){$off=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Failed,$full=>\Paymenter\Extensions\Servers\Domains\Presentation\State::Paused,default=>null},'sub'=>$off?'Daily call limit not set.':($full?'Limit reached. ':'').'Resets at midnight UTC','help'=>'Failed and unsent calls count.'];
         }
         $uid=EnomTestSendLimit::login($account);$u=EnomTestSendLimit::usage((string)$uid);
         if ($uid===null||$u['day_limit']===null||$u['minute_limit']===null||$u['day']===null) { return ['value'=>null,'tone'=>null,'state'=>null,'sub'=>EnomTestSendLimit::facts($uid),'help'=>null]; }

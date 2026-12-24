@@ -445,22 +445,28 @@ $approve($site);expect($activationClass::current($liveBinding),'The saved approv
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.sha256'=>str_repeat('b',64)]);
 expect($activationClass::current($liveBinding),'Changed proof alone never withdraws the approval');
 // Each state of the page around the switch, by its keys: the head's tone, the switch, the link to this account's open requests and the failing System checks.
+$tlds=\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::class;
+Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>$tlds::registerRoutes($panel));app('router')->getRoutes()->refreshNameLookups();
 $tone=static fn(string $state)=>constant(\Paymenter\Extensions\Servers\Domains\Presentation\State::class.'::'.$state)->tone(\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff)->value;
-$switchPage=static function()use($admin,$enom):array {
-    $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id]);$html=$page->html();
+$switchPage=static function(?App\Models\User $staff=null)use($admin,$enom,$tlds):array {
+    $page=Livewire::actingAs($staff??$admin)->test(RegistrarAccount::class,['account'=>$enom->server_id]);$html=$page->html();
     preg_match('/data-domains-tone="([a-z_-]+)"[^>]*data-domains-key="status"/',(string)$page->instance()->getSubheading(),$head);
     preg_match('/role="switch"[^>]*aria-checked="(true|false)"[^>]*aria-label="Registrar requests"/',$html,$switch);
     // The fixture moved the site address, so the link is compared from its path on.
     $link=e((string)strstr((string)RegistrarFacts::requestsUrl((int)$enom->server_id,RegistrarFacts::OPEN_REQUESTS),'/admin/'));
-    return ['head'=>$head[1]??null,'switch'=>$switch[1]??null,'open'=>substr_count($html,$link)>0&&str_contains($html,'aria-label="View open registrar requests"'),
+    return ['head'=>$head[1]??null,'switch'=>$switch[1]??null,'open'=>substr_count($html,$link)>0&&str_contains($html,'aria-label="'.($open=RegistrarFacts::requests((int)$enom->server_id)['open']).' open registrar '.($open===1?'request':'requests').'"'),
+        'notice'=>str_contains($html,'sales-cause'),'choose'=>str_contains($html,e((string)strstr($tlds::getUrl('index',['account'=>$enom->server_id]),'/admin/'))),
         'checks'=>array_column($page->instance()->checks()['failing'],'label'),'id'=>str_contains($html,AccountBindings::binding(Account::findOrFail($enom->id))->fingerprint)];
 };
 $savedOn=static fn(bool $on)=>DB::table('domains_accounts')->where('id',$enom->id)->update(['processing_enabled'=>$on]);
 $shown=static fn(array $page)=>[$page['head'],$page['switch'],$page['open'],$page['id']];
 $savedOn(true);$on=$switchPage();same([$tone('Active'),'true',true,true],$shown($on),'Live on: the head is Active, the switch is on and the count links to the requests');
 expect(in_array('Transfers',$on['checks'],true),'An answer that says nothing about transfers is a failing System check, and requests stay on');
+same([false,true,false],[$on['notice'],$on['choose'],$switchPage(staffUser([Staff::VIEW]))['choose']],'With no TLD selected the Sales section has no notice, and the TLDs row links to the list for staff who can set up sales');
+$charge=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id));$plain=$charge();
 $history=['timezone'=>'America/Los_Angeles','lag'=>60,'retention'=>86400];config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.history.transfer'=>$history]);
 expect(!in_array('Transfers',$switchPage()['checks'],true),'With the transfer answer the check goes');
+expect($plain!==null&&$charge()!==$plain,'The charge line changes once this account may send transfers');
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);
 $savedOn(false);same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Live off: the head says requests are off and the count still links');
 $savedOn(true);$approve('https://elsewhere.example.invalid');$reads=$switchPage();
@@ -471,7 +477,8 @@ $stops=$activationClass::problems(Account::findOrFail($enom->id),$activationClas
 expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::SETUP,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
 same($stops[0],\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id)),'A stopped turn-on dialog gives the first reason alone, with no money line');
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
-same(['false',true,[]],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID and has no answer check');
+same(['false',true,['Site setup']],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers','Site setup'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID, fails Site setup and has no answer check');
+expect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id))!==$stops[0],'An unlisted account asks to be added, not for limits alone');
 config(['domains.enom_live.accounts'=>$listed]);$savedOn(false);$approve($site);
 $approve('https://elsewhere.example.invalid');$assertOff('Another site\'s');gc_collect_cycles();gc_mem_caches();$activation->delete();
 same(['Off',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'A Live feature has no switch before requests are approved');

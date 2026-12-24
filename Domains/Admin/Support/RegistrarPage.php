@@ -62,9 +62,10 @@ trait RegistrarPage
     /** Why the account is not simply Active, then the hold on its paid orders: the cause staff read first, said once. */
     protected function notices(): array
     {
-        $status = $this->status();$sections = [];
+        $status = $this->status();$sections = [];$a = $this->record();
+        // The head already says requests are off. Only the demo's own pause has a cause to add.
         $state = match ($status['label']) {
-            AccountStatus::SET['orders_paused'][0] => State::OrdersPaused, AccountStatus::SET['not_connected'][0] => State::NotConnected,
+            AccountStatus::SET['orders_paused'][0] => $a !== null && DemoData::paused($a) ? State::OrdersPaused : null, AccountStatus::SET['not_connected'][0] => State::NotConnected,
             AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed, AccountStatus::SET['not_selling'][0] => State::NotForSale, default => null,
         };
         if ($state !== null && $status['reason'] !== null) { $sections[] = Section::make('Account', [Row::notice('registrar-status', Value::state($state, Reader::Staff, $status['reason']))], null, 'account'); }

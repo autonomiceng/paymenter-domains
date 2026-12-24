@@ -164,7 +164,8 @@ class RegistrarAccount extends DetailPage
         if ($section === 'sales') {
             // The switch row says what Off means. Only the demo's own pause has a cause to add.
             if ($label === AccountStatus::SET['orders_paused'][0] && $a && DemoData::paused($a)) { $items[] = [State::Stopped, $status['reason'], null]; }
-            if ($label === AccountStatus::SET['not_selling'][0] && $status['reason'] !== null && $a) {
+            // With nothing selected the TLDs for sale row already asks staff to choose.
+            if ($label === AccountStatus::SET['not_selling'][0] && $status['reason'] !== null && $a && $this->checklist($a)['TLDs for sale']['selected']) {
                 $items[] = [State::NotForSale, $status['reason'], AccountChecklist::notSelling($a, (string) $status['reason'])['buttons'][0] ?? null];
             }
             foreach (\Paymenter\Extensions\Servers\Domains\Admin\Support\CatalogueSalesNotice::lines() as $line) { $items[] = [State::NeedsReview, $line, null]; }
@@ -249,6 +250,8 @@ class RegistrarAccount extends DetailPage
     {
         $rows = [];
         $calls = RegistrarFacts::calls($a);
+        // An unlisted Live account has no limits to read, and Site setup says so.
+        if ($calls && $calls['value'] === null && AccountChecklist::unlisted($a)) { $calls['sub'] = null; }
         if ($calls && $a->registrar_key === 'namesilo') {
             $breakdown = Sheet::button(Action::make('api_calls')->label('View calls')->modalWidth('md')
                 ->modalHeading('API calls, today (UTC)')
@@ -266,8 +269,9 @@ class RegistrarAccount extends DetailPage
     /** The switch row's count of open requests, linked to exactly those rows of the list. */
     private function openRequests(): Action
     {
-        return Sheet::link('view_requests', RegistrarFacts::requests($this->account)['open'].' open', RegistrarFacts::requestsUrl($this->account, RegistrarFacts::OPEN_REQUESTS))
-            ->extraAttributes(['aria-label' => 'View open registrar requests']);
+        $open = RegistrarFacts::requests($this->account)['open'];
+        return Sheet::link('view_requests', $open.' open', RegistrarFacts::requestsUrl($this->account, RegistrarFacts::OPEN_REQUESTS))
+            ->extraAttributes(['aria-label' => $open.' open registrar '.($open === 1 ? 'request' : 'requests')]);
     }
     /** Only for staff who can see costs. @return list<array> */
     private function restoreCost(Account $a): array
