@@ -23,7 +23,7 @@ final class RenewalReminders
     public static function plan(array $l,array $schedule,\DateTimeImmutable $now,array &$alerts,AccountBindings $bindings):?array
     {
         $d=$l['domain'];
-        if($d->adoptionPending()||RenewalOwnership::blocked($d)||!in_array($d->status,['active','grace','expired'],true)){return null;}
+        if($d->adoptionPending()||RenewalOwnership::blocked($d)||!in_array($d->status,Domain::REGISTERED,true)){return null;}
         $billed=$l['service']->status==='active'&&!RenewalStop::adopted($l)?self::billed($l,$schedule,$now,$alerts,$bindings):null;
         return $billed??self::required($l,$schedule,$now);
     }

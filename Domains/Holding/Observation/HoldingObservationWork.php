@@ -27,11 +27,11 @@ final class HoldingObservationWork
 {
     public const QUEUE_BINDING_CHANGED='Observation queue binding changed.';
     /** Holding statuses the scheduler reads. */
-    public const READ_STATUSES=['active','grace','expired','registration_pending','transfer_pending'];
+    public const READ_STATUSES=[...Domain::REGISTERED,...Domain::PENDING];
     /** Called under the holding locks when registration or transfer becomes active. Never replaces existing work. */
     public static function queueInitial(Domain $d, \DateTimeImmutable $now): void
     {
-        if (!in_array($d->status,['active','grace','expired'],true)) { return; }
+        if (!in_array($d->status,Domain::REGISTERED,true)) { return; }
         DB::table('domains_observation_work')->insertOrIgnore(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,
             'domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>self::phase($d),'due_at'=>$now->getTimestamp(),
             'safe_code'=>self::firstRecordRead($d)?self::INITIAL_READ:null]);

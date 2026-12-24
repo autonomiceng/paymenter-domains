@@ -24,7 +24,7 @@ final class DepartureChecks
     public const REGISTRAR=['lock','forwarding','auth_code_email','contacts','contact_profile','nameservers','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     public function __construct(private DnsReader $dns,private Clock $clock,private ?\Closure $factory=null) {}
     public static function suspected(Domain $d): bool
-    { return !$d->adoptionPending()&&in_array($d->status,['active','grace','expired'],true)&&HoldingReadRetry::absent($d); }
+    { return !$d->adoptionPending()&&in_array($d->status,Domain::REGISTERED,true)&&HoldingReadRetry::absent($d); }
     /** Kept departure reads for staff Activity, newest last. */
     public const READS=20;
     /** Called under holding locks after observation writers have saved the final result. $absent: this read itself found

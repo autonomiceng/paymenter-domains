@@ -72,7 +72,7 @@ final class DomainObservation
         } catch (ReadDeferred|EnomTestCallLimit $e) { throw $e; }
         catch (\Throwable $e) {
             $failureCode=ReadFailure::code($e); $failureDetail=ReadFailure::detail($e);
-            if (!in_array($seed->status,['active','grace','expired'],true)||(!$recordProtected&&$failureCode!=='domain_not_in_account')) { throw $e; }
+            if (!in_array($seed->status,Domain::REGISTERED,true)||(!$recordProtected&&$failureCode!=='domain_not_in_account')) { throw $e; }
             $snapshot=null; $transfer=TransferStatus::Unknown; $failed=true;
         }
         // A failed primary read retains inventory; record failures retain successful domain facts.
@@ -128,9 +128,9 @@ final class DomainObservation
                 ObservationRecords::hold($l['domain'],$recordOverflow?'child_host_limit':($snapshot?->owned===false?'ownership_drift':(($records['glue']['read_failed']??false)&&$failedFamily==='glue'?'glue_unavailable':(($records['dns']['caa']??false)&&$failedFamily==='dns'?'caa_unsupported':'records_unavailable'))),$this->clock->now(),$failureCode,$failedFamily,$failureDetail);
             }
             if ($failed) { ObservationRecords::failPrimary($l['domain'],$this->clock->now(),$failureCode,$failureDetail); return $failureCode; }
-            if ($snapshot?->owned===false && in_array($l['domain']->status,['active','grace','expired'],true)) { ObservationRecords::failPrimary($l['domain'],$this->clock->now(),'domain_not_in_account'); return 'domain_not_in_account'; }
+            if ($snapshot?->owned===false && in_array($l['domain']->status,Domain::REGISTERED,true)) { ObservationRecords::failPrimary($l['domain'],$this->clock->now(),'domain_not_in_account'); return 'domain_not_in_account'; }
             if ($deferred) { return 'read_deferred'; }
-            $baseCode=$l['domain']->status==='transfer_pending'&&$transfer===TransferStatus::Pending?'healthy_pending':(in_array($l['domain']->status,['active','grace','expired'],true)&&!($l['domain']->observation['drift']??true)?'refreshed':'unresolved');
+            $baseCode=$l['domain']->status==='transfer_pending'&&$transfer===TransferStatus::Pending?'healthy_pending':(in_array($l['domain']->status,Domain::REGISTERED,true)&&!($l['domain']->observation['drift']??true)?'refreshed':'unresolved');
             // A record gate must never hide drift, pending status or another unresolved core result.
             if ($baseCode==='refreshed' && $readRecords && $this->readsRecords() && !$recordEnabled) { return 'records_disabled'; }
             return $baseCode;

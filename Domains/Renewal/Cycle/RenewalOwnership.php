@@ -15,7 +15,7 @@ final class RenewalOwnership
     public const REVIEW='departure_review';
     public static function blocked(Domain $d): bool
     {
-        if (!in_array($d->status, ['active', 'expired', 'grace'], true)) { return false; }
+        if (!in_array($d->status, Domain::REGISTERED, true)) { return false; }
         $proof=$d->observation['renewal_ownership']??null;
         if (is_array($proof)&&($proof['identity']??null)===ObservationRecords::identity($d)) { return ($proof['owned']??null)===false; }
         // Without a saved answer, a failed read that said not in our account decides.
@@ -30,13 +30,13 @@ final class RenewalOwnership
             if (!self::blocked($d)) { return; }
             $owned=false; $at=$d->observation['renewal_ownership']['at']??$d->observation['record_failure']['at']??$at;
         }
-        if ($owned===null||!in_array($d->status, ['active', 'expired', 'grace'], true)) { return; }
+        if ($owned===null||!in_array($d->status, Domain::REGISTERED, true)) { return; }
         self::save($d,$owned,$at,$now);
     }
     /** Caller holds observation locks. Keep an absence only the failed read shows before record and failure writers replace that failure. */
     public static function retainAbsence(Domain $d, \DateTimeImmutable $now, bool $definite=false): void
     {
-        if (!in_array($d->status,['active','expired','grace'],true)||(!$definite&&!self::blocked($d))) { return; }
+        if (!in_array($d->status,Domain::REGISTERED,true)||(!$definite&&!self::blocked($d))) { return; }
         $proof=$d->observation['renewal_ownership']??[];
         $prior=($proof['identity']??null)===ObservationRecords::identity($d)?($proof['at']??null):($d->observation['record_failure']['at']??null);
         $at=(!$definite&&is_string($prior))?$prior:$now->format(DATE_ATOM);

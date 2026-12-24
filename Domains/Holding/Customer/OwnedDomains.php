@@ -85,7 +85,7 @@ final readonly class OwnedDomains
             return ['state'=>'cancelled','kind'=>$kind,...($pending?['money'=>['pending',0,0,PricingRule::minor($op->amount)]]:$added)];
         }
         if ($late) { return ['state'=>'cancelled','kind'=>$kind,...$added]; }
-        if (!in_array($d->status,['registration_pending','transfer_pending'],true)) { return []; }
+        if (!in_array($d->status,Domain::PENDING,true)) { return []; }
         if ($op->state==='rejected') { return RequestStatus::closed($op->state,$op->safe_code)?[]:['state'=>'failed','kind'=>$kind]; }
         // A closed service cancels work nobody has picked up; a worker's claim is still being finished.
         if ($closed && Operations::unclaimed($op)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
@@ -199,7 +199,7 @@ final readonly class OwnedDomains
             && in_array($op->state,['waiting','queued','held'],true) && AcquisitionRetryProof::virgin($op)
             && $op->completed_at===null
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
-            && in_array($d->status,['registration_pending','transfer_pending'],true)) {
+            && in_array($d->status,Domain::PENDING,true)) {
             try { $defaults=NewDomainDns::forOperation($op);$setup['defaultNameservers']=NewDomainDns::label($op->payload??[]); } catch (\Throwable) { $defaults=[]; }
             $setup['defaults']=AcquisitionSetup::ownerDefaults($d,$op,$defaults);
             $setup['nameservers']=$op->action==='register'||$profile?->transferCustomNameservers;
@@ -207,7 +207,7 @@ final readonly class OwnedDomains
         }
         if ($caps && $op?->state==='held' && $op->safe_code==='contact_details_required' && ContactRecovery::provenUnsent($op)
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
-            && in_array($d->status,['registration_pending','transfer_pending'],true)) { $setup['contacts']=true; }
+            && in_array($d->status,Domain::PENDING,true)) { $setup['contacts']=true; }
         if ($setup['required']||$setup['contacts']) { $actions['setup']=route('domains.domains.setup',$d->id); }
         $transfer=['open'=>false,'received'=>false,'paid'=>false,'deadline'=>null,'held'=>false,'unchecked'=>false,'phase'=>'held'];
         if ($op?->action==='transfer' && $d->status==='transfer_pending') {

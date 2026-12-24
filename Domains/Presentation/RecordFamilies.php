@@ -215,7 +215,7 @@ final class RecordFamilies
         }
         // A registration or transfer that has not finished has nothing at the registrar to read yet. Staff read that once, not a Missing per family.
         // Registration failures belong to the acquisition request; active domains keep their read recovery lines.
-        $notYet=$readable&&!$cancelled&&in_array($d->status,['registration_pending','transfer_pending'],true)&&empty($d->observation['records'])
+        $notYet=$readable&&!$cancelled&&in_array($d->status,Domain::PENDING,true)&&empty($d->observation['records'])
             &&$status['at']===null&&$status['last_complete_at']===null&&($d->status==='registration_pending'||!$status['read_code']&&!$status['read_stopped'])?($d->status==='transfer_pending'?'transfer':'registration'):null;
         // Reuse the editor's identity-checked, sequence-ordered readback projection.
         if($currentRead){$sections=ObservationProjection::sections($d,$reads);$dns=$sections['dns']??null;

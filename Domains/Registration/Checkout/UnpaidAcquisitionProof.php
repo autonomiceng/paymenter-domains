@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Invoice,InvoiceTransaction};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
@@ -25,7 +25,7 @@ final class UnpaidAcquisitionProof
         $d=$l['domain'];$s=$l['service'];$ops=$l['operations'];$op=$ops->first();
         if($ops->count()!==1||!$op||!in_array($op->action,['register','transfer'],true)||$op->funding_basis!=='paid_invoice'
             ||$d->provider_expires_at!==null||$d->provider_domain_id!==null
-            ||!in_array($d->status,$terminal?['cancelled']:['registration_pending','transfer_pending'],true)
+            ||!in_array($d->status,$terminal?['cancelled']:Domain::PENDING,true)
             ||!in_array($s->status,['pending','cancelled'],true)){
             throw new OperationRefused(OperationFailure::ProviderEvidence,self::NOT_RETIRABLE);
         }

@@ -21,7 +21,7 @@ final class BalanceForecast
         $catalogue ??= \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
         try{$binding=$catalogue?AccountBindings::binding($account):null;}catch(\Throwable){$binding=null;}
         Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
-            ->whereIn('status',['active','expired','grace'])->with(['service','operations'=>fn($q)=>$q->where('action','renew')
+            ->whereIn('status',Domain::REGISTERED)->with(['service','operations'=>fn($q)=>$q->where('action','renew')
                 ->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->with('item')])->chunkById(500,function($domains)use($now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
             $serviceIds=$domains->pluck('service_id')->all();
             $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$serviceIds)->get(),$serviceIds,true)->groupBy('service_id');
