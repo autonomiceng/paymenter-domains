@@ -110,6 +110,7 @@ app()->terminate();same('succeeded',$d->operations()->where('action','lock')->or
 // A damaged encrypted row must stay visible without hiding another setting or reviving an older result.
 $damaged=$d->operations()->where('action','lock')->orderByDesc('id')->first();
 Cache::flush();$nameservers=$submit($d,$driver,'nameservers',['nameservers'=>['ns3.example.net','ns4.example.net']]);
+same(['ns1.example.net','ns2.example.net'],$nameservers->policy['management']['from']??null,'A nameserver change saves the nameservers in use when it was made');
 foreach (['attempt','policy'] as $field) {
     $before=$state->calls;
     $corrupt = $field === 'attempt'

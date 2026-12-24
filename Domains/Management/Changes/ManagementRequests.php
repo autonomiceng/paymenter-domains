@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection,ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -94,12 +94,18 @@ trait ManagementRequests
             $this->peers($l, correction: $correction, action: $action);
             if ($action === 'auth_code_email' && $this->emailCooling($l)) { throw new \DomainException(ManagementProgress::EMAIL_COOLING); }
             $policy = ['management' => ['actor_id' => (int) $actor->id, 'reason' => (int)$actor->id===(int)$l['service']->user_id?'owner_request':'staff_correction', 'input' => $clean,
-                'at' => $this->clock->now()->format(DATE_ATOM), 'generation' => $d->authority_generation, ...($correction !== null ? ['correction' => $correction, 'correction_link' => CorrectionProgress::link($l, $correction, $action)] : [])]];
+                'at' => $this->clock->now()->format(DATE_ATOM), 'generation' => $d->authority_generation, ...self::from($d, $action), ...($correction !== null ? ['correction' => $correction, 'correction_link' => CorrectionProgress::link($l, $correction, $action)] : [])]];
             $data = ['domain_id' => $d->id, 'service_id' => $d->service_id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
                 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'authorized_by' => (int) $actor->id,
                 'operation_key' => $key, 'action' => $action, 'term' => 1, 'funding_basis' => 'non_billable_management', 'state' => 'queued', 'payload' => $clean, 'policy' => $policy];
             return ManagementSequence::create($data, $driver->prerequisite($action, $clean), $plan);
         });
+    }
+    /** The nameservers in use when a nameserver change is made, so history can say what it replaced and support can put them back. */
+    private static function from(Domain $d, string $action): array
+    {
+        $now = $action === 'nameservers' ? ObservationProjection::nameservers($d)?->nameservers : null;
+        return $now ? ['from' => $now] : [];
     }
     /** A DNS or SRV save is a whole list, made before the one under way changes it, so it waits for that one. It waits for a nameserver change too, which decides whether the list is in use. Both panels ask the same before they offer an edit. */
     private function recordsFree(Domain $d, string $action, ?string $correction): void
