@@ -134,6 +134,8 @@ $admission = new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\Renewal
 $engine = new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution($bindings, $authorityPort, $admission, $accepted, $features, $clock);
 $writes = 0; $writer = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter($binding, $features, $accepted, fn () => $engine, static function () use (&$writes): never { $writes++; throw new LogicException('Forbidden renewal send'); });
 $calls = count($wire->calls);
+// The executor reaches the stopped renewal only at an account that sends: a Live one the site lists, with its requests approved.
+$outside = config('domains'); approvedEnomLiveFixture($binding->serverId);
 same('held', $engine->run($op->id, $writer)->state, 'Direct installed executor holds funded DNR before admission');
 same('renewal_funding_or_authority', $op->fresh()->safe_code, 'Executor reaches current funding/authority refusal');
 same([$calls, 0], [count($wire->calls), $writes], 'No read or monetary command from DNR executor');
@@ -158,6 +160,7 @@ try {
 try { $writer->renew($descriptor, $ctx); throw new LogicException('Writer sent without a live grant'); }
 catch (DomainException $missing) { same('No live renewal grant.', $missing->getMessage(), 'Writer refuses a descriptor without a live grant'); }
 same(0, $writes, 'Final consume never reaches writer');
+config(['domains' => $outside]);
 // Sent original attempts still need outcome reconciliation; no second execution is authorized.
 foreach (['pending', 'uncertain'] as $sentState) {
     DB::table('domains_operations')->where('id', $op->id)->update(['state' => $sentState]);

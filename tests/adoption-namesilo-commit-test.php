@@ -71,7 +71,11 @@ $store=function(array $credentials,array $facts)use($server,$binding):void {
     }
 };$store($credentials,$facts);
 config(['domains.namesilo_live.site'=>rtrim(config('app.url'),'/'),'domains.namesilo_live.catalogue'=>true,
-    'domains.namesilo_live.accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>true,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'20.00']]]);
+    'domains.namesilo_live.accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>true,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'20.00',
+        'evidence'=>['fingerprint'=>$binding->fingerprint,'site'=>rtrim(config('app.url'),'/'),'confirmed_on'=>'2026-10-10','reference'=>'OFFLINE synthetic answer',
+            'sha256'=>hash('sha256','OFFLINE synthetic answer'),'currency'=>'USD','complete_history'=>true,'history'=>['renewal'=>['timezone'=>'America/Los_Angeles','lag'=>0,'retention'=>86400]],
+            'portal_controls'=>['reject_invalid_contacts'=>true,'restore_disabled'=>true,'auto_replenishment_disabled'=>true]]]]]);
+config(['domains.namesilo_account.environment'=>'live','domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
 $registry=new RegistrarRegistry;$bindings=new AccountBindings($registry);$allow=true;$revision=$facts['credential_revision'];
 // Mutable acceptance must revoke already-created handles as well as future factories.
 $accept=static function($b,$r)use(&$allow,&$revision,$binding):bool{return $allow&&$b->matches($binding)&&$r===$revision;};
@@ -80,7 +84,10 @@ $factory=NameSiloAdoptionReader::factory($bindings->nameSiloRuntimeReaderFactory
 $registry->register('namesilo',['api_key'],new AccountVerifier,static fn()=>throw new \LogicException('No general reader fallback'),
     adoptionReaderFactory:$factory,authenticator:new CredentialAuthenticator(Environment::Live));
 // Normal active routing for the admitted read handle; pricing evidence is a separate module fixture.
-app()->instance(AccountBindings::class,$bindings);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
+app()->instance(AccountBindings::class,$bindings);syntheticApproval($account);
+// Renewal invoices need the site's renewal switch and this account's saved choice, as on a real Live site.
+config(['domains.namesilo_live.renewal'=>true]);$server->settings()->create(['key'=>'domains_namesilo_renewal','type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,'enabled'=>true])]);
+\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
 $baseNative=new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue();
 $offerPorts=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($baseNative),$clock,$bindings,static fn()=>null,static fn()=>true);
 $offerCaps=new \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities($offerPorts,$clock,static fn()=>null);

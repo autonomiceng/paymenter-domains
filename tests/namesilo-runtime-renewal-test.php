@@ -23,6 +23,8 @@ expect(method_exists(RenewalWriter::class,'useReservation'),'Renewal writer need
 (new Installation)->install();$installedFixture=true;$fixtureEnvironment=Environment::Live;config(['app.url'=>'https://billing.example.com']);
 require __DIR__.'/Support/namesilo-no-id-registered.php';
 require __DIR__.'/Support/namesilo-write-wire.php';
+// Renewal invoices need this account's saved Renewals choice, as on a real Live site.
+\App\Models\Server::findOrFail($binding->serverId)->settings()->create(['key'=>'domains_namesilo_renewal','type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,'enabled'=>true])]);
 $rb=new AccountBindings($registry);$authority=new RenewalAuthority($rb,$clock,offers: $GLOBALS['caps']??null);
 $guard=new NativeDomainGuard(new HolderPricing(),$clock);$guard->boot();Queue::fake();
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);$holding=$result->domain->fresh();

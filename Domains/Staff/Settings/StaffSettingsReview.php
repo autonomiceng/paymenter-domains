@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRules, RestoreCost};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, HistoryAcceptances, LiveActivation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 /** Actor-bound, expiring, single-use review. Settings stay encrypted; audit contains safe state only. */
 final class StaffSettingsReview
@@ -30,9 +30,8 @@ final class StaffSettingsReview
     public const ACTIONS=['registrar_privacy'=>'Edit WHOIS privacy','new_account_limits'=>'Edit staff review','price_freshness'=>'Edit registrar prices','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Activate live sales','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_management'=>'Change live DNS, nameservers and contacts','live_renewal'=>'Change live renewals','test_management'=>'Change test DNS, nameservers and contacts','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit auto-renew invoices','early_renewal'=>'Change early renewal','reminders'=>'Edit expiry reminder emails','unpaid_hold'=>'Edit unpaid orders','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
 
         'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit TLDs for sale','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Turn Orders on or off','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
-    private array $verified=[];
+    private array $verified=[];private User $actor;
     private ?string $recordKey=null;
-    private bool $activating=false;
     private array $before=[];
     private array $input=[];
     /** Snapshot after this review's last synced TLD; null until one is written. */
@@ -70,15 +69,17 @@ final class StaffSettingsReview
         return isset(SiteRules::CHOICES[$action])?hash('sha256',json_encode([$action,BusinessSetting::row(SiteRules::CHOICES[$action],$lock)],JSON_THROW_ON_ERROR)):null;
     }
     public static function ticket(int $actor,int $server,?int $tld,string $action,string $stamp): string
-    {return Crypt::encryptString(json_encode(['actor'=>$actor,'server'=>$server,'tld'=>$tld,'action'=>$action,'stamp'=>$stamp,'ready'=>$action==='activate'?EnomLiveActivation::stamp(Account::where('server_id',$server)->sole(),true):null,'key'=>bin2hex(random_bytes(16)),'until'=>now()->getTimestamp()+900],JSON_THROW_ON_ERROR));}
+    {return Crypt::encryptString(json_encode(['actor'=>$actor,'server'=>$server,'tld'=>$tld,'action'=>$action,'stamp'=>$stamp,'key'=>bin2hex(random_bytes(16)),'until'=>now()->getTimestamp()+900],JSON_THROW_ON_ERROR));}
     public function lockActor(): void
     {
         $u=User::whereKey($this->actorId)->lockForUpdate()->firstOrFail();
         $role=$u->role_id?Role::whereKey($u->role_id)->lockForUpdate()->first():null;$u->setRelation('role',$role);
-        foreach(['admin.domains.view','admin.domains.manage-policy',...self::rights($this->action),...(in_array($this->action,['activate','restore_cost'],true)?['admin.domains.costs']:[]),...(in_array($this->action,self::PUBLISHES,true)?[self::permission('publish')]:[])] as $p){
-            if(!$u->hasPermission($p)){throw new \DomainException(self::STAFF_REQUIRED);}}
+        $this->actor=$u;$this->requireRights('admin.domains.view','admin.domains.manage-policy',...self::rights($this->action),...($this->action==='restore_cost'?['admin.domains.costs']:[]),...(in_array($this->action,self::PUBLISHES,true)?[self::permission('publish')]:[]));
         if(!in_array($this->action,self::NO_REASON,true)){StaffReason::require($this->reason);}
     }
+    /** Rights of the actor this review locked. */
+    public function requireRights(string ...$rights): void
+    {foreach($rights as $p){if(!$this->actor->hasPermission($p)){throw new \DomainException(self::STAFF_REQUIRED);}}}
     /** Canonical shared mutex: all servers, then accounts, policies, TLDs, prices, settings. */
     public function lockAccounts(): void
     {
@@ -101,8 +102,7 @@ final class StaffSettingsReview
         }
         $t=StaffHoldingReview::open($this->ticket,
             ['actor'=>$this->actorId,'server'=>$this->serverId,'tld'=>$this->tldId,'action'=>$this->action],now()->getTimestamp())??throw new \DomainException(self::CHANGED);
-        if(($this->action==='activate'&&EnomLiveActivation::enabling(Account::where('server_id',$this->serverId)->sole(),$this->input)&&($t['ready']??null)!==EnomLiveActivation::stamp(Account::where('server_id',$this->serverId)->sole(),true))
-            ||!hash_equals($this->synced??$t['stamp'],self::ruleStamp($this->action,true)??($catalogueStamp!==null?$catalogueStamp():self::stamp($this->serverId,$this->tldId,true)))){throw new \DomainException(self::CHANGED);}
+        if(!hash_equals($this->synced??$t['stamp'],self::ruleStamp($this->action,true)??($catalogueStamp!==null?$catalogueStamp():self::stamp($this->serverId,$this->tldId,true)))){throw new \DomainException(self::CHANGED);}
         $used=self::used($t['key'],true);
         if($inFlight&&(!$used||$this->verified!==$t)){throw new \DomainException('Verified in-flight review required.');}
         if($used&&!$inFlight){throw new \DomainException(self::KEY_USED);}
@@ -178,7 +178,7 @@ final class StaffSettingsReview
         try{$rule=$t?$rules->rule($t,true):$rules->defaultRule(true);}catch(\Throwable){$rule='unavailable';}
         $live=null;
         if($a?->environment==='live'){
-            try{$b=AccountBindings::binding($a);$live=['current'=>EnomLiveActivation::current($b),'registration'=>EnomLiveActivation::registrationAccepted($b),'renewal'=>EnomTestRenewal::accepted($b),'management'=>RegistrarRegistry::settings($b)->managementAccepted(),'transfer'=>EnomTestTransfer::accepted($b)];}
+            try{$b=AccountBindings::binding($a);$live=['current'=>EnomLiveActivation::current($b),'login'=>LiveActivation::approvedLogin($server),'renewal'=>EnomTestRenewal::accepted($b),'management'=>RegistrarRegistry::settings($b)->managementAccepted(),'transfer'=>EnomTestTransfer::accepted($b)];}
             catch(\Throwable){$live='unavailable';}
         }
         return ['server_id'=>$server,'binding'=>$a?->account_fingerprint,'processing'=>$a?->processing_enabled,'tld_id'=>$tld,
@@ -188,7 +188,7 @@ final class StaffSettingsReview
                 return $v?['timezone'=>$v->timezone,'lag'=>$v->lagSeconds,'retention'=>$v->retentionSeconds,'vocabulary'=>$v->vocabulary,...(HistoryAcceptances::builtIn($b,$action)?['source'=>'built_in']:[])]:null;}catch(\Throwable){return 'unavailable';}},[\Paymenter\Extensions\Servers\Domains\Data\Action::Register,\Paymenter\Extensions\Servers\Domains\Data\Action::Renew,\Paymenter\Extensions\Servers\Domains\Data\Action::Transfer]),
             'sellers'=>SalesPolicy::when($t,fn($q)=>$q->where('tld',$t->tld))->limit($t?1:0)->lockForUpdate()->get()->map(fn($p)=>['tld'=>$p->tld,'server'=>$p->server_id,'revision'=>$p->revision,'register'=>$p->register_enabled,'transfer'=>$p->transfer_enabled])->all(),
             'prices'=>Price::where('server_id',$server)->when($t,fn($q)=>$q->where('tld',$t->tld))->orderBy('id')->limit($t?12:0)->lockForUpdate()->get()->map(fn($p)=>['id'=>$p->id,'revision'=>$p->revision,'hold'=>$p->hold_reason])->all(),
-            ...(in_array($this->action,['activate','test_renewal','live_renewal'],true)?['scheduled_invoices'=>RenewalBillingSettings::scheduled($server,true)]:[]),
+            ...(in_array($this->action,['test_renewal','live_renewal'],true)?['scheduled_invoices'=>RenewalBillingSettings::scheduled($server,true)]:[]),
             ...($this->action==='call_limits'?['call_limits'=>$a?ApiCallLimits::forAccount($a):null]:[]),
             ...($this->action==='restore_cost'?['restore_cost'=>RestoreCost::read($server)]:[]),
             'live_activation'=>$live,
@@ -199,14 +199,11 @@ final class StaffSettingsReview
     {DB::transaction(function()use($phase,$outcome){$this->lockAccounts();$this->record($phase,$outcome);});}
     public function local(\Closure $write,string $phase='completed'): mixed
     {
-        // Activate composes the existing feature writers in this same reviewed transaction and audit.
-        if($this->activating&&DB::transactionLevel()===1){return $write();}
         if(DB::transactionLevel()!==0){throw new \LogicException('Staff review owns its transaction.');}
         return DB::transaction(function()use($write,$phase){$this->lockActor();
             // Template edits lock the profile before its account settings; keep the same order before stamp().
             $this->lockAccounts();$this->check();
-            $this->activating=$this->action==='activate';
-            try{$v=$write();$this->record($phase);return $v;}finally{$this->activating=false;}
+            $v=$write();$this->record($phase);return $v;
         });
     }
 }

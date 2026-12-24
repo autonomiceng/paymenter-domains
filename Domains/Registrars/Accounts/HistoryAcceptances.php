@@ -55,10 +55,10 @@ final class HistoryAcceptances
             self::saveLocked($acceptance); $review?->record();
         });
     }
-    /** Caller owns the same account/settings mutex; used by Activate after checking dated Live evidence. */
+    /** Caller owns the same account/settings mutex; used when turning on after checking the dated Live answer. */
     public static function saveLocked(HistoryAcceptance $acceptance): void
     {
-        if(DB::transactionLevel()!==1){throw new \LogicException('Outer history transaction required.');}
+        if(DB::transactionLevel()===0){throw new \LogicException('Outer history transaction required.');}
         $binding=$acceptance->binding;EnomLiveActivation::requireHistory($acceptance);
         $server=Server::whereKey($binding->serverId)->lockForUpdate()->firstOrFail();
         $binding->requireMatch(AccountBindings::binding(Account::where('server_id',$binding->serverId)->lockForUpdate()->sole()));

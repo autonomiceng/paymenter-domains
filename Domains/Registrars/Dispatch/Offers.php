@@ -154,7 +154,7 @@ final class Offers
             }
             if ($binding->environment === Environment::Test) { return NameSilo\TestRuntime::enabled($binding, $feature); }
             return NameSiloFeatureSettings::enabled($binding, $feature ?? 'catalogue')
-                && ($setup || $feature === null || EnomLiveActivation::registrationAccepted($binding));
+                && ($setup || $feature === null || EnomLiveActivation::current($binding));
         }
         return $binding->registrarKey === 'enom' && match ($action) {
             'register' => $setup ? EnomTestRegistration::enabled($binding) : EnomTestRegistration::sellable($binding),

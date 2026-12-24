@@ -38,6 +38,26 @@ final readonly class Accounts
     public static function displayName(string $registrar): ?string { return self::NAMES[$registrar] ?? null; }
     /** A saved row can hold any key, so each door refuses one we don't know in its own way. */
     public static function known(string $registrar): bool { return isset(self::NAMES[$registrar]); }
+
+    /** The one reading of "may this account send": saved On and, on a Live account, an approval that still names it. */
+    public static function sends(Account $account, bool $saved): bool
+    {
+        if (!$saved || $account->environment !== Environment::Live->value) { return $saved; }
+        return \Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): bool {
+            // An account that can't be read doesn't send. A database error is not an answer.
+            try { return EnomLiveActivation::current(AccountBindings::binding($account)); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
+        });
+    }
+    /** Whether the saved On still stands: the account sends, or will again by itself once what stops it is gone.
+     * Staff turn that off. A saved On that needs a new approval is turned on instead. */
+    public static function stands(Account $account): bool
+    {
+        $saved = (bool) $account->getRawOriginal('processing_enabled');
+        if (!$saved || $account->environment !== Environment::Live->value) { return $saved; }
+        return \Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): bool {
+            try { return EnomLiveActivation::stands(AccountBindings::binding($account)); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return true; }
+        });
+    }
     /** A NameSilo TEST account not made by local enrollment, so it sells only with a saved enrollment of its own. */
     public static function unenrolled(AccountBinding $b, Account $account): bool
     { return $b->registrarKey === 'namesilo' && $b->environment === Environment::Test && !LocalAccountEnrollment::enrolled($account); }
@@ -81,7 +101,7 @@ final readonly class Accounts
     {
         $b = $this->binding;
         return $b->registrarKey === 'namesilo' ? NameSiloFeatureSettings::accepted($b, $feature)
-            : $this->purchaseEnabled($feature) && ($b->environment !== Environment::Live || EnomLiveActivation::current($b))
+            : $this->purchaseEnabled($feature) && ($b->environment !== Environment::Live || EnomLiveActivation::accepts($b, $feature))
                 && $this->purchaseStored($feature);
     }
 
@@ -125,7 +145,7 @@ final readonly class Accounts
             $live = $b->environment === Environment::Live;
             $label = $live ? 'Live' : 'TEST';
             $unavailable = ($feature === 'renewal' ? self::RENEWAL_UNAVAILABLE : self::TRANSFER_UNAVAILABLE)[$label];
-            if ((str_starts_with($review->action, 'live_') || $review->action === 'activate') !== $live
+            if (str_starts_with($review->action, 'live_') !== $live
                 || ($on && !$this->purchaseEnabled($feature))) { throw new \DomainException($unavailable); }
             $value = null;
             if ($on) {

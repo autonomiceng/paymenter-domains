@@ -32,23 +32,17 @@ final class LiveRuntime
         $bindings=app(AccountBindings::class);$clock=app(Clock::class);
         $revision=$bindings->credentialRevision($binding);$deployment=self::deployment($binding);$settings=NameSiloFeatureSettings::stamp($binding);
         $evidence=new ActivationEvidence;$activation=new LiveActivation($evidence);
-        $registrationAccepted=$activation->registrationAccepted($binding);
-        return static function(AccountBinding $requested)use($binding,$bindings,$clock,$revision,$deployment,$settings,$evidence,$activation,$registrationAccepted):array {
+        return static function(AccountBinding $requested)use($binding,$bindings,$clock,$revision,$deployment,$settings,$evidence,$activation):array {
             $binding->requireMatch($requested);$bindings->requireCredentialRevision($binding,$revision);
             if(!self::enabled($binding)||$deployment!==self::deployment($binding)||$settings!==NameSiloFeatureSettings::stamp($binding)){
                 throw new \DomainException('Live NameSilo runtime changed.');
             }
-            $current=static function(AccountBinding $b,?string $feature=null)use($binding,$bindings,$revision,$deployment,$settings,$evidence,$activation,$registrationAccepted):bool {
+            $current=static function(AccountBinding $b,?string $feature=null)use($binding,$bindings,$revision,$deployment,$settings,$evidence,$activation):bool {
                 try {
                     $binding->requireMatch($b);$bindings->requireCredentialRevision($b,$revision);
-                    if(!$evidence->enabled($b,$feature??'catalogue')||$settings!==NameSiloFeatureSettings::stamp($b)){return false;}
-                    // Read the choices after verifying the retained deployment and credential revision.
-                    $registration=$activation->registrationChoice($b,$deployment);
-                    return $registration===$registrationAccepted&&match($feature){
-                        null=>true,
-                        'registration'=>$registration,
-                        default=>NameSiloFeatureSettings::stored($b,$feature),
-                    };
+                    if(!$evidence->enabled($b,$feature??'catalogue')||$deployment!==self::deployment($b)||$settings!==NameSiloFeatureSettings::stamp($b)){return false;}
+                    // Every feature needs the approval, read after verifying the credential revision. Registration has no choice of its own.
+                    return $activation->current($b)&&(in_array($feature,[null,'registration'],true)||NameSiloFeatureSettings::stored($b,$feature));
                 }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
             };
             $credentials=static function(bool $write)use($binding,$bindings,$revision,$deployment,$current):array {
@@ -71,7 +65,7 @@ final class LiveRuntime
             $profileTransport=new AdmittedTransport($binding,$credentials,$acceptsSend);
             $profiles=new RegistrationProfiles($binding,
                 new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
-            $features=new WriteFeatures(registration:$evidence->enabled($binding,'registration')&&$registrationAccepted,
+            $features=new WriteFeatures(registration:$evidence->enabled($binding,'registration')&&$activation->current($binding),
                 transfer:NameSiloFeatureSettings::accepted($binding,'transfer'),renewal:NameSiloFeatureSettings::accepted($binding,'renewal'),
                 management:NameSiloFeatureSettings::accepted($binding,'management'));
             $check=static fn(AccountBinding $b,bool $lock=false,?Query $query=null):bool=>$current($b,match($query?->action){

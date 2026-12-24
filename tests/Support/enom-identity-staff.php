@@ -43,7 +43,7 @@ $a=Account::where('server_id',$server->id)->sole();same('secret-uid',$a->stable_
 expect(!str_contains($a->getRawOriginal('stable_identity'),'secret-uid'),'UID encrypted at rest');
 foreach($server->settings()->whereIn('key',['domains_credentials','domains_verified_credentials'])->get() as $s){expect($s->encrypted,'Secrets encrypted before first save');expect(!str_contains($s->getRawOriginal('value'),'secret-token'),'No plaintext token');}
 if (in_array($identityStaffGroup,['all','balance'],true)) {
-$page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSee('API user')->assertSee('secret-uid')->assertSee('Test')->assertSee('Orders off')->assertDontSee('secret-token');
+$page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSee('API user')->assertSee('secret-uid')->assertSee('Test')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused->label())->assertDontSee('secret-token');
 $calls=count($GLOBALS['identityCalls']);$page->mountAction($action('probe'))->setActionData(['reason'=>'Read synthetic account balance'])->callMountedAction()->assertNotified('Connection works');same($calls+1,count($GLOBALS['identityCalls']),'Separate balance probe exactly one call');
 same('9876.54',fixtureBalance((int) $server->id)->amount,'Balance read works before catalogue acceptance');
 $GLOBALS['identityMode']='html';$calls=count($GLOBALS['identityCalls']);
@@ -95,7 +95,7 @@ $liveRegistry=new RegistrarRegistry;
 Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories::install($liveRegistry,new Paymenter\Extensions\Servers\Domains\Registrars\Enom\AccountVerifier(Paymenter\Extensions\Servers\Domains\Data\Environment::Live));
 $liveBindings=new AccountBindings($liveRegistry);$liveServer=Server::create(['name'=>'Synthetic retained live account','type'=>'server','extension'=>'Domains','enabled'=>true]);
 $GLOBALS['identityMode']='empty_account';$liveBindings->configure($liveServer->id,'enom',Paymenter\Extensions\Servers\Domains\Data\Environment::Live,['uid'=>'retained-live','token'=>'synthetic-live']);
-$liveBindings->confirmLiveSite($liveServer->id,'https://identity.example.invalid');$GLOBALS['identityMode']='credentials';
+$GLOBALS['identityMode']='credentials';
 $calls=count($GLOBALS['identityCalls']);
 try{app(AccountBindings::class)->reader($liveServer->id,true);expect(false,'TEST factory must refuse live binding');}catch(IdentityRefused $e){same('identity_environment_refused',$e->reason,'Reader environment refusal');}
 same($calls,count($GLOBALS['identityCalls']),'TEST bootstrap cannot read live account');

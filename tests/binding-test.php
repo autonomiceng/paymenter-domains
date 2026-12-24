@@ -131,19 +131,18 @@ $reject(static fn () => $bindings->reader(1));
 DB::table((new Server)->getTable())->where('id', 1)->update(['extension' => 'Domains']);
 config(['app.url' => 'https://live.example.invalid/']);
 $live = $bindings->configure(3, 'enom', Environment::Live, $credentials);
-$reject(static fn () => $bindings->reader(3));
-$reject(static fn () => $bindings->setProcessing(3, true, syntheticActivation()));
-$reject(static fn () => $bindings->confirmLiveSite(3, 'https://wrong.example.invalid'));
+$bindings->reader(3); // An account no site has bound may read.
 $liveAccount = Account::where('server_id', 3)->firstOrFail();
 $reject(static fn () => $liveAccount->update(['live_site' => 'https://live.example.invalid'])); $liveAccount->refresh();
 $reject(static fn () => $liveAccount->update(['processing_enabled' => true])); $liveAccount->refresh();
-$bindings->confirmLiveSite(3, 'https://live.example.invalid');
-$bindings->setProcessing(3, true, syntheticActivation()); $bindings->requireProcessing($live);
+$bindings->setProcessing(3, true, syntheticActivation());
+$reject(static fn () => $bindings->requireProcessing($live)); // A Live account outside the site's Live runtime never sends.
+same('https://live.example.invalid', Account::where('server_id', 3)->sole()->live_site, 'Turning on binds the account to this site');
 $bindings->reader(3);
 config(['app.url' => 'https://copy.example.invalid']);
 $reject(static fn () => $bindings->reader(3));
 $reject(static fn () => $bindings->requireProcessing($live));
-$reject(static fn () => $bindings->confirmLiveSite(3, 'https://copy.example.invalid'));
+$reject(static fn () => $bindings->setProcessing(3, true, syntheticActivation()));
 $ns = $bindings->configure(4, 'namesilo', Environment::Test, ['api_key' => 'B1']);
 same('namesilo', $bindings->reader(4)->binding()->registrarKey, 'Second registrar routes independently');
 $reject(static fn () => $bindings->requireProcessing(new AccountBinding('enom', 4, Environment::Test, 'account-b')));

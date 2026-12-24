@@ -43,7 +43,6 @@ DATABASE = {
     'Accounts/AccountBindings.php': (5, 'Settings writes and credential checks: a failure rolls back, verifies nothing and changes no account. '
         'A paid command keeps its reply when the pause for its refused login is not saved; the next read saves it.'),
     'Accounts/BalanceReads.php': (1, 'An unsaved balance is logged and read again.'),
-    'Accounts/LiveActivation.php': (1, 'Shows no saved choices; the grant itself rethrows.'),
     'Accounts/ProviderSendGuard.php': (1, 'A guard that fails refuses the send.'),
     'Accounts/RegistrarBalances.php': (4, 'The balance stays unread or its alert due, and both are retried.'),
     'Dispatch/RegistrarRegistry.php': (2, 'A credential check that fails is unconfirmed, never verified.'),

@@ -91,7 +91,7 @@ $ownerDocument = static function (string $html): DOMXPath {
     return new DOMXPath($document);
 };
 $action = static fn (string $key): string => match ($key) {
-    'renewal' => 'test_renewal', 'management' => 'test_management',
+    'renewal', 'management', 'transfer' => ($live ? 'live_' : 'test_').$key,
     'sync' => 'sync_now', 'answer' => 'enom_answer', default => $key,
 };
 $settings = static function (string $key, array $fields = []) use ($staffPage, $panel, $action, $server): void {
@@ -101,7 +101,7 @@ $settings = static function (string $key, array $fields = []) use ($staffPage, $
             ->callAction($rule('early_renewal_switch'))->assertHasNoActionErrors();
         return;
     }
-    $name = $key === 'activate_live' ? $key : $action($key).'_'.$server->id;
+    $name = $action($key).'_'.$server->id;
     if ($key !== 'configure') {
         $name = TestAction::make($name)->schemaComponent('sheet', 'content');
     }
@@ -112,7 +112,6 @@ $settings('configure', ['registrar' => 'enom', 'environment' => $environment, 'u
 same(1, $registrar->count('GetBalance'), 'Connecting reaches the synthetic registrar');
 $settings('probe', ['reason' => 'Verify the synthetic registrar account.']);
 if ($live) {
-    app(AccountBindings::class)->confirmLiveSite($server->id, $site);
     $account = $ownerDocument($staffPage($panel['account'].$server->id)->html());
     $fingerprint = $account->evaluate('normalize-space(//*[normalize-space(text())="Live account ID"]/following-sibling::*[1])');
     expect($fingerprint !== '', 'The staff page shows the Live account ID');
@@ -146,7 +145,10 @@ $publish = static function () use ($staffPage, $panel, $tld, $server, $live, $ti
 };
 $publish();
 if ($live) {
-    $settings('activate_live', $features);
+    // Registrar requests first: at a Live account that switch is the approval the other three need.
+    foreach (['processing', 'renewal', 'transfer', 'management'] as $key) {
+        $settings($key);
+    }
 }
 $product = Product::where('slug', 'domains-enom-s'.$server->id.'-com-registration')->sole();
 

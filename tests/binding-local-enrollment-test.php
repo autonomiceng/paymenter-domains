@@ -56,8 +56,6 @@ $a = Account::where('server_id', 10)->sole(); $identity = $a->stable_identity;
 expect(str_starts_with($identity, LocalAccountEnrollment::PREFIX), 'Local lineage is explicit, random and separate from provider identity');
 expect(!str_contains($identity, 'placeholder-key'), 'Credentials never become local identity');
 same([false, null], [$a->processing_enabled, $a->live_site], 'Authentication grants neither processing nor a live site');
-$reject(fn () => $local->reader(10));
-$local->confirmLiveSite(10, 'https://live.example.com');
 $before = count($wire->calls);
 DB::flushQueryLog();
 DB::enableQueryLog();
@@ -151,7 +149,8 @@ same(1, $guardContext->budget->remaining(), 'Local Live account guard reads noth
 $local->setProcessing(10, true, syntheticActivation());
 $rotated = $local->configure(10, 'namesilo', Environment::Live, ['api_key' => 'placeholder-key-two'], $review(10));
 same($localBinding->fingerprint, $rotated->fingerprint, 'Key rotation retains local budget and holding lineage');
-same([$identity, 'https://live.example.com', true], [$a->fresh()->stable_identity, $a->fresh()->live_site, $a->fresh()->processing_enabled], 'Rotation preserves identity/site and leaves Orders as staff left them');
+same([$identity, 'https://live.example.com', true], [$a->fresh()->stable_identity, $a->fresh()->live_site, (bool) $a->fresh()->getRawOriginal('processing_enabled')], 'Rotation preserves identity, site and the saved choice');
+same(false, $a->fresh()->processing_enabled, 'An account whose approval does not name the new key reads off until staff turn requests on again');
 $reject(fn () => $local->requireCredentialRevision($localBinding, $revision));
 foreach (['same-key' => ['placeholder-key-two'], 'A-B-A' => ['placeholder-key-one', 'placeholder-key-two']] as $scenario => $keys) {
     $holdingRevision = $local->holdingCredentialRevision($localBinding);

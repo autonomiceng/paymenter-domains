@@ -30,9 +30,21 @@ function adoptedRenewalSwitch(array $f): void
     }
     $domain->refresh();
 }
+/** A Live holding renews only inside the site's Live runtime: site switches, the listed account, the approval and Renewals on. */
+function adoptedRenewalLiveSite(AccountBinding $binding): void
+{
+    $account = \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $binding->serverId)->sole();
+    config(['domains.enom_identity.environment' => 'live', 'domains.enom_live' => ['site' => config('app.url'), 'catalogue' => true, 'renewal' => true,
+        'accounts' => [$account->stable_identity => ['fingerprint' => $binding->fingerprint, 'daily_call_cap' => 1000, 'daily_spend_limit_usd' => '1000.00']]]]);
+    \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install(); syntheticApproval($account);
+    $renewal = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
+    \App\Models\Server::findOrFail($binding->serverId)->settings()->create(['key' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($binding, $renewal::KEY),
+        'type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $binding->fingerprint, ...$renewal::protocol($binding)])]);
+}
 function adoptedRenewalFixture(Environment $environment = Environment::Live, bool $retainedHistory = false): array
 {
     config(['app.url' => 'https://domains-tests.invalid']);
+    if ($environment === Environment::Live) { config(['app.url' => 'https://billing.example.com']); }
     $f = adoptionHoldingFixture($environment, $retainedHistory ? static function ($f, $d): void {
         $op = \Paymenter\Extensions\Servers\Domains\Models\Operation::create(operationRow(['domain_id' => $d->id, 'service_id' => $f['service']->id,
             'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint,
@@ -40,7 +52,9 @@ function adoptedRenewalFixture(Environment $environment = Environment::Live, boo
             'term' => 1, 'state' => 'rejected', 'policy' => [], 'payload' => []]));
         DB::transaction(fn () => \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::recordUnsent($op, null, $f['clock']->now()));
     } : null); extract($f);
-    attachHolding($f); $bindings->setProcessing($binding->serverId, true, syntheticActivation()); $domain->refresh(); $service->update(['status' => 'active']);
+    attachHolding($f); $bindings->setProcessing($binding->serverId, true, syntheticActivation());
+    if ($environment === Environment::Live) { adoptedRenewalLiveSite($binding); }
+    $domain->refresh(); $service->update(['status' => 'active']);
     \App\Models\Setting::updateOrCreate(['key'=>'credits_auto_use','settingable_type'=>null], ['value'=>false,'type'=>'boolean']);
 $state = (object) ['name' => '', 'expiry' => '10/20/2027 5:00:00 AM', 'day' => '10/20/2027',
     'price' => '8.95', 'balance' => '100.00', 'owner' => 'account-enom', 'id' => '123', 'auto' => '0',

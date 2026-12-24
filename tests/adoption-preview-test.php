@@ -280,7 +280,7 @@ $server->settings()->where('key', 'domains_catalogue_acceptance')->delete();
 $bindings->configure($tld->server_id, 'enom', Environment::Live, ['uid' => 'account-enom', 'token' => 'synthetic-secret']);
 $liveTarget = new Target('example.com', $service->id, $owner->id, $tld->server_id, Environment::Live);
 $count = count($wire->calls); same('account_unconfirmed', $reader->preview($liveTarget, $context)->code, 'Live read refuses unbound non-HTTPS site'); same($count, count($wire->calls), 'Wrong site no wire');
-config(['app.url' => 'https://synthetic-production.invalid']); $bindings->confirmLiveSite($tld->server_id, 'https://synthetic-production.invalid');
+config(['app.url' => 'https://synthetic-production.invalid']); $bindings->setProcessing($tld->server_id, true, syntheticActivation());
 $liveReview = $reader->preview($liveTarget, $context); same('ready', $liveReview->code, 'Synthetic live site/account proof eligible preview');
 same(false, $liveReview->details['test_only'], 'Live badge derives from verified binding'); same(false, $liveReview->jsonSerialize()['can_confirm'], 'Even live preview never commits');
 foreach (array_slice($wire->calls, $count) as $call) { same('live', $call[2], 'Synthetic transport receives verified live environment'); }

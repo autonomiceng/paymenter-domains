@@ -45,7 +45,7 @@ same([0, 0, 0], [App\Models\Order::count(), App\Models\Invoice::count(), Operati
 
 $reset();
 config(['domains.enom_live.registration' => true, 'domains.enom_live.accounts.live-uid.daily_spend_limit_usd' => '300.00']);
-$write('activate', ['registration' => true, 'renewal' => true, 'management' => false, 'transfer' => false, 'confirmed' => true]);
+$write('processing', ['enabled' => true, 'confirmed' => true]); $write('live_renewal', ['accept' => true]);
 $write('publish', [], $tld->id);
 $product = app(NativeCatalogue::class)->product($tld->fresh(), 'register');
 expect($product !== null, 'Synthetic Live registration is active');
@@ -139,8 +139,7 @@ $reviewed = $receipt->value;
 $withdrew = false;
 config(['domains.provider_send_guard' => static function ($registrar, $environment, $command) use ($receipt, $reviewed, &$withdrew): void {
     if ($command === 'Purchase') {
-        $receipt->value = json_encode(array_replace(json_decode($reviewed, true, 8, JSON_THROW_ON_ERROR), ['registration' => false]), JSON_THROW_ON_ERROR);
-        $receipt->save();
+        $receipt->delete();
         $withdrew = true;
     }
 }]);
@@ -149,7 +148,7 @@ try {
     $withdrawnOrder->refresh();
     $actual = [$withdrew, $purchases(), $withdrawnOrder->state, $withdrawnOrder->acquisitionAttemptFacts()?->sendState->value];
     same([true, 0, 'held', 'definitely_unsent'], $actual,
-        'Live registration withdrawal after credentials prevents Purchase and retains unsent proof '.json_encode($actual));
+        'An approval withdrawn after credentials prevents Purchase and retains unsent proof '.json_encode($actual));
 } finally {
     config(['domains.provider_send_guard' => null]);
     $receipt->value = $reviewed;

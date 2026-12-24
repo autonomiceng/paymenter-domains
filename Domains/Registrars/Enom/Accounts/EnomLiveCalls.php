@@ -30,10 +30,12 @@ final class EnomLiveCalls
     {
         // Identity-only deployments retain their existing read-only behavior.
         if(!EnomLive::requested()){return '';}
-        $uid=strtolower($uid);
+        $uid=strtolower($uid);$held=false;
         foreach(Account::where('registrar_key','enom')->where('environment','live')->get() as $a){
-            try{$binding=AccountBindings::binding($a);if($a->stable_identity===$uid&&EnomLive::enabled($binding,'catalogue')){return self::reserve($binding);}}catch(\PDOException|EnomTestCallLimit $error){throw $error;}catch(\Throwable){continue;}
+            try{$binding=AccountBindings::binding($a);$held=$held||$a->stable_identity===$uid;if($a->stable_identity===$uid&&EnomLive::enabled($binding,'catalogue')){return self::reserve($binding);}}catch(\PDOException|EnomTestCallLimit $error){throw $error;}catch(\Throwable){continue;}
         }
+        // A login no account holds yet gets its first check when the site's list names it. Later reads count against that entry.
+        if(!$held&&array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){return '';}
         EnomTestCalls::refuse();
     }
 }

@@ -12,6 +12,7 @@ $nsNew = static function ($name) use ($nsProduct, $user, $admission) {
     App\Models\InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded']); return $op;
 };
 $binding = $bindingFor(1);
+if (($fixtureEnvironment ?? null) === \Paymenter\Extensions\Servers\Domains\Data\Environment::Live) { approvedNameSiloLiveFixture($binding->serverId); }
 $exchange = static function ($origin, $command, $parameters, $timeout) use ($registration): string {
     same(0, Illuminate\Support\Facades\DB::transactionLevel(), 'All profile/purchase/follow-up work outside locks');
     expect(in_array($origin, ['https://ote.namesilo.com/api', 'https://ote.namesilo.com/apibatch'], true), 'Fixed OTE origin; each wire test checks its route'); expect($timeout > 0 && $timeout <= 25000, 'Bounded request');

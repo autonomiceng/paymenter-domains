@@ -47,25 +47,15 @@ $grants=count(array_filter(DB::getQueryLog(),fn(array $q)=>preg_match('/from [`"
 DB::disableQueryLog();
 echo "Staff and gate reads on one staff price read: $grants\n";expect($grants<=GRANT_READS,'Staff and gate reads stay bounded on one staff price read: '.$grants);
 $html=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server])->assertSuccessful()->html();
-// The page row for a label: its value, sub-line links and action links.
-$row=static function(string $label,string $html):array {
-    // A space before each closing tag keeps a value and the line under it apart in textContent.
-    $doc=Dom\HTMLDocument::createFromString(str_replace('</',' </',$html),LIBXML_NOERROR);
-    foreach($doc->querySelectorAll('[data-domains-row]') as $node){
-        if(!str_contains($node->textContent,$label)){continue;}
-        $links=[];foreach($node->querySelectorAll('a[href]') as $a){$links[trim(preg_replace('/\s+/',' ',$a->textContent))]=['href'=>$a->getAttribute('href'),'class'=>(string)$a->getAttribute('class')];}
-        return ['text'=>trim(preg_replace('/\s+/',' ',$node->textContent)),'links'=>$links];
-    }
-    expect(false,'Row on the page: '.$label);return [];
-};
 // The rows a page link opens: the real list with the link's own filters.
 $listed=static function(string $href,string $list)use($staff):int {
     parse_str((string)parse_url(html_entity_decode($href),PHP_URL_QUERY),$query);
     return Livewire::actingAs($staff)->withQueryParams($query)->test($list)->assertSuccessful()->instance()->getTableRecords()->total();
 };
-$requests=$row('Registrar requests',$html);
-expect(preg_match('/\b5 open\b/',$requests['text'])===1,'Open requests count the listed open rows: '.$requests['text']);
-same(5,$listed($requests['links']['View requests']['href']??'',ListOperations::class),'View requests opens exactly the open requests');
+// The switch row, found by its anchor, links its count of open requests to exactly those rows of the list.
+$open=Dom\HTMLDocument::createFromString($html,LIBXML_NOERROR)->querySelector('#switch-orders a[href]');
+expect(preg_match('/^\s*5\b/',(string)$open?->textContent)===1,'Open requests count the listed open rows: '.$open?->textContent);
+same(5,$listed((string)$open?->getAttribute('href'),ListOperations::class),'The count opens exactly the open requests');
 // Ticking only On hold on the list shows only the held order, not every other request.
 same(1,$listed(RegistrarFacts::requestsUrl($server,['on_hold']),ListOperations::class),'On hold alone lists only held requests');
 

@@ -96,7 +96,6 @@ function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions
         $binding = $bindings->configure($server->id, $key, $environment, ['token' => $identities[$key]??'account-'.$key],$review);
         // This shared fixture keeps its explicit historical arithmetic; new-account defaults have an upgrade regression.
         \Illuminate\Support\Facades\DB::transaction(static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\BusinessSetting::saveLocked(PricingRules::KEY,\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::DEFAULT));
-        if ($environment === Environment::Live) { $bindings->confirmLiveSite($server->id, rtrim(config('app.url'), '/')); }
         $bindings->setProcessing($server->id, true, $activation ?? syntheticActivation());
         $tld = Tld::create(tldColumns(['server_id' => $server->id, 'registrar_key' => $key, 'account_fingerprint' => $binding->fingerprint,
             'tld' => $ending, 'enabled' => true, 'min_years' => 1, 'max_years' => 3, ...($ports !== null?['registry_fields'=>[]]:[])]));

@@ -18,9 +18,9 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{NativeEditorNotice, Pric
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{NativeServerGuard, RuntimePorts};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, LiveActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Missing,Reader,StaffTime};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
@@ -40,7 +40,6 @@ final class AccountChecklist
     private const EDITOR='Adds the domain fields and warnings to Paymenter’s service page. If it fails, update Paymenter or Domains.';
     private const WORKER='Runs background work every minute: sending orders, retries and domain checks. If it stops, start the scheduler and the queue worker.';
     private const NOT_YET='Not available yet';
-    private const REGISTRATIONS_OFF='Registrations are off for this site.';
     private const TRANSFERS='Lets customers move a domain here with an auth code, for TLDs with Transfers on in TLDs & pricing. Orders must be on too.';
     private const RENEWALS='Can issue renewal invoices, use customer credit, try saved Auto Pay and send paid renewals. Off: no new invoices. Issued invoices stay payable, and paid renewals wait.';
     private const MANAGEMENT='Sends changes to DNS records, nameservers and contact details to the registrar. Off: those changes are not sent.';
@@ -64,8 +63,6 @@ final class AccountChecklist
         $rows=[$connection,$tlds,self::prices($a,$binding),self::orders($a,$paused)];
         $gates=app(RuntimePorts::class)->acquisitionGates($a);
         $off=fn(?bool $gate)=>match(true){$gate===null=>'Not set up on this site yet. See System checks.',default=>self::siteOff($a)};
-        $rows[]=$gates['register']===true||$paused&&$gates['register']===null?[...self::row('Registrations',match(true){$paused=>'Paused',(bool)$a->processing_enabled=>'On',default=>'Off'},null,null,null,
-            'Lets customers register new domains with this registrar. The site manages this setting.'),'quiet'=>$paused]:self::row('Registrations',self::NOT_YET,null,$gates['register']===false?self::REGISTRATIONS_OFF:null,null,$off($gates['register']));
         // Off on this site stops transfers too, and the notice already says who can turn it on. A refused login leaves the switch and its own step.
         $rows[]=$paused&&!$status['act']?[...self::row(self::TRANSFER_LABEL,'Paused',null,null,null,self::TRANSFERS),'quiet'=>true]:self::transfers($a,$binding,$gates['transfer'],$off);
         $settings=$binding?RegistrarRegistry::settings($binding):null;
@@ -78,7 +75,17 @@ final class AccountChecklist
             $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>!$paused&&($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':null,'help'=>$help]:$row;
         }
         if($binding!==null&&($late=self::lateRenewal($a,$binding))!==null){$rows[]=$late;}
+        if($binding!==null&&$a->environment==='live'&&($missing=self::transferAnswer($binding))!==null){$rows[]=self::answer('Transfers',$missing);}
         return $rows;
+    }
+    /** A dated answer the site admin still owes this account. It stops its own feature only, so it is a System check and the switch stays available. */
+    private static function answer(string $label,string $ask): array { return [...self::row($label,'Not set','warning',$ask),'check'=>true]; }
+    /** The words for a Live account whose dated answer says nothing about transfers. Null when it does, or with no answer at all: the switch says that. */
+    private static function transferAnswer(AccountBinding $b): ?string
+    {
+        $engine=EnomLiveActivation::engine($b);
+        try{$e=$engine->evidence($b);}catch(\DomainException){return null;}
+        try{$engine->history($b,$e,'transfer');return null;}catch(\DomainException $missing){return $missing->getMessage();}
     }
     /** The site allows late renewal and this account can't do it yet, with why. Null when it can, or while the site rule is off. */
     private static function lateRenewal(Account $a,AccountBinding $binding): ?array
@@ -89,7 +96,7 @@ final class AccountChecklist
             return self::row('Late renewal','Paused',null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('actual_charge_changed'));
         }
         if(RegistrarRegistry::settings($binding)->lateRenewalAvailable()){return null;}
-        return self::row('Late renewal','Paused',null,RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?'Ask your site admin to record this registrar’s late renewal evidence.':'Turn on Renewals first.');
+        return RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?self::answer('Late renewal',EnomLiveActivation::engine($binding)->answer('late renewal')):self::row('Late renewal','Paused',null,'Turn on Renewals first.');
     }
     /** Live stays off until activation; sent transfers keep reconciling after revocation. */
     private static function transfers(Account $a,?object $binding,?bool $gate,\Closure $off): array
@@ -111,12 +118,12 @@ final class AccountChecklist
     {
         return $on?null:'Turned off by staff. Review transfer readiness, then turn on when ready.';
     }
-    /** Live turns on when live sales are activated. Renewals also start invoices, so a bad calendar stops them turning on. */
+    /** A Live feature needs Registrar requests approved first. Renewals also start invoices, so a bad calendar stops them turning on. */
     private static function writeSwitch(Account $a,string $label,string $key,bool $on,string $help): array
     {
         $live=$a->environment==='live';$action=($live?'live_':'test_').$key;
         $row=self::paused($a,match(true){$on=>self::row($label,'On','success',$key==='transfer'?self::transferCause(true):null,$action,$help),
-            $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,'Paused until setup is approved. Use Activate to see what is missing.',null,$help),
+            $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,'Turn Registrar requests on first.',null,$help),
             $key==='renewal'&&SiteRules::read('renewal_billing')===null=>self::row($label,'Off',null,'Renewal billing is paused. Save the invoice days in Domains > Settings first.',null,$help),
             default=>self::row($label,'Off',null,$key==='transfer'?self::transferCause(false):null,$action,$help)});
         return $row;
@@ -129,20 +136,33 @@ final class AccountChecklist
                 $a->environment==='live'&&!EnomLiveActivation::current($b)=>['Live setup approval is not current','ask staff who approve Live spending to review setup'],
                 default=>['changes are paused','ask staff who manage registrar settings to review management approval']};}catch(\Throwable){return ['management readiness could not be read','ask your site admin to check setup'];}
     }
-    /** Orders stop or start every registrar request on this account. Saved credentials must match before they can start.
-     * Off already says they are paused, as the page head does, so the cause gives only the next step. On has no next step,
-     * so it skips the setup checks, which can build the order runtime. */
+    /** One switch stops or starts every registrar request on this account, and on a Live account turning it on is the approval.
+     * Off names what blocks it, or what Off means. On has no next step, so it skips the setup checks, which can build the order runtime. */
     private static function orders(Account $a,bool $paused): array
     {
         $on=(bool)$a->processing_enabled;
-        return self::paused($a,self::row('Orders',$on?'On':'Off',$on?'success':null,$on||$paused?null:self::ordersStep($a),'processing','Lets this account send requests to the registrar. Off stops everything: new orders, renewals and changes. They wait and go out when it is back on.'));
+        return self::paused($a,self::row(self::REQUESTS,$on?'On':'Off',$on?'success':null,$on||$paused?null:self::blocked($a)??'Sales pause. Unsent orders, renewals and changes wait.','processing','Covers registrations, transfers, renewals and changes to DNS, nameservers and contacts. Balance and price checks continue when requests are off.'));
     }
-    private static function ordersStep(Account $a): string
+    public const REQUESTS='Registrar requests';
+    /** The turn-on dialog: what stops a Live account, or its money line, then what returns to the queue when something waits.
+     * A TEST account spends nothing, so with nothing waiting its dialog has no body. */
+    public static function turnOn(Account $a): ?string
     {
-        $status=app(AccountBindings::class)->configurationStatus((int)$a->server_id);
-        return match(true){$status==='site_unbound'&&$a->registrar_key==='namesilo'=>'Ask your site admin to confirm the Live site for this account.',
-            $status==='site_unbound'||($status==='matched'&&$a->environment==='live'&&!EnomLiveActivation::current(AccountBindings::binding($a)))=>'Use Activate to check setup and turn on Orders.',
-            $status==='matched'=>$a->registrar_key==='namesilo'?(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::processingBlocker($a)??'Ready. Turn on Orders.'):'Check setup, then turn on Orders.',default=>'Fix the API connection first.'};
+        $money=null;
+        if($a->environment==='live'){
+            try{if(($stops=self::blocked($a))!==null){return $stops;}$money=EnomLiveActivation::charges($a);}catch(\DomainException $refused){return $refused->getMessage();}
+        }
+        // Unsent work: queued for a worker, or a paid order held while requests were off.
+        $waits=Operation::where('server_id',$a->server_id)->where(fn($q)=>$q->where('state','queued')->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','processing')))->exists();
+        return implode(' ',array_filter([$money,$waits?'Waiting orders, renewals and changes return to the queue.':null]))?:null;
+    }
+    /** The first thing that stops this account turning on, in the words the writer refuses with. Null when nothing does. */
+    public static function blocked(Account $a): ?string
+    {
+        try{
+            if($a->environment==='live'){return EnomLiveActivation::problems($a,EnomLiveActivation::features(AccountBindings::binding($a)))[0]??null;}
+            return app(AccountBindings::class)->configurationAvailable((int)$a->server_id)?StaffSettingsWrites::processingBlocker($a):LiveActivation::loginRefused($a->registrar_key);
+        }catch(\PDOException $error){throw $error;}catch(\Exception){return LiveActivation::loginRefused($a->registrar_key);}
     }
     /** An Off feature needs attention when this account already manages domains. The row keeps its one line;
      * pausedChecks() lists the domains in System checks. No settings change here. */

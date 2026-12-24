@@ -29,7 +29,6 @@ foreach(['enom','namesilo'] as $provider){
         return $service->configure($server->id,$provider,Environment::Live,$credentials,$provider==='namesilo'?$review($server->id):null);
     };
     $binding=$configure($provider==='enom'?'A1':'placeholder-lineage-key-one');
-    $service->confirmLiveSite($server->id,'https://live.example.com');
     $account=Account::where('server_id',$server->id)->sole();$identity=$account->stable_identity;
     config(['domains.'.$provider.'_live.accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,
         'daily_call_cap'=>3,'daily_spend_limit_usd'=>'1.00','currency'=>'USD','balance_funding'=>true]]]);

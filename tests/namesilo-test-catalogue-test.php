@@ -118,18 +118,7 @@ expect($read->forOrder($read->pricingInputs(),['register:10'=>$lockedTen->retail
 same($before,count($GLOBALS['nsCatalogueCalls']),'Local readiness and locked sale admission never send');
 $checklist=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]);
 $rows=array_column($checklist,null,'label');
-$processing=$account->fresh()->processing_enabled;
-try {
-    foreach([false,true] as $on){
-        DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$on]);
-        $states=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]),null,'label');
-        same($states['Orders']['value'],$states['Registrations']['value'],'Registration availability follows the account Orders state');
-    }
-} finally { DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$processing]); }
 same('On',$rows['Transfers (Experimental)']['value'],'Checklist accepts installed TEST transfer gate');
-$summary=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::summary($account->fresh(),['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>true]);
-same([10,1,2],array_values($summary['counts']),'Shared activation summary reads each retained NS16 action');
-same(2,$summary['tlds'],'Renewals include both annual endings');
 same('1',$rows['TLDs for sale']['value'],'Checklist uses the current installed NS16 TLD selection');
 expect(!str_contains(json_encode($offer,JSON_THROW_ON_ERROR),'experimental'),'Customer offer carries no staff Experimental label');
 app(Runtime::class)->boot();

@@ -46,7 +46,7 @@ final class EnomTestManagement
         $r->local(function()use($r,$data,$binding):void {
             $a=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$r->serverId)->sole();$b=AccountBindings::binding($a);$label=$b->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?'Live':'TEST';
             $binding->requireMatch($b);
-            if((str_starts_with($r->action,'live_')||$r->action==='activate')!==($b->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live)||(($data['accept']??false)===true&&!self::enabled($b))){throw new \DomainException(Accounts::MANAGEMENT_UNAVAILABLE[$label]);}
+            if(str_starts_with($r->action,'live_')!==($b->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live)||(($data['accept']??false)===true&&!self::enabled($b))){throw new \DomainException(Accounts::MANAGEMENT_UNAVAILABLE[$label]);}
             $s=\App\Models\Server::findOrFail($b->serverId)->settings()->firstOrNew(['key'=>EnomLive::key($b,self::KEY)]);
             if(($data['accept']??false)===true){
                 EnomLiveActivation::requireFeature($r,$b,'management');

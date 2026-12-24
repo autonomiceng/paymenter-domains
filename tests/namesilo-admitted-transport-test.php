@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{LiveReservations,LocalAccountEnrollment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 expect(is_file(dirname(__DIR__).'/Domains/Registrars/NameSilo/AdmittedTransport.php'),'NameSilo must provide a budgeted, one-send admitted transport');
@@ -40,14 +40,22 @@ resetWire();(new Installation)->install();
 $clock=new FakeClock(new \DateTimeImmutable('2026-11-02T12:00:00Z'));app()->instance(Clock::class,$clock);
 $server=Server::create(['name'=>'Synthetic NameSilo','type'=>'server','extension'=>'Domains','enabled'=>true]);
 $account=Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','environment'=>'live',
-    'stable_identity'=>'local-account-1']));
+    'stable_identity'=>LocalAccountEnrollment::PREFIX.'account-1']));
 Account::withVerifiedBindingWrite(fn()=>$account->update(['live_site'=>'https://billing.example.com','processing_enabled'=>true]));
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
 $settings=['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'20.00','currency'=>'USD','balance_funding'=>true];
 config(['app.url'=>'https://billing.example.com','domains.namesilo_live.site'=>'https://billing.example.com',
     'domains.namesilo_live.accounts'=>['local-account-1'=>$settings]]);
 foreach(['catalogue','registration','transfer','renewal','management'] as $feature){config(['domains.namesilo_live.'.$feature=>true]);}
-$key='placeholder-api-key';$writeChecks=[];
+$key='placeholder-api-key';$writeChecks=[];$saved=['api_key'=>$key];
+// The approval names the saved key, so the account is a real local enrollment.
+foreach(['domains_credentials'=>json_encode($saved),LocalAccountEnrollment::KEY=>json_encode(LocalAccountEnrollment::facts($binding,$account->stable_identity,$saved)),
+    'domains_verified_credentials'=>hash_hmac('sha256',$binding->fingerprint.json_encode($saved),(string)config('app.key'))] as $name=>$value){
+    $server->settings()->create(['key'=>$name,'type'=>'string','encrypted'=>true,'value'=>$value]);
+}
+config(['domains.namesilo_account.environment'=>'live','domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
+$registry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories::bootstrap($registry);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry));syntheticApproval($account);
 $transport=new AdmittedTransport($binding,static function(bool $write)use(&$key,&$writeChecks):array {$writeChecks[]=$write;return ['api_key'=>$key];});
 $exchange=$transport->exchange();$origin='https://www.namesilo.com/apibatch';
 $read=fn()=>$transport->sendWithin(Api\Environment::Live,Api\RequestContext::Background,Api\RegistrarRequest::balance(),$key,20000);

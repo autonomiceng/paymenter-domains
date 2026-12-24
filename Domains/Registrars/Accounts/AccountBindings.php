@@ -9,8 +9,9 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use App\Models\Server;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RegistrarDriver};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Disposition, Environment, RequestBudget, RequestContext, RequestOrigin, ResultReason};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
@@ -34,6 +35,8 @@ final class AccountBindings
     public const SANDBOX_MISMATCH='Sandbox review mismatch.';
     public const SERVER_OFF='Domains server is unavailable.';
     public const KEY_ENROLLED='Sandbox key already enrolled.';
+    public const KEY_ELSEWHERE='This key is for a different NameSilo account, so the saved key was kept. Enter a key for this account.';
+    public const KEY_UNANSWERED='NameSilo didn’t answer, so the key was not saved. Try again.';
     public const ENROLLMENT_UNREADABLE='Existing sandbox enrollment unavailable.';
     public const ENROLLMENT_FIXED='Sandbox enrollment is immutable.';
     public const ENROLLMENT_UNSAVED='Sandbox enrollment could not be saved.';
@@ -102,7 +105,7 @@ final class AccountBindings
                 if ((!LocalAccountEnrollment::enrolled($account) && !$sandbox) || $account->registrar_key !== $registrar || $account->environment !== $environment->value) {
                     throw new \DomainException('Local account binding is immutable.');
                 }
-                $this->configuration($account, true, sandboxUpgrade: $sandbox);
+                $saved = $this->configuration($account, true, sandboxUpgrade: $sandbox);
                 // Validate the saved key before authenticating its replacement. Retained OTE
                 // facts keep the original lineage; current local facts seal the rotated key.
                 $identity = $account->stable_identity;
@@ -114,9 +117,12 @@ final class AccountBindings
             $facts = LocalAccountEnrollment::facts($binding, $identity, $credentials);
             $this->uniqueLocalKey($credentials, $serverId, $registrar, $environment);
             $this->registry->authenticate($registrar, $environment, $credentials);
+            // A new Live key that holds this account's newest domain keeps the switch: the approval follows the key it replaces.
+            $follows = $account && $registrar === 'namesilo' && $environment === Environment::Live && $this->newKeyHolds($binding, $credentials)
+                ? $this->localEnrollmentRevision($account, $saved) : null;
             $enroll = false;
             try {
-                DB::transaction(function () use ($review, $serverId, $binding, $identity, $credentials, $facts, &$enroll): void {
+                DB::transaction(function () use ($review, $serverId, $binding, $identity, $credentials, $facts, $follows, &$enroll): void {
                     $review->lockActor(); $review->lockAccounts(); $review->check(true);
                     $this->uniqueLocalKey($credentials, $serverId, $binding->registrarKey, $binding->environment, true);
                     $account = Account::where('server_id', $serverId)->lockForUpdate()->first();
@@ -128,6 +134,7 @@ final class AccountBindings
                     }
                     $this->saveSecret($serverId, LocalAccountEnrollment::KEY, json_encode($facts, JSON_THROW_ON_ERROR));
                     $this->saveVerifiedCredentials($binding, $credentials);
+                    if ($follows !== null) { LiveActivation::followKey($binding, $follows, $facts['credential_revision']); }
                     $review->record('authenticated_and_saved');
                 });
             } catch (\Throwable) { throw new \DomainException('Local account configuration could not be saved.'); }
@@ -135,6 +142,24 @@ final class AccountBindings
             $phase = 'authentication_finished';
             return $binding;
         } finally { $review->finish($phase); }
+    }
+
+    /** One read, with the key about to be saved, of the newest verified active domain this account holds. True: held.
+     * False: nothing held, so the key is saved and requests read off until staff turn them on again. A domain that may
+     * have left the account proves nothing about a key: it can sit in the account the key belongs to. */
+    private function newKeyHolds(AccountBinding $binding, #[\SensitiveParameter] array $credentials): bool
+    {
+        $name = Domain::where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)->where('status', 'active')
+            ->whereNotNull('last_synced_at')->orderByDesc('id')->cursor()->first(static fn (Domain $d): bool => !DepartureChecks::suspected($d))?->domain;
+        if ($name === null) { return false; }
+        try {
+            $clock = app(Clock::class);
+            $reader = \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ReadRuntime::factory($binding, $clock,
+                static fn (): array => $credentials, static fn (): string => 'new-key', static fn (): bool => true)($binding);
+            $result = $reader->readDomain($name, new RequestContext($binding, RequestOrigin::Interactive, $clock->now()->modify('+10 seconds'), new RequestBudget(1), $clock));
+        } catch (\PDOException $error) { throw $error; } catch (\Exception) { throw new \DomainException(self::KEY_UNANSWERED); }
+        if ($result->disposition === Disposition::Accepted && $result->evidence()->domain?->owned) { return true; }
+        throw new \DomainException($result->reason === ResultReason::Unverified ? self::KEY_ELSEWHERE : self::KEY_UNANSWERED);
     }
 
     private function scheduleReads(AccountBinding $binding, bool $newAccount): void
@@ -259,28 +284,17 @@ final class AccountBindings
         }
     }
 
-    public function confirmLiveSite(int $serverId, string $explicitSite): void
-    {
-        $site = self::site();
-        if ($explicitSite !== $site) { throw new \InvalidArgumentException('Explicit current live site required.'); }
-        DB::transaction(function () use ($serverId, $site): void {
-            $this->server($serverId, true);
-            $account = Account::where('server_id', $serverId)->lockForUpdate()->firstOrFail();
-            if ($account->environment !== Environment::Live->value || ($account->live_site !== null && $account->live_site !== $site)) {
-                throw new \DomainException('Live site binding is immutable.');
-            }
-            $this->configuration($account);
-            $account->live_site = $site; Account::withVerifiedBindingWrite(static fn () => $account->save());
-        });
-    }
-
     public function setProcessing(int $serverId, bool $enabled, ?\Closure $acceptance=null): void
     {
         if($enabled&&!$acceptance){throw new \DomainException('Installed activation requires staff review.');}
         DB::transaction(function () use ($serverId, $enabled,$acceptance): void {
             $server=$this->server($serverId, true);
             $account = Account::where('server_id', $serverId)->lockForUpdate()->firstOrFail();
-            if ($enabled) { $acceptance?->__invoke($server,$account);$this->configuration($account, true,$server); }
+            if ($enabled) {
+                // Turning on binds a Live account to this site. A copy from another site keeps its binding and is refused.
+                if ($account->environment === Environment::Live->value) { $account->live_site ??= self::site(); }
+                $acceptance?->__invoke($server,$account);$this->configuration($account, true,$server);
+            }
             // Orders on or off changes only whether orders are taken. Published prices stay current, so what the
             // account sold before a pause is on sale again as soon as Orders resume (requireOfferAccount refuses meanwhile).
             $account->processing_enabled = $enabled; Account::withVerifiedBindingWrite(static fn () => $account->save());
@@ -421,8 +435,7 @@ final class AccountBindings
             $binding = $this->binding($account);
             if ($binding->environment === Environment::Live) {
                 try { $site = self::site(); } catch (\Throwable) { return 'site_invalid'; }
-                if ($account->live_site === null) { return 'site_unbound'; }
-                if ($account->live_site !== $site) { return 'site_mismatch'; }
+                if (($account->live_site ?? $site) !== $site) { return 'site_mismatch'; }
             }
             $this->configuration($account, true);
             return 'matched';
@@ -516,7 +529,8 @@ final class AccountBindings
     {
         try {
             $binding = $this->binding($account);
-            if ($requireSite && $binding->environment === Environment::Live && $account->live_site !== self::site()) {
+            // An account no site has bound yet may read; only turning on binds it.
+            if ($requireSite && $binding->environment === Environment::Live && ($account->live_site ?? self::site()) !== self::site()) {
                 throw new \DomainException('Live mode is not bound to this site.');
             }
             $serverId = (int) $account->server_id;
