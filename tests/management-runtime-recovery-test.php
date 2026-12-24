@@ -91,8 +91,8 @@ Cache::flush();$fresh=$submit($d->fresh(),$driver,'lock',['locked'=>true]);$row=
 for($i=0;$i<30;$i++){$old[]=DB::table('domains_operations')->insertGetId([...$row,'operation_key'=>'ring-old-'.$i,'state'=>'held','safe_code'=>'management_unconfirmed']);}
 \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',(int)$d->server_id,['after_id'=>$fresh->id,'pending'=>null]);
 Queue::fake();$woken=static fn()=>Queue::pushed(RunOperation::class)->pluck('operationId')->unique()->values()->all();
+$at=static fn()=>(int)\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::position('operation',(int)$d->server_id)->after_id;
 $clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();
-expect(in_array($fresh->id,$woken(),true),'A change that was never sent goes out in the next pass, ahead of a full ring: '.json_encode($woken()));
-$clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();
-same([],array_values(array_diff($old,$woken())),'Every old row still gets its turn');
+same([[$fresh->id],$old[24]],[$woken(),$at()],'A change that was never sent goes out in the next pass, and the ring took its 25 old rows as before');
+$clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();same(0,$at(),'The rest of the old rows get their turn in the pass after');
 $nativeSuccessful=true;echo "Unsent lock preparation retries and settles once.\n";
