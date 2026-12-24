@@ -142,8 +142,9 @@ $knownPage=RecordFamilies::owner($owned,RecordFamilies::read($known,$now));
 $glueRow=domainPage(view('domains::management.owner-management',['domain'=>$knownPage,'caps'=>['glue']])->render())['glue']['text'];
 same([1,0],[substr_count($glueRow,'ns1.orbit-placeholder.com'),substr_count($glueRow,'ns2.orbit-placeholder.com')],'Show each confirmed host once and omit unchecked candidates');
 $checked=clone $enom;$c=$r;$c['families']['glue']=[...$c['families']['glue'],'records'=>['ns1.orbit-placeholder.com'=>'8.8.8.8','ns2.orbit-placeholder.com'=>'8.8.4.4'],'checked'=>['ns1.orbit-placeholder.com'],'last_good'=>['at'=>$older,'records'=>['ns2.orbit-placeholder.com'=>'8.8.4.4']]];$checked->observation=['records'=>$c];
-$hostTimes=storefrontDom(view('domains::management.record-family-status',['family'=>array_column(RecordFamilies::read($checked,$now)['rows'],null,'kind')['glue'],'staff'=>true,'shownReads'=>[$r['at']]])->render())->query('//time');
-$same([strtotime($older)],array_map(fn($n)=>strtotime($n->getAttribute('datetime')),iterator_to_array($hostTimes)),'A known host checked at the shown read time leaves its date to the head; an older host keeps its own');
+$hosts=storefrontDom(view('domains::management.record-family-status',['family'=>array_column(RecordFamilies::read($checked,$now)['rows'],null,'kind')['glue'],'staff'=>true,'shownReads'=>[$r['at']]])->render());
+$hostTimes=[];foreach($hosts->query('//li') as $li){$hostTimes[strtok(trim($li->textContent),' ')]=array_map(fn($n)=>strtotime($n->getAttribute('datetime')),iterator_to_array($hosts->query('.//time',$li)));}
+$same(['ns1.orbit-placeholder.com'=>[],'ns2.orbit-placeholder.com'=>[strtotime($older)]],$hostTimes,'A known host checked at the shown read time leaves its date to the head; an older host keeps its own');
 $safe=$existing;$safe['glue']['actions']=['glue_add'=>'/add','glue_update'=>'/update','glue_delete'=>'/delete','glue'=>'/replace'];
 $projected=RecordFamilies::owner(new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$safe]),RecordFamilies::read($enom,$now));
 same(['glue_add','glue_update','glue_delete'],array_keys($projected->management['glue']['actions']),'Partial glue preserves individual controls and blocks whole-list replacement');

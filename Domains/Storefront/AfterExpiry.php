@@ -4,7 +4,10 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Storefront;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, SalesPolicy};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
@@ -29,11 +32,13 @@ final class AfterExpiry
         return $fee === null ? null : MoneyDisplay::charge(NativeDomainGuard::gross($fee, HoldingNativeLocks::tax($user)));
     }
 
-    /** @param list<string> $endings @return array{fees: array<string, string>, emails: ?array{list<int>, list<int>}} */
+    /** @param list<string> $endings @return array{late: bool, fees: array<string, string>, emails: ?array{list<int>, list<int>}} late: Late renewal is on and an account that sells one of these endings accepts it. */
     public static function read(array $endings): array
     {
         $sellers = SalesPolicy::whereIn('tld', $endings)->pluck('server_id', 'tld')->filter();
-        return ['fees' => array_map(MoneyDisplay::charge(...), RestoreCost::totals($sellers)),
+        $accepts = static fn (int $server): bool => rescue(static fn () => LateRenewal::accepted(AccountBindings::binding(Account::where('server_id', $server)->sole())), false, false);
+        return ['late' => SiteRules::on('late_renewal') && $sellers->unique()->contains($accepts),
+            'fees' => array_map(MoneyDisplay::charge(...), RestoreCost::totals($sellers)),
             'emails' => ReminderDelivery::emailsEveryone() ? self::days($sellers->isNotEmpty()) : null];
     }
 

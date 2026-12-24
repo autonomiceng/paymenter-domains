@@ -80,7 +80,9 @@
             <section class="domains-panel domains-after-expiry" aria-labelledby="domains-after-expiry">
                 <div class="domains-panel__h"><h2 id="domains-after-expiry">After a domain expires</h2></div>
                 <dl class="domains-facts">
-                    <div class="domains-fact"><dt>Late renewal</dt><dd>Normal one-year renewal price</dd></div>
+                    @if ($afterExpiry['late'])
+                        <div class="domains-fact"><dt>Late renewal</dt><dd>Normal one-year renewal price</dd></div>
+                    @endif
                     @if ($fees)
                         <div class="domains-fact"><dt>Restore fee</dt><dd>{{ $showRestore ? 'Varies by TLD' : reset($fees) }}<small>{{ \Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry::INCLUDES }} Your fee may differ. Check your domain’s page.</small></dd></div>
                     @endif

@@ -80,10 +80,13 @@ foreach($cases as$action=>$payload){
         Cache::flush();$sent=$writes();$op=$management->run($submit($d,$driver,'nameservers',['nameservers'=>['ns1.other.example','ns2.other.example']])->id,$driver);
         same(['rejected','nameservers_ds',$sent],[$op->state,$op->safe_code,$writes()],'A queued switch is not sent');
         expect(str_contains(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh())['nameservers']['text'],DsState::REMOVE),'Its row says what to do');
+        $staffSays=static fn():string=>(string)\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::operationReason(Operation::findOrFail($op->id));
+        expect(str_contains($staffSays(),DsState::REMOVE_STAFF),'Staff read the same step to pass on');
     }
     if($action==='glue_update'){$writes=array_values(array_filter($state->calls,fn($c)=>$c[0]==='UpdateNameServer'));same('2606:4700:4700::1111',end($writes)[1]['OldIP'],'Old IP comes from fresh preflight');}
 }
 same(['ds_add'=>1,'ds_delete'=>0],$fresh,'Only the add reads the nameservers again');
+expect(!str_contains($staffSays(),DsState::REMOVE_STAFF),'Once the DS record is gone staff are not told to ask for its removal: '.$staffSays());
 // With no host on file there is one way to add one, also right after the last one went or the first one was refused.
 $addsGlue=static function(string $when)use($page):void{$dom=storefrontDom($page());
     same([1,1],[$dom->query('//a[@data-dialog-open][contains(@href,"edit=glue-add")]')->length,$dom->query('//form[contains(@action,"/manage/glue_add")]')->length],$when);};
