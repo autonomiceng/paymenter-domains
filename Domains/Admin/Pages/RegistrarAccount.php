@@ -22,6 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, RegistrarFacts, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Section};
@@ -161,7 +162,8 @@ class RegistrarAccount extends DetailPage
             $items[] = [$label === AccountStatus::SET['not_connected'][0] ? State::NotConnected : State::ConnectionFailed, $status['reason'], null];
         }
         if ($section === 'sales') {
-            if ($label === AccountStatus::SET['orders_paused'][0] && $status['reason'] !== null) { $items[] = [State::Stopped, $status['reason'], null]; }
+            // The switch row says what Off means. Only the demo's own pause has a cause to add.
+            if ($label === AccountStatus::SET['orders_paused'][0] && $a && DemoData::paused($a)) { $items[] = [State::Stopped, $status['reason'], null]; }
             if ($label === AccountStatus::SET['not_selling'][0] && $status['reason'] !== null && $a) {
                 $items[] = [State::NotForSale, $status['reason'], AccountChecklist::notSelling($a, (string) $status['reason'])['buttons'][0] ?? null];
             }

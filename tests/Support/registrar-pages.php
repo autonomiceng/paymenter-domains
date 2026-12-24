@@ -328,8 +328,7 @@ DB::table('domains_accounts')->where('server_id',$silo->server_id)->update(['pro
 $ordersOff=Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused->label();
 // The head says Orders off, so the Orders row (Off) gives only the actual setup step, the same one the refusal toast names.
 $savedCache=config('cache.default');config(['cache.default'=>'array']);$cacheStep='Use a shared cache (database, Redis or Memcached), then try Orders again.';
-$pausedHtml=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee($ordersOff)->assertSee('Turned off by staff')
-    ->assertSee($cacheStep)->html();
+$pausedHtml=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee($ordersOff)->assertSee($cacheStep)->html();
 same(1,substr_count($pausedHtml,$ordersOff)+substr_count($pausedHtml,'Orders are off'),'Orders off shows once on the account page');unset($pausedHtml);
 same($cacheStep,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$silo->server_id),
     'The Orders refusal names the same setup step as the row');
