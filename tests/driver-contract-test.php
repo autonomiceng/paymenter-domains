@@ -85,6 +85,10 @@ foreach (RegistrarRegistry::CREDENTIAL_KEYS as $key => $_) {
         $query, 'synthetic-operation', Disposition::Unknown, SendState::Sent, '1001'))->capturedUnknown(), $key.' unknown registration reply and its order number');
     same($profile->replyNamesOrder, \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::readBeforeAnswer($key), $key.' reads a lost reply only where replies name their order');
     expect(in_array(array_keys($profile->testRenewalHistory ?? []), [[], ['timezone', 'lag', 'retention']], true), $key.' TEST renewal history values');
+    $named = array_values($profile->usFields); $described = array_map(static fn (string $wire): array => ['name' => $wire, 'options' => [['value' => 'C11'], ['value' => 'P3']]], $named);
+    $registry = \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs::class;
+    same(['category', 'purpose'], array_slice(array_keys($profile->usFields), 0, 2), $key.' names the .us category and purpose');
+    same([$profile->describesRegistryFields, !$profile->describesRegistryFields], [$registry::supported($key, 'us', $described), $registry::supported($key, 'us', $named)], $key.' takes its own kind of .us field list');
 }
 
 foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $registrar => $privacy) {

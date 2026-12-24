@@ -135,6 +135,9 @@ foreach (['enom', 'namesilo'] as $registrar) {
     }
     foreach ([null, [['name' => 'us_nexus', 'required' => true]]] as $schema) { contactReject(static fn () => RegistryInputs::validate($registrar, 'com', $schema, [])); }
     contactReject(static fn () => RegistryInputs::validate($registrar, 'com', [], ['command' => 'override']));
+    $us = \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($registrar); $wire = array_values($us->usFields);
+    $fields = $us->describesRegistryFields ? array_map(static fn (string $name): array => ['name' => $name, 'options' => [['value' => 'C11'], ['value' => 'P3']]], $wire) : $wire;
+    same(array_combine(array_slice($wire, 0, 2), ['C11', 'P3']), RegistryInputs::usAttributes($registrar, $fields, ['category' => 'C11', 'purpose' => 'P3'], 0), $registrar.' sends .us details under its own names');
 }
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
 $facts=fixtureOfferFacts($binding);$unsupported=$facts->endings;$unsupported[$fixtureEnding]['registry']=false;

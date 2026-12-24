@@ -17,7 +17,7 @@ final class Profile
         return new RegistrarProfile(
             name: self::NAME, dnsName: 'Enom DNS', registryName: 'enom', authCodeTo: 'registrant',
             contactLimits: array_fill_keys(ContactDetails::FIELDS, ContactDetails::FIELD_LIMIT),
-            stateRequired: false, stateCodeCountries: [], localPhoneCountries: [],
+            stateRequired: false, stateCodeCountries: [], localPhoneCountries: [], usFields: ['category'=>'us_nexus','purpose'=>'us_purpose','country'=>'global_cc_us'], describesRegistryFields: true,
             maxNameservers: Registration::MAX_NAMESERVERS, nameservers: array_map(static fn(int $i) => 'dns'.$i.self::DNS_SUFFIX, range(1,5)),
             dnsSuffix: self::DNS_SUFFIX, implicitNameservers: true, resetToDefault: true, transferCustomNameservers: false,
             externalPurchaseHosts: false, letterEnding: false,

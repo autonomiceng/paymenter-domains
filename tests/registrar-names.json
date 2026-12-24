@@ -14,7 +14,6 @@
  "Operations/Work/BalanceRetries.php": 1,
  "Operations/Work/RuntimeWork.php": 1,
  "Registration/Checkout/RegistrationPreflight.php": 1,
- "Registration/Checkout/RegistryInputs.php": 5,
  "Registration/Execution/ContactProfileHold.php": 3,
  "Registration/Execution/DomainOperations.php": 2,
  "Registration/Execution/ProfileContactOperations.php": 4,
