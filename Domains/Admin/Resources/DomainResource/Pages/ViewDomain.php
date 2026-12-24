@@ -556,7 +556,7 @@ class ViewDomain extends RecordDetailPage
             $out[$heldIn][]=[State::UnderReview,$line,$link];
         }
         // The account's switch is off: its own word, the step, and the page that holds the switch.
-        if ($heldIn!==null&&($edits['paused']??null)!==null) { $out[$heldIn][]=[State::OrdersPaused,$edits['paused'],($url=$this->facts()['Registrar']['url']??null)?Sheet::link('paused_account',DomainDecisions::LINKS['Registrar'],$url):null]; }
+        if ($heldIn!==null&&($edits['paused']??null)!==null) { $out[$heldIn][]=[State::OrdersPaused,$edits['paused'],($url=$this->facts()['Registrar']['url']??null)?Sheet::link('paused_account',\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,$url):null]; }
         return $out;
     }
     /** Facts that come from the registrar read. */
@@ -629,7 +629,7 @@ class ViewDomain extends RecordDetailPage
         if ($this->departureSuspected()&&in_array($label,['Transfer lock','Email auth code','Contacts','Nameservers'],true)) { $this->blocked[$label]=true; return [Sheet::button(Action::make('paused_'.md5($label))->label(self::blockedLabel($label,$fact)))]; }
         $side=array_map(fn(Action $action)=>in_array($action->getLabel(),['Edit','Change'],true)?Sheet::edit($action,$label):Sheet::button($action),$this->sheet()->action(self::ROWS[$label]??'')!==null?$edits['rows'][$label]??[]:[]);
         if ($side===[]&&$edits['held']&&in_array($label,self::BLOCKED,true)) { $side[]=Sheet::button(Action::make('held_'.md5($label))->label(self::blockedLabel($label,$fact))); $this->blocked[$label]=true; }
-        if ($fact['url']&&isset(DomainDecisions::LINKS[$label])) { $side[]=Sheet::link('open_'.md5($label),DomainDecisions::LINKS[$label],$fact['url']); }
+        if ($fact['url']&&isset(DomainDecisions::LINKS[$label])) { $side[]=Sheet::button(Sheet::link('open_'.md5($label),'View',$fact['url']))->extraAttributes(['aria-label'=>DomainDecisions::LINKS[$label]]); }
         return $side;
     }
     /** Rows whose button stays, blocked, while changes are held. */
