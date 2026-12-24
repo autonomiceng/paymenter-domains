@@ -55,7 +55,7 @@ final class ManagementProgress
     { return AccountPageReads::get(__METHOD__,$d->id.'|'.$d->authority_generation.'|'.$d->account_fingerprint,static fn()=>self::read($d)); }
     /** The same rows as a customer reads them: what happened, never our request number or step counts. */
     public static function forCustomer(Domain $d): array
-    { return array_map(static fn(array $row)=>['text'=>$row['words']??$row['text']]+$row,self::for($d)); }
+    { return array_map(static fn(array $row)=>array_diff_key([...$row,'text'=>$row['words']??$row['text']],['words'=>true]),self::for($d)); }
     private static function read(Domain $d): array
     {
         $rows=[];$priorities=[];

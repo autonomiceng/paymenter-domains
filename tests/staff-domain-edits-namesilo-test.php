@@ -62,4 +62,15 @@ same($before,$d->operations()->count(),'A stale contact modal queues no sequence
 $unknown=$submit($d,$driver,'contacts',['role'=>'all','contact'=>$original->payload['contacts']['registrant']]);$ms->fault='lost';
 $management->run($unknown->id,$driver);
 $checkProgress("We couldn't confirm the new contact details. Nothing else was changed. Contact support and we'll sort it out.",true);
+// Staff turn WHOIS privacy on and off with the customer's own change. While it is queued the row shows it and offers no second one.
+[$d,$driver]=$holding('staff-privacy');
+$rows=static fn()=>array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions::for($d->fresh())['rows']);
+$queued=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::withProgress(['WHOIS privacy'=>['value'=>'Off']],\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh()))['WHOIS privacy']['progress']['waiting']??null;
+foreach(['privacy_enable'=>true,'privacy_disable'=>false] as $action=>$private){
+    expect(in_array('WHOIS privacy',$rows(),true),'Staff can start '.$action);
+    $edit($action)->assertNotified(ManagementForms::REQUESTED);$op=$last($action);
+    same([(int)$staff->id,'queued',true,false],[(int)$op->authorized_by,$op->state,$queued(),in_array('WHOIS privacy',$rows(),true)],'The queued '.$action.' shows on the row and takes its button');
+    Cache::flush();same(['succeeded',$private,null],[$management->run($op->id,$driver)->state,$ms->privacy,$queued()],'The registrar has '.$action);
+}
+Auth::setUser(staffUser([Staff::VIEW]));same([],$rows(),'Staff without the right to manage domains get no change');
 echo "Staff automatic contacts passed.\n";$nativeSuccessful=true;

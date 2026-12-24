@@ -6,6 +6,8 @@ require __DIR__.'/Support/management.php';
 [$d,$driver]=$holding(placeholderComFixtureName('customer-waiting-placeholder.com'));
 require __DIR__.'/Support/owner-pages.php';
 app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
+// A lock change that just finished: its row has news of its own when the next change starts.
+Illuminate\Support\Facades\Cache::flush();same('succeeded',$management->run($submit($d,$driver,'lock',['locked'=>false])->id,$driver)->state,'A finished lock change');Illuminate\Support\Facades\Cache::flush();
 $before=$owners->present($d->fresh(),true)->management;
 expect(count($before)>1,'The fixture shows more than one setting');
 $op=$submit($d,$driver,'nameservers',['nameservers'=>['ns1.example.net','ns2.example.net']]);
@@ -18,6 +20,9 @@ same([],array_values(array_diff(array_keys($before),array_keys($during))),'No ro
 $waiting=array_map(fn($section)=>$section['waiting']??'',array_filter($during,fn($section,$key)=>$key!=='nameservers'&&!$section['actions'],ARRAY_FILTER_USE_BOTH));
 expect($waiting!==[],'Other rows wait for the change');
 foreach ($waiting as $key=>$reason) { expect(str_contains($reason,'nameservers change'),'Row says when it opens: '.$key); }
+expect(isset($waiting['lock'])&&!$during['lock']['progress']['pending'],'A row with a finished change of its own waits with the same reason');
+$sheet=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($owners->present($d->fresh(),true));
+same([],array_filter(array_map(fn($key)=>$sheet->action($key),array_keys($waiting))),'A waiting row opens nothing, a ticket included');
 $request=Illuminate\Http\Request::create('/domains/'.$d->id); $request->setUserResolver(fn()=>$user); $request->setLaravelSession(app('request')->session());
 $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($request,$d->id)->render();
 $page=domainPage($html);
