@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Support;
 
 use Illuminate\Support\Facades\Log;
+use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
 
 /** An error nobody planned for: its cause is logged and the reader is told what to do. A DomainException is an answer, not an error, but an error it wraps is logged. */
 final class UnexpectedError
@@ -30,6 +31,8 @@ final class UnexpectedError
     {
         $root = dirname(__DIR__).'/'; $frames = [['file' => $error->getFile(), 'line' => $error->getLine()], ...$error->getTrace()];
         $ours = collect($frames)->first(static fn (array $frame): bool => str_starts_with($frame['file'] ?? '', $root)) ?? $frames[0];
-        return ['exception_class' => $error::class, 'file' => str_replace($root, '', $ours['file']), 'line' => $ours['line']];
+        // A registrar call that got no answer adds its fixed kind, such as "http 502".
+        return ['exception_class' => $error::class, 'file' => str_replace($root, '', $ours['file']), 'line' => $ours['line'],
+            ...($error->getPrevious() instanceof SendFailure ? ['kind' => $error->getPrevious()->category] : [])];
     }
 }

@@ -179,10 +179,10 @@ same(['category'=>'http 503','timeout_ms'=>20000],$kind('transfer',56,['status'=
 // The purchases above spent most of the daily limit, so it rises for this renewal and the calls after it.
 $settings['daily_spend_limit_usd']='40.00';config(['domains.namesilo_live.accounts.local-account-1'=>$settings]);
 same(['category'=>'timeout','timeout_ms'=>20000],$kind('renewal',57,['errno'=>28]),'Renewal timeout keeps its kind');
-// A failed read keeps no kind: only purchases do.
+// A failed read stays a plain unresolved outcome for everyone who catches it, and carries its kind for staff.
 resetWire(['status'=>500]);$readFailure=null;
 try{$exchange($origin,'getDomainInfo',['domain'=>'example.com'],20000);}catch(\RuntimeException $error){$readFailure=$error;}
-same([\RuntimeException::class,'NameSilo transport outcome unresolved.'],[$readFailure===null?null:get_class($readFailure),$readFailure?->getMessage()],'A failed read is a plain unresolved outcome');
+same([\RuntimeException::class,'NameSilo transport outcome unresolved.',['category'=>'http 500','timeout_ms'=>20000]],[$readFailure===null?null:get_class($readFailure),$readFailure?->getMessage(),$readFailure?->getPrevious()?->facts()],'A failed read is a plain unresolved outcome with its kind');
 resetWire();
 // Existing management discovery lists glue through the read path and pays for exactly one call.
 resetWire();$before=$used();$listed=false;

@@ -118,15 +118,18 @@ final class AdmittedTransport implements DeadlineTransport
             $started = true;
             $sent=curl_exec($handle);$status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
             if($sent===false||$status!==200){
-                // Staff see only the fixed failure kind of a purchase or renewal, such as its HTTP status; never the body or URL.
-                if(in_array($command,['registerDomain','transferDomain','renewDomain'],true)){throw SendFailure::curl($sent===false?curl_errno($handle):0,$status,$timeoutMs);}
-                throw new \RuntimeException;
+                // Staff see only the fixed failure kind, such as the HTTP status; never the body or URL.
+                throw SendFailure::curl($sent===false?curl_errno($handle):0,$status,$timeoutMs);
             }
             app(AccountBindings::class)->loginRefused($this->binding,$credentials,ResponseParser::loginRefused($command,json_decode($body,true,24)),!$write);
             return new TransportResponse(200,$body);
         }catch(LiveReservationLimit $limit){throw new LiveReservationLimit($limit->dailyCap);}
         catch(ReadDeferred|\PDOException $error){throw $error;}
-        catch(SendFailure $failure){throw new SendFailure($failure->category,$failure->timeoutMs);}
+        catch(SendFailure $failure){
+            // A purchase or renewal fails as its kind. Any other call stays the plain unresolved outcome its callers know, and carries the kind.
+            $kind=new SendFailure($failure->category,$failure->timeoutMs);
+            throw in_array($command,['registerDomain','transferDomain','renewDomain'],true)?$kind:new \RuntimeException('NameSilo transport outcome unresolved.',0,$kind);
+        }
         catch(\Throwable){
             if (!$write && !$started) { throw new ReadNotSent('NameSilo transport outcome unresolved.'); }
             throw new \RuntimeException('NameSilo transport outcome unresolved.');

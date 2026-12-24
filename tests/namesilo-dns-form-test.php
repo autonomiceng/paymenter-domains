@@ -20,7 +20,8 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, ManagementForms, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
@@ -102,6 +103,10 @@ same([422,OwnerRecords::CHANGED],$told(function()use($wire,&$d,$clock,$later){
     HoldingObservationWork::queueInitial($d,$clock->now());HoldingObservationWork::current($d)->update(['due_at'=>$later,'tries'=>0,'claim'=>null]);
 }),'Records changed at the registrar say so');
 same([[],$clock->now()->getTimestamp()],[$lines,(int)HoldingObservationWork::current($d)->value('due_at')],'Its own sentence needs no log line, and the next read is due now');
+// The registrar gives no answer while the plan is read. Nothing was sent and it passes by itself, so the customer is asked to try again, and staff find the kind of failure in the log.
+same([422,ManagementForms::REGISTRAR_BUSY],$told(function()use($ms){$ms->during=fn()=>throw new RuntimeException('Synthetic unanswered read',0,new SendFailure('http 502',25000));}),'A registrar that does not answer the plan asks for another try');
+same([['warning','Domains request plan failed.',['record'=>$d->id,'exception_class'=>RuntimeException::class,'file'=>'Contracts/ManagementProtocol.php','kind'=>'http 502']]],
+    array_map(fn($line)=>[$line[0],$line[1],array_diff_key($line[2],['line'=>true])],$lines),'The failed read is logged with its kind');
 // Nobody can confirm the first of two steps. Staff end it: both steps close, nothing more is sent, and the customer can save again.
 $restore();$d=$d->fresh();$wire->answer=fn()=>throw new RuntimeException('Synthetic lost DNS response');$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>$text]);$last=$drive();$wire->answer=null;
 $step=$d->operations()->where('action','dns')->where('state','uncertain')->sole();$staffRole=$staff->role;$staffRole->update(['permissions'=>[...$staffRole->permissions,StaffOperationReview::permission('mark_failed')]]);
