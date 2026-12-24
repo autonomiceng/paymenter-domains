@@ -93,7 +93,7 @@ class ListDomains extends RecordListPage
     public function rendering(): void
     {
         parent::rendering();
-        $this->getTable()->getColumn('note')->formatStateUsing(function(?string $state,Domain $record) {
+        $this->getTable()->getColumn('note')->extraAttributes(['class'=>'domains-note-two'],merge:true)->formatStateUsing(function(?string $state,Domain $record) {
             if (!\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($record)) {
                 $clause=\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause($state,$this->status($record)['request']??null); $next=$this->note($record)['next'];
                 return $next===null?$clause:new \Illuminate\Support\HtmlString(e($clause).'. '.view('domains::components.panel.fact',['fact'=>Fact::date($next,Reader::Staff,'Next check')])->render());

@@ -21,7 +21,7 @@ trait SettingsType
                 if (!$row instanceof SettingsRow && !$row instanceof Partial && !($row instanceof Row && Section::isNotice($row))) { throw new \InvalidArgumentException('A settings page holds settings rows and notices only.'); }
             }
         }
-        // No rail, so the sheet takes the full width, as the other tabs and lists do, with no empty rail space beside it.
+        // No rail. The sheet keeps the width it has beside one (staff-styles), so each Edit stands near its value.
         return $schema->components([Sheet::single(array_map(static fn (Section $s) => $s->toSchema(), $sections), 'sheet')]);
     }
 }

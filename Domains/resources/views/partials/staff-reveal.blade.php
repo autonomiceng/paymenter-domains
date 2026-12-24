@@ -8,8 +8,8 @@
     const SCROLL = 'data-domains-scroll', KEYS = { ArrowDown: [1, 'line'], ArrowUp: [-1, 'line'], PageDown: [1, 'page'], PageUp: [-1, 'page'] };
     let overlay = null, anchor = null, queued = false;
     // Cut: the item, or a block inside it, is narrower than its text. Inline children have no box of their own.
-    // A domain name cut in the middle (DomainName::cell) is cut in its head.
-    const cut = item => [item, ...item.children, ...item.querySelectorAll('.domains-dn-head')].some(box => box.clientWidth > 0 && box.scrollWidth > box.clientWidth);
+    // A domain name cut in the middle (DomainName::cell) is cut in its head. A two-line note is cut below its second line.
+    const cut = item => [item, ...item.children, ...item.querySelectorAll('.domains-dn-head')].some(box => box.clientWidth > 0 && box.scrollWidth > box.clientWidth) || item.matches('.domains-note-two') && item.scrollHeight > item.clientHeight + 1;
     const text = item => item.querySelector('.domains-dn')?.title ?? item.innerText.replace(/\s+/g, ' ').trim();
     // A row link or button already takes focus. Otherwise only a cut text needs a tab stop, and only the ones added here are removed.
     function sync(item) {
