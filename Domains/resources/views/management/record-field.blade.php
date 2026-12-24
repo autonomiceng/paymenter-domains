@@ -6,6 +6,7 @@
 @else @include('domains::partials.input', ['auto'=>'off', 'invalid'=>(bool)$error, 'placeholder'=>null, 'machine'=>true]) @endif
 {{-- The whole name a DNS record will have, as the list writes it. The script keeps it current. --}}
 @isset($named)<p id="{{ $hintId }}" class="domains-hint domains-dns-name" data-dns-name="{{ $named[2] }}"><span>{{ $named[0] }}</span><span class="domains-muted">{{ $named[1] }}</span></p>@endisset
-@if ($hint ?? '')<p id="{{ $hintId }}" class="domains-hint">{{ $hint }}</p>@endif
+{{-- A CAA value's hint follows its tag: both are here and the styles show the one for the chosen tag. --}}
+@if ($hint ?? '')<p id="{{ $hintId }}" class="domains-hint">@if ($iodef ?? '')<span data-caa-hint="issue">{{ $hint }}</span> <span data-caa-hint="iodef">{{ $iodef }}</span>@else{{ $hint }}@endif</p>@endif
 @if ($error)<p id="{{ $id }}-error" class="domains-error">{{ $error }}</p>@endif
 </div>

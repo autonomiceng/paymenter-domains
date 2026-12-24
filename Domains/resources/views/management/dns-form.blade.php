@@ -19,9 +19,9 @@
 @isset($form['said'])<p class="domains-error" role="alert">{{ $form['said'] }}</p>@endisset
 <div class="domains-dns-grid">
 @include('domains::management.record-field', ['key' => 'type', 'id' => 'record-type', 'name' => 'record[type]', 'label' => 'Type', 'current' => $type, 'options' => $page->types($form['key']), 'width' => 3])
-@foreach (DnsRecord::fields($type, $row['tag'] ?? null) as $field => [$label, $help])
+@foreach (DnsRecord::fields($type) as $field => [$label, $help])
 @include('domains::management.record-field', ['key' => $field, 'id' => 'record-'.$field, 'name' => 'record['.$field.']', 'label' => $label, 'current' => $row[$field], 'options' => $field === 'protocol' ? ['tcp' => 'TCP', 'udp' => 'UDP'] : (DnsRecord::CHOICES[$field] ?? null),
-    'type' => 'text', 'limit' => $field === 'value' ? 2048 : 253, 'autofocus' => $field === $first, 'hint' => isset($form['errors'][$field]) ? null : $help, 'hintId' => $field === 'name' ? 'record-name-line' : ($help && !isset($form['errors'][$field]) ? 'record-'.$field.'-hint' : null), 'named' => $field === 'name' ? $whole : null, 'width' => $wide[$field],
+    'type' => 'text', 'limit' => $field === 'value' ? 2048 : 253, 'autofocus' => $field === $first, 'hint' => isset($form['errors'][$field]) ? null : $help, 'hintId' => $field === 'name' ? 'record-name-line' : ($help && !isset($form['errors'][$field]) ? 'record-'.$field.'-hint' : null), 'named' => $field === 'name' ? $whole : null, 'width' => $wide[$field], 'iodef' => $type === 'CAA' && $field === 'value' ? DnsRecord::fields('CAA', 'iodef')['value'][1] : null,
     'grow' => $type === 'TXT' && $field === 'value', 'numeric' => $number = in_array($field, ['port', 'priority', 'weight'], true), 'third' => $number && $type === 'SRV', 'half' => in_array($type, ['SRV', 'CAA'], true) && !in_array($field, ['name', 'value'], true)])
 @endforeach
 </div>
