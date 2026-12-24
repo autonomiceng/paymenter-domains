@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
-use Illuminate\Support\Facades\{DB,Log,Schema};
+use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,DriverResult,Money,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -37,9 +37,9 @@ final class BalanceReads
     }
     public static function record(AccountBinding $binding, ?Money $money, \DateTimeImmutable $at, string $source, ?string $error=null): void
     {
-        // Standalone protocol tests and pre-upgrade fixtures have no extension storage.
+        // Standalone protocol tests have no database.
         try {
-            if (!class_exists(DB::class) || !app()->bound('db') || !Schema::hasColumn('domains_accounts','balance_observation')) { return; }
+            if (!class_exists(DB::class) || !app()->bound('db')) { return; }
             if (!in_array($source,['daily','preflight','renewal','manual'],true)) { throw new \LogicException('Invalid balance source.'); }
             DB::transaction(function()use($binding,$money,$at,$source,$error):void {
                 $a=Account::where('server_id',$binding->serverId)->lockForUpdate()->firstOrFail();
