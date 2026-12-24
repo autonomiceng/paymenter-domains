@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,LiveActivationEvidence
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
@@ -129,7 +130,7 @@ final class LiveActivation
         $check(function()use($b):void {$this->provider->login($b);});
         if($status!=='matched'){$missing[]=self::loginRefused($b->registrarKey);}
         $check(function()use($a,$b,$features):void {
-            foreach(['catalogue',...($b->registrarKey==='namesilo'&&(($features['registration']??false)||($features['transfer']??false))?['management']:[]),...array_keys(array_filter($features))] as $feature){
+            foreach(['catalogue',...(Profiles::of($b->registrarKey)?->profileFirst&&(($features['registration']??false)||($features['transfer']??false))?['management']:[]),...array_keys(array_filter($features))] as $feature){
                 if(!$this->provider->enabled($b,$feature)){throw new \DomainException(self::siteOff($feature));}
             }
             if(!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Your site admin must finish Site setup.');}
