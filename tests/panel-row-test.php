@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, SettingsRow, 
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Plain, Reader, State};
 
-$server = panelKitFixture();
+panelKitFixture();
 $at = 1794503520; // Nov 12, 2026, 17:12 UTC
 $fails = static function (Closure $make, string $class = InvalidArgumentException::class): bool { try { $make(); } catch (Throwable $e) { return $e instanceof $class; } return false; };
 $act = static fn (string $name): Action => Action::make($name)->action(static fn (): null => null);
@@ -112,7 +112,7 @@ foreach ([['Registrations', 'true', 'On', true], ['Renewals', 'false', 'Off', tr
 
 // Staff who set reminders get the control.
 same(1, $q($row('kit-rows-account', 'Reminder schedule'), './/button[@aria-label="Edit Reminder schedule"]')->length, 'Staff who set reminders get the control');
-$savedDays = panelKitSavedDays($server);
+$savedDays = panelKitSavedDays();
 expect($savedDays['before'] !== [] && $savedDays['after'] !== [], 'The kit has saved reminder days on both sides');
 same($savedDays, panelKitShownDays((string) $q($row('kit-rows-account', 'Reminder schedule'), './/*[@data-domains-fact]')->item(0)?->nodeValue), 'Staff see each saved reminder day on its own side of the expiry');
 

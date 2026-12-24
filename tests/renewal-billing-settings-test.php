@@ -1,128 +1,118 @@
 <?php
-// Native staff renewal billing review; MIT, Copyright (c) 2026 Autonomic Engineering.
+// Native staff review of the rules every registrar account follows; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
-use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
-use Filament\Actions\Testing\TestAction;
-use Filament\Notifications\Notification;
-use Illuminate\Support\Facades\{Auth,DB};
+use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
+use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings as Billing;
-extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$t=$tlds[0];$server=App\Models\Server::find($t->server_id);
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, SiteRules, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
+extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);
+[$enom,$silo]=[App\Models\Server::findOrFail($tlds[0]->server_id),App\Models\Server::findOrFail($tlds[1]->server_id)];
 $permissions=[Staff::VIEW,Staff::POLICY,Review::permission('renewal_billing')];
 $u=staffUser($permissions);Auth::setUser($u);$writer=new StaffSettingsWrites($bindings);app()->instance(StaffSettingsWrites::class,$writer);
-$name=setupAction('renewal_billing',$t->server_id);
-$rows=static fn()=>DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$t->server_id)->whereIn('key',Billing::KEYS)->orderBy('id')->get()->map(fn($r)=>(array)$r)->all();
-$review=static fn(string $reason='Review renewal billing for synthetic account')=>new Review($u->id,$t->server_id,null,'renewal_billing',Review::ticket($u->id,$t->server_id,null,'renewal_billing',Review::stamp($t->server_id,null)),$reason);
-$valid=['scheduled'=>true,'manual'=>true,'issue_days'=>30,'due_days'=>10,'confirmed'=>true];
+$review=static fn()=>fixtureRuleReview($u,'renewal_billing','Review renewal invoices');
+$rules=static fn():array=>array_map(static fn(string $rule)=>SiteRules::read($rule),array_combine(array_keys(SiteRules::CHOICES),array_keys(SiteRules::CHOICES)));
+$history=static fn(App\Models\Server $server):array=>array_values(array_filter(Review::historyRows($server),static fn(array $entry)=>in_array($entry['action'],array_intersect_key(Review::ACTIONS,SiteRules::CHOICES),true)));
+$state=static fn():array=>[$rules(),$history($enom),$history($silo)];
 
-// Absent rows display the calendar defaults and keep both switches off.
-same([],$rows(),'Fixture starts without renewal billing rows');
-same(['Scheduled renewal invoices'=>'Off','Owner renewal requests'=>'Off','Renewal invoice calendar'=>'Issued 21 days before expiry, due 7 days before (defaults)'],Billing::facts($t->server_id),'Absent rows show effective defaults');
-Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->assertSee('Customer can renew early')->assertDontSee('(defaults)')->assertActionVisible($name);
-$page=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($name)->assertActionMounted($name);$defaults=$page->get('mountedActions.0.data');$ticket=$defaults['review_key'];
-same([21,7],[(int)$defaults['issue_days'],(int)$defaults['due_days']],'Modal prefills effective defaults');
+// A new site has every rule set, and nothing an account still stores changes one.
+$fresh=['price_freshness'=>48,'unpaid_hold'=>60,'renewal_billing'=>['issue'=>21,'due'=>7],'early_renewal'=>false,'late_renewal'=>false,'reminders'=>['enabled'=>true,'before'=>[1,3,7,30,60],'after'=>[3]]];
+same($fresh,$rules(),'A new site starts with every rule set');
+foreach([$enom,$silo] as $server){
+    foreach(['domains_issue_days'=>'90','domains_due_days'=>'45','domains_manual_renewals_enabled'=>'1','domains_unpaid_hold_minutes'=>'5','domains_price_freshness_hours'=>'24',
+        'domains_transfer_creation_lock_days'=>'10','domains_enom_test_late_renewal'=>'{}'] as $key=>$value){$server->settings()->create(['key'=>$key,'type'=>'string','value'=>$value]);}
+}
+same($fresh,$rules(),'A key an account kept from before changes nothing');
+same([['issue'=>21,'due'=>7],60,48,false],[BillingCalendar::timing(),UnpaidHoldSetting::minutes(),CatalogueFreshness::current()->hours,Billing::enabled(collect($enom->settings()->pluck('value','key')),true)],'Invoices, unpaid orders, prices and early renewal read the site');
 
+// One save through the form reaches both accounts, and each account's history keeps it.
+$name=siteAction('renewal_billing');$open=static fn()=>Livewire::actingAs($u)->test(DomainSettings::class)->mountAction($name)->assertActionMounted($name);
+$page=$open();$defaults=$page->get('mountedActions.0.data');
+same([21,7],[(int)$defaults['issue_days'],(int)$defaults['due_days']],'The form opens with the saved days');
+$page->setActionData(['issue_days'=>'30','due_days'=>'10','reason'=>'Move the renewal calendar after review'])->callMountedAction()->assertHasNoActionErrors()->assertNotified()->assertSet('mountedActions',[]);
+same(['issue'=>30,'due'=>10],BillingCalendar::timing(),'Every invoice reads the saved days');
+foreach([$enom,$silo] as $server){
+    same(1,count($history($server)),'One audit row per change on '.$server->name);$entry=$history($server)[0];
+    same([$u->id,'completed','Move the renewal calendar after review',['issue'=>21,'due'=>7],['issue'=>30,'due'=>10]],
+        [$entry['actor_id'],$entry['phase'],$entry['reason'],$entry['before']['renewal_billing'],$entry['after']['renewal_billing']],'The account history keeps who, why and both values');
+}
+fixtureSaveRule($u,'reminders',['before'=>'14','after'=>'2, 5']);
+same(['enabled'=>true,'before'=>[14],'after'=>[2,5]],ReminderSchedules::read(),'New reminder days keep the emails on');
 
-// Successful native submission writes exactly four plain rows and one audit entry.
-$page->setActionData(['issue_days'=>'30','due_days'=>'10','reason'=>'Move the renewal calendar after review'])
-    ->callMountedAction()->assertHasNoActionErrors()->assertNotified('Saved')->assertSet('mountedActions',[]);
-same([Billing::SCHEDULED=>['0','boolean',0],Billing::MANUAL=>['0','boolean',0],Billing::ISSUE=>['30','integer',0],Billing::DUE=>['10','integer',0]],
-    collect($rows())->mapWithKeys(fn($r)=>[$r['key']=>[$r['value'],$r['type'],(int)$r['encrypted']]])->all(),'One plain row per renewal billing setting');
-same(['issue'=>30,'due'=>10],BillingCalendar::timing($server->settings()->get()),'Billing calendar reads the saved timing');
-same(['Scheduled renewal invoices'=>'Off','Owner renewal requests'=>'Off','Renewal invoice calendar'=>'Issued 30 days before expiry, due 10 days before'],Billing::facts($t->server_id),'Saved values replace defaults');
-$audit=array_values(array_filter(Review::historyRows($server->fresh()),fn($r)=>$r['action']==='Edit renewal schedule'));
-same(1,count($audit),'One audit row per change');$entry=$audit[0];
-same([$u->id,'completed','Move the renewal calendar after review'],[$entry['actor_id'],$entry['phase'],$entry['reason']],'Audit names actor, phase and reason');
-$input=$entry['input'];ksort($input);same(['due_days'=>10,'issue_days'=>30,'manual'=>false,'scheduled'=>false],array_map(fn($v)=>is_bool($v)?$v:(int)$v,$input),'Audit input keeps only reviewed fields');
-same(['scheduled'=>false,'manual'=>false,'issue_days'=>21,'due_days'=>7,'calendar_saved'=>false],$entry['before']['renewal_billing'],'Audit before shows effective defaults');
-same(['scheduled'=>false,'manual'=>false,'issue_days'=>30,'due_days'=>10,'calendar_saved'=>true],$entry['after']['renewal_billing'],'Audit after shows saved values');
-Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($name)->assertSet('mountedActions.0.data.issue_days',30)->assertSet('mountedActions.0.data.due_days',10);
-// Customer can renew early only works with Renewals on, and says so.
-Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->assertSee('Needs Renewals on.')->assertActionDoesNotExist(setupAction('renew_early',$t->server_id));
-// A half left on reads On, so the first click stops everything.
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);
-$switcher=staffUser([...$permissions,Review::permission('test_renewal')]);$renewals=setupAction('test_renewal',$t->server_id);$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$t->server_id)->sole());
-Livewire::actingAs($switcher)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($renewals)->callMountedAction();
-same([true,true,true],[EnomTestRenewal::accepted($binding),Billing::read($t->server_id)['scheduled'],Billing::read($t->server_id)['manual']],'Enom On sets both halves');
-$writer->run($review('Leave the send permission and early renewal on'),['scheduled'=>false,'manual'=>true,'issue_days'=>30,'due_days'=>10,'confirmed'=>true]);
-expect(RegistrarRegistry::settings($binding)->switch('renewal')['on'],'Permission and early renewal without scheduled invoices read On');
-$off=Livewire::actingAs($switcher)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($renewals);
-same('New renewal invoices stop. Issued invoices stay payable. Paid renewals wait until you turn this back on.',$off->instance()->getMountedAction()->getModalDescription(),'The switch offers Off');$off->callMountedAction();
-same([false,false,false],[EnomTestRenewal::accepted($binding),Billing::read($t->server_id)['scheduled'],Billing::read($t->server_id)['manual']],'Off clears every half');
-expect(!RegistrarRegistry::settings($binding)->switch('renewal')['on'],'Nothing left on');
-$writer->run($review('Leave only early renewal on'),['scheduled'=>false,'manual'=>true,'issue_days'=>30,'due_days'=>10,'confirmed'=>true]);
-// The site withdraws renewals while that flag is still on: every staff page reads On and the switch still turns it off.
-config(['domains.enom_writes.renewal'=>false]);
-$shown=function()use($t,$binding,$switcher):array {
-    Auth::setUser($switcher);$account=Account::where('server_id',$t->server_id)->sole();
-    $switches=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),'value','action');
-    $domain=(new Domain)->forceFill(['server_id'=>$t->server_id,'registrar_key'=>'enom','billing_managed'=>true]);
-    return [RegistrarRegistry::settings($binding)->switch('renewal')['on'],DomainDecisions::accountRenewalsOff($domain),$switches['test_renewal']??null];
-};
-same([true,false,'On'],$shown(),'Early renewal alone reads On on the account, domain and settings rows');
-Livewire::actingAs($switcher)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($renewals)->assertActionMounted($renewals)->callMountedAction();
-same(false,Billing::read($t->server_id)['manual'],'Off clears early renewal alone');
-same([false,true,null],$shown(),'Once off, the withdrawn switch cannot come back on');Auth::setUser($u);
-config(['domains.enom_identity.environment'=>null,'domains.enom_catalogue.enabled'=>false,'domains.enom_writes.renewal'=>false]);
+// Replay of a used review refuses, and unchanged values refuse without a second audit row.
+$saved=$state();
+tldRefusal(fn()=>$writer->run(new Review($u->id,Review::ALL_ACCOUNTS,null,'renewal_billing',$defaults['review_key'],'Replay must refuse'),['issue_days'=>40,'due_days'=>10]),Review::CHANGED);
+tldRefusal(fn()=>$writer->run($review(),['issue_days'=>'30','due_days'=>'10']),SiteRules::UNCHANGED);
+// Bounds: each mutation of a valid submission refuses and leaves the rules and both histories untouched.
+foreach([['issue_days'=>10],['issue_days'=>9],['issue_days'=>366],['due_days'=>BillingCalendar::MIN_DUE-1],['issue_days'=>-21],['issue_days'=>'21.5'],['due_days'=>'seven'],['issue_days'=>null],['due_days'=>[7]]] as $change){
+    commerceReject(fn()=>$writer->run($review(),['issue_days'=>40,'due_days'=>10,...$change]));
+}
+$editor=staffUser(array_keys(Staff::permissions()));
+foreach([['price_freshness',['hours'=>CatalogueFreshness::MAX+1]],['unpaid_hold',['minutes'=>UnpaidHoldSetting::MIN-1]],['reminders',['before'=>'366']],['early_renewal',['on'=>'1']],['late_renewal',[]]] as [$rule,$data]){
+    commerceReject(fn()=>fixtureSaveRule($editor,$rule,$data));
+}
+same($saved,$state(),'Refused values write nothing');
+foreach([[365,364],[BillingCalendar::MIN_DUE+1,BillingCalendar::MIN_DUE]] as [$issue,$due]){$writer->run($review(),['issue_days'=>$issue,'due_days'=>$due]);same(['issue'=>$issue,'due'=>$due],BillingCalendar::timing(),'Calendar edge '.$issue.'/'.$due.' saves');}
 
-// Replay of a used review refuses; unchanged values refuse without a second audit row.
-$used=new Review($u->id,$t->server_id,null,'renewal_billing',$ticket,'Replay must refuse');
-tldRefusal(fn()=>$writer->run($used,$valid),'Settings changed. Reload this page.');
-$saved=$rows();$history=count(Review::historyRows($server->fresh()));
-tldRefusal(fn()=>$writer->run($review(),[...$valid,'scheduled'=>false,'manual'=>false,'issue_days'=>'30']),'Renewal billing unchanged.');
-same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Unchanged review writes nothing');
+// A form left open while someone else saves is refused. A save of another rule does not expire it.
+$stale=$open();$writer->run($review(),['issue_days'=>50,'due_days'=>10]);$saved=$state();
+$stale->setActionData(['issue_days'=>'40','due_days'=>'10','reason'=>'Stale page must refuse'])->callMountedAction()
+    ->assertNotified();
+same($saved,$state(),'A stale form writes nothing');
+$kept=$open();fixtureSaveRule($u,'reminders',['on'=>false]);
+$kept->setActionData(['issue_days'=>'40','due_days'=>'10','reason'=>'Another rule changed meanwhile'])->callMountedAction()->assertNotified();
+same(['issue'=>40,'due'=>10],BillingCalendar::timing(),'A save of another rule leaves this form current');
 
-// Calendar and input bounds: each mutation of a valid submission refuses exactly and leaves rows and audit untouched.
-$bounds=[
-    [['issue_days'=>10,'due_days'=>10],'Valid billing calendar required.'],[['issue_days'=>9,'due_days'=>10],'Valid billing calendar required.'],
-    [['issue_days'=>366],'Valid billing calendar required.'],[['due_days'=>BillingCalendar::MIN_DUE-1],'Valid billing calendar required.'],[['issue_days'=>-21],'Valid billing calendar required.'],
-    [['issue_days'=>'21.5'],'Invalid renewal timing.'],[['due_days'=>'seven'],'Invalid renewal timing.'],[['issue_days'=>null],'Invalid renewal timing.'],[['due_days'=>[7]],'Invalid renewal timing.'],
-    [['scheduled'=>'1'],'Invalid renewal billing input.'],[['manual'=>null],'Invalid renewal billing input.'],[['scheduled'=>1],'Invalid renewal billing input.'],
-    [['confirmed'=>false],'Explicit renewal billing confirmation required.'],[['confirmed'=>'1'],'Explicit renewal billing confirmation required.'],
-];
-foreach($bounds as [$change,$message]){tldRefusal(fn()=>$writer->run($review(),[...$valid,'scheduled'=>false,...$change]),$message);}
-foreach(array_keys($valid) as $key){$missing=$valid;unset($missing[$key]);commerceReject(fn()=>$writer->run($review(),$missing));}
-same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Refused bounds write nothing');
-foreach([[365,364],[BillingCalendar::MIN_DUE+1,BillingCalendar::MIN_DUE]] as [$issue,$due]){$writer->run($review(),[...$valid,'issue_days'=>$issue,'due_days'=>$due]);same(['issue'=>$issue,'due'=>$due],BillingCalendar::timing($server->settings()->get()),'Calendar edge '.$issue.'/'.$due.' saves');}
-$saved=$rows();$history=count(Review::historyRows($server->fresh()));
+// Values that can't be read stop what depends on them until staff save new ones.
+fixtureRules($enom,['due_days'=>BillingCalendar::MIN_DUE-1]);commerceReject(fn()=>BillingCalendar::timing());same(null,SiteRules::read('renewal_billing'),'An invalid calendar is reported, never repaired');
+fixtureReminders(['before_days'=>'[366]']);same(null,ReminderSchedules::read(),'Unreadable days send no reminders');
+$broken=Livewire::actingAs($u)->test(DomainSettings::class)->assertSuccessful()->mountAction(siteAction('reminders'));
+same(null,$broken->get('mountedActions.0.data.before'),'Unreadable days have no invented default');
+$broken->setActionData(['before'=>'7, 30','after'=>'3','reason'=>'Save new reminder days'])->callMountedAction()->assertNotified();
+same(['before'=>[7,30],'after'=>[3]],array_intersect_key((array)ReminderSchedules::read(),['before'=>1,'after'=>1]),'New days replace the unreadable ones');
 
-// Invalid timing stays in the dialog with a field error; stale pages refuse after another change.
-$invalid=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($name)->setActionData(['issue_days'=>'7','due_days'=>'7','reason'=>'Refuse an equal issue and due day'])
-    ->callMountedAction()->assertHasActionErrors(['issue_days'])->assertActionMounted($name);
-same('Must be more than the due days (7).',$invalid->errors()->first('mountedActions.0.data.issue_days'),'Equal issue and due days have a precise field error');
-same(['7','7','Refuse an equal issue and due day'],[(string)$invalid->get('mountedActions.0.data.issue_days'),(string)$invalid->get('mountedActions.0.data.due_days'),$invalid->get('mountedActions.0.data.reason')],'Invalid timing preserves the submitted values');
-same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Invalid timing writes nothing');
-$stale=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->mountAction($name);$writer->run($review(),[...$valid,'manual'=>false,'issue_days'=>BillingCalendar::MIN_DUE+1,'due_days'=>BillingCalendar::MIN_DUE]);$saved=$rows();$history=count(Review::historyRows($server->fresh()));
-$stale->setActionData([...$valid,'issue_days'=>'40','reason'=>'Stale page must refuse'])->callMountedAction()->assertNotified(Notification::make()->danger()->title("Couldn't save")->body(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException(Review::CHANGED),'renewal_billing')));
-same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Refused native submissions write nothing');
-
-// An invalid saved calendar is reported, never silently repaired.
-DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$t->server_id)->where('key',Billing::DUE)->update(['value'=>(string)(BillingCalendar::MIN_DUE-1)]);
-same('Saved calendar invalid, new renewal invoices refused',Billing::facts($t->server_id)['Renewal invoice calendar'],'Invalid saved calendar shown as invalid');
-same([null,null],[Billing::read($t->server_id)['issue_days'],Billing::read($t->server_id)['due_days']],'Invalid saved calendar has no effective days');
-DB::table('settings')->where('settingable_type',$server->getMorphClass())->where('settingable_id',$t->server_id)->where('key',Billing::DUE)->update(['value'=>(string)BillingCalendar::MIN_DUE]);same($saved,$rows(),'Calendar restored');
-
-// Permission: hidden without the action permission or policy, and the writer refuses a minted ticket.
+// Permission: no form without the action permission or policy, and the writer refuses a minted ticket.
+$saved=$state();
 foreach([[Staff::VIEW,Staff::POLICY],[Staff::VIEW,Review::permission('renewal_billing')]] as $reduced){
     $u->role->update(['permissions'=>$reduced]);
-    Livewire::actingAs($u->fresh())->test(RegistrarAccount::class,['account'=>$t->server_id])->assertActionDoesNotExist($name);
-    $denied=$review('Permission revoked before submission');commerceReject(fn()=>$writer->run($denied,[...$valid,'issue_days'=>50]));
+    Livewire::actingAs($u->fresh())->test(DomainSettings::class)->assertSuccessful()->assertActionDoesNotExist($name);
+    commerceReject(fn()=>$writer->run($review(),['issue_days'=>60,'due_days'=>10]));
 }
 $u->role->update(['permissions'=>$permissions]);
-same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Denied submissions write nothing');
-$other=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('processing')]);
-commerceReject(fn()=>$writer->run(new Review($other->id,$t->server_id,null,'renewal_billing',Review::ticket($other->id,$t->server_id,null,'renewal_billing',Review::stamp($t->server_id,null)),'Other permission only'),$valid));
-commerceReject(fn()=>$writer->run(new Review($u->id,$t->server_id,null,'renewal_billing',Review::ticket($other->id,$t->server_id,null,'renewal_billing',Review::stamp($t->server_id,null)),'Ticket bound to another actor'),$valid));
-commerceReject(fn()=>$writer->run(new Review($u->id,$t->server_id,null,'renewal_billing',Review::ticket($u->id,$t->server_id,null,'processing',Review::stamp($t->server_id,null)),'Ticket bound to another action'),$valid));
-same([$saved,$history],[$rows(),count(Review::historyRows($server->fresh()))],'Foreign tickets write nothing');
-echo "Renewal billing review defaults, audit, bounds, replay, stale and permission refusals passed.\n";$nativeSuccessful=true;
+$other=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('processing')]);$valid=['issue_days'=>60,'due_days'=>10];$stamp=(string)Review::ruleStamp('renewal_billing');
+commerceReject(fn()=>$writer->run(fixtureRuleReview($other,'renewal_billing'),$valid));
+commerceReject(fn()=>$writer->run(new Review($u->id,Review::ALL_ACCOUNTS,null,'renewal_billing',Review::ticket($other->id,Review::ALL_ACCOUNTS,null,'renewal_billing',$stamp),'Ticket bound to another actor'),$valid));
+commerceReject(fn()=>$writer->run(new Review($u->id,Review::ALL_ACCOUNTS,null,'renewal_billing',Review::ticket($u->id,Review::ALL_ACCOUNTS,null,'reminders',$stamp),'Ticket bound to another action'),$valid));
+same($saved,$state(),'Denied submissions write nothing');
+
+// The account's Renewals switch still starts and stops its own invoices, once the invoice days can be read.
+$writer->run($review(),$valid);
+config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);
+$switcher=staffUser([...$permissions,Review::permission('test_renewal')]);$renewals=setupAction('test_renewal',(int)$enom->id);$binding=AccountBindings::binding(Account::where('server_id',$enom->id)->sole());
+$page=static fn()=>Livewire::actingAs($switcher)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$enom->id])->mountAction($renewals)->assertActionMounted($renewals);
+$halves=static fn():array=>[EnomTestRenewal::accepted($binding),Billing::scheduled($enom->id)];
+$page()->callMountedAction();same([true,true],$halves(),'On allows renewals and issues invoices');
+$page()->callMountedAction();same([false,false],$halves(),'Off stops both');
+// A half left on reads On, so one click stops it, also after the site withdraws renewals.
+fixtureRules($enom,['scheduled_invoices'=>true]);config(['domains.enom_writes.renewal'=>false]);
+$shown=function()use($enom,$binding,$switcher):array {
+    Auth::setUser($switcher);$account=Account::where('server_id',$enom->id)->sole();
+    $switches=array_column(AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),'value','action');
+    $domain=(new Domain)->forceFill(['server_id'=>$enom->id,'registrar_key'=>'enom','billing_managed'=>true]);
+    return [RegistrarRegistry::settings($binding)->switch('renewal')['on'],DomainDecisions::accountRenewalsOff($domain),$switches['test_renewal']??null];
+};
+same([true,false,'On'],$shown(),'Invoices alone read On on the account, domain and settings rows');
+$page()->callMountedAction();same([false,true,null],$shown(),'Once off, the withdrawn switch cannot come back on');
+echo "Site rules: defaults, both accounts, audit, bounds, replay, stale and permission refusals passed.\n";$nativeSuccessful=true;

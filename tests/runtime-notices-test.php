@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 $staff=staffUser([...array_keys(Staff::permissions())]);$reminders=new Reminders($clock,$bindings);$slow=new RuntimePorts;$runtime=new RuntimeWork($clock,$slow);
 $slow->registerInitialManagedRecordObservations(static function($kind='holding')use($clock){$clock->instant=$clock->now()->modify($kind==='holding'?'+531 seconds':'+756 seconds');});
-foreach($tlds as $t){fixtureReminders($t->server_id,['enabled'=>false]);}
+fixtureReminders(['enabled'=>false]);
 foreach($tlds as $i=>$t){
     $clock->instant=$now;$op=$newTransfer(placeholderComFixtureName('mandatory-'.$i.'-placeholder.com'),$i,true,false);
     expect($reminders->remind($op->domain_id),'Paid notice sends with customer schedules off');

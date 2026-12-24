@@ -57,7 +57,7 @@
  "Staff/Requests/Labels.php": 1,
  "Staff/Requests/RequestFacts.php": 1,
  "Staff/Requests/RequestHoldReasons.php": 3,
- "Staff/Settings/AccountChecklist.php": 5,
+ "Staff/Settings/AccountChecklist.php": 3,
  "Staff/Settings/RegistrarFacts.php": 2,
  "Storefront/Checkout/CheckoutContact.php": 3,
  "Support/DemoData.php": 5,

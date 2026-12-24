@@ -21,11 +21,11 @@ same([],array_values(array_filter($plainQueries,static fn($q)=>preg_match('/\bfr
 [$d,$b]=$holder('quote');
 expect(!EnomLateRenewal::accepted($b),'Late renewal starts Off');$coldAcceptance=EnomTestRenewal::acceptance($b);$state->calls=[];
 commerceReject(fn()=>$lateBilling->invoice($d->id,$user,1));same([],$state->calls,'Off refuses before provider reads');
-$lateAction=setupAction('late_renewal',$server->id);
-$page=\Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])->mountAction($lateAction)->assertActionMounted($lateAction);
-$page->callMountedAction()->assertHasNoActionErrors();expect(EnomLateRenewal::accepted($b),'Account switch confirmation enables TEST late renewal');
+$lateAction=siteAction('late_renewal_switch');
+$page=\Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::class)->mountAction($lateAction)->assertActionMounted($lateAction);
+$page->callMountedAction()->assertHasNoActionErrors();expect(EnomLateRenewal::accepted($b),'The site switch enables TEST late renewal');
 $audit=collect(StaffSettingsReview::historyRows($server))->where('action',StaffSettingsReview::ACTIONS['late_renewal'])->sole();same([false,true],[$audit['before']['late_renewal'],$audit['after']['late_renewal']],'Audit records switch before and after');
-// Retain the same admission object across an account switch, as a queue worker's factory does.
+// Retain the same admission object across the switch, as a queue worker's factory does.
 $coldAdmission=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority,$renewBindings,$coldAcceptance,$clock);
 $lateRequest=new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($d->id,$d->authority_generation,$d->confirmed_revision,$d->provider_expires_at->format('Y-m-d'),$d->provider_domain_id,manual:true);
 Cache::flush();expect($coldAdmission->check($lateRequest)->allowed(),'Retained worker observes late renewal switched On');
@@ -44,7 +44,7 @@ foreach([['deleteDay',''],['deleteDay','0'],['deleteDay','unknown'],['reactivate
     same(1,Operation::where('domain_id',$d->id)->where('action','renew')->count(),'Missing or conflicting fresh lifecycle creates no invoice');
 }
 // A refused scheduled quote retries after fifteen minutes; explicit owner requests remain available.
-$server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($server, ['scheduled_invoices'=>true]);
 Cache::flush();$state->expired='RGP';$state->calls=[];
 commerceReject(fn()=>$lateBilling->invoice($d->id));$readCount=count($state->calls);expect($readCount>0,'First scheduled late quote reads the registrar');
 Cache::forget('domains-write-slot:'.$b->fingerprint); // Simulate expiry of the independent short account slot.

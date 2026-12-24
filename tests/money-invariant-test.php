@@ -472,7 +472,6 @@ foreach([0,70,300] as $unused){
     // The loss observation bills the $3 it took.
     $credit->refresh()->update(['amount'=>PricingRule::decimal($unused)]);MoneyReceiptGateway::$disputes=[];$entry=$loss($op,300,'synthetic_recovery_'.$unused);
     $billId=MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id'];
-    fixtureReminders((int)$op->server_id,[]);
     $before=$balance();$service=DB::table('services')->find($op->service_id);$recovery->recover($entry);
     same($before-min(300,$unused),$balance(),'Loss removes exactly the available returned credit');
     $removed=min(300,$unused);

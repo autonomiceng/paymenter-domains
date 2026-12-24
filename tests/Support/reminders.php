@@ -15,10 +15,10 @@ require __DIR__.'/reminder-mail.php';
 $guard=new NativeDomainGuard(new HolderPricing(),$clock);$guard->boot();$billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
 $reminders=new Reminders($clock,$bindings);$staff=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::POLICY]);
 // These delivery scenarios explicitly start with reminders paused; new-account defaults are covered by the account upgrade test.
-foreach($tlds as $t){fixtureReminders((int)$t->server_id,['enabled'=>false]);}
-$enable=static function(int $i=0,string $before='60,30,7,1',string $after='3')use($staff,$tlds):void {
-    fixtureReminders((int)$tlds[$i]->server_id,['enabled'=>false]);
-    fixtureSaveReminders($staff, (int)$tlds[$i]->server_id, true, $before, $after, 'test_schedule');
+fixtureReminders(['enabled'=>false]);
+$enable=static function(string $before='60,30,7,1',string $after='3')use($staff):void {
+    fixtureReminders(['enabled'=>false]);
+    fixtureSaveReminders($staff, true, $before, $after, 'test_schedule');
 };
 $make=static function(string $name,bool $invoice=true,int $years=1)use($prepare,$reconcile,$clock,$billing,$product,$ports):array {
     foreach(Price::where('action','renew')->get() as $p){$p->update(['revision'=>$p->revision+1,'observed_at'=>new DateTimeImmutable('2026-10-18T12:00:00Z'),'fresh_until'=>new DateTimeImmutable('2026-10-19T12:00:00Z')]);}

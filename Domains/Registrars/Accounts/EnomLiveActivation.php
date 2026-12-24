@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SettingsInventory, SiteRules};
 use App\Models\{Server,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness;
@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
@@ -114,8 +113,7 @@ final class EnomLiveActivation
         $limits=$provider==='Enom'?EnomLiveCalls::facts($b):'Our daily call and spending limits are set by your site admin.';
         $amount=\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::exact($balance?->amount,$balance?->currency??'USD');
         $details[]='Balance '.($amount??'Missing: use Check balance').'. '.$limits;
-        $billing=RenewalBillingSettings::read((int)$a->server_id);
-        $details[]='Renewal invoices '.$billing['issue_days'].' days before expiry, due '.$billing['due_days'].' days before. Renewals also enable scheduled invoices and customer early renewals.'.($provider==='Enom'?' Late renewal has a separate account switch.':'');
+        $details[]='Renewal invoices: '.(SiteRules::describe('renewal_billing',SiteRules::read('renewal_billing'))??'days can’t be read').'. Renewals also enable scheduled invoices.';
         try{$review=self::priceReview($a,$features);}catch(\DomainException $e){
             $missing=(($features['registration']??false)||($features['transfer']??false))
                 ? self::PRICE_MISSING : $e->getMessage();

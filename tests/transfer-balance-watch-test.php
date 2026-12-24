@@ -84,7 +84,7 @@ $credit=static fn()=>PricingRule::minor((string)(App\Models\Credit::where('user_
 $advance(8*86400);$state->funds='100.00';$runtime->operation($expired->id);$runtime->tickOperations();
 same(['rejected','cancelled'],[$expired->fresh()->state,$expired->domain->service->fresh()->status],'Expired funds wait closes without staff intervention');
 same($before+PricingRule::minor($expired->amount),$credit(),'Expired paid transfer returns its payment');
-fixtureReminders($expired->server_id,[]);$notices=new Reminders($clock,$freshBindings);
+$notices=new Reminders($clock,$freshBindings);
 expect($notices->remind($expired->domain_id),'Customer receives the return notice');
 same('domains_domain_order_refunded',Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->emailTemplate->key,'Cutoff uses the payment return notice');
 $advance(61);$runtime->tickOperations();$runtime->operation($expired->id);

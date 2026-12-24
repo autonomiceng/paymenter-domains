@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites,S
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderDelivery;
@@ -55,7 +56,11 @@ class DomainSettings extends SettingsPage
                     ->actions(Sheet::edit(SiteRuleActions::searchSuggestions(),'Search suggestions'))->help('After the requested name, we check these TLDs in order.'),
                 self::orderReview(),
                 self::rule('unpaid_hold',SiteRuleActions::unpaidOrders(),'Orders stay open while payment is in progress.')->help('Once an order closes, another customer can order the same name here.')]),
-            Section::make('Renewals',[self::reminders()]),
+            Section::make('Renewals',[
+                self::rule('renewal_billing',SiteRuleActions::renewalInvoices())->help('For domains with Auto-renew on.'),
+                self::reminders(),
+                SettingsRow::toggle('Early renewal',SiteRules::on('early_renewal'),SiteRuleActions::toggle('early_renewal'))->help('Customers can pay before the scheduled renewal invoice goes out. We only issue an invoice if the registrar account can send renewals.'),
+                self::lateRenewal()]),
             Section::make('DNS',$this->dns()),
             self::paidOrders(),
         ];
@@ -87,6 +92,13 @@ class DomainSettings extends SettingsPage
         $row=$saved===null?SettingsRow::make('Reminder emails',Value::state(State::CouldntRead,Reader::Staff,'No reminders go out until you save new days.'))->actions($edit)
             :SettingsRow::toggle('Reminder emails',$on,SiteRuleActions::toggle('reminders'),$sub)->also($edit);
         return $row->help('We skip reminders while payment is in progress.');
+    }
+    private static function lateRenewal(): SettingsRow
+    {
+        $names=RegistrarRegistry::lateRenewals();
+        if($names===null){return SettingsRow::make('Late renewal',Value::fact(Fact::words('Not supported by this registrar')));}
+        return SettingsRow::toggle('Late renewal',SiteRules::on('late_renewal'),SiteRuleActions::toggle('late_renewal'),'Eligible '.$names.' domains only.')
+            ->help('After '.$names.' confirms eligibility, customers can renew for one year at current cost plus the usual margin. Domains in redemption need support.');
     }
     /** @return list<Row> The resolver only for staff who may see DNS settings. */
     private function dns(): array

@@ -15,8 +15,8 @@ deployment opt-in stays on. Turning off the deployment opt-in pauses confirmatio
 
 The **Renewals** switch writes acceptance and `domains_billing_enabled` together, and
 a paid-renewal request refuses without acceptance, so a customer cannot pay for a
-renewal that can't go out. `domains_manual_renewals_enabled` stays its own setting: staff set it
-with **Customer can renew early** on the registrar account (see below). Off clears it too, and any
+renewal that can't go out. **Early renewal** in Domains > Settings is a rule for every account and
+adds no approval: it works only where Renewals is on. Off clears both halves, and either
 half left on reads On. `DomainBilling` refuses a new invoice for any Enom account unless send acceptance
 is current, once the site has an Enom identity. That includes the site flag off and an account from
 the other environment (`renewal-billing-test.php`, `enom-live.php`).
@@ -130,8 +130,8 @@ concurrency remain unverified.
 
 ## Staff renewal billing and owner requests
 
-Registrars → the account sets both switches and the issue/due calendar through an audited staff review
-(`renewal-billing-settings-test.php`). Calendar changes apply to invoices issued afterwards;
+Domains > Settings sets the invoice days and early renewal once for every account through an audited staff
+review, recorded in each account's History (`renewal-billing-settings-test.php`). Calendar changes apply to invoices issued afterwards;
 `renewal-billing-test.php` confirms an issued renewal invoice and its operation stay unchanged.
 
 `owner-renewal-test.php` covers **Renew now** on an active native domain page. With owner

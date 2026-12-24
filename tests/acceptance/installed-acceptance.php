@@ -91,10 +91,16 @@ $ownerDocument = static function (string $html): DOMXPath {
     return new DOMXPath($document);
 };
 $action = static fn (string $key): string => match ($key) {
-    'renewal' => 'test_renewal', 'management' => 'test_management', 'billing' => 'renewal_billing',
+    'renewal' => 'test_renewal', 'management' => 'test_management',
     'sync' => 'sync_now', 'answer' => 'enom_answer', default => $key,
 };
 $settings = static function (string $key, array $fields = []) use ($staffPage, $panel, $action, $server): void {
+    if ($key === 'billing') {
+        $rule = static fn (string $name) => TestAction::make($name)->schemaComponent('sheet', 'content');
+        $staffPage('/admin/domain-settings')->callAction($rule('renewal_billing'), data: $fields)->assertHasNoActionErrors()
+            ->callAction($rule('early_renewal_switch'))->assertHasNoActionErrors();
+        return;
+    }
     $name = $key === 'activate_live' ? $key : $action($key).'_'.$server->id;
     if ($key !== 'configure') {
         $name = TestAction::make($name)->schemaComponent('sheet', 'content');

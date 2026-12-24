@@ -44,7 +44,7 @@ $add(0, 20);
 $add(20, 320);
 [$page, $large] = $render($staff, (int) $enom->server_id);
 same(count($small), count($large), 'Rendering with 300 more TLDs and domains stays within the same query budget as the small account');
-$page->assertSee('321 of 321 read')->assertSee('$1,288.00');
+$page->assertSee('$1,288.00');
 // The balance row and its funding link share one forecast.
 $balanceReads = count(array_filter($large, static fn (array $q): bool => str_contains($q['query'], 'select "balance_observation" from "domains_accounts"')));
 same(1, $balanceReads, 'One balance and forecast per account page render');

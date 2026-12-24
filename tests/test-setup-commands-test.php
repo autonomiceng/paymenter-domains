@@ -12,7 +12,7 @@ use Illuminate\Support\Sleep;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, Intent, Query, StaffCatalogue};
-use Paymenter\Extensions\Servers\Domains\Tests\Console\{TestCatalogue, TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
+use Paymenter\Extensions\Servers\Domains\Tests\Console\{TestCatalogue, TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness, TestRules};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, DnsTemplate, Tld};
@@ -74,11 +74,6 @@ $refuses($run(TestPrepare::class, $configure + ['endings' => ['com:1', 'com:2']]
 $refuses($quiet($run(TestPrepare::class, $configure + ['endings' => ['pasted-private-text']]), 'A pasted ending'), 'an ending given is not a new ending:longest-years pair', 'name each ending once', 'A pasted ending');
 $refuses($quiet($run(TestProof::class, ['server' => (string) $server, '--also' => ['pasted-private-text']]), 'A pasted --also server'), 'a server id given with --also is not a TEST Domains server', 'pass only Domains server ids', 'A pasted --also server');
 
-// A live account on the server refuses before anything else reads it.
-$live = Server::withoutEvents(static fn () => Server::create(['name' => 'Synthetic live', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]));
-Account::withVerifiedBindingWrite(static fn () => Account::create(['server_id' => $live->id, 'registrar_key' => 'enom', 'environment' => 'live', 'stable_identity' => 'synthetic-live', 'processing_enabled' => false]));
-$before = $state();
-$refuses($run(TestReadiness::class, ['server' => (string) $live->id, '--staff' => $staff->email]), 'server '.$live->id.' holds a live registrar account', 'use a server whose account is in the TEST environment', 'A live account');
 $fresh = Server::withoutEvents(static fn () => Server::create(['name' => 'Synthetic fresh', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]));
 $before = $state();
 $refuses($run(TestPrepare::class, ['server' => (string) $fresh->id, 'endings' => ['com:1'], '--staff' => $staff->email]), 'server '.$fresh->id.' has no Enom TEST account, which prepare, refresh and readiness read', 'run domains:test-configure first', 'Prepare before configure');
@@ -86,6 +81,12 @@ $refuses($run(TestPrepare::class, ['server' => (string) $fresh->id, 'endings' =>
 // The same credentials again change nothing.
 same([0, "Enom TEST account already configured with these credentials. Nothing changed.\n"], $run(TestConfigure::class, $configure, '{"token":"account-enom"}'), 'A repeated configure is a no-op');
 same($before, $state(), 'A repeated configure changes nothing');
+
+// The demo rules are saved once for the whole site; a second run finds nothing to change.
+$rules = static function () use ($run, $staff): array { [$code, $out] = $run(TestRules::class, ['--staff' => $staff->email]); same(0, $code, 'The demo rules save: '.trim($out)); return json_decode($out, true, 8, JSON_THROW_ON_ERROR); };
+$saved = $rules();
+expect($saved['changed'] !== [] && !in_array(null, $saved['rules'], true), 'Every demo rule reads back: '.json_encode($saved));
+same([], $rules()['changed'], 'A second run changes no rule');
 
 // Prepare checks every right it may need before any feed or facts read, and names the missing one.
 $limited = User::create(['first_name' => 'Synthetic', 'last_name' => 'Limited', 'email' => 'test-setup-limited@example.test', 'password' => 'synthetic-password',
@@ -219,6 +220,18 @@ $transfers = static fn (Account $account): bool => RegistrarRegistry::settings(A
 (new StaffSettingsWrites($bindings))->run(new StaffSettingsReview((int) $staff->id, (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::ticket((int) $staff->id,
     (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::stamp((int) $fresh->id, null)), 'Synthetic transfers off'), ['accept' => false]);
 same([[true, false, 1], false], [$sale($fresh, 'net'), $transfers($ote)], 'Prepare sold .net for one-year registration and transfers are off');
+// A live account on the server refuses before anything else reads it.
+$live = Server::withoutEvents(static fn () => Server::create(['name' => 'Synthetic live', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]));
+Account::withVerifiedBindingWrite(static fn () => Account::create(['server_id' => $live->id, 'registrar_key' => 'enom', 'environment' => 'live', 'stable_identity' => 'synthetic-live', 'processing_enabled' => false]));
+$before = $state();
+$refuses($run(TestReadiness::class, ['server' => (string) $live->id, '--staff' => $staff->email]), 'server '.$live->id.' holds a live registrar account', 'use a server whose account is in the TEST environment', 'A live account');
+$unchanged = static fn () => [fixtureBusinessSettings()->get()->toJson(), DB::table(Audit::TABLE)->count()];
+$prior = $unchanged();
+foreach ([TestRules::class => ['--staff' => $staff->email], TestPrepare::class => $configure + ['endings' => ['com:1']]] as $class => $args) {
+    $refuses($run($class, $args), 'this site has a Live registrar account', 'use a site with only Test registrar accounts', $class);
+    same($prior, $unchanged(), 'A Live account protects site rules and history');
+}
+
 // A retained site with TEST transfers off, where a live account also offers every TEST ending: .net, which NameSilo TEST
 // sells, and .org, which the live account sells. Nothing is sold, so prices, settings and staff history stay as they are,
 // and both endings give the live reason, not "sold by another account".

@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{SettingsInventory, SiteRules};
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{DB,Schema};
@@ -12,7 +12,6 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 /** Local readiness and retained receipts only. No transport, feature writes or processing authority. */
 final class LiveActivation
@@ -136,7 +135,7 @@ final class LiveActivation
             $c=$this->provider->account($b);$calls=$c['daily_call_cap']??null;$spend=$c['daily_spend_limit_usd']??null;
             if(!is_int($calls)||$calls<1||!is_string($spend)||!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$spend)||(float)$spend<=0){throw new \DomainException('Our daily limits Missing. Ask your site admin to set a positive call cap and USD spending limit.');}
         });
-        if(($features['renewal']??false)&&RenewalBillingSettings::read((int)$a->server_id)['issue_days']===null){$missing[]='Invoice days Missing. Use Edit schedule to fix the invoice days.';}
+        if(($features['renewal']??false)&&SiteRules::read('renewal_billing')===null){$missing[]='Invoice days Missing. Fix Renewal invoices in Domains > Settings.';}
         $check(function()use($b,$features):void {
             $e=$this->evidence($b);
             foreach(['registration','renewal'] as $feature){$this->history($b,$e,$feature);}

@@ -23,6 +23,10 @@ $retained=static fn(Operation $op):array=>[retainedLedger((int)$op->id),get_obje
     (array)\Illuminate\Support\Facades\DB::table('invoices')->where('id',$op->invoice_id)->first(),(array)\Illuminate\Support\Facades\DB::table('invoice_items')->where('id',$op->invoice_item_id)->first(),
     \Illuminate\Support\Facades\DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->orderBy('id')->get()->map(fn($t)=>(array)$t)->all()];
 [$paused,$pbind]=$holder('review-switch-pause');$toggle(true);Cache::flush();$pinv=$lateBilling->invoice($paused->id,$user,1);$pop=Operation::where('invoice_id',$pinv->id)->sole();
+$pay=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck($renewBindings,$clock);
+$checkPayment=fn()=>checkedWait(StoredWait::unpaid($pop,'pending'),fn()=>$pay->stop($pinv),fn()=>$state->writes,'Checking payment leaves the unpaid renewal intact');
+$toggle(false);same('late_renewal_paused',$checkPayment()['why']??null,'A paused late renewal takes no new payment');
+$toggle(true);same(null,$checkPayment(),'The same invoice can be paid when late renewal resumes');
 \App\Helpers\ExtensionHelper::addPayment($pinv,null,$pop->amount);$toggle(false);[$pe,$pw]=$compose($pbind);$before=$state->writes;
 $pe->run($pop->id,$pw);$observed['off']=[$pop->fresh()->state,$pop->fresh()->safe_code,$state->writes-$before];$expected['off']=['queued','late_renewal_paused',0];
 $toggle(true);Cache::flush();$state->calls=[];$pe->run($pop->id,$pw);
@@ -87,7 +91,6 @@ foreach(['on','off','unknown','refused','claimed','free'] as $case){
     $refunds->closeRefused($account);$refunds->creditRejected($dop->id);$de->run($dop->id,$dw);
     $observed[$case.'-replay']=[$cash()-$cashBefore,$state->writes-$before,$dinv->fresh()->status];$expected[$case.'-replay']=[PricingRule::minor($dop->amount),0,'cancelled'];
     if($dop->fresh()->state==='rejected'){
-        fixtureReminders($dop->server_id,[]);
         $notices=new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$renewBindings);
         expect($notices->remind($dead->id),'Deadline closure sends the existing return notice');same(false,$notices->remind($dead->id),'Deadline return notice sends once');
         same('domains_domain_order_refunded',Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->emailTemplate->key,'Deadline closure uses the return notice');
@@ -111,7 +114,6 @@ $actual=[$partialInvoice->fresh()->status,$partialOp->fresh()->state,$cash(),$st
 same(['cancelled','rejected',100,0],$actual,'Frozen cutoff must cancel collection and return a definitely-unsent native partial payment');
 $refunds->closeRefused($account);$refunds->creditRejected($partialOp->id);$partialEngine->run($partialOp->id,$partialWriter);
 same([100,0,100],[$cash(),$state->writes-$sent,MoneyFacts::lateReturns($partialOp->fresh())[0]['minor']],'Repeated closure returns only the settled dollar once, never the unpaid balance');
-fixtureReminders($partialOp->server_id,[]);
 $notices=new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$renewBindings);
 expect($notices->remind($partialDomain->id),'Partial return sends the existing closed-renewal notice');same(false,$notices->remind($partialDomain->id),'Partial return notice sends once');
 same('domains_domain_order_refunded',Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->emailTemplate->key,'Partial payment gets the return notice');

@@ -29,7 +29,6 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SiteRules, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestSendLimit};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry,RegistrarFactories};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, SandboxEnrollment};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -43,11 +42,10 @@ final class SettingsActions
     private const NO_KEY_CHECK='No key check was sent and nothing was saved.';
     private const NOT_SENT='Nothing was sent to the registrar.';
     /** Each switch clicks straight through; the audit keeps who, when, before and after. Popups: spends money or stops sales. */
-    private const SWITCHES=['late_renewal','processing','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','renew_early'];
-    private const POPUPS=['late_renewal'=>'late renewal','processing'=>'orders','test_renewal'=>'renewals','live_renewal'=>'renewals','test_transfer'=>'transfers','live_transfer'=>'transfers','test_management'=>'DNS, nameservers and contacts','live_management'=>'DNS, nameservers and contacts'];
+    private const SWITCHES=['processing','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer'];
+    private const POPUPS=['processing'=>'orders','test_renewal'=>'renewals','live_renewal'=>'renewals','test_transfer'=>'transfers','live_transfer'=>'transfers','test_management'=>'DNS, nameservers and contacts','live_management'=>'DNS, nameservers and contacts'];
     /** The largest margin the pricing dialogs take, as a percentage or a USD amount per year. Larger is almost always a typo. */
     private const MARGIN_MAX=500;
-    private const SHARED=['renew_early'=>'renewal_billing'];
     /** Keep one snapshot per form, including empty arrays and absent rows. */
     private static function cached(\Closure $read): \Closure
     {
@@ -158,7 +156,6 @@ final class SettingsActions
     public static function details(string $name): ?string
     {
         return match($name){
-            'renewal_billing'=>'Invoices go out from the issue day until the due day for domains with auto-renew on. They need orders on and a confirmed expiry date.',
             'tld_settings'=>'More years or turning sales back on must match this account’s setup. Renewals stay on while customers own this TLD.',
             'seller'=>'Renewals stay with the registrar that holds the domain. If this one can’t sell, no other takes over. On some test accounts, this TLD’s cart items from the old registrar are removed.',
             'configure'=>'Credentials are saved encrypted. The registrar and Test or Live mode stay fixed. You can rotate the key on this account.',
@@ -209,11 +206,11 @@ final class SettingsActions
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
     public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null): array
     {
-        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','late_renewal','processing','renew_early','renewal_billing','default_pricing']:['override','tld_settings','seller'];
+        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','processing','default_pricing']:['override','tld_settings','seller'];
         if($only!==null){$names=array_values(array_intersect($names,$only));}
         $target=fn()=>\App\Models\Server::find($server)?->name ?? 'Server #'.$server;
         foreach($names as $id){
-            $name=self::SHARED[$id]??$id;$switch=in_array($id,self::SWITCHES,true);$popup=isset(self::POPUPS[$id]);
+            $name=$id;$switch=in_array($id,self::SWITCHES,true);$popup=isset(self::POPUPS[$id]);
             $fields=[Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,$tld,$name,value($stamp)))];
             if(in_array($name,['default_pricing','override'],true)){
                 // Saving writes rule and fee together. The form shows only the rule's own fields, so no fee may swap them for the built-in rule.
@@ -319,12 +316,6 @@ final class SettingsActions
                 $fields[]=View::make('domains::admin.seller-sale-preview')->visible($selectable)
                     ->viewData(fn (Get $get) => ['preview' => self::sellerSalePreview(
                         Tld::findOrFail($tld)->tld, $policy()?->server_id, $proposed($get), $get)]);
-            }
-            if($name==='renewal_billing'){
-                $billing=static fn()=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::read($server);
-                $fields[]=TextInput::make('issue_days')->label('Issue invoices this many days before expiry')->integer()->minValue(BillingCalendar::MIN_DUE + 1)->maxValue(BillingCalendar::MAX_ISSUE)->required()->default(fn()=>$billing()['issue_days']??BillingCalendar::DEFAULT_ISSUE)->helperText('Default '.BillingCalendar::DEFAULT_ISSUE.'. Must be more than the due days; at most '.BillingCalendar::MAX_ISSUE.'.')
-                    ->rule(fn(\Filament\Schemas\Components\Utilities\Get $get)=>FieldRules::rule(static function(mixed $value,\Closure $fail)use($get):void {$due=filter_var($get('due_days'),FILTER_VALIDATE_INT);if($due!==false&&filter_var($value,FILTER_VALIDATE_INT)!==false&&(int)$value<=$due){$fail('Must be more than the due days ('.$due.').');}}));
-                $fields[]=TextInput::make('due_days')->label('Invoices fall due this many days before expiry')->integer()->minValue(BillingCalendar::MIN_DUE)->maxValue(BillingCalendar::MAX_ISSUE - 1)->required()->default(fn()=>$billing()['due_days']??BillingCalendar::DEFAULT_DUE)->helperText('Default '.BillingCalendar::DEFAULT_DUE.'. At least '.BillingCalendar::MIN_DUE.'.');
             }
             if($name==='enroll_sandbox'){
                 $fields[]=Hidden::make('environment')->default('test');
@@ -577,38 +568,33 @@ final class SettingsActions
     private static function switchOn(string $id,int $server): bool
     {
         return match($id){'processing'=>(bool)Account::where('server_id',$server)->value('processing_enabled'),
-            'late_renewal'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$server)->sole())),
-            'renew_early'=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::read($server)['manual'],
             default=>self::featureSwitch($server,$id)};
     }
     /** What the writer needs beyond the form. A switch sends the opposite of what is saved; its ticket refuses a page that showed something else.
      * Only a TEST switch vouches for its own check: no real money moves there. A Live switch rechecks activation and setup before turning on. */
     private static function saved(string $id,int $server): array
     {
-        $billing=isset(self::SHARED[$id])||$id==='renewal_billing'?\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::read($server):[];
         return match(true){$id==='processing'=>['enabled'=>!self::switchOn($id,$server),'confirmed'=>true],
-            $id==='renewal_billing'=>['scheduled'=>$billing['scheduled'],'manual'=>$billing['manual'],'confirmed'=>true],
-            $id==='renew_early'=>[...$billing,'manual'=>!$billing['manual'],'confirmed'=>true],
             in_array($id,self::SWITCHES,true)=>['accept'=>!self::switchOn($id,$server),...(str_starts_with($id,'test_')?['verified'=>true]:[])],default=>[]};
     }
     /** What a switch that spends money or stops sales does. */
     private static function switchWarning(string $id,int $server): string
     {
         $on=self::switchOn($id,$server);
-        return match($id){'late_renewal'=>$on?'Late renewal pauses until you turn this back on; unsent paid renewals return their payment at the deadline.':'Expired domains can renew for one year after fresh registrar checks.', 'processing'=>$on?'This account’s TLDs go off sale. Orders and renewals wait until Orders is on again. Some TLDs may take about an hour to return.':'New orders and renewals start going to the registrar.',
+        return match($id){'processing'=>$on?'This account’s TLDs go off sale. Orders and renewals wait until Orders is on again. Some TLDs may take about an hour to return.':'New orders and renewals start going to the registrar.',
             'test_transfer','live_transfer'=>$on?'New transfers stop. Transfers already sent keep going.':'Customers can order transfers. Paid transfers go to the registrar, which takes the cost from this account’s balance.',
             'test_management','live_management'=>$on?'Customers can’t change DNS records, nameservers or contacts on this account’s domains until you turn this back on. Changes already sent keep going.':'Customers can change DNS records, nameservers and contacts. Their changes go to the registrar.',
             default=>$on?'New renewal invoices stop. Issued invoices stay payable. Paid renewals wait until you turn this back on.':'Customers start getting renewal invoices. Paid renewals go to the registrar, which takes the cost from this account’s balance.'};
     }
     private static function setupLabel(string $name,bool $connected): string
     {
-        return match(true){$name==='late_renewal'=>'Late renewal',$name==='processing'=>'Orders',$name==='configure'=>$connected?'Edit API credentials':'Connect account',
-            $name==='call_limits'=>'Edit',$name==='renewal_billing'=>'Edit schedule',$name==='default_pricing'=>'Default pricing',default=>Review::ACTIONS[$name]??$name};
+        return match(true){$name==='processing'=>'Orders',$name==='configure'=>$connected?'Edit API credentials':'Connect account',
+            $name==='call_limits'=>'Edit',$name==='default_pricing'=>'Default pricing',default=>Review::ACTIONS[$name]??$name};
     }
     /** Dialog title: what the button does, as a question. */
     private static function setupHeading(string $name,bool $connected): string
     {
-        return match(true){$name==='renewal_billing'=>'Edit renewal schedule?',$name==='default_pricing'=>'Edit default pricing',$name==='call_limits'=>'Edit our call limits',
+        return match(true){$name==='default_pricing'=>'Edit default pricing',$name==='call_limits'=>'Edit our call limits',
             default=>self::setupLabel($name,$connected).'?'};
     }
     private static function submitLabel(string $name,bool $connected): string
@@ -703,11 +689,8 @@ final class SettingsActions
                 IdentityRefused::NAMESILO_UNAVAILABLE=>'NameSilo did not confirm the key. Check the API key and account mode. Nothing was saved.',
                 Review::KEY_USED=>$name==='enroll_sandbox'?'This was already submitted, so no new key check was sent. An earlier try may still be running, and this page can’t show that. Wait for it to finish. '.self::OUTCOME_NEXT:'This was already submitted. Check this page, then try again if you need to.',
                 CardFee::UNCOVERABLE=>'No price can cover the card fee with this markup. Lower the markup or the card fee. Nothing was changed.',
-                RenewalBillingSettings::CONFIRM_REQUIRED=>'Tick the box to continue. Nothing was saved.',
-                RenewalBillingSettings::INVALID_INPUT=>'Check the fields and try again. Nothing was saved.',
                 BillingCalendar::INVALID_TIMING=>'Enter whole numbers of days. Nothing was saved.',
                 BillingCalendar::INVALID=>'Issue days must be more than due days. Issue days can be at most 365 and due days at least '.BillingCalendar::MIN_DUE.'. Nothing was saved.',
-                RenewalBillingSettings::UNCHANGED=>'Renewal billing is unchanged. Nothing was saved.',
                 Accounts::RENEWAL_UNAVAILABLE['Live']=>'Live renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
                 Accounts::MANAGEMENT_UNAVAILABLE['Live']=>'Live changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',
                 Accounts::MANAGEMENT_UNAVAILABLE['TEST']=>'Test changes are off for this account or site. Check the DNS, nameservers and contacts row on the account page. Nothing was saved.',

@@ -63,9 +63,9 @@ final readonly class Accounts
         return ['available' => $on || $class::enabled($b), 'on' => $on];
     }
 
-    /** One switch over the send permission and billing flags. Any half left on shows On, so the first click clears them all. */
+    /** One switch over the send permission and scheduled invoices. Either half left on shows On, so the first click clears both. */
     public function renewalsOn(): bool
-    { return $this->purchaseStored('renewal') || RenewalBillingSettings::anyOn($this->binding->serverId); }
+    { return $this->purchaseStored('renewal') || RenewalBillingSettings::scheduled($this->binding->serverId); }
 
     public function purchaseEnabled(string $feature): bool
     {

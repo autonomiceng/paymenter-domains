@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{AutoPayAuthorization, Do
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 /** The one DomainStatus state for a customer domain. The Domains list, the domain page, the service card and
  * /services all resolve through here, so a domain carries the same label on every page.
@@ -67,7 +68,7 @@ final class DomainStates
         $status = $policy === null ? ['needs_review', null] : OwnedDomains::orderStatus(self::managed($d, $op, $daysLeft), $d, $order);
         $renewal = $policy !== null && $d->status === 'active' ? ($off ? 'Off' : 'On') : '';
         $cycle = self::readCycle($d, $in, $now);
-        try { $calendar = $d->provider_expires_at ? BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($in->settings($d))) : null; } catch (\Throwable) { $calendar = null; }
+        $timing = $in->timing(); $calendar = $timing && $d->provider_expires_at ? BillingCalendar::dates($d->provider_expires_at, ...$timing) : null;
         // Billing stops issuing on the clock's own date, so the projection uses that date too, not UTC.
         $imported = $d->provenance === 'adopted' && $renewal === 'On' && !isset($cycle['current']) && $d->provider_expires_at !== null && ($calendar === null || BillingCalendar::reached($calendar['due'], $now));
         return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $calendar, $imported, $daysLeft, self::renewalInvoice($d, $in, $now, $cycle));
@@ -82,15 +83,22 @@ final class DomainStates
         if (!$invoice || !self::current($op, $d)) { return []; }
         $cycle ??= self::readCycle($d, $in, $now); $read = $cycle['current'] ?? $cycle['retained'] ?? null;
         $status = $read ? $read['status'] ?? ($in->paymentProcessing($invoice) ? 'processing' : 'pending') : null;
-        $action = self::hold($d, $now) !== null ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
+        $action = self::hold($d, $now) !== null || ($status === 'pending' && self::latePaused($op)) ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
         return ['id' => (int) $invoice->id, 'name' => ($link = OwnerEvents::link($invoice))[0], 'url' => $link[1], 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
             'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null, 'until' => $op->expected_expires_at?->format('Y-m-d')];
     }
-    /** Why this open renewal can't be paid now, or null: departure_suspected, redemption or deadline. The page offers no Pay for any
-     * of them. A deadline we can't read refuses nothing: the send checks it again. Reads the given rows only. */
+    /** A paid late renewal keeps its frozen deadline. An unpaid one waits for the site to resume. */
+    private static function latePaused(Operation $op): bool
+    { return isset($op->policy['renewal']['late']) && !SiteRules::on('late_renewal'); }
+
+    /** Why this open renewal can't be paid now. The send checks the deadline again. */
     public static function renewalHold(Operation $op, Domain $d, \DateTimeImmutable $now): ?string
-    { return self::hold($d, $now) ?? (rescue(static fn () => self::tooLate($op, $d, $now), false) ? 'deadline' : null); }
+    {
+        if ($hold = self::hold($d, $now)) { return $hold; }
+        if (rescue(static fn () => self::tooLate($op, $d, $now), false)) { return 'deadline'; }
+        return self::latePaused($op) ? 'late_renewal_paused' : null;
+    }
     /** The registrar takes this renewal no more (RenewalRetries::sendUntil), or its expiry day is here, when unpaid cleanup closes the invoice. */
     private static function tooLate(Operation $op, Domain $d, \DateTimeImmutable $now): bool
     { return RenewalCycles::expiredInvoice($op, $now) || RenewalRetries::sendUntil($op, $d) <= $now; }
@@ -105,7 +113,7 @@ final class DomainStates
         return AccountPageReads::get(__METHOD__, (int) $d->server_id, static function () use ($d): bool {
             try {
                 $account = Account::where('server_id', $d->server_id)->first();
-                return $account && RenewalBillingSettings::read((int) $d->server_id)['scheduled'] && !Accounts::holdsRenewalInvoices(AccountBindings::binding($account));
+                return $account && RenewalBillingSettings::scheduled((int) $d->server_id) && !Accounts::holdsRenewalInvoices(AccountBindings::binding($account));
             } catch (\DomainException) { return false; }
         });
     }

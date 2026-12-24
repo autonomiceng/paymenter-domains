@@ -79,7 +79,7 @@ These deployment and request checks have no page; review them before turning pro
 - Checkout and funding: require a fresh eligibility token, current seller and native mapping, one name in USD with no options, and the exact fully paid native invoice line. Display fixtures and offline provenance cannot fund work.
 - Transfer policy and codes: verify accepted transfer endings, one-year terms, provider transferability and RDAP age/lock policy. The owner submits the code via POST. After 30 days, only definitely-unsent missing-code work can time out and credit once.
 - Prior outcomes and history: validate current claim, seal, funding and generation. Reconcile possibly sent work using accepted action-specific history, unique original charge and owned expiry; at most five covered polls. Never replay an unresolved purchase.
-- Renewal and management acceptance: independently accept renewal USD/route/interval and any grace capability. Require owned expiry, known cost and registrar balance. Management needs accepted engine/protocol, active authority and complete readback; DNS tools require their own setting.
+- Renewal and management acceptance: independently accept renewal USD/route/interval and any grace capability. Require owned expiry, known cost and registrar balance. Management needs accepted engine/protocol, active authority and complete readback.
 - Reminder delivery: approve the optional reminder schedule and verify native channels, templates and preferences. Required paid-code and account-credit notices remain active; uncertain handoffs need staff inspection.
 - Domain imports require verified native prerequisites, ownership, provenance and reviewed adoption proof before enabling `domains.adoption.enabled`.
 - Enom identity: set `domains.enom_identity.environment` to `test` or `live` before extension boot to allow identity and balance reads. This does not turn on prices or processing.
@@ -136,9 +136,12 @@ reviewed staff writers in the name of `--staff=<email>`.
 - `domains:test-configure <server>` verifies and saves Enom TEST credentials; `domains:test-enroll <server>` enrolls
   a NameSilo OTE key. Repeating either with the same credentials changes nothing.
 - `domains:test-prepare <server> com:10 ...` reads the account feed and each named ending's facts once, then turns on
-  DNS tools, the TEST renewal and management reviews, owner renewal requests and processing, and sells each named
-  ending with no seller yet. With `--first-free` it sells only the first named ending that no other account has as its
+  the TEST renewal and management reviews and processing, saves the demo value of each site rule nobody has saved,
+  and sells each named ending with no seller yet. With `--first-free` it sells only the first named ending that no other account has as its
   seller, paused sales included, and prints which one.
+- `domains:test-rules` saves the demo rules under Domains > Settings: price age, unpaid orders, renewal invoices, early and
+  late renewal and reminder emails. It names no server, because the rules cover every registrar account. Repeating it
+  changes nothing.
 - `domains:test-catalogue <server>` turns on TEST transfers and sets up sales for every ending in the account feed that
   no other account sells: registration and transfer at every term, or registration alone where the terms refuse
   transfers. Endings it already sells are widened, so a rerun restores the full catalogue. The catalogue worker

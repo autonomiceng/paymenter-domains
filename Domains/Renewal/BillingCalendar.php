@@ -4,24 +4,26 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
 
 /** Shared read-only calendar for native billing and adoption review. */
 final class BillingCalendar
 {
-    public const DEFAULT_ISSUE = SettingsInventory::SERVER[SettingsInventory::ISSUE_DAYS]['default'];
-    public const DEFAULT_DUE = SettingsInventory::SERVER[SettingsInventory::DUE_DAYS]['default'];
+    public const DEFAULT_ISSUE = SettingsInventory::BUSINESS[SettingsInventory::INVOICE_DAYS]['default']['issue'];
+    public const DEFAULT_DUE = SettingsInventory::BUSINESS[SettingsInventory::INVOICE_DAYS]['default']['due'];
     /** Every registrar still takes a renewal on a due day this early, in any store zone. */
     public const MIN_DUE = 3;
     public const MAX_ISSUE = 365;
     public const INVALID_TIMING='Invalid renewal timing.';
     public const INVALID='Valid billing calendar required.';
 
-    public static function timing(\Illuminate\Support\Collection $settings): array
+    /** The site's invoice days. Days that can't be read or used are refused, never repaired. @return array{issue:int, due:int} */
+    public static function timing(): array
     {
-        $values = $settings->pluck('value', 'key');
-        $issue = self::days($values->get(SettingsInventory::ISSUE_DAYS, self::DEFAULT_ISSUE)); $due = self::days($values->get(SettingsInventory::DUE_DAYS, self::DEFAULT_DUE));
-        self::requireTiming($issue, $due); return compact('issue', 'due');
+        $days = BusinessSetting::value(SettingsInventory::INVOICE_DAYS);
+        if (!is_int($days['issue'] ?? null) || !is_int($days['due'] ?? null)) { throw new \DomainException(self::INVALID_TIMING); }
+        self::requireTiming($days['issue'], $days['due']);
+        return ['issue' => $days['issue'], 'due' => $days['due']];
     }
     public static function dates(\DateTimeImmutable $expiry, int $issue = self::DEFAULT_ISSUE, int $due = self::DEFAULT_DUE): array
     {
@@ -58,7 +60,4 @@ final class BillingCalendar
     }
 
     public static function expiryWarning(?int $days): bool { return $days !== null && $days >= 0 && $days <= 30; }
-
-    private static function days(mixed $value): int
-    { if (filter_var($value, FILTER_VALIDATE_INT) === false) { throw new \DomainException(self::INVALID_TIMING); } return (int) $value; }
 }

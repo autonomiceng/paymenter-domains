@@ -26,8 +26,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Se
 use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Plain,Reader,StaffTime,State};
-/** One registrar account (a Domains server): its own state in the head, then Account, Balance, Sales,
- * Renewals and Domain settings, with System checks on the rail. Reached from the Registrars list. Each switch sits with
+/** One registrar account (a Domains server): its own state in the head, then Account, Balance, Sales and
+ * Renewals and changes, with System checks on the rail. The rules every account shares are in Domains > Settings. Reached from the Registrars list. Each switch sits with
  * what it controls; a link that came for a switch lands on it. A cause the head used to say opens the section it concerns. */
 class RegistrarAccount extends DetailPage
 {
@@ -71,10 +71,7 @@ class RegistrarAccount extends DetailPage
     }
     private function checklist(Account $account): array
     {
-        return $this->checklist ??= array_column([
-            ...AccountChecklist::setup($account, $this->status(), sales: fn () => $this->saleSnapshots($account)),
-            ...AccountChecklist::renewals((int) $account->server_id, fn () => $this->saleSnapshots($account)),
-        ], null, 'label');
+        return $this->checklist ??= array_column(AccountChecklist::setup($account, $this->status(), sales: fn () => $this->saleSnapshots($account)), null, 'label');
     }
     private function balance(Account $account): array { return $this->balance ??= RegistrarFacts::balance($account, $this->status()); }
     public function checkBalance(): void
@@ -109,12 +106,9 @@ class RegistrarAccount extends DetailPage
             ...array_map(Section::notice(...), [...($this->pause === null ? [] : [$this->pause]), ...$this->notice('paid-orders')]),
             Section::make('Account', [...$this->notice('account'), ...$this->rows([...$this->accountRows($a), ...$pick('API connection'), ...$this->activityRows($s, $a), $this->sharedSettings()])], null, 'account'),
             ...($balance === null ? [] : [$balance]),
-            Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('Orders', 'Registrations', AccountChecklist::TRANSFER_LABEL, 'TLDs for sale', 'TLD prices')),
-                ...$this->liveSales($a)], null, 'sales'),
-            Section::make('Renewals', [...$this->rows($pick('Renewals', 'Customer can renew early', 'Late renewal')), ...$this->rows($this->restoreCost($a)),
-                ...$this->rows($pick('Scheduled renewals', 'Selected TLD terms'))], null, 'renewal'),
-            Section::make('Renewal invoices', $this->rows($pick('Invoice issued', 'Invoice due')), null, 'renewal-invoices'),
-            Section::make('Domain settings', $this->rows($pick('DNS, nameservers and contacts', 'WHOIS privacy')), null, 'settings'),
+            Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('Orders', 'Registrations', AccountChecklist::TRANSFER_LABEL, 'TLDs for sale', 'TLD prices')), ...$this->rows($this->restoreCost($a)),
+                ...$this->rows($pick('WHOIS privacy')), ...$this->liveSales($a)], null, 'sales'),
+            Section::make('Renewals and changes', $this->rows($pick('Renewals', 'Late renewal', 'DNS, nameservers and contacts')), null, 'renewal'),
         ];
     }
     protected function rail(): array
@@ -137,6 +131,7 @@ class RegistrarAccount extends DetailPage
         if ($a) {
             $paused = $this->status()['paused'] ?? false;
             if (!$paused) { array_unshift($system['failing'], ...AccountChecklist::pausedChecks($this->checklist($a))); }
+            if (($terms = AccountChecklist::terms($a)) !== null) { $system['failing'][] = $terms; }
             $runtime = AccountChecklist::runtime($a);
             if ($runtime['value'] !== null || !$paused) { $system[$runtime['value'] === null ? 'failing' : 'passing'][] = $runtime; }
             $alerts = AccountChecklist::alerts($a);$system[$alerts['tone'] === 'success' ? 'passing' : 'failing'][] = $alerts;

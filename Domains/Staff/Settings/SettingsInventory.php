@@ -20,6 +20,9 @@ final class SettingsInventory
     public const DNS_TEMPLATE_REVISION = 'dns_template_revision';
     public const PRICE_AGE = 'price_age_hours';
     public const UNPAID_MINUTES = 'unpaid_minutes';
+    public const INVOICE_DAYS = 'invoice_days';
+    public const EARLY_RENEWAL = 'early_renewal';
+    public const LATE_RENEWAL = 'late_renewal';
     public const REMINDERS = 'reminders';
     public const TRANSFER_LOCKS = 'transfer_lock_days';
 
@@ -32,10 +35,6 @@ final class SettingsInventory
     public const LIVE_ACTIVATION = 'domains_live_activation';
     public const BILL_ZONE = 'domains_enom_bill_zone';
     public const BILLING_ENABLED = 'domains_billing_enabled';
-    public const MANUAL_RENEWALS = 'domains_manual_renewals_enabled';
-    public const ISSUE_DAYS = 'domains_issue_days';
-    public const DUE_DAYS = 'domains_due_days';
-    public const CALENDAR = [self::ISSUE_DAYS, self::DUE_DAYS];
     public const PRIVACY_PRICE = 'domains_privacy_price';
     public const RESTORE_COST = 'domains_restore_cost';
 
@@ -45,7 +44,6 @@ final class SettingsInventory
     public const ENOM_TRANSFER = 'domains_enom_test_transfer';
     public const ENOM_RENEWAL = 'domains_enom_test_renewal';
     public const ENOM_MANAGEMENT = 'domains_enom_test_management';
-    public const ENOM_LATE_RENEWAL = 'domains_enom_test_late_renewal';
     private const NAMESILO = 'domains_namesilo_';
     public const NAMESILO_FEATURES = ['renewal', 'management', 'transfer'];
 
@@ -70,6 +68,9 @@ final class SettingsInventory
         self::DNS_TEMPLATE_REVISION => ['owner'=>'DnsTemplateWrites', 'type'=>'integer-string', 'default'=>0],
         self::PRICE_AGE => ['owner'=>'CatalogueFreshness', 'type'=>'json', 'default'=>48],
         self::UNPAID_MINUTES => ['owner'=>'UnpaidHoldSetting', 'type'=>'json', 'default'=>60],
+        self::INVOICE_DAYS => ['owner'=>'BillingCalendar', 'type'=>'json', 'default'=>['issue'=>21, 'due'=>7]],
+        self::EARLY_RENEWAL => ['owner'=>'RenewalBillingSettings', 'type'=>'json', 'default'=>false],
+        self::LATE_RENEWAL => ['owner'=>'EnomLateRenewal', 'type'=>'json', 'default'=>false],
         // Three days before is the last one every registrar still renews in time for.
         self::REMINDERS => ['owner'=>'ReminderSchedules', 'type'=>'json', 'default'=>['enabled'=>true, 'before'=>[1, 3, 7, 30, 60], 'after'=>[3]]],
         self::TRANSFER_LOCKS => ['owner'=>'TransferPrecheck', 'type'=>'json', 'default'=>['creation'=>60, 'previous'=>60]],
@@ -84,9 +85,6 @@ final class SettingsInventory
         self::LIVE_ACTIVATION => ['owner'=>'LiveActivation', 'type'=>'encrypted-json', 'default'=>null],
         self::BILL_ZONE => ['owner'=>'EnomBillZones', 'type'=>'encrypted-json', 'default'=>['counts'=>[], 'orders'=>[]]],
         self::BILLING_ENABLED => ['owner'=>'RenewalBillingSettings', 'type'=>'boolean', 'default'=>false],
-        self::MANUAL_RENEWALS => ['owner'=>'RenewalBillingSettings', 'type'=>'boolean', 'default'=>false],
-        self::ISSUE_DAYS => ['owner'=>'RenewalBillingSettings', 'type'=>'integer', 'default'=>21],
-        self::DUE_DAYS => ['owner'=>'RenewalBillingSettings', 'type'=>'integer', 'default'=>7],
         self::PRIVACY_PRICE => ['owner'=>'ManagementPrivacy', 'type'=>'decimal-string', 'default'=>null],
         self::RESTORE_COST => ['owner'=>'RestoreCost', 'type'=>'decimal-string', 'default'=>null],
     ];
@@ -120,7 +118,7 @@ final class SettingsInventory
             $keys[self::namesilo($feature)] = ['owner'=>'NameSiloFeatureSettings', 'type'=>'encrypted-json', 'default'=>null];
         }
         foreach ([self::ENOM_TRANSFER=>'Accounts', self::ENOM_RENEWAL=>'Accounts',
-            self::ENOM_MANAGEMENT=>'EnomTestManagement', self::ENOM_LATE_RENEWAL=>'EnomLateRenewal'] as $key=>$owner) {
+            self::ENOM_MANAGEMENT=>'EnomTestManagement'] as $key=>$owner) {
             $keys[$key] = $keys[str_replace('_test_', '_live_', $key)] = ['owner'=>$owner, 'type'=>'encrypted-json', 'default'=>null];
         }
         return $keys;

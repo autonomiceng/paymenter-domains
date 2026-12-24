@@ -23,15 +23,15 @@ expect($account->fresh()->processing_enabled,'Activate enables the authenticated
 same(1,$GLOBALS['enrollmentCalls'],'Activate is local and makes no provider request');
 // Every action still gets a fresh native mount; release completed cyclic Filament trees.
 unset($page);gc_collect_cycles();gc_mem_caches();
-// An unsaved TEST renewal choice must agree with the native billing switches.
+// An unsaved TEST renewal choice must agree with the account's scheduled invoices. Early renewal is a rule for the whole site and approves nothing.
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account->fresh());
 $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
-same(null,$rows['Late renewal']['action'],'Unsupported late renewal has no switch');
+expect(!isset($rows['Late renewal']),'Late renewal is no row while the site keeps it off');
 same('Off',$rows['Renewals']['value'],'A fresh TEST account with billing Off displays Renewals Off');
 foreach([[false,false],[true,false],[false,true],[true,true]] as [$scheduled,$manual]){
     fixtureRules($server, ['scheduled_invoices'=>$scheduled, 'early_renewal'=>$manual]);
-    same($scheduled&&$manual,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::accepted($binding),
-        'An unsaved TEST renewal permission requires both billing switches');
+    same($scheduled,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::accepted($binding),
+        'An unsaved TEST renewal permission follows scheduled invoices');
 }
 // Start the existing toggle/rotation cases from an explicitly reviewed On choice.
 $writes->run($review('test_renewal'),['accept'=>true,'verified'=>true]);

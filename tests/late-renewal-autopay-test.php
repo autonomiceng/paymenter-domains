@@ -22,7 +22,7 @@ class LateRenewalGateway extends MoneyReceiptGateway {
 class_alias(LateRenewalGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 $gateway=Gateway::create(['name'=>'Synthetic late card','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
 $agreement=BillingAgreement::create(['user_id'=>$user->id,'gateway_id'=>$gateway->id,'name'=>'Synthetic card','external_reference'=>'synthetic-only']);
-$server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($server, ['scheduled_invoices'=>true]);
 [$auto,$ab]=$holder('auto');$toggle(true);$auto->service->update(['billing_agreement_id'=>$agreement->id]);$state->price='12.00';Cache::flush();
 $ai=$lateBilling->invoice($auto->id);$ao=Operation::where('invoice_id',$ai->id)->sole();same(0,LateRenewalGateway::$calls,'Scheduled late invoice must not debit');same('pending',$ai->fresh()->status,'Late invoice remains payable');
 $lateBilling->invoice($auto->id);same(0,LateRenewalGateway::$calls,'Scheduler rerun never debits');same(null,(new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization($clock))->renewalAutoPayContext($ai->id),'Overdue invoice grants no gateway retry context');
@@ -43,5 +43,5 @@ $credit=static fn():int=>PricingRule::minor((string)$user->credits()->where('cur
 \Livewire\Livewire::actingAs($user)->test(\App\Livewire\Invoices\Show::class,['invoice'=>$ci->fresh()])->set('selectedMethod','credit')->call('processPayment');
 same(['paid',48548],[$ci->fresh()->status,$credit()],'The customer pays the late invoice with account credit');
 [$renewing]=$holder('credit-scheduled');$state->price='12.00';Cache::flush();config(['settings.credits_auto_use'=>true]);$ri=$lateBilling->invoice($renewing->id);same(['paid',47096],[$ri->fresh()->status,$credit()],'Account credit still pays a scheduled late renewal');
-$toggle(false);expect(!EnomLateRenewal::accepted($ab),'Account switch can be turned Off');
+$toggle(false);expect(!EnomLateRenewal::accepted($ab),'The switch can be turned Off');
 echo "Late renewal manual collection and owner consent passed\n";$nativeSuccessful=true;

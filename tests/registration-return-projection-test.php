@@ -102,7 +102,7 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         $refunds->creditRejected($op->id);$quiet(fn()=>$owners->present($saved->domain->fresh()),$action.':'.$index.': repeated completed render');
         same([$money,$allocations,$sends],[$nativeMoney(),MoneyFacts::evidence($op->fresh()),MoneyReceiptGateway::$sends],'Completed recovery and render preserve money and allocations');
         // After the gateway finished, a malformed bridge still keeps the order in review and a staff repair open.
-        Illuminate\Support\Facades\Mail::fake();fixtureReminders($op->server_id,[]);$notices=new Reminders($clock,$bindings);
+        Illuminate\Support\Facades\Mail::fake();$notices=new Reminders($clock,$bindings);
         $raw=MoneyFacts::stored($op);$repair=fn()=>DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
         foreach($faults as $kind=>$fault){$label=$action.':'.$index.': completed '.$kind;
             MoneyFacts::restore($op,$raw);$refunds->creditRejected($op->id);

@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccoun
 same('succeeded',$reconcile->run($registration->id)->state,'Registration has its confirmed billing anchor');
 $d=$registration->domain()->firstOrFail();$server=$product->server;
 storefrontViews();$session=app('request')->session();
-$server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($server, ['early_renewal'=>true]);
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
 activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$cataloguePorts);
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
@@ -29,7 +29,7 @@ $staff=commerceUser();$role=Role::create(['name'=>'Funding reviewer','permission
 $request=Request::create('/domains/'.$d->id,'GET');$request->setUserResolver(fn()=>$user);$request->setLaravelSession($session);
 $render=fn()=>(new OwnedDomainController($owners))->show($request,$d->id)->render();
 // Renewal On and no renewal invoice yet: the page has no invoice slot, and the list says when an invoice is late. After expiry the list shows Expired.
-$dates=BillingCalendar::dates($d->fresh()->provider_expires_at, ...BillingCalendar::timing($server->fresh()->settings));
+$dates=BillingCalendar::dates($d->fresh()->provider_expires_at, ...BillingCalendar::timing());
 $expires=$d->fresh()->provider_expires_at->format('Y-m-d');$at=$clock->instant;
 expect($d->fresh()->provenance!=='adopted'&&$dates['issue']<$expires,'A registered domain with its renewal invoice issued before expiry');
 $facts=static function(string $day)use($clock,$user,$d,$owners):array {

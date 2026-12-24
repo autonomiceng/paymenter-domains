@@ -37,9 +37,7 @@ for($i=0;$i<11;$i++){
     $unsold=$t->replicate();$unsold->tld='aaa'.chr(ord('a')+$i).'.pro';$unsold->catalogue_facts=null;
     $unsold->catalogue_intent=OfferState::json(['sell'=>false]);$unsold->save();
 }
-$accountRows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals($binding->serverId);
 $r10Check(TldTerms::summary($binding->serverId)===$summary,'Unsold alphabetic catalogue does not change the complete selected TLD summary');
-$r10Check(count(array_filter($accountRows,fn($r)=>str_starts_with($r['label'],'.aaa')))===0,'Unsold TLDs do not add account readiness rows');
 same('1 to 10 years',\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::termYears(range(1,10)),'Contiguous term range is compact');
 $prices=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::termPrices($t);
 $threeYear=collect($prices)->firstWhere('term',3);
@@ -77,25 +75,13 @@ $holding=new Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'clos
 $gift=(new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,'complimentaryRenewal'))->invoke(null,$holding);
 $schema=$gift->getSchema(\Filament\Schemas\Schema::make($page)->statePath('data'))->getComponents(withHidden:true);$text=(string)$schema[array_key_last($schema)]->getContent();
 $r10Check(str_contains(storefrontDom($text)->query('//div[dt="Next annual renewal"]/dd')->item(0)?->textContent??'','$10.99 / year'),'Complimentary dialog retains the domain annual price when customer-request eligibility is closed');
-// A short preview must not evaluate every explicitly unsold catalogue entry.
-$priceQueries=0;DB::listen(static function($query)use(&$priceQueries):void{$priceQueries++;});
-\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals($binding->serverId);$smallQueries=$priceQueries;
-for ($i = 0; $i < 1100; $i++) {
-    $unsold = $t->replicate();
-    $unsold->tld = 'unsold'.strtr((string) $i, '0123456789', 'abcdefghij').'.example';
-    $unsold->catalogue_facts = null;
-    $unsold->catalogue_intent = OfferState::json(['sell' => false]);
-    $unsold->save();
-}
-$priceQueries=0;\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals($binding->serverId);
-$r10Check($priceQueries<=$smallQueries+4,'Ten-row preview skips offer evaluation for explicitly unsold catalogue entries ('.$smallQueries.' vs '.$priceQueries.' queries)');
 // Confirmed annual-only terms and missing facts are different states.
 $originalFacts=$t->fresh()->catalogue_facts;$annual=OfferState::decode($originalFacts);$annual['terms']['register']=[1];
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($annual)]);
-$r10Check(TldTerms::summary($binding->serverId)===$summary,'Confirmed annual terms count as complete selected TLD readiness');
+$r10Check(TldTerms::summary($binding->serverId)===$summary&&\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::terms(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$binding->serverId)->sole())===null,'Confirmed annual terms count as complete selected TLD readiness');
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null]);
-$missingRows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::renewals($binding->serverId);
-$r10Check(collect($missingRows)->contains(fn($r)=>$r['label']==='Unknown term range .aaaa.pro'&&$r['value']==='Missing'),'Missing registrar facts are labeled unknown');
+$terms=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::terms(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$binding->serverId)->sole());
+$r10Check(count(TldTerms::summary($binding->serverId)['attention'])===1&&str_contains((string)$terms['buttons'][0]->getUrl(),'needs_attention'),'Missing registrar facts are a System check that opens the affected TLDs');
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>$originalFacts]);
 $probe->setValue(null,null);
 storefrontViews();require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
