@@ -26,7 +26,7 @@ Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('nobody-by-th
 // Each row's Status word is its record page's head word (P-STA-11).
 staffWordsAgree($viewer,$held,$active,$longHeld);
 // Needs attention lists a stopped sync that needs staff, never one that reads again daily by itself.
-$processing=Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->value('processing_enabled');
+$processing=Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->toBase()->value('processing_enabled');
 Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$active->server_id)->update(['processing_enabled'=>true]);
 $work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,'domain_id'=>$active->id,
     'generation'=>$active->authority_generation,'due_at'=>Carbon\CarbonImmutable::now()->getTimestamp()+86400,'safe_code'=>'read_failed','tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT]);

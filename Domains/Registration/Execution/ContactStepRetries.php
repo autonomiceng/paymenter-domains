@@ -50,13 +50,13 @@ final class ContactStepRetries
     public static function waitsForOrders(Operation $op,?bool $ordersOn=null): bool
     {
         return self::candidate($op)&&self::blocked($op)===null
-            &&!($ordersOn??(bool)\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->value('processing_enabled'));
+            &&!($ordersOn??(bool)\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->first()?->processing_enabled);
     }
     public static function readmit(int $id,Clock $clock): bool
     {
         OperationClaims::outside();$seed=Operation::find($id);
         if(!$seed||!self::candidate($seed)){return false;}
-        if (!\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$seed->server_id)->value('processing_enabled')) { return false; }
+        if (!\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$seed->server_id)->first()?->processing_enabled) { return false; }
         if (AcquisitionRetryProof::ordersOffHold($seed)) { return app(OperationClaims::class)->readmitOrdersOff($id); }
         $retry = AcquisitionResult::continuation($seed);
         if ($retry?->lane !== AcquisitionLane::ContactWait || !$retry->due($clock->now())) { return false; }
