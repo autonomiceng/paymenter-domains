@@ -28,7 +28,7 @@ app()->instance(Clock::class,$clock);
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true,
     'domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
 $setting=$product->server->settings()->firstOrNew(['key'=>EnomTestManagement::KEY]);$setting->encrypted=true;$setting->type='string';
-$setting->value=json_encode(['fingerprint'=>$binding->fingerprint,...EnomTestManagement::protocol()]);$setting->save();
+$setting->value=json_encode(['fingerprint'=>$binding->fingerprint,'feature'=>'management','version'=>1]);$setting->save();
 app()->instance(Runtime::class,new Runtime);app()->instance(ReadLimiter::class,new WireLimit(1000));
 $factory=RuntimeFactory::make($binding,$bindings,$clock,new WriteFeatures(management:true),new WriteAcceptance($binding,catalogue: $GLOBALS['caps']??null),new RenewalAcceptance($binding),
     new TransferPrecheck(new Rdap(static fn()=>null)),static fn()=>['uid'=>'account-enom','token'=>'synthetic-offline-token'],managementAccepted:true,testManagement:true);

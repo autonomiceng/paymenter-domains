@@ -26,15 +26,7 @@ final class EnomTestManagement
         try {
             $s=\App\Models\Server::findOrFail($b->serverId)->settings()->where('key',EnomLive::key($b,self::KEY))->first();
             if($s?->encrypted!==true){return false;}
-            $value=json_decode($s->value,true,8,JSON_THROW_ON_ERROR);
-            if($value===self::consent($b)){return true;}
-            // Recognize receipts issued before account-level consent. Never compare them to the evolving protocol.
-            $legacy=['fingerprint'=>$b->fingerprint,
-                'route'=>Accounts::enomRoute($b),
-                'commands'=>['ModifyNS','SetRegLock','Contacts','SynchAuthInfo','SetHosts','SetDomainSRVHosts','AddDnsSec','DeleteDnsSec'],'interval'=>25];
-            if($value===$legacy){return true;}
-            $legacy['commands'][]='SetRenew';
-            return $value===$legacy;
+            return json_decode($s->value,true,8,JSON_THROW_ON_ERROR)===self::consent($b);
         }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
     /** Consent binds the account, server and environment; releases own protocol details and action guards. */

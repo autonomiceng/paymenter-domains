@@ -31,7 +31,7 @@ $reservation = static function (string $action, array $payload) use ($holding, $
     $binding = $original->capabilities()->binding;
     $setting = $product->server->settings()->firstOrNew(['key' => EnomTestManagement::KEY]);
     $setting->encrypted = true; $setting->type = 'string';
-    $setting->value = json_encode(['fingerprint' => $binding->fingerprint, ...EnomTestManagement::protocol()]);
+    $setting->value = json_encode(['fingerprint' => $binding->fingerprint, 'feature' => 'management', 'version' => 1]);
     $setting->save();
     app()->instance(Runtime::class, new Runtime);
     app()->instance(ReadLimiter::class, new WireLimit(1000));
