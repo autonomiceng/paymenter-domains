@@ -116,16 +116,16 @@ foreach (['invoice-binding-test.php', 'management-privacy-test.php', 'owner-acti
         expect(fixtureHostnameAllowed($name, $fixture), $fixture.' uses a reserved or explicit placeholder name: '.$name);
     }
 }
-// Shipped demo pages cannot use protocol constants or commerce-only placeholders.
+// The panel kit's pages cannot use protocol constants or commerce-only placeholders.
 foreach (['reseller.enom.com', 'foo-placeholder.com'] as $name) {
     expect(!fixtureHostnameAllowed($name, 'PanelKit.php'), 'The panel kit refuses a nonreserved name: '.$name);
 }
 foreach (['fieldnote.example', 'ns1.example.net'] as $name) {
     expect(fixtureHostnameAllowed($name, 'PanelKit.php'), 'The panel kit accepts a reserved name: '.$name);
 }
-// The staff panel kit is a shipped demo page, so the names it shows are reserved too.
+// The staff panel kit is drawn on the demo, so the names it shows are reserved too.
 foreach (['PanelKit.php', 'PanelKitList.php', 'PanelKitHistory.php'] as $page) {
-    foreach (fixtureHostnameLiterals(file_get_contents(dirname(__DIR__).'/Domains/Admin/Pages/'.$page)) as $name) {
+    foreach (fixtureHostnameLiterals(file_get_contents(__DIR__.'/Support/PanelKit/'.$page)) as $name) {
         expect(fixtureHostnameAllowed($name, 'PanelKit.php'), 'The panel kit shows a reserved name: '.$name);
     }
 }

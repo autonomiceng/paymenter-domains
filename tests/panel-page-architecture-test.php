@@ -8,13 +8,13 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\PageType;
 
 /** Built before the page types, 2026-11-13. Remove a page when it moves to its type; never add one. */
 const PAGES_BEFORE_TYPES = [
-    'Pages\PanelKit', 'Pages\WhatYouSell',
+    'Pages\WhatYouSell',
     'Resources\DomainResource\Pages\AdoptDomain',
 ];
 $admin = dirname(__DIR__).'/Domains/Admin';
 $prefix = 'Paymenter\\Extensions\\Servers\\Domains\\Admin\\';
 $files = [...glob($admin.'/Pages/*.php'), ...glob($admin.'/Resources/*/Pages/*.php')];
-expect(count($files) > 20, 'The page folders were read');
+expect(count($files) > 15, 'The page folders were read');
 $typed = static function (string $class): ?string {
     foreach (class_parents($class) as $parent) { if (in_array($parent, PageType::TYPES, true)) { return $parent; } }
     return null;

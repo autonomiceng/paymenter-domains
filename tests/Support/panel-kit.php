@@ -4,6 +4,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__).'/native-app.php';
 require_once __DIR__.'/staff-panel.php';
 require_once __DIR__.'/accounts.php';
+// The kit's pages live beside the tests, outside the package, so nothing loads them by name.
+foreach (['PanelKit','PanelKitDetail','PanelKitHistory','PanelKitList','PanelKitRecords','PanelKitSettings'] as $page) { require_once __DIR__.'/PanelKit/'.$page.'.php'; }
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Route;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{PanelKit,PanelKitDetail,PanelKitHistory,PanelKitList,PanelKitRecords,PanelKitSettings};
