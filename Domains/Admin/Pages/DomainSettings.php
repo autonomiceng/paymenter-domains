@@ -67,7 +67,7 @@ class DomainSettings extends SettingsPage
             Section::make('Renewals',[
                 self::rule('renewal_billing',SiteRuleActions::renewalInvoices())->help('Invoices already issued keep their dates.'),
                 self::reminders(),
-                SettingsRow::toggle('Early renewal',SiteRules::on('early_renewal'),SiteRuleActions::toggle('early_renewal'),'Customers can pay before the scheduled renewal invoice.')->help('The registrar account must be able to send renewals.'),
+                SettingsRow::toggle('Early renewal',$early=SiteRules::on('early_renewal'),SiteRuleActions::toggle('early_renewal'),$early?'Customers can pay before the scheduled renewal invoice.':null)->help('The registrar account must be able to send renewals.'),
                 self::lateRenewal()]),
             Section::make('DNS',$this->dns()),
         ];
@@ -152,7 +152,7 @@ class DomainSettings extends SettingsPage
     {
         $saved=fn(): ?DohEndpoint=>app(DnsResolverSettings::class)->configuration()[0];$custom=fn(Get $get)=>$get('resolver')==='custom';
         $check=static fn(\Closure $endpoint,string $refusal)=>fn()=>static function($attribute,$value,$fail)use($endpoint,$refusal): void {try{$endpoint((string)$value);}catch(\Throwable){$fail($refusal);}};
-        return Action::make('resolver')->modalHeading('Edit DNS resolver')->modalDescription('Only DNS lookups change. Live DNS records stay the same.')->modalSubmitActionLabel('Save')->modalWidth('lg')
+        return Action::make('resolver')->modalHeading('Edit DNS resolver')->modalDescription('Live DNS records stay the same.')->modalSubmitActionLabel('Save')->modalWidth('lg')
             ->visible(fn()=>self::canManageDns())
             ->schema([Radio::make('resolver')->label('DNS resolver')->options(['default'=>'Server default','custom'=>'Custom'])->required()->live()->default(fn()=>$saved()===null?'default':'custom'),
                 TextInput::make('host')->label('Hostname or URL')->required()->maxLength(2048)->visible($custom)->default(fn()=>$saved()?->url??DohEndpoint::HOST)

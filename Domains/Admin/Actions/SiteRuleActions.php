@@ -34,8 +34,8 @@ final class SiteRuleActions
     }
     public static function priceAge(): Action
     {
-        return self::form('price_freshness',[self::number('hours','Hours',CatalogueFreshness::MIN,CatalogueFreshness::MAX,fn()=>SiteRules::read('price_freshness'))
-            ->helperText('Older registrar prices block new orders at every registrar.')]);
+        return self::form('price_freshness',[self::scope(),self::number('hours','Maximum age of synced prices (hours)',CatalogueFreshness::MIN,CatalogueFreshness::MAX,fn()=>SiteRules::read('price_freshness'))
+            ->helperText('Block new orders that use older prices.')]);
     }
     public static function unpaidOrders(): Action
     {
@@ -61,16 +61,16 @@ final class SiteRuleActions
         $days=fn(string $side,string $label)=>TextInput::make($side)->label($label)->required()->maxLength(80)->rule(self::days())
             ->default(fn()=>($saved=ReminderSchedules::read())===null?null:implode(', ',$side==='before'?array_reverse($saved[$side]):$saved[$side]));
         return self::form('reminders',[self::scope(),$days('before','Days before expiry'),$days('after','Days after expiry'),
-            Text::make('Enter days from 0 to 365, separated by commas. Use 0 for the expiry date.')->key('days_help')],
+            Text::make('Separate days with commas. Use 0 for expiry day. Maximum 365.')->key('days_help')],
             fn()=>SiteRules::on('reminders')?null:'Reminder emails will stay off.')->modalHeading('Edit schedule');
     }
     public static function orderReview(): Action
     {
         return self::form('new_account_limits',[self::scope(),
-            TextInput::make('limit')->label('Review orders over (USD)')->numeric()->minValue(0.01)->required()
+            TextInput::make('limit')->label('Hold paid orders over (USD)')->numeric()->minValue(0.01)->required()
                 ->default(fn()=>($saved=NewAccountLimits::read())===null?null:PricingRule::decimal($saved['limit_minor'])),
             self::number('age_days','Payment age (days)',1,36500,fn()=>NewAccountLimits::read()['age_days']??null)
-                ->helperText('Skip review if the customer has a payment older than this.')],null,
+                ->helperText('Skip review if the customer has a qualifying payment older than this.')],null,
             static function(Review $review,array $data):void {
                 $minor=PricingRule::minor((string)$data['limit']);$days=(int)$data['age_days'];
                 $review->input(['age_days'=>$days,'limit_minor'=>$minor]);
@@ -82,7 +82,7 @@ final class SiteRuleActions
     {
         return Action::make('suggested_endings')->modalHeading('Edit suggested TLDs')->modalSubmitActionLabel('Save')->modalWidth('lg')
             ->visible(fn()=>self::can('acceptance'))
-            ->schema([TagsInput::make('endings')->label('TLDs in search order')->reorderable()->placeholder('.net')
+            ->schema([TagsInput::make('endings')->label('TLDs in search order')->reorderable()
                 ->default(fn()=>array_map(static fn(string $ending)=>'.'.$ending,SuggestedEndings::saved()))
                 ->suggestions(fn()=>array_map(static fn(array $row)=>'.'.$row['tld'],array_filter(rescue(fn()=>app(Storefront::class)->endings(),[],false),static fn(array $row)=>$row['terms']!==[])))])
             ->action(static function(array $data,Action $action):void {
