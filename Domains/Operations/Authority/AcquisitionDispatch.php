@@ -184,7 +184,7 @@ final readonly class AcquisitionDispatch
         $attempt = $op->acquisitionAttempt();
         if (!AcquisitionRetryProof::settledRefusalHistory($attempt?->history() ?? [])
             || $attempt?->reply() !== null || $attempt?->decision() !== null || $attempt?->reconciliation() !== null
-            || $op->returnMarked() || array_key_exists('actual', $op->cost ?? [])
+            || $op->returnDecided() || array_key_exists('actual', $op->cost ?? [])
             || array_key_exists('execution', $op->cost ?? []) || array_key_exists('dispatch_attempted_at', $op->policy ?? [])) {
             throw new \DomainException('Prior operation evidence blocks dispatch.');
         }

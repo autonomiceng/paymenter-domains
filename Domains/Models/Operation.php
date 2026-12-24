@@ -80,9 +80,6 @@ class Operation extends Model
     /** Whether the line's initial return was decided. */
     public function returnDecided(): bool { return in_array($this->return_to, ['original_payment', 'account_credit'], true); }
 
-    /** Guards that stopped on a damaged stored return ask this; with no stored copy it is returnDecided(). */
-    public function returnMarked(): bool { return $this->returnDecided(); }
-
     /** Where the initial return goes: 'original_payment', 'account_credit', or null. */
     public function returnTo(): ?string { return $this->returnDecided() ? $this->return_to : null; }
 

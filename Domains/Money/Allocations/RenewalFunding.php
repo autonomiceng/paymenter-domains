@@ -32,7 +32,7 @@ final class RenewalFunding
             || ($r['term'] ?? null) !== (int) $op->term || ($r['product_id'] ?? null) !== (int) $s->product_id
             || ($r['annual_plan_id'] ?? null) !== (int) $s->plan_id || ($r['user_id'] ?? null) !== (int) $s->user_id
             || ($r['order_id'] ?? null) !== (int) $s->order_id
-            || $op->returnMarked()
+            || $op->returnDecided()
             // Original sent-attempt reconciliation retains identity/funding checks, not send eligibility.
             || RenewalEligibility::decide($l, $sent ? RenewalPhase::Settlement : RenewalPhase::Collection, $op) instanceof RenewalCode) { throw new \DomainException('Renewal obligation authority changed.'); }
         foreach ($l['operations'] as $other) {
