@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainSummary, Plain, StaffTime, State};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
 $op=$newTransfer(placeholderComFixtureName('domains-list-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
 $controller=new OwnedDomainController($owners);
@@ -28,6 +29,8 @@ $check=static function(DOMXPath $dom,DOMNode $row,string $case,string|State $exp
 };
 $day=static fn(int $days)=>$clock->now()->setTimezone(new DateTimeZone('UTC'))->modify("$days days")->format('Y-m-d');
 $off=Crypt::encryptString(json_encode(['owner_auto_renew'=>false]));
+// Redemption is read from the registrar and kept with the expiry it was read for.
+$redemption=static fn(string $expiry)=>Crypt::encryptString(json_encode(['redemption'=>['identity'=>ObservationRecords::identity($d->fresh()),'expiry'=>$expiry]]));
 // Domain and acquisition changes, expiry when undated, renewal state, second line.
 $cases=[
     'transfer'=>[[],['state'=>'queued'],DomainListRow::AFTER['transfer'],Plain::On,true],
@@ -38,13 +41,13 @@ $cases=[
     'expiring'=>[['status'=>'active','provider_expires_at'=>$day(10)],['state'=>'succeeded'],null,Plain::On,true],
     'renewal-off'=>[['status'=>'active','provider_expires_at'=>$day(200),'renewal_policy'=>$off],['state'=>'succeeded'],null,Plain::Off,true],
     'expired-off'=>[['status'=>'active','provider_expires_at'=>$day(-1),'renewal_policy'=>$off],['state'=>'succeeded'],null,Plain::Off,false],
-    'redemption-off'=>[['status'=>'redemption','provider_expires_at'=>$day(-40),'renewal_policy'=>$off],['state'=>'succeeded'],null,Plain::Off,false],
+    'redemption-off'=>[['status'=>'active','provider_expires_at'=>$day(-40),'observation'=>$redemption($day(-40)),'renewal_policy'=>$off],['state'=>'succeeded'],null,Plain::Off,false],
     'no-expiry'=>[['status'=>'active'],['state'=>'succeeded'],State::CouldntRead,Plain::On,true],
     // Past its date a row keeps Auto-renew On without the yearly price.
     'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],null,Plain::On,false],
     'adoption'=>[['status'=>'adoption_pending'],['state'=>'succeeded'],State::NotReadYet,Plain::On,false],
 ];
-$base=['status'=>'transfer_pending','provider_expires_at'=>null,'renewal_policy'=>null];
+$base=['status'=>'transfer_pending','provider_expires_at'=>null,'renewal_policy'=>null,'observation'=>$d->getRawOriginal('observation')];
 foreach ($cases as $case=>[$domain,$acquisition,$fallback,$renewal,$second]) {
     DB::table('domains_domains')->where('id',$d->id)->update([...$base,...$domain]);
     DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,...$acquisition]);

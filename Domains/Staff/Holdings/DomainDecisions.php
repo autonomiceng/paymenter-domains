@@ -89,9 +89,8 @@ final class DomainDecisions
     /** The next step alone, for a row whose state already says "Couldn't read". Null for any other sentence. */
     public static function nextStep(?string $said): ?string
     { return match($said){self::UNREADABLE=>self::CHECK_KEY,self::READ_FAILED=>self::LATER,default=>null}; }
-    /** Statuses where the registration exists, so its dates and registrar settings apply. */
-    private const REGISTERED=['active','expired','grace','redemption'];
-    public static function registered(Domain $d): bool { return $d->adoptionPending()||in_array($d->status,self::REGISTERED,true); }
+    /** The registration exists, so its dates and registrar settings apply. */
+    public static function registered(Domain $d): bool { return $d->adoptionPending()||in_array($d->status,Domain::REGISTERED,true); }
     /** Nothing renews on these, so renewal facts do not apply. A cancellation's saved intent stays as a guard and is not shown. */
     public static function ended(Domain $d): bool { return in_array($d->status,['cancelled','registration_rejected','transfer_rejected'],true); }
     /** $notice is the page's notice (notice()) when the page already read it, false when not. $edits is the page's DomainEditActions::for(), whose Auto Pay answer and reader are used again. */
