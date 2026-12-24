@@ -16,8 +16,9 @@ final readonly class OwnedDomainController
     public function index(Request $request)
     {
         $raw=$request->query('q');$search=is_string($raw)?trim(substr($raw,0,253)):'';
-        $raw=$request->query('status');$filter=is_string($raw)&&(isset(DomainStatus::SET[$raw])||$raw==='inactive')?DomainStatus::tab($raw):'';
-        $sort=in_array($request->query('sort'),['expiry','-expiry','name','-name'],true)?$request->query('sort'):'expiry';
+        // An old link to a status opens the tab that status is under.
+        $filter=in_array($request->query('status'),[...DomainStatus::INACTIVE,'inactive'],true)?'inactive':'';
+        $sort=in_array($request->query('sort'),['expiry','-expiry','name','-name'],true)?$request->query('sort'):'';
         $perPage=in_array((int)$request->query('per_page'),[25,50,100],true)?(int)$request->query('per_page'):25;
         // One list: registered domains and pending orders. Status depends on the order, renewal stops
         // and expiry, not only the status column, so chips, filters and sorting work on resolved rows.
@@ -25,11 +26,13 @@ final readonly class OwnedDomainController
         $blank=!$rows;
         if ($search!=='') { $rows=array_filter($rows,fn($row)=>str_contains(strtolower($row->name),strtolower($search))); }
         $current=array_filter($rows,DomainListRow::current(...));
-        $filterCounts=[''=>count($current),...array_count_values(array_filter(array_map(DomainListRow::tab(...),array_values($rows))))];
-        $rows=$filter===''?$current:array_filter($rows,fn($row)=>DomainListRow::tab($row)===$filter);
-        $desc=$sort[0]==='-';$rows=array_values($rows);
+        $filterCounts=[''=>count($current),'inactive'=>count($rows)-count($current)];
+        $rows=$filter===''?$current:array_diff_key($rows,$current);
+        $desc=str_starts_with($sort,'-');$rows=array_values($rows);
         usort($rows,function($a,$b)use($sort,$desc){
-            if (str_contains($sort,'expiry')) { [$x,$y]=[$a->expiry?substr($a->expiry,0,10):null,$b->expiry?substr($b->expiry,0,10):null];
+            // With no sort chosen, what needs the customer leads and the nearest expiry follows.
+            if ($sort===''&&($first=DomainListRow::needsCustomer($b)<=>DomainListRow::needsCustomer($a))) { return $first; }
+            if ($sort===''||str_contains($sort,'expiry')) { [$x,$y]=[$a->expiry?substr($a->expiry,0,10):null,$b->expiry?substr($b->expiry,0,10):null];
                 if (($x===null)!==($y===null)) { return $x===null?1:-1; }
                 if ($x!==$y) { return $desc?strcmp($y,$x):strcmp($x,$y); }
                 return strcmp($a->name,$b->name); }

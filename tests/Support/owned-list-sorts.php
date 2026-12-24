@@ -52,9 +52,35 @@ declare(strict_types=1);
     }
     foreach ([1,2] as $page) {
         $default=$read(['page'=>$page]);
-        same('expiry',$default[1],'Default sort is expiry');
-        same(array_chunk(array_map($name,$expected['expiry']),25)[$page-1],$default[0],'Default expiry has the exact page order');
-        same($default,$read(['sort'=>'bogus','page'=>$page]),'Bogus sort falls back to default expiry on page '.$page);
+        same('',$default[1],'No sort is chosen by default');
+        same(array_chunk(array_map($name,$expected['expiry']),25)[$page-1],$default[0],'With nothing waiting for the customer the default is the expiry order');
+        same($default,$read(['sort'=>'bogus','page'=>$page]),'Bogus sort falls back to the default order on page '.$page);
         same($read(['sort'=>'-name','page'=>$page]),$read(['sort'=>'-name','status'=>'bogus','page'=>$page]),'Bogus status is unfiltered on page '.$page);
     }
+    // Two tabs, Current and Ended. What needs the customer leads the default order, and an old status link opens the tab its status is in.
+    $mixed=commerceUser();$mixedOrder=$clone('orders',(int)$base->service->order_id,['user_id'=>$mixed->id]);
+    $add=static function(string $sld,array $domain)use($clone,$base,$mixed,$mixedOrder):int {
+        $service=$clone('services',(int)$base->service_id,['user_id'=>$mixed->id,'order_id'=>$mixedOrder]);
+        return $clone('domains_domains',(int)$base->id,['user_id'=>$mixed->id,'service_id'=>$service,'domain'=>$sld.'.example.com','reservation_name'=>$sld.'.example.com','sld'=>$sld,'tld'=>'example.com',...$domain]);
+    };
+    $add('tabs-active',['status'=>'active','provider_expires_at'=>'2035-01-01 12:00:00']);
+    $add('tabs-expired',['status'=>'active','provider_expires_at'=>'2020-01-01 12:00:00']);
+    $add('tabs-ended',['status'=>'cancelled','provider_expires_at'=>'2021-01-01 12:00:00']);
+    $waiting=$add('tabs-code',[]);
+    $clone('domains_operations',(int)$base->operations()->where('action','transfer')->value('id'),['domain_id'=>$waiting,'service_id'=>\Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$waiting)->value('service_id'),'operation_key'=>'tabs-code','invoice_item_id'=>null]);
+    $seen=static function(array $query)use($controller,$request,$mixed):array {
+        $r=$request($mixed);$r->query->add($query);$view=$controller->index($r);$dom=storefrontDom($view->render());
+        return ['tabs'=>array_map(fn($a)=>[(int)$a->getElementsByTagName('small')->item(0)->textContent,$a->hasAttribute('aria-current')],iterator_to_array($dom->query('//*[@data-piece="tabs"]/a'))),
+            'rows'=>array_map(fn($a)=>explode('.',trim($a->textContent))[0],iterator_to_array($dom->query('//tbody/tr/td[1]/a'))),
+            'dates'=>array_map(fn($td)=>$td->textContent,iterator_to_array($dom->query('//tbody/tr[1]/td[position()>2]')))];
+    };
+    $current=$seen([]);
+    same([[3,true],[1,false]],$current['tabs'],'Current and Ended are the only tabs, each with its count');
+    same(['tabs-expired','tabs-code','tabs-active'],$current['rows'],'Domains that need the customer lead, then the nearest expiry');
+    same(['tabs-active','tabs-code','tabs-expired'],$seen(['sort'=>'name'])['rows'],'A chosen name sort stays as it is');
+    same(['tabs-expired','tabs-active','tabs-code'],$seen(['sort'=>'expiry'])['rows'],'A chosen expiry sort is by date, undated last');
+    foreach (['active','expired','action_required'] as $status) { same($current,$seen(['status'=>$status]),'An old '.$status.' link opens Current'); }
+    foreach (['cancelled','inactive'] as $status) { $ended=$seen(['status'=>$status]);same([[[3,false],[1,true]],['tabs-ended']],[$ended['tabs'],$ended['rows']],'An old '.$status.' link opens Ended'); }
+    same([true,''],[str_contains($ended['dates'][0],'2021'),$ended['dates'][1]],'An ended domain keeps its recorded expiry and has no auto-renew to show');
+    same([[32,true]],array_map(fn($a)=>[(int)$a->getElementsByTagName('small')->item(0)->textContent,$a->hasAttribute('aria-current')],iterator_to_array(storefrontDom($controller->index($request($owner))->render())->query('//*[@data-piece="tabs"]/a'))),'With nothing ended there is one tab');
 })();

@@ -44,7 +44,6 @@ $cases=[
     'adoption'=>[['status'=>'adoption_pending'],['state'=>'succeeded'],'Under review','Import not confirmed'],
 ];
 $base=['status'=>'transfer_pending','provider_expires_at'=>null,'renewal_policy'=>null];
-$keys=[];$filtersRead=[];
 foreach ($cases as $case=>[$domain,$acquisition,$label,$reason]) {
     DB::table('domains_domains')->where('id',$d->id)->update([...$base,...$domain]);
     DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,...$acquisition]);
@@ -64,28 +63,16 @@ foreach ($cases as $case=>[$domain,$acquisition,$label,$reason]) {
     // The detail page says its reason in the notice instead, so only the list carries it under the state.
     $reasons=['list'=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($list->query('td[@data-label="Status"]//*[contains(@class,"domains-panel-sub")]',$row)))];
     foreach ($reasons as $page=>$lines) { same($reason===null?[]:[$reason],$lines,'Same reason line on the '.$page.': '.$case); }
-    // Status filters count and retain their members, including ended domains under inactive.
-    same([$current,1],array_values($data['filterCounts']),'Numeric tab counts match the rows: '.$case);
-    parse_str((string)parse_url($list->query('//a[contains(@class,"domains-tab")]/@href')->item(0)?->value??'',PHP_URL_QUERY),$first);
-    same('',(string)($first['status']??''),'The first tab opens Current: '.$case);
-    parse_str((string)parse_url($list->query('//a[contains(@class,"domains-tab")]/@href')->item(1)?->value??'',PHP_URL_QUERY),$query);
-    $key=(string)($query['status']??''); same($keys[$label]??$key,$key,'Every '.$label.' case opens the same tab: '.$case); $keys[$label]=$key;
-    same(1,$data['filterCounts'][$key]??null,'The status link selects a counted filter: '.$case);
-    if($case==='cancelled'){same('inactive',$key,'Ended domains use the inactive filter key');}
-    // Cases that resolve to the same row state get the same filtered lists, so only the first one requests them.
-    $state=$data['domains']->items()[0]->statusState;
-    if(isset($filtersRead[$state])){same($filtersRead[$state],$key,'Same state, same tab: '.$case);continue;} $filtersRead[$state]=$key;
-    $filtered=$controller->index($request(['status'=>$key]))->getData();
-    same($key,$filtered['filter'],'The status link selects its filter: '.$case);
-    same([$d->domain],array_map(static fn($row)=>$row->name,$filtered['domains']->items()),'Status filter keeps the domain: '.$case);
-    same(0,$controller->index($request(['status'=>$label==='Active'?'expired':'active']))->getData()['domains']->total(),'Other tabs drop the row: '.$case);
+    // The list has Current, and Ended once a domain has ended. Each counts its rows.
+    same([$current,1-$current],array_values($data['filterCounts']),'Tab counts match the rows: '.$case);
+    $tabs=array_map(static function($href){parse_str((string)parse_url($href->value,PHP_URL_QUERY),$query);return (string)($query['status']??'');},iterator_to_array($list->query('//a[contains(@class,"domains-tab")]/@href')));
+    same($current?['']:['','inactive'],$tabs,'Current stands alone until a domain has ended: '.$case);
 }
-same(count($keys),count(array_unique($keys)),'Each tab has its own filter key');
 // One expiry-day rule for customers and staff: before the date Active, on it Expires today, after it Expired.
 foreach ([1=>'active',0=>'expires_today',-1=>'expired'] as $offset=>$want) {
     DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'active','provider_expires_at'=>$day($offset)]);
     DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,'state'=>'succeeded']);
-    same(1,$controller->index($request(['status'=>$want]))->getData()['domains']->total(),'Customer list files the domain under '.$want.' at '.$offset.' days');
+    same($want,Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::key($controller->index($request())->getData()['domains']->items()[0]->statusState),'Customer list reads '.$want.' at '.$offset.' days');
     same($want,Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($d->fresh())['key'],'Staff read '.$want.' at '.$offset.' days');
 }
 // A real expired domain gets its next step, and never a link to the ticket page that answers 404 when tickets are off.

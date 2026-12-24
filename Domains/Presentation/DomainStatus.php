@@ -38,10 +38,10 @@ final class DomainStatus
         // A confirmed departure: the saved departure record gives the reason (DomainStates::managed).
         'departed' => ['transferred_away', null], 'departed_deleted' => ['deleted', null],
     ];
-    /** Ended domains: the customer list groups them under Inactive, outside the default list. */
+    /** Ended domains: the customer list keeps them under Ended, outside the default list. */
     public const INACTIVE = ['cancelled', 'transferred_away', 'deleted'];
-    /** The customer list tab a status key sits under: ended keys share Inactive, so older ?status=cancelled links open it. */
-    public static function tab(?string $key): ?string { return in_array($key, self::INACTIVE, true) ? 'inactive' : $key; }
+    /** The next step is the customer's own, so these lead the customer's list. */
+    public const CUSTOMER = ['awaiting_payment', 'action_required', 'suspended', 'expires_today', 'expired', 'redemption'];
     public static function expiry(?int $days): array
     {
         $warning = BillingCalendar::expiryWarning($days);
