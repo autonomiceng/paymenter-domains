@@ -86,26 +86,32 @@ same([null,'write_rate_limited'],[$held(),$held()],'A paid order starts right af
 Carbon\Carbon::setTestNow(now()->addSecond());$third=$submit($d->fresh(),$driver,'lock',['locked'=>true]);
 $last=(new RunOperation($third->id))->withFakeQueueInteractions();$last->job->attempts=$last->tries;$last->handle($work);same(false,$last->job->isReleased(),'A job on its last try ends and leaves the change to the scheduler');
 $waits=(new RunOperation($third->id))->withFakeQueueInteractions();$waits->handle($work);
-same(['queued',2],[$third->fresh()->state,$sends()],'The free change waits for the paid order\'s slot');same([true,24],[$waits->job->isReleased(),$waits->job->releaseDelay],'Its job comes back when the slot frees');
+same(['queued',2],[$third->fresh()->state,$sends()],'The free change waits for the paid order\'s slot');same([true,25],[$waits->job->isReleased(),$waits->job->releaseDelay],'Its job comes back a second after the slot ends');
 // The job that came back and a scheduler wake meet: the claim lets one of them send.
-Carbon\Carbon::setTestNow(now()->addSeconds(24));$back=(new RunOperation($third->id))->withFakeQueueInteractions();$scan=(new RunOperation($third->id))->withFakeQueueInteractions();
-$back->handle($work);$scan->handle($work);same(['succeeded',3],[$third->fresh()->state,$sends()],'The change is sent once, right when the slot frees');
+Carbon\Carbon::setTestNow(now()->addSeconds(25));$back=(new RunOperation($third->id))->withFakeQueueInteractions();$scan=(new RunOperation($third->id))->withFakeQueueInteractions();
+$back->handle($work);$scan->handle($work);same(['succeeded',3],[$third->fresh()->state,$sends()],'The change is sent once, right after the slot ends');
 same([false,false],[$back->job->isReleased(),$scan->job->isReleased()],'Neither job comes back again');
-// The ring is full of old rows nobody can move and its cursor has passed a change that was never sent. That change goes out in the next pass; the old rows keep their turn.
-Cache::flush();$fresh=$submit($d->fresh(),$driver,'lock',['locked'=>false]);$row=(array)DB::table('domains_operations')->where('id',$second->id)->first();unset($row['id']);$old=[];
-for($i=0;$i<30;$i++){$old[]=DB::table('domains_operations')->insertGetId([...$row,'operation_key'=>'ring-old-'.$i,'state'=>'held','safe_code'=>'management_unconfirmed']);}
-\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',(int)$d->server_id,['after_id'=>$fresh->id,'pending'=>null]);
+// The slot goes back only to the write that holds it, and only with ten seconds or more left: answers that late leave it to run out.
+$slot='domains-write-slot:'.$b->fingerprint;$late=static function(\Closure $then)use($state,$submit,$d,$driver,$work,$held):array{
+    Cache::flush();Carbon\Carbon::setTestNow(now()->addMinute());$op=$submit($d->fresh(),$driver,'lock',['locked'=>!$state->locked]);$state->afterWrite=$then;
+    (new RunOperation($op->id))->handle($work);return [$op->fresh()->state,$held()];
+};
+same(['succeeded','write_rate_limited'],$late(static fn()=>Carbon\Carbon::setTestNow(now()->addSeconds(16))),'An answer with nine seconds left keeps the slot');
+same(['succeeded','write_rate_limited'],$late(static fn()=>Cache::put($slot,now()->getTimestamp()+60,60)),'A slot another write took meanwhile stays');
+// Old blocked steps fill the first page of both the wake and the ring. A fresh change still goes out in the next pass, and the ring keeps its order.
+Cache::flush();$row=(array)DB::table('domains_operations')->where('id',$second->id)->first();unset($row['id']);$old=[];
+for($i=0;$i<30;$i++){$old[]=DB::table('domains_operations')->insertGetId([...$row,'operation_key'=>'ring-old-'.$i,'domain_id'=>999000+$i,'state'=>'queued','safe_code'=>null,'created_at'=>now()->subDay()]);}
+$fresh=$submit($d->fresh(),$driver,'lock',['locked'=>!$state->locked]);
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',(int)$d->server_id,['after_id'=>0,'pending'=>null]);
 Queue::fake();$woken=static fn()=>Queue::pushed(RunOperation::class)->pluck('operationId')->unique()->values()->all();
 $at=static fn()=>(int)\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::position('operation',(int)$d->server_id)->after_id;
 $clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();
-same([[$fresh->id],$old[24]],[$woken(),$at()],'A change that was never sent goes out in the next pass, and the ring took its 25 old rows as before');
+same([[$fresh->id],$old[24]],[$woken(),$at()],'A fresh change goes out in the next pass, and the ring took its 25 old rows as before');
 $clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();same(0,$at(),'The rest of the old rows get their turn in the pass after');
-// A request with a step still to send comes back for it at once. Here the step it waits for is not there yet.
-DB::table('domains_operations')->whereIn('id',$old)->delete();Cache::flush();$fresh->refresh();$whole=$fresh->policy;
-$fresh->policy=[...$whole,'management'=>[...$whole['management'],'prerequisite'=>['key'=>'step-still-to-send']]];$fresh->save();
-$more=(new RunOperation($fresh->id))->withFakeQueueInteractions();$more->handle($work);
-same(['queued',true,0],[$fresh->fresh()->state,$more->job->isReleased(),$more->job->releaseDelay],'A request with a step still to send comes back for it at once');
-$fresh->policy=$whole;$fresh->save();
+// A change still queued after its run, here because Orders are off, comes back at once, one time.
+DB::table('domains_operations')->whereIn('id',$old)->delete();Cache::flush();$bindings->setProcessing($d->server_id,false);
+$more=(new RunOperation($fresh->id))->withFakeQueueInteractions();$more->handle($work);$bindings->setProcessing($d->server_id,true,static fn()=>null);
+same(['queued',true,0],[$fresh->fresh()->state,$more->job->isReleased(),$more->job->releaseDelay],'A change still queued with a free slot comes back at once');
 // A send without a clear answer keeps the slot its full time.
 $state->apply=false;(new RunOperation($fresh->id))->handle($work);$state->apply=true;
 same(['uncertain','write_rate_limited'],[$fresh->fresh()->state,$held()],'After an unclear answer the next write waits the full time');

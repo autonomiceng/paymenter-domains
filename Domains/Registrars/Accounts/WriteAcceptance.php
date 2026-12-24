@@ -59,9 +59,9 @@ final readonly class WriteAcceptance
     /** Take the account's write slot until the time it gives back, or null when another write has it. A job that meets it can come back then. */
     public static function slot(string $fingerprint, int $seconds): ?int
     { $until = now()->getTimestamp() + $seconds; return Cache::add('domains-write-slot:'.$fingerprint, $until, $seconds) ? $until : null; }
-    /** Give the slot back early. Only the write that took it knows its time, and a slot about to run out is left to do so. */
+    /** Give the slot back early. A free change is answered in about three seconds, so with under ten left the slot runs out by itself and a stalled worker cannot delete the slot of a later write. */
     public static function free(string $fingerprint, int $until): void
-    { if ((int) Cache::get($key = 'domains-write-slot:'.$fingerprint) === $until && $until > now()->getTimestamp() + 1) { Cache::forget($key); } }
+    { if ((int) Cache::get($key = 'domains-write-slot:'.$fingerprint) === $until && $until - now()->getTimestamp() >= 10) { Cache::forget($key); } }
     public function __debugInfo(): array { return []; }
     public function __serialize(): never { throw new \LogicException('Write acceptance is server-only.'); }
 }
