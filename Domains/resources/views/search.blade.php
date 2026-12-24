@@ -32,7 +32,7 @@
     @include('domains::partials.notices', ['fieldKeys' => ['domain'], 'summary' => false])
     @include('domains::partials.order-closed')
     @if (!$endings)
-        <div class="domains-notice domains-notice--warn" role="status"><span class="domains-status domains-tone-warn" aria-hidden="true"></span><div>Domain registration isn’t available right now. Please check back later.</div></div>
+        <x-domains::customer.notice tone="warn">Domain registration isn’t available right now. Please check back later.</x-domains::customer.notice>
     @else
         <form method="GET" action="{{ route('domains.domains.search') }}" role="search" id="domains-register-search" data-register-search>
             @if ($replace)<input type="hidden" name="replace" value="{{ $replace['id'] }}">@endif
@@ -46,7 +46,7 @@
         </form>
 
         @if ($notice)
-            <div class="domains-notice domains-notice--warn" role="status"><span class="domains-status domains-tone-warn" aria-hidden="true"></span><div>{{ $notice }}</div></div>
+            <x-domains::customer.notice tone="warn">{{ $notice }}</x-domains::customer.notice>
         @endif
 
         @if ($replace && count($results) === 1 && $results[0]['domain'] === $replace['name'])
