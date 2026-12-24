@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-// While one registrar change runs, the other rows keep their values and say when they open.
+// While one registrar change runs, the rows it blocks keep their values alone and the running change says when they open.
 require __DIR__.'/Support/management.php';
 [$d,$driver]=$holding(placeholderComFixtureName('customer-waiting-placeholder.com'));
 require __DIR__.'/Support/owner-pages.php';
@@ -17,20 +17,17 @@ expect(!\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvide
 $during=$owners->present($d->fresh(),true)->management;
 expect($during['nameservers']['progress']['pending']??false,'The nameserver change is running');
 same([],array_values(array_diff(array_keys($before),array_keys($during))),'No row disappears while the nameserver change runs');
-$waiting=array_map(fn($section)=>$section['waiting']??'',array_filter($during,fn($section,$key)=>$key!=='nameservers'&&!$section['actions'],ARRAY_FILTER_USE_BOTH));
-expect($waiting!==[],'Other rows wait for the change');
-foreach ($waiting as $key=>$reason) { expect(str_contains($reason,'nameservers change'),'Row says when it opens: '.$key); }
-expect(isset($waiting['lock'])&&!$during['lock']['progress']['pending'],'A row with a finished change of its own waits with the same reason');
-$sheet=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($owners->present($d->fresh(),true));
-same([],array_keys(array_map(fn($key)=>$sheet->action($key),array_keys($waiting)),'support'),'A waiting row asks for no ticket');
+$waiting=array_keys(array_filter($during,fn($section)=>$section['waiting']??false));
+same([],array_values(array_diff(array_keys(array_filter($during,fn($section,$key)=>$key!=='nameservers'&&!$section['actions'],ARRAY_FILTER_USE_BOTH)),$waiting)),'Every other row without a button waits for the change');
+expect(in_array('lock',$waiting,true)&&!$during['lock']['progress']['pending'],'A row with a finished change of its own waits too');
+same(['nameservers'],array_keys(array_filter($during,fn($section)=>isset($section['resumes']))),'Only the running change says when the others open');
 $request=Illuminate\Http\Request::create('/domains/'.$d->id); $request->setUserResolver(fn()=>$user); $request->setLaravelSession(app('request')->session());
 $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($request,$d->id)->render();
 $page=domainPage($html);
-foreach (array_keys($waiting) as $key) {
-    // Auto-renew has a row of its own. SRV, DS, glue and privacy show only in some states (DomainSheet).
-    if (in_array($key,['auto_renew_off','srv','ds','glue','privacy'],true)) { continue; }
-    expect(str_contains($page[$key]['text']??'',$waiting[$key]),'Rendered row stays with its reason: '.$key);
-}
+// Auto-renew has a row of its own. SRV, DS, glue and privacy show only in some states (DomainSheet).
+$shown=array_values(array_diff($waiting,['auto_renew_off','srv','ds','glue','privacy']));expect($shown!==[],'Blocked rows are on the page');
+foreach ($shown as $key) { same([null,false],[$page[$key]['opens'],str_contains($page[$key]['text'],$during['nameservers']['resumes'])],'A blocked row has no button, no ticket and no line of its own: '.$key); }
+expect(str_contains($page['nameservers']['text'],$during['nameservers']['resumes']),'The running change says when the others open');
 $lower=new ReflectionMethod(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class,'lowerKeepingAcronyms');
 foreach (['DNS records'=>'DNS records','WHOIS privacy'=>'WHOIS privacy','DNSSEC'=>'DNSSEC','Transfer lock'=>'transfer lock','Nameservers'=>'nameservers'] as $label=>$want) { same($want,$lower->invoke(null,$label),'Waiting label keeps acronyms: '.$label); }
 // Unsupported settings are filtered before pending work makes supported rows wait.
@@ -52,9 +49,8 @@ $limitedPorts=new \Paymenter\Extensions\Servers\Domains\Management\Changes\Owner
 $limited=new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock,$limitedPorts,$management,$ownerBilling);
 $dto=$limited->present($d->fresh(),true);
 expect(!isset($dto->management['lock']),'An unsupported lock has no DTO row while nameservers are pending');
-$reason=$dto->management['contacts']['waiting']??'';
-expect(str_contains($reason,'nameservers change'),'A supported contacts row still waits');
+same([true,true],[$dto->management['contacts']['waiting']??false,isset($dto->management['nameservers']['resumes'])],'A supported contacts row still waits, and the running change says so');
 $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($limited))->show($request,$d->id)->render();$dom=storefrontDom($html);
 same(0,$dom->query('//*[@id="lock"]')->length,'The unsupported lock is absent from rendered rows');
-expect(str_contains($dom->query('//*[@id="contacts"]')->item(0)?->textContent??'',$reason),'The supported contacts row renders its wait');
+same(1,$dom->query('//*[@id="nameservers"]//*[@data-management-waiting]')->length,'The running change renders the one line');
 $nativeSuccessful=true; echo "Customer rows during a pending change passed.\n";

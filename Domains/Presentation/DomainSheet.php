@@ -52,7 +52,7 @@ final readonly class DomainSheet
             $row === 'auto_renew' => array_key_first($granted),
             $row === 'ds' && !isset($granted['ds_add']) && empty($have['records']) => null,
             $granted !== [] && ($row !== 'dns' || isset($have['records'])) => $row,
-            // A row that waits for another change says so. It needs no ticket.
+            // A row that waits for another change shows its value alone. It needs no ticket.
             default => isset($have['family']['hosting']) ? 'hosting' : (($have['family']['host'] ?? null) === 'ours' && !isset($have['waiting']) ? 'support' : null),
         };
     }

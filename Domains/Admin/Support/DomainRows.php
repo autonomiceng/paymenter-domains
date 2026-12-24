@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Filament\Actions\Action;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, Value};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
 /** A domain's facts (DomainDecisions) as panel rows, for the domain's Detail page. A value the registrar did not return
  * reads Couldn't read, one not read yet Not read yet; On, Off and the other plain words stay plain. An open alert keeps
@@ -33,7 +34,7 @@ final class DomainRows
             $state = Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : ($progress['state'] ?? State::Checking)), Reader::Staff, $progress['text'] === State::Checking->label() ? null : $text);
             return $besideAction ? $row->result($state) : $row->running($state);
         }
-        return $alert ? $row : $row->result(Value::state(match ($progress['tone'] ?? null) { 'danger' => State::Failed, 'warning' => State::NeedsReview, default => State::Completed }, Reader::Staff, $text));
+        return $alert ? $row : $row->result(Value::state(match ($progress['tone'] ?? null) { 'danger' => State::Failed, 'warning' => State::NeedsReview, default => State::Completed }, Reader::Staff, $progress['text'] === ManagementProgress::SAVED ? null : $text));
     }
     /** A fact's value. $sub is the sentence under it. */
     public static function value(array $fact, ?string $sub): Value

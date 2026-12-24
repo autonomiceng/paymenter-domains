@@ -16,7 +16,7 @@
 @isset($form['said'])<p class="domains-error" role="alert">{{ $form['said'] }}</p>@endisset
 <div class="domains-dns-grid">
 @include('domains::management.record-field', ['key' => 'type', 'id' => 'record-type', 'name' => 'record[type]', 'label' => 'Type', 'current' => $type, 'options' => $page->types($form['key']), 'width' => 3])
-@foreach (DnsRecord::fields($type) as $field => [$label, $help])
+@foreach (DnsRecord::fields($type, $row['tag'] ?? null) as $field => [$label, $help])
 @include('domains::management.record-field', ['key' => $field, 'id' => 'record-'.$field, 'name' => 'record['.$field.']', 'label' => $label, 'current' => $row[$field], 'options' => $field === 'protocol' ? ['tcp' => 'TCP', 'udp' => 'UDP'] : (DnsRecord::CHOICES[$field] ?? null),
     'type' => 'text', 'limit' => $field === 'value' ? 2048 : 253, 'autofocus' => $field === $first, 'hint' => isset($form['errors'][$field]) ? null : $help, 'hintId' => $help && !isset($form['errors'][$field]) ? 'record-'.$field.'-hint' : null, 'suffix' => $field === 'name' ? '.'.$domain->name : null, 'width' => $wide[$field], 'half' => in_array($type, ['SRV', 'CAA'], true) && !in_array($field, ['name', 'value'], true)])
 @endforeach

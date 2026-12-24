@@ -255,6 +255,6 @@
 @if ($cap==='dns' && $domain->dnsNotice && empty($section['unavailable']))<span class="domains-row__v domains-row__full domains-sub">{{ $domain->dnsNotice }}</span>@endif
 {{-- The editor lists the records, so the row lists them only without one. --}}
 @if ($inventory && !($section['actions'] ?? []))<div class="domains-row__v domains-row__full">@include('domains::management.dns-inventory')</div>@endif
-@if (!$departurePaused && ($section['waiting'] ?? null))<span class="domains-row__v domains-row__full domains-sub" role="status" data-management-waiting="{{ $cap }}">{{ $section['waiting'] }}</span>@endif
+@if (!$departurePaused && ($section['resumes'] ?? null))<span class="domains-row__v domains-row__full domains-sub" data-management-waiting="{{ $cap }}">{{ $section['resumes'] }}</span>@endif
 </x-domains::customer.settings-row>
 @endforeach

@@ -16,6 +16,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 final class ManagementProgress
 {
     public const UNREADABLE='This change cannot be read. Contact support.';
+    /** A plain change that went through. On a staff row Completed says it alone. */
+    public const SAVED='Saved.';
     public const ACTIONS=['lock','nameservers','contacts','contact_profile','dns','srv','forwarding','auth_code_email',
         'privacy_enable','privacy_disable','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     /** The tail of a failed change's words. OwnedDomains swaps it when the customer can't make the change. */
@@ -116,7 +118,7 @@ final class ManagementProgress
             $op->state==='succeeded' && $op->action==='contact_profile'=>'Details approved. Use the approved details to finish.',
             $op->state==='succeeded' && $op->action==='nameservers' && self::nameserversChanged($op,$d)=>'Nameservers changed after this request. Check them and change them if needed.',
             $op->state==='succeeded' && $op->action==='forwarding'=>'Changes can take up to 72 hours.',
-            $op->state==='succeeded'=>'Saved.',
+            $op->state==='succeeded'=>self::SAVED,
             $op->safe_code==='management_retired'=>'Replaced by your latest choice.',
             $refused=>self::nameserversRefused($op),
             ManagementEvidence::staffFailed($op)=>$op->action==='auth_code_email'?RequestStatus::EMAIL_NOT_CONFIRMED:RequestStatus::NOT_CONFIRMED.self::CHECK_FIRST,

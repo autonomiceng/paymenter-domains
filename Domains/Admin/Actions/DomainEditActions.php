@@ -59,7 +59,7 @@ final class DomainEditActions
         if (isset($m['lock']['actions']['lock'])) { $rows['Transfer lock']=[self::lock($d,$m['lock']['state'])]; }
         $private=$m['privacy']['state']??null;
         if (is_bool($private) && isset($m['privacy']['actions'][$toggle=$private?'privacy_disable':'privacy_enable'])) {
-            $rows['WHOIS privacy']=[self::edit($d,$toggle,self::lockLabel($private),$private?'Turn off WHOIS privacy?':'Turn on WHOIS privacy?',[],fn(array $data)=>[],$private?'The customer’s contact details may become public.':null)];
+            $rows['WHOIS privacy']=[self::edit($d,$toggle,self::lockLabel($private),$private?'Turn off WHOIS privacy?':'Turn on WHOIS privacy?',[],fn(array $data)=>[],$private?'The customer’s contact details may become public.':null,submit:self::lockLabel($private))];
         }
         foreach (['dns'=>'Edit','srv'=>'Edit SRV'] as $kind=>$label) {
             if (empty($m[$kind]['blocked']) && isset($m[$kind]['records'],$m[$kind]['actions'][$kind])) { $rows['DNS records'][]=self::records($d,$kind,$label,$m[$kind]); }
@@ -107,14 +107,14 @@ final class DomainEditActions
             'Registrar: '.$m['registrar'].'. '.($m['risk']??ManagementForms::NAMESERVERS_RISK),['nameservers'=>implode("\n",$m['current']??[])]);
     }
     /** An unknown state needs a choice; a known one has only one next step. */
-    /** The lock button names its one step; with the state unread it is Change. A blocked button reads the same. */
+    /** The lock button names its one step, as the button that confirms it does; with the state unread it is Change. A blocked button reads the same. */
     public static function lockLabel(?bool $state): string
     { return $state===null?'Change':($state?'Turn off':'Turn on'); }
     private static function lock(Domain $d, ?bool $state): Action
     {
         $form=[$state===null?Select::make('locked')->label('Transfer lock')->options(['1'=>'On','0'=>'Off'])->required():Hidden::make('locked'),Hidden::make('opened')];
         return self::edit($d,'lock',self::lockLabel($state),$state===false?'Turn on transfer lock?':'Turn off transfer lock?',$form,
-            fn(array $data)=>['locked'=>(string)($data['locked']??'')],$state===false?null:ManagementForms::lockRisk($d->domain),$state===null?[]:['locked'=>$state?'0':'1'],bound:['opened'=>json_encode($state)]);
+            fn(array $data)=>['locked'=>(string)($data['locked']??'')],$state===false?null:ManagementForms::lockRisk($d->domain),$state===null?[]:['locked'=>$state?'0':'1'],$state===null?'Save':self::lockLabel($state),bound:['opened'=>json_encode($state)]);
     }
     /** @return list<Action> One save freezes all contact steps for either registrar. */
     private static function contacts(Domain $d, array $m): array

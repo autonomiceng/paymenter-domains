@@ -16,11 +16,11 @@ final class DnsRecord
     private const SERVICE = '/^[a-z0-9](?:[a-z0-9-]{0,12}[a-z0-9])?$/D';
     private const LABEL = '[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?';
 
-    /** @return array<string,array{0:string,1:?string}> the form's fields for a type, in order: label and help. */
-    public static function fields(string $type): array
+    /** @return array<string,array{0:string,1:?string}> the form's fields for a type, in order: label and help. A CAA value's help follows the tag. */
+    public static function fields(string $type, ?string $tag = null): array
     {
         $name = ['name' => ['Name', $type === 'CNAME' ? null : 'Leave empty for the domain itself.']];
-        $value = ['value' => [self::TYPES[$type][1], ['CNAME' => 'A name, such as shop.example.com.', 'CAA' => 'Such as letsencrypt.org, or mailto:security@example.com for iodef.'][$type] ?? null]];
+        $value = ['value' => [self::TYPES[$type][1], ['CNAME' => 'A name, such as shop.example.com.', 'CAA' => $tag === 'iodef' ? 'Such as mailto:security@example.com.' : 'Enter the domain without quotes, such as letsencrypt.org.'][$type] ?? null]];
         return match ($type) {
             'CAA' => $name + ['flags' => ['Flags', null], 'tag' => ['Tag', null]] + $value,
             'MX' => $name + $value + ['priority' => ['Priority', 'Lowest is tried first.']],
@@ -98,7 +98,11 @@ final class DnsRecord
                     'ipv6' => 'Enter an IPv6 address, such as 2001:db8::10. To point to a name, choose CNAME.',
                     'host' => 'Enter a name, such as mail.example.com, not an address.',
                     'url' => 'Enter a web address, such as https://example.com.', 'text' => 'Enter the text for this record.',
-                    'caa' => $r['tag'] === 'iodef' ? 'Enter a mailto: or web address, such as mailto:security@example.com.' : 'Enter a certificate authority’s name, such as letsencrypt.org, or ; for none.',
+                    'caa' => match (true) {
+                        $r['tag'] === 'iodef' => 'Enter a web address or an email address starting with mailto:.',
+                        self::caa($r['tag'], trim((string) strstr($v, ';', true))) => 'This form doesn’t support CAA parameters.',
+                        default => 'Enter the certificate authority’s domain, such as letsencrypt.org, or ; to allow none.',
+                    },
                 },
                 default => 'Enter a number from 0 to 65535.',
             };

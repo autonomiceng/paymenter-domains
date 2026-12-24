@@ -385,7 +385,7 @@ final readonly class OwnedDomains
             $all=array_merge(...array_values(array_map(fn($section)=>array_keys($section['actions']),$management)));
             try { $allowed=Runtime::management($d,$this->engine)?->available($d->service->user,$d,$this->ports->forDomain($d),$all,$refused)??[]; } catch (\Throwable) { $allowed=[]; }
             // While one change runs the registrar takes no other (DomainManagement::available refuses with its id), so the rows
-            // the registrar supports keep their values and say when they open.
+            // the registrar supports keep their values alone, and the running change says when they open.
             $forwardPending=$progressBySetting['forwarding']['pending']??false;
             $busy=is_int($refused)?array_key_first(array_filter($progressBySetting,fn($row)=>$row['pending'])):null;
             $busyLabel=$busy===null?null:self::lowerKeepingAcronyms(collect($management)->first(fn($section,$key)=>ManagementProgress::setting($key)===$busy)['label']??str_replace('_',' ',$busy));
@@ -396,8 +396,9 @@ final readonly class OwnedDomains
                 $own=$progressBySetting[ManagementProgress::setting($key)]??null;
                 if ($key==='forwarding' || $forwardPending || !empty($section['unavailable']) || $section['actions'] || ($own['pending']??false)) { continue; }
                 $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);
-                if ($busyLabel!==null && $supported) { $section['waiting']='Available when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' is complete.'; } elseif ($own===null) { unset($management[$key]); }
+                if ($busyLabel!==null && $supported) { $section['waiting']=true; } elseif ($own===null) { unset($management[$key]); }
             } unset($section);
+            foreach ($management as $key=>$section) { if (ManagementProgress::setting($key)===$busy && array_column($management,'waiting')) { $management[$key]['resumes']='Other changes can resume when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' finishes.';break; } }
             $unavailable=!array_filter($management,fn($section)=>$section['actions']) && !array_filter($progressBySetting,fn($row)=>$row['pending']);
         }
         // DNS and SRV records share one setting and one row, so both follow its newest change.
@@ -428,7 +429,7 @@ final readonly class OwnedDomains
         if ($service) { $actions['autoPay']=route('account.payment-methods'); }
         if (OwnerAutoRenew::canKeep($renewalState,$state->calendar,$this->clock->now())) { $actions['keep']=route('domains.domains.keep',$d->id); }
         // Nothing but a restore helps in redemption: every row keeps its value and loses its change and its transfer date.
-        if ($redemption=$state->status[0]==='redemption') { foreach ($management as &$section) { $section['actions']=[];unset($section['waiting'],$section['transferFrom']); } unset($section,$actions['keep']); }
+        if ($redemption=$state->status[0]==='redemption') { foreach ($management as &$section) { $section['actions']=[];unset($section['waiting'],$section['resumes'],$section['transferFrom']); } unset($section,$actions['keep']); }
         try { $dnsCorrection=RegistrationDns::pending($op,$d); } catch (\Throwable) { $dnsCorrection=false; }
         if($d->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
         $last=$renewal!==''&&BillingCalendar::expiryWarning($state->daysLeft)?BillingCalendar::lastDay($d,$this->clock->now()->getTimezone()):null;
