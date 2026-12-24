@@ -56,7 +56,7 @@ final class DefaultNameservers
                         return $hosts===[]?null:new \Illuminate\Support\HtmlString(implode('<br>',array_map('e',[...$hosts,...(self::testNames($hosts)?['(test names, not for real domains)']:[])])));
                     },
                     !Staff::can(DnsTemplateWrites::MANAGE)=>'Ask staff who manage DNS templates to add or enable a compatible template.',
-                    !DnsTemplate::query()->exists()=>'Close this window and select Add DNS template. Enter at least two nameservers and enable the template.',
+                    !DnsTemplate::query()->exists()=>new \Illuminate\Support\HtmlString('Add a template in '.\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestLink(\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource::getUrl('index'),'DNS templates').' first.'),
                     default=>'Enable a DNS template with at least two nameservers or edit one to meet the registrar requirements.',
                 };
                 return [Select::make('profile')->label('DNS template')->required()
