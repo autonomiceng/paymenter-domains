@@ -34,6 +34,7 @@ class DomainSettings extends SettingsPage
     protected static string|\BackedEnum|null $navigationIcon='heroicon-o-cog-6-tooth';
     protected static string|\UnitEnum|null $navigationGroup='Domains';
     protected static ?string $navigationLabel='Settings';
+    protected static ?\Filament\Pages\Enums\SubNavigationPosition $subNavigationPosition=\Filament\Pages\Enums\SubNavigationPosition::Top;
     protected static ?int $navigationSort=3;
     protected static ?string $slug='domain-settings';
     /** The row a link came for. */

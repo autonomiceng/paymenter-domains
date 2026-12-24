@@ -18,6 +18,8 @@ class DomainResource extends Resource
     protected static string|\UnitEnum|null $navigationGroup = 'Domains';
     protected static ?string $navigationLabel = 'Domains';
     protected static ?int $navigationSort = 1;
+    /** Resource pages take the tab position from here, not from a page property. Top, as on the plain pages of the area. */
+    protected static ?\Filament\Pages\Enums\SubNavigationPosition $subNavigationPosition=\Filament\Pages\Enums\SubNavigationPosition::Top;
     /** The menu item stays marked on every tab of the Domains area (StaffTabs::domains) and the pages under them. */
     public static function getNavigationItemActiveRoutePattern(): string|array { return [static::getRouteBaseName().'.*',OperationResource::getRouteBaseName().'.*']; }
     protected static ?string $modelLabel = 'domain';

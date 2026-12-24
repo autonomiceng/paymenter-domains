@@ -53,6 +53,10 @@ foreach($open as [$page,$area,$n]){
     // Tab pages carry no breadcrumb.
     same([],$test->instance()->getBreadcrumbs(),'No breadcrumb: '.$page);
 }
+// The tab row keeps one place across an area on a panel that sets none of its own.
+foreach(array_keys($areas) as $area){
+    same(1,count(array_unique(array_map(fn(array $row)=>$row[0]::getSubNavigationPosition()->value,array_filter($open,fn(array $row)=>$row[1]===$area)))),'One tab position in the area: '.$area);
+}
 same([],\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffTabs::domains('outside'),'A destination outside the tabs has no tab row');
 $marked=fn(string $menu,string $route)=>collect((array)$menu::getNavigationItemActiveRoutePattern())->contains(fn($p)=>\Illuminate\Support\Str::is($p,$route));
 expect($marked(DomainResource::class,OperationResource::getRouteBaseName().'.index') && !$marked(DomainResource::class,DomainSettings::getRouteName()) && !$marked(DomainResource::class,TldResource::getRouteBaseName().'.index'),'Domains menu follows its tabs');

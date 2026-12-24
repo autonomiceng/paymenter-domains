@@ -2,7 +2,6 @@
 // Adapted from Enom 444f31c ListOperations; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages;
-use Filament\Pages\Enums\SubNavigationPosition;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount, StaffTabs};
@@ -22,7 +21,6 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
 class ListOperations extends RecordListPage
 {
     protected static string $resource = OperationResource::class;
-    protected static ?SubNavigationPosition $subNavigationPosition = SubNavigationPosition::Top;
     /** Request-scoped reads of the Orders switches and this reader's grants, so the Status filter and every row's word agree. Protected, so never part of the Livewire snapshot. */
     protected ?array $read = null;
     protected ?\WeakMap $rowStatus = null;
