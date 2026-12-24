@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\{
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, Staff};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices, DomainSlots, StaffDomainStatus};
 use Paymenter\Extensions\Servers\Domains\Holding\History\DomainHistory;
@@ -700,7 +700,7 @@ class ViewDomain extends RecordDetailPage
     private static function complimentaryRenewal(Domain $d): Action
     {
         return Action::make('complimentary_renewal')->label('Complimentary renewal')->color('gray')
-            ->visible(fn()=>self::complimentaryTerms($d)!==[])
+            ->visible(fn()=>AccountPageReads::get(self::class.'.complimentary',(int)$d->id,fn()=>self::complimentaryTerms($d))!==[])
             ->modalHeading('Complimentary renewal')->modalSubmitActionLabel('Confirm complimentary renewal')->modalWidth('3xl')->modalFooterActionsAlignment(\Filament\Support\Enums\Alignment::End)
             ->schema(function()use($d):array {
                 try{$options=app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::class)->complimentaryOptions((int)$d->id,Auth::user());}catch(\Throwable){$options=['terms'=>[]];}

@@ -26,7 +26,9 @@ trait RendersType
     /** The browser title when it must say more than the head, such as the record's account. Null uses the head. */
     protected function browserTitle(): ?string { return null; }
     /** Account and staff checks are read once while the page is drawn. A page's own rendering() calls this one first. */
-    public function rendering(): void { AccountPageReads::begin(); }
+    public function rendering(): void { AccountPageReads::open(); }
+    /** Filament builds the header actions between mount and the drawing, so the first load's reads start here. A later request runs its action first and reads for the drawing afresh. */
+    public function mountRendersType(): void { AccountPageReads::begin(); }
     public function rendered(): void { AccountPageReads::end(); }
     public function exception(): void { AccountPageReads::end(); }
 
