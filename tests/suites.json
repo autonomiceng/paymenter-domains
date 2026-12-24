@@ -84,7 +84,8 @@
     "tests/test_paymenter_pin.py"
   ],
   "package": [
-    "tests/test_package.py"
+    "tests/test_package.py",
+    "tests/test_package_fixture.py"
   ],
   "mariadb": [
     "tests/test_offer_scheduler_mariadb.py",
