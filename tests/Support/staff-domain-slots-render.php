@@ -43,4 +43,29 @@ $set(['provider_expires_at'=>$expiry]);
 // A transfer on its way in, and an order that ended.
 foreach (['transfer-in'=>'transfer_pending','cancelled'=>'cancelled'] as $name=>$status) { $set(['status'=>$status]);$shot($name); }
 $set(['status'=>'active']);
+// Who answers for the domain: our nameservers with records still kept at the registrar, then with hosting, with it suspended, and another provider.
+require_once __DIR__.'/native-commerce.php';require_once __DIR__.'/business-choices.php';require_once __DIR__.'/money-facts.php';
+$site=static function(array $servers)use($actor):void{
+    $template=DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>'Site '.$servers[0],'enabled'=>true,'nameservers'=>$servers,'edited_by'=>$actor->id,'reason'=>'Synthetic default']));
+    fixtureBusinessChoice(Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY,(string)$template->id);
+};
+$moved=['ns1.site.example.net','ns2.site.example.net'];
+$observe(fn(array $p):array=>['sections'=>['nameservers'=>['name'=>$d->domain,'generation'=>$d->authority_generation,'account_fingerprint'=>$d->account_fingerprint,'operation_key'=>'render-ns','at'=>$clock->now()->format(DATE_ATOM),'facts'=>['nameservers'=>$moved]]]+($p['sections']??[])]+$p);
+$site($moved);$shot('dns-ours-unused');
+$plan=commerceHosting();$plan->update(['name'=>'Silver Web Hosting','server_id'=>App\Models\Server::create(['name'=>'Synthetic panel','extension'=>'Synthetic','type'=>'server'])->id]);
+$hosting=App\Models\Service::create(['user_id'=>$d->user_id,'product_id'=>$plan->id,'plan_id'=>$plan->plans()->sole()->id,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
+$hosting->properties()->create(['name'=>'Domain','key'=>'domain','value'=>$d->domain]);
+$shot('dns-hosting');
+$hosting->update(['status'=>'suspended']);$shot('dns-hosting-suspended');
+$hosting->update(['status'=>'cancelled']);$site(['ns1.other.example.net','ns2.other.example.net']);$shot('dns-other');
+$d->fresh()->update(['observation'=>$saved]);
+// A renewal the registrar has not confirmed, for the line under the slots and its link.
+$renewal=$d->operations()->create(['server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
+    'operation_key'=>'render-renewal','action'=>'renew','term'=>1,'state'=>'uncertain','safe_code'=>'reconciliation_required',...MoneyFacts::blank(),'cost'=>[]]);
+Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::record($d->fresh(),'operation_review',$now,(int)$renewal->id);
+$shot('renewal-under-review');
+// Transferred away: the record a confirmed departure saves.
+$policy=$d->fresh()->renewal_policy??[];$policy['departure']=['identity'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($d->fresh()),'reason'=>'other_registrar','note'=>'The customer moved it to another registrar.',
+    'actor_id'=>(int)$actor->id,'confirmed_at'=>gmdate(DATE_ATOM,$now-3600),'absence'=>['identity'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($d->fresh()),'at'=>gmdate(DATE_ATOM,$now-3600)],'registry'=>null,'dns_case'=>null,'invoices'=>[],'credit_minor'=>0];
+$d->fresh()->forceFill(['status'=>'departed','renewal_policy'=>$policy])->saveQuietly();$shot('transferred-away');
 $nativeSuccessful=true;echo "Staff domain page states rendered offline.\n";

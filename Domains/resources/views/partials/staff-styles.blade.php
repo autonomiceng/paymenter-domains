@@ -21,8 +21,8 @@
 .domains-panel-strip .domains-panel-head-fact:before{content:"";position:absolute;inset-block:0;left:-24px;border-left:1px solid var(--panel-line-soft,currentColor)}
 .domains-panel-strip .domains-panel-head-fact>*{font-size:14px;line-height:28px}
 .domains-panel-strip .domains-panel-head-fact>:is(time,.domains-panel-fact,.domains-panel-plain),.domains-panel-strip :is(.domains-panel-head-detail,.domains-panel-head-note){color:var(--panel-fg,inherit)}
-.domains-panel-strip .domains-panel-link{font-weight:400;text-decoration:none}.domains-panel-strip [data-domains-key=invoice]{white-space:nowrap}.domains-panel-strip .domains-panel-nw{display:flex;align-items:center;gap:6px}
-.domains-panel-strip :is(.domains-panel-head-detail,.domains-panel-head-note){flex-basis:100%;overflow-wrap:anywhere;line-height:22px}
+.domains-panel-strip .domains-panel-link{font-weight:400;text-decoration:none}.domains-panel-strip [data-domains-key=invoice]{white-space:nowrap}.domains-panel-nw{display:inline-flex;align-items:center;gap:6px}
+.domains-panel-strip :is(.domains-panel-head-detail,.domains-panel-head-note){display:flex;flex-wrap:wrap;column-gap:8px;flex-basis:100%;overflow-wrap:anywhere;line-height:22px}
 @media(max-width:639px){
 .domains-panel-head-line.domains-panel-strip{display:grid;grid-template-columns:fit-content(50%) minmax(0,1fr);column-gap:16px;align-items:start}
 .domains-panel-strip .domains-panel-head-fact:before{content:none}

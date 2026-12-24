@@ -32,12 +32,18 @@ same(['complete','complete'],[$record['settings']['contacts']['state'],$record['
 same(['listRegisteredNameServers','contactList'],array_values(array_unique(array_diff($asked,['getDomainInfo','dnsListRecords','dnsSecListRecords']))),'Refresh reads glue and contacts');
 same(['complete','complete'],[$record['families']['dns']['state'],$record['families']['ds']['state']],'DNS and DS records are read on outside nameservers');
 $rows=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind');
-foreach (['dns','srv'] as $kind) {
-    same(State::NotSupported,DomainRows::family($rows[$kind])->state,'External DNS has no stale record warning for '.$kind);
-}
+same([null,State::NotSupported],[DomainRows::family($rows['dns'])->state,DomainRows::family($rows['srv'])->state],'External DNS has no stale record warning: its row names who answers');
 // On our nameservers only the owner of the hosting service gets its action.
-$step=static fn(string $reader='customer'):string=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'][$reader];
-$external=$step();$staffExternal=$step('staff');
+$step=static fn():string=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns']['note'];
+$external=$step();
+// Staff read who answers for the domain by the customer's own word. Under it stays only what is kept unused at the registrar, or that the hosting is suspended.
+require_once __DIR__.'/Support/staff-panel.php';require_once __DIR__.'/Support/storefront.php';staffPanel();
+$staffDns=static function(string ...$more)use($d,$user):array{
+    $row=domainPage(Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,...$more]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html())['dns'];
+    Illuminate\Support\Facades\Auth::setUser($user);return $row;
+};
+$named=static fn(array $row,string $who):array=>[$row['value']===$who&&str_ends_with($row['text'],$who),$row['counts'],$row['actions']];
+same([true,[],[]],$named($staffDns(),$external),'Another provider answers: staff read the customer\'s word, with nothing under it and no button');
 $saveTemplate=static function(string $name,array $servers)use($user):void {
     $template=Illuminate\Support\Facades\DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>$name,'enabled'=>true,'nameservers'=>$servers,'edited_by'=>$user->id,'reason'=>'Synthetic default']));
     fixtureBusinessChoice(Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY,(string)$template->id);
@@ -45,7 +51,7 @@ $saveTemplate=static function(string $name,array $servers)use($user):void {
 $saveTemplate('Our nameservers',array_reverse($record['settings']['nameservers']['facts']['nameservers']));
 $opens=static fn():?string=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::of(false,['dns'=>['family'=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns']]])->action('dns');
 same([Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company(),'support'],[$step(),$opens()],'Our nameservers with no hosting name the site and lead the customer to support');
-expect($step('staff')!==$staffExternal,'Staff are not sent to an outside DNS host for records on our own nameservers');
+same([true,[],[]],$named($staffDns(),Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company()),'We answer without hosting: staff read the site\'s name alone');
 require __DIR__.'/Support/owner-pages.php';
 $owners=new OwnedDomains($clock,new OwnerPorts(fn($b)=>$driver),$management);
 $get=Illuminate\Http\Request::create('/domains/'.$d->id);$get->setUserResolver(fn()=>$user);$get->setLaravelSession(app('request')->session());
@@ -100,16 +106,19 @@ foreach (['function','throw'] as $mode) { HostingFixture::$mode=$mode;$linked($h
 HostingFixture::$mode='link';
 $dnsRow=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns'];
 expect(RecordFamilies::value($dnsRow,Reader::Customer)->state===null,'The control panel step is the row\'s value, not a note under Not supported');
-require_once __DIR__.'/Support/staff-panel.php';require_once __DIR__.'/Support/storefront.php';staffPanel();$staffLinks=static fn(string ...$more)=>domainPage(Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,...$more]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html())['dns']['links'];
-expect(str_contains($staffLinks('admin.services.view','admin.services.update')[0]??'','/'.$hosting->id.'/'),'Staff open the hosting service from the DNS records row');
-same([],$staffLinks(),'Staff who cannot edit services get no link to one');
+$hosted=$staffDns('admin.services.view','admin.services.update');
+expect(str_contains($hosted['links'][0]??'','/'.$hosting->id.'/'),'Staff open the hosting service from the DNS records row');
+same([Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company(),false,false],[$hosted['value'],str_contains($hosted['text'],$plan->name),str_contains($hosted['text'],RecordFamilies::SUSPENDED)],'We answer with hosting: the row names the site, never the plan');
+same([],$staffDns()['links'],'Staff who cannot edit services get no link to one');
 $saved=$d->fresh()->observation;$newer=$saved;
 $newer['sections']['nameservers']=['name'=>$d->domain,'generation'=>$d->authority_generation,'account_fingerprint'=>$d->account_fingerprint,'operation_key'=>'moved-ns','at'=>$clock->now()->format(DATE_ATOM),'facts'=>['nameservers'=>['ns1.moved.example.net','ns2.moved.example.net']]];
 $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A confirmed move to other nameservers ends the control panel step before the next full read');
 $newer['record_failure']=['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$clock->now()->format(DATE_ATOM),'code'=>'read_failed'];
 $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A failed read keeps the step for the nameservers in use');
+$own=$saved;$own['sections']['nameservers']=['operation_key'=>'own-ns','facts'=>['nameservers'=>Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($d->registrar_key)->nameservers]]+$newer['sections']['nameservers'];
+$d->fresh()->update(['observation'=>$own]);$atRegistrar=$staffDns();
+same([[0],false],[$atRegistrar['counts'],in_array($atRegistrar['value'],[$external,Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company()],true)],'The registrar answers: the row counts the records in use and names nobody else');
 $d->fresh()->update(['observation'=>$saved]);
-Illuminate\Support\Facades\Auth::setUser($user);
 $ds='//*[@data-domains-key="ds"]|//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]';
 expect($linked($hosting,'/panel/'.$d->domain)->query($ds)->length>0,'Active hosting can enable DNSSEC');
 $hosting->update(['status'=>'suspended']);
@@ -118,6 +127,8 @@ same(0,$linked($basic)->query($ds)->length,'An active plan without a server wins
 same($before,$warnings,'A plan without a server needs no extension lookup');
 $basic->update(['status'=>'suspended']);
 same(0,$linked($hosting)->query($ds)->length,'Suspended hosting leaves an empty DNSSEC row and its editor hidden');
+$suspended=$staffDns();
+same([Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company(),true,false],[$suspended['value'],str_ends_with($suspended['text'],RecordFamilies::SUSPENDED),str_contains($suspended['text'],$plan->name)],'Hosting suspended: the site\'s name, and under it that the hosting is suspended');
 $hosting->update(['status'=>'cancelled']);
 same(0,$linked($basic)->query($ds)->length,'A suspended plan without a server still opens its service and leaves empty DNSSEC hidden');
 $basic->update(['status'=>'cancelled']);$none();
@@ -133,4 +144,6 @@ Illuminate\Support\Facades\Cache::flush();same('refreshed',$observer->run($d->id
 $sections=Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::sections($d->fresh());
 same([1,false,false],[count(Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::forDomain($d->fresh())['dns']??[]),isset($sections['ds']['facts']['records']),Paymenter\Extensions\Servers\Domains\Presentation\DsState::nameserversWait($d->fresh())],'The list can be edited and only the switch waits');
 same(['ds','reply_code:280'],[$d->fresh()->observation['record_hold']['family']??null,$d->fresh()->observation['record_hold']['detail']??null],'The refusal is not hidden');
+$unused=$staffDns();$kept=Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::saved(1,Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::displayName($d->registrar_key));
+same([$external,[1],['view_dns'],true],[$unused['value'],$unused['counts'],$unused['actions'],str_ends_with($unused['text'],$kept.' View saved record')],'A record nobody uses at the registrar is counted under who answers, and its button says it opens the saved copy');
 $nativeSuccessful=true; echo "NameSilo refresh on outside nameservers passed.\n";

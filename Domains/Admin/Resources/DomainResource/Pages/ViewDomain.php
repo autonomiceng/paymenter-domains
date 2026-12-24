@@ -598,8 +598,11 @@ class ViewDomain extends RecordDetailPage
     {
         // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step, and a change that failed keeps its text.
         $checking=in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&!in_array($fact['sub']??null,[DomainDecisions::CHECK_KEY,DomainDecisions::LATER],true)&&empty($fact['stopped'])&&DomainRows::family($family)->waits();
-        if ($fact===null||$checking||$family['read_failed']||($family['state']==='unsupported'&&!isset($fact['progress'])&&!isset($fact['saved']))) {
-            return $this->row($family['label'],['value'=>DomainRows::family($family,$this->shownReads()),'progress'=>$fact['progress']??null],$side);
+        // Other nameservers answer: the row names who, and under it counts what the registrar still keeps. A domain we are checking keeps its own words.
+        $unused=isset($fact['saved'])&&!$this->departureSuspected();
+        if ($fact===null||$checking||$family['read_failed']||$unused||($family['state']==='unsupported'&&!isset($fact['progress'])&&!isset($fact['saved']))) {
+            $kept=$unused&&$fact['saved']&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ?$fact['value']:null;
+            return $this->row($family['label'],['value'=>DomainRows::family([...$family,'unused'=>$kept],$this->shownReads()),'progress'=>$fact['progress']??null,'unused'=>$unused],$side);
         }
         if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }
         if ($family['kind']==='dns'&&$family['state']==='complete') { $fact['asOf']=$family['at']; }
@@ -645,11 +648,12 @@ class ViewDomain extends RecordDetailPage
             $inventory=RecordFamilies::dnsInventory($section,$proof['srv']['value']??[]);
             if ($inventory) {
                 $reason=$this->departureSuspected()?'No longer in this registrar account':(!Staff::can('admin.domains.manage')?'View-only access':null);
-                if ($reason!==null) {
-                    $count=count($inventory);$line=$count.($count===1?' record':' records').' · '.$reason;$old=$fact['value'];
+                $count=count($inventory);$unused=$fact['unused']??false;
+                if ($reason!==null&&!$unused) {
+                    $line=$count.($count===1?' record':' records').' · '.$reason;$old=$fact['value'];
                     $fact['value']=$old instanceof Value?Value::fact(Fact::words($line),$old->sub,$old->subAt):$line;
                 }
-                $view=Sheet::button(Action::make('view_dns')->label('View')->extraAttributes(['aria-label'=>'View '.$label])->modalHeading('Last confirmed DNS records')->modalDescription($stopped)->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                $view=Sheet::button(Action::make('view_dns')->label($unused?'View saved '.($count===1?'record':'records'):'View')->extraAttributes($unused?[]:['aria-label'=>'View '.$label])->modalHeading('Last confirmed DNS records')->modalDescription($stopped)->modalSubmitAction(false)->modalCancelActionLabel('Close')
                     ->modalContent(function()use($section,$inventory){ Staff::requireView(); return view('domains::management.dns-inventory',compact('section','inventory')); }));
                 return DomainRows::row($label,$fact,[$view],besideAction:true)->named($name,'view_dns');
             }

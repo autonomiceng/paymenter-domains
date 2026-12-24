@@ -43,7 +43,7 @@ final class DepartedPage
         $listed = is_string($registry['registrar'] ?? null) && ($registry['at'] ?? null) !== null
             ? 'The public registry listed '.$registry['registrar'].' on '.StaffTime::at(is_int($registry['at']) ? $registry['at'] : (int) strtotime((string) $registry['at'])).'.' : null;
         $rows = [Row::make('Reason', Value::fact(Fact::entered(rtrim(HoldingDeparture::REASONS[$r['reason']], '.')), $listed))];
-        if ($at !== null) { $rows[] = Row::make('Confirmed', Value::fact(Fact::entered(self::staff($r)), StaffTime::at($at))); }
+        if ($at !== null) { $rows[] = Row::make('Confirmed', Value::fact(Fact::date($at, Reader::Staff), 'By '.self::staff($r))); }
         if (is_string($r['note'] ?? null) && trim($r['note']) !== '') { $rows[] = Row::make('Staff note', Value::fact(Fact::entered($r['note']))); }
         foreach (is_array($r['invoices'] ?? null) ? $r['invoices'] : [] as $o) {
             if (!is_array($o) || !is_int($o['invoice_id'] ?? null)) { continue; }

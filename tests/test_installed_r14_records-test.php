@@ -43,5 +43,5 @@ $ds=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($d->fresh(
 $dsHtml=\Filament\Schemas\Schema::make($nativePage)->components([$familyRow->invoke($nativePage,array_column(RecordFamilies::read($d->fresh(),$now)['rows'],null,'kind')['ds'],$ds,[])])->toHtml();
 expect(!str_contains($dsHtml,'Sync this domain')&&str_contains($dsHtml,'data-domains-tone="err"'),'Stopped read: the DS row is red and asks for no sync');
 $glue=array_column(RecordFamilies::read($d->fresh(),$now)['rows'],null,'kind')['glue'];
-expect($glue['state']==='partial'&&!str_contains($glue['staff'],'before editing'),'Stopped read: a partial family asks for no refresh');
+expect($glue['state']==='partial'&&!str_contains($glue['note'],'before editing'),'Stopped read: a partial family asks for no refresh');
 $nativeSuccessful=true;echo "Compact native staff Missing and consistent failed-read guidance passed.\n";
