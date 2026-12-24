@@ -56,7 +56,7 @@ final class TransferInputs
     }
     public static function requireEditable(Operation $op, \DateTimeImmutable $now): void
     {
-        if (array_key_exists('paid_at', $op->policy ?? []) && (!($d = self::deadline($op, $now)) || $now >= $d)) {
+        if (array_key_exists('paid_at', $op->policy ?? []) && !self::beforeDeadline($op, $now)) {
             throw new \DomainException('Transfer input cutoff reached.');
         }
     }

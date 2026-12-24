@@ -108,7 +108,7 @@ final class HeldRelease
         }
         else { if($l['cancel']->contains('service_id',$op->service_id)||!in_array($l['service']->status,['pending','active'],true)) { throw new \DomainException('Service lifecycle changed.'); }
             if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l,spending:true);}if($op->safe_code!==NewAccountLimits::CODE){ContactSetup::validate($op);}
-            if($op->action==='transfer'&&(!TransferInputs::validCode($op->payload['epp']??null)||!($deadline=TransferInputs::deadline($op,$now))||$now>=$deadline)) {
+            if($op->action==='transfer'&&(!TransferInputs::validCode($op->payload['epp']??null)||!TransferInputs::beforeDeadline($op,$now))) {
                 throw new \DomainException('Verified transfer payment and saved code required.'); } }
     }
     /** Reads the decision's facts in the order the checks need them; a fact the decision cannot reach is left at its default. */
