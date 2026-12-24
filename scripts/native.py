@@ -264,8 +264,8 @@ def prepare(source, destination, *, share_vendor=False):
     (destination / ".domains-fixture.json").write_text(
         json.dumps({"commit": COMMIT, "composer_lock_sha256": LOCK_SHA256})
     )
-    if verify(source)[1] != before:
-        raise RuntimeError('Dependency changed while copying the fixture.')
+    # The copy writes the verified archive bytes. Every caller verifies the source against BEFORE again after its
+    # run, which also catches a change made while copying, so a second full verification here only repeats that.
     return before
 
 

@@ -203,14 +203,17 @@ def verify(workers, runtime_snapshot):
 
 
 def pristine_fixture_check(env, original):
+    """The final check of the fixture against its state now. With ORIGINAL, the admitted dependency snapshot, the
+    runner verifies that dependency in the same final guard, walking its whole vendor tree. A fixture whose vendor is
+    that shared tree then reuses the walk while the tree's watch saw no change, instead of walking it again."""
     fixture = Path(env['PAYMENTER_TEST_FIXTURE'])
     vendor = fixture/'vendor'
     vendor_hashes = None if original is None else {name: digest for name, digest in original.items()
                                                   if name.startswith('vendor/')}
     snapshot = prepared_hashes(fixture, vendor_hashes)
-    return partial(native.verify, fixture, fixture_snapshot=snapshot,
-                   shared_vendor=vendor.resolve(strict=True) if vendor.is_symlink() else None,
-                   force_vendor=True)
+    shared = vendor.resolve(strict=True) if vendor.is_symlink() else None
+    return partial(native.verify, fixture, fixture_snapshot=snapshot, shared_vendor=shared,
+                   force_vendor=shared is None or original is None)
 
 
 def case_environment(env: dict[str, str], root: Path, *, keep: frozenset[str] = frozenset()) -> dict[str, str]:

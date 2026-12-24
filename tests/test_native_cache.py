@@ -1,6 +1,11 @@
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 """Reuse only dependency bytes whose complete file identity is unchanged."""
+import contextlib
 import hashlib
+import importlib.util
+import io
+import json
+import mmap
 import os
 from pathlib import Path
 import sys
@@ -8,8 +13,12 @@ import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
 import native
+import test_native
+spec = importlib.util.spec_from_file_location('domains_runner', ROOT / 'scripts/test.py')
+runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
 
 
 class NativeCacheTests(unittest.TestCase):
@@ -110,7 +119,30 @@ class NativeCacheTests(unittest.TestCase):
                 else:
                     self.assertNotEqual(native.admitted_vendor_hashes(root), expected)
 
+    def test_final_guard_walks_an_unchanged_shared_vendor_once_and_refuses_a_mapped_write(self):
+        for write in (False, True):
+            with self.subTest(write=write), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp); (root/'Domains').mkdir(); source = root/'source'; source.mkdir()
+                digest, lock = test_native.NativeGuardTests().fixture(source)
+                fixture, output = root/'fixture', root/'output'; output.mkdir()
 
+                def command(*args, **kwargs):
+                    if write:
+                        # A writer outside the run, through a shared memory mapping that reports no modify event.
+                        with (source/'vendor/autoload.php').open('r+b') as stream, mmap.mmap(stream.fileno(), 0) as mapped:
+                            mapped[:] = b'<?ph!'
+                    return b'', b'', 0, False
+                with mock.patch.object(runner.native, 'ARCHIVE_SHA256', digest), mock.patch.object(runner.native, 'LOCK_SHA256', lock), \
+                     mock.patch.object(runner, 'ROOT', root), mock.patch.object(runner, 'execute', side_effect=command), \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    dependency = (str(source), runner.native.prepare(str(source), fixture, share_vendor=True))
+                    env = {'PAYMENTER_TEST_FIXTURE': str(fixture), 'TMPDIR': str(output)}
+                    with mock.patch.object(runner.native, '_vendor_inventory', wraps=runner.native._vendor_inventory) as walk:
+                        code = runner.run([('native', ['probe'])], env, output, ['native'], {}, dependency)
+                receipt = json.loads((output/'receipt.json').read_text())
+                self.assertEqual((code, receipt['dependency_unchanged']), (1, False) if write else (0, True))
+                # Unchanged, only the dependency check walks the shared tree and the fixture check reuses that walk.
+                self.assertEqual(walk.call_count, 2 if write else 1)
 
 if __name__ == '__main__':
     unittest.main()
