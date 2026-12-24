@@ -11,6 +11,9 @@ One word list for every page. Customers and staff see the same word for the same
 - Every refusal gives the way forward: the control by its name, the person to ask or the linked invoice.
 - Say a fact once on a page, in the same words on every page and in mail. Keep refund, credit and credit note apart.
 - Do not tell staff to reload. Do not send them to logs, a README or a config file.
+- Customers read what happened to a change, never its request number or step counts. Staff read both.
+- History says what a DNS request changed: Added, Edited or Deleted, the record's type and its full name.
+- A row that waits for another change says when it opens and nothing more: no ticket link and no second reason.
 
 ## Words
 
