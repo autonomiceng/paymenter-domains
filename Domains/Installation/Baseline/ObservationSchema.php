@@ -24,6 +24,8 @@ final class ObservationSchema extends TableSchema
                 $t->unsignedBigInteger('manual_due_at')->default(0);
                 $t->string('login_refused', 64)->nullable();
                 $t->unsignedBigInteger('login_refused_at')->nullable();
+                $t->unsignedBigInteger('down_since')->nullable();
+                $t->unsignedBigInteger('down_until')->default(0);
             },
             'domains_observation_work' => static function (Blueprint $t): void {
                 $t->id();
