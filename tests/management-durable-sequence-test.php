@@ -108,7 +108,13 @@ try{$p=$op->policy;$p['management']['sequence']['preimage']=[99];\Paymenter\Exte
 $op->update(['created_at'=>$created->copy()->subSeconds(119)]);
 $reads=$wire->reads;$progress=ManagementProgress::for($d)['dns'];
 same(false,$progress['slow'],'Unclaimed sequence is not slow before the two-minute boundary');
-expect(str_contains($progress['text'],'Saving the remaining changes.'),'Young unclaimed sequence retains its normal progress');
+$staff=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::progress(['dns'=>$progress],'dns');
+same([\Paymenter\Extensions\Servers\Domains\Presentation\State::Queued,3],[$staff['state']??null,$progress['queued']??null],'Staff see the unclaimed request and its remaining change count');
+$account=DB::table('domains_accounts')->where('server_id',$d->server_id);
+$account->update(['processing_enabled'=>false]);
+$paused=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::progress(['dns'=>$progress],'dns');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\State::UnderReview,$paused['state']??null,'Orders off holds the same untouched request');
+$account->update(['processing_enabled'=>true]);
 same($reads,$wire->reads,'Young progress reads only retained facts');
 $op->update(['created_at'=>$created->copy()->subSeconds(120)]);
 $reads=$wire->reads;$progress=ManagementProgress::for($d)['dns'];

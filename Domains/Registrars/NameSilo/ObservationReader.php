@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{Cache,Crypt};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, ManagementRequest};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadFailure;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** Reads DNS and DS on any nameservers: NameSilo keeps both while others answer. */
 final class ObservationReader extends Management
@@ -25,6 +25,7 @@ final class ObservationReader extends Management
         if (count($knownGlue)>50) { throw new \DomainException('Child-host history limit reached.'); }
         $facts=$this->owned($r,$c,$c->observationReply($r->name,'getDomainInfo'));
         $out=array_fill_keys(['dns','srv','ds'],['state'=>'unknown','records'=>[]]);
+        $out['verification']=$facts['verification'];
         $out['glue']=['state'=>'partial','records'=>array_filter($knownGlue,fn($ip)=>$ip!=='')];
         $out['settings']=array_fill_keys(['nameservers','contacts','flags'],['state'=>'unknown','facts'=>[]]);
         try { $ns=ManagementPayload::nameservers(array_map(fn($row)=>$row['nameserver']??null,$facts['nameservers']??[]));
@@ -60,7 +61,7 @@ final class ObservationReader extends Management
             foreach ($ids as $role=>$id) {
                 if (!is_string($id)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)) { continue; }
                 if (!isset($cache[$id])) {
-                    $cache[$id] = $this->profile($r, $c, $id);
+                    $cache[$id] = $this->profile($r, $c, $id, $role==='registrant' && $out['verification']['required']);
                 }
                 $contacts[$role]=$cache[$id];
                 $out['settings']['contacts']=['state'=>'partial','facts'=>['contacts'=>$contacts]];
@@ -74,12 +75,22 @@ final class ObservationReader extends Management
             $out['settings']['contacts']=['state'=>'complete', 'facts'=>['contacts'=>$contacts], 'profile_stamp'=>$stamp];
         }];
         foreach (array_diff_key($reads,$retain) as $family=>$read) { try { $read(); } catch (\Throwable $e) { if (!ReadFailure::family($out,$family,$e)) { break; } } }
+        // A profile can change in place. Reuse a live registrant read, never a retained or shared address.
+        if ($out['verification']['required'] && empty($out['read_ended'])) {
+            $owner=$out['settings']['contacts']['facts']['contacts']['registrant']??null;
+            if (isset($retain['contacts']) && $ids['registrant'] && $c->budget->remaining()) {
+                try { $owner=$this->profile($r,$c,$ids['registrant'],true); }
+                catch (LoginRefused|\PDOException $e) { throw $e; }
+                catch (\DomainException|\RuntimeException) { $owner=null; }
+            }
+            $out['verification']['email']=$owner['email_address']??null;
+        }
         return $out;
     }
-    private function profile(ManagementRequest $r, RequestContext $c, string $id): array
+    private function profile(ManagementRequest $r, RequestContext $c, string $id, bool $live=false): array
     {
         $key = null;
-        if ($c->observationCredential !== null && $r->domainId !== null) {
+        if (!$live && $c->observationCredential !== null && $r->domainId !== null) {
             $utc = $c->now()->setTimezone(new \DateTimeZone('UTC'));
             $key = 'domains.namesilo.contact.'.hash('sha256', implode(':', [$this->binding->serverId, $this->binding->fingerprint,
                 $c->observationCredential, $utc->format('Y-m-d'), $id]));

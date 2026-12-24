@@ -27,6 +27,7 @@ $refused=static function($response,string $why):DOMXPath{
     return storefrontDom($response->getContent());
 };
 // Every type is in one list, by whole name. A page load sends nothing.
+same(false,isset($dnsOpen(['add'=>1])->getOriginalContent()->getData()['page']->types(null)['CAA']),'Enom offers no CAA record');
 $io=count($state->calls);$html=$dnsOpen()->getContent();same(4,count($rows()),'SRV is in the list with the others');same($io,count($state->calls),'Opening the page asks the registrar nothing');
 expect(str_contains(implode("\n",$rows()),'_sip._tcp.'.$name)&&!str_contains(implode("\n",$rows()),'@'),'Names are whole');expect(str_contains($html,'&lt;spaces&gt;'),'A text is escaped');
 // One changed record leaves the others as the registrar has them.

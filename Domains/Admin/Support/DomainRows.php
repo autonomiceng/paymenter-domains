@@ -7,18 +7,18 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, Value};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Reader, State};
 /** A domain's facts (DomainDecisions) as panel rows, for the domain's Detail page. A value the registrar did not return
  * reads Couldn't read, one not read yet Not read yet; On, Off and the other plain words stay plain. An open alert keeps
- * the value and says the alert under it; a change on its way takes the action's place until it finishes. */
+ * the value and says the alert under it; a change in progress takes the place of the edit button but leaves read access. */
 final class DomainRows
 {
     /** One fact row: its value, the line under it, its "?", its alert or change, and at most two actions. */
-    public static function row(string $label, array $fact, array $actions = [], ?string $shown = null): Row
+    public static function row(string $label, array $fact, array $actions = [], ?string $shown = null, bool $besideAction = false): Row
     {
         [$sub, $link] = RegistrarRows::line($fact['sub'] ?? null, 'row_'.substr(md5($label), 0, 6));
         $alert = $fact['value'] !== null && in_array($fact['tone'] ?? null, ['danger', 'warning'], true) && $sub !== null;
         $row = Row::make($shown ?? $label, self::value($fact, $alert ? null : $sub))->key('fact_'.md5($label));
         if ($alert) { $row->result(Value::state($fact['tone'] === 'danger' ? State::Failed : State::NeedsReview, Reader::Staff, $sub)); }
         $progress = $fact['progress'] ?? null;
-        if (is_array($progress)) { self::progress($row, $progress, $alert); }
+        if (is_array($progress)) { self::progress($row, $progress, $alert, $besideAction); }
         $actions = array_values(array_filter([...$actions, $link]));
         $actions = array_slice($actions, 0, Row::MAX_ACTIONS);
         if ($actions !== []) { $row->actions(...$actions); }
@@ -26,10 +26,13 @@ final class DomainRows
         return $row;
     }
     /** A change line on $row: waiting, or its result by tone. A row with an open alert keeps the alert as its result. */
-    public static function progress(Row $row, array $progress, bool $alert = false): Row
+    public static function progress(Row $row, array $progress, bool $alert = false, bool $besideAction = false): Row
     {
         if (($text = RegistrarRows::sentence($progress['text'] ?? null)) === null) { return $row; }
-        if ($progress['waiting'] ?? false) { return $row->running(Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : State::Checking), Reader::Staff, $progress['text'] === State::Checking->label() ? null : $text)); }
+        if ($progress['waiting'] ?? false) {
+            $state = Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : ($progress['state'] ?? State::Checking)), Reader::Staff, $progress['text'] === State::Checking->label() ? null : $text);
+            return $besideAction ? $row->result($state) : $row->running($state);
+        }
         return $alert ? $row : $row->result(Value::state(match ($progress['tone'] ?? null) { 'danger' => State::Failed, 'warning' => State::NeedsReview, default => State::Completed }, Reader::Staff, $text));
     }
     /** A fact's value. $sub is the sentence under it. */

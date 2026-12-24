@@ -39,7 +39,7 @@ foreach (['enom','namesilo'] as $registrar) {
     $dns=$registrar==='enom'?['state'=>'complete','records'=>[['name'=>'@','type'=>'TXT','address'=>' exact ','mx_pref'=>10]]]:
         Dns::inventory(json_encode(['request'=>['operation'=>'dnsListRecords'],'reply'=>['code'=>300,'detail'=>'ok','resource_record'=>[
             ['record_id'=>'A1','type'=>'A','host'=>'example.com','value'=>'8.8.8.8','ttl'=>300,'distance'=>0],
-            ['record_id'=>'CAA1','type'=>'CAA','host'=>'example.com','value'=>'0:issue:ca.example','ttl'=>7207,'distance'=>0],
+            ['record_id'=>'CAA1','type'=>'CAA','host'=>'example.com','value'=>'0:future:ca.example','ttl'=>7207,'distance'=>0],
             ['record_id'=>'SRV1','type'=>'SRV','host'=>'_sip._tcp.example.com','value'=>'5:443:sip.example','ttl'=>600,'distance'=>7]]]]),'example.com');
     same($dns,RecordInventory::family('dns',$dns,$registrar,'example.com'),'Provider inventory retains every proven row, ID and TTL');
     $partial=$dns;$partial['records'][]=['type'=>'A','address'=>'invalid'];
@@ -53,7 +53,7 @@ foreach (['enom','namesilo'] as $registrar) {
     $record['families']['dns']=$dns;$record['settings']=['contacts'=>['state'=>'partial','facts'=>['registrant'=>[]]]];
     same('contacts',RecordInventory::firstIncomplete($record),'Partial contacts cannot certify refresh');
     if ($registrar==='namesilo') {
-        $view=DnsSequence::editor($dns);same(['CAA'],array_column($view['fixed'],'type'),'Only CAA stays read-only');
+        $view=DnsSequence::editor($dns);same(['CAA'],array_column($view['fixed'],'type'),'An unknown CAA tag stays read-only');
         $payload=DnsSequence::replacement($dns,[[['address'=>'1.1.1.1']+$view['records'][0],0],[null,1]]);
         $plan=DnsSequence::plan('example.com',$dns,$payload['records']);same(1,count($plan),'A edit never deletes opaque siblings');same(300,$plan[0]['after']['ttl'],'Observed TTL retained');
     }

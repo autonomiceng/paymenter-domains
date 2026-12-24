@@ -63,14 +63,16 @@ final readonly class DnsPage
     public static function value(array $row): array
     {
         return match($row['type']) {
+            'CAA'=>[$row['flags'].' '.$row['tag'].' "'.addcslashes($row['value'], '"\\').'"',null],
             'SRV'=>[$row['value'].', port '.$row['port'],'Priority '.$row['priority'].', weight '.$row['weight']],
             'MX'=>[$row['value'],'Priority '.$row['priority']],default=>[$row['value'],null],
         };
     }
-    public function question(array $row): string
+    public static function question(array $row,string $domain): string
     {
-        $what='Delete the '.$row['type'].' record for '.ltrim(DnsRecord::owner($row).'.'.$this->domain->name,'.');
+        $what='Delete the '.$row['type'].' record for '.ltrim(DnsRecord::owner($row).'.'.$domain,'.');
         return match($row['type']) {
+            'CAA'=>$what.'?',
             'TXT'=>$what.' with the text '.\Illuminate\Support\Str::limit($row['value'],40,'…').'?',
             'MX'=>$what.' pointing to '.$row['value'].' with priority '.$row['priority'].'?',default=>$what.' pointing to '.self::value($row)[0].'?',
         };

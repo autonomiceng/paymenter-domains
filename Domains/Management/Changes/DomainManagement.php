@@ -41,6 +41,7 @@ final class DomainManagement
     public const LIFECYCLE_HELD='Management lifecycle held.';
     public const PERMISSION_REQUIRED='Management permission required.';
     public const UNSUPPORTED='Management capability unsupported.';
+    private const MOVES_VERIFICATION=['contacts','privacy_enable','privacy_disable'];
     private readonly ManagementAuthority $attempts;
     private ?ManagementGrant $grant = null;
     private ?ManagementGrant $receiptGrant = null;
@@ -192,11 +193,13 @@ final class DomainManagement
             $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l,spending:true):[];
             if(!Cache::add('domains-write-slot:'.$op->account_fingerprint,true,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
             $read = $this->attempts->seal($op, $g->attempt, $ctx, $funding);
-            if (RegistrarRegistry::retainsDiscovery($op->registrar_key) && ManagementProgress::setting($op->action) === 'glue') {
-                $projection = $l['domain']->observation ?? [];
-                $projection['discovery_due']['glue'] = true;
-                $l['domain']->update(['observation'=>$projection]);
+            $seen = $projection = $l['domain']->observation ?? [];
+            if (RegistrarRegistry::retainsDiscovery($op->registrar_key) && ManagementProgress::setting($op->action) === 'glue') { $projection['discovery_due']['glue'] = true; }
+            // From here on the registrar may send its verification link to another address, whatever the reply says.
+            if (isset($projection['facts']['verification']) && in_array($op->action, self::MOVES_VERIFICATION, true)) {
+                $projection['facts']['verification'] = ['email'=>null, 'due'=>null] + $projection['facts']['verification'];
             }
+            if ($projection !== $seen) { $l['domain']->update(['observation'=>$projection]); }
             return $read;
         });
         $this->receiptGrant = $g->sealed($read);

@@ -5,13 +5,13 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/storefront.php';
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 storefrontViews();
-$families=['next_read'=>null,'read_stopped'=>false,'read_code'=>null,'stale'=>false,'at'=>null,'failed_family'=>null,'last_complete_at'=>null,'caa'=>[], 'rows'=>[
+$families=['next_read'=>null,'read_stopped'=>false,'read_code'=>null,'stale'=>false,'at'=>null,'failed_family'=>null,'last_complete_at'=>null,'rows'=>[
     ['label'=>'DNS records','kind'=>'dns','state'=>'unknown','value'=>'Unknown','staff'=>'No current complete read. Sync this domain.','customer'=>'We’re checking these records.','at'=>null,'last_good_at'=>null],
     ['label'=>'Contacts','kind'=>'contacts','state'=>'partial','value'=>'Partial','staff'=>'Registrant returned; some contacts did not. Refresh contacts before editing.','customer'=>'We’re checking the rest.','at'=>null,'last_good_at'=>null],
     ['label'=>'Nameservers','kind'=>'nameservers','state'=>'complete','counted'=>'2 nameservers','staff'=>'2 nameservers checked.','customer'=>'2 nameservers checked.','at'=>null,'last_good_at'=>null],
     ['label'=>'Glue records','kind'=>'glue','state'=>'unsupported','value'=>'Unsupported','staff'=>'No supported read contract.','customer'=>'These records cannot be read here.','at'=>null,'last_good_at'=>null]]];
 $staff=view('domains::management.record-families',['recordFamilies'=>$families,'staff'=>true])->render();
-$section=['inventory'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.10','ttl'=>3600],['name'=>'www','type'=>'CNAME','address'=>'hosting.example.com','ttl'=>300]],'caa'=>[['name'=>'@','value'=>'0 issue "ca.example"','ttl'=>3600]],'actions'=>[]];
+$section=['inventory'=>[['name'=>'@','type'=>'A','address'=>'192.0.2.10','ttl'=>3600],['name'=>'www','type'=>'CNAME','address'=>'hosting.example.com','ttl'=>300],['name'=>'@','type'=>'CAA','address'=>'0 issue "ca.example"','ttl'=>3600]],'actions'=>[]];
 $customer=view('domains::management.dns-inventory',compact('section'))->render();
 $failures=[];
 $check=static function(bool $ok,string $message)use(&$failures):void{if(!$ok){$failures[]=$message;}};

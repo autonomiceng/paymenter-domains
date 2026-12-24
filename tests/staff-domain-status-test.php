@@ -285,6 +285,11 @@ foreach (array_keys(DomainResource::statusOptions()) as $key) {
 $filtered=$caseList()->filterTable('status',['awaiting_payment']);
 expect($filtered->instance()->getTableRecords()->contains('id',$cases['order: unpaid invoice'][0]->id)&&!$filtered->instance()->getTableRecords()->contains('id',$one->id),'Unpaid shows the unpaid order, not an Active domain');
 // One answer on every surface: the list, the heading, the Registration card and the request page.
+$before=$one->fresh()->observation;
+$one->fresh()->update(['observation'=>[...$before??[],'facts'=>['name'=>$one->domain,'generation'=>$one->authority_generation,'account_fingerprint'=>$one->account_fingerprint,'owned'=>true,
+    'verification'=>['required'=>true,'suspension'=>null,'email'=>null,'due'=>'2027-01-04']]]]);
+same(['2027-01-04'],domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$one->id])->html())['verify_by']['dates'],'Staff see the deadline while the address is unread');
+$one->fresh()->update(['observation'=>$before]);
 $oneView=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$one->id])->assertSee('Active')->assertDontSee('Registrar request needs a check');
 $notices=static fn($view):string=>implode(' ',array_column(domainPage($view->html())['notices']??[],'text'));
 expect(str_contains($notices($oneView),'Customer has not paid the invoice. Not sent yet.'),'Domain 1 status notice names the open request');

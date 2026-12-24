@@ -16,11 +16,11 @@ same([0,0],[$dom->query('//tr[@data-read-only]')->length,$supportLink($dom)],'Ed
 // Missing actions still render a read-only inventory without an undefined-key warning.
 $dom=storefrontDom(view('domains::management.dns-inventory',['section'=>['inventory'=>$records]])->render());
 same(1,$supportLink($dom),'An inventory without edit actions links to support');
-// A CAA sibling is always read-only while the A record stays editable.
-$dom=storefrontDom(view('domains::management.dns-inventory',['section'=>['inventory'=>$records,'types'=>['A','CAA'],'actions'=>['dns'=>'/domains/1/dns'],
-    'caa'=>[['name'=>'@','value'=>'0 issue "example.test"','ttl'=>3600]]]])->render());
+// Enom offers no CAA editor.
+$dom=storefrontDom(view('domains::management.dns-inventory',['section'=>['inventory'=>[...$records,['name'=>'@','type'=>'CAA','address'=>'0 issue "example.test"','ttl'=>3600]],
+    'types'=>\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of('enom')->dnsTypes,'actions'=>['dns'=>'/domains/1/dns']]])->render());
 same(0.0,$dom->evaluate('count(//tr[td[@data-label="Type"]="A"][@data-read-only])'),'The editable sibling keeps its control');
-same(1.0,$dom->evaluate('count(//tr[td[@data-label="Type"]="CAA"][@data-read-only])'),'CAA stays read-only even when configured as an editable type');
+same(1.0,$dom->evaluate('count(//tr[td[@data-label="Type"]="CAA"][@data-read-only])'),'Enom CAA stays read-only');
 same(1,$supportLink($dom),'A mixed inventory links read-only customers to support');
 // A type the page can't edit, here TXT, is read-only beside an editable A record when edit actions are present.
 $dom=storefrontDom(view('domains::management.dns-inventory',['section'=>['inventory'=>[...$records,['name'=>'@','type'=>'TXT','address'=>'v=spf1 -all','ttl'=>300]],

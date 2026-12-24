@@ -41,6 +41,8 @@ staffPanel();[$held,$active,$long]=staffData();
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 Illuminate\Support\Facades\Auth::login(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]));
 $pending=Operation::create(['domain_id'=>$active->id,'service_id'=>$active->service_id,'server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'authority_generation'=>$active->authority_generation,'account_fingerprint'=>$active->account_fingerprint,'operation_key'=>'ds-pending-ui','action'=>'ds_add','state'=>'queued','policy'=>['management'=>['action'=>'ds_add']]]);
+Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$active->server_id)->update(['processing_enabled'=>true]);
+$same(State::Queued,DsState::staff($active)['progress']['state']??null,'Staff see the untouched DS request in the queue');
 $fixtureAt=new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);fixtureManagementSeal($pending,$fixtureAt);
 $fact=DsState::staff($active);$same('Checking the result…',$fact['value'],'Staff DS row shows in-flight state');
 $check(str_contains($fact['progress']['text'],'independent registrar read'),'Staff DS row has staff progress words');

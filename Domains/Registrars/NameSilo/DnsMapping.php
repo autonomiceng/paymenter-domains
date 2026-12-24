@@ -40,7 +40,7 @@ final class DnsMapping implements \JsonSerializable
     private static function record(string $domain, #[\SensitiveParameter] array $record): array
     {
         $type = $record['type'] ?? null; $srv = $type === 'SRV';
-        if (!in_array($type, DnsRecord::SHARED, true) || !is_string($record['name'] ?? null)
+        if (!Dns::writable($record) || !is_string($record['name'] ?? null)
             || array_diff(array_keys($record), ['name', 'type', 'address', 'mx_pref', 'record_id', 'ttl', ...($srv ? ['priority', 'weight', 'port', 'target'] : [])])) {
             throw new \DomainException('Unsupported DNS record.');
         }

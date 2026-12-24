@@ -74,7 +74,7 @@ same('idle',$worker->turn($queue,$guard),'Repeated page/scheduler hints are dedu
 $clock->instant=$clock->now()->modify('+1 day');$worker->turn($queue,$guard);
 expect($at!==$d->fresh()->observation['records']['at'],'Daily due turn replaces stale family evidence');
 same($before,$original->fresh()->getAttributes(),'Automatic family reads preserve all original attempt evidence');same($money,$nativeMoney(),'Automatic reads create no financial writes');
-foreach($state->calls as [$command]){expect(str_starts_with($command,'Get')||$command==='CheckNSStatus','Only read commands are sent');}
+foreach($state->calls as [$command]){expect(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::tryFrom($command)!==null,'Only read commands are sent');}
 storefrontViews();
 $recordPage=view('domains::management.record-families',['recordFamilies'=>\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()),'staff'=>true])->render();
 $shownReads=array_map(static fn($n)=>strtotime($n->getAttribute('datetime')),iterator_to_array(storefrontDom($recordPage)->query('//p[contains(@class,"domains-hint")]//time')));

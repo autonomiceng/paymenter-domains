@@ -12,6 +12,21 @@
 /* The invoice keeps its due date beside it; on a phone what follows the head's link has its own line. */
 .domains-panel-head-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 12px}@media(max-width:639px){.domains-panel-head-group:has(.domains-panel-link)~.domains-panel-head-group{display:flex;flex-basis:100%}}
 .domains-panel-head-group:has([data-domains-phone]),[data-domains-wide]+[data-domains-phone]{display:none}@media(max-width:639px){.domains-panel-head-group:has([data-domains-phone]){display:inline-flex}[data-domains-wide]{display:none}[data-domains-wide]+[data-domains-phone]{display:inline}}
+/* Named domain facts sit above their values, with the instruction on its own line. */
+@media(min-width:640px){.domains-panel-page-head>div:has(.domains-panel-strip){flex:1;min-width:0}}
+.fi-header-subheading:has(>.domains-panel-strip){max-width:none}
+.domains-panel-head-line.domains-panel-strip{display:flex;flex-wrap:wrap;gap:12px 48px;margin-top:6px;clip-path:inset(-4px)}
+.domains-panel-strip .domains-panel-head-group{display:contents}
+.domains-panel-strip .domains-panel-head-fact{display:flex;flex-direction:column;align-items:start;position:relative;font-size:13px;line-height:20px;overflow-wrap:anywhere}
+.domains-panel-strip .domains-panel-head-fact:before{content:"";position:absolute;inset-block:0;left:-24px;border-left:1px solid var(--panel-line-soft,currentColor)}
+.domains-panel-strip .domains-panel-head-fact>*{font-size:14px;line-height:28px}
+.domains-panel-strip .domains-panel-head-fact>:is(time,.domains-panel-fact,.domains-panel-plain),.domains-panel-strip .domains-panel-head-detail{color:var(--panel-fg,inherit)}
+.domains-panel-strip .domains-panel-head-detail{flex-basis:100%;overflow-wrap:anywhere;line-height:22px}
+@media(max-width:639px){
+.domains-panel-head-line.domains-panel-strip{display:grid;grid-template-columns:fit-content(50%) minmax(0,1fr);column-gap:16px;align-items:start}
+.domains-panel-strip .domains-panel-head-fact:before{content:none}
+.domains-panel-strip .domains-panel-head-detail{grid-column:1/-1}
+}
 /* A time stays with its AM or PM and its zone. */
 :is(.domains-page-list,.domains-page-history,.domains-page-settings,.domains-page-detail,.domains-dialog,.domains-panel-val) time{white-space:nowrap}
 .domains-title{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0}

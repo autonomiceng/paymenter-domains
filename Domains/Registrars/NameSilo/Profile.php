@@ -4,15 +4,23 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
-use Paymenter\Extensions\Servers\Domains\Management\{Contacts\ContactDetails, Records\DnsRecord};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{PurchaseMapping, RegistrarResult};
 
 final class Profile
 {
+    private const SUSPENSIONS = ['Suspended (no email verification)'=>'email', 'Suspended (default contact values)'=>'contacts', 'Suspended (both cases)'=>'email'];
+    public const WHILE_SUSPENDED = ['discovery', 'contact_profile', 'contacts'];
     public const PRIVACY = PrivacyMode::Free;
     public const NAME = 'NameSilo';
     public const SOURCE = 'namesilo_domain_info';
+    public static function verification(RegistrarResult $info): array
+    {
+        $required=$info->value('private')==='No'
+            ? match ($info->value('email_verification_required')) { 'Yes'=>true,'No'=>false,default=>null } : false;
+        return ['required'=>$required,'suspension'=>self::SUSPENSIONS[$info->value('status')]??null];
+    }
     public static function facts(): RegistrarProfile
     {
         return new RegistrarProfile(
@@ -23,7 +31,7 @@ final class Profile
             dnsSuffix: null, implicitNameservers: false, resetToDefault: false, transferCustomNameservers: true,
             externalPurchaseHosts: true, letterEnding: true,
             nameserverSource: self::SOURCE, privacy: self::PRIVACY, privacyClosed: ['us'],
-            dnsTypes: DnsRecord::SHARED, separateSrv: false,
+            dnsTypes: Dns::TYPES, separateSrv: false,
             dsTypes: ['algorithm'=>[...RegistrarProfile::COMMON_DS['algorithm'],15,16], 'digest_type'=>[...RegistrarProfile::COMMON_DS['digest_type'],4]],
             basicFamilies: ['glue'], glueByHost: false, ipv4GlueOnly: true,
         );

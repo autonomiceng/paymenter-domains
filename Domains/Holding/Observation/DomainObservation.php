@@ -114,7 +114,7 @@ final class DomainObservation
             }
             if ($snapshot || $transfer!==TransferStatus::Unknown) {
                 RenewalOwnership::observe($l['domain'],$snapshot,$this->clock->now()); RenewalRedemption::observe($l['domain'],$snapshot);
-                ObservationProjection::save($l['domain'],$snapshot,$transfer,$this->clock->now());
+                ObservationProjection::save($l['domain'],$snapshot,$transfer,$this->clock->now(),$records['verification']??null);
                 ReadNotices::clear($l['domain'],ReadNotices::LOOKUP_FAILED);
                 // A records read in this run settles the failure itself: complete clears it, incomplete keeps it with the family hold.
                 // A deferred or overflowed records read proves nothing, so the failure stays for the next read.

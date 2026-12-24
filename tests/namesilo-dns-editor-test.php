@@ -25,6 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, OwnerFormValidation, OwnerPorts};
 // A middle change that used its five unsent tries keeps the editor after a settings change, and a fresh save finishes the rest.
+$caa['address']='1:future:ca.example.com';
 $setup('dns-form',[$a,$txt,$caa,$srv]);
 $seed=$submit($d,$driver,'dns',['records'=>[$a,$txt,$cname,$savedSrv]]);Cache::flush();
 same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic seed save completes');
@@ -47,10 +48,11 @@ same('192.0.2.5',$rows[$at('A')]['value'],'The editor shows the confirmed change
 expect($fresh->id!==$op->id,'A fresh save replaces the unsent request');same('management_retired',$op->fresh()->safe_code,'The old request is closed');
 for($i=0;$i<3&&$fresh->fresh()->state!=='succeeded';$i++){Cache::flush();$management->run($fresh->id,$driver);}
 same('succeeded',$fresh->fresh()->state,'The fresh request completes');same(['dnsUpdateRecord','dnsAddRecord'],$wire->writes,'Only the remaining changes are sent');
-// One list with every type we write; CAA is only shown.
+// A saved CAA outside the choices stays readable without a form.
 $restoreSeed();$d=$d->fresh();$wire->writes=[];
 same([['A','','192.0.2.1'],['TXT','','v=spf1 -all'],['SRV','','sip.example.com'],['CNAME','www','example.net']],array_map(fn($row)=>[$row['type'],$row['name'],$row['value']],$form()),'Every record we write is on the form');
-same([['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example.com','mx_pref'=>10]],$section()['fixed'],'A CAA record is only shown');
+$unusual=collect($dnsOpen()->getOriginalContent()->getData()['page']->list)->firstWhere('row.type','CAA');
+same([null,'1','future','ca.example.com'],[$unusual['action'],$unusual['row']['flags'],$unusual['row']['tag'],$unusual['row']['value']],'Unusual flags and tags are preserved');
 expect(!str_contains(json_encode($section()),'original')&&!str_contains(json_encode($section()),'opaque'),'Provider record IDs stay server-side');
 same(5,array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],'count','kind')['dns'],'The row counts every record, read-only ones too');
 $shown=$dnsOpen()->getOriginalContent()->getData()['page']->list;same([5,[]],[count($shown),array_filter($shown,static fn($item)=>array_key_exists('ttl',$item['row']))],'The page has every record, and no TTL');
@@ -80,6 +82,21 @@ $op=$latest();same((int)$staff->id,(int)$op->authorized_by,'The staff save is on
 // Owner and staff progress parity is proven above; the staff request reports through the same polling row.
 same('Request #'.$op->id.': 1 change verified.',(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']['text']??null,'The staff save reports its request progress');
 same($caa,$by('CAA'),'Staff edits keep read-only rows');
+// A customer adds a CAA record, changes only its value and deletes the saved row.
+$add=$dnsSend(['shown'=>'A','record'=>['type'=>'CAA']])->getOriginalContent()->getData()['form']['row'];
+same(['0','issue'],[$add['flags'],$add['tag']],'Default CAA choices');
+$record=array_replace($add,['flags'=>'128','tag'=>'iodef','value'=>'mailto:dns@example.com']);
+$wire->writes=[];$dnsSend(['record'=>$record]);same('succeeded',$drive()->state,'CAA added');
+$key=$dnsKey('CAA',$record['value']);$edit=$dnsOpen(['edit'=>$key])->getOriginalContent()->getData()['form']['row'];
+same($record,$edit,'The editor reopens the saved flags, tag and full value');
+$edit['value']='mailto:admin@example.com';$dnsSend(['key'=>$key,'record'=>$edit]);same('succeeded',$drive()->state,'CAA edited');
+expect(in_array('128:iodef:mailto:admin@example.com',array_column($wire->records,'address'),true),'Changing the value preserves 128');
+$rows=$edited('CAA','mailto:staff@example.com');
+$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']]);
+same('succeeded',$drive()->state,'Staff can edit CAA');
+expect(in_array('128:iodef:mailto:staff@example.com',array_column($wire->records,'address'),true),'Staff preserve flags and tag');
+$dnsSend(['key'=>$dnsKey('CAA','mailto:staff@example.com'),'do'=>'delete']);same('succeeded',$drive()->state,'CAA deleted');
+same([['dnsAddRecord','dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],[$caa]],[$wire->writes,array_values(array_filter($wire->records,fn($r)=>$r['type']==='CAA'))],'Only the chosen CAA changed');
 // A valid save that changes a saved row's type sends that row as new, with the registrar default TTL; other rows stay.
 $rows=$form();$i=array_search('TXT',array_column($rows,'type'),true);expect($i!==false,'A saved TXT row is on the form');
 $others=array_values(array_filter($wire->records,fn($r)=>$r['type']!=='TXT'));$sent=count($wire->writes);$count=$d->operations()->count();

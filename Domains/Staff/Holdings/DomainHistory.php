@@ -129,7 +129,7 @@ final class DomainHistory
         if (is_array($entry)) { return $entry; }
         $dsAction=in_array($entry->action,['ds_add','ds_delete'],true);
         $idle=false;
-        if($dsAction&&$entry->state==='queued'&&$ordersOff){
+        if($dsAction&&$entry->state==='queued'){
             try { $idle=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence::idle($entry); }
             catch (\Illuminate\Contracts\Encryption\DecryptException) { /* Unreadable evidence needs the DS review state. */ }
         }

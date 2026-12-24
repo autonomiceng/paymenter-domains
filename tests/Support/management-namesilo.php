@@ -21,6 +21,7 @@ $managementExchange = static function ($origin, $cmd, $p, $timeout) use ($ms): s
     if ($ms->fault === 'large') { return str_repeat('x',1048577); }
     $reply = ['code'=>300,'detail'=>'synthetic'];
     if ($cmd === 'getDomainInfo') {
+        $reply += $ms->info ?? [];
         $reply += ['created'=>'2020-01-01','expires'=>'2028-01-01','status'=>$ms->fault==='owner'?'Pending':'Active',
             'locked'=>$ms->locked?'Yes':'No', 'private'=>$ms->privacy?'Yes':'No', 'auto_renew'=>$ms->renew?'Yes':'No',
             'nameservers'=>array_map(fn($ns)=>['nameserver'=>$ns],$ms->ns), 'contact_ids'=>$ms->domainIds[$p['domain']] ?? $ms->ids];

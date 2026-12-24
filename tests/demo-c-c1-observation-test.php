@@ -60,7 +60,7 @@ nativeFixtureCases([
         $pin();
         // The runtime resolver drives the dedicated reader through DomainObservation::run, with no registrar writes.
         $wired=new DomainObservation($readBindings,$clock,$budget,$ports,null,static fn($binding)=>new ObservationReader($binding,$exchange));
-        $writes=static fn()=>array_values(array_filter(array_column($state->calls,0),static fn($c)=>!str_starts_with($c,'Get')&&$c!=='CheckNSStatus'));
+        $writes=static fn()=>array_values(array_filter(array_column($state->calls,0),static fn($c)=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::tryFrom($c)===null));
         $state->calls=[];
         $state->dns[]=$caa;$tick();
         $wired->run($d->id,readRecords:true);
@@ -84,7 +84,7 @@ nativeFixtureCases([
         Auth::login(staffUser([Staff::VIEW]));
         // The runtime resolver drives the dedicated reader through DomainObservation::run, with no registrar writes.
         $wired=new DomainObservation($readBindings,$clock,$budget,$ports,null,static fn($binding)=>new ObservationReader($binding,$exchange));
-        $writes=static fn()=>array_values(array_filter(array_column($state->calls,0),static fn($c)=>!str_starts_with($c,'Get')&&$c!=='CheckNSStatus'));
+        $writes=static fn()=>array_values(array_filter(array_column($state->calls,0),static fn($c)=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::tryFrom($c)===null));
         $state->calls=[];$state->fault='GetDomainSRVHosts';$tick();
         $wired->run($d->id,readRecords:true);
         $r=$d->fresh()->observation;same(1,$r['records']['format'],'Wired refresh writes versioned records');
@@ -99,7 +99,7 @@ nativeFixtureCases([
         $wired->run($d->id,readRecords:true);
         $commands=[...array_column($observation->calls,'value'),...array_column(array_slice($state->calls,$recordStart),0)];
         sort($commands);
-        same(['GetContacts','GetDNS','GetDnsSec','GetDomainInfo','GetDomainSRVHosts','GetHosts','GetRegLock','GetRenew','GetWPPSInfo'],
+        same(['GetContacts','GetDNS','GetDnsSec','GetDomainInfo','GetDomainSRVHosts','GetHosts','GetRegLock','GetRenew','GetWPPSInfo','RAA_GetInfo'],
             $commands,'One Enom record observation sent '.implode(', ',$commands));
         expect(!ObservationRecords::held($d->fresh()),'Complete wired refresh clears the hold');
         same($clock->now()->format(DATE_ATOM),ObservationProjection::recordStatus($d->fresh(),$clock->now())['last_complete_at'],'Complete wired refresh advances last complete time');

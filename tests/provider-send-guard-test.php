@@ -39,6 +39,7 @@ foreach([Environment::Test,Environment::Live] as $env){
             ReadCommand::Order=>['OrderID'=>'123'],ReadCommand::Transfer=>['TransferOrderID'=>'123'],
             ReadCommand::Orders=>['BeginDate'=>'10/01/2026','EndDate'=>'10/02/2026','Start'=>1],
             ReadCommand::Transactions=>['StartDate'=>'10/01/2026','EndDate'=>'10/02/2026','StartPosition'=>1],
+            ReadCommand::Verification=>['DomainName'=>'example.com'],
             ReadCommand::HostStatus=>['CheckNSName'=>'ns1.example.com'],
             ReadCommand::ProductPrice=>['TLD'=>'com','ProductType'=>10,'Years'=>1],
             ReadCommand::RetailPricing=>['TLDOnly'=>1,'Years'=>1],
@@ -56,7 +57,7 @@ foreach([Environment::Test,Environment::Live] as $env){
     }
 }
 foreach(['registration'=>['Purchase','ModifyNS','GetDNS'],'transfer'=>['TP_CreateOrder'],'renewal'=>['Extend','UpdateExpiredDomains'],
-    'management'=>array_merge(array_map(fn($c)=>$c->value,ManagementCommand::cases()),['GetDomainInfo','GetDNS','GetContacts','GetRegLock','GetWPPSInfo','GetRenew','GetHosts','GetDomainSRVHosts','GetDnsSec','CheckNSStatus','GetBalance','GetOrderDetail'])] as $role=>$commands){
+    'management'=>array_merge(array_map(fn($c)=>$c->value,ManagementCommand::cases()),['GetDomainInfo','GetDNS','GetContacts','RAA_GetInfo','GetRegLock','GetWPPSInfo','GetRenew','GetHosts','GetDomainSRVHosts','GetDnsSec','CheckNSStatus','GetBalance','GetOrderDetail'])] as $role=>$commands){
     foreach($commands as $command){
         resetWire(['chunks'=>[$purchaseReply]]);$events=[];$exchange($wire,$role)($origin,$command,[],25000);
         same([['enom','test',$command]],$events,'Every runtime role and command invokes guard once');

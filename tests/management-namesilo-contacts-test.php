@@ -26,7 +26,10 @@ $cases['contacts']=static function()use($holding,$submit,$management,$ms,$writes
     $stage->refresh(); $id=$stage->managementAttempt()?->ack['profile_id'];
     expect($stage->profile_fingerprint !== null,'Verified creation claims the provider identity'); $stageNonce=hash('sha256','stage-association'); Cache::flush(); $ms->calls=[]; $ms->apply=false;
     $op=$management->request($user,$d->id,'contacts',$input,$stageNonce,$driver);
+    $seen=$d->fresh()->observation;$seen['facts']['verification']=['required'=>true,'email'=>'old@example.com','due'=>'2027-01-04','suspension'=>null];$d->fresh()->update(['observation'=>$seen]);
     same('uncertain',$management->run($op->id,$driver)->state,'Association ack without readback remains uncertain');
+    $check=$d->fresh()->observation['facts']['verification'];
+    same([true,null,null],[$check['required'],$check['email'],$check['due']],'A sent contact change drops the old destination, not the requirement');
     same(['contactDomainAssociate'],array_column($writes(),0),'Association gets its own one-write grant');
     expect(!isset($op->fresh()->managementAttempt()->reads[0]['facts']['contacts']),'Unconfirmed association retains no desired-as-observed contacts');
     same(null,ManagementProfiles::approved($d),'A used stage is no longer offered');
@@ -38,6 +41,21 @@ $cases['contacts']=static function()use($holding,$submit,$management,$ms,$writes
     Cache::flush(); $ms->route='api'; $ms->apply=true; $newStage=$submit($d,$driver,'contact_profile',$input);
     same('succeeded',$management->run($newStage->id,$driver)->state,'Later matching profile stage');
     same($op->id,$management->request($user,$d->id,'contacts',$input,$stageNonce,$driver)->id,'Retry preserves original stage despite newer matching stage');
+};
+$cases['suspended']=static function()use($holding,$submit,$management,$ms,$writes):void {
+    [$d,$driver,$original]=$holding('suspended');
+    $ms->info=['status'=>'Suspended (default contact values)'];
+    $projection=$d->observation;
+    $projection['facts']['verification']=['required'=>true,'email'=>'old@example.com','suspension'=>'contacts'];
+    $d->update(['observation'=>$projection]);
+    $op=$submit($d,$driver,'contacts',['role'=>'all','contact'=>$original->payload['contacts']['registrant']]);
+    same('queued',$management->run($op->id,$driver)->state,'A suspension still permits contact creation');
+    Cache::flush();
+    same('succeeded',$management->run($op->id,$driver)->state,'Suspended owner can replace the contact');
+    same(['required'=>null,'suspension'=>'contacts'],$d->fresh()->observation['facts']['verification'],'The old address expires before the suspension');
+    Cache::flush();
+    $lock=$submit($d,$driver,'lock',['locked'=>false]);$management->run($lock->id,$driver);
+    same(['contactAdd','contactDomainAssociate'],array_column($writes(),0),'No unrelated write is admitted while suspended');
 };
 $cases['shared-profile']=static function()use($holding,$submit,$management,$ms,$writes,$clock,&$binding):void {
     [$a,$driver,$original]=$holding('shared-a');

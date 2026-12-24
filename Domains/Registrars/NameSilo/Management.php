@@ -130,8 +130,12 @@ class Management extends ManagementProtocol
         if ($r->providerId !== null || CanonicalName::normalize($r->name) !== $r->name) { throw new \DomainException('Domain identity unavailable.'); }
         $request = RegistrarRequest::domainInfo($r->name);
         $info ??= (new ResponseParser)->parse($this->read($r, $c, 'getDomainInfo', $request->parameters()), $request, '');
-        if ($info->outcome !== Outcome::Success || $info->value('status') !== 'Active') { throw new \DomainException('Owned active domain required.'); }
-        return ['locked' => self::flag($info->value('locked')), 'privacy' => self::flag($info->value('private')),
+        $status=$info->value('status');
+        $verification=Profile::verification($info);
+        if ($info->outcome !== Outcome::Success || ($status!=='Active' && (!$verification['suspension'] || !in_array($r->action,Profile::WHILE_SUSPENDED,true)))) {
+            throw new \DomainException('Owned active domain required.');
+        }
+        return ['verification'=>$verification, 'locked' => self::flag($info->value('locked')), 'privacy' => self::flag($info->value('private')),
             'auto_renew' => self::flag($info->value('auto_renew')), 'nameservers' => $info->value('nameservers'), 'contact_ids' => $info->value('contact_ids')];
     }
     private static function flag(mixed $v): ?bool { return match ($v) { 'Yes' => true, 'No' => false, default => null }; }

@@ -28,7 +28,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureChecks, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords,ReadProjection};
+use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** One domain: its own state in the head, then its sections as rows, with Activity beside them and History as a tab.
@@ -106,6 +107,9 @@ class ViewDomain extends RecordDetailPage
         if (($r=DepartedPage::record($d))!==null) { [$note,$confirmed]=DepartedPage::head($d,$r); $head->note($note); return $confirmed===null?$head:$head->detail($confirmed); }
         if (!$this->departureSuspected()) {
             foreach ($this->slots() as $slot=>$fact) { ($slot==='invoice'&&$fact['url']?$head->link($fact['value'],$fact['url']):$head->fact($fact['label'],$fact['value']===Plain::On->label()?Plain::On:Fact::names([$fact['value']]),$slot==='due'))->named($slot,$fact['state'],$fact['date']); if ($slot==='expires'&&($restored=$this->getAction('restored',false))?->isVisible()) { $head->action($restored->extraAttributes(['data-domains-key'=>'restored'])); } }
+            $check=in_array($this->headState(),[State::ActionRequired,State::Suspended],true)?ObservationRecords::verification($d):[];
+            if ($due=$check['due']??null) { $head->fact('Email verification due',Fact::day($due))->named('verify_by'); }
+            if ($line=DomainPage::verification($check,Reader::Staff)) { $head->detail($line); }
             return $head;
         }
         return $head->note('Not in our registrar account.');
@@ -558,13 +562,13 @@ class ViewDomain extends RecordDetailPage
     private const READ_FACTS=['Contacts','Nameservers','Glue records','DNS records','In registrar account','Transfer lock','WHOIS privacy','Email auth code','Registrar auto-renew'];
     private function recordsLate(Domain $d): bool
     { return !DomainDecisions::ended($d)&&$this->familyState()['notice']!==null; }
-    /** DNS: when the registrar was read, any departure check, then its rows and the read-only CAA records. @param array<string,Row> $records */
+    /** DNS: when the registrar was read, any departure check, then its rows. @param array<string,Row> $records */
     private function recordFamilies(array $records, ?Row $notice): Section
     {
         $state=$this->familyState();
-        $view=fn(string $part)=>Partial::make('domains::management.record-families',['recordFamilies'=>$state,'staff'=>true,'part'=>$part,'readScheduling'=>!DomainDecisions::ended($this->getRecord()),'summarised'=>$this->recordsLate($this->getRecord()),'departure'=>$this->departureSuspected()],'record-families-'.$part);
+        $head=Partial::make('domains::management.record-families',['recordFamilies'=>$state,'staff'=>true,'headOnly'=>true,'readScheduling'=>!DomainDecisions::ended($this->getRecord()),'summarised'=>$this->recordsLate($this->getRecord()),'departure'=>$this->departureSuspected()],'record-families-head');
         $rows=array_filter($records,fn(string $label)=>in_array($label,DomainDecisions::SECTIONS[self::HELD_SECTION],true)&&$this->sheet()->shows(self::ROWS[$label]),ARRAY_FILTER_USE_KEY);
-        return Section::make(self::HELD_SECTION,[...($notice?[$notice]:[]),$view('head'),...($this->departureSuspected()?$this->departureCheck():[]),...array_values($rows),$view('tail')]);
+        return Section::make(self::HELD_SECTION,[...($notice?[$notice]:[]),$head,...($this->departureSuspected()?$this->departureCheck():[]),...array_values($rows)]);
     }
     /** One row per registrar record family, by label: its saved values, its DNSSEC state, its read state and its edit buttons. @return array<string,Row> */
     private function familyRows(Domain $d, array $facts, array $edits): array
@@ -585,7 +589,7 @@ class ViewDomain extends RecordDetailPage
     /** One registrar records read per render, shared by the records section and the Last sync row. */
     private ?array $families=null;
     private function familyState(): array
-    { return $this->families??=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($this->getRecord(),app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()); }
+    { return $this->families??=RecordFamilies::read($this->getRecord(),app(Clock::class)->now()); }
     /** The read times the records head says (record-families partial), which the rows below then leave out. */
     private function shownReads(): array { return [$this->recordsLate($this->getRecord())?null:$this->familyState()['at'],$this->familyState()['last_complete_at']]; }
     /** A family row: the saved value with the family's read state under it when the read is not complete, or the read
@@ -634,10 +638,28 @@ class ViewDomain extends RecordDetailPage
         $key=['Transfer lock'=>'locked','WHOIS privacy'=>'privacy','Registrar auto-renew'=>'auto_renew'][$label]??null;
         if ($key) { $fact['confirmed']=$this->familyState()['switches'][$key]??null; $fact['shownReads']=$this->shownReads(); }
         $name=self::ROWS[$label]??self::STAFF_ROWS[$label]??(array_search($label,self::SLOTS,true)?:null);
+        $stopped=$name==='dns'&&$this->departureSuspected()&&\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()?DepartureChecks::dnsStopped($this->getRecord()):null;
+        if ($stopped!==null) { $stopped.=" Confirm doesn't change DNS."; }
+        if ($name==='dns' && ($stopped!==null || $waiting || !$side || isset($this->blocked[$label]))) {
+            try { $proof=ReadProjection::confirmed($this->getRecord(),app(Clock::class)->now()); }
+            catch (\Illuminate\Contracts\Encryption\DecryptException) { $proof=[]; }
+            $section=['inventory'=>$proof['dns']['value']??[],'unavailable'=>true,'historical_at'=>$this->familyState()['read_failed']?($proof['dns']['at']??null):null];
+            $inventory=RecordFamilies::dnsInventory($section,$proof['srv']['value']??[]);
+            if ($inventory) {
+                $reason=$this->departureSuspected()?'No longer in this registrar account':(!Staff::can('admin.domains.manage')?'View-only access':null);
+                if ($reason!==null) {
+                    $count=count($inventory);$line=$count.($count===1?' record':' records').' · '.$reason;$old=$fact['value'];
+                    $fact['value']=$old instanceof Value?Value::fact(Fact::words($line),$old->sub,$old->subAt):$line;
+                }
+                $view=Sheet::button(Action::make('view_dns')->label('View')->extraAttributes(['aria-label'=>'View '.$label])->modalHeading('Last confirmed DNS records')->modalDescription($stopped)->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                    ->modalContent(function()use($section,$inventory){ Staff::requireView(); return view('domains::management.dns-inventory',compact('section','inventory')); }));
+                return DomainRows::row($label,$fact,[$view],besideAction:true)->named($name,'view_dns');
+            }
+        }
         $row=DomainRows::row($label,$fact,$side,self::SHOWN[$label]??null)->named($name,$name===null?null:$this->sheet()->action($name));
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
             // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit and Edit SRV are muted.
-            if ($label==='DNS records'&&\Paymenter\Extensions\Servers\Domains\Admin\Actions\DepartureConfirm::allowed()&&($stopped=DepartureChecks::dnsStopped($this->getRecord()))!==null) { return $row->blocked($stopped." Confirm doesn't change DNS."); } if ($label==='Renewal'&&($this->cachedActions['resume']??null)?->isVisible()) { return $row->blocked('Auto-renew can turn on once this domain is back in our registrar account.'); } }
+            if ($stopped!==null) { return $row->blocked($stopped); } if ($label==='Renewal'&&($this->cachedActions['resume']??null)?->isVisible()) { return $row->blocked('Auto-renew can turn on once this domain is back in our registrar account.'); } }
         if (($this->blocked[$label]??false)) {
             if ($this->heldNotice!==null) { $row->blockedBy($this->heldNotice); } else { $row->blocked((string)$this->edits()['held']); }
         }

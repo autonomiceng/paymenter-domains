@@ -126,6 +126,7 @@ final class ManagementProgress
             ...($op->action==='auth_code_email'&&$op->state==='succeeded'&&($again=self::emailAgain($op))>now()?['again'=>$again]:[]),
             ...($op->action==='auth_code_email'&&$op->state==='succeeded'?['accepted'=>true]:[]),
             ...($refused?['tone'=>'err','support'=>true]:[]),...($op->safe_code==='glue_host_exists'?['host'=>$op->policy['management']['input']['host']]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
+        if ($pending && !$slow && !$sent && $op->state==='queued' && Operations::unclaimed($op) && !ManagementSequence::linked($op->policy['management'])) { $row['queued']=1; }
         return $row;
     }
 
@@ -184,6 +185,7 @@ final class ManagementProgress
                 $next = $retry ? RequestStatus::AUTOMATIC_RETRY : 'Save again to retry.';
                 return [...$row,'pending'=>!$unsent || $retry,'text'=>$prefix.($unsent?'The remaining changes were not sent. '.$next:'The result is not confirmed. Contact support before making more changes.'),...($unsent?[]:['plain'=>null]),'tone'=>'warning'];
             }
+            if (!$row['sent'] && $blocked?->state==='queued' && !$working) { $row['queued']=$total; }
             return [...$row,'text'=>$prefix.'Saving the remaining changes.'];
         }
         $key=ManagementSequence::prerequisite($op->policy['management'] ?? null)['key']??null;

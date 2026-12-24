@@ -91,7 +91,7 @@ $liveFactory=$make(new AccountBinding('enom',1,Environment::Live,'synthetic-uid'
 try{$exchange($liveWire,'registration')('https://reseller.enom.com/interface.asp','Purchase',[],25000);throw new LogicException('Live writes require an opted-in bound account');}catch(EnomTestCallLimit){}
 same([],$GLOBALS['enomWire']['forms'],'Default-off live wire sends nothing');
 foreach(['registration'=>['Purchase','ModifyNS','GetDNS'],'transfer'=>['TP_CreateOrder'],'renewal'=>['Extend','UpdateExpiredDomains'],
-    'management'=>array_merge(array_map(fn($c)=>$c->value,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::cases()),['GetDomainInfo','GetDNS','GetContacts','GetRegLock','GetWPPSInfo','GetRenew','GetHosts','GetDomainSRVHosts','GetDnsSec','CheckNSStatus','GetBalance','GetOrderDetail'])] as $role=>$commands){
+    'management'=>array_merge(array_map(fn($c)=>$c->value,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ManagementCommand::cases()),['GetDomainInfo','GetDNS','GetContacts','RAA_GetInfo','GetRegLock','GetWPPSInfo','GetRenew','GetHosts','GetDomainSRVHosts','GetDnsSec','CheckNSStatus','GetBalance','GetOrderDetail'])] as $role=>$commands){
     foreach($commands as $command){$body=$command==='Purchase'?$purchaseReply:'xml';resetWire(['chunks'=>[$body]]);same($body,$exchange($wire,$role)($origin,$command,[],1200),'Reviewed protocol command');same(1200,$GLOBALS['enomWire']['options'][CURLOPT_CONNECTTIMEOUT_MS],'Shortened connect timeout');}
 }
 resetWire();$before=$sends();$exchange($wire,'management')($origin,'GetBalance',[],25000);

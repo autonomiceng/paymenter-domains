@@ -27,7 +27,7 @@ registrars differ, and the live checks with no recorded result. Commands and fie
 | Nameservers | 2 to 12, or a reset to Enom's own DNS. | 2 to 13 and no reset. A registration or transfer sends explicit hosts outside the new domain; a renewal sends none. |
 | Nameservers on transfer in | Kept from the current registrar. | Supplied at checkout. Without them, [NameSilo sets its own](https://www.namesilo.com/api-reference/pages?uid=domains/transfer-domain), so we never leave them out. |
 | DNS records | One save replaces the whole list. Edits URL, FRAME, MXE and SRV too. | One write per record, in a [sequence](management-sequence.md). Writes A, AAAA, CNAME, MX, TXT and SRV. |
-| CAA records | Not in the API's record types. One CAA record leaves the whole DNS list unread ([CaaRecords](../../Domains/Registrars/Enom/CaaRecords.php)). | The API writes them; we show them read-only. |
+| CAA records | Not in the API's record types. One CAA record leaves the whole DNS list unread ([CaaRecords](../../Domains/Registrars/Enom/CaaRecords.php)). | Edit flags 0 and 128 with tags issue, issuewild and iodef. Other CAA records stay read-only. |
 | Web forwarding | URL and FRAME are DNS record types. | No such record type: `domainForward` forwards the whole domain. We don't send it. |
 | Email forwarding | In the API, not built. | In the API, not built. |
 | DNSSEC DS | Add and delete. Algorithms 3, 5, 7, 8, 10, 12, 13 and 14, digest types 1 and 2. | Add and delete ([DS records](namesilo-ds-primitives.md)). Also algorithms 15 and 16 and digest type 4 (OTE `.com`). Rows carry `keyTag` and `digestType`, not the documented `key_tag` and `digest_type`; without records the reply has no list (OTE, 2026-12-22). |
@@ -36,7 +36,7 @@ registrars differ, and the live checks with no recorded result. Commands and fie
 | Auth code | Emailed to the registrant. | Emailed to the administrative contact. Neither registrar's code is ever shown. |
 | Contact edits | One request updates the domain's roles. | Two operations: create a new profile, then attach it. Attaching can fail later, so completion needs readback. `contactUpdate` is never used because it changes every domain on that profile. `.us` contacts cannot be edited. |
 | `.us` details | Extended attributes on the order. | `usnc` and `usap` on both the new profile and the purchase. |
-| Registrant email check | `RAA_GetInfo` reports it. We don't read it. | `getDomainInfo` returns `email_verification_required`. We accept the field and drop it. |
+| Registrant email check | `RAA_GetInfo` on refresh, including the suspension deadline when supplied. | `getDomainInfo` returns `email_verification_required`. Only Yes with privacy off needs action. Contact edits remain open during contact suspensions. |
 | Closed endings | The same at both: `.ai` (two-year minimum), and `.ca` and `.eu`, whose registry details are not mapped ([RegistryInputs](../../Domains/Registration/Checkout/RegistryInputs.php)). Transfers are also closed for `.uk`, `.de` and `.us` ([Offers](../../Domains/Registrars/Dispatch/Offers.php)). | As at Enom. |
 | Multi-year price | The annual rate of the term's bracket (1, 2–4, 5–9 or 10 years) times the years ([offer feeds](offer-feeds.md)). | Our estimate. Registration: the first year at the registration rate, later years at the renewal rate. Renewal: the renewal rate for every year. NameSilo gives no quote for the whole term and takes no maximum price; we check the estimate before sending. |
 

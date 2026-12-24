@@ -82,6 +82,8 @@ enum State: string implements HasLabel
     case CouldntRead = 'couldnt_read';
     #[Entry([State::CouldntRead, State::ConnectionFailed], 'A job, change or check that broke. The reason says what.', 'Check failed, Interrupted and Didn\'t start merged into it. DESIGN.md Panels, Nov 12, 2026.')]
     case Failed = 'failed';
+    #[Entry([State::Expired, State::ActionRequired], 'The registrar suspended the domain while its owner resolves a contact problem. Its registration has not expired.', 'Registrar contact verification and suspension.')]
+    case Suspended = 'suspended';
     #[Entry([State::NotConnected, State::CouldntRead], 'A registrar account whose connection broke. Not connected is on purpose.', 'DESIGN.md Panels seed list, Nov 12, 2026.')]
     case ConnectionFailed = 'connection_failed';
     #[Entry([State::ExpiresToday, State::Redemption], 'Past the expiry date, red for every reader.', 'Ilya, Nov 12, 2026, plan r2 decision 4.')]
@@ -104,7 +106,7 @@ enum State: string implements HasLabel
             self::PendingTransfer => 'Pending transfer', self::UnderReview => 'Under review',
             self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Orders off',
             self::ExpiresToday => 'Expires today', self::LowBalance => 'Low balance', self::BelowCost => 'Below cost', self::Delayed => 'Delayed', self::OutOfDate => 'Out of date',
-            self::CouldntRead => 'Couldn\'t read', self::Failed => 'Failed', self::ConnectionFailed => 'Connection failed', self::Expired => 'Expired', self::Redemption => 'Redemption', self::Ending => 'Ending',
+            self::CouldntRead => 'Couldn\'t read', self::Failed => 'Failed', self::Suspended => 'Suspended', self::ConnectionFailed => 'Connection failed', self::Expired => 'Expired', self::Redemption => 'Redemption', self::Ending => 'Ending',
         };
     }
     public function getLabel(): string { return $this->label(); }
@@ -121,7 +123,7 @@ enum State: string implements HasLabel
             self::NotReadYet, self::NotIssuedYet, self::NotForSale, self::NotSupported, self::NotConnected, self::Paused, self::Stopped, self::Cancelled, self::TransferredAway, self::Deleted, self::NotRecognized => Tone::Off,
             self::Checking, self::Queued, self::Running, self::PendingRegistration, self::PendingTransfer, self::Ending => Tone::Progress,
             self::NotSet, self::NeedsReview, self::ActionRequired, self::OrdersPaused, self::ExpiresToday, self::LowBalance, self::BelowCost, self::Delayed, self::OutOfDate => Tone::Attention,
-            self::CouldntRead, self::Failed, self::ConnectionFailed, self::Expired, self::Redemption => Tone::Failed,
+            self::CouldntRead, self::Failed, self::Suspended, self::ConnectionFailed, self::Expired, self::Redemption => Tone::Failed,
         };
     }
 }

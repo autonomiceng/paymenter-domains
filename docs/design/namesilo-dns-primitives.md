@@ -21,11 +21,11 @@ byte (tab, newline) or DEL is refused, so its row prevents completeness. CAA req
 8-bit flag, alphanumeric tag and nonempty value (which can contain colons); malformed
 CAA prevents completeness while valid siblings survive. SRV retains its wire value (`weight:port:target`), with
 `priority`, `weight`, `port` and `target` beside it. NameSilo keeps the priority in `distance`
-(measured on OTE on 2026-12-22). CAA has no builder. What a record may hold is in `Management/Records/DnsRecord`. Unknown types cannot produce a
+(measured on OTE on 2026-12-22). The editor writes flags 0 and 128 with tags issue, issuewild and iodef. Other CAA records stay read-only. What a record may hold is in `Management/Records/DnsRecord`. Unknown types cannot produce a
 complete inventory. These server-side facts are not public DTOs or log content.
 
 `DnsMapping::listRecords/add/update/delete` build documented per-record commands.
-Builders accept A/AAAA/CNAME/MX/TXT/SRV, require explicit TTL, and send `rrdistance`
+Builders accept A/AAAA/CNAME/MX/TXT/SRV/CAA, require explicit TTL, and send `rrdistance`
 only for MX and SRV. NameSilo stores priority 10 when it is left out, also on an update. Shared unrooted owners are always relative, including names ending
 in the zone name. A root dot explicitly marks in-zone absolute builder input.
 Provider inventory owners are absolute with or without a root dot and have the

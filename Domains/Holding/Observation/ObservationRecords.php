@@ -98,6 +98,7 @@ final class ObservationRecords
     public static function failPrimary(Domain $d, \DateTimeImmutable $now, string $code='read_failed', ?string $detail=null): void
     {
         $p=$d->observation??[];
+        unset($p['facts']['verification']);
         $p['record_failure']=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'code'=>$code]+($detail!==null?['detail'=>$detail]:[]);
         if (!self::held($d)) { $p['record_hold']=[...$p['record_failure'],'reason'=>$code]; }
         $d->update(['observation'=>$p]);
@@ -136,6 +137,15 @@ final class ObservationRecords
         if ($detail!==null) { $p['record_hold']['detail']=$detail; }
         if (in_array($family,['dns','srv','ds','glue','contacts','nameservers','flags'],true)) { $p['record_hold']['family']=$family; }
         $d->update(['observation'=>$p]);
+    }
+    /** Only the current registrar's check. A contact edit invalidates its destination until the next refresh. */
+    public static function verification(Domain $d): array
+    {
+        try {
+            if ($d->status!=='active') { return []; }
+            $facts=$d->observation['facts']??[];
+            return ($facts['owned']??false) && ObservationProjection::matches($d,$facts) ? ($facts['verification']??[]) : [];
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) { return []; }
     }
     public static function current(Domain $d, ?\DateTimeImmutable $now=null): ?array
     {

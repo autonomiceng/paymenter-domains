@@ -50,8 +50,10 @@ $restore=nativeRegistrarCheckpoint($clock,$wire,$ms);
 $invalid=['code'=>210,'detail'=>'Invalid IPv4 address'];$missing=['code'=>280,'detail'=>'record_id missing or invalid'];
 $new=['record'=>['type'=>'A','name'=>'new','value'=>'192.0.2.9']];$text=['type'=>'TXT','name'=>'shop','value'=>'moved'];$alias=['type'=>'CNAME','name'=>'shop','value'=>'example.net'];$old=['type'=>'A','name'=>'shop','value'=>'192.0.2.8'];
 $changed=fn(string $name,string $ip)=>function()use($wire,$beside,$name,$ip):array{$wire->records[]=['name'=>$name,'type'=>'A','address'=>$ip,'mx_pref'=>10,'record_id'=>'other','ttl'=>7207];return $beside;};
+$authority=['type'=>'CAA','name'=>'','flags'=>'128','tag'=>'issuewild','value'=>'ca.example.com'];
 $waits=['uncertain',true,null,['dnsAddRecord'],422];$got=[];
 $cases=[ // What is sent, what the registrar says to it, and then: the state, whether it holds the page, the record that comes back and why, the writes, and the answer to the next save.
+    'a refused CAA returns its fields'=>[['record'=>$authority],$refusing('dnsAddRecord',$beside),['rejected',false,[$authority,'save'],['dnsAddRecord'],302]],
     'the only step'=>[$new,$refusing('dnsAddRecord',$invalid),['rejected',false,[$new['record'],'save'],['dnsAddRecord'],302]],
     'the only step, a delete'=>[['do'=>'delete','key'=>'shop'],$refusing('dnsDeleteRecord',$missing),['rejected',false,[$old,'delete'],['dnsDeleteRecord'],302]],
     'the first of two'=>[['key'=>'shop','record'=>$text],$refusing('dnsAddRecord',$beside),['rejected',false,[$text,'save'],['dnsAddRecord'],302]],

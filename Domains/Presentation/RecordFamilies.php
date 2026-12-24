@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     ObservationProjection, ObservationRecords, ReadProjection,
@@ -33,8 +33,6 @@ final class RecordFamilies
             // A failed recheck can leave only the last confirmed DNS list for the owner to copy.
             if ($key === 'dns' && !empty($section['unavailable']) && !$facts['current_read'] && isset($family['confirmed'])) {
                 $section['inventory'] = $family['confirmed']['value'];
-                $section['caa'] = $facts['caa'];
-                $section['caa_at'] = $facts['caa_at'];
             }
             // Missing inventory and legacy reads without settings cannot revoke controls granted by management.
             if(!$facts['current_read']||($facts['settings'][$key]['expectation']??null)==='unknown'){$management[$key]=$section;continue;}
@@ -44,8 +42,12 @@ final class RecordFamilies
                 $section['actions']=array_intersect_key($section['actions'],$allowed);
                 $section['family_only']=$section['actions']===[];
             }
-            if($key==='dns'){$section['inventory']=$facts['families']['dns']['records']??[];$section['caa']=$facts['caa'];$section['caa_at']=$facts['caa_at'];
-                $section['fixed']=[...array_values(array_filter($section['fixed']??[],fn($r)=>($r['type']??null)!=='CAA')),...array_map(fn($r)=>['name'=>$r['name'],'type'=>'CAA','address'=>$r['value'],'ttl'=>$r['ttl']],$facts['caa'])];}
+            if ($key==='dns') {
+                $dns=$facts['families']['dns'];$section['inventory']=$dns['records']??[];
+                if (!$section['inventory'] && $family['state']==='unknown' && !empty($dns['last_good']['records'])) {
+                    $section['inventory']=$dns['last_good']['records'];$section['historical_at']=$dns['last_good_at'];
+                }
+            }
             $management[$key]=$section;
         }
         if (!$page->redemption && isset($facts['hosting'])) {
@@ -58,12 +60,12 @@ final class RecordFamilies
     /** Every saved DNS record as one list. SRV records are saved apart at some registrars and read here with the rest. */
     public static function dnsInventory(array $section, array $srv = []): array
     {
-        $records = array_values(array_filter($section['inventory'] ?? [], fn ($record) => ($record['type'] ?? null) !== 'CAA'));
+        $records = $section['inventory'] ?? [];
+        foreach ($records as $i => $record) {
+            if ($record['type'] === 'CAA' && isset($record['record_id'])) { $records[$i]['address'] = DnsPage::value(RegistrarRegistry::dnsFields($record))[0]; }
+        }
         foreach ($srv as $record) {
             $records[] = ['name' => DnsRecord::owner(['type' => 'SRV'] + $record + ['name' => '']), 'type' => 'SRV', 'address' => implode(' ', [$record['priority'], $record['weight'], $record['port'], $record['target']])];
-        }
-        foreach ($section['caa'] ?? [] as $caa) {
-            $records[] = ['name' => $caa['name'], 'type' => 'CAA', 'address' => $caa['value'], 'ttl' => $caa['ttl']];
         }
         return $records;
     }
@@ -194,7 +196,7 @@ final class RecordFamilies
             foreach(['dns','srv'] as $kind){$status['families'][$kind]=['expectation'=>'unsupported','state'=>'unknown','records'=>[],'last_good'=>null]+$status['families'][$kind];}
         }
         $outside=$status['families']['dns']['expectation']==='unsupported';
-        $rows=[];$caa=[];$caaAt=null;
+        $rows=[];
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
                 $limited=$kind==='glue'&&$state==='partial'&&empty($f['read_failed'])&&Profiles::of($d->registrar_key)?->glueByHost;
@@ -224,22 +226,11 @@ final class RecordFamilies
                     $rows[$index]+=['limited'=>true,'known_glue'=>$f['records']];
                     if(!$failed){$rows[$index]['confirmed']=ReadProjection::confirmed($d,$now,$reads)['glue']??null;}
                 }
-                if($kind==='dns'){
-                    $records=$f['records']??[];
-                    if($records&&$state==='unknown'){$caaAt=$f['at'];}
-                    if(!$records&&$state!=='complete'){$records=$f['last_good']['records']??[];$caaAt=$f['last_good_at'];}
-                    if(!$currentRead&&isset($confirmed['dns'])){$records=$confirmed['dns']['value'];$caaAt=$confirmed['dns']['at'];}
-                    $status['caa_shared']=$state!=='unsupported'&&$caaAt&&$caaAt===($confirmed['dns']['at']??null)&&$records===$confirmed['dns']['value'];
-                    foreach($records as $record){
-                        if(($record['type']??null)!=='CAA'){continue;}
-                        $caa[]=['name'=>$record['name']??'@','type'=>'CAA','value'=>$record['address']??'','ttl'=>$record['ttl']??null];
-                    }
-                }
             }
         }
         $missing=array_column(array_filter($rows,fn($row)=>$row['kind']===$status['failed_family']||(!in_array($row['state'],['complete','unsupported'],true)&&empty($row['limited']))),'kind');
         $status['staff_scope']=$failed?' This affects DNS'.(!$missing||in_array('flags',$missing,true)?' and Registration.':'.'):'';
         if($cancelled){$status['stale']=false;}
-        return [...$status,'read_failed'=>$failed,'read_queued'=>$status['next_read']!==null&&$status['next_read']<=$now->getTimestamp(),'initial_read_pending'=>$initial,'registrar_key'=>$d->registrar_key,'cancelled_without_records'=>$cancelled,'not_at_registrar'=>$notYet,'current_read'=>$currentRead,'rows'=>$rows,'caa'=>$caa,'caa_at'=>$caa ? $caaAt : null,'staff_hold'=>match($hold){'budget_exhausted','call_cap'=>'Account call limit reached.','caa_unsupported'=>'CAA records cannot be read from Enom here. Manage DNS at Enom.',default=>null}];
+        return [...$status,'read_failed'=>$failed,'read_queued'=>$status['next_read']!==null&&$status['next_read']<=$now->getTimestamp(),'initial_read_pending'=>$initial,'registrar_key'=>$d->registrar_key,'cancelled_without_records'=>$cancelled,'not_at_registrar'=>$notYet,'current_read'=>$currentRead,'rows'=>$rows,'staff_hold'=>match($hold){'budget_exhausted','call_cap'=>'Account call limit reached.','caa_unsupported'=>'CAA records cannot be read from Enom here. Manage DNS at Enom.',default=>null}];
     }
 }

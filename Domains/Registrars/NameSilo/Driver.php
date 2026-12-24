@@ -144,7 +144,8 @@ final class Driver implements RegistrarDriver, AvailabilityList
         // Successful account-scoped getDomainInfo observes ownership, not this attempt's execution.
         return new DomainSnapshot($this->binding(), $name, true, $expiry,
             $reply->value('auto_renew') === 'Yes', $reply->value('private') === 'Yes', $reply->value('locked') === 'Yes',
-            active: $reply->value('status') === 'Active', nameservers: self::readNameservers($reply->value('nameservers'), $observedAt));
+            active: $reply->value('status') === 'Active', nameservers: self::readNameservers($reply->value('nameservers'), $observedAt),
+            verification: Profile::verification($reply));
     }
     /** The getDomainInfo rows as evidence, or null when any row is unusable. A context's clock is read only for usable rows. */
     public static function readNameservers(mixed $rows, \DateTimeImmutable|RequestContext $observed): ?NameserverEvidence

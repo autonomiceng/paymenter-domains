@@ -7,7 +7,7 @@ expect(is_file(dirname(__DIR__).'/Domains/Registrars/NameSilo/DnsSequence.php'),
 $reject=static function(callable $f):void {try{$f();}catch(DomainException){return;}throw new RuntimeException('Expected unsafe DNS sequence refusal');};
 $a=['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10,'record_id'=>'oldA','ttl'=>300];
 $txt=['name'=>'verify','type'=>'TXT','address'=>'  "synthetic"  ','mx_pref'=>10,'record_id'=>'oldT','ttl'=>7207];
-$caa=['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example.com','mx_pref'=>10,'record_id'=>'keepC','ttl'=>600];
+$caa=['name'=>'@','type'=>'CAA','address'=>'0:future:ca.example.com','mx_pref'=>10,'record_id'=>'keepC','ttl'=>600];
 $srv=['name'=>'_sip._tcp','type'=>'SRV','address'=>'1:443:target.example.com','mx_pref'=>10,'record_id'=>'keepS','ttl'=>900,'priority'=>0,'weight'=>1,'port'=>443,'target'=>'target.example.com.'];
 $before=['state'=>'complete','records'=>[$a,$txt,$caa,$srv]];
 // Two same-type rows have different TTLs; their saved source indexes only identify them in the original order.
