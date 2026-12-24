@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader,StaffTime,Sta
 use Paymenter\Extensions\Servers\Domains\Presentation\Codes\InvoiceStatus;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts, Sheet};
 use Paymenter\Extensions\Servers\Domains\Money\{Returns\AccountMoneyHolds,StripeGateway};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 final class AccountMoneyHoldActions
@@ -63,7 +64,7 @@ final class AccountMoneyHoldActions
         return Row::make('Bill',$value)->key('row-hold-bill-'.$key)->actions(Sheet::link('hold_bill_'.substr($key,0,12),'Open invoice',$invoice?Facts::invoiceUrl($id):null));
     }
     private static function open(int $customer): array
-    { $owner=User::find($customer);return $owner?AccountMoneyHolds::open($owner):[]; }
+    { return AccountPageReads::get(__METHOD__,$customer,static fn()=>($owner=User::find($customer))?AccountMoneyHolds::open($owner):[]); }
     public static function customerHeld(int $customer): bool
     { try{return self::open($customer)!==[];}catch(\Throwable){return true;} }
     public static function actions(Domain $d): array { return self::customerActions((int)$d->user_id); }

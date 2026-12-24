@@ -117,7 +117,7 @@ final class DomainStates
     {
         return AccountPageReads::get(__METHOD__, (int) $d->server_id, static function () use ($d): bool {
             try {
-                $account = Account::where('server_id', $d->server_id)->first();
+                $account = Account::page((int) $d->server_id);
                 return $account && RenewalBillingSettings::scheduled((int) $d->server_id) && !Accounts::holdsRenewalInvoices(AccountBindings::binding($account));
             } catch (\DomainException) { return false; }
         });

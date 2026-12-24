@@ -2,6 +2,7 @@
 // Enom444f31c refresh/follow-up semantics; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
@@ -168,10 +169,7 @@ final class ObservationProjection
      * confirmed after a later request, so the time of confirmation counts and not the id. Child hosts keep their newest read apart. */
     public static function confirmedReads(Domain $d, ?array $inventory=null): array
     {
-        $newest=$d->operations()->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->where('state','succeeded')
-            ->whereIn('action',self::WHOLE)->select('id')->latest('completed_at')->latest('id')->groupLimit(self::NEWEST,'action');
-        $ops=$d->operations()->whereIn('id',DB::query()->fromSub($newest,'newest')->select('id'))->latest('completed_at')->latest('id')->limit(count(self::WHOLE)*self::NEWEST)->get();
-        Operation::loadManagementAttempts($ops); $reads=[]; $gap=false; $known=[];
+        $ops=AccountPageReads::get(__METHOD__,(int)$d->id,static fn()=>self::newestChanges($d)); $reads=[]; $gap=false; $known=[];
         foreach ($ops as $op) {
             try { $read=ManagementEvidence::resolved($op,$d)?ManagementReadRecovery::latest($op):[]; }
             catch (\Illuminate\Contracts\Encryption\DecryptException) { $read=[]; } // ManagementProgress shows its own warning.
@@ -185,6 +183,13 @@ final class ObservationProjection
         $reads=array_values(array_filter($reads,static fn($item)=>is_string($item['read']['at']??null)&&is_array($item['read']['facts']??null)&&is_string($item['read']['operation_key']??null)));
         usort($reads,static fn($a,$b)=>[($a['read']['sequence']??0),$a['read']['at'],$a['op']->id]<=>[($b['read']['sequence']??0),$b['read']['at'],$b['op']->id]);
         return [$reads,$gap];
+    }
+    private static function newestChanges(Domain $d): \Illuminate\Support\Collection
+    {
+        $newest=$d->operations()->where('authority_generation',$d->authority_generation)->where('account_fingerprint',$d->account_fingerprint)->where('state','succeeded')
+            ->whereIn('action',self::WHOLE)->select('id')->latest('completed_at')->latest('id')->groupLimit(self::NEWEST,'action');
+        $ops=$d->operations()->whereIn('id',DB::query()->fromSub($newest,'newest')->select('id'))->latest('completed_at')->latest('id')->limit(count(self::WHOLE)*self::NEWEST)->get();
+        Operation::loadManagementAttempts($ops); return $ops;
     }
     /** UI evidence DTO: registrar reads only; public DNS cannot advance these states or times. */
     public static function recordStatus(Domain $d, \DateTimeImmutable $now): array

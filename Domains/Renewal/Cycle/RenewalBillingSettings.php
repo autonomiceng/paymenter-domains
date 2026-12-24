@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
 /** Which renewal invoices may go out: scheduled ones follow the account's Renewals switch, an owner's early one the site's rule. Issued debts keep their own calendar. */
 final class RenewalBillingSettings
@@ -11,8 +12,8 @@ final class RenewalBillingSettings
     public const SCHEDULED=SettingsInventory::BILLING_ENABLED;
     public static function scheduled(int $serverId,bool $lock=false): bool
     {
-        $query=Server::find($serverId)?->settings()->where('key',self::SCHEDULED);
-        return self::enabled(($lock?$query?->lockForUpdate():$query)?->pluck('value','key')??collect());
+        $read=static fn(): bool=>self::enabled(Server::find($serverId)?->settings()->where('key',self::SCHEDULED)->when($lock,fn($q)=>$q->lockForUpdate())->pluck('value','key')??collect());
+        return $lock?$read():AccountPageReads::get(__METHOD__,$serverId,$read);
     }
     /** The Renewals switch writes this with its send permission, inside the caller's one transaction. */
     public static function setSwitch(int $serverId,bool $on): void
