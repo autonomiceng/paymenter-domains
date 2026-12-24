@@ -381,7 +381,7 @@ final class SettingsActions
                         $words=UnexpectedError::explain($error,$name.' setting',$tld??$server);
                         if($name==='call_limits'){Notification::make()->danger()->title("Couldn't save call limits")->body($words)->send();return;}
                         $notice=self::refused($error,$name,$data,$server,$tld);
-                        if($setup&&$name!=='probe'){$notice->title(in_array($notice->getBody(),[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)?"Couldn't confirm the connection":"Couldn't save");}
+                        if($setup&&$name!=='probe'&&$notice->getTitle()!==self::KEY_NOT_SAVED){$notice->title(in_array($notice->getBody(),[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)?"Couldn't confirm the connection":"Couldn't save");}
                         $notice->send();}
                     finally{$livewire->mountedActions=[];}
                 });
@@ -652,7 +652,9 @@ final class SettingsActions
     private static function registrarName(array $data): string { return Accounts::NAMES[$data['registrar']??'']??'The registrar'; }
     /** Only our own rules refuse a change. Any other error means it couldn't be saved. */
     public static function refused(\Throwable $error,string $name,array $data,int $server,?int $tld): Notification
-    { return Notification::make()->danger()->title(match(true){$name==='probe'=>$error->getMessage()===StaffSettingsWrites::NOT_VERIFIED?'Couldn’t verify balance':'Connection test failed',$error instanceof \DomainException=>'Change refused',default=>"Couldn't save"})->body(self::refusal($error,$name,$data,$server,$tld)); }
+    { return Notification::make()->danger()->title(match(true){$name==='probe'=>$error->getMessage()===StaffSettingsWrites::NOT_VERIFIED?'Couldn’t verify balance':'Connection test failed',in_array($error->getMessage(),[AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED],true)=>self::KEY_NOT_SAVED,$error instanceof \DomainException=>'Change refused',default=>"Couldn't save"})->body(self::refusal($error,$name,$data,$server,$tld)); }
+    /** A refused NameSilo key says so in its title, and its sentence says why. */
+    private const KEY_NOT_SAVED='Key not saved';
     /** Staff text for a refused settings change; never echoes unrecognized exception text. */
     public static function refusal(\Throwable $error,string $name,array $data=[],int $server=0,?int $tld=null): string
     {

@@ -35,8 +35,8 @@ final class AccountBindings
     public const SANDBOX_MISMATCH='Sandbox review mismatch.';
     public const SERVER_OFF='Domains server is unavailable.';
     public const KEY_ENROLLED='Sandbox key already enrolled.';
-    public const KEY_ELSEWHERE='This key is for a different NameSilo account, so the saved key was kept. Enter a key for this account.';
-    public const KEY_UNANSWERED='NameSilo didn’t answer, so the key was not saved. Try again.';
+    public const KEY_ELSEWHERE='This key belongs to another NameSilo account. Enter a key for this account.';
+    public const KEY_UNANSWERED='NameSilo didn’t answer. Try again.';
     public const ENROLLMENT_UNREADABLE='Existing sandbox enrollment unavailable.';
     public const ENROLLMENT_FIXED='Sandbox enrollment is immutable.';
     public const ENROLLMENT_UNSAVED='Sandbox enrollment could not be saved.';
