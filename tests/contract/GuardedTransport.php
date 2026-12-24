@@ -225,11 +225,12 @@ final class GuardedTransport implements DeadlineTransport
                 if ($command === 'orderDetails') { $this->details[(string) $parameters['order_number']] = new \SensitiveParameterValue($data['reply']); }
             }
             return $response;
-        } catch (\Throwable) {
+        } catch (\Throwable $error) {
             $this->receipt['requests'][$index]['transport_failed'] = true;
             if (in_array($command, ['registerDomain', 'renewDomain'], true)) { $this->receipt['checks']['purchase_unresolved'] = true; }
             $this->save();
-            throw new \RuntimeException('OTE exchange unresolved.');
+            // An offline run names what failed. A real reply can hold private values, so a real run keeps the cause to itself.
+            throw new \RuntimeException('OTE exchange unresolved.', 0, $this->fake ? $error : null);
         } finally { $this->last = hrtime(true) / 1e9; }
     }
     private function curl(#[\SensitiveParameter] string $url, int $ms): TransportResponse
