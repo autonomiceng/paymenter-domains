@@ -5,7 +5,10 @@ namespace Paymenter\Extensions\Servers\Domains\Dns;
 /** Operator-approved HTTPS identity plus public bootstrap; no unbounded endpoint DNS lookup. */
 final readonly class DohEndpoint
 {
-    public const URL = 'https://cloudflare-dns.com/dns-query';
+    public const HOST = 'cloudflare-dns.com';
+    /** Where resolvers answer unless they say otherwise (RFC 8484). */
+    private const PATH = '/dns-query';
+    public const URL = 'https://'.self::HOST.self::PATH;
     public const IP = '1.1.1.1';
     public string $host;
     public function __construct(public string $url, public string $ip)
@@ -22,6 +25,13 @@ final readonly class DohEndpoint
         if (preg_match('/(?:^|\.)(?:[0-9]+|0x[0-9a-f]+)\z/iD', $this->host) || $this->host !== strtolower($p['host']) || preg_match('/(?:^|\.)(?:localhost|local|internal|invalid|test|example|onion)\z/iD', $this->host)) {
             throw new \InvalidArgumentException('Use a public resolver hostname.');
         }
+    }
+    /** A bare hostname gets the standard path. Keep an explicit URL or path intact. */
+    public static function at(string $address, string $ip): self
+    {
+        $address = trim($address);
+        if (str_starts_with($address, 'https://')) { return new self($address, $ip); }
+        return new self('https://'.$address.(str_contains($address, '/') ? '' : self::PATH), $ip);
     }
     /** Translation prefixes can route an apparently global IPv6 address to private IPv4. */
     private static function translated(string $ip): bool

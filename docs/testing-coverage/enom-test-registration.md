@@ -19,7 +19,7 @@ environment is `test` and the TEST catalogue is enabled. Set the send limits as 
 integer when creating Laravel config. An invalid value or unreadable count refuses requests. Each TEST login has its
 own count, which includes failed or timed-out requests as well as successful ones. This configuration never enables live registration.
 
-Saving What you sell records the fixed TEST route and worker request interval alongside the TLD terms; neither is a
+Saving TLDs for sale records the fixed TEST route and worker request interval alongside the TLD terms; neither is a
 staff tick box. A later protocol or interval change no longer matches that
 record and holds registration. Preflight reads the fingerprint-bound USD balance immediately before sending;
 a cached balance never blocks entry to preflight. These checks do not establish Enom account/provider acceptance; no provider request is

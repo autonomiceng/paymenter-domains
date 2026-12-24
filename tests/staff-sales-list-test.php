@@ -34,7 +34,7 @@ expect(filled($cell('register_price')->getTooltip()),'The cell explains the unsu
 $catalogue->set('years',1);
 $ports->apply(Edit::override($binding,'com',new Intent(sell:false,stops:['register','transfer'])),$offer('register')->revision);
 $catalogue->call('$refresh')->assertSuccessful();
-expect(!$catalogue->instance()->getTableRecords()->contains('tld','com'),'What you sell excludes a TLD when sales stop');
+expect(!$catalogue->instance()->getTableRecords()->contains('tld','com'),'TLDs for sale excludes a TLD when sales stop');
 $catalogue->filterTable('for_sale',false);
 expect($catalogue->instance()->getTableRecords()->contains('tld','com'),'Clearing For sale lets staff configure stopped TLDs');
-$nativeSuccessful=true; echo "What you sell defaults to sale offers.\n";
+$nativeSuccessful=true; echo "TLDs for sale defaults to sale offers.\n";

@@ -9,11 +9,11 @@ $css = file_get_contents($fixture.'/vendor/filament/filament/dist/theme.css');
 $panel->viteTheme([])->theme(new HtmlString('<link rel="stylesheet" href="fixture.css">'))->brandName('Paymenter');
 $emit = static function (string $name, bool $check = false, ?string $modal = null) use ($out, $css, $staff): void {
     session()->forget(['filament.notifications', 'filament.livewire.notifications']);
-    $test = \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DnsResolver::class);
-    if ($check) { $test->callAction('check'); }
+    $test = \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::class);
+    if ($check) { $test->callAction(siteAction('check')); }
     if ($modal !== null) {
-        $test->mountAction('configure');
-        if ($modal === 'invalid') { $test->setActionData(['url' => 'http://resolver.example.org', 'ip' => '127.0.0.1'])->callMountedAction()->assertHasActionErrors(['url', 'ip']); }
+        $test->mountAction(siteAction('resolver'));
+        if ($modal === 'invalid') { $test->setActionData(['resolver' => 'custom', 'host' => 'http://resolver.example.org', 'ip' => '127.0.0.1'])->callMountedAction()->assertHasActionErrors(['host', 'ip']); }
         $test->call('$refresh');
     }
     $html = Blade::render('<x-filament-panels::layout :livewire="$page">{!! $body !!}</x-filament-panels::layout>', ['page' => $test->instance(), 'body' => $test->html().($test->effects['partials']['action-modals.0'] ?? '')]);

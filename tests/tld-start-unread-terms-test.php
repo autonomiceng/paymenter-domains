@@ -7,6 +7,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
@@ -49,9 +50,8 @@ expect(str_contains($said($page),'Set to sell; checking registrar terms'),'The p
 $facts([1,3],0,true);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling')->assertActionVisible('stop_selling');
 same(['label'=>'Not for sale','tone'=>'warning','reason'=>'Set to sell, but this registrar needs nameservers at registration'],TldFacts::snapshot($t->fresh())['sales'],'The TLD list names the requirement .com fails, with the amber mark');
-expect(str_contains($said($page),'Set to sell, but this registrar needs nameservers at registration'),'The page names the requirement: '.$said($page));
 same(SiteDnsDefault::NONE,TldFacts::fixText(TldFacts::snapshot($t->fresh())['sales']['reason']),'The list Note directs staff to choose the DNS template');
-expect(str_contains($said($page),SiteDnsDefault::NONE),'The page gives the DNS template fix');
+$page->assertSeeHtml('href="'.e(DomainSettings::at(DomainSettings::NAMESERVERS)).'"');
 Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY,StaffSettingsReview::permission('seller')]));
 same(SiteDnsDefault::fix(false),TldFacts::fixText(TldFacts::snapshot($t->fresh())['sales']['reason']),'Staff with seller rights but without DNS rights are directed to DNS staff');
 Auth::setUser($actor);

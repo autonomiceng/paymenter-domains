@@ -49,7 +49,7 @@ $ids=[];
 for($i=0;$i<26;$i++){$copy=$tlds[0]->fresh()->replicate();$copy->tld='bulk'.chr(97+$i);$copy->save();$ids[]=$copy->id;}
 $before=StaffCommands::stamp($binding->serverId);
 $page=Livewire::actingAs($actor)->test(UnreadableIntentSellPage::class,['account'=>$binding->serverId])->filterTable('for_sale',false);
-try{$page->callTableBulkAction('edit',$ids,['choice'=>'skip','longest'=>'keep','transfer'=>'keep'])->assertNotified(Filament\Notifications\Notification::make()->danger()->persistent()->title('Nothing was saved')->body('You selected 26 TLDs. Edit selected saves 25 or fewer at a time. To sell every TLD you have not set yourself, use Default for new TLDs.'));}
+try{$page->callTableBulkAction('edit',$ids,['choice'=>'skip','longest'=>'keep','transfer'=>'keep'])->assertNotified(Filament\Notifications\Notification::make()->danger()->persistent()->title('Nothing was saved')->body('You selected 26 TLDs. Edit selected saves 25 or fewer at a time. To sell every TLD you have not set yourself, use TLD defaults.'));}
 catch(Throwable $error){throw new RuntimeException('Bulk selection 26: '.$error->getMessage(),0,$error);}
 same($before,StaffCommands::stamp($binding->serverId),'Oversized selection never changes intent, prices or audit');
 // Start the separate valid-boundary interaction with fresh mounted form state and review ticket.
@@ -58,7 +58,7 @@ try{$page->callTableBulkAction('edit',array_slice($ids,0,25),['choice'=>'skip','
 catch(Throwable $error){$notices=new Filament\Notifications\Livewire\Notifications;$notices->mount();throw new RuntimeException('Bulk selection 25: '.json_encode($notices->notifications->map(fn($n)=>[$n->getTitle(),$n->getBody()])->all()).': '.$error->getMessage(),0,$error);}
 foreach(array_slice($ids,0,25) as $id){same(false,OfferState::decode(\Paymenter\Extensions\Servers\Domains\Models\Tld::find($id)->catalogue_intent)['sell'],'Exactly 25 selected TLDs save');}
 same(true,OfferState::decode(\Paymenter\Extensions\Servers\Domains\Models\Tld::find($ids[25])->catalogue_intent)['sell'],'Unselected TLD keeps its choice');
-// Bad account defaults: the row names the account setting, and Default for new TLDs opens and saves the repair.
+// Bad account defaults: the row names the account setting, and TLD defaults opens and saves the repair.
 $savedDefaults=OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults'));
 DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['catalogue_defaults'=>OfferState::json([...$savedDefaults,'defaultLongest'=>11])]);
 $reason=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::ruleProblem(['invalid_rule_kind'=>'account_defaults']);
@@ -69,7 +69,7 @@ same([],$page->instance()->savedPrices()['skipped'],'Bad account defaults leave 
 $page->mountAction('rule')->assertActionDataSet(['sell_new'=>'no','years'=>null])->callMountedAction()->assertHasActionErrors(['years'])->assertHasNoActionErrors(['sell_new']);
 $page=Livewire::actingAs($actor)->test(UnreadableIntentSellPage::class,['account'=>$binding->serverId]);
 $page->callAction('rule',['sell_new'=>'yes','max_cost'=>null,'years'=>2,'transfers'=>true])->assertHasNoActionErrors()->assertNotified('Saved');
-same(2,OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults'))['defaultLongest'],'Default for new TLDs replaces the bad defaults');
+same(2,OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults'))['defaultLongest'],'TLD defaults for new TLDs replaces the bad defaults');
 $defaultsNow=static fn():array=>OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults'));
 // One bad default leaves the other saved values in the form, so a save keeps them.
 $savedDefaults=$defaultsNow();
@@ -109,4 +109,4 @@ same([3,'25.0000'],[$defaultsNow()['defaultLongest'],$defaultsNow()['maxAnnualCo
 expect(is_int($defaultsNow()['_revision']),'The save repairs the bad revision');
 Auth::setUser($actor);
 same(0,$reads->calls,'Page reads and refused saves make no provider calls');
-echo "What you sell isolates unreadable intent, names the TLD and refuses its save.\n";$nativeSuccessful=true;
+echo "TLDs for sale isolates unreadable intent, names the TLD and refuses its save.\n";$nativeSuccessful=true;

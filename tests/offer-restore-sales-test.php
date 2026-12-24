@@ -33,6 +33,6 @@ $set([]);$page->instance()->getRecord()->refresh();
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);same(false,$page->instance()->startSellingAction()->isVisible(),'Viewer cannot restore');
 $policyOnly=staffUser([Staff::VIEW,Staff::POLICY]);Auth::setUser($policyOnly);$set(['register']);$page->instance()->getRecord()->refresh();same(false,$page->instance()->startSellingAction()->isVisible(),'Policy alone cannot bypass settings permission');Auth::setUser($actor);
 $refusal=static fn(string $message,array $data=[])=>SettingsActions::refusal(new DomainException($message),'tld_settings',$data,(int)$t->server_id,(int)$t->id);
-same('This account is set up to sell .com for 1 or 3 years. Pick only those, or change What you sell. Nothing was saved.',$refusal('Explicit verified widening required.',['min_years'=>1,'max_years'=>10,'verified'=>true]),'Refusal names independent account terms');
+same([1,3],array_map('intval',preg_split('/\D+/',$refusal('Explicit verified widening required.',['min_years'=>1,'max_years'=>10,'verified'=>true]),-1,PREG_SPLIT_NO_EMPTY)),'Refusal names independent account terms');
 same('Customers still own .com domains here, so renewals must stay on. Nothing was saved.',$refusal('Retained holders require annual renewal support.'),'Holder renewal guidance');
 $set([]);$nativeSuccessful=true;

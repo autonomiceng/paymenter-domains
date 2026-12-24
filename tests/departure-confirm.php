@@ -16,7 +16,6 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\{
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalOwnership;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 
 $nativeSuccessful=false;
@@ -114,7 +113,6 @@ same(MoneyOutcome::Failed,$again->outcome,'A departed holding cannot be confirme
 $refusedWrite=false;try{$held->update(['status'=>'active']);}catch(DomainException){$refusedWrite=true;}
 same(true,$refusedWrite,'Departed status is retained');
 // Retained read failures cannot reopen the stopped-sync alert after confirmation.
-ReminderSchedules::enroll((int)$d->server_id);
 $reminders=new Reminders($clock,$bindings);
 foreach([1,2] as $sweep){
     fixtureScan('reminder',(int)$d->server_id,$d->id-1);

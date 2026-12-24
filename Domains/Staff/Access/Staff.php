@@ -50,7 +50,12 @@ final class Staff
         $user = Auth::user();
         return self::allows($user instanceof User ? $user : null, $permission);
     }
-    public static function canEditDefaultDns(): bool
-    { return self::can(self::POLICY) && self::can(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::MANAGE); }
+    public static function canEditDefaultDns(?User $actor = null): bool
+    {
+        $actor ??= Auth::user();
+        return $actor instanceof User && self::allows($actor, self::POLICY)
+            && self::allows($actor, \Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::VIEW)
+            && self::allows($actor, \Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::MANAGE);
+    }
     public static function requireView(): StaffGrants { return StaffGrants::current(); }
 }

@@ -111,14 +111,14 @@ final class Fact
         $text = implode(', ', array_filter([$part(array_map('intval', $before), 'before'), $part(array_map('intval', $after), 'after')]));
         return $text === '' ? null : new self('text', $text);
     }
-    /** Waits in seconds, as a schedule reads: "15 min, 4 h and 12 h", "3 days". Null for no waits. @param list<int> $seconds */
+    /** Waits in seconds, as a schedule reads: "15 minutes, 4 hours and 12 hours", "3 days". Null for no waits. @param list<int> $seconds */
     public static function waits(array $seconds): ?self
     {
         $one = static function (int $s): string {
-            foreach ([[86400, ' day', ' days'], [3600, ' h', ' h'], [60, ' min', ' min'], [1, ' s', ' s']] as [$unit, $single, $plural]) {
+            foreach ([[86400, ' day', ' days'], [3600, ' hour', ' hours'], [60, ' minute', ' minutes'], [1, ' second', ' seconds']] as [$unit, $single, $plural]) {
                 if ($s % $unit === 0) { $n = intdiv($s, $unit); return $n.($n === 1 ? $single : $plural); }
             }
-            return $s.' s';
+            return $s.' seconds';
         };
         $items = array_map($one, array_map('intval', $seconds));
         if ($items === []) { return null; }

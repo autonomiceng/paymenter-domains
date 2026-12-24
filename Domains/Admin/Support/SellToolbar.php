@@ -7,7 +7,7 @@ use Filament\Tables\View\TablesRenderHook;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
-/** The account and years choices and column help on What you sell. */
+/** The account and years choices and column help on TLDs & pricing. */
 final class SellToolbar
 {
     public static function boot(): void

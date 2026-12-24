@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\{Models\OfferRow, Models\Tld, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Missing,Reader,State};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
-/** The rows What you sell shows and what each one says. One request only: a page reads an account once, not per cell. */
+/** The rows TLDs & pricing shows and what each one says. One request only: a page reads an account once, not per cell. */
 final class SellTable
 {
     private array $rules=[];
@@ -273,7 +273,10 @@ final class SellTable
     private function nextStep(OfferRow $row,string $action): array
     {
         $key=self::key($row);$facts=$this->facts()[$key]??[];
-        // The account setting or a site admin is the one repair; offer hints would point at Edit prices instead.
+        // A TLD override cannot repair a shared setting.
+        if(($facts['invalid_rule']??false)&&($facts['invalid_rule_kind']??null)==='default'){
+            return ['state'=>'missing','next'=>'Default pricing unavailable.','open'=>null];
+        }
         if(in_array($facts['invalid_rule_kind']??null,['account_defaults','unreadable'],true)){return ['state'=>'missing','next'=>TldFacts::ruleProblem($facts),'open'=>null];}
         $this->steps[$action]??=$this->source()->nextSteps(collect($this->rowTlds),$this->facts(),$action,$this->years,$this->hintReads,$this->queueRecovery);
         return $this->steps[$action][$key];

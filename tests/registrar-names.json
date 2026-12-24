@@ -2,7 +2,7 @@
  "Admin/Actions/EnomAnswerAction.php": 1,
  "Admin/Actions/HistoryRecovery.php": 1,
  "Admin/Actions/SettingsActions.php": 4,
- "Admin/Pages/RegistrarAccount.php": 4,
+ "Admin/Pages/RegistrarAccount.php": 3,
  "Admin/Support/DepartedPage.php": 2,
  "Catalogue/Staff/TestSetup.php": 2,
  "Contracts/ManagementProtocol.php": 1,

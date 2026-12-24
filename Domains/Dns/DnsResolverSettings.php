@@ -26,6 +26,9 @@ final class DnsResolverSettings
             return [new DohEndpoint($data['url'], $data['ip']), null, false];
         } catch (\Throwable) { return [null, "Saved settings can't be read. Checks use the server's resolver.", false]; }
     }
+    /** Checks use the server's resolver again. */
+    public function clear(): void
+    { DB::transaction(static fn () => Setting::whereNull('settingable_type')->whereNull('settingable_id')->where('key', self::KEY)->lockForUpdate()->get()->each->delete()); }
     public function save(string $url, string $ip): void
     {
         $endpoint = new DohEndpoint($url, $ip);

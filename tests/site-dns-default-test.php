@@ -37,14 +37,18 @@ $templates=\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileR
 $panel=\Filament\Facades\Filament::getCurrentPanel();$panel->resources([$templates]);
 \Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>$templates::registerRoutes($panel));
 app('router')->getRoutes()->refreshNameLookups();
-$page=\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration::class;
-\Livewire\Livewire::actingAs($viewer)->test($page)->assertActionHidden('siteDefault')->assertActionDoesNotExist('editDefault');
+$page=\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::class;
+\Livewire\Livewire::actingAs($viewer)->test($page)->assertActionDoesNotExist(siteAction('siteDefault'));
 fixtureClearBusinessChoice(SiteDnsDefault::KEY);
 config(['domains.site_dns_default.nameservers'=>null]);$entry->upgraded();
+$withoutView=staffUser(['admin.domains.view','admin.domains.manage-policy',SiteDnsDefault::MANAGE]);
+\Livewire\Livewire::actingAs($withoutView)->test($page)->assertActionDoesNotExist(siteAction('siteDefault'))->assertSee(SiteDnsDefault::ASK);
+try{SiteDnsDefault::save($withoutView,$default->id);expect(false,'Changing the default requires DNS view');}
+catch(\Symfony\Component\HttpKernel\Exception\HttpException $error){same(403,$error->getStatusCode(),'DNS view required at save');}
+same(null,SiteDnsDefault::profile(),'No default changed');
 $settings=\Livewire\Livewire::actingAs($manager)->test($page)->assertSee(SiteDnsDefault::MISSING);
-// ui-r15 R4: the step is said once, in the red callout; the Default nameservers row shows only Missing.
-same(1,substr_count($settings->html(),e(SiteDnsDefault::MISSING)),'Default nameservers step shows once');
-$settings->callAction('siteDefault',['profile'=>$default->id])->assertHasNoActionErrors();
+same(1,substr_count($settings->html(),e(SiteDnsDefault::MISSING)),'The step is said once');
+$settings->callAction(siteAction('siteDefault'),['profile'=>$default->id])->assertHasNoActionErrors();
 same($default->id,SiteDnsDefault::profile()->id,'Site settings save a single global reference');
 $edit = fn ($template) => \Livewire\Livewire::actingAs($manager)->test(
     \Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\EditConfiguration::class, ['record'=>$template->id]);
@@ -90,11 +94,12 @@ $connect('namesilo');$one=$make(1);$thirteen=$make(13);
 // The chooser offers only templates every connected registrar accepts, each with its nameservers; reserved test names are marked.
 $options=\Paymenter\Extensions\Servers\Domains\Admin\Support\DefaultNameservers::options();
 expect(!isset($options[$one->id]),'The chooser leaves out a template a connected registrar refuses');
-same('Count 13: '.implode(', ',$thirteen->fresh()->nameservers).' (test names, not for real domains)',$options[$thirteen->id]??null,'A choice shows its nameservers and marks reserved test names');
+same($thirteen->fresh()->nameservers,$options[$thirteen->id]['hosts']??null,'The chooser retains every selected host');
+expect(\Paymenter\Extensions\Servers\Domains\Admin\Support\DefaultNameservers::testNames($options[$thirteen->id]['hosts']),'Reserved names are recognized');
 expect(!\Paymenter\Extensions\Servers\Domains\Admin\Support\DefaultNameservers::testNames(['nameserver-placeholder.com','nameserver-placeholder-2.com']),'Real names are not marked');
 // A template left out of the list is refused in the dialog, before anything is saved.
 $pageBefore=[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count()];
-\Livewire\Livewire::actingAs($manager)->test($page)->callAction('siteDefault',['profile'=>$one->id])
+\Livewire\Livewire::actingAs($manager)->test($page)->callAction(siteAction('siteDefault'),['profile'=>$one->id])
     ->assertSuccessful()->assertHasActionErrors(['profile']);
 same($pageBefore,[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count()],'Page refusal preserves selection, templates and audit');
 $refuse(fn()=>SiteDnsDefault::save($manager,$one->id),'NameSilo takes 2 to 13');
@@ -113,7 +118,7 @@ catch(DomainException $e){expect(str_contains(strtolower($e->getMessage()),'host
 fixtureClearBusinessChoice(SiteDnsDefault::KEY);DB::table('domains_dns_templates')->update(['enabled'=>false]);
 config(['domains.site_dns_default.nameservers'=>null]);
 \Livewire\Livewire::actingAs($viewer)->test($page)->assertSee('Ask staff who can change the default nameservers.')->assertDontSee(SiteDnsDefault::MISSING);
-$empty=\Livewire\Livewire::actingAs($manager)->test($page)->mountAction('siteDefault')->call('$refresh');
+$empty=\Livewire\Livewire::actingAs($manager)->test($page)->mountAction(siteAction('siteDefault'))->call('$refresh');
 $picker=$empty->instance()->getSchema($empty->instance()->getMountedActionSchemaName())->getComponentByStatePath('profile');
 same([],$picker->getOptions(),'Disabled templates cannot be chosen for new domains');
 $empty->callMountedAction()->assertHasActionErrors(['profile'=>'required']);

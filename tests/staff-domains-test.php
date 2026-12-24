@@ -350,7 +350,7 @@ $excluded=[
     'DomainSheet.php'=>['glue','glue_add','hosting','support'], // Row actions, not request safe_code.
     'DnsFacts.php'=>['unconfirmed'], // How a save ended, worded by the DNS form.
     'RegistrarCheck.php'=>['scheduled'], // Booked status check reason, worded by RegistrarCheck::words.
-    'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by What you sell.
+    'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by TLDs for sale.
     'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsActions::testRefusal.
 ];
 // Screens, labels and state names in these folders. This check has never covered them.

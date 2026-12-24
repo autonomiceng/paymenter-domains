@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB,View};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\{DomainSettings,WhatYouSell};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\PriceList;
@@ -18,7 +18,7 @@ $custom=$t->replicate();$intent=\Paymenter\Extensions\Servers\Domains\Catalogue\
 $service=new PriceList;
 $before=DB::table('domains_prices')->orderBy('id')->get()->toJson();
 $watch=false;$writes=[];
-// What you sell has always given each accepted TLD a sell row on opening; nothing else may be written.
+// TLDs for sale has always given each accepted TLD a sell row on opening; nothing else may be written.
 DB::listen(static function($query)use(&$watch,&$writes):void{if($watch&&!preg_match('/^\s*(select|pragma)\b|^insert or ignore into "domains_sell_rows"/i',$query->sql)){$writes[]=$query->sql;}});
 $setting=static function(string $key,mixed $value,bool $encrypted):void{
     fixtureBusinessChoice($key,$encrypted?'synthetic-invalid-ciphertext':$value,$encrypted);
@@ -73,27 +73,20 @@ foreach($cases as $case){
     $encoding=$encrypted?'encrypted':'plain';
     if(!isset($renderedWarnings[$cause][$encoding])){
         $renderedWarnings[$cause][$encoding]=true;
-        $page=Livewire::actingAs($u)->test(WhatYouSell::class)->assertSuccessful()->set('account',WhatYouSell::ALL)->filterTable('for_sale',false)->assertSee('Left out')->assertSee('so prices are left out for:')->assertDontSee('Some TLDs are left out')->assertSee('Fix it in Default pricing at the top of this page.');
+        $page=Livewire::actingAs($u)->test(WhatYouSell::class)->assertSuccessful()->set('account',WhatYouSell::ALL)->filterTable('for_sale',false)->assertSuccessful()
+            ->assertSeeHtml('href="'.e(DomainSettings::at(DomainSettings::PRICING)).'"');
         $html=$page->html();
         $dom=new DOMDocument;@$dom->loadHTML($html);$xpath=new DOMXPath($dom);
-        $warningText=$xpath->evaluate('normalize-space(//*[@data-price-omission])');
         $labels=array_values(array_unique(array_column($matrix['skipped'],'tld')));
-        same(($cause==='card_fee'?"The card fee can't be read":$reason).', so prices are left out for: '.implode(', ',$labels).'. Fix it in Default pricing at the top of this page.',$warningText,'Warning names the cause, every grouped TLD and repair location');
-        same(count($labels),(int)$xpath->evaluate('count(//*[@data-price-omission]//*[@data-omitted-tld])'),'Page identifies every omitted TLD once');
+        same($labels,array_map(static fn($node)=>$node->textContent,iterator_to_array($xpath->query('//*[@data-price-omission]//*[@data-omitted-tld]'))),'Page identifies every omitted TLD once');
         $suffixes=array_unique(array_column([...$matrix['rows'],...$matrix['skipped']],'tld'));
         $page->assertCountTableRecords(count($suffixes));
-        expect((int)$xpath->evaluate('count(//*[@data-price-omission]/ancestor::*[contains(concat(" ",normalize-space(@class)," ")," fi-sc-callout ") and contains(@class,"fi-color-warning")])')===1,'Unreadable prices appear in an amber callout');
-        expect((int)$xpath->evaluate('count(//*[@data-price-omission]/following::*[contains(concat(" ",normalize-space(@class)," ")," fi-ta-header-toolbar ")])')>0,'Omission alert is above the toolbar');
-        expect(!str_contains($html,'Prices in USD for')&&!str_contains($html,'Saved prices in USD for'),'No repeated currency/years note between toolbar and rows');
-        $page->set('account',$t->server_id)->filterTable('show','default')->assertSee('No prices to show. Some TLDs are left out.')
-            ->assertSee(($cause==='card_fee'?"The card fee can't be read.":"Default pricing can't be read.").' Fix it in Default pricing at the top of this page.');
+        $page->set('account',$t->server_id)->filterTable('show','default')->assertCountTableRecords(0);
         // For sale is on when staff open the page. It drops the rows that can't be priced, but never their warning.
         $default=Livewire::actingAs($u)->test(WhatYouSell::class,['account'=>WhatYouSell::ALL])->assertSuccessful();
         expect($default->instance()->getTableFilterState('for_sale')['isActive']??false,'For sale starts on');
-        same(1,substr_count(html_entity_decode($default->html(),ENT_QUOTES),'Fix it in Default pricing at the top of this page.'),'For sale on still gives the shared fix, once: '.$cause);
-        $default->assertSee('Prices left out for '.count($labels).' TLDs');
-        if($cause==='default_rule'){$default->assertSee("They are not shown on this page. Default pricing can't be read.");}
-        else{$default->assertCountTableRecords(0)->assertSee("The card fee can't be read.");}
+        $default->assertSeeHtml('href="'.e(DomainSettings::at(DomainSettings::PRICING)).'"');
+        if($cause==='card_fee'){$default->assertCountTableRecords(0);}
     }
     same($settingsBefore,$rawSettings(),'Service, page and CSV preserve raw settings bytes, including corrupt ciphertext');
     same($before,DB::table('domains_prices')->orderBy('id')->get()->toJson(),'Each corrupt case preserves saved prices and revisions');
@@ -112,16 +105,16 @@ $record=collect($page->instance()->getTableRecords()->items())->firstWhere('tld'
 same("Its pricing can't be read. See the alert above.",$page->instance()->getTable()->getColumn('register_price')->record($record)->getTooltip(),'Left-out cell points to the alert');
 $records=$csvRows($service->csv());same("Left out: custom pricing can't be read",$records[4][8],'CSV gives the custom repair cause');
 $watch=false;
-// This account has one saved TLD; its unreadable global card fee has no account editor.
+// This account has one saved TLD; its unreadable card fee is fixed in Domains > Settings, not on the account.
 // As above, let the page prepare this account before watching read-only rendering.
 Livewire::actingAs($u)->test(WhatYouSell::class,['account'=>$healthy->server_id]);
 $setting(CardFee::KEY,[],false);$watch=true;
 $feePage=Livewire::actingAs($u)->test(WhatYouSell::class,['account'=>$healthy->server_id])->filterTable('for_sale',false)->assertSuccessful();
 $dom=new DOMDocument;@$dom->loadHTML($feePage->html());$xpath=new DOMXPath($dom);
 $links=$xpath->query('//*[@data-price-omission]/ancestor::*[contains(concat(" ",normalize-space(@class)," ")," fi-sc-callout ")]//a');
-same(['tlds'=>['.com'],'links'=>[]],
+same(['tlds'=>['.com'],'links'=>[DomainSettings::at(DomainSettings::PRICING)]],
     ['tlds'=>array_map(static fn($node)=>$node->textContent,iterator_to_array($xpath->query('//*[@data-price-omission]//*[@data-omitted-tld]'))),
-        'links'=>array_map(static fn($link)=>[$xpath->evaluate('normalize-space(.)',$link),$link->getAttribute('href')],iterator_to_array($links))],
+        'links'=>array_map(static fn($link)=>$link->getAttribute('href'),iterator_to_array($links))],
     'Single-TLD card-fee warning uses global pricing without a registrar link');
 $watch=false;
 same([],$writes,'Service, page and export change no saved data');

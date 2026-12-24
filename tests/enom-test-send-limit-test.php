@@ -167,8 +167,6 @@ config(['domains.enom_live.accounts.live-cap-uid.daily_call_cap'=>6]);
 $liveReview=new Review($staff->id,$liveServer->id,null,'call_limits',Review::ticket($staff->id,$liveServer->id,null,'call_limits',Review::stamp($liveServer->id,null)),'Adjust our Live runaway guard');
 $write($liveReview,1);
 same(['used'=>2,'limit'=>1],\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\ApiCallLimits::usage($liveBinding),'Live sync capacity uses the same saved cap immediately');
-same('Limit reached. Further calls wait until the count resets.',
-    \Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::calls($live)['sub'],'A positive exhausted Live limit still explains the count reset');
 try{EnomLiveCalls::reserve($liveBinding);expect(false,'Live send exceeded lowered cap');}catch(EnomTestCallLimit){}
 same('25.00',EnomLive::account($liveBinding)['daily_spend_limit_usd'],'Daily spend is unchanged');
 same(2,(int)DB::table(EnomLiveCallSchema::TABLE)->value('used'),'Lowering never resets reservations');

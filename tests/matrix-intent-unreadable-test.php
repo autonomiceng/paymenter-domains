@@ -59,7 +59,7 @@ foreach([['defaultLongest'=>11],['maxAnnualCost'=>'not money'],['defaultTransfer
     same([],$source->omissions(collect([$healthy->fresh()])),'Off-page warnings do not call bad account defaults a pricing error');
 }
 $renewRow()->update([...costColumns($renewSaved)]);
-// Saving Default for new TLDs replaces the bad defaults whole, so the named repair works.
+// Saving TLD defaults replaces the bad defaults whole, so the named repair works.
 $review=new Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',StaffCommands::stamp($binding->serverId)),'');
 $commands->run($review,['sell'=>['rule'=>['mode'=>'except','max_cost'=>null,'years'=>3,'transfers'=>true]]]);
 same(3,OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults'))['defaultLongest'],'Saved defaults replace the bad ones');

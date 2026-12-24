@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\{ReminderFacts, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 $f=commerceFixture(nameSiloLocal:false,identities:['namesilo'=>'demo-namesilo']);extract($f);staffSalesFixture();tldPanel();ObservationSchema::install();Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');Carbon\Carbon::setTestNow($now);
 [$enom,$silo]=$tlds;
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true]);
@@ -188,7 +188,6 @@ $syncFailureFixture=static function(?string $code,?string $at)use($enom,$now):vo
 $syncFailureFixture('catalogue_reader_unavailable','2026-10-18T13:05:00+00:00');
 $cause="Couldn't load the registrar account's settings";
 same(['cause'=>$cause,'timestamp'=>(new DateTimeImmutable('2026-10-18T13:05:00Z'))->getTimestamp(),'at'=>Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(new DateTimeImmutable('2026-10-18T13:05:00Z'))],TldFacts::syncFailure($enom->server_id),'Stored failure code becomes its cause');
-same('Sync failed: '.$cause,ReminderFacts::schedule($enom->server_id)['Catalogue refresh'],'Reminder facts show the current feed failure');
 $list=Livewire::actingAs($u)->test(ListTlds::class)->assertSuccessful()
     ->assertSee('Price sync failed for 1 registrar account.')->assertSee('Enom TEST identity check (account '.$enom->server_id.'): '.$cause.'.')->assertSee('New sales stop when registrar costs are out of date.')->assertSee('Open Registrars');
 $clean($list->html(),'List sync failed');
@@ -213,7 +212,7 @@ same(1,$accountLinks($page->html(),(int)$enom->server_id),'The account section s
 $clean($page->html(),'TLD page no registrar');
 same(['label'=>'Not for sale','tone'=>'gray','reason'=>TldFacts::NO_SELLER],TldFacts::snapshot($enom->fresh())['sales'],'No registrar for new orders is not for sale');
 $page->assertSee('Not for sale')->assertDontSee('For sale');
-$list=Livewire::actingAs($u)->test(ListTlds::class)->assertSuccessful()->assertSee(TldFacts::NO_SELLER)->assertDontSee('For sale');
+$list=Livewire::actingAs($u)->test(ListTlds::class)->assertSuccessful()->assertSee('Not for sale')->assertSee(TldFacts::NO_SELLER);
 expect(!str_contains($text($list->html()),'new orders'),'List: no account takes new orders');
 $clean($list->html(),'List no registrar');
 DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>$enom->server_id]);

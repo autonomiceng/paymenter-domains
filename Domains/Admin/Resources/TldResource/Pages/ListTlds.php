@@ -114,5 +114,5 @@ class ListTlds extends RecordListPage
         return ['No TLDs yet',$attention?'No TLD terms need attention':'No TLDs match'];
     }
     protected function emptyAction(): ?Action
-    {return Action::make('choose_what_you_sell')->label('Choose what you sell')->visible(fn()=>!$this->narrowed())->url(fn()=>WhatYouSell::salesUrl());}
+    {return Action::make('choose_what_you_sell')->label('Choose TLDs for sale')->visible(fn()=>!$this->narrowed())->url(fn()=>WhatYouSell::salesUrl());}
 }

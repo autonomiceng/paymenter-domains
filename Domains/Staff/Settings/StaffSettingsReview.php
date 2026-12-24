@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRules, RestoreCost};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, HistoryAcceptances};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{NewAccountLimits, UnpaidHoldSetting};
 /** Actor-bound, expiring, single-use review. Settings stay encrypted; audit contains safe state only. */
 final class StaffSettingsReview
 {
@@ -27,9 +27,9 @@ final class StaffSettingsReview
     public const STAFF_REQUIRED='Current staff permissions required.';
     public const REGISTRAR_OFF='Registrar unavailable.';
     public const KEY_USED='Review key used.';
-    public const ACTIONS=['new_account_limits'=>'Edit new account limits','price_freshness'=>'Edit price freshness','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Activate live sales','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_management'=>'Change live DNS, nameservers and contacts','live_renewal'=>'Change live renewals','test_management'=>'Change test DNS, nameservers and contacts','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit renewal schedule','unpaid_hold'=>'Edit unpaid hold','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
+    public const ACTIONS=['new_account_limits'=>'Edit order review','price_freshness'=>'Edit price freshness','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Activate live sales','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_management'=>'Change live DNS, nameservers and contacts','live_renewal'=>'Change live renewals','test_management'=>'Change test DNS, nameservers and contacts','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit renewal schedule','unpaid_hold'=>'Edit unpaid hold','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
 
-        'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit what you sell','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Turn Orders on or off','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
+        'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit TLDs for sale','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Turn Orders on or off','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
     private array $verified=[];
     private ?string $recordKey=null;
     private bool $activating=false;
@@ -45,7 +45,7 @@ final class StaffSettingsReview
     { $this->input['rows']=$rows; $this->input['changes']=array_fill_keys(array_keys($rows),true); $this->input['rule_changed']=$defaultsChanged; }
     public function __construct(public readonly int $actorId,public readonly int $serverId,public readonly ?int $tldId,
         public readonly string $action,private readonly string $ticket,public readonly string $reason,private readonly ?\Closure $current=null) {}
-    /** Syncing prices, saving what you sell, DNS template selection and testing the connection ask no reason; the audit still records who, when and what. */
+    /** Syncing prices, saving the TLDs for sale, DNS template selection and testing the connection ask no reason; the audit still records who, when and what. */
     public const NO_REASON=['import','acceptance','probe'];
     /** Saving these publishes prices, so they also need the publish permission. */
     public const PUBLISHES=['override','remove_override','default_pricing'];
@@ -63,6 +63,9 @@ final class StaffSettingsReview
         return \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($serverId,$tldId);
     }
 
+    /** A site rule is stamped alone, so a save elsewhere never expires its form. Null for every other action. */
+    public static function ruleStamp(string $action,bool $lock=false): ?string
+    { return $action==='new_account_limits'?NewAccountLimits::stamp($lock):null; }
     public static function ticket(int $actor,int $server,?int $tld,string $action,string $stamp): string
     {return Crypt::encryptString(json_encode(['actor'=>$actor,'server'=>$server,'tld'=>$tld,'action'=>$action,'stamp'=>$stamp,'ready'=>$action==='activate'?EnomLiveActivation::stamp(Account::where('server_id',$server)->sole(),true):null,'key'=>bin2hex(random_bytes(16)),'until'=>now()->getTimestamp()+900],JSON_THROW_ON_ERROR));}
     public function lockActor(): void
@@ -96,7 +99,7 @@ final class StaffSettingsReview
         $t=StaffHoldingReview::open($this->ticket,
             ['actor'=>$this->actorId,'server'=>$this->serverId,'tld'=>$this->tldId,'action'=>$this->action],now()->getTimestamp())??throw new \DomainException(self::CHANGED);
         if(($this->action==='activate'&&EnomLiveActivation::enabling(Account::where('server_id',$this->serverId)->sole(),$this->input)&&($t['ready']??null)!==EnomLiveActivation::stamp(Account::where('server_id',$this->serverId)->sole(),true))
-            ||!hash_equals($this->synced??$t['stamp'],($this->action==='new_account_limits'?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::stamp(true):($catalogueStamp!==null?$catalogueStamp():self::stamp($this->serverId,$this->tldId,true))))){throw new \DomainException(self::CHANGED);}
+            ||!hash_equals($this->synced??$t['stamp'],self::ruleStamp($this->action,true)??($catalogueStamp!==null?$catalogueStamp():self::stamp($this->serverId,$this->tldId,true)))){throw new \DomainException(self::CHANGED);}
         $used=self::used($t['key'],true);
         if($inFlight&&(!$used||$this->verified!==$t)){throw new \DomainException('Verified in-flight review required.');}
         if($used&&!$inFlight){throw new \DomainException(self::KEY_USED);}
@@ -161,7 +164,7 @@ final class StaffSettingsReview
     private function state(int $server,?int $tld): array
     {
         if($server===self::ALL_ACCOUNTS){
-            if($this->action==='new_account_limits'){return ['limits'=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read()];}
+            if($this->action==='new_account_limits'){return ['limits'=>NewAccountLimits::read()];}
             try{$rule=(new PricingRules)->defaultRule(true);}catch(\Throwable){$rule='unavailable';}
             try{$fee=CardFee::read(true);}catch(\Throwable){$fee='unavailable';}
             return ['scope'=>'all_accounts','rule'=>$rule,'card_fee'=>$fee,'snapshot'=>self::stamp($server,null,true)];

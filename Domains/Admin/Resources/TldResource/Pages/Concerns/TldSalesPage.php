@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 trait TldSalesPage
 {
     public string $reviewStamp='';
-    /** Page names for the shared settings actions. Default pricing is edited in What you sell, and saving prices publishes them. */
+    /** Page names for the shared settings actions. Default pricing is edited in Domains > Settings, and saving prices publishes them. */
     private const LABELS=['seller'=>'Change registrar','override'=>'Edit prices'];
     public function mount(int|string $record): void
     {parent::mount($record);$this->reviewStamp=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp((int)$this->getRecord()->server_id,(int)$this->getRecord()->id);}
@@ -120,7 +120,7 @@ trait TldSalesPage
             in_array($reason,['Check registrar account',TldFacts::RENEWALS_OFF],true)=>RegistrarFacts::accountUrl((int)$t->server_id),
             $reason==='Over the cost limit'=>\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::salesUrl(['account'=>$t->server_id]),
             default=>null};
-        return $url===null?$head:$head->link($reason==='Over the cost limit'?'Change it in What you sell':'Open the registrar account',$url);
+        return $url===null?$head:$head->link($reason==='Over the cost limit'?'Change it in TLDs & pricing':'Open the registrar account',$url);
     }
     private function saleState(): State
     {
@@ -145,7 +145,9 @@ trait TldSalesPage
         if($this->fix()==='seller'&&$reason!==TldFacts::NO_SELLER&&!TldFacts::canChangeSeller()){
             return rtrim($reason,'.').'. '.TldFacts::ASK_SELLER;
         }
-        if(TldFacts::needsNameservers($reason)){return rtrim($reason,'.').'. '.TldFacts::fixText($reason);}
+        if(TldFacts::needsNameservers($reason)){
+            return 'This registrar requires nameservers for new domains.'.(Staff::canEditDefaultDns()?'':' '.\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::ASK);
+        }
         if(($this->snap()['selected']??false)&&!\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldTerms::read($this->getRecord())&&!str_contains($reason,'registrar terms')){
             return ($reason===''?'':rtrim($reason,'.').'. ').(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldTerms::stale($this->getRecord())
                 ?'Registrar terms are out of date.':"Registrar terms couldn't be read.");

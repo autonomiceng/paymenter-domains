@@ -10,14 +10,13 @@ use Filament\Notifications\Notification;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, RoutingProfileResource};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarPage, RegistrarRows, Sheet};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\{LiveActivationAction, PriceFreshnessAction, RestoreCostAction, SettingsActions};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -108,14 +107,14 @@ class RegistrarAccount extends DetailPage
         if ($balance !== null && ($funds = $this->balance($a)['funds'])) { $balance = $balance->link(Sheet::link('add_funds', 'Add funds', $funds, external: true)); }
         return [
             ...array_map(Section::notice(...), [...($this->pause === null ? [] : [$this->pause]), ...$this->notice('paid-orders')]),
-            Section::make('Account', [...$this->notice('account'), ...$this->rows([...$this->accountRows($a), ...$pick('API connection'), ...$this->activityRows($s, $a)])], null, 'account'),
+            Section::make('Account', [...$this->notice('account'), ...$this->rows([...$this->accountRows($a), ...$pick('API connection'), ...$this->activityRows($s, $a), $this->sharedSettings()])], null, 'account'),
             ...($balance === null ? [] : [$balance]),
-            Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('Orders', 'Registrations', AccountChecklist::TRANSFER_LABEL, 'What you sell', 'TLD prices')),
-                ...$this->rows([$this->freshness($s, $a)]), ...$this->rows($pick('Customer pays', 'Card fee')), ...$this->liveSales($a)], null, 'sales'),
+            Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('Orders', 'Registrations', AccountChecklist::TRANSFER_LABEL, 'TLDs for sale', 'TLD prices')),
+                ...$this->rows([$this->freshness($s, $a)]), ...$this->liveSales($a)], null, 'sales'),
             Section::make('Renewals', [...$this->rows($pick('Renewals', 'Customer can renew early', 'Late renewal')), ...$this->rows($this->restoreCost($a)),
                 ...$this->rows($pick('Scheduled renewals', 'Selected TLD terms'))], null, 'renewal'),
             Section::make('Renewal invoices and reminders', $this->rows($pick('Reminder emails', 'Reminder schedule', 'Invoice issued', 'Invoice due', 'Unpaid hold')), null, 'renewal-invoices'),
-            Section::make('Domain settings', [$this->newDomainsUse($a), ...$this->rows($pick('DNS, nameservers and contacts', 'WHOIS privacy'))], null, 'settings'),
+            Section::make('Domain settings', $this->rows($pick('DNS, nameservers and contacts', 'WHOIS privacy')), null, 'settings'),
         ];
     }
     protected function rail(): array
@@ -208,25 +207,9 @@ class RegistrarAccount extends DetailPage
     /** A value with no fix of its own. */
     private static function fact(string $label, ?string $value, string|Htmlable|null $cause = null, ?string $help = null): array
     { return ['label' => $label, 'value' => $value, 'tone' => null, 'cause' => $cause, 'action' => null, 'help' => $help]; }
-    /** The default nameservers as they apply here: the template, its nameservers and Change, which opens Domains > DNS templates.
-     * Change and the fix need both that page and the right to change the default; other staff are told who can. */
-    private function newDomainsUse(Account $a): Row
-    {
-        $canEdit = Staff::canEditDefaultDns() && RoutingProfileResource::canViewAny();$default = SiteDnsDefault::profile();$refusal = SiteDnsDefault::refusal($canEdit);
-        $cause = $refusal ?? ($default
-            ? self::nameserverSummary((array) $default->nameservers)
-            : 'New registrations have no site-default nameservers. '.($a->registrar_key === 'namesilo' ? 'NameSilo needs explicit nameservers before an order can be sent. ' : '').($canEdit ? 'Choose one in Domains > DNS templates.' : SiteDnsDefault::ASK));
-        try { $url = $canEdit ? RoutingProfileResource::getUrl() : null; } catch (\Throwable) { $url = null; }
-        // A saved template this registrar can't use is set, but staff must change it before orders can go out.
-        $fact = $refusal ? [...self::fact('New domains use', $default?->name ?? State::NeedsReview->label(), $cause), 'state' => State::NeedsReview] : self::fact('New domains use', $default?->name, $cause);
-        return RegistrarRows::row($fact, $url ? [Action::make('new_domains_use')->label('Change')->link()->size('sm')->url($url)] : []);
-    }
-    private static function nameserverSummary(array $nameservers): ?string
-    {
-        $first = reset($nameservers);
-        $more = count($nameservers) - 1;
-        return is_string($first) && $first !== '' ? $first.($more > 0 ? ' and '.$more.' more' : '').'.' : null;
-    }
+    /** Where the rules every account shares are kept. */
+    private function sharedSettings(): array
+    { return [...self::fact('Shared settings', 'Default pricing, order review and DNS'), 'buttons' => [Sheet::link('shared_settings', 'View settings', DomainSettings::canAccess() ? DomainSettings::getUrl() : null)]]; }
     /** Enom charges for WHOIS privacy and this site does not sell it. */
     private static function whois(Account $a): array
     {

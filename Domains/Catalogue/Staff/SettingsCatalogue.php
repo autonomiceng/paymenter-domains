@@ -25,6 +25,16 @@ final class SettingsCatalogue
     }
     public static function usesDefault(?int $tld): bool
     { return self::catalogue()->own(Tld::findOrFail($tld)) === false; }
+    /** How many TLDs for sale follow Default pricing, across every registrar account. */
+    public static function followers(): int
+    {
+        $catalogue=StaffCatalogue::routed();$names=[];
+        if($catalogue!==null){TldFacts::bound(Tld::query())->chunkById(500,static function($rows)use($catalogue,&$names):void {
+            $sold=array_flip($catalogue->saleIds($rows));
+            foreach($rows as $t){if(isset($sold[(int)$t->id])&&$catalogue->own($t)===false){$names[$t->tld]=true;}}
+        });}
+        return count($names);
+    }
     public static function setting(?int $tld,string $key): bool|int
     { return self::catalogue()->setting(Tld::findOrFail($tld),$key); }
     /** Sync needs an account whose price list we can read. */

@@ -17,9 +17,9 @@ function staffPanel(): void
     if (!app()->bound(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)) { app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$GLOBALS['clock']??new \Paymenter\Extensions\Servers\Domains\Support\SystemClock); }
     PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),
         PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());
-    $panel=Filament::getPanel('admin'); $panel->resources([DomainResource::class,OperationResource::class]);
-    Route::name('filament.admin.')->prefix($panel->getPath())->middleware($panel->getMiddleware())->group(function() use($panel) {
-        Route::middleware($panel->getAuthMiddleware())->group(function()use($panel){DomainResource::registerRoutes($panel);OperationResource::registerRoutes($panel);});
+    $panel=Filament::getPanel('admin'); $settings=\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::class;$panel->resources([DomainResource::class,OperationResource::class])->pages([$settings]);
+    Route::name('filament.admin.')->prefix($panel->getPath())->middleware($panel->getMiddleware())->group(function() use($panel,$settings) {
+        Route::middleware($panel->getAuthMiddleware())->group(function()use($panel,$settings){DomainResource::registerRoutes($panel);OperationResource::registerRoutes($panel);$settings::registerRoutes($panel);});
     });
     app('router')->getRoutes()->refreshNameLookups(); app('router')->getRoutes()->refreshActionLookups();
     Filament::setCurrentPanel($panel);
@@ -131,14 +131,10 @@ function setupAction(string $action,int $server): string|\Filament\Actions\Testi
         :\Filament\Actions\Testing\TestAction::make($action.'_'.$server)->schemaComponent('sheet','content');
 }
 
-/** Read one rendered settings section without confusing it with another row's state. */
-function resolverSectionText(string $html): string
-{
-    $dom=new DOMDocument;@$dom->loadHTML($html);$xpath=new DOMXPath($dom);
-    $sections=$xpath->query('//section[.//*[self::h2 or self::h3][normalize-space(.)="DNS resolver"]]');
-    same(1,$sections->length,'The rendered page contains one DNS resolver section');
-    return $sections->item(0)->textContent;
-}
+/** A form, switch or button on Domains > Settings. */
+function siteAction(string $action): \Filament\Actions\Testing\TestAction
+{ return \Filament\Actions\Testing\TestAction::make($action)->schemaComponent('sheet','content'); }
+
 /** The word or fact a panel row shows after its label (a state word, a plain word or a fact), without the line under it.
  * Null when the page has no such row. */
 function panelRowValue(string $html, string $label): ?string
@@ -197,6 +193,7 @@ function staffWordsAgree(App\Models\User $user, Domain ...$domains): void
 /** The Default pricing form, open. */
 function openDefaultPricing(\App\Models\User $staff): \Livewire\Features\SupportTesting\Testable
 {
-    return \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::class)
-        ->assertSuccessful()->mountAction('default_pricing')->assertActionMounted('default_pricing');
+    $form=siteAction('default_pricing');
+    return \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::class)
+        ->assertSuccessful()->mountAction($form)->assertActionMounted($form);
 }

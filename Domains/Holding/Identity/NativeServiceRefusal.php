@@ -69,7 +69,7 @@ final class NativeServiceRefusal
         $fields=$plan?['type'=>'Type','billing_period'=>'Time Interval','billing_unit'=>'Billing period']
             :['server_id'=>'Server','slug'=>'Slug','allow_quantity'=>'Allow quantity','hidden'=>'Hide product'];
         $changed=array_intersect_key($fields,$record->getDirty())?:$fields;
-        $stopSelling='To stop selling, '.lcfirst(WhatYouSell::editStep('Tick the TLD in What you sell and use Edit selected.'));
+        $stopSelling='To stop selling, '.lcfirst(WhatYouSell::editStep('Tick the TLD in TLDs & pricing and use Edit selected.'));
         if($deleting){
             self::productPage($plan?'Product change refused':'Product could not be deleted',
                 ($plan?'Domain plans are kept. ':'Domain products are kept. ').$stopSelling,!$plan);

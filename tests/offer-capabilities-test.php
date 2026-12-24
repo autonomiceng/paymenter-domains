@@ -69,8 +69,8 @@ $staff=new \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue($ports
 $a=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$binding->serverId)->sole();
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 $rows=\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($a,['label'=>'Connected'],$staff);
-$row=collect($rows)->firstWhere('label','What you sell');
-same(\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary(['net']),$row['value'],'What you sell excludes a stopped deselected ending beside an available sibling');
+$row=collect($rows)->firstWhere('label','TLDs for sale');
+same('1',$row['value'],'TLDs for sale excludes a stopped deselected ending beside an available sibling');
 same(['com','net'],$caps->endings($binding),'Independent execution support still includes the stopped ending');
 same(['register','renew','transfer'],$caps->actions($binding),'One pass answers all three actions');
 // Two hundred more endings add their two pages of rows and no read of their own.

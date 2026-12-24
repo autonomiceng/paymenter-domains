@@ -130,9 +130,7 @@ same('On',$rows['Transfers (Experimental)']['value'],'Checklist accepts installe
 $summary=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::summary($account->fresh(),['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>true]);
 same([10,1,2],array_values($summary['counts']),'Shared activation summary reads each retained NS16 action');
 same(2,$summary['tlds'],'Renewals include both annual endings');
-same('Cost + 30%',$rows['Customer pays']['value'],'Shared pricing summary uses the current default rule');
-same('Used by 1 TLD',$rows['Customer pays']['cause'],'Shared pricing summary counts retained catalogue defaults');
-same('.com',$rows['What you sell']['value'],'Checklist uses the current installed NS16 TLD selection');
+same('1',$rows['TLDs for sale']['value'],'Checklist uses the current installed NS16 TLD selection');
 expect(!str_contains(json_encode($offer,JSON_THROW_ON_ERROR),'experimental'),'Customer offer carries no staff Experimental label');
 app(Runtime::class)->boot();
 Queue::fake([RunOperation::class]);

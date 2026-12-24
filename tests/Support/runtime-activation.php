@@ -98,7 +98,7 @@ $test=Livewire\Livewire::actingAs($staff)->test(RegistrarAccount::class,$account
 // Administrative term intent cannot replace unknown independent provider facts.
 $html=$test->html();
 expect(str_contains($html,'Choose the TLDs you sell.'),'Unknown active facts remain visible as missing setup');
-foreach(['What you sell','Choose the TLDs you sell.','Registrations','Transfers','System checks','Site setup'] as $word){expect(str_contains($html,$word),'Account page shows go-live fact '.$word);}
+foreach(['Registrations','Transfers','System checks','Site setup'] as $word){expect(str_contains($html,$word),'Account page shows go-live fact '.$word);}
 expect(Domain::where('domain','queued-held.test')->exists(),'The excluded queued-held.test fixture exists');
 foreach(['synthetic-held-account','synthetic-password','PRIVATE-','queued-held.test','held-package-operation','domains_credentials','account_fingerprint'] as $secret){expect(!str_contains($html,$secret),'Account page excludes secrets and ledger payloads');}
 $plain=staffUser([]);Livewire\Livewire::actingAs($plain)->test(RegistrarAccount::class,$account)->assertForbidden();

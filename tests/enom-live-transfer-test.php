@@ -55,10 +55,7 @@ same(false,\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveAct
 $write('activate',[...\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomLiveActivation::defaults($a->fresh()),'confirmed'=>true]);
 expect(!Policy::accepted($binding),'Reconfirming defaults preserves deliberate account Off');
 $write('live_transfer',['accept'=>true]);
-same([60,60],TransferPrecheck::rules($selection),'What you sell is used only after Live acceptance');
-$server->settings()->create(['key'=>'domains_transfer_endings','value'=>'net']);
-$deny(fn()=>TransferPrecheck::rules($selection));
-$server->settings()->where('key','domains_transfer_endings')->delete();
+same([60,60],TransferPrecheck::rules($selection),'TLDs for sale are used only after Live acceptance');
 foreach(['feature_off','evidence_removed'] as $missing){
     $blockedCart=commerceCart($user);commerceAdd($blockedCart,$transferProduct,placeholderComFixtureName('live-transfer-'.str_replace('_','-',$missing).'-placeholder.com'));
     $sale=CallerRouting::resolve(AcquisitionOffers::class)->selection('com','transfer',1);

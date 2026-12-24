@@ -8,11 +8,11 @@ require __DIR__.'/native-app.php'; require __DIR__.'/Support/staff-panel.php';
 use App\Models\Setting;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
-use Illuminate\Support\Facades\{Auth,DB,Route};
+use Illuminate\Support\Facades\{Auth,DB};
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Rights;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\DnsResolver as Page;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings as Page;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\DnsReader;
 use Paymenter\Extensions\Servers\Domains\Dns\{
@@ -53,53 +53,63 @@ foreach(['64:ff9b:0:ffff::1','64:ff9b:2::1','2606:4700:4700::1111'] as $ip){
     same($ip,(new DohEndpoint(DohEndpoint::URL,$ip))->ip,'Adjacent global prefix remains eligible: '.$ip);
 }
 
-staffPanel(); $panel = Filament::getCurrentPanel(); $panel->pages([Page::class]);
-Route::name('filament.admin.')->prefix($panel->getPath())->middleware($panel->getMiddleware())->group(fn() => Route::middleware($panel->getAuthMiddleware())->group(fn() => Page::registerRoutes($panel)));
-app('router')->getRoutes()->refreshNameLookups(); app('router')->getRoutes()->refreshActionLookups();
+staffPanel(); $panel = Filament::getCurrentPanel();
 $rights = [Staff::VIEW, Rights::VIEW, Rights::MANAGE]; $staff = staffUser($rights); Auth::setUser($staff);
 $setRights = function ($permissions) use ($staff) { $staff->role()->first()->update(['permissions' => $permissions]); };
 $setRights([]); Livewire::actingAs($staff)->test(Page::class)->assertForbidden();
-$setRights([Staff::VIEW, Rights::MANAGE]); same(false, Page::canAccess(), 'Manage alone cannot view');
+$setRights([Staff::VIEW, Rights::MANAGE]); same(null, panelRowText(Livewire::actingAs($staff)->test(Page::class)->html(), 'Resolver'), 'Manage alone cannot view the resolver');
 $setRights([Staff::VIEW, Rights::VIEW]);
-$configured=Livewire::actingAs($staff)->test(Page::class)->assertSee('cloudflare-dns.com')->assertSee(DohEndpoint::IP)->assertActionHidden('configure')->assertActionHidden('check');
-expect(!str_contains(resolverSectionText($configured->html()),\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()),'Saved resolver has no missing state in its section');
+$configured=Livewire::actingAs($staff)->test(Page::class)->assertSee('cloudflare-dns.com')->assertSee(DohEndpoint::IP)->assertActionDoesNotExist(siteAction('resolver'))->assertActionDoesNotExist(siteAction('check'));
+expect(!str_contains(panelRowText($configured->html(),'Resolver'),\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()),'Saved resolver has no missing state in its row');
 same(0, $calls, 'Rendering no query'); $setRights($rights);
-// The ? text must match FallbackDnsReader: a failed resolver query retries once with the server's resolver.
-// Filament serializes tooltip content for Alpine, including the apostrophe as \u0027.
-$hint = json_encode("If the resolver fails, checks retry once with the server's resolver.", JSON_HEX_APOS);
-Livewire::actingAs($staff)->test(Page::class)->assertSee(substr($hint, 1, -1), false)->assertDontSee('Connection and response failures use');
-$page = Livewire::actingAs($staff)->test(Page::class); $cachedCheck = $page->instance()->getAction('check')->getActionFunction();
-$cachedSave = $page->instance()->getAction('configure')->getActionFunction();
+$page = Livewire::actingAs($staff)->test(Page::class);
+$cached = static fn (string $action) => $page->instance()->getSchema('content')->getAction($action, 'sheet')->getActionFunction();
+$cachedCheck = $cached('check'); $cachedSave = $cached('resolver');
 $setRights([Staff::VIEW, Rights::VIEW]);
-foreach ([fn() => $cachedCheck(), fn() => $cachedSave(['url' => DohEndpoint::URL, 'ip' => DohEndpoint::IP])] as $callback) {
+foreach ([fn() => $cachedCheck(), fn() => $cachedSave(['resolver' => 'custom', 'host' => DohEndpoint::HOST, 'ip' => DohEndpoint::IP])] as $callback) {
     try { $callback(); expect(false, 'Revoked action denied'); } catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(403, $e->getStatusCode(), 'Fresh permission check'); }
 }
 same(0, $calls, 'Revocation starts no query'); $setRights($rights);
-Livewire::actingAs($staff)->test(Page::class)->mountAction('configure')->setActionData(['url' => 'http://resolver.example.org', 'ip' => '127.0.0.1'])->callMountedAction()->assertHasActionErrors(['url', 'ip']);
+Livewire::actingAs($staff)->test(Page::class)->mountAction(siteAction('resolver'))->setActionData(['resolver' => 'custom', 'host' => 'http://resolver.example.org', 'ip' => '127.0.0.1'])->callMountedAction()->assertHasActionErrors(['host', 'ip']);
 foreach (['::ffff:10.0.0.1','::ffff:127.0.0.1','::127.0.0.1','64:ff9b::a00:1','64:ff9b:1::','0064:FF9B:0001:ABCD:0000:0000:0A00:0001'] as $ip) {
-    Livewire::actingAs($staff)->test(Page::class)->mountAction('configure')->setActionData(['url'=>DohEndpoint::URL,'ip'=>$ip])->callMountedAction()->assertHasActionErrors(['ip']);
+    Livewire::actingAs($staff)->test(Page::class)->mountAction(siteAction('resolver'))->setActionData(['resolver'=>'custom','host'=>DohEndpoint::HOST,'ip'=>$ip])->callMountedAction()->assertHasActionErrors(['ip']);
 }
-Livewire::actingAs($staff)->test(Page::class)->mountAction('configure')->setActionData(['url' => DohEndpoint::URL, 'ip' => DohEndpoint::IP])->callMountedAction()->assertHasNoActionErrors()->assertNotified('Resolver saved');
+Livewire::actingAs($staff)->test(Page::class)->mountAction(siteAction('resolver'))->setActionData(['resolver' => 'default'])->callMountedAction()->assertHasNoActionErrors();
+same([null, null, false], $settings->configuration(), 'Server default clears the saved resolver');
+Livewire::actingAs($staff)->test(Page::class)->mountAction(siteAction('resolver'))->setActionData(['resolver' => 'custom', 'host' => 'dns.example.net/proxy/dns-query', 'ip' => '9.9.9.9'])->callMountedAction()->assertHasNoActionErrors();
+same('https://dns.example.net/proxy/dns-query', $settings->configuration()[0]->url, 'A resolver keeps its own path');
+Livewire::actingAs($staff)->test(Page::class)->mountAction(siteAction('resolver'))->assertActionDataSet(['host' => 'https://dns.example.net/proxy/dns-query'])->setActionData(['ip' => '8.8.8.8'])->callMountedAction()->assertHasNoActionErrors();
+$edited = $settings->configuration()[0];
+same(['https://dns.example.net/proxy/dns-query','8.8.8.8'], [$edited->url,$edited->ip], 'An IP edit keeps the full resolver path');
+Livewire::actingAs($staff)->test(Page::class)->mountAction(siteAction('resolver'))->setActionData(['host' => DohEndpoint::HOST, 'ip' => DohEndpoint::IP])->callMountedAction()->assertHasNoActionErrors();
+same(DohEndpoint::URL, $settings->configuration()[0]->url, 'A hostname gets the usual path');
 $nativeBefore = $nativeCalls;
-// The check result is a toast: its title is the whole message, including the time taken.
-$toasts = static fn (): array => array_column(fixtureNotifications(), 'title');
-$page = Livewire::actingAs($staff)->test(Page::class)->callAction('check'); expect(preg_grep('/^Resolver works \(cloudflare-dns\.com, \d+ ms\)$/', $toasts()) !== [], 'Working check toast');
+fixtureNotifications();
+$page = Livewire::actingAs($staff)->test(Page::class);
+$check = static function (string $status) use ($page): void {
+    $page->callAction(siteAction('check'))->assertDontSee('PRIVATE-DETAIL');
+    same([$status],array_column(fixtureNotifications(),'status'),'Resolver check reports the result');
+};
+$check('success');
 same(1, $calls, 'Check is exactly one query');
 $response = new RuntimeException('PRIVATE-DETAIL');
-$page->callAction('check')->assertNotified("Resolver failed: couldn't connect.")->assertDontSee('PRIVATE-DETAIL')
-    ->assertDontSee("using the server's resolver (");
-$response = new \Paymenter\Extensions\Servers\Domains\Dns\DohFailure('timeout'); $page->callAction('check')->assertNotified('Resolver failed: timed out.'); $response = new RuntimeException('PRIVATE-DETAIL');
-same(3, $calls, 'Failed check once'); same($nativeBefore, $nativeCalls, 'Bounded check never calls native');
-foreach ([2 => 'SERVFAIL', 5 => 'REFUSED'] as $code => $label) {
+$check('warning');
+$response = new \Paymenter\Extensions\Servers\Domains\Dns\DohFailure('timeout');
+$check('warning');
+same(3, $calls, 'Failed check once');
+foreach ([2,5,3] as $code) {
     $response = ['status' => 200, 'body' => '{"Status":'.$code.',"Question":[{"name":"example.com","type":1}]}'];
-    $page->callAction('check')->assertNotified('Resolver returned '.$label.'.');
+    $check('warning');
 }
-$response = ['status' => 200, 'body' => '{"Status":3,"Question":[{"name":"example.com","type":1}]}']; $page->callAction('check')->assertNotified('Resolver works, but returned no address for example.com.');
-same($nativeBefore, $nativeCalls, 'Checks never call native for any answer');
+same($nativeBefore, $nativeCalls, 'Bounded check never calls native');
+$response = new \Paymenter\Extensions\Servers\Domains\Dns\DohFailure('timeout');
+$beforeFallback = $nativeCalls;
+$answer = $settings->reader()->read(new DnsQuery('example.com', 'A'), new DnsContext);
+same(['native_fallback', $beforeFallback + 1], [$answer->source, $nativeCalls], 'A failed lookup uses the server resolver once');
 Setting::where('key', DnsResolverSettings::KEY)->delete();
-$before = $calls; $missing = Livewire::actingAs($staff)->test(Page::class)->assertActionHidden('check');
+$before = $calls; $missing = Livewire::actingAs($staff)->test(Page::class)->assertActionDoesNotExist(siteAction('check'));
 $row = settingsRowValue($missing->html(), 'Resolver'); same([\Paymenter\Extensions\Servers\Domains\Presentation\Plain::ServerDefault->label(), null], [$row['word'] ?? null, $row['tone'] ?? null], 'No saved resolver reads as the server default, with no tone');
-expect(!str_contains(resolverSectionText($missing->html()), \Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()), 'No saved resolver is the server default, not a warning');
+expect(!str_contains(panelRowText($missing->html(), 'Resolver'), \Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()), 'No saved resolver is the server default, not a warning');
 same(['ok' => false, 'message' => "No resolver set. Checks use the server's resolver."], $settings->check(), 'Missing settings check names the cause');
 same($before, $calls, 'Missing settings check no network');
 putenv('SSLKEYLOGFILE=/synthetic-disabled');

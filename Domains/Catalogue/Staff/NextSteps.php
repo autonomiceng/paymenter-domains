@@ -53,7 +53,7 @@ final class NextSteps
         return match($reason){
             'seller_changed'=>($once['seller_rights']??=TldFacts::canChangeSeller())?self::missing(self::sellerStep($t,$action)):self::missing(TldFacts::ASK_SELLER,null),
             'below_cost'=>self::missing('Raise the price in Edit prices on .'.$t->tld.'.'),
-            'cost_limit'=>self::missing('Change the cost limit under Default for new TLDs in What you sell.',null),
+            'cost_limit'=>self::missing('Change the cost limit under TLD defaults in TLDs & pricing.',null),
             'unpublished_price'=>self::missing('Set a positive '.self::NAMES[$action].' price in Edit prices on .'.$t->tld.'.'),
             default=>self::step('ready',''),
         };

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Rea
 final class RegistrarRows
 {
     /** Settings staff choose here: empty means Not set, never Couldn't read. */
-    private const SETTINGS = ['Registrar', 'API user', 'What you sell', 'New domains use', 'Customer pays', 'Card fee'];
+    private const SETTINGS = ['Registrar', 'API user', 'TLDs for sale'];
     private const NOT_YET = 'Not available yet';
 
     /** A checklist row's value. 'quiet' drops a state's mark; 'fact' is a value with its own format. @param array{label:string,value:?string,tone:?string,cause:mixed,help?:?string,mono?:bool,money?:bool,quiet?:bool} $r */

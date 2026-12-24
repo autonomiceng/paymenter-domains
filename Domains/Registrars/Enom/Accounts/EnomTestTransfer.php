@@ -17,7 +17,7 @@ final class EnomTestTransfer
     public static function accepted(AccountBinding $b): bool { return (new Accounts($b))->purchaseAccepted('transfer'); }
     public static function stored(AccountBinding $b): bool { return (new Accounts($b))->purchaseStored('transfer'); }
     public static function protocol(?AccountBinding $b = null): array { return Accounts::enomPurchaseProtocol($b, 'transfer'); }
-    /** TLDs with Transfers on in What you sell, once the switch is on. A catalogue that can't be read throws. @return list<string> */
+    /** TLDs with Transfers on in TLDs & pricing, once the switch is on. A catalogue that can't be read throws. @return list<string> */
     public static function endings(int $serverId): array
     {
         $b=AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$serverId)->sole());

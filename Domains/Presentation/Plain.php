@@ -33,17 +33,12 @@ enum Plain: string implements HasLabel
     case None = 'none';
     #[Entry([Plain::None, State::NotSupported], 'A row that doesn\'t apply to this record. Not supported means it could apply but can\'t be done.', 'DESIGN.md Panels, Records and jobs, Nov 12, 2026.')]
     case NotApplicable = 'not_applicable';
-    #[Entry([Plain::On], 'What the customer gets when a name can\'t be bought. A fixed result, not a switch, so On would invite a search for the control.', 'DNS settings words, Ilya, Dec 16, 2026.')]
-    case AccountCredit = 'account_credit';
-    #[Entry([Plain::On], 'What happens to held orders when Orders turn back on. A fixed result, not a switch.', 'DNS settings words, Ilya, Dec 16, 2026.')]
-    case BackToQueue = 'back_to_queue';
 
     public function label(): string
     {
         return match ($this) {
             self::Yes => 'Yes', self::No => 'No', self::On => 'On', self::Off => 'Off', self::Live => 'Live', self::Test => 'Test', self::ReadOnly => 'Read-only',
             self::Default => 'Default', self::Custom => 'Custom', self::Daily => 'Daily', self::ServerDefault => 'Server default', self::None => 'None', self::NotApplicable => 'Not applicable',
-            self::AccountCredit => 'Account credit', self::BackToQueue => 'Held orders return to the queue',
         };
     }
     public function getLabel(): string { return $this->label(); }

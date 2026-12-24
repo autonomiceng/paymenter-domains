@@ -123,7 +123,7 @@ same(50,count($window),'Current batch alone is capped');same('current 10',$windo
 $base=end($window);
 DB::table(Audit::TABLE)->where('subject_type','server')->where('subject_id',$server->id)->delete();
 foreach(['org','com'] as $name){
-    DB::transaction(fn()=>Review::append($server,[...$base,'key'=>'display-'.$name,'action'=>'Edit what you sell','tld_id'=>null,'reason'=>'','at'=>'2026-10-31T02:00:00+00:00',
+    DB::transaction(fn()=>Review::append($server,[...$base,'key'=>'display-'.$name,'action'=>'Edit TLDs for sale','tld_id'=>null,'reason'=>'','at'=>'2026-10-31T02:00:00+00:00',
         'input'=>['rule_changed'=>false,'changes'=>[],'rows'=>[$name=>['old'=>['choice'=>'sell','longest'=>1,'transfer'=>true],'new'=>['choice'=>null,'longest'=>3,'transfer'=>false]]]] ]));
 }
 $visible=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::history($server->id,$t->id);
@@ -132,7 +132,7 @@ expect(!str_contains(json_encode($visible),'.org:'),'Other TLD edits stay out of
 same('2026-10-31T02:00:00+00:00',$visible[0]['time'],'History retains the full instant for browser time zones');
 // Count-only bulk edits and older records cannot prove that this TLD was unaffected.
 foreach([['rule_changed'=>false],[],['rule_changed'=>true,'rule'=>['mode'=>'only','max_cost'=>null,'years'=>1,'transfers'=>false]]] as $i=>$fields){
-    DB::transaction(fn()=>Review::append($server,[...$base,'key'=>'bulk-display-'.$i,'action'=>'Edit what you sell','tld_id'=>null,'reason'=>'','at'=>'2026-11-01T02:00:0'.$i.'+00:00',
+    DB::transaction(fn()=>Review::append($server,[...$base,'key'=>'bulk-display-'.$i,'action'=>'Edit TLDs for sale','tld_id'=>null,'reason'=>'','at'=>'2026-11-01T02:00:0'.$i.'+00:00',
         'input'=>$fields+['counts'=>['rows'=>60,'added'=>0,'removed'=>60,'cleared'=>0]]]));
 }
 $visible=TldFacts::history($server->id,$t->id);

@@ -3,6 +3,9 @@
 .tippy-box[data-theme~="domains-help"]:not([data-theme~="light"]){--tooltip-bg:var(--panel-card-2)}
 /* Filament reverses end-aligned footers. Keep the configured Cancel-first DOM and keyboard order visible. */
 .domains-dialog .fi-modal-footer:is(.fi-align-end,.fi-align-right) .fi-modal-footer-actions{flex-direction:row;justify-content:flex-end}
+/* A full-screen form reads as one column, with its buttons under the fields. Filament gives it no scrolling of its own. */
+.fi-width-screen>.fi-modal-window-ctn>.domains-dialog{overflow-y:auto}
+.fi-width-screen>.fi-modal-window-ctn>.domains-dialog :is(.fi-modal-header,.fi-modal-content,.fi-modal-footer){max-width:var(--container-2xl);width:100%;margin-inline:auto}
 /* Phones: dialog buttons stack full width with the saving action on top; Cancel stays first for keyboards. */
 @media (max-width:639px){.domains-dialog .fi-modal-footer .fi-modal-footer-actions,.domains-dialog .fi-modal-footer:is(.fi-align-end,.fi-align-right) .fi-modal-footer-actions{display:flex;flex-direction:column-reverse;align-items:stretch}.domains-dialog .fi-modal-footer-actions>*{width:100%}}
 .domains-mono,.domains-wrap,.domains-panel-head-title,.domains-row .fi-in-entry-content-col{overflow-wrap:anywhere}
@@ -171,6 +174,7 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-blocked){cursor:not-allowed}
 @media(min-width:40rem){:where(.domains-panel-row){grid-template-columns:156px minmax(0,1fr) auto}:where(.domains-panel-row-k){grid-column:auto}}
 :where(.domains-panel-row[data-domains-row=notice]){grid-template-columns:minmax(0,1fr) auto}
+.domains-panel-row-a:has(.domains-choose-dns){grid-column:1/-1;justify-self:start}
 /* A hold on the whole page is one notice under the page head: its state mark and a 1px edge in the state's tone, no
    tint. The edge replaces the row's divider. Real specificity, so a skin's notice divider can't draw inside it. */
 .domains-page-notice{--domains-edge:var(--panel-line,color-mix(in srgb,currentColor 20%,transparent));border:1px solid var(--domains-edge);border-radius:8px;background:var(--panel-card,transparent)}
