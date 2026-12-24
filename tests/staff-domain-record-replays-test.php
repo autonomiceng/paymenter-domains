@@ -50,6 +50,7 @@ $replay->callMountedAction()->assertNotified(ManagementForms::REQUESTED);same([$
 $ns=['nameservers'=>"ns7.example.com\nns8.example.com"];$page=$open('Nameservers','nameservers')->setActionData($ns);$replay=clone $page;$before=Operation::count();
 $page->callMountedAction()->assertNotified(ManagementForms::REQUESTED);$op=$last('nameservers');
 $replay->callMountedAction();same([$before+1,$op->id],[Operation::count(),$last('nameservers')->id],'A replay shows the existing pending request');$finish($op);
-$edit('Nameservers','nameservers',$ns)->assertNotified(ManagementForms::REQUESTED);expect($last('nameservers')->id!==$op->id,'A new open after a finished edit is a new request');$finish($last('nameservers'));
+$before=Operation::count();$edit('Nameservers','nameservers',$ns);same($before,Operation::count(),'The nameservers in use send nothing');
+$edit('Nameservers','nameservers',['nameservers'=>"ns8.example.com\nns9.example.com"])->assertNotified(ManagementForms::REQUESTED);expect($last('nameservers')->id!==$op->id,'A new open after a finished edit is a new request');$finish($last('nameservers'));
 
 echo "Staff stale record forms and replay boundaries passed.\n";$nativeSuccessful=true;
