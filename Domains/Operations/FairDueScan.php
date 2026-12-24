@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 
@@ -18,7 +18,7 @@ final class FairDueScan
     public static function save(string $producer,int $server,array $values): void
     {DB::table('domains_runtime_turns')->upsert([['producer'=>$producer,'server_id'=>$server,...$values]],['producer','server_id'],array_keys($values));}
     public static function finished(): ?int
-    { $at=Schema::hasTable('domains_runtime_turns')?self::query('operation',0)->value('finished_at'):null;return $at===null?null:(int)$at; }
+    { $at=self::query('operation',0)->value('finished_at');return $at===null?null:(int)$at; }
 
     public static function ring(Clock $clock,array $producers): void
     {

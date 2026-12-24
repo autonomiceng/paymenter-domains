@@ -74,7 +74,7 @@ final class OperationClaims
                 // Recheck local proof on backoff. Unresolved send evidence never enters this retry path.
                 AcquisitionResult::schedule($op, $review ? AcquisitionLane::BalanceWait : null,
                     $review ? $now->getTimestamp() + BalanceRetry::from($op)->delay() : null);
-                if(\Illuminate\Support\Facades\Schema::hasTable('domains_obligation_alerts')){ObligationAlerts::record($domain,'operation_review',$now->getTimestamp(),(int)$op->id);}return false;
+                ObligationAlerts::record($domain,'operation_review',$now->getTimestamp(),(int)$op->id);return false;
             }
             if ($transferExpired) {
                 Operations::apply($op, OperationEvent::Note, ['safe_code' => 'transfer_setup_review_required']);

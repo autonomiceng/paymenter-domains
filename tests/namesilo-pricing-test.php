@@ -10,13 +10,13 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 };
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PriceCatalogue, PricingRules};
-use Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema;
+use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Price, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-FoundationSchema::install();\Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema::install();\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema::install();
+foreach (Installation::SCHEMAS as $schema) { $schema::install(); }
 $clock = new class implements Clock { public function now(): DateTimeImmutable { return new DateTimeImmutable('2026-10-18T12:00:00Z'); } };
 $wire = new class implements DeadlineTransport {
     public string $price = '12.34';

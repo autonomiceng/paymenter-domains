@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 /** The read state of a page of domains, in a fixed number of queries the first time a row asks. The status, Note, Needs attention filter and
@@ -28,8 +28,8 @@ final class ReadStates
             return ['phase'=>HoldingObservationWork::phase($d,$saved),'held'=>ObservationRecords::held($d,$saved),'absent'=>HoldingReadRetry::absent($d,$saved)];
         });
         // A holding has one work row per generation and phase, so the current row is the one that matches its binding.
-        $jobs=Schema::hasTable('domains_observation_work')?DB::table('domains_observation_work')->whereIn('domain_id',$this->domains->keys())->orderBy('id')->get()
-            ->filter(fn(object $r)=>HoldingObservationWork::isCurrent($r,$this->domains[(int)$r->domain_id],$facts[(int)$r->domain_id]['phase']??null))->keyBy('domain_id'):collect();
+        $jobs=DB::table('domains_observation_work')->whereIn('domain_id',$this->domains->keys())->orderBy('id')->get()
+            ->filter(fn(object $r)=>HoldingObservationWork::isCurrent($r,$this->domains[(int)$r->domain_id],$facts[(int)$r->domain_id]['phase']??null))->keyBy('domain_id');
         // Requests, accounts and servers are read only for stopped work that asks about them.
         $stopped=$jobs->filter(HoldingReadRetry::stopped(...));
         $pending=$this->domains->only($stopped->keys()->all())->whereIn('status',['registration_pending','transfer_pending'])->keys();

@@ -6,7 +6,7 @@ require __DIR__.'/Support/staff-panel.php';
 PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());
 
 use App\Models\{Invoice,Order,Service,User};
-use Illuminate\Support\Facades\{DB,Event,Schema};
+use Illuminate\Support\Facades\{DB,Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeDomainGuard, UserDeletionSchema};
@@ -127,12 +127,6 @@ same(['users',UserDeletionSchema::TABLE],array_column($trace->reads,'table'),'Ad
 // Nested native writers fail at the lock seam, before taking any rows.
 $nested=commerceUser();DB::beginTransaction();DB::beginTransaction();
 try{$reject(fn()=>$nested->delete(),'Customer deletion requires the outer database transaction.');}finally{DB::rollBack();DB::rollBack();}
-// Missing upgrade storage fails closed. Renaming restores the exact retained table afterward.
-$unrelated=commerceUser();Schema::rename(UserDeletionSchema::TABLE,'domains_saved_user_deletions');
-try{
-    $reject(fn()=>$unrelated->delete(),'Customer deletion is unavailable until the Domains update is finished.');
-    $reject(fn()=>DB::transaction(fn()=>NativeUserDeletion::requireOwner($unrelated->id)),'Domain checkout is unavailable until the Domains update is finished.');
-}finally{Schema::rename('domains_saved_user_deletions',UserDeletionSchema::TABLE);}
 // The native staff action shows one handled refusal and leaves the native/retained rows unchanged.
 staffPanel();$staff=staffUser(['admin.users.viewAny','admin.users.view','admin.users.update','admin.users.delete']);
 $before=$rows();fixtureNotifications();
@@ -166,6 +160,6 @@ expect($fired,'The invoice was committed after the first deletion read');
 same(NativeUserDeletion::RETAINED,$refused,'Deletion refuses when an invoice appears after the first read');
 expect(User::whereKey($late->id)->exists()&&!DB::table(UserDeletionSchema::TABLE)->where('user_id',$late->id)->exists(),'The customer is kept and no deletion intent is recorded');
 // Native unrelated users still delete without an outer transaction.
-$unrelated->fresh()->delete();expect(!User::whereKey($unrelated->id)->exists(),'Unrelated customer deletion works');
-echo "User deletion intent, retained routes and obligations, retries, rollback, missing schema and staff refusal passed. SQLite interleaving only; no MariaDB lock-wait proof.\n";
+$unrelated=commerceUser();$unrelated->delete();expect(!User::whereKey($unrelated->id)->exists(),'Unrelated customer deletion works');
+echo "User deletion intent, retained routes and obligations, retries, rollback and staff refusal passed. SQLite interleaving only; no MariaDB lock-wait proof.\n";
 $nativeSuccessful=true;

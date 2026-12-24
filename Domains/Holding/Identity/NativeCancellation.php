@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryPr
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use App\Models\{Invoice,InvoiceItem,Service,ServiceCancellation};
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
@@ -18,7 +18,6 @@ use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 final class NativeCancellation
 {
     private static ?\WeakMap $adoptions = null;
-    private static ?\WeakMap $intentTables = null;
     public const MESSAGE="The registration or transfer result has not been verified. Check the domain's requests on the Domains page before cancelling or suspending it.";
     public static function boot(): void
     {
@@ -87,11 +86,6 @@ final class NativeCancellation
     /** Add owned intent to cancellation checks without inventing a native cancellation row. */
     public static function withIntents(Collection $cancel,array $serviceIds,bool $advisory=false): Collection
     {
-        self::$intentTables ??= new \WeakMap; $connection=DB::connection();
-        if(!isset(self::$intentTables[$connection])){
-            if(!Schema::hasTable('domains_native_intents')){return $cancel;}
-            self::$intentTables[$connection]=true;
-        }
         $rows=\Paymenter\Extensions\Servers\Domains\Models\NativeIntent::whereIn('service_id',$serviceIds)->orderBy('service_id')
             ->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
         return $cancel->toBase()->concat($rows);
@@ -99,9 +93,6 @@ final class NativeCancellation
     private static function guard(int $id,string $kind,?ServiceCancellation $cancellation=null,bool $closing=false,?Service $reactivation=null): void
     {
         $seed=Service::find($id);if(!$seed||!NativeIdentity::routed($seed)){return;}
-        if(!Schema::hasTable('domains_native_intents')){
-            self::refuse('Can’t cancel this domain right now. Contact support.',(int)$seed->id,$kind);
-        }
         // Invoice prefix before all orders/services, then owned intents/domains/operations. We
         // never acquire a user lock after a native cron caller already locked its invoices.
         $write=static function()use($seed,$kind,$cancellation,$closing,$reactivation):void {

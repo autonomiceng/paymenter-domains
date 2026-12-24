@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -22,14 +22,13 @@ final class RefundRepairs
     }
     private static function recordLocked(Operation $op, Domain $domain, int $now, bool $receipt): void
     {
-        if (($receipt || $op->state === 'rejected') && Schema::hasTable('domains_obligation_alerts')) {
+        if ($receipt || $op->state === 'rejected') {
             ObligationAlerts::record($domain, 'refund_repair', $now, (int) $op->id);
         }
     }
     /** Finish with current money evidence, before releasing the last decision's locks.
      * A release alone cannot settle the repair for a return that still needs the closed-order decision.
-     * The caller's overdrawn result also confirms the alert table exists. A card plan needs fresh ledger evidence
-     * after a close has changed it. Returns true for bad money evidence, not pending gateway returns or dispute holds.
+     * A card plan needs fresh ledger evidence after a close has changed it. Returns true for bad money evidence, not pending gateway returns or dispute holds.
      * $money: the decision's record when the decision added no card return; one with a card return is read again. */
     public static function finishLocked(?Operation $op,array $l,int $now,bool $release=false,bool $receipt=false,?bool $overdrawn=null,?array $money=null): bool
     {
@@ -41,7 +40,7 @@ final class RefundRepairs
         if($overdrawn){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}
         if(!$receipt&&$op->state!=='rejected'){return false;}
         if($release&&($l['domain']->status==='departed'||in_array($op->safe_code,[UnpaidAcquisitionProof::CODE,'renewal_cancelled_unpaid',FundsWaits::RENEWAL_CLOSED],true))){return false;}
-        if(($overdrawn===null&&!Schema::hasTable('domains_obligation_alerts'))||(!$receipt&&RefundCandidates::waitsForStaff($op))){return false;}
+        if(!$receipt&&RefundCandidates::waitsForStaff($op)){return false;}
         $codes=$receipt?['refund_repair']:['refund_repair','funds_wait_review'];
         // Account-credit-only replays had no money read in this decision; check before resolving an existing repair.
         if($release&&$overdrawn===null&&ObligationAlerts::hasOpen((int)$op->id,$codes)&&self::lockedMoney($op,$l)['overdrawn']){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}

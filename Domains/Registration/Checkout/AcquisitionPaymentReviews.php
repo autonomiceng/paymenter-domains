@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use App\Models\User;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -27,7 +27,7 @@ final class AcquisitionPaymentReviews
         return true;
     }
     public static function count(Domain $d): int
-    {return Schema::hasTable('domains_obligation_alerts')?DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','acquisition_late_money')->whereNull('resolved_at')->count():0;}
+    {return DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','acquisition_late_money')->whereNull('resolved_at')->count();}
     public static function key(string $alert): string
     {return hash('sha256','acquisition_payment_review:'.$alert);}
     public function ticket(User $actor,int $domain): string

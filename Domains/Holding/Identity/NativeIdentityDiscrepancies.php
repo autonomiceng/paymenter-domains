@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use App\Models\{Order,Service,User};
-use Illuminate\Support\Facades\{DB,Log,Schema};
+use Illuminate\Support\Facades\{DB,Log};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -17,7 +17,6 @@ final class NativeIdentityDiscrepancies
         foreach([User::class=>'user_id',Service::class=>'service_id'] as $class=>$column){
             $class::deleted(static function($row)use($column):void {
                 try {
-                    if(!Schema::hasTable('domains_domains')||!Schema::hasTable('domains_obligation_alerts')){return;}
                     $ids=array_filter([$row->getRawOriginal('id'),$row->id]);
                     // Keep the native action bounded. The durable runtime domain cursor catches the rest.
                     foreach(Domain::whereIn($column,$ids)->orderBy('id')->limit(25)->get() as $d){self::inspect($d,now()->getTimestamp());}

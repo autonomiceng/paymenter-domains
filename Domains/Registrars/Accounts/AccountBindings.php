@@ -82,7 +82,7 @@ final class AccountBindings
                 // The native transaction callback captures plaintext: never retain its exception trace.
                 throw new \DomainException('Registrar account configuration could not be saved.');
             }
-            $this->scheduleReads($saved, $enroll);
+            $this->scheduleReads($saved);
             $phase = 'verification_finished';
             return $saved;
         } finally { $review?->finish($phase); }
@@ -138,7 +138,7 @@ final class AccountBindings
                     $review->record('authenticated_and_saved');
                 });
             } catch (\Throwable) { throw new \DomainException('Local account configuration could not be saved.'); }
-            $this->scheduleReads($binding, $enroll);
+            $this->scheduleReads($binding);
             $phase = 'authentication_finished';
             return $binding;
         } finally { $review->finish($phase); }
@@ -162,10 +162,8 @@ final class AccountBindings
         throw new \DomainException($result->reason === ResultReason::Unverified ? self::KEY_ELSEWHERE : self::KEY_UNANSWERED);
     }
 
-    private function scheduleReads(AccountBinding $binding, bool $newAccount): void
+    private function scheduleReads(AccountBinding $binding): void
     {
-        if ($newAccount && Schema::hasTable('domains_runtime_turns')) {
-        }
         if (app()->bound(Runtime::class)) {
             // The verified save has committed. The regular schedule recovers a missed queue hint.
             (new RuntimeDiagnostics(app(Clock::class)))->attempt('price_sync',
@@ -240,7 +238,7 @@ final class AccountBindings
                     $review->record('sandbox_enrollment_saved');return $binding;
                 });
             }catch(\Throwable){throw new \DomainException(self::ENROLLMENT_UNSAVED);}
-            $this->scheduleReads($saved, true);
+            $this->scheduleReads($saved);
             $phase='sandbox_enrollment_finished';return $saved;
         }finally{$review->finish($phase);}
     }
@@ -576,7 +574,7 @@ final class AccountBindings
     {
         $this->saveSecret($binding->serverId, self::CREDENTIALS, json_encode($credentials, JSON_THROW_ON_ERROR));
         $this->saveSecret($binding->serverId, self::VERIFIED, $this->digest($binding, $credentials));
-        if (Schema::hasTable('domains_read_budgets')) { AccountReadBudget::saveLoginRefused($binding, null); }
+        AccountReadBudget::saveLoginRefused($binding, null);
     }
 
     /**

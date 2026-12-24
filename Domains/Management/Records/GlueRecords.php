@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Records;
-use Illuminate\Support\Facades\Schema;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 /** Glue discovery candidates and saved read evidence. Never writes registrar state or templates. */
@@ -23,9 +22,7 @@ final class GlueRecords
         $candidates=ObservationRecords::current($d)['families']['glue']['candidates']??[];
         $known=array_replace(self::hosts($d->domain,[],$candidates),$known);
         $known=self::hosts($d->domain,$known,[...$nameservers,...(ObservationProjection::nameservers($d)?->nameservers??[])]);
-        if (Schema::hasTable('domains_dns_templates')) {
-            foreach (DnsTemplate::orderBy('id')->cursor() as $template) { $known=self::hosts($d->domain,$known,$template->nameservers??[]); }
-        }
+        foreach (DnsTemplate::orderBy('id')->cursor() as $template) { $known=self::hosts($d->domain,$known,$template->nameservers??[]); }
         return $known;
     }
     /** Reason code for a change the host rules out as the registrar has it now. Ask only when it isn't already as asked. */

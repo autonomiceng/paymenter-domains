@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
 use App\Models\{Invoice,Order,Service,User};
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
@@ -23,7 +23,6 @@ final class NativeUserDeletion
     /** Caller already holds native users, before any holding or reservation locks. */
     public static function requireOwner(int $id): void
     {
-        if(!Schema::hasTable(UserDeletionSchema::TABLE)){throw new \DomainException('Domain checkout is unavailable until the Domains update is finished.');}
         if(DB::table(UserDeletionSchema::TABLE)->where('user_id',$id)->lockForUpdate()->exists()) {logger()->warning('Domains customer acquisition refused after deletion was requested.',['user_id'=>$id]);throw new \DomainException(self::PENDING);}
     }
     private static function deleting(User $user): void
@@ -31,7 +30,6 @@ final class NativeUserDeletion
         if(DB::transactionLevel()>1){self::refuse($user,'Customer deletion requires the outer database transaction.');}
         $write=static function()use($user):void {
             $ids=array_values(array_unique(array_filter([$user->getRawOriginal('id'),$user->id])));sort($ids,SORT_NUMERIC);
-            if(!Schema::hasTable(UserDeletionSchema::TABLE)){self::refuse($user,'Customer deletion is unavailable until the Domains update is finished.');}
             // Owner first, as native checkout holds it before inserting its invoice. A new owner invoice then waits on this
             // row through its foreign key, so the current read below sees every invoice under any isolation level and snapshot.
             User::whereKey($ids)->orderBy('id')->lockForUpdate()->get();

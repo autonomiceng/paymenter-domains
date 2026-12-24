@@ -7,16 +7,7 @@ require_once __DIR__.'/native-app.php';
 config(['audit.enabled'=>true,'audit.console'=>true]);
 use App\Models\{Service,ServiceCancellation};
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeCancellation, NativeIdentity, NativeIntentSchema};
-// Negative discovery stays retryable until the extension table is installed.
-same([],NativeCancellation::withIntents(collect(),[999999],true)->all(),'Absent intent storage is harmless');
-NativeIntentSchema::install();
-DB::enableQueryLog();DB::flushQueryLog();
-NativeCancellation::withIntents(collect(),[999999],true);
-NativeCancellation::withIntents(collect(),[999999],false);
-$schema=array_filter(DB::getQueryLog(),fn($q)=>str_contains($q['query'],'sqlite_master'));
-DB::disableQueryLog();
-same(1,count($schema),'Successful intent discovery is reused by advisory and locked consumers');
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeCancellation, NativeIdentity};
 // Qualify cancellation's own zero-read fast path before installation registers
 // the independent holding/identity guards. Restore the native dispatcher before
 // the full installer so integration checks retain its actual listener order.
@@ -30,8 +21,6 @@ try {
     DB::disableQueryLog();Service::setEventDispatcher($nativeEvents);
 }
 same([], $queries,'Safe proposed status performs no native cancellation precheck reads');
-// Discard only the empty discovery probe before the full fresh installer owns its schema.
-Illuminate\Support\Facades\Schema::drop('domains_native_intents');
 require __DIR__.'/Support/reconciliation-fixture.php';
 require __DIR__.'/Support/staff-panel.php';
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding::class,$invoiceBinding);

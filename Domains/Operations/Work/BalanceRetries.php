@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Work;
-use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, DriverResult, Money, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, WriteMoney};
@@ -90,7 +89,7 @@ final class BalanceRetries
         // A read that keeps retrying asks nothing of staff; the request page shows what failed, its tries and the next try.
         if($read||$retry->cost===null&&$op->safe_code!=='registrar_balance_insufficient'){return true;} // A stored check alone proves no shortfall.
         // One durable alert for this hold, regardless of retry count.
-        if(Schema::hasTable('domains_obligation_alerts')){ObligationAlerts::record($op->domain,'operation_review',$now->getTimestamp(),(int)$op->id);}
+        ObligationAlerts::record($op->domain,'operation_review',$now->getTimestamp(),(int)$op->id);
         // One bell for the account, once for this order: when it starts to wait for funds and no other order of the account does.
         [$id,$server]=[(int)$op->id,(int)$op->server_id];
         if(!in_array($op->safe_code,self::BALANCE_CODES,true)||self::waiting($server,$id)){return true;}

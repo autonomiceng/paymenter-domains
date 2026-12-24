@@ -91,11 +91,7 @@ function staffRenewalsOn(\Paymenter\Extensions\Servers\Domains\Models\Domain ...
 }
 function staffData(bool $ordinaryCompleted = false): array
 {
-    \Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();
-    \Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema::install();
-    \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema::install();
-    \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
-    \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
+    foreach (\Paymenter\Extensions\Servers\Domains\Installation\Installation::SCHEMAS as $schema) { $schema::install(); }
     require_once __DIR__.'/accounts.php';
     $a=fixtureAccount(1,'namesilo','PRIVATE-ACCOUNT-IDENTITY'); $b=fixtureAccount(2,'enom','PRIVATE-OTHER-IDENTITY');
     $domains=[];

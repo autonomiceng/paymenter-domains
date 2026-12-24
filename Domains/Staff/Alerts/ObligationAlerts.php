@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Staff\Alerts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney;
@@ -159,7 +159,7 @@ final class ObligationAlerts
             foreach(self::PRICE as $code){$keep(self::price($op,$d,$code),$code,(int)$op->id);}
             $keep(self::review($op,$l['operations'],$d,$now),$op->action==='renew'&&$op->state==='held'?'held_obligation':'operation_review',(int)$op->id);
         }
-        if($d->status!=='departed'&&Schema::hasTable('domains_observation_work')&&!RenewalOwnership::blocked($d)){$keep(self::observation($d),'observation_review');}
+        if($d->status!=='departed'&&!RenewalOwnership::blocked($d)){$keep(self::observation($d),'observation_review');}
         return $keys;
     }
     /** The request's saved price evaluation, for one price alert code. The sweep, the domain page and the request Cost row read this one check. */
@@ -245,7 +245,7 @@ final class ObligationAlerts
      * Runs inside the writer's save, so it reads its own Domain and leaves the writer's loaded relation alone. */
     public static function settle(Operation $op):void
     {
-        if(($op->state!=='succeeded'&&!ManagementEvidence::staffFailed($op))||!$op->wasChanged('state')||!Schema::hasTable('domains_obligation_alerts')){return;}
+        if(($op->state!=='succeeded'&&!ManagementEvidence::staffFailed($op))||!$op->wasChanged('state')){return;}
         $open=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->whereIn('code',self::REVIEW)->whereNull('resolved_at');
         if(!$open->exists()||!($d=Domain::find($op->domain_id))||self::flagged($op,$d->operations()->get(),$d)){return;}
         $open->update(['resolved_at'=>app(Clock::class)->now()->getTimestamp()]);

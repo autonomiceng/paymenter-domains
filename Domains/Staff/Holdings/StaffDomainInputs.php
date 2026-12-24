@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use App\Models\{Invoice, InvoiceTransaction, Service, ServiceCancellation};
-use Illuminate\Support\Facades\Schema;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
@@ -34,8 +33,8 @@ final class StaffDomainInputs
         $queued=$domains->filter(fn(Domain $d)=>$d->latestAcquisition?->state==='queued')->keyBy('id');
         // Without a queued registration or transfer no row reads the snapshot for its word, so its notes read the accounts now.
         $ordersOff??=$queued->isEmpty()?null:OperationQueries::ordersOffAccounts();
-        $open=Schema::hasTable('domains_obligation_alerts') ? ObligationAlerts::open($ids)
-            ->orderBy('id')->get(['domain_id','code','operation_id','last_seen'])->groupBy('domain_id') : collect();
+        $open=ObligationAlerts::open($ids)
+            ->orderBy('id')->get(['domain_id','code','operation_id','last_seen'])->groupBy('domain_id');
         // Every renewal, because only the newest one counts. All requests of a domain with a linked alert, to check its fixes.
         $linked=$open->flatten(1)->whereNotNull('operation_id')->pluck('domain_id')->unique()->values()->all();
         $operations=Operation::withAcquisitionStep()->whereIn('domain_id',$ids)->where(function($q)use($linked,$release):void{
