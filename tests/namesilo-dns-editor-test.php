@@ -95,8 +95,8 @@ foreach(['issue'=>[['letsencrypt.org',';'],['not a certificate authority!','mail
 }
 $back=$dnsSend(['record'=>array_replace($add,['value'=>'not a certificate authority!'])]);
 same([422,['value'],$count],[$back->getStatusCode(),array_keys($back->getOriginalContent()->getData()['form']['errors']),$d->operations()->count()],'The customer form refuses it on the field');
-$dom=storefrontDom($back->getContent());$help=[];foreach($dom->query('//*[@id=//input[@id="record-value"]/@aria-describedby]/*') as $line){$help[$line->getAttribute('data-caa-hint')]=$line->getAttribute('class');}
-same(['issue'=>'domains-error','iodef'=>'domains-hint'],$help,'The refusal stands in for its own tag, and the other tag keeps its hint');
+$dom=storefrontDom($back->getContent());$help=[];foreach($dom->query('//*[@id=//input[@id="record-value"]/@aria-describedby]/*') as $line){$help[$line->getAttribute('data-caa-hint')]=trim($line->textContent);}
+same(['issue'=>$back->getOriginalContent()->getData()['form']['errors']['value'],'iodef'=>Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord::fields('CAA','iodef')['value'][1]],$help,'The refusal stands in for its own tag, and the other tag keeps its hint');
 $staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>[...$form(),['type'=>'CAA','name'=>'','flags'=>'0','tag'=>'issue','value'=>'not a certificate authority!']],'preimage_digest'=>$section()['digest']]);
 same($count,$d->operations()->count(),'The staff editor refuses it too');
 $record=array_replace($add,['flags'=>'128','tag'=>'iodef','value'=>'mailto:dns@example.com']);
