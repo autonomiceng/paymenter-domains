@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\HistoryAcceptances
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionWindow, OperationClaims};
 use Paymenter\Extensions\Servers\Domains\{Renewal\Execution\RenewalAttempt, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomBillZones;
 final class ReconciliationEvidence
 {
     /** $server and $renewal: the binding's server with settings loaded and the renewal's attempt facts, for read-only callers that batch them. */
@@ -55,7 +54,7 @@ final class ReconciliationEvidence
         if ($record === ExecutionRecord::Recorded && $raw !== null) {
             $disposition = Disposition::from($reply['disposition']); $send = SendState::from($reply['send_state']);
             if ($send === SendState::Sent && (in_array($disposition, [Disposition::Accepted, Disposition::AcceptedWithDiscrepancy], true)
-                || ($disposition === Disposition::Unknown && Profiles::of($binding->registrarKey)?->orderOnUnknownReply && $op->action === 'register' && $ref !== null && ($raw['query']['action'] ?? null) === 'register'))) {
+                || ($disposition === Disposition::Unknown && Profiles::of($binding->registrarKey)?->replyNamesOrder && $op->action === 'register' && $ref !== null && ($raw['query']['action'] ?? null) === 'register'))) {
                 $execution = new PersistedExecution($binding, $query, $op->operation_key, $disposition, $send, $ref, $mode);
             }
         }
@@ -71,10 +70,10 @@ final class ReconciliationEvidence
             seal: DispatchSeal::Sealed, providerReference: $ref, expectedExpiry: $op->expected_expires_at ? new DateEvidence($op->expected_expires_at->format('Y-m-d'), ExpiryPrecision::Date, 'original_expected') : null,
             beforeExpiry: in_array($op->action, ['renew', 'transfer'], true) && ($op->base_expires_at || ($admission['base_expiry'] ?? null)) ? new DateEvidence($op->action === 'transfer' ? $admission['base_expiry'] : $op->base_expires_at->format('Y-m-d'), ExpiryPrecision::Date, 'acquisition_base') : null, executionFacts: $execution, historyAcceptance: $execution && $ref !== null ? null : HistoryAcceptances::load($binding, $query->action, $server), transferReference: $op->action === 'transfer' ? ($a['evidence']['transferReference'] ?? null) : null,
             expectedPrivacy: $op->action === 'transfer' ? ($admission['privacy'] ?? null) : ($op->action === 'register' ? ($op->payload['privacy'] ?? null) : null),
-            supportedOrderDate: $binding->registrarKey==='namesilo'&&($answer['outcome']??null)==='accepted'
+            supportedOrderDate: Profiles::of($binding->registrarKey)?->replyNamesOrder===false&&($answer['outcome']??null)==='accepted'
                 ?RegistrarAnswers::processedAt($answer['processed_at']):null,
             historyScan: \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryScan::load($op->policy['history_scan'] ?? null),
-            billZone: $binding->registrarKey === 'enom' ? EnomBillZones::measured($binding, $server) : null,
+            billZone: Profiles::of($binding->registrarKey)?->history->zone($binding, $server),
             expiryUnread: $admission !== null && array_key_exists('base_expiry', $admission) && $admission['base_expiry'] === null,
             grantConsumedAt: $renewal ? null : $sealed->grantConsumedAt);
     }
@@ -85,9 +84,6 @@ final class ReconciliationEvidence
         if ($attempt->query->action === \Paymenter\Extensions\Servers\Domains\Data\Action::Transfer
             && ($facts->transfer !== \Paymenter\Extensions\Servers\Domains\Data\TransferStatus::Completed
                 || (Profiles::of($attempt->binding->registrarKey)?->transferNumber && (!$attempt->transferReference || $facts->transferReference !== $attempt->transferReference)))) { return null; }
-        if ($attempt->query->action === \Paymenter\Extensions\Servers\Domains\Data\Action::Transfer && $attempt->binding->registrarKey === 'namesilo'
-            && ($facts->domain?->active !== true || $facts->domain->providerAutoRenew !== false
-                || $attempt->expectedPrivacy === null || $facts->domain->privacy === null)) { return null; }
         if (count($facts->candidates) !== 1) { return null; }
         try { $attempt->executionFacts?->requireAttempt($attempt); } catch (\InvalidArgumentException) { return null; }
         $history = $facts->historyComplete && ($attempt->historyAcceptance?->covers($attempt, $now) ?? false);
@@ -116,11 +112,7 @@ final class ReconciliationEvidence
         }
         // Provider dates may differ by a timezone boundary, but never by a missing year/term.
         if ($expiry < $earliest || $expiry > $latest || ($attempt->expectedExpiry && substr($attempt->expectedExpiry->value, 0, 10) !== $expiry)) { return null; }
-        if ($attempt->binding->registrarKey === 'enom') {
-            if (!$order->afterExpiry || substr($order->afterExpiry->value, 0, 10) !== $expiry) { return null; }
-            if ($order->afterExpiry->precision === ExpiryPrecision::Instant && $domain->expiry->precision === ExpiryPrecision::Instant
-                && new \DateTimeImmutable($order->afterExpiry->value) != new \DateTimeImmutable($domain->expiry->value)) { return null; }
-        }
+        if (Profiles::of($attempt->binding->registrarKey)?->history->proves($attempt, $order, $domain) === false) { return null; }
         return [...($late ? ['history_lag' => $attempt->historyAcceptance->lagSeconds] : []),
             'transfer_status' => $facts->transfer->value, 'base_expiry' => $attempt->beforeExpiry?->value, 'order_reference' => $order->providerReference, 'charge' => ['amount' => $order->charge->amount, 'currency' => 'USD'],
             'processed_at' => $date->value, 'processed_precision' => $date->precision->value,
@@ -152,10 +144,9 @@ final class ReconciliationEvidence
         $start = $attempt->windowStart->setTimezone($zone); $end = $attempt->windowEnd->setTimezone($zone);
         if ($date->precision === ExpiryPrecision::Instant) {
             $instant = new \DateTimeImmutable($date->value);
-            return $instant >= $start && $instant <= $attempt->latestOrder($observed, $settledLag);
+            return $instant >= $start && $instant <= $attempt->latestOrder(Profiles::of($attempt->binding->registrarKey)?->history, $observed, $settledLag);
         }
-        if ($date->precision !== ExpiryPrecision::Local || $date->source !== 'enom_order_bill_date'
-            || $attempt->binding->registrarKey !== 'enom' || !$attempt->executionFacts
+        if ($date->precision !== ExpiryPrecision::Local || $date->source !== 'enom_order_bill_date' || !$attempt->executionFacts
             || $attempt->providerReference === null || $reference !== $attempt->providerReference) { return false; }
         try { $attempt->executionFacts->requireAttempt($attempt); } catch (\InvalidArgumentException) { return false; }
         // A coordinate for comparing wall clocks, not an assertion that the observation was UTC.

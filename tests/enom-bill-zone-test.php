@@ -51,6 +51,8 @@ same([], array_values(array_diff(array_map(fn ($c) => $c->name, $observation->ca
 same(1, count(array_filter($observation->calls, fn ($c) => $c === ReadCommand::Order)), 'One order detail read');
 same([$operations, $preflights, $dispatched], [Operation::count(), $preflight->calls, ($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']], 'Calibration starts no operation and sends nothing again');
 same('America/Denver', EnomBillZones::measured($binding), 'One clean sample measures the account');
+$histories = array_map(fn ($profile) => $profile->history->zone($binding, null), \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::all());
+same(['enom'=>'America/Denver', 'namesilo'=>null], $histories, 'Each order history gives the zone of its order times once one is measured');
 $setting = fn () => Server::find($binding->serverId)->settings()->where('key', EnomBillZones::KEY)->sole();
 $stored = json_decode($setting()->value, true);
 same([true, ['America/Denver'=>1], 1], [(bool)$setting()->encrypted, $stored['counts'], count($stored['orders'])], 'The encrypted server setting keeps zone counts and hashed order IDs');

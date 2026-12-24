@@ -16,7 +16,9 @@ final readonly class RegistrarProfile
      * @param ?int $renewalRepeatHours Hours a finished renewal blocks the next one of the same domain.
      * @param bool $settlesWithAutoRenewOff A purchase settles only once the registrar's own auto-renew reads off.
      * @param bool $transferNumber A transfer reply carries the transfer's own number, which its status and rejection cite. Without one, a transfer is named by its domain and its billing order.
-     * @param bool $orderOnUnknownReply A registration reply can name its order even when its result is unknown.
+     * @param bool $replyNamesOrder A purchase reply names its order, even when its result is unknown. Without that, only the order list or the registrar's support can place an order.
+     * @param bool $rejectedTransferFee A rejected transfer can leave one charge, which proves neither finality nor a refund.
+     * @param ?array $testRenewalHistory Order history values staff may accept from a held TEST renewal. Synthetic, never measured, so never Live.
      */
     public function __construct(
         public string $name, public string $dnsName, public string $registryName, public string $authCodeTo,
@@ -28,8 +30,8 @@ final readonly class RegistrarProfile
         public array $dnsTypes, public array $dsTypes, public bool $separateSrv, public bool $forwarding, public bool $nativeForwarding,
         public bool $renewalByName, public bool $readsPremiumAtRenewal, public ?array $lateEndings, public ?int $lateLastDay,
         public bool $pauseLateOnDifference, public bool $staffReturnAtCutoff, public ?int $renewalRepeatHours, public bool $settlesWithAutoRenewOff,
-        public bool $transferNumber, public bool $orderOnUnknownReply,
-        public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly, public ?string $lateWarning = null, public ?array $defaultRecord=null,
+        public bool $transferNumber, public bool $replyNamesOrder, public bool $rejectedTransferFee, public OrderHistory $history,
+        public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly, public ?string $lateWarning = null, public ?array $defaultRecord=null, public ?array $testRenewalHistory = null,
     ) {}
 
     /** Null endings and day defer to the registrar's fresh per-TLD lifecycle and exact expiry instant. */

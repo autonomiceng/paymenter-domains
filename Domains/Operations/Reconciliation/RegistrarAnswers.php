@@ -107,13 +107,13 @@ final class RegistrarAnswers
     public static function completedTransfer(Operation $op, ?AttemptFacts $facts): ?string
     {
         if (!$facts || !PurchaseFinalAnswer::transferCompleted($op, $facts)) { return null; }
-        return 'Enom shows this transfer completed, so '
+        return Accounts::displayName($op->registrar_key).' shows this transfer completed, so '
             .($op->state === 'rejected' ? 'ask your site admin to review this closed request.' : 'check its status instead of recording a rejection.');
     }
 
     public static function capturedReference(Operation $op): ?string
     {
-        if (!Profiles::of($op->registrar_key)?->orderOnUnknownReply || $op->action !== 'register' || !self::readable($op)) { return null; }
+        if (!Profiles::of($op->registrar_key)?->replyNamesOrder || $op->action !== 'register' || !self::readable($op)) { return null; }
         $attempt = $op->acquisitionAttempt();
         $reply = $attempt?->reply()['evidence'] ?? [];
         $id = $reply['evidence']['registration']['orderReference'] ?? null;
@@ -146,7 +146,7 @@ final class RegistrarAnswers
                 && in_array($op->state, ['pending', 'uncertain'], true)
                 && !Operations::claimLive($op, $now)
                 && ((($op->provider_order_id === null || $op->provider_order_id === self::capturedReference($op))
-                    && ($op->registrar_key === 'namesilo' || !$accepted)) || self::stoppedOrder($op));
+                    && (Profiles::of($op->registrar_key)?->replyNamesOrder === false || !$accepted)) || self::stoppedOrder($op));
         } catch (DecryptException|\JsonException|\DomainException) { return false; }
     }
     /** Staff ask the registrar only after the system has read this exact attempt, unless there is nothing to read. */
@@ -167,7 +167,7 @@ final class RegistrarAnswers
      * then record either answer. A staff restart resets the count, so the answer waits for checks to stop again. */
     public static function stoppedOrder(Operation $op): bool
     {
-        if($op->registrar_key!=='enom'||$op->action!=='renew'){return false;}
+        if(!Profiles::of($op->registrar_key)?->replyNamesOrder||$op->action!=='renew'){return false;}
         // The request's own columns first, so a list of finished renewals reads no attempt facts.
         $id=$op->provider_order_id;
         if(!is_string($id)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)||isset($op->cost['actual'])||$op->confirmed_expires_at!==null
@@ -216,9 +216,8 @@ final class RegistrarAnswers
     {
         if ((!$facts && $op->action !== 'renew') || !self::readable($op)) { return []; }
         $transfer = $op->action === 'transfer';
-        $namesilo = $op->registrar_key === 'namesilo';
         $results = $transfer || $correction ? [] : ['accepted'=>['confirmed'=>'you processed this request',
-            'order_reference'=>'order number', ...($namesilo ? ['processed_at'=>'processing time with its UTC offset'] : []), 'evidence'=>'']];
+            'order_reference'=>'order number', ...(Profiles::of($op->registrar_key)?->replyNamesOrder === false ? ['processed_at'=>'processing time with its UTC offset'] : []), 'evidence'=>'']];
         if ($results && ($match = $op->provider_order_id ?? self::capturedReference($op)) !== null) { $results['accepted']['match'] = $match; }
         if ($op->action === 'renew') {
             $renewal ??= RenewalAttempt::of($op);
@@ -312,7 +311,7 @@ final class RegistrarAnswers
         // A renewal with Enom's order number, once its checks stopped: staff record whether Enom processed it.
         $unproven=self::stoppedOrder($op);
         if(!$unproven&&$op->action!=='transfer'&&($attempt->providerReference!==null||$attempt->executionFacts!==null)&&!$attempt->executionFacts?->capturedUnknown()
-            &&!($op->registrar_key==='namesilo'&&$attempt->providerReference===null)){throw new \DomainException('This request already has a registrar order. Check that order instead.');}
+            &&!(Profiles::of($op->registrar_key)?->replyNamesOrder===false&&$attempt->providerReference===null)){throw new \DomainException('This request already has a registrar order. Check that order instead.');}
         if(!$prior&&!self::readFirst($op,$attempt,$now)){throw new \DomainException('Use Check status to read this attempt first, then record the registrar’s answer.');}
         $reference=trim((string)($input['order_reference']??''));
         if ($attempt->executionFacts?->capturedUnknown() && ($outcome !== 'accepted' || $reference !== $attempt->providerReference)) { throw new \DomainException('Use the exact saved registrar order number and its accepted outcome.'); }

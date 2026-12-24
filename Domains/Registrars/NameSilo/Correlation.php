@@ -87,7 +87,7 @@ final class Correlation
                         try { $date ??= new DateEvidence($reply->value('order_date'), ExpiryPrecision::Date, 'namesilo_order'); }
                         catch (\InvalidArgumentException|\TypeError) {} // No invented timezone for a naive timestamp.
                         if ($date?->precision === ExpiryPrecision::Instant
-                            && (new \DateTimeImmutable($date->value) < $attempt->windowStart || new \DateTimeImmutable($date->value) > $attempt->latestOrder($context->now()))) {
+                            && (new \DateTimeImmutable($date->value) < $attempt->windowStart || new \DateTimeImmutable($date->value) > $attempt->latestOrder(new OrderProof, $context->now()))) {
                             if ($attempt->providerReference !== null) {
                                 $context->sawAmbiguity(new OrderEvidence($attempt->binding, $attempt->query, providerReference: $id, processedAt: $date));
                             }
@@ -117,7 +117,7 @@ final class Correlation
         $date = $policy->date($row['order_date'] ?? null);
         if ($date?->precision !== ExpiryPrecision::Instant) { return false; }
         $at = new \DateTimeImmutable($date->value);
-        return $at < $attempt->windowStart || $at > $attempt->latestOrder($now);
+        return $at < $attempt->windowStart || $at > $attempt->latestOrder(new OrderProof, $now);
     }
     private static function ids(array $rows): array
     {

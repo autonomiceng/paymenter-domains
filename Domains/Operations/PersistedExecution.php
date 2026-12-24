@@ -19,7 +19,7 @@ final readonly class PersistedExecution
     /** A captured ID authorizes exact reads, never acceptance, replay or a refund. */
     public function capturedUnknown(): bool
     {
-        return Profiles::of($this->binding->registrarKey)?->orderOnUnknownReply && $this->query->action === Action::Register
+        return Profiles::of($this->binding->registrarKey)?->replyNamesOrder && $this->query->action === Action::Register
             && $this->disposition === Disposition::Unknown && $this->sendState === SendState::Sent && $this->orderReference !== null;
     }
     public function requireAttempt(AttemptEvidence $attempt): void

@@ -81,8 +81,10 @@ foreach (RegistrarRegistry::CREDENTIAL_KEYS as $key => $_) {
     expect(($profile->renewalRepeatHours ?? 1) > 0 && is_bool($profile->settlesWithAutoRenewOff), $key.' renewal evidence');
     same($profile->transferNumber, !isset(\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections::references($key)['transfer_status']), $key.' cites a transfer by its number or by its final status');
     same($profile->transferNumber, !Accounts::transferStatusAddressable($key, null), $key.' reads a transfer by its number or by its domain');
-    same($profile->orderOnUnknownReply, (new \Paymenter\Extensions\Servers\Domains\Operations\PersistedExecution(new AccountBinding($key, 11, Environment::Test, 'synthetic-account'),
+    same($profile->replyNamesOrder, (new \Paymenter\Extensions\Servers\Domains\Operations\PersistedExecution(new AccountBinding($key, 11, Environment::Test, 'synthetic-account'),
         $query, 'synthetic-operation', Disposition::Unknown, SendState::Sent, '1001'))->capturedUnknown(), $key.' unknown registration reply and its order number');
+    same($profile->replyNamesOrder, \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::readBeforeAnswer($key), $key.' reads a lost reply only where replies name their order');
+    expect(in_array(array_keys($profile->testRenewalHistory ?? []), [[], ['timezone', 'lag', 'retention']], true), $key.' TEST renewal history values');
 }
 
 foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $registrar => $privacy) {
@@ -105,6 +107,19 @@ foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $regi
     same(false, $snapshot->providerAutoRenew, 'Known false preserved');
     same(null, $snapshot->privacy, 'Unknown privacy preserved');
     same(null, $snapshot->providerReference, 'Provider ID is not mandatory');
+    // Each order history answers every question, with the facts that make the registrars differ.
+    $history = Profiles::of($registrar)->history; $enom = $registrar === 'enom';
+    $sealed = static fn (Action $action, ?string $reference = null, ?bool $private = null): AttemptEvidence => new AttemptEvidence($account, new Query('example.com', $action, 1),
+        'synthetic-operation', 1, ExecutionRecord::Absent, SendState::PossiblySent, $now, $now->modify('+1 minute'), providerReference: $reference, expectedPrivacy: $private);
+    $order = static fn (?DateEvidence $after): OrderEvidence => new OrderEvidence($account, new Query('example.com', Action::Renew, 1), new Money('10.00', 'USD'), '1001', null, $after);
+    $arrived = new DomainSnapshot($account, 'example.com', true, $expiry, false, true, active: true);
+    same([$enom ? 0 : 120, 0, 0], [$history->listedWithin($sealed(Action::Renew)), $history->listedWithin($sealed(Action::Renew, '1001')),
+        $history->listedWithin($sealed(Action::Register))], $registrar.' order list delay');
+    same(!$enom, $sealed(Action::Renew)->latestOrder($history, null, 60) > $now->modify('+1 minute'), $registrar.' latest order time');
+    same([true, !$enom, !$enom], [$history->proves($sealed(Action::Renew), $order($expiry), $snapshot), $history->proves($sealed(Action::Renew), $order(null), $snapshot),
+        $history->proves($sealed(Action::Renew), $order(new DateEvidence('2030-10-17', ExpiryPrecision::Date, 'domain_info')), $snapshot)], $registrar.' order and the expiry it produced');
+    same([$enom, true], [$history->proves($sealed(Action::Transfer, null, true), $order($expiry), $snapshot),
+        $history->proves($sealed(Action::Transfer, null, true), $order($expiry), $arrived)], $registrar.' completed transfer and its domain read');
     $evidence = new Evidence($snapshot, $quote, new Money('29.9500', 'USD'), new Money('0.00', 'USD'), premium: null);
     $fallback = new DriverResult($account, Disposition::AcceptedWithDiscrepancy, SendState::Sent,
         ResultReason::Fallback, $evidence, [Discrepancy::Contacts]);

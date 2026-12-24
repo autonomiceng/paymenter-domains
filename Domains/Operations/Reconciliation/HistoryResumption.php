@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryScan;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\HistoryScan, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Data\AttemptEvidence;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -22,7 +22,7 @@ final class HistoryResumption
     {
         $renew = $op->action === 'renew'; $policy = $op->policy ?? [];
         $polls = (int)($renew ? ($policy['renewal_polls'] ?? 0) : ($policy['reconciliation']['polls'] ?? 0));
-        if (!in_array($op->action, ['register', 'renew'], true) || $attempt->binding->registrarKey !== 'enom'
+        if (!in_array($op->action, ['register', 'renew'], true) || !Profiles::of($attempt->binding->registrarKey)?->replyNamesOrder
             || $polls < OperationReconciliation::POLL_LIMIT || !$attempt->replyLost() || $attempt->executionFacts !== null
             || ($renew ? RenewalAttempt::of($op)->readProof() !== null : $op->acquisitionAttempt()?->reconciliation() !== null) || !($attempt->historyAcceptance?->covers($attempt, $now) ?? false)) { return null; }
         $revision = HistoryScan::revision($attempt->historyAcceptance);

@@ -35,7 +35,7 @@ final class Profile
             defaultRecord: ['name'=>'_domainconnect','type'=>'TXT','address'=>parse_url(Api\Environment::Live->origin(),PHP_URL_HOST).'/domainconnect'],
             dsTypes: ['algorithm'=>[...RegistrarProfile::COMMON_DS['algorithm'],15,16], 'digest_type'=>[...RegistrarProfile::COMMON_DS['digest_type'],4]],
             renewalByName: true, readsPremiumAtRenewal: false, lateEndings: ['com'], lateLastDay: 25,
-            pauseLateOnDifference: true, staffReturnAtCutoff: true, renewalRepeatHours: null, settlesWithAutoRenewOff: true, transferNumber: false, orderOnUnknownReply: false,
+            pauseLateOnDifference: true, staffReturnAtCutoff: true, renewalRepeatHours: null, settlesWithAutoRenewOff: true, transferNumber: false, replyNamesOrder: false, rejectedTransferFee: false, history: new OrderProof,
             lateWarning:'First, turn on Block Restorations in API Manager for each '.self::NAME.' account to avoid restore fees. We can’t check this setting.',
             basicFamilies: ['glue'], glueByHost: false, ipv4GlueOnly: true,
         );
