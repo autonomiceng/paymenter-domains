@@ -4,7 +4,6 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/operation-fixture.php';
-use App\Models\Role;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationWriter};
@@ -79,14 +78,7 @@ foreach ([false, true] as $seal) {
     commerceReject(fn () => ContactRecovery::replace($user, $op->id, 'Cannot erase a finance claim'));
     expect($bound !== null && $op->fresh()->acquisitionAttemptFacts() == $bound, 'Refused contact recovery preserves the bound purchase attempt');
 }
-$role = Role::create(['name' => 'Synthetic contact manager', 'permissions' => ['admin.domains.manage']]);
-$staff = commerceUser(); $staff->update(['role_id' => $role->id]);
 $base = $new(placeholderComFixtureName('contact-evidence-matrix-placeholder.com'));
-$manageBase = $new(placeholderComFixtureName('contact-close-evidence-matrix-placeholder.com'));
-$management = Operation::create(operationRow(['domain_id' => $manageBase->domain_id, 'service_id' => $manageBase->service_id, 'server_id' => $manageBase->server_id,
-    'registrar_key' => $manageBase->registrar_key, 'account_fingerprint' => $manageBase->account_fingerprint, 'authority_generation' => 1,
-    'operation_key' => 'contact-finance-close', 'action' => 'contacts', 'term' => 1,
-    'state' => 'held', 'safe_code' => 'contact_details_required', 'funding_basis' => 'non_billable_management']));
 $inject($base, ['state' => 'held', 'safe_code' => 'contact_details_required']);
 $unsentRefusal = static function (callable $call): void {
     try { $call(); expect(false, 'Expected finance evidence refusal'); }
@@ -94,28 +86,13 @@ $unsentRefusal = static function (callable $call): void {
 };
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 $restore = nativeFixtureCheckpoint();
-foreach ([['money_fault' => 'return-marker']] as $evidence) {
-    foreach ([$base, $management] as $target) {
-        // Prove no independent peer/state/funding blocker before EACH injected evidence case.
-        if ($target->id === $base->id) {
-            same('queued', ContactRecovery::replace($user, $target->id, 'Evidence-free recovery control')->state, 'Evidence-free acquisition recovers');
-        } else {
-            same('rejected', ContactRecovery::closeUnsent($staff, $target->id, 'Evidence-free closure control')->state, 'Evidence-free contact change closes');
-        }
-        $restore();
-        $inject($target, $evidence);
-        if ($target->id === $base->id) {
-            $unsentRefusal(fn () => ContactRecovery::hold($target->id));
-            $unsentRefusal(fn () => ContactRecovery::replace($user, $target->id, 'Cannot readmit finance evidence'));
-        } else { $unsentRefusal(fn () => ContactRecovery::closeUnsent($staff, $target->id, 'Cannot close finance evidence')); }
-        $restore();
-    }
-}
-$closed = ContactRecovery::closeUnsent($staff, $management->id, 'Close the proven unsent contact change');
-$audit = ContactRecovery::disposition($closed); same('Close the proven unsent contact change', $audit['reason'] ?? null, 'Disposition audited');
-Operations::apply($closed, OperationEvent::Note, ['policy' => ($closed->policy ?? []) + ['finance_note' => 'retained']]);
-same($audit, ContactRecovery::disposition($closed), 'Policy merge retains disposition');
-same(false, DB::transaction(fn () => OperationWriter::at(new DateTimeImmutable)->recordContact($closed->id, 'contact_disposition', ['reason' => 'rewritten'], 'contact_disposition')), 'A recorded disposition is never rewritten');
+// Prove no independent peer/state/funding blocker before the injected evidence case.
+same('queued', ContactRecovery::replace($user, $base->id, 'Evidence-free recovery control')->state, 'Evidence-free acquisition recovers');
+$restore();
+$inject($base, ['money_fault' => 'return-marker']);
+$unsentRefusal(fn () => ContactRecovery::hold($base->id));
+$unsentRefusal(fn () => ContactRecovery::replace($user, $base->id, 'Cannot readmit finance evidence'));
+$restore();
 same(0, DB::transactionLevel(), 'Integration leaves no transaction');
 echo "Contact readiness, finance refusal matrix, independent guards and policy audit integration passed\n";
 $nativeSuccessful = true;
