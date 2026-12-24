@@ -8,7 +8,7 @@
     // The name as a save would read it. A service record has none until its service is typed.
     $typed = DnsRecord::typed($row, $domain->name); $owner = ($typed['service'] ?? null) === '' ? null : DnsRecord::owner($typed);
     $whole = [...match ($owner) { null => ['', ''], '' => [$domain->name, ''], default => [$owner, '.'.$domain->name] }, $domain->name];
-    $old = $page->entry($form['key']); $hidden = ['key' => $form['key'], 'digest' => $form['digest'] ?? $page->digest, 'live' => $form['live'] ?? ($page->saved ? '0' : '1')];
+    $old = $page->entry($form['key']); $deletable = $old && !$page->moving; $hidden = ['key' => $form['key'], 'digest' => $form['digest'] ?? $page->digest, 'live' => $form['live'] ?? ($page->saved ? '0' : '1')];
 @endphp
 <div id="record" data-dns-record>
 <form method="POST" action="{{ $here }}" class="domains-dns-form" novalidate>
@@ -26,13 +26,13 @@
 @endforeach
 </div>
 <div class="domains-buttons">
-@if ($old)<a class="domains-btn domains-btn--secondary domains-btn--sm domains-dns-delete" href="{{ $here }}?edit={{ $old['key'] }}&amp;delete=1#delete-record" data-dialog-open>Delete</a>@endif
+@if ($deletable)<a class="domains-btn domains-btn--secondary domains-btn--sm domains-dns-delete" href="{{ $here }}?edit={{ $old['key'] }}&amp;delete=1#delete-record" data-dialog-open>Delete</a>@endif
 <a class="domains-btn domains-btn--secondary domains-btn--sm" href="{{ $here }}">Cancel</a>
-{{-- Nobody knows during a nameserver change whether a saved record would go live. --}}
+{{-- Nobody knows during a nameserver change whether a saved record would go live, so the form offers no Save and no Delete. --}}
 @unless ($page->moving)<button type="submit" class="domains-btn domains-btn--primary domains-btn--sm">{{ $page->saved ? 'Save for later' : 'Save' }}</button>@endunless
 </div>
 </form>
-@if ($old)
+@if ($deletable)
 <dialog class="domains-confirm" id="delete-record" aria-labelledby="delete-record-title" @if ($form['delete'] ?? false) open @endif>
 <form method="POST" action="{{ $here }}">
 @include('domains::partials.form-key', ['action' => 'dns'])

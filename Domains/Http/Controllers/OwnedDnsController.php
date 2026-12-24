@@ -44,8 +44,8 @@ final readonly class OwnedDnsController
             $in=RawPost::body($request);$row=is_array($in['record']??null)?array_filter($in['record'],is_string(...)):[];$old=$page->entry($in['key']??null);
             if (($in['do']??null)==='switch') { return $this->use($request,$d,$page,$in,$nonce); }
             $delete=($in['do']??null)==='delete';$type=$row['type']??'';$type=isset(DnsRecord::TYPES[$type])?$type:'A';
-            // A new type shows its own fields first, still for the list the form was opened on. The script asks for them too.
-            if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,$row)]+array_map(fn($v)=>is_string($v)?$v:'',['digest'=>$in['digest']??'','live'=>$in['live']??''])); }
+            // A new type shows its own fields first, still for the list the form was opened on. The script asks for them too. During a nameserver change the form says why it has no Save.
+            if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,$row)]+($page->moving?['said'=>OwnerRecords::MOVING]:[])+array_map(fn($v)=>is_string($v)?$v:'',['digest'=>$in['digest']??'','live'=>$in['live']??''])); }
             if (!$page->editable) { throw new \DomainException($page->sending||$page->moving?DomainManagement::PRIOR_UNRESOLVED:(string)$page->domain->changesRefused); }
             $same=$page->digest===($in['digest']??null);
             if ($delete?!$old&&$same:$old&&!array_diff_assoc($old['row'],$row)) { return redirect()->route('domains.domains.dns',$domain); }

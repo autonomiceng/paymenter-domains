@@ -167,14 +167,18 @@ $waits=static function()use($dnsOpen,$dns,$owners,$post,$d):bool{
 };
 same([true,null],[$waits(),$moved()],'The page waits, and the nameservers in use are still known');
 // Until the change ends nobody knows whether a saved record would go live, so the page offers no add, edit or delete and a record sent anyway is refused before it is queued.
-$held=static function(string $why)use($dnsOpen,$dnsSend,$dnsKey,$refused,$management,$ports,$user,&$d):void{
-    $before=Operation::count();$page=$dnsOpen()->getOriginalContent()->getData()['page'];$key=$dnsKey('A');$record=['type'=>'A','name'=>'late','value'=>'198.51.100.5'];
-    $offered=storefrontDom($dnsOpen(['edit'=>$key,'delete'=>'1'])->getContent())->query('//a[contains(@href,"add=1") or contains(@href,"edit=")] | //input[@name="record[value]"] | //dialog[@open]')->length;
+$key=$dnsKey('A');
+$held=static function(string $why)use($dnsOpen,$dnsSend,$key,$refused,$management,$ports,$user,&$d):void{
+    $before=Operation::count();$shown=$dnsOpen(['edit'=>$key,'delete'=>'1']);$page=$shown->getOriginalContent()->getData()['page'];$record=['type'=>'A','name'=>'late','value'=>'198.51.100.5'];
+    $offered=storefrontDom($shown->getContent())->query('//a[contains(@href,"add=1") or contains(@href,"edit=")] | //input[@name="record[value]"] | //dialog[@open]')->length;
     same([false,0],[$page->editable,$offered],'No add, edit or delete: '.$why);
-    $answer=$dnsSend(['record'=>$record]);$dom=$refused($answer,'A new record: '.$why);$refused($dnsSend(['key'=>$key,'do'=>'delete']),'A delete: '.$why);
-    // The refused form names the nameserver change, keeps what was typed and has no Save to try again with.
-    same([OwnerRecords::MOVING,'late','198.51.100.5',0],[$answer->getOriginalContent()->getData()['form']['said'],...array_map(fn($f)=>$dom->query('//input[@name="record['.$f.']"]')->item(0)?->getAttribute('value'),['name','value']),
-        $dom->query('//*[@data-dns-record]//button[@type="submit"]')->length],'The form waits for the nameserver change: '.$why);
+    $answer=$dnsSend(['digest'=>$page->digest,'record'=>$record]);$dom=$refused($answer,'A new record: '.$why);$refused($dnsSend(['digest'=>$page->digest,'key'=>$key,'do'=>'delete']),'A delete: '.$why);
+    // The refused form names the nameserver change, keeps what was typed and has no Save to try again with. A form already open that changes its type says the same, and offers no Delete either.
+    $typed=$dnsSend(['digest'=>$page->digest,'key'=>$key,'shown'=>'A','record'=>['type'=>'MX']+$record]);
+    foreach(['A refused save'=>[$answer,$dom],'A new type'=>[$typed,storefrontDom($typed->getContent())]] as $what=>[$form,$dom]){
+        same([OwnerRecords::MOVING,'late','198.51.100.5',0],[$form->getOriginalContent()->getData()['form']['said']??null,...array_map(fn($f)=>$dom->query('//input[@name="record['.$f.']"]')->item(0)?->getAttribute('value'),['name','value']),
+            $dom->query('//*[@data-dns-record]//button[@type="submit"] | //*[@data-dns-record]//a[contains(@href,"delete=1")] | //*[@data-dns-record]//dialog')->length],$what.' waits for the nameserver change: '.$why);
+    }
     foreach([$record,['type'=>'SRV','service'=>'_xmpp','protocol'=>'tcp','name'=>'','value'=>'chat.example.com','port'=>'5222','priority'=>'10','weight'=>'5']] as $row){
         [$action,$input]=$page->change(null,$row);
         try{(new ManagementForms($management,$ports))->submit($user,$d->fresh(),$action,$input+['confirmed'=>'1'],bin2hex(random_bytes(32)));$said=null;}catch(Throwable $error){$said=$error->getMessage();}
