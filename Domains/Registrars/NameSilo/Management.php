@@ -375,7 +375,7 @@ class Management extends ManagementProtocol
         // The domain may have moved since the last sync. Its current host must be able to sign the zone.
         if ($r->action === 'ds_add') {
             $hosts = ManagementPayload::nameservers(array_map(fn ($row) => $row['nameserver'] ?? null, $current['nameservers'] ?? []), $r->binding->registrarKey);
-            if (Profiles::of($r->binding->registrarKey)->hostsDns($hosts)) { throw new ManagementStopped('ds_unsigned'); }
+            if (Profiles::of($r->binding->registrarKey)->unsigned($hosts)) { throw new ManagementStopped('ds_unsigned'); }
         }
         if (Ds::records($r->sequence()['preimage']) !== Ds::records(Ds::inventory($this->dsBody($r, $c)))) {
             throw new \DomainException('DS inventory changed.');

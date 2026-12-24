@@ -255,7 +255,7 @@ final class DomainManagement
             throw new \DomainException(self::UNSUPPORTED);
         }
         // Nobody signs the registrar's own DNS, so a DS record would take the domain offline there. Removing one stays possible.
-        if ($action === 'ds_add' && RegistrationDns::registrarDns($d) === true) { throw new \DomainException(DsState::UNSIGNED); }
+        if ($action === 'ds_add' && RegistrationDns::unsigned($d)) { throw new \DomainException(DsState::UNSIGNED); }
         if($advisory){AccountPageReads::get(__METHOD__,$b->fingerprint,function()use($b):bool{$this->bindings->requireProcessing($b);return true;});}
         else { $this->bindings->requireProcessingLocked($l['server'], $l['account']); }
         if ((($d->status !== 'active' || $l['service']->status !== 'active') && !ManagementCorrections::pending($l, $action, $correction)) || RenewalStop::blocksExisting($l)

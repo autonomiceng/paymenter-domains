@@ -43,6 +43,7 @@ $cases=[
 $offers=static fn()=>array_keys($owners->present($d->fresh())->management['ds']['actions']??[]);$addsDs=static fn()=>storefrontDom($page())->query('//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]')->length;
 $before=Operation::count();$controller->manage($post('ds_add',$cases['ds_add']),$d->id,'ds_add');same([['ds_delete'],0,$before,\Paymenter\Extensions\Servers\Domains\Presentation\DsState::UNSIGNED],[$offers(),$addsDs(),Operation::count(),$session->get('errors')?->first('owner_action')],'No DS record on DNS nobody signs');
 $ours=$state->ns;$answers(['ns1.customer.example','ns2.customer.example']);same(['ds_add','ds_delete'],$offers(),'Another DNS host can sign');
+$answers([$ours[0],'ns1.customer.example']);same(['ds_delete'],$offers(),'One nameserver nobody signs stops a new DS record');$answers(['ns1.customer.example','ns2.customer.example']);
 // A DS record names the keys of the DNS host in use, so no switch to other nameservers while it is there or for the day after.
 $move=static fn(string $host)=>['nameservers'=>"ns1.$host\nns2.$host"];
 $refused=static function(string $words,string $when,array $inputs)use($controller,$post,&$d,$session):void{

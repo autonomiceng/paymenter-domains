@@ -60,6 +60,9 @@ final readonly class RegistrarProfile
         return $hosts !== [] && ($this->dnsSuffix === null ? !array_diff($hosts, $this->nameservers)
             : !array_filter($hosts, fn($host) => !str_ends_with($host, $this->dnsSuffix)));
     }
+    /** Nobody signs the registrar's own DNS, so one of its nameservers in a set is enough for a DS record to break the answers from it. */
+    public function unsigned(array $hosts): bool
+    { return (bool) array_filter($hosts, fn($host) => $this->hostsDns([$host])); }
 
     public function acceptsSuffix(string $host, bool $purchase = false): bool
     {
