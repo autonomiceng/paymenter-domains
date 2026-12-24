@@ -64,7 +64,7 @@
 </div>
 </form>
 @if ($results)
-<ul class="domains-results domains-register-results" data-mode="transfer" data-support-url="{{ $desk }}" data-domains-results="{{ route('domains.domains.check') }}" data-request-key="{{ $checkKey }}">
+<ul class="domains-results" data-mode="transfer" data-support-url="{{ $desk }}" data-domains-results="{{ route('domains.domains.check') }}" data-request-key="{{ $checkKey }}">
     @foreach ($results as $result)
         @include('domains::partials.result', ['result' => [...$result, 'transferPage' => true]])
     @endforeach

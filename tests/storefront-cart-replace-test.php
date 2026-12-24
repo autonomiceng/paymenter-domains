@@ -16,10 +16,12 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartLines};
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true)); $clock ??= new FakeClock($now); app()->instance(Clock::class, $clock);
-$eligibility = activeFixtureEligibility($bindings, $clock, $offers);
+$eligibility = activeFixtureEligibility($bindings, $clock, $offers, new TransferPrecheck(new Rdap(static fn () => ['status' => 503, 'body' => ''])));
 $store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
 $controller = new StorefrontController($store, new CartLines($native)); storefrontViews();
 (activeFixtureAdmission($native, $offers, $eligibility))->boot();
@@ -136,12 +138,13 @@ foreach ([
 ] as $case => [$shown, $terms]) {
     same($shown, storefrontTermFacts(...$terms)->higherRenewal(), 'The renewal price to show for '.$case);
 }
-// The badge's percent: nearest whole number, an exact half down, none below 1%.
+// The badge's percent, on the first year only: nearest whole number, an exact half down, none below 1%.
 foreach ([
-    'two terms' => [[1 => '82%', 2 => '41%'], [1 => '1.99', 2 => '12.98']],
-    'an exact half' => [[1 => '12%', 2 => '6%'], [1 => '8.75', 2 => '18.75']],
-    'just over a half' => [[1 => '13%', 2 => '6%'], [1 => '8.74', 2 => '18.74']],
-    'one percent, then less' => [[1 => '1%', 2 => null], [1 => '99.00', 2 => '199.00']],
+    'two terms' => [[1 => '82%', 2 => null], [1 => '1.99', 2 => '12.98']],
+    'an exact half' => [[1 => '12%', 2 => null], [1 => '8.75', 2 => '18.75']],
+    'just over a half' => [[1 => '13%', 2 => null], [1 => '8.74', 2 => '18.74']],
+    'one percent' => [[1 => '1%', 2 => null], [1 => '99.00', 2 => '199.00']],
+    'less than one percent' => [[1 => null, 2 => null], [1 => '199.00', 2 => '399.00']],
     'no saving' => [[1 => null, 2 => null], [1 => '10.00', 2 => '20.00']],
 ] as $case => [$shown, $totals]) {
     $terms = storefrontTermFacts($totals);
@@ -153,7 +156,7 @@ $shownRenewals = static function (string $renewal) use ($second): array {
         'facts' => storefrontTermFacts([1 => '7.99', 2 => '90.98'], $renewal)];
     $replace = ['id' => 1, 'name' => 'old.example'];
     return array_map(static function (array $view) use ($result) {
-        $lines = storefrontDom(view('domains::partials.result', ['result' => $result, ...$view])->render())->query('//*[@data-renewal]');
+        $lines = storefrontDom(view('domains::partials.result', ['result' => $result, ...$view])->render())->query('//*[@data-renewal][not(ancestor::*[@hidden])]');
         return array_map(static fn ($line) => preg_match('/\$[\d.]+/', $line->textContent, $amount) ? $amount[0] : null, iterator_to_array($lines));
     }, [[], ['tile' => true], ['replace' => $replace]]);
 };
@@ -222,16 +225,21 @@ foreach (['999999', 'x', ''] as $bogus) {
 $dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData(true)['html']);
 same(1, $dom->query('//form//button[@aria-label="Replace '.$first.' with '.$second.'"]')->length, 'Replace mode offers to use the name instead of the line');
 same(1, $dom->query('//form//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'The form names the line');
-same('3', $dom->query('//form//input[@name="term"]')->item(0)?->getAttribute('value'), 'The line keeps its 3-year term');
+same('3', $fields($dom)['term'], 'The line keeps its 3-year term');
 $nativePrice = $line->plan->prices()->where('currency_code', 'USD')->sole();
 try {
     DB::table('prices')->where('id', $nativePrice->id)->update(['price' => '0.01']);
     $dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData(true)['html']);
-    same('1', $dom->query('//form//input[@name="term"]')->item(0)?->getAttribute('value'), 'Replacement falls back when its current term is withdrawn');
+    same('1', $fields($dom)['term'], 'Replacement falls back when its current term is withdrawn');
     same(3, (int) $line->fresh()->plan->billing_period, 'Checking a replacement leaves the cart unchanged');
 } finally {
     DB::table('prices')->where('id', $nativePrice->id)->update(['price' => $nativePrice->getRawOriginal('price')]);
 }
+
+// A suggested name takes the line's place too, at the line's term.
+$tile = storefrontDom($check($second, ['replace' => (string) $line->id, 'tile' => 1])->getData(true)['html']);
+same(1, $tile->query('//form//button[@aria-label="Replace '.$first.' with '.$second.'"]')->length, 'A suggested name says which name it replaces');
+same([(string) $line->id, '3', $quote(3)], [$fields($tile)['replace'], $fields($tile)['term'], $fields($tile)['quoted_total']], 'A suggested name keeps the line and its three years');
 
 // Nothing is ordered from the current name.
 $dom = storefrontDom($check($first, ['replace' => (string) $line->id])->getData(true)['html']);
@@ -244,6 +252,22 @@ $dom = storefrontDom($check($second, ['replace' => '999999'])->getData(true)['ht
 same(1, $dom->query('//form//input[@type="hidden"][@name="replace"][@value="999999"]')->length, 'A line that left the cart still replaces, never adds');
 $dom = storefrontDom($check($second, ['replace' => 'x'])->getData(true)['html']);
 same(1, $dom->query('//form//button[normalize-space()="Add to cart"]')->length, 'A junk replace value is the ordinary Add to cart action');
+
+// A transfer into the line's place sends its shown price too, so a price published in between is refused and shown again.
+fixtureTestTransfers($tlds[0]->server_id);
+[$reads->available, $reads->transferable] = [false, true];
+$moving = placeholderComFixtureName('moving-placeholder.com');
+$dom = storefrontDom($check($moving, ['replace' => (string) $line->id])->getData(true)['html']);
+same([1, 'transfer'], [$dom->query('//form//button[normalize-space()="Replace '.$first.'"]')->length, $fields($dom)['action']], 'A transfer’s button says which name it replaces');
+$publish('60.00');
+$before = $line->fresh()->getRawOriginal();
+$stale = $controller->order($request('/domains/order', $fields($dom)));
+same([$before, CartAdmission::QUOTE_CHANGED], [$line->fresh()->getRawOriginal(), $session->get('domains_notice')], 'A transfer at a changed price leaves the line intact');
+$refreshed = $refresh($stale);
+expect($fields($refreshed)['quoted_total'] !== $fields($dom)['quoted_total'], 'The transfer comes back with its new price');
+same(route('domains.domains.transfer', ['name' => $moving]), $order($moving, '1', ['action' => 'transfer', 'quoted_total' => $fields($dom)['quoted_total']])->getTargetUrl(), 'A refused transfer returns to the transfer page');
+$publish('50.00');
+[$reads->available, $reads->transferable] = [true, false];
 
 $hosting = commerceHosting();
 $other = $cart->items()->create(['product_id' => $hosting->id, 'plan_id' => $hosting->plans()->firstOrFail()->id, 'quantity' => 1, 'config_options' => [], 'checkout_config' => []]);

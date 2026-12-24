@@ -70,7 +70,7 @@ final class StorefrontController extends Controller
         if ($sld !== null && $error === null && $preferred !== null) {
             foreach (SuggestedEndings::checks($names, $preferred) as $ending) {
                 $results[] = ['domain' => $sld.'.'.$ending, 'sld' => $sld, 'tld' => $ending, 'status' => 'idle',
-                    'term' => $replace || $ending === $parsed['ending'] ? $term : null,
+                    'term' => $ending === $parsed['ending'] ? $term : null,
                     'testEnvironment' => collect($endings)->firstWhere('tld', $ending)['testEnvironment']];
             }
         }
@@ -78,7 +78,7 @@ final class StorefrontController extends Controller
         $query = $sld === null ? $raw : ($preferred === $first ? $sld : $sld.'.'.$preferred);
         return view('domains::search', ['endings' => $endings, 'transfersOffered' => $transfersOffered, 'name' => $raw, 'query' => $query, 'preferred' => $preferred,
             'sld' => $sld, 'error' => $error, 'notice' => $notice, 'results' => $results,
-            'replace' => $replace, 'replacementTerm' => $term ?? ($replace['term'] ?? null), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search')]);
+            'replace' => $replace, 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search')]);
     }
 
     public function searchAlias(Request $request)
@@ -124,11 +124,25 @@ final class StorefrontController extends Controller
             $reads[$index] = [$input, !empty($row['tile'])];
         }
         // The order keys are issued together in this one request, so the session saves all of them.
-        foreach ($this->storefront->checkAll($reads, $transfer) as $index => $result) {
-            $answers[$index] = $this->answer($request, $result, $rows[$index], $replace, $mode);
+        $results = $this->storefront->checkAll($reads, $transfer);
+        $offer = $transfer ? null : self::offer($results, $rows, $replace !== null);
+        foreach ($results as $index => $result) {
+            $answers[$index] = $this->answer($request, $result, $rows[$index], $replace, $mode, $offer === null ? null : $offer === $index);
         }
         ksort($answers);
         return $list === null ? response()->json(...$answers[0]) : response()->json(['rows' => array_column($answers, 0)]);
+    }
+
+    /** The row to offer in place of a typed name that can't be registered. A replaced line can take a transfer, which keeps its own card. */
+    private static function offer(array $results, array $rows, bool $replace): ?int
+    {
+        $typed = null; $available = [];
+        foreach ($results as $index => $result) {
+            if (!is_array($result)) { continue; }
+            if (empty($rows[$index]['tile'])) { $typed = $result['status']; }
+            elseif ($result['status'] === 'available') { $available[$index] = $result['tld']; }
+        }
+        return in_array($typed, ['taken', 'premium', 'held', ...($replace ? [] : ['transferable'])], true) ? SuggestedEndings::instead($available) : null;
     }
 
     private function inCart(Request $request, string $name, bool $transfer, ?array $replace, bool $tile, bool|string $mode): array
@@ -138,7 +152,7 @@ final class StorefrontController extends Controller
         if (($replace['name'] ?? null) === $name && isset($replace['price'])) {
             $result += ['facts' => $replace['facts'], 'price' => $replace['price'], 'term' => $replace['term'], 'action' => $replace['action']];
         }
-        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $mode])->render()];
+        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $mode])->render()];
     }
 
     /** A result row the customer's own cart or account answers, without a registrar read. */
@@ -160,11 +174,14 @@ final class StorefrontController extends Controller
     private function inAccount(string $name, int $id, bool $transfer, bool|string $mode): array
     {
         $result = [...self::row($name, 'in_account', $transfer), 'url' => route('domains.domains.show', $id)];
-        return ['status' => 'in_account', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'testEnvironment' => $mode])->render()];
+        return ['status' => 'in_account', 'html' => view('domains::partials.result', ['result' => $result, 'testEnvironment' => $mode])->render()];
     }
 
-    /** One row's JSON body and status: its result, or the failure check() would have reported for it. */
-    private function answer(Request $request, array|\Throwable $result, array $row, ?array $replace, bool|string $mode): array
+    /**
+     * One row's JSON body and status: its result, or the failure check() would have reported for it.
+     * $offer: true for the name offered in place of the typed one, false for every other row beside such an offer.
+     */
+    private function answer(Request $request, array|\Throwable $result, array $row, ?array $replace, bool|string $mode, ?bool $offer): array
     {
         if ($result instanceof \InvalidArgumentException) { return [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; }
         if ($result instanceof \Throwable) {
@@ -180,9 +197,10 @@ final class StorefrontController extends Controller
             $result['term'] = $result['facts']->pick($term);
             $result['price'] = $result['terms'][$result['term']];
         }
-        // The ending asked for is not sold: every row is another name, and its button says so.
-        return [['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'testEnvironment' => $mode,
-            'instead' => $request->boolean('instead'), 'tile' => !empty($row['tile'])])->render()], 200];
+        $tile = !empty($row['tile']);
+        // The ending asked for is not sold, or the name is taken: the card holds another name, and its button names it.
+        return [['status' => $result['status'], ...($offer ? ['offer' => true] : []), 'html' => view('domains::partials.result', ['result' => $result, 'replace' => $replace,
+            'testEnvironment' => $mode, 'instead' => $offer || $request->boolean('instead'), 'asked' => $offer === false && !$tile, 'tile' => $tile && !$offer])->render()], 200];
     }
 
     /** Native cart handoff through a neutral POST. No product/account ID in customer URLs or form values. */
@@ -219,7 +237,9 @@ final class StorefrontController extends Controller
     {
         $replace = $this->lines()->find($request->input('replace'));
         $term = $replace || $notice === CartAdmission::QUOTE_CHANGED ? TermSupport::parse($request->input('term')) : null;
-        return redirect()->route('domains.domains.search', ['name' => $input, ...array_filter(['replace' => $replace['id'] ?? null, 'term' => $term])])
+        [$page, $query] = !$replace && $request->input('action') === 'transfer' ? ['transfer', []]
+            : ['search', array_filter(['replace' => $replace['id'] ?? null, 'term' => $term])];
+        return redirect()->route('domains.domains.'.$page, ['name' => $input, ...$query])
             ->with('domains_notice', $notice)->with('domains_refused', true);
     }
 
@@ -233,9 +253,8 @@ final class StorefrontController extends Controller
         if($cart->exists && $cart->user_id!==null && (int)$cart->user_id!==(int)\Illuminate\Support\Facades\Auth::id()){
             request()->cookies->remove('cart');
         }
-        $config = $action === 'register'
-            ? Storefront::registrationConfig($name, is_string($quotedTotal) ? $quotedTotal : '')
-            : ['domain' => $name];
+        // Admission refuses the line when the price the customer was shown has changed.
+        $config = ['domain' => $name, CartAdmission::QUOTED_TOTAL => is_string($quotedTotal) ? $quotedTotal : ''];
         return \App\Classes\Cart::add($offer['product'], $offer['plan'], [], $config, 1, $replace);
     }
 

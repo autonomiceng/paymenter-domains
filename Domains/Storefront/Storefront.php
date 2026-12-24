@@ -371,7 +371,7 @@ class Storefront
     {
         try {
             $this->eligibility->observe($name, $transfer['selection'], ['storefront'], consumer: CallConsumer::Storefront);
-            return [...$base, 'status' => 'transferable', 'price' => $transfer['price'], 'renew' => $transfer['renew'], 'term' => 1];
+            return [...$base, 'status' => 'transferable', 'price' => $transfer['price'], 'cents' => TermFacts::of([$transfer])->totals[1], 'renew' => $transfer['renew'], 'term' => 1];
         } catch (ReadDeferred) {
             return $registrationTaken ? $base : [...$base, 'status' => 'busy'];
         } catch (\Throwable $error) {

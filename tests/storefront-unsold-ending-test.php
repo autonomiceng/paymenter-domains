@@ -50,7 +50,7 @@ $r->request->set('_request_key', FormKeys::issue($r, 'search'));
 $data = $controller->check($r)->getData(true);
 same('available', $data['status'], 'The other ending is checked as usual');
 $dom=storefrontDom($data['html']);$button=$dom->query('//button[@type="submit"]')->item(0);$form=$dom->query('//form')->item(0);
-same('Add swap-placeholder.com instead',trim($button?->textContent??''),'The button names the other name');
+same('Add swap-placeholder.com',trim($button?->textContent??''),'The button names the other name');
 same(route('domains.domains.order'),$form?->getAttribute('action'),'Alternative names use the cart action');
 same('swap-placeholder.com',$dom->query('//input[@name="domain"]')->item(0)?->getAttribute('value'),'Alternative names submit their own domain');
 $page = $controller->search(tap(Request::create('/domains/register', 'GET', ['name' => 'swap-placeholder.test']),

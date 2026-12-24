@@ -72,7 +72,7 @@ const localUrl = path => new URL(path, localOrigin).href;
             [localUrl('/'), 'search'],
             [localUrl('/domains?status=inactive'), 'index'],
             [localUrl('/replace'), 'replace'],
-            [localUrl('/replace-retry'), 'replace-retry'],
+            [localUrl('/taken'), 'taken'],
             [localUrl('/checkout'), 'checkout'],
             [localUrl('/checkout-us'), 'checkout-us'],
             [localUrl('/transfer'), 'transfer'],
@@ -127,6 +127,7 @@ const localUrl = path => new URL(path, localOrigin).href;
                 if (failures[domain] > 0 && failures[domain]--) return {status: 'error', message: 'Couldn’t check this name.'};
                 if (domain === 'example.net' && !tile && retryCount++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
                 if (domain === 'retry.test' && suggestionFailures++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
+                if (names.some(row => row.domain === 'taken.test')) return answers['taken:' + domain];
                 const answer = answers[(mode === 'transfer' ? 'transfer:' : replace === '41' ? 'replace:' : tile ? 'tile:' : '') + domain];
                 assert.ok(answer, 'Lookup asks for a rendered name: ' + domain);
                 return typeof answer === 'string' ? {status: 'available', html: answer} : answer;
@@ -154,26 +155,26 @@ const localUrl = path => new URL(path, localOrigin).href;
         const typed = page.getByRole('listitem').filter({has: page.getByRole('combobox')});
         const money = async node => ((await node.innerText()).match(/[+−]?\$[\d,.]+|\d+%/g) ?? []).sort();
         const option = years => typed.locator('option[value="' + years + '"]');
-        assert.deepEqual(await money(option(1)), ['$12.00', '14%'], 'Each term in the menu shows its own saving');
-        assert.deepEqual(await money(option(3)), ['$40.00', '5%']);
+        assert.deepEqual(await money(option(1)), ['$12.00', '14%'], 'The first year shows its saving in the menu');
+        assert.deepEqual(await money(option(3)), ['$40.00'], 'Only the first year is on sale');
         await typed.getByRole('combobox').selectOption('3');
         const quoteId = await typed.getByRole('combobox').getAttribute('aria-describedby');
-        assert.deepEqual(await money(typed.locator('[id="' + quoteId + '"]')), ['$14.00', '$40.00', '5%'], 'The selected total shows its own saving and the renewal price');
+        assert.deepEqual(await money(typed.locator('[id="' + quoteId + '"]')), ['$14.00', '$40.00', '14%'], 'The total shows with the first year’s saving and the renewal price under every term');
         let submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await typed.getByRole('button', {name: 'Add to cart, example.net'}).click();
         assert.deepEqual(await fields(submitted), ['example.net', '3', '4000'], 'The chosen term and its total are posted');
 
-        // Suggestions show available names only: a taken name and a failed check leave the grid.
-        const tiles = page.getByRole('list', {name: 'Other endings'});
+        // A suggestion that is available can be added and a taken one says so. A failed check leaves the grid.
+        const tiles = page.getByRole('list', {name: 'Other TLDs'});
         const shownTiles = () => tiles.locator('[data-register-tile]:not([hidden])').evaluateAll(rows => rows.map(row => row.dataset.domain));
         await page.waitForFunction(() => !document.querySelector('[data-register-tile][data-state="idle"]'));
-        assert.deepEqual(await shownTiles(), ['example.org'], 'Only the available suggestion stays');
+        assert.deepEqual(await shownTiles(), ['example.org', 'example.example'], 'Every answered suggestion stays');
         // A failed check is not a taken name: the page offers Retry, which checks the same name again.
         const recheck = page.waitForRequest(request => asks(request, 'retry.test', true));
         await page.locator('[data-register-failed]').getByRole('button', {name: 'Retry', exact: true}).click();
         await recheck;
         await tiles.getByRole('button', {name: 'Add to cart, retry.test'}).waitFor();
-        assert.deepEqual(await shownTiles(), ['example.org', 'retry.test'], 'A retried suggestion takes its place once available');
+        assert.deepEqual(await shownTiles(), ['example.org', 'example.example', 'retry.test'], 'A retried suggestion takes its place once available');
         submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await tiles.getByRole('button', {name: 'Add to cart, example.org'}).click();
         assert.deepEqual(await fields(submitted), ['example.org', '1', '1200'], 'A suggestion adds its shortest term at its shown total');
@@ -218,32 +219,29 @@ const localUrl = path => new URL(path, localOrigin).href;
         console.log('Registration retry, chosen term, available-only suggestions, suggestion retry and native form submission passed.');
 
         await page.goto(localUrl('/replace'));
-        const term = page.getByRole('combobox', {name: 'Registration term'});
+        const term = page.getByRole('combobox', {name: 'Years for example.net'});
         const replaceNet = page.getByRole('button', {name: 'Replace example.com with example.net'});
         const replaceOrg = page.getByRole('button', {name: 'Replace example.com with example.org'});
-        const net = page.getByRole('listitem').filter({has: replaceNet});
         await replaceNet.waitFor();
-        assert.deepEqual(await money(net), ['$1.99', '$14.00', '82%', '−$9.00']);
-        await term.selectOption('2');
-        assert.equal(await replaceOrg.isDisabled(), true, 'A name without the selected term cannot be ordered');
-        assert.deepEqual(await money(page.getByRole('listitem').filter({has: replaceOrg})), [], 'A name without the selected term shows no price');
-        assert.deepEqual(await money(net), ['$12.98', '$14.00', '+$1.99', '41%']);
-        await term.selectOption('1');
-        assert.equal(await replaceOrg.isEnabled(), true);
+        const price = page.locator('[id="' + await term.getAttribute('aria-describedby') + '"]');
+        assert.deepEqual(await money(price), ['$1.99', '$14.00', '82%']);
         await term.selectOption('3');
-        assert.deepEqual(await money(net), ['$14.00', '$23.97', '+$12.98', '27%']);
+        assert.deepEqual(await money(price), ['$14.00', '$23.97', '82%']);
         submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await replaceNet.click();
         assert.deepEqual(await fields(submitted), ['example.net', '3', '2397'], 'The new registration uses the displayed quote');
         assert.equal(new URLSearchParams((await submitted).postData()).get('replace'), '41', 'Replacement retains its cart line');
-        Object.assign(failures, {'example.net': 2, 'example.org': 1});
-        await page.goto(localUrl('/replace-retry'));
-        await page.locator('[data-register-failed]').getByRole('button', {name: 'Retry', exact: true}).click();
-        await replaceOrg.waitFor();
-        assert.equal(await term.inputValue(), '1', 'A name without the requested term shows one it offers');
-        await page.getByRole('button', {name: 'Retry example.net'}).click();
-        await replaceNet.waitFor();
-        assert.equal(await term.inputValue(), '3', 'The requested term returns once a name offers it');
+        submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
+        await replaceOrg.click();
+        assert.deepEqual(await fields(submitted), ['example.org', '1', '1200'], 'A suggested name replaces at its shown total');
+        assert.equal(new URLSearchParams((await submitted).postData()).get('replace'), '41', 'A suggestion retains the cart line too');
+
+        // A taken name gives its card to the name offered for it.
+        await page.goto(localUrl('/taken'));
+        const card = page.locator('[data-register-found]');
+        await card.getByRole('button', {name: 'Add example.org'}).waitFor();
+        assert.deepEqual(await card.getByRole('listitem').evaluateAll(rows => rows.map(row => row.dataset.domain)), ['example.net', 'example.org']);
+        assert.equal(await tiles.getByRole('button').count(), 0, 'The offered name leaves the suggestions');
 
         expired = true;
         await page.goto(localUrl('/'));
@@ -263,7 +261,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         assert.deepEqual(await money(page.locator('body')), ['$11.00'], 'The checked transfer has one price');
         submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await transfer.click();
-        assert.deepEqual(await fields(submitted), ['example.com', '1', null], 'Returning to a checked name keeps its original term');
+        assert.deepEqual(await fields(submitted), ['example.com', '1', '1100'], 'Returning to a checked name keeps its original term and price');
         await page.goto(localUrl('/checkout'));
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));

@@ -47,7 +47,8 @@ expect(str_contains($plain($transfer),'Turn off the transfer lock. Get the auth 
 $price=$dom->query('//output[@for="domains-transfer-tld"]')->item(0)?->textContent ?? '';
 expect(str_contains($price,'.net') && str_contains($price,'$0.00'),'The selected free transfer shows its price');
 $result=$dom->evaluate('string(//*[@data-domain="example.net"])');
-expect(str_contains($result,'$0.00') && str_contains($result,'Adds 1 year'),'The confirmed free transfer shows its price and added term');
+expect(str_contains($result,'$0.00'),'The confirmed free transfer shows its price');
+same(['transfer','1'],[$dom->evaluate('string(//*[@data-domain="example.net"]//input[@name="action"]/@value)'),$dom->evaluate('string(//*[@data-domain="example.net"]//*[@data-term-line]/@data-term-line)')],'The confirmed transfer adds one year');
 same(0,$dom->query('//a[@href="'.route('domains.domains.pricing').'"]')->length,'Transfer keeps pricing in the selected term instead of a second navigation control');
 $data['endings'][1]['transfer']=null;
 $data['endings'][1]['transfersOn']=true;

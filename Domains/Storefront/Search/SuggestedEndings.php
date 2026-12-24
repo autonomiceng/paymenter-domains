@@ -57,6 +57,15 @@ final class SuggestedEndings
         return array_slice(array_values(array_intersect($order, $onSale)), 0, self::MOST);
     }
 
+    /**
+     * The key of the available name to offer in place of one that is taken: the first in the list's order. Never .co,
+     * because it reads as a mistyped .com.
+     *
+     * @param array<int, string> $available endings by key
+     */
+    public static function instead(array $available): ?int
+    { return array_key_first(array_diff($available, ['co'])); }
+
     /** @return list<string> */
     private static function normalize(mixed $endings): array
     {

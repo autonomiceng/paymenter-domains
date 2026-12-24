@@ -19,7 +19,7 @@ extract(commerceFixture(true));
 $store = activeFixtureStorefront($offers, $native, $bindings, activeFixtureEligibility($bindings, $clock, $offers), $clock);
 $seller = AccountBindings::binding(Account::where('server_id', $tlds[1]->server_id)->sole());
 same('namesilo', $seller->registrarKey, 'The fixture has a NameSilo account');
-storefrontCatalogueFixture(compact('bindings', 'prices', 'native', 'now', 'fixturePorts', 'fixtureClock'), ['net', 'org', 'io'], [1], $seller);
+storefrontCatalogueFixture(compact('bindings', 'prices', 'native', 'now', 'fixturePorts', 'fixtureClock'), ['net', 'org', 'io', 'co'], [1], $seller);
 Illuminate\Support\Facades\Cache::flush();
 $wire = new class implements DeadlineTransport {
     public array $calls = []; public array $reply = [];
@@ -63,6 +63,24 @@ activeFixtureSeller($fixturePorts, 'com', (int) SalesPolicy::where('tld', 'com')
 $wire->reply = ['unavailable' => ['example.com', 'example.net']];
 $rows = $search([['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1]]);
 same(['taken', 'taken'], array_column($rows, 'status'), 'A registered .com and its suggested alternative are taken');
+// A taken name gives its card to the first available suggestion in the saved order, .co last, and keeps its way to a transfer.
+activeFixtureSeller($fixturePorts, 'com', (int) SalesPolicy::where('tld', 'com')->value('revision'), $seller->serverId, true, true);
+$free = static fn (string ...$endings): array => array_map(static fn ($ending) => ['domain' => 'example.'.$ending, 'price' => '9.99', 'premium' => 0, 'duration' => 1], $endings);
+$wire->reply = ['unavailable' => ['example.com', 'example.net'], 'available' => $free('co', 'org', 'io')];
+$tiles = static fn (string ...$endings): array => array_map(static fn ($ending) => ['domain' => 'example.'.$ending, 'tile' => 1], $endings);
+$rows = $search([['domain' => 'example.com'], ...$tiles('co', 'net', 'org', 'io')]);
+same([['org'], ['taken', 'available', 'taken', 'available', 'available']], [array_values(array_map(static fn ($row) => substr($row['html'] ? storefrontDom($row['html'])->evaluate('string(//li/@data-domain)') : '', 8),
+    array_filter($rows, static fn ($row) => $row['offer'] ?? false))), array_column($rows, 'status')], 'The offer is .org, not .co');
+[$asked, $offer, $taken] = array_map(static fn ($index) => storefrontDom($rows[$index]['html']), [0, 3, 2]);
+same([route('domains.domains.transfer', ['name' => 'example', 'tld' => 'com']), 0], [$asked->evaluate('string(//a/@href)'), $asked->query('//form')->length], 'The typed name links to its transfer and sells nothing');
+same(['Add example.org', 'example.org', '1'], [trim($offer->evaluate('string(//button[@type="submit"])')), $offer->evaluate('string(//input[@name="domain"]/@value)'),
+    $offer->evaluate('string(//input[@name="term"]/@value)')], 'The button names the offered name it adds');
+same(['Taken', 0], [trim($taken->evaluate('string(//li//*[contains(@class, "domains-status")])')), $taken->query('//form|//button')->length], 'A taken suggestion says so and can’t be ordered');
+$wire->reply = ['unavailable' => ['example.com'], 'available' => ['domain' => $free('co')[0]]];
+$rows = $search([['domain' => 'example.com'], ...$tiles('co')]);
+same([['taken', 'available'], []], [array_column($rows, 'status'), array_column($rows, 'offer')], 'With only .co available the typed name keeps its card');
+$wire->reply = ['available' => $free('co', 'org')];
+same([['available', null], ['available', null]], array_map(static fn ($row) => [$row['status'], $row['offer'] ?? null], $search($tiles('co', 'org'))), 'A retried suggestion takes no card');
 // Recorded 2026-12-22: exactly one free name comes wrapped in domain, and several invalid names come as strings.
 $wire->reply = ['available' => ['domain' => ['domain' => 'example.com', 'price' => 6.99, 'renew' => 8.99, 'premium' => 0, 'duration' => 1]], 'unavailable' => ['example.net', 'example.org']];
 $three = [['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1], ['domain' => 'example.org', 'tile' => 1]];

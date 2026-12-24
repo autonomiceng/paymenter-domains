@@ -42,11 +42,11 @@ final class TermFacts implements \JsonSerializable
 
     /**
      * The saving badge's number for one term ("82%"): the saving as a share of the full price before it, to the nearest
-     * whole percent with an exact half down. Null below 1%. The panel's cart rounds the same way.
+     * whole percent with an exact half down. Null below 1%, and for more than one year: only the first is on sale.
      */
     public function savingPercent(int $years): ?string
     {
-        $saving = $this->registrationSaving() ?? 0;
+        $saving = $years === 1 ? $this->registrationSaving() ?? 0 : 0;
         $full = $saving + $this->totals[$years];
         return $saving > 0 && $saving * 100 >= $full ? intdiv(200 * $saving + $full - 1, 2 * $full).'%' : null;
     }
