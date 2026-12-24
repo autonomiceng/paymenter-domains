@@ -330,8 +330,7 @@ final class RegistrarAnswers
         if($op->provider_order_id!==null&&!$credit&&$reference!==$op->provider_order_id){throw new \DomainException('Registrar order number differs from the saved result.');}
         $answer=['identity'=>self::identity($op),'operation_key'=>$op->operation_key,'fingerprint'=>$op->account_fingerprint,
             'generation'=>$op->authority_generation,'actor_id'=>$review->actorId,'at'=>$now->format(DATE_ATOM),
-            'outcome'=>$outcome,'order_reference'=>$reference?:null,'case_reference'=>$case,'evidence'=>$evidence,...($credit?['unproven_order'=>$op->provider_order_id]:[])];
-        if($op->registrar_key==='namesilo'){$answer['account']=self::account($op);}
+            'outcome'=>$outcome,'order_reference'=>$reference?:null,'case_reference'=>$case,'evidence'=>$evidence,...($credit?['unproven_order'=>$op->provider_order_id]:[]),'account'=>self::account($op)];
         if(isset($required['processed_at'])){
             try{$date=self::processedAt((string) ($input['processed_at'] ?? ''));}
             catch(\Exception){throw new \DomainException('Record the exact order processing time with its UTC offset, confirmed by the registrar.');}
@@ -424,6 +423,7 @@ final class RegistrarAnswers
         }
     }
 
+    /** Recorded on every answer. An answer saved before both registrars recorded it reads without it. */
     private static function account(Operation $op): array
     { return ['registrar' => $op->registrar_key, 'server_id' => $op->server_id, 'domain_id' => $op->domain_id, 'service_id' => $op->service_id]; }
 
@@ -447,7 +447,7 @@ final class RegistrarAnswers
         if ($op->action !== 'renew' && ($a['outcome'] ?? null) !== 'accepted') { return null; }
         return is_array($a)&&self::readable($op)&&Accounts::known($op->registrar_key)&&in_array($op->action,['register','renew','transfer'],true)
             &&($a['identity']??null)===self::identity($op)&&($a['operation_key']??null)===$op->operation_key
-            &&($op->registrar_key!=='namesilo'||($a['account']??null)===self::account($op))&&is_int($a['actor_id']??null)&&$a['actor_id']>0?$a:null;
+            &&in_array($a['account']??null,[null,self::account($op)],true)&&is_int($a['actor_id']??null)&&$a['actor_id']>0?$a:null;
     }
     /** Not processed for a renewal with Enom's order number: its payment returns as account credit, never to the card.
      * Without a holding, the request's retained answer says whether that was chosen. */

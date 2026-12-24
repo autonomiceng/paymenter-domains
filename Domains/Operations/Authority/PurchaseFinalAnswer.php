@@ -74,9 +74,9 @@ final readonly class PurchaseFinalAnswer
         return ($this->answer['operation_key'] ?? null) === $op->operation_key
             && ($this->answer['fingerprint'] ?? null) === $op->account_fingerprint
             && ($this->answer['generation'] ?? null) === $op->authority_generation
-            && ($op->registrar_key !== 'namesilo' || ($this->answer['account'] ?? null) === [
+            && in_array($this->answer['account'] ?? null, [null, [
                 'registrar' => $op->registrar_key, 'server_id' => $op->server_id, 'domain_id' => $op->domain_id, 'service_id' => $op->service_id,
-            ]);
+            ]], true);
     }
 
     /** Enom uses separate transfer and billing references. A registration must explain any observed order. */
