@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Identity;
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Registrars\Dispatch\Profiles};
 
 /** Derives provenance from retained locked rows, never a caller-provided identity. */
 final class HoldingIdentitySource
@@ -37,7 +37,7 @@ final class HoldingIdentitySource
                 && (int) $c->id === $h['cancellation_id'] && (int) $c->service_id === (int) $d->service_id && $c->type === 'end_of_period') : $h['cancellation_id'] !== null)
             || !preg_match('/^[a-f0-9]{64}$/D', $h['reviewed_digest'] ?? '')
             || !array_key_exists('provider_domain_id', $h) || $d->provider_domain_id !== $h['provider_domain_id']
-            || ($d->registrar_key === 'enom' && !preg_match('/^[1-9][0-9]{0,19}$/D', $d->provider_domain_id ?? ''))) {
+            || (Profiles::of($d->registrar_key)?->renewalByName === false && !preg_match('/^[1-9][0-9]{0,19}$/D', $d->provider_domain_id ?? ''))) {
             throw new \DomainException('Original adoption identity requires staff review.');
         }
         new \Paymenter\Extensions\Servers\Domains\Data\DateEvidence($h['expiry'] ?? '', \Paymenter\Extensions\Servers\Domains\Data\ExpiryPrecision::Date, 'adoption');

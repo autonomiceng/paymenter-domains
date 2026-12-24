@@ -89,7 +89,7 @@ final class RenewalDecision
         }
         if (!$matched || $baseExpiry === null || !$finishedInTime || $info === null || !$info->binding->matches($account)
             || $info->name !== $name || $info->owned !== true || $info->expiry === null
-            || ($account->registrarKey === 'enom' && !$expiryAnswered)) { return 'unconfirmed'; }
+            || !$expiryAnswered) { return 'unconfirmed'; }
         return null;
     }
 

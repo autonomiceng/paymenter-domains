@@ -77,6 +77,8 @@ foreach (RegistrarRegistry::CREDENTIAL_KEYS as $key => $_) {
     expect($profile->dnsTypes && $profile->dsTypes['algorithm'] && $profile->dsTypes['digest_type'], $key.' record types');
     same($profile->separateSrv, in_array('srv', $profile->basicFamilies, true), $key.' SRV list matches discovery');
     same($profile->letterEnding, !$profile->acceptsSuffix('ns.123'), $key.' nameserver ending');
+    same($profile->renewalRepeatHours !== null, \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::applies($key), $key.' repeat wait follows its hours');
+    expect(($profile->renewalRepeatHours ?? 1) > 0 && is_bool($profile->settlesWithAutoRenewOff), $key.' renewal evidence');
 }
 
 foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $registrar => $privacy) {

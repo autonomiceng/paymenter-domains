@@ -70,7 +70,7 @@ final readonly class RenewalCompletion
             return [$attempt, $l['stampForHeldRows'](), $read, $readProof];
         }, $staff);
         if (!$capture) { return Operation::findOrFail($id); }
-        [$attempt, $stamp,$financialRead,$saved] = $capture; $proof = null; $matchedCharge = null; $covered = false; $autoRenewConfirmed = false; $autoRenewUnconfirmed = $attempt->binding->registrarKey === 'namesilo'; $scan = null; $sample = null;
+        [$attempt, $stamp,$financialRead,$saved] = $capture; $proof = null; $matchedCharge = null; $covered = false; $autoRenewConfirmed = false; $autoRenewUnconfirmed = $needsOff = Profiles::of($attempt->binding->registrarKey)?->settlesWithAutoRenewOff === true; $scan = null; $sample = null;
         try {
             $ctx = $check->context = new RequestContext($attempt->binding, RequestOrigin::Background, $deadline, new RequestBudget(25), $this->clock, Runtime::limiter());
             $ctx->observe($saved->saw(...));
@@ -81,11 +81,11 @@ final readonly class RenewalCompletion
             if ($this->clock->now() < $ctx->deadline) {
                 $covered = $facts->domain?->owned === true && $facts->domain->expiry !== null
                     && ($facts->historyComplete || ($attempt->executionFacts && $attempt->providerReference !== null && count($facts->candidates) > 0));
-                $autoRenewUnconfirmed = $attempt->binding->registrarKey === 'namesilo'
+                $autoRenewUnconfirmed = $needsOff
                     && (!$facts->domain || !$facts->domain->binding->matches($attempt->binding)
                         || $facts->domain->name !== $attempt->query->name || $facts->domain->owned !== true
                         || $facts->domain->providerAutoRenew !== false);
-                $autoRenewConfirmed = $attempt->binding->registrarKey === 'namesilo' && !$autoRenewUnconfirmed;
+                $autoRenewConfirmed = $needsOff && !$autoRenewUnconfirmed;
                 $proof = $autoRenewUnconfirmed ? null : ReconciliationEvidence::completion($attempt, $facts, $this->clock->now(), $matchedCharge);
                 if ($facts->domain) { $saved->saw($facts->domain); }
                 $check->observe($attempt,$facts,$proof!==null);

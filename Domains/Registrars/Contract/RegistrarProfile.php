@@ -13,6 +13,8 @@ final readonly class RegistrarProfile
     /** @param array<string,int> $contactLimits
      * @param array{algorithm:list<int>,digest_type:list<int>} $dsTypes
      * @param list<string> $basicFamilies Record families returned without extended reads.
+     * @param ?int $renewalRepeatHours Hours a finished renewal blocks the next one of the same domain.
+     * @param bool $settlesWithAutoRenewOff A purchase settles only once the registrar's own auto-renew reads off.
      */
     public function __construct(
         public string $name, public string $dnsName, public string $registryName, public string $authCodeTo,
@@ -23,7 +25,7 @@ final readonly class RegistrarProfile
         public string $nameserverSource, public PrivacyMode $privacy, public bool $privacyIncluded, public array $privacyClosed,
         public array $dnsTypes, public array $dsTypes, public bool $separateSrv, public bool $forwarding, public bool $nativeForwarding,
         public bool $renewalByName, public bool $readsPremiumAtRenewal, public ?array $lateEndings, public ?int $lateLastDay,
-        public bool $pauseLateOnDifference, public bool $staffReturnAtCutoff,
+        public bool $pauseLateOnDifference, public bool $staffReturnAtCutoff, public ?int $renewalRepeatHours, public bool $settlesWithAutoRenewOff,
         public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly, public ?string $lateWarning = null, public ?array $defaultRecord=null,
     ) {}
 

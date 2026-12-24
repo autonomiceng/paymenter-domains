@@ -24,7 +24,7 @@ final class Profile
             nameserverSource: 'enom_getdns', privacy: self::PRIVACY, privacyIncluded: false, privacyClosed: ['us'],
             dnsTypes: [...DnsRecord::SHARED, 'URL', 'FRAME', 'MXE'], dsTypes: RegistrarProfile::COMMON_DS, separateSrv: true, forwarding: true, nativeForwarding: false,
             renewalByName: false, readsPremiumAtRenewal: true, lateEndings: null, lateLastDay: null,
-            pauseLateOnDifference: false, staffReturnAtCutoff: false,
+            pauseLateOnDifference: false, staffReturnAtCutoff: false, renewalRepeatHours: 24, settlesWithAutoRenewOff: false,
             basicFamilies: ['dns','srv','ds','glue'], glueByHost: true, ipv4GlueOnly: false,
         );
     }
