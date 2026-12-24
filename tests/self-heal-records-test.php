@@ -78,7 +78,7 @@ foreach($state->calls as [$command]){expect(\Paymenter\Extensions\Servers\Domain
 storefrontViews();
 $recordPage=view('domains::management.record-families',['recordFamilies'=>\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now()),'staff'=>true])->render();
 $shownReads=array_map(static fn($n)=>strtotime($n->getAttribute('datetime')),iterator_to_array(storefrontDom($recordPage)->query('//p[contains(@class,"domains-hint")]//time')));
-same([],array_diff([strtotime($d->fresh()->observation['records']['at']),(int)(clone $q)->value('due_at')],$shownReads),'Existing record rows show the saved last read and the next one due');
+same([true,false],[in_array(strtotime($d->fresh()->observation['records']['at']),$shownReads,true),in_array((int)(clone $q)->value('due_at'),$shownReads,true)],'Existing record rows show the saved last read, and a read scheduled as usual gets no line of its own');
 // The real closed gate must not replace an ownership-drift result with a healthy daily receipt.
 $readBindings->setProcessing($d->server_id,false);$observation->fault='owner';$q->update(['due_at'=>0]);$state->calls=[];
 // Phase A schedules one registry read and one registrar recheck even while record checks are off.

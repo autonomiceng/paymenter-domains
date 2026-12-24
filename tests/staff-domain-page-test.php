@@ -82,6 +82,16 @@ $stopped=['id'=>60,'pending'=>false,'text'=>'The contacts change failed. Try aga
 same(['text'=>'Not sent. Nothing changed at the registrar. Check request #60.','request'=>60,'waiting'=>false,'tone'=>'danger'],DomainDecisions::withProgress($rows,['contacts'=>$stopped],60)['Contacts']['progress'],'A stopped change names the request the head names');
 same(['text'=>'Not sent. Nothing changed at the registrar.','request'=>null,'waiting'=>false,'tone'=>'danger'],DomainDecisions::withProgress($rows,['contacts'=>$stopped],61)['Contacts']['progress'],'A row names no request the head does not name');
 same(['text'=>'Not sent. Nothing changed at the registrar.','request'=>null,'waiting'=>false,'tone'=>'danger'],DomainDecisions::withProgress($rows,['contacts'=>$stopped])['Contacts']['progress'],'With no request in the head, a row names none');
+// A change that takes too long links its request in place of the sentence that repeats Delayed, and only that sentence. The row's own button stays whenever the page offers it,
+// so a change that stopped unsent and can be saved again keeps Edit and links nothing, whatever delay it had before.
+$changeRow=static function(array $change)use($rows,$viewer,$active):array{
+    $row=\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows::row('Contacts',DomainDecisions::withProgress($rows,['contacts'=>['id'=>60,'settled'=>false,...$change]])['Contacts'],[\Filament\Actions\Action::make('edit_contacts')->label('Edit')])->named('contacts');
+    $shown=domainPage(\Filament\Schemas\Schema::make(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->instance())->components([$row])->toHtml())['contacts'];
+    return [$shown['links'],$shown['actions'],str_contains($shown['text'],$change['text'])];};
+$requestUrl=DomainNotices::requestUrl(['request'=>60]);
+same([[],['edit_contacts'],true],$changeRow(['pending'=>false,'slow'=>true,'text'=>'The remaining changes were not sent. Save again to retry.','tone'=>'warning']),'A stopped change that can be saved again keeps Edit and its step, and links no request');
+same([[$requestUrl],['edit_contacts'],false],$changeRow(['pending'=>true,'slow'=>true,'text'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::SLOW]),'A delayed change links its request beside the row\'s button, without the delay sentence');
+same([[],[],true],$changeRow(['pending'=>true,'slow'=>true,'text'=>'We could not confirm the email was sent.']),'A delayed change with its own step keeps the step and runs in place');
 expect(!isset(DomainDecisions::withProgress($rows,['contacts'=>['pending'=>false,'text'=>'Replaced by your latest choice.','replaced'=>true]])['Contacts']['progress']),'A replaced change says nothing to staff');
 // A Missing row never points at a blocked button: it says what comes first, and the blocked button keeps its real label.
 $noContacts=['Contacts'=>['value'=>null,'sub'=>DomainDecisions::ADD_CONTACTS]];
@@ -307,6 +317,13 @@ Auth::setUser($staff);$stoppedHead=DomainNotices::head($active->fresh(),DomainDe
 same('warning',$stoppedHead['tone'],'Active over a stopped sync turns amber');
 expect(str_contains((string)$stoppedHead['step'],'The registrar read stopped. Use Resume sync below.')&&!str_contains((string)$stoppedHead['step'],'data-domains-tone'),'The state is the one mark');
 Auth::setUser($viewer);expect(str_contains((string)DomainNotices::head($active->fresh(),DomainDecisions::status($active->fresh()))['step'],'Ask staff who can resume sync.'),'Without the right the step names who can');
+// A stopped read never takes the place of the domain's own step: past expiry the head still says it under the slots, and the read's notice sits in DNS with its button.
+$underSlots=static function(string $html):array{$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="UTF-8">'.$html);$x=new DOMXPath($dom);$line=$x->query('//*[@data-piece="head-detail"]')->item(0);
+    return [trim(preg_replace('/\s+/u',' ',(string)$line?->textContent)),$line===null?[]:array_map(fn($a)=>$a->value,iterator_to_array($x->query('.//a/@href',$line))),$x->query('//*[@data-piece="section"][contains(@id,"sec-dns")]//*[@data-piece="notice"]//@*[name()="wire:click"][contains(.,"resume_observation")]')->length];};
+DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>today()->subDays(5)->format('Y-m-d')]);
+$stoppedLate=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->html();
+same([$late,[],1,false],[...$underSlots($stoppedLate),isset(domainPage($stoppedLate)['notice'])],'Past expiry a stopped read leaves the expired step under the slots and gives its own notice in DNS');
+DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>today()->addDays(120)->format('Y-m-d')]);
 // A failed read past its quick retries reads again daily by itself. Staff who can resume but not sync read one line at the top of DNS:
 // since when the records are incomplete, with no restart step and no second Last sync row. The list Note keeps the customer's reason and the next check.
 $retryAt=$timestamp+86400;
@@ -335,7 +352,7 @@ $listHtml=$retryList()->html();$listDom=new DOMDocument;@$listDom->loadHTML('<?x
 same([$retryAt],$times($listX,$listX->query('//table//*[contains(concat(" ",@class," ")," domains-note ")]')->item(0)),'The Note cell gives the next check once, as a time');
 same('',$noteMark($listHtml)[0][1]??null,'A daily retry needs nothing from staff, so its Note is not amber');
 staffWordsAgree($staff,$active);
-same(false,isset($retryPage['last_sync']),'The read notice leaves no second Last sync row');
+same([false,false],[isset($retryPage['last_sync']),isset($retryPage['in_account'])],'The read notice leaves no second Last sync row, and a confirmed account answer stays out while the read fails');
 // While the read fails the head still says who has to act: the owner's email step and its day come before the read's notice, and rows keep their unusual answers.
 $beforeStep=$active->fresh()->observation;$check=['required'=>true,'email'=>'owner@example.test','due'=>'2027-01-04','suspension'=>null];
 $active->fresh()->update(['observation'=>['facts'=>[...$beforeStep['facts'],'verification'=>$check]]+$beforeStep]);
@@ -395,6 +412,16 @@ same([false,true,1,1],[str_contains($fundsNotice,strtok(DomainEditActions::HELD,
     'A stopped read keeps one renewal funds reason and its request link without claiming a change hold');
 DB::table('domains_obligation_alerts')->where('operation_id',$renewal->id)->delete();
 DB::table('domains_operations')->where('id',$renewal->id)->delete();
+// A renewal the registrar has not confirmed is one line under the slots with its request. Staff whose changes it blocks read the hold with that link instead, never both.
+$unconfirmed=$request('renewal-review-ui','uncertain','reconciliation_required',['action'=>'renew','term'=>1]);
+ObligationAlerts::record($active->fresh(),'operation_review',$timestamp,(int)$unconfirmed->id);
+$reviewUrl=DomainNotices::requestUrl(['request'=>$unconfirmed->id]);
+$reviewLinks=static function(\App\Models\User $reader)use($active,$underSlots,$reviewUrl):array{$html=Livewire::actingAs($reader)->test(ViewDomain::class,['record'=>$active->id])->html();
+    return [count(array_keys($underSlots($html)[1],$reviewUrl,true)),count(array_keys(array_merge([],...array_column(domainPage($html)['notices']??[],'links')),$reviewUrl,true))];};
+same([1,0],$reviewLinks($viewer),'An unconfirmed renewal is linked once, under the slots');
+same(1,array_sum($reviewLinks(staffUser($manager))),'Staff who can change the domain read one link to it too, in the head or in the hold');
+DB::table('domains_obligation_alerts')->where('operation_id',$unconfirmed->id)->delete();
+DB::table('domains_operations')->where('id',$unconfirmed->id)->delete();
 Auth::setUser($staff);
 $headOf=static fn(?int $held=null)=>(string)DomainNotices::head($active->fresh(),DomainDecisions::status($active->fresh()),$held)['step'];
 $done=$request('done-ui','succeeded','readback_confirmed');

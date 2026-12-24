@@ -16,14 +16,10 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new
 // persisted work and actual staff renderers are needed to reproduce the affected rows.
 $d->update(['observation'=>['record_failure'=>['identity'=>ObservationRecords::identity($d),'at'=>$now->format(DATE_ATOM)],'read_retry'=>['at'=>$now->format(DATE_ATOM)]],'last_synced_at'=>null]);
 DB::table('domains_observation_work')->insert(['domain_id'=>$d->id,'server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'generation'=>$d->authority_generation,'phase'=>'holding','due_at'=>$now->getTimestamp()+60,'tries'=>2,'safe_code'=>'read_failed']);
-$recordFamilies=RecordFamilies::read($d->fresh(),$now);
 $panel=Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id]);
 $nativePage=$panel->instance();
-$dom=new DOMDocument;@$dom->loadHTML($panel->html());$xp=new DOMXPath($dom);
-same(1,substr_count($dom->textContent,$recordFamilies['read_cause']),'Staff see one cause for all unread records');
-$times=array_map(fn($t)=>strtotime($t->getAttribute('datetime')),iterator_to_array($xp->query('//*[@data-piece="notice"]//time')));
-same([$now->getTimestamp(),$now->getTimestamp()+60],$times,'The notice has the failure and scheduled retry times');
 $read=domainPage($panel->html());
+same([['couldnt_read',[$now->getTimestamp()]]],array_map(fn($n)=>[$n['state'],array_map('strtotime',$n['dates'])],$read['notices']),'Staff see one notice for all unread records, with when the failure began');
 foreach(['nameservers','dns'] as $key){same('couldnt_read',$read[$key]['state'],$key.' has no confirmation');}
 // A successful read with no saved contact is a different state from a failed lookup.
 DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['safe_code'=>'refreshed','tries'=>0]);

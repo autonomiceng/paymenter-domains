@@ -117,6 +117,7 @@
     "tests/holding-provenance-render.php": ["tests/holding-provenance-test.php"],
     "tests/staff-domains-render.php": ["tests/staff-domains-test.php"],
     "tests/staff-domain-page-render.php": ["tests/staff-domain-page-test.php"],
+    "tests/Support/staff-domain-slots-render.php": ["tests/staff-domain-page-test.php"],
     "tests/doh-render.php": ["tests/doh-settings-test.php"],
     "tests/registrars-render.php": ["tests/registrars-page-test.php"],
     "tests/reminders-render.php": ["tests/reminders-test.php"],
