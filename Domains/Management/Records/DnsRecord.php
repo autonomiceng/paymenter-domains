@@ -99,7 +99,7 @@ final class DnsRecord
                     'host' => 'Enter a name, such as mail.example.com, not an address.',
                     'url' => 'Enter a web address, such as https://example.com.', 'text' => 'Enter the text for this record.',
                     'caa' => match (true) {
-                        $r['tag'] === 'iodef' => 'Enter a web address or an email address starting with mailto:.',
+                        $r['tag'] === 'iodef' => 'Enter a full web address or mailto: followed by an email address.',
                         self::caa($r['tag'], trim((string) strstr($v, ';', true))) => 'This form doesn’t support CAA parameters.',
                         default => 'Enter the certificate authority’s domain, such as letsencrypt.org, or ; to allow none.',
                     },

@@ -87,7 +87,8 @@ $cases['delayed-profile']=static function()use($holding,$submit,$management,$ms,
     [$d,$driver,$original]=$holding('delayed-profile'); $input=['role'=>'tech','contact'=>$original->payload['contacts']['tech']];
     $stage=$submit($d,$driver,'contact_profile',$input); same('succeeded',$management->run($stage->id,$driver)->state,'New isolated stage');
     $ms->calls=[]; $op=$submit($d,$driver,'contacts',$input);
-    same('queued',$management->run($op->id,$driver)->state,'Creation write slot defers association'); same([],$ms->calls,'Busy slot performs no reads or writes');
+    Cache::put('domains-write-slot:'.$op->account_fingerprint,true,25); // Another write of this account.
+    same('queued',$management->run($op->id,$driver)->state,'A busy write slot defers association'); same([],$ms->calls,'Busy slot performs no reads or writes');
     $clock->instant=$clock->now()->modify('+181 seconds'); Carbon\Carbon::setTestNow($clock->now()); Carbon\CarbonImmutable::setTestNow($clock->now());
     same('succeeded',$management->run($op->id,$driver)->state,'Delayed association uses fresh named profile proof after slot expires');
     same(['getDomainInfo','contactList','contactDomainAssociate','getDomainInfo','contactList'],array_column($ms->calls,0),'Fresh exact profile read precedes delayed association');
