@@ -63,8 +63,8 @@ foreach(['expiry','cost','price','held','missing'] as $case){
     DB::table('domains_prices')->where('id',$rate->id)->update($original);DB::table('domains_tlds')->where('id',$tld->id)->update(['catalogue_retained_annual_retail'=>$retained]);
 }
 // Owner Off sends expiry information without promising scheduled renewal or a new invoice.
-foreach ([false, true] as $sentBeforeUpgrade) {
-    $name = $sentBeforeUpgrade ? 'owner-off-upgraded-placeholder.com' : 'owner-off-reminder-placeholder.com';
+foreach ([false, true] as $alreadySent) {
+    $name = $alreadySent ? 'owner-off-upgraded-placeholder.com' : 'owner-off-reminder-placeholder.com';
     [$ownerOff]=$make(placeholderComFixtureName($name),false);
     $ownerOff->update(['renewal_policy'=>[...$ownerOff->renewal_policy,'owner_auto_renew'=>false]]);
     $enable('30,7','3');
@@ -72,12 +72,12 @@ foreach ([false, true] as $sentBeforeUpgrade) {
     try {
         date_default_timezone_set('Pacific/Auckland');
         $clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
-        if ($sentBeforeUpgrade) {
-            // The previous worker sent on September 17 under the UTC-converted expiry date.
+        if ($alreadySent) {
+            // Sent on September 17, before the site moved to this time zone.
             $sent = (new DateTimeImmutable('2027-09-17T12:00:00Z'))->getTimestamp();
             $identity = $ownerOff->id.':renew:'.$ownerOff->authority_generation.':2027-10-17:30';
             DB::transaction(fn()=>Audit::append((int)$ownerOff->id,'notice_accepted',['template'=>'domains_domain_expiring','claimed_at'=>$sent,'at'=>gmdate(DATE_ATOM,$sent)],hash('sha256',$identity),'domain',(int)$ownerOff->user_id));
-            same(false,$reminders->remind($ownerOff->id),'A reminder sent before the upgrade does not send again');
+            same(false,$reminders->remind($ownerOff->id),'A reminder does not send again after a time zone change');
         } else {
             expect($reminders->remind($ownerOff->id),'Owner Off still receives expiry information');
             Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$ownerOff->domain

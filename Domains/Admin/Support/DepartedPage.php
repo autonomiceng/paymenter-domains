@@ -23,12 +23,11 @@ final class DepartedPage
         try { $r = $d->status === 'departed' ? ($d->renewal_policy['departure'] ?? null) : null; } catch (\Throwable) { return null; }
         return is_array($r) && isset(HoldingDeparture::REASONS[$r['reason'] ?? '']) ? $r : null;
     }
-    /** The Open alerts row of a departed page: every live alert but an account hold with its cause, a failed customer notice, and the reminder
+    /** The Open alerts row of a departed page: every live alert with its cause, a failed customer notice, and the reminder
      * check. Confirmation resolved only its departure review and stopped-sync alerts. Null when nothing is open. */
     public static function alerts(Domain $d, bool $reminderCheck): ?array
     {
-        // An open account hold is the Billing notice, with Release hold, so Open alerts does not repeat it.
-        $codes = array_values(array_diff(array_unique(array_column(StaffDomainInputs::for([$d])[$d->id]['alerts'] ?? [], 'code')), ['account_money_hold']));
+        $codes = array_values(array_unique(array_column(StaffDomainInputs::for([$d])[$d->id]['alerts'] ?? [], 'code')));
         $causes = array_map(fn (string $code) => DomainDecisions::alertCause($code, $d), $codes);
         $tone = array_filter($codes, fn (string $code) => (DomainDecisions::ALERTS[$code][1] ?? 'warning') === 'danger') ? 'danger' : 'warning';
         if ($reminderCheck && $causes === []) { $causes[] = 'A reminder needs a check.'; }

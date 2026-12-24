@@ -7,7 +7,7 @@ $createTransfer = $newTransfer;
 $newTransfer = static function (string $name, int $i = 0, bool $paid = true, bool $code = true) use ($createTransfer) {
     return $createTransfer(placeholderComFixtureName($name), $i, $paid, $code);
 };
-use App\Models\{EmailLog,Notification,NotificationTemplate};
+use App\Models\{EmailLog,Notification};
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Contracts\Reads;

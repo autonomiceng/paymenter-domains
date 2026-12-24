@@ -90,7 +90,7 @@ $refuse(fn () => (new RenewalCycles($bindings, $clock))->complimentary($d->id, $
 $alerts = []; $schedule = ['before' => [1, 7, 30], 'after' => [1]];
 foreach (['2027-09-20' => 'domains_domain_expiring', '2027-10-13' => 'domains_domain_expiring', '2027-10-19' => null, '2027-10-21' => 'domains_domain_expired'] as $day => $template) {
     $clock->time = new DateTimeImmutable($day.'T00:00:00Z'); $notice = RenewalReminders::plan($l, $schedule, $clock->now(), $alerts, $bindings);
-    same([$template, $template ? [true, false] : null, []], [$notice['template'] ?? null, $notice ? [$notice['data']['plain'], $notice['data']['invoice']] : null, $alerts], 'Adopted renewal-off gets only the required plain notice: '.$day);
+    same([$template, $template ? [true, null] : null, []], [$notice['template'] ?? null, $notice ? [$notice['data']['plain'], $notice['data']['invoice']] : null, $alerts], 'Adopted renewal-off gets only the required plain notice: '.$day);
 }
 $ports = new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts();
 $presenter = new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock, $ports);

@@ -66,8 +66,7 @@ final class ObligationAlerts
      * One candidate query, then one caller query; no domain projection or per-request database reads. */
     public static function open(?array $domains=null): \Illuminate\Database\Query\Builder
     {
-        // Historical account hold alerts are retained, but only the live dispute read decides the hold.
-        $open=DB::table('domains_obligation_alerts')->whereNull('domains_obligation_alerts.resolved_at')->where('domains_obligation_alerts.code','!=','account_money_hold');
+        $open=DB::table('domains_obligation_alerts')->whereNull('domains_obligation_alerts.resolved_at');
         if ($domains!==null) { $open->whereIn('domains_obligation_alerts.domain_id',$domains); }
         $candidates=(clone $open)->join('domains_operations as review_operation','review_operation.id','=','domains_obligation_alerts.operation_id')
             ->whereColumn('review_operation.domain_id','domains_obligation_alerts.domain_id')
@@ -307,7 +306,7 @@ final class ObligationAlerts
     /** Resolve only after a successful, complete inspection, retaining all historical rows. */
     public static function finish(Domain $d,array $active,int $now):void
     {
-        $q=DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->whereNull('resolved_at')->whereNotIn('code',['account_money_hold','dispute_recovery','refund_repair','funds_wait_review','renewal_funds','template_failed','acquisition_retirement_review','acquisition_late_money']);
+        $q=DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->whereNull('resolved_at')->whereNotIn('code',['dispute_recovery','refund_repair','funds_wait_review','renewal_funds','template_failed','acquisition_retirement_review','acquisition_late_money']);
         if($active){$q->whereNotIn('alert_key',$active);}$q->update(['resolved_at'=>$now]);
     }
 }
