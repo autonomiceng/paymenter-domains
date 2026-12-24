@@ -126,7 +126,7 @@ $d->fresh()->update(['observation'=>$newer]);same($beside,$step(),'A failed read
 $own=$saved;$own['sections']['nameservers']=['operation_key'=>'own-ns','facts'=>['nameservers'=>Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($d->registrar_key)->nameservers]]+$newer['sections']['nameservers'];
 $d->fresh()->update(['observation'=>$own]);$atRegistrar=$staffDns();
 same([[['registrar',true,[]],['ours',false,[]]],[0]],$named($atRegistrar),'The registrar answers beside active hosting: its place is first with the records in use, ours follows');
-same([['registrar',true],['ours',false,['/panel/'.$d->domain]]],[array_slice(($atHome=domainPage($customer())['dns']['places'])[0],0,2),$atHome[1]],'The customer reads the same two places, with the control panel on ours');
+same([['registrar',true],['ours',false,[route('domains.domains.show',$d->id).'?edit=nameservers&set=site#edit-nameservers','/panel/'.$d->domain]]],[array_slice(($atHome=domainPage($customer())['dns']['places'])[0],0,2),$atHome[1]],'The customer reads the same two places, with the switch and the control panel on ours');
 $d->fresh()->update(['observation'=>$saved]);
 $ds='//*[@data-domains-key="ds"]|//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]';
 expect($linked('hosting','/panel/'.$d->domain)->query($ds)->length>0,'Active hosting can enable DNSSEC');

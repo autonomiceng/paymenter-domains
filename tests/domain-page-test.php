@@ -176,7 +176,7 @@ foreach([
     'another provider'=>[$elsewhere('other'),null,[['other',true,[]],$unused]],
     'another provider beside active hosting'=>[$elsewhere('other',true,$panel),null,[['other',true,[]],['ours',false,['/panel']],$unused]],
     'the registrar'=>[['family'=>['kind'=>'dns','state'=>'complete','host'=>'registrar','places'=>$families::places('registrar',false,'Enom')]],'dns',[['registrar',true,['/domains/1/manage/dns']]]],
-    'the registrar beside active hosting'=>[$panel+['family'=>['kind'=>'dns','state'=>'complete','host'=>'registrar','places'=>$families::places('registrar',true,'Enom')]],'dns',[['registrar',true,['/domains/1/manage/dns']],['ours',false,['/panel']]]],
+    'the registrar beside active hosting'=>[$panel+['family'=>['kind'=>'dns','state'=>'complete','host'=>'registrar','places'=>$families::places('registrar',true,'Enom')]],'dns',[['registrar',true,['/domains/1/manage/dns']],['ours',false,['/domains/1?edit=nameservers&set=site#edit-nameservers','/panel']]]],
     'a page without a registrar read'=>[[],'dns',[['registrar',true,['/domains/1/manage/dns']]]],
 ]as$case=>[$dns,$opens,$listed]){
     $have=$management();$have['dns']=isset($dns['label'])?$dns:$dns+$have['dns'];$have['ds']['actions']=[];$dnsRow=$read($domain(['registrar'=>'Enom','management'=>$have]))['dns'];
@@ -201,6 +201,13 @@ $have=$management();$have['dns']=$elsewhere('other');$have['ds']['actions']=[];
 foreach([$management(),$have,array_replace_recursive($have,['dns'=>['family_only'=>false]])] as $was){
     $dnsRow=$read($domain(['registrar'=>'Enom','management'=>array_replace_recursive([...$was,'dns'=>[...$was['dns'],'family'=>['places'=>[],'moving'=>true]+($was['dns']['family']??['kind'=>'dns','state'=>'complete'])]],['nameservers'=>['progress'=>['id'=>9,'pending'=>true,'text'=>'Sending']]])]))['dns'];
     same([null,\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->value,[],[]],[$dnsRow['opens'],$dnsRow['state'],$dnsRow['links'],$dnsRow['places']],'The DNS records row waits for a nameserver change');
+}
+// Hosting added later: our line offers the switch only while nameservers can change, and the editor opens with our set chosen.
+$have=$management(['nameservers'=>['inUse'=>'registrar','own'=>['dns1.registrar.example','dns2.registrar.example']]]);$have['dns']['family']=['kind'=>'dns','state'=>'complete','host'=>'registrar','places'=>$families::places('registrar',true,'Enom')];
+$fixed=$have;$fixed['nameservers']['actions']=[];same([['registrar',true,['/domains/1/manage/dns']],['ours',false,[]]],$read($domain(['registrar'=>'Enom','management'=>$fixed]))['dns']['places'],'No switch while nameservers cannot change');
+foreach(['site'=>'site','unknown'=>'registrar'] as $asked=>$chosen){
+    request()->query->replace(['edit'=>'nameservers','set'=>$asked]);$opened=storefrontDom($render($d=$domain(['registrar'=>'Enom','management'=>$have]),$summary($d)));request()->query->replace([]);
+    same([$chosen],array_map(static fn($set)=>$set->value,iterator_to_array($opened->query('//dialog[@id="edit-nameservers"][@open]//input[@name="set"][@checked]/@value'))),'The editor opens on the set asked for: '.$asked);
 }
 // The nameserver editor offers the site's set, this registrar's own and Custom, with the one in use chosen and no link that leaves it. A set that would replace the records in use says what the switch costs: the registrar's counts the records it keeps.
 $own=['dns1.registrar.example','dns2.registrar.example'];

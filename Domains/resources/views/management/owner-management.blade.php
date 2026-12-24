@@ -166,7 +166,8 @@
     // The ready sets beside Custom: the site's, and this registrar's own when it has any. The set whose hosts the form holds is chosen, else the one in use.
     $sets = array_filter(['site' => $section['defaultServers'] ?? [], 'registrar' => $section['own'] ?? []]); $inUse = $section['inUse'] ?? null; $dns = $domain->management['dns'] ?? []; $idle = $dns['idle'] ?? null;
     $typed = $failed === $section['url'] && is_string(old('nameservers')) ? old('nameservers') : $nsValue;
-    $chosen = array_search(preg_split('/\R/', trim($typed), -1, PREG_SPLIT_NO_EMPTY), $sets) ?: ($typed === implode("\n", $currentServers) && isset($sets[$inUse]) ? $inUse : 'custom');
+    $asked = $failed === $section['url'] ? null : request()->query('set'); // the set a link asked for (dns-places)
+    $chosen = in_array($asked, array_keys($sets), true) ? $asked : (array_search(preg_split('/\R/', trim($typed), -1, PREG_SPLIT_NO_EMPTY), $sets) ?: ($typed === implode("\n", $currentServers) && isset($sets[$inUse]) ? $inUse : 'custom'));
 @endphp
 @component('domains::management.owner-edit', ['id' => $cap, 'title' => 'Edit nameservers', 'open' => $editOpen, 'cancel' => $show, 'buttons' => true, 'headerClose' => true])
 <form method="POST" action="{{ $section['url'] }}" class="domains-owner-form" data-confirm data-nameservers-max="{{ $section['max'] }}" @if ($section['letterEnding'] ?? false) data-nameservers-letter-ending="1" @endif data-sets="{{ json_encode($sets) }}" data-in-use="{{ $inUse }}">

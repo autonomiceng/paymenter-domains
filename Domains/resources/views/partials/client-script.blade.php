@@ -180,7 +180,13 @@
     document.querySelectorAll('a[data-dialog-open]').forEach(link => {
         const dialog = document.getElementById(link.hash.slice(1));
         if (!dialog || typeof dialog.showModal !== 'function') return;
-        link.addEventListener('click', event => { event.preventDefault(); link.closest('dialog')?.close(); if (dialog.open) dialog.close(); dialog.showModal(); });
+        // A link that names a nameserver set opens the editor with that set chosen.
+        const set = dialog.querySelector('input[name="set"][value="' + new URLSearchParams(link.search).get('set') + '"]');
+        link.addEventListener('click', event => {
+            event.preventDefault(); link.closest('dialog')?.close(); if (dialog.open) dialog.close();
+            if (set) { set.checked = true; set.dispatchEvent(new Event('input', { bubbles: true })); }
+            dialog.showModal();
+        });
     });
     document.querySelectorAll('[data-dialog-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog')?.close()));
     document.querySelectorAll('dialog.domains-edit[open]').forEach(dialog => {
