@@ -451,7 +451,7 @@ foreach(['ownership_drift'=>'Sync stopped: domain is not in the registrar accoun
 }
 $p=$active->fresh()->observation;unset($p['record_hold']);$active->fresh()->update(['observation'=>$p]);
 DB::table('domains_domains')->where('id',$active->id)->update(['last_synced_at'=>'2026-10-20 15:05:00']);
-same('Oct 20, 2026, 3:05 PM UTC',$value($active,'Last sync'),'Last sync time');
+same(Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(new DateTimeImmutable('2026-10-20T15:05:00Z')),$value($active,'Last sync'),'Last sync time');
 require_once __DIR__.'/Support/accounts.php';
 $demo=Domain::create([...fixtureAccount((int)App\Models\Server::max('id')+1,'enom','demo-enom'),'domain'=>'demo-held.test','sld'=>'demo-held','tld'=>'test','user_id'=>$customer->id,'service_id'=>499,
     'status'=>'active','provider_expires_at'=>today()->addDays(200)->format('Y-m-d'),'snapshot'=>['offline_demo'=>true],'observation'=>['facts'=>[]],'renewal_policy'=>[]]);
@@ -558,7 +558,7 @@ ObligationAlerts::record($active->fresh(),'renewal_unpaid',$timestamp);
 same(['On','warning'],[$value($active,'Renewal'),DomainDecisions::for($active->fresh())['Renewal']['tone']],'Review alerts keep the value');
 expect(str_ends_with((string)$sub($active,'Renewal'),DomainDecisions::alertCause('renewal_unpaid')),'Review alerts add the cause to the line');
 ObligationAlerts::record($active->fresh(),'observation_review',$timestamp);
-same(['Oct 20, 2026, 3:05 PM UTC',null],[$value($active,'Last sync'),$sub($active,'Last sync')],'A sync that is not stopped has nothing to resume');
+same([Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(new DateTimeImmutable('2026-10-20T15:05:00Z')),null],[$value($active,'Last sync'),$sub($active,'Last sync')],'A sync that is not stopped has nothing to resume');
 $work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,
     'domain_id'=>$active->id,'generation'=>$active->authority_generation,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>1]);
 same(null,$sub($active,'Last sync'),'The stopped row leaves the cause to the page notice');

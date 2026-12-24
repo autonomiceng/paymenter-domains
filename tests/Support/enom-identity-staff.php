@@ -49,10 +49,11 @@ same('9876.54',fixtureBalance((int) $server->id)->amount,'Balance read works bef
 $GLOBALS['identityMode']='html';$calls=count($GLOBALS['identityCalls']);
 $configure([],false,'Enom did not confirm this account. Nothing was saved. Try again later.');
 same($calls+1,count($GLOBALS['identityCalls']),'Unavailable identity makes one attempt');
-$page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->mountAction($action('probe'))->setActionData(['reason'=>'Check unavailable balance response'])->callMountedAction()
-    ->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't save")->body('Enom did not confirm the balance. The last saved balance stays.'));
+checkConnectionRefusal($staff,$server->id,'Enom',null);
 same($calls+2,count($GLOBALS['identityCalls']),'Unavailable probe makes one attempt');
 same('9876.54',fixtureBalance((int) $server->id)->amount,'Failed probe retains last amount');
+$GLOBALS['identityMode']='address';checkConnectionRefusal($staff,$server->id,'Enom','address 192.0.2.10');
+$GLOBALS['identityMode']='login';checkConnectionRefusal($staff,$server->id,'Enom','key');
 $GLOBALS['identityMode']='credentials';
 }
 if (in_array($identityStaffGroup,['all','rotation'],true)) {

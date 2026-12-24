@@ -14,18 +14,18 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as Wir
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, EnomLiveActivation, EnomTestManagement, NameSiloFeatureSettings, TestCatalogue,
+    AccountBindings, EnomLiveActivation, EnomTestManagement, LocalAccountEnrollment, NameSiloFeatureSettings, TestCatalogue,
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLive, EnomTestRegistration, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 
 final readonly class Accounts
 {
+    /** Every registrar this extension knows, by key, with the name pages show. */
+    public const NAMES = ['enom' => 'Enom', 'namesilo' => 'NameSilo'];
     private const SWITCHES = ['renewal' => EnomTestRenewal::class, 'management' => EnomTestManagement::class, 'transfer' => EnomTestTransfer::class];
     /** A renewal switch that does not fit this account or site, by environment. */
     public const RENEWAL_UNAVAILABLE = ['Live' => 'Live renewal deployment is unavailable.', 'TEST' => 'TEST renewal deployment is unavailable.'];
@@ -36,8 +36,13 @@ final readonly class Accounts
 
     public function __construct(private AccountBinding $binding) {}
 
-    public static function displayName(string $registrar): ?string
-    { return match ($registrar) { 'enom' => 'Enom', 'namesilo' => 'NameSilo', default => null }; }
+    public static function displayName(string $registrar): ?string { return self::NAMES[$registrar] ?? null; }
+    /** A saved row can hold any key, so each door refuses one we don't know in its own way. */
+    public static function known(string $registrar): bool { return isset(self::NAMES[$registrar]); }
+    /** A NameSilo TEST account not made by local enrollment, so it sells only with a saved enrollment of its own. */
+    public static function unenrolled(AccountBinding $b, Account $account): bool
+    { return $b->registrarKey === 'namesilo' && $b->environment === Environment::Test && !LocalAccountEnrollment::enrolled($account); }
+    public static function usesApiUser(string $registrar): bool { return $registrar === 'enom'; }
     public static function transferStatusAddressable(string $registrar, mixed $reference): bool
     {
         return match ($registrar) {

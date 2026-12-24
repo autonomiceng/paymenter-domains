@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use App\Models\Server;
 use Filament\Actions\Action;
 use Filament\Navigation\NavigationItem;
@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSe
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, Staff};
 /** What a registrar account's tabs share: the head with the account's own state, the setup actions, the tabs, and the
  * notices that say why the account is not simply Active. Data only; the page types draw it. */
 trait RegistrarPage
@@ -77,8 +77,8 @@ trait RegistrarPage
         $id = $this->account;$a = $this->record();$setup = fn (string $name) => SettingsActions::setup($id, $this->reviewStamp, $name);
         if (!$a) { return [$setup('configure'), $setup('enroll_sandbox')]; }
         return [...($a->environment === 'test' && !$a->processing_enabled ? [$setup('processing')->name('activate_test')->label('Activate')] : []),
-            // Enom's API user row has its own Edit. The status is asked while the page is drawn, when its reads are shared.
-            ...($a->registrar_key === 'enom' ? [] : [Sheet::more([$setup('configure')->hidden(fn () => !$this->editsLogin())])])];
+            // The API user row has its own Edit. The status is asked while the page is drawn, when its reads are shared.
+            ...(Accounts::usesApiUser($a->registrar_key) ? [] : [Sheet::more([$setup('configure')->hidden(fn () => !$this->editsLogin())])])];
     }
     /** The connection notice has Edit API credentials when that is the fix, and a site that is off allows no edit. Otherwise the page keeps its own. */
     protected function editsLogin(): bool

@@ -12,9 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{FieldRules, HelpHint};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PriceCatalogue, PricingRule, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, IdentityRefused};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{
-    CatalogueImportFailure, SalesSetupReview, SettingsCatalogue, TldFacts, TldRegistrar,
-};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{CatalogueImportFailure, SalesSetupReview, SettingsCatalogue, TldFacts, TldRegistrar};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferTerms, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State, Renewal\BillingCalendar};
@@ -28,11 +26,10 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsWrites};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestSendLimit};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry,RegistrarFactories};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, SandboxEnrollment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, SandboxEnrollment};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
@@ -42,12 +39,10 @@ final class SettingsActions
     public const SAVED_OUTCOME_UNKNOWN='NameSilo accepted the key, but we can’t tell if the account saved. '.self::OUTCOME_NEXT;
     public const GENERIC_OUTCOME_UNKNOWN='We can’t tell if a key check was sent or if the account saved. '.self::OUTCOME_NEXT;
     private const NO_KEY_CHECK='No key check was sent and nothing was saved.';
-    private const REGISTRARS=['enom'=>'Enom','namesilo'=>'NameSilo'];
     private const NOT_SENT='Nothing was sent to the registrar.';
     /** Each switch clicks straight through; the audit keeps who, when, before and after. Popups: spends money or stops sales. */
     private const SWITCHES=['late_renewal','processing','test_renewal','test_management','dns_tools','test_transfer','live_renewal','live_management','live_transfer','renew_early'];
     private const POPUPS=['late_renewal'=>'late renewal','processing'=>'orders','test_renewal'=>'renewals','live_renewal'=>'renewals','test_transfer'=>'transfers','live_transfer'=>'transfers','test_management'=>'DNS, nameservers and contacts','live_management'=>'DNS, nameservers and contacts','dns_tools'=>'DNS tools'];
-    /** Switch names saved by a writer action with a name of its own. */
     /** The largest margin the pricing dialogs take, as a percentage or a USD amount per year. Larger is almost always a typo. */
     private const MARGIN_MAX=500;
     private const SHARED=['renew_early'=>'renewal_billing'];
@@ -368,7 +363,7 @@ final class SettingsActions
                 $fields[]=Checkbox::make('confirmed')->label('I understand this is a test account and NameSilo has not confirmed who owns it')->accepted()->required();
             }
             if($name==='configure'){
-                $fields[]=Select::make('registrar')->label('Registrar')->options(self::REGISTRARS)->default(fn()=>Account::where('server_id',$server)->value('registrar_key'))->live()->required();
+                $fields[]=Select::make('registrar')->label('Registrar')->options(Accounts::NAMES)->default(fn()=>Account::where('server_id',$server)->value('registrar_key'))->live()->required();
                 $fields[]=Select::make('environment')->label('Account type')->options(['test'=>'Test','live'=>'Live'])->default(fn()=>Account::where('server_id',$server)->value('environment')??'test')->required();
                 $labels=['uid'=>'Enom user ID','token'=>'Enom API token','api_key'=>'NameSilo API key'];
                 foreach(RegistrarRegistry::CREDENTIAL_KEYS as $registrar=>$keys){
@@ -421,7 +416,7 @@ final class SettingsActions
                         $words=UnexpectedError::explain($error,$name.' setting',$tld??$server);
                         if($name==='call_limits'){Notification::make()->danger()->title("Couldn't save call limits")->body($words)->send();return;}
                         $notice=self::refused($error,$name,$data,$server,$tld);
-                        if($setup){$notice->title(in_array($notice->getBody(),[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)?"Couldn't confirm the connection":"Couldn't save");}
+                        if($setup&&$name!=='probe'){$notice->title(in_array($notice->getBody(),[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)?"Couldn't confirm the connection":"Couldn't save");}
                         $notice->send();}
                     finally{$livewire->mountedActions=[];}
                 });
@@ -690,13 +685,18 @@ final class SettingsActions
             'unreadable'=>'We could not read our test send count, so this Enom request was not sent. '.$earlier.'Try again in a minute.',
             default=>'Our test send check stopped this Enom request before sending. '.$earlier.EnomTestSendLimit::facts(($account=Account::where('server_id',$server)->first())?EnomTestSendLimit::login($account):($data['uid']??null))};
     }
-    private static function registrarName(array $data): string { return self::REGISTRARS[$data['registrar']??'']??'The registrar'; }
+    private static function registrarName(array $data): string { return Accounts::NAMES[$data['registrar']??'']??'The registrar'; }
     /** Only our own rules refuse a change. Any other error means it couldn't be saved. */
     public static function refused(\Throwable $error,string $name,array $data,int $server,?int $tld): Notification
-    { return Notification::make()->danger()->title($error instanceof \DomainException?'Change refused':"Couldn't save")->body(self::refusal($error,$name,$data,$server,$tld)); }
+    { return Notification::make()->danger()->title(match(true){$name==='probe'=>$error->getMessage()===StaffSettingsWrites::NOT_VERIFIED?'Couldn’t verify balance':'Connection test failed',$error instanceof \DomainException=>'Change refused',default=>"Couldn't save"})->body(self::refusal($error,$name,$data,$server,$tld)); }
     /** Staff text for a refused settings change; never echoes unrecognized exception text. */
     public static function refusal(\Throwable $error,string $name,array $data=[],int $server=0,?int $tld=null): string
     {
+        if($error instanceof LoginRefused){
+            $registrar=(string)Account::where('server_id',$server)->value('registrar_key');
+            [$reason,$step]=RegistrarFacts::refusedLogin($registrar,AccountReadBudget::loginRefused($server));
+            return $step!==null?$reason.' '.$step:($name==='probe'?TldFacts::registrar($registrar).' rejected the login. Check the API credentials and try again.':$reason);
+        }
         if($name==='seller'&&($message=TldRegistrar::refusal($error,$data,$tld))!==null){return $message;}
         if($name==='tld_settings'&&$error instanceof \DomainException&&($text=self::termsRefusal($error->getMessage(),$data,$server,$tld))!==null){return $text;}
         if($name==='acceptance'&&$error->getMessage()===Audit::TOO_LARGE){return 'That is too many changes for one save. Save fewer at a time. Nothing was saved.';}
@@ -707,7 +707,7 @@ final class SettingsActions
                 OfferTerms::HIDDEN=>"That TLD isn't offered here. Nothing was saved.",
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::NO_SELLER=>'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.',
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::OTHER_SELLER=>'Another registrar account takes its new orders, so Sell here would do nothing. Use Change registrar on its TLD page to move it. Nothing was saved.',
-                Review::CHANGED=>$name==='enroll_sandbox'?'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.':'Nothing was saved. Reload the page and try again.',
+                Review::CHANGED=>$name==='enroll_sandbox'?'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.':($name==='probe'?'':'Nothing was saved. ').'Reload the page and try again.',
                 Review::STAFF_REQUIRED=>$name==='enroll_sandbox'?'Your permissions changed. '.self::NO_KEY_CHECK:'Your permissions changed. Nothing was saved.',
                 StaffSettingsWrites::WORKERS_REQUIRED=>($account=Account::where('server_id',$server)->first())?StaffSettingsWrites::processingBlocker($account)??'Orders setup changed. Reopen Orders and try again.':'This registrar account was removed. Choose another registrar.',
                 RegistrarFactories::TEST_CATALOGUE_OFF=>'Sync prices is off for this account on this site. '.self::NOT_SENT,
@@ -715,12 +715,11 @@ final class SettingsActions
                     .($error instanceof \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\CatalogueImportFailure?' '.TldFacts::syncCause($error->failureCode).'.':''),
                 StaffSettingsWrites::CHECKS_OFF=>'Connection checks are off on this site. '.self::NOT_SENT,
                 IdentityRefused::CREDENTIALS_REFUSED=>'Enom refused the user ID or API token. Check both for this account type.',
-                LoginRefused::MESSAGE=>trim(implode(' ',array_slice(RegistrarFacts::refusedLogin((string)Account::where('server_id',$server)->value('registrar_key'),AccountReadBudget::loginRefused($server)),0,2))),
                 IdentityRefused::UNAVAILABLE=>'Enom did not confirm this account. Nothing was saved. Try again later.',
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNCONFIRMED=>'Registrar key could not be confirmed. Nothing was saved. Check the API details and try again.',
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNANSWERED=>self::registrarName($data)." didn't answer. Nothing was saved. Try again in a few minutes.",
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::REFUSED=>self::registrarName($data).' refused this API key. Nothing was saved. Check the key, its account type and any IP limit set on it.',
-                StaffSettingsWrites::NOT_VERIFIED=>Account::where('server_id',$server)->value('registrar_key')==='namesilo'?'NameSilo did not confirm the balance. The last saved balance stays. Trying again may send one more balance read.':'Enom did not confirm the balance. The last saved balance stays.',
+                StaffSettingsWrites::NOT_VERIFIED=>($known=Accounts::displayName((string)Account::where('server_id',$server)->value('registrar_key')))===null?'The registrar didn’t confirm the balance. Reload the account list.':$known.' didn’t confirm the balance. Try again later.',
                 IdentityRefused::ENVIRONMENT_REFUSED=>'Enom reads for this account type are off on this site. '.self::NOT_SENT,
                 IdentityRefused::ACCOUNT_CHANGED=>'These credentials belong to a different account. The saved account was kept.',
                 StaffSettingsWrites::SANDBOX_CONFIRM=>'Tick the box to continue. '.self::NO_KEY_CHECK,
@@ -749,6 +748,6 @@ final class SettingsActions
                 Accounts::RENEWAL_UNAVAILABLE['TEST']=>'Test renewals are off for this account or site. Check the Renewals row on the account page. Nothing was saved.',
                 Accounts::TRANSFER_UNAVAILABLE['Live']=>'Live transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
                 Accounts::TRANSFER_UNAVAILABLE['TEST']=>'Test transfers are off for this account or site. Check the Transfers (Experimental) row on the account page. Nothing was saved.',
-                default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>!$error instanceof \DomainException?UnexpectedError::STAFF:'Check this page, then try again. If it fails again, open System checks on the registrar account.'}};
+                default=>match(true){$name==='probe'&&$error instanceof ReadDeferred=>'We’ve reached our API call limit. Try again later.',default=>match($name){'enroll_sandbox'=>self::GENERIC_OUTCOME_UNKNOWN,'seller'=>'The registrar change could not be saved. Reopen Change registrar and try again.',default=>!$error instanceof \DomainException?UnexpectedError::STAFF:'Check this page, then try again. If it fails again, open System checks on the registrar account.'}}};
     }
 }

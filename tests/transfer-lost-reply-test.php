@@ -53,6 +53,8 @@ same('succeeded',$reconcile->run($op->id)->state,'A finished order found late co
 // A found order that failed takes the same staff answer as one whose number we had.
 $op=$lose('lost-rejected-placeholder.com');$show([$row(1)]);$observe->fault='reject';$r=$reconcile->run($op->id);
 same(['7001','rejected',true],[$number($r),$r->policy['reconciliation']['transfer_status'],TransferRejections::eligible($r)],'A found failed order can take the staff answer');
+$stranger=clone $r;$stranger->registrar_key='other';
+same(false,TransferRejections::eligible($stranger),'An unknown registrar takes no staff answer');
 $held=$op;
 $cases=['two orders'=>[$row(1),$row(12,'7002')],'too early'=>[$row(-6)],'too late'=>[$row(31)],'another login'=>[$row(1,login:'someone-else')],'no login'=>[$row(1,login:'')],
     'unreadable date'=>[$row(1,date:'2026-10-18 05:00:01')],'impossible date'=>[$row(1,date:'13/45/2026 5:00:01 AM')],'unreadable older date'=>[$row(1),$row(0,'6001',date:'')],'bad number'=>[$row(1,'0')]];

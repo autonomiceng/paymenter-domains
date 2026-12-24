@@ -244,10 +244,10 @@ All rows: **I/B**, common envelope/code table. Ack mutations require later readb
 | [dnsSecListRecords](https://www.namesilo.com/api-reference/pages?uid=dns/dns-seclist-records) | `domain` | `{ds_record:[{digest,digest_type,algorithm,key_tag}]}`. |
 | [dnsSecAddRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-secadd-records) / [dnsSecDeleteRecord](https://www.namesilo.com/api-reference/pages?uid=dns/dns-secdelete-record) | `domain,digest,keyTag,digestType,alg` | Ack. Deletion identifies DS tuple, not record ID. Use per-registry accepted algorithm/digest set; [DS guide](https://www.namesilo.com/support/v2/articles/domain-manager/ds-records) says some TLDs instead need public-key input, not documented here. |
 
-DNS add/update say `rrdistance` is MX-only (default 10), leaving SRV **priority** mapping unclear;
-weight/port/target are documented. TTL default is 7207; send an explicit validated TTL. Preserve
+DNS add/update say `rrdistance` is MX-only (default 10). It also carries the SRV **priority** (measured on OTE,
+2026-12-22); weight/port/target are documented. TTL default is 7207; send an explicit validated TTL. Preserve
 TXT bytes up to 2048 with no C0 or DEL byte (the adapter refuses them) and verify readback. Registered nameservers are IPv4 only (provider-confirmed);
-IPv6 glue is refused. SRV stays read-only until its priority mapping is known.
+IPv6 glue is refused. We write SRV records with an explicit priority.
 
 ## NameSilo contact readback acceptance
 

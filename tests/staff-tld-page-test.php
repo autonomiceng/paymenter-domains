@@ -187,7 +187,7 @@ $syncFailureFixture=static function(?string $code,?string $at)use($enom,$now):vo
 };
 $syncFailureFixture('catalogue_reader_unavailable','2026-10-18T13:05:00+00:00');
 $cause="Couldn't load the registrar account's settings";
-same(['cause'=>$cause,'timestamp'=>(new DateTimeImmutable('2026-10-18T13:05:00Z'))->getTimestamp(),'at'=>'Oct 18, 2026, 1:05 PM UTC'],TldFacts::syncFailure($enom->server_id),'Stored failure code becomes its cause');
+same(['cause'=>$cause,'timestamp'=>(new DateTimeImmutable('2026-10-18T13:05:00Z'))->getTimestamp(),'at'=>Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(new DateTimeImmutable('2026-10-18T13:05:00Z'))],TldFacts::syncFailure($enom->server_id),'Stored failure code becomes its cause');
 same('Sync failed: '.$cause,ReminderFacts::schedule($enom->server_id)['Catalogue refresh'],'Reminder facts show the current feed failure');
 $list=Livewire::actingAs($u)->test(ListTlds::class)->assertSuccessful()
     ->assertSee('Price sync failed for 1 registrar account.')->assertSee('Enom TEST identity check (account '.$enom->server_id.'): '.$cause.'.')->assertSee('New sales stop when registrar costs are out of date.')->assertSee('Open Registrars');
@@ -202,7 +202,7 @@ same(['cause'=>'Registrar read failed','timestamp'=>null,'at'=>null],TldFacts::s
 $syncFailureFixture(null,null);
 same(null,TldFacts::syncFailure($enom->server_id),'Prices synced after the failure clear it');
 $syncFailureFixture('read_deadline','2026-10-18T12:30:00+00:00');
-same(['cause'=>"Registrar didn't answer in time",'timestamp'=>(new DateTimeImmutable('2026-10-18T12:30:00Z'))->getTimestamp(),'at'=>'Oct 18, 2026, 12:30 PM UTC'],TldFacts::syncFailure($enom->server_id),'A failure after the latest prices still shows');
+same(['cause'=>"Registrar didn't answer in time",'timestamp'=>(new DateTimeImmutable('2026-10-18T12:30:00Z'))->getTimestamp(),'at'=>Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(new DateTimeImmutable('2026-10-18T12:30:00Z'))],TldFacts::syncFailure($enom->server_id),'A failure after the latest prices still shows');
 DB::table('domains_accounts')->where('server_id',$enom->server_id)->update(['offer_work'=>null,'offer_feed_failure'=>null,'offer_feed_failed_at'=>null,'offer_feed_succeeded_at'=>null]);
 
 // No registrar for new orders.

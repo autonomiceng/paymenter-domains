@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pa
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
-use Paymenter\Extensions\Servers\Domains\{Admin\Resources\DomainResource, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Admin\Resources\DomainResource, Registrars\Dispatch\Accounts, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount, Sheet, StaffTabs};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{OperationQueries, PaidUncertainty};
@@ -22,7 +22,6 @@ use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit;
 class ListDomains extends RecordListPage
 {
     protected static string $resource = DomainResource::class;
-    private const REGISTRARS = ['enom' => 'Enom', 'namesilo' => 'NameSilo'];
     /** One read of the Orders switches per request: the Status filter and every row's status use it, so they agree even if a
      * switch changes meanwhile. Protected, so never part of the Livewire snapshot. */
     protected ?array $orders = null;
@@ -59,7 +58,7 @@ class ListDomains extends RecordListPage
                 ->sortable(fn (Builder $query, string $direction): Builder => $query->orderBy('provider_expires_at', $direction)),
             Column::value('auto_renew', 'Auto-renew', fn (Domain $d): ?Value => $this->renewal($d)),
             Column::value('server_id', 'Registrar', fn (Domain $d): Value => $d->server
-                ? Value::fact(Fact::names([$d->server->name.' #'.$d->server_id]), self::REGISTRARS[$d->registrar_key] ?? null)
+                ? Value::fact(Fact::names([$d->server->name.' #'.$d->server_id]), Accounts::displayName($d->registrar_key))
                 : Value::state(State::NotConnected, Reader::Staff, DomainDecisions::NO_ACCOUNT))->optional(),
             // Last, in the room left. The step comes first, so a cut note still shows it, amber when staff must act. A step that names a request opens it.
             Column::note('note', 'Note', fn (Domain $d): ?string => $this->note($d)['text'])->actWhen(fn (Domain $d): bool => $this->note($d)['act'])->names(fn (Domain $d): ?int => $this->status($d)['request'] ?? null)->link(fn (Domain $d): ?string => DomainNotices::requestUrl($this->status($d))),

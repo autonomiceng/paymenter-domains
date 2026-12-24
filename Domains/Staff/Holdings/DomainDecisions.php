@@ -112,7 +112,7 @@ final class DomainDecisions
             if ($pending) { $expiry??=is_string($policy['source_expiry']??null)?$policy['source_expiry']:null; }
             $f['Expires']=Facts::row($expiry?StaffTime::day($expiry):null,sub:$pending&&$expiry?'From the old record. Not synced yet.':($expiry?null:self::unread($d,$sync,$read)));
         }
-        $registrar=['enom'=>'Enom','namesilo'=>'NameSilo'][$d->registrar_key]??null;
+        $registrar=Accounts::displayName($d->registrar_key);
         $f['Registrar']=$account&&$registrar ? Facts::row(\App\Models\Server::whereKey($d->server_id)->value('name')??$registrar,
             sub:implode(', ',array_filter([$registrar,['test'=>'Test','live'=>'Live'][$account->environment]??null,
                 self::ended($d)?null:(!$account->processing_enabled?self::ORDERS_OFF:(($policy['automatic_spend_paused']??false)?self::ORDERS_PAUSED:null))])),

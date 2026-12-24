@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Records;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 /** Stored record evidence, canonical rows and completeness. */
 final class RecordInventory
@@ -21,7 +21,7 @@ final class RecordInventory
             return $record;
         }
         $expected=$record['expected_families']??null;
-        if (($record['format']??null)!==1 || !in_array($registrar,['enom','namesilo'],true)
+        if (($record['format']??null)!==1 || !Accounts::known($registrar)
             || ($record['capability_revision']??null)!==$registrar.'-records-1' || !is_array($expected)
             || count($expected)!==count(self::FAMILIES) || array_diff(self::FAMILIES,array_keys($expected))
             || array_filter($expected,static fn($value)=>!in_array($value,['supported','unsupported'],true))) { return null; }

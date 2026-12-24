@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\HistoryRecovery;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountSpendingHolds;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountSpendingHolds, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility, State};
@@ -30,14 +30,14 @@ final class PaidUncertainty
         $stand=isset($facts['outcome'])?RequestFacts::answerState($op):null;
         if ($stand==='checking') {
             $check=$op->policy['status_check'];
-            return ['check_label'=>'Next check with '.self::registrar($op),'next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,
-                'title'=>$facts['auto_renew']??self::holdSummary($op),'tone'=>'info','action'=>RequestOffers::statusAction($op)];
+            return ['next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,
+                'title'=>isset($facts['auto_renew'])?'We couldn’t confirm that '.$facts['auto_renew'].'.':self::holdSummary($op),'tone'=>'info','action'=>RequestOffers::statusAction($op)];
         }
         if (isset($facts['auto_renew']) && (!isset($facts['outcome']) || RegistrarCheck::stopped($op))) {
-            $sent=isset($facts['outcome']);
-            return ['title'=>$sent?'Checks stopped, so turn off auto-renew at NameSilo.':$facts['auto_renew'],'tone'=>'warning','link'=>'domain',
+            $sent=isset($facts['outcome']); $off=$facts['auto_renew'];
+            return ['title'=>$sent?'Automatic checks stopped. Confirm '.$off.' before checking the renewal status.':'Confirm '.$off.' before releasing the hold. Release queues the renewal for another check.','tone'=>'warning','link'=>'domain',
                 'action'=>$sent?RequestOffers::statusAction($op):(RequestOffers::relevant('release',$op)?'release':null),
-                'fallback'=>$sent?'Checks stopped, so ask staff to check status once auto-renew is off at NameSilo.':'Ask staff to release the hold once auto-renew is off at NameSilo.'];
+                'fallback'=>$sent?'Automatic checks stopped. Ask domain staff to confirm '.$off.' and check the renewal status.':'Ask domain staff to release the hold only after confirming '.$off.'.'];
         }
         if ($stand==='unclear') {
             $who=self::registrar($op); $kind=$op->action==='renew'?'renewal':'registration';
@@ -148,7 +148,7 @@ final class PaidUncertainty
     }
     public static function title(Operation $op): string
     { return self::registrar($op).' has not confirmed this '.(['register'=>'registration','transfer'=>'transfer','renew'=>'renewal'][$op->action]??'change').'.'; }
-    public static function registrar(Operation $op): string { return ['enom'=>'Enom','namesilo'=>'NameSilo'][$op->registrar_key]??'Registrar'; }
+    public static function registrar(Operation $op): string { return Accounts::displayName($op->registrar_key)??'Registrar'; }
     /** Requests holding paid management changes on this domain's registrar account. */
     public static function for(Domain $d): array
     {

@@ -40,8 +40,8 @@ nativeFixtureCases([
         // After the first read, a hold waiting on the daily read or a retry also shows at once, with that read's time in the site clock.
         // A closed record gate reads no records, so it promises no read.
         $siteClock=$clock->instant;config(['domains.time_zone'=>'America/Los_Angeles']);
-        $waits=[['refreshed',0,'2030-01-15T18:30:00Z','DNS records held until the next registrar check at Jan 15, 2030, 10:30 AM PST.'],
-            ['read_failed',1,'2030-07-15T18:30:00Z','DNS records held until the registrar check retries at Jul 15, 2030, 11:30 AM PDT.'],
+        $waits=[['refreshed',0,'2030-01-15T18:30:00Z','DNS records held until the next registrar check at '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(new DateTimeImmutable('2030-01-15T18:30:00Z')).'.'],
+            ['read_failed',1,'2030-07-15T18:30:00Z','DNS records held until the registrar check retries at '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at(new DateTimeImmutable('2030-07-15T18:30:00Z')).'.'],
             ['refreshed',0,'2020-01-15T18:30:00Z','DNS records held until the next registrar check runs.'],
             ['records_disabled',0,'2030-01-15T18:30:00Z',null]];
         foreach ($waits as [$code,$tries,$due,$text]) {

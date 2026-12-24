@@ -28,7 +28,7 @@ $post=static function($op,array $contact,bool $save=false)use($user,$session):Re
 $phone=static function(string $typed,string $country)use($user):string {
     $contact=['country'=>$country,'phone'=>$typed]+ContactDetails::collect($user)['registrant'];
     try { return ContactDetails::validate('enom',OrderContact::roles($contact))['registrant']['phone']; }
-    catch (ContactValidation $error) { return OwnerFormValidation::contact($error)->messages('')['contact.phone']??'Refused: '.implode(', ',$error->fields); }
+    catch (ContactValidation $error) { return OwnerFormValidation::contact($error)->messages('',[],'enom')['contact.phone']??'Refused: '.implode(', ',$error->fields); }
 };
 $length='Enter the full number, with its area code: ';
 foreach ([['206 555 0100','US','+1.2065550100'],['(206) 555-0100','CA','+1.2065550100'],['1 206 555 0100','US','+1.2065550100'],['+12065550100','US','+1.2065550100'],
@@ -106,6 +106,14 @@ foreach([false,true]as$save){
     $raw=$fixed->getRawOriginal();$actions->contacts($post($fixed,$contact),$fixed->domain_id);
     same($raw,$fixed->fresh()->getRawOriginal(),'Repeated submitted contact form cannot replace a queued snapshot');
 }
+// A saved row can name a registrar this extension doesn't know. Each step refuses it, and takes the same input for Enom.
+$known=$fixed->domain;$stranger=clone $known;$stranger->registrar_key='other';
+$refusal=static function(\Closure $step):?string { try { $step();return null; } catch (\DomainException $e) { return $e->getMessage(); } };
+$order=OrderContact::roles($contact);
+same([null,'Contact schema unavailable.'],[$refusal(fn()=>ContactDetails::validate('enom',$order)),$refusal(fn()=>ContactDetails::validate('other',$order))],'Contacts for an unknown registrar are refused');
+$check=static fn($d)=>fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionSetup::validate($d,$fixed,[],false);
+expect($refusal($check($known))===null&&$refusal($check($stranger))!==null,'Order setup for an unknown registrar is refused');
+same('Unsupported owner setup.',$refusal(fn()=>$ports->forDomain($stranger)),'No changes run at an unknown registrar');
 $cart=commerceCart($user);$name=placeholderComFixtureName('checkout-save-placeholder.com');commerceAdd($cart,$native->product($tlds[0],'register'),$name);
 $contact=commerceOrderContact($user);$contact['address1']='42 Account Street';
 Illuminate\Support\Once::flush();

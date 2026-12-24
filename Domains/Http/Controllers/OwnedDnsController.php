@@ -55,7 +55,7 @@ final readonly class OwnedDnsController
             $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,$action,$records+['confirmed'=>'1'],$nonce);
             return redirect()->route('domains.domains.dns',[$domain,'sent'=>$op->id]);
         } catch (OwnerFormValidation $error) {
-            $wrong=[];foreach ($error->messages($d->domain) as $field=>$text) { $wrong[substr(strrchr($field,'.'),1)]=$text; }
+            $wrong=[];foreach ($error->messages($d->domain,[],$d->registrar_key) as $field=>$text) { $wrong[substr(strrchr($field,'.'),1)]=$text; }
             return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$type]+$row),'errors'=>$wrong],422);
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
             UnexpectedError::log($error,'customer dns',$domain);

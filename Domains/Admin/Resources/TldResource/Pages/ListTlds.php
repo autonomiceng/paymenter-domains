@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column,Filter,RecordListPage,Section};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Missing,Reader,State};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** Domains > TLDs & pricing, a List page: each TLD with its registrar account, prices and whether it is for sale. */
 class ListTlds extends RecordListPage
@@ -98,7 +99,7 @@ class ListTlds extends RecordListPage
     protected function filters(): array
     {
         return [
-            Filter::select('registrar_key','Registrar',['enom'=>'Enom','namesilo'=>'NameSilo']),
+            Filter::select('registrar_key','Registrar',Accounts::NAMES),
             Filter::select('server_id','Registrar account',\App\Models\Server::where('extension','Domains')->pluck('name','id')->all()),
             Filter::toggle('needs_attention','Terms need attention',fn(Builder $query): Builder=>$query->whereIn('domains_tlds.id',TldTerms::summary(
                 filter_var($this->getTableFilterState('server_id')['value']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])?:null)['attention'])),

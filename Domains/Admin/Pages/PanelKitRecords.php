@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column, Filte
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Plain, Reader};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** The kit's saved-record List example: the registrar accounts as an Eloquent list, with a column and a filter that
  * pass their own query, and a bulk action. Demo systems only, like the kit. Its bulk action changes nothing. */
@@ -31,7 +32,7 @@ class PanelKitRecords extends QueryListPage
         return [
             Column::text('server_id', 'Account', static fn (Account $a): string => (Server::find($a->server_id)?->name ?? 'Account').' #'.$a->server_id)
                 ->searchable(static fn (Builder $q, string $search): Builder => $q->whereIn('server_id', Server::where('name', 'like', '%'.$search.'%')->pluck('id')))->sortable(),
-            Column::text('registrar_key', 'Registrar', static fn (Account $a): string => ['enom' => 'Enom', 'namesilo' => 'NameSilo'][$a->registrar_key] ?? $a->registrar_key)->sortable(),
+            Column::text('registrar_key', 'Registrar', static fn (Account $a): string => Accounts::displayName($a->registrar_key) ?? $a->registrar_key)->sortable(),
             Column::value('environment', 'Mode', static fn (Account $a): Value => Value::plain($a->environment === Environment::Live->value ? Plain::Live : Plain::Test)),
             Column::value('processing_enabled', 'Orders', static fn (Account $a): Value => Value::plain($a->processing_enabled ? Plain::On : Plain::Off)),
         ];
@@ -39,7 +40,7 @@ class PanelKitRecords extends QueryListPage
     protected function filters(): array
     {
         return [
-            Filter::select('registrar_key', 'Registrar', ['enom' => 'Enom', 'namesilo' => 'NameSilo'])
+            Filter::select('registrar_key', 'Registrar', Accounts::NAMES)
                 ->query(static fn (Builder $q, array $data): Builder => filled($data['value'] ?? null) ? $q->where('registrar_key', $data['value']) : $q),
             Filter::toggle('live', 'Live accounts only', static fn (Builder $q): Builder => $q->where('environment', Environment::Live->value)),
         ];

@@ -13,7 +13,7 @@ final class OwnerFormValidation extends \DomainException
         $field=static fn(string $path)=>preg_replace('/^contacts\\.[^.]+\\./','contact.',$path);
         return new self(array_values(array_unique(array_map($field,$error->fields))),refusals:array_combine(array_map($field,array_keys($error->refusals)),$error->refusals));
     }
-    public function messages(string $domain, #[\SensitiveParameter] array $input=[], string $registrar='enom'): array
+    public function messages(string $domain, #[\SensitiveParameter] array $input, string $registrar): array
     {
         $out=[];
         foreach ($this->fields as $field) {
