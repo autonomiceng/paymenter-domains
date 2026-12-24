@@ -25,15 +25,15 @@ $pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTe
 $pin=static function()use($clock,$pinned):void{[$clock->instant,$native,$immutable]=$pinned;Carbon\Carbon::setTestNow($native);Carbon\CarbonImmutable::setTestNow($immutable);};
 $fixed=compact('d','original','clock','observation','observer','owners','holding','nativeMoney','pin');
 
-// Grace and expired exception-based absence survives unknown reads with no proof or an older positive proof.
+// Exception-based absence survives unknown reads with no proof or an older positive proof.
 $cases['absence-status']=static function()use($fixed):void {extract($fixed);
     $pin();
     $healthy=$d->fresh()->observation;$money=$nativeMoney();$originalBefore=$original->fresh()->getAttributes();
     $failures=[];$check=static function(mixed $want,mixed $got,string $why)use(&$failures):void{if($want!==$got){$failures[]=$why;}};
-    foreach(['grace','expired'] as $status){foreach(['none','owned'] as $prior){
-        $case=$status.' with '.$prior.' retained proof';$saved=$healthy;
+    foreach(['none','owned'] as $prior){
+        $case=$prior.' retained proof';$saved=$healthy;
         if($prior==='none'){unset($saved['renewal_ownership']);}
-        $d->refresh()->update(['status'=>$status,'observation'=>$saved]);
+        $d->refresh()->update(['observation'=>$saved]);
         $clock->instant=$clock->now()->modify('+61 seconds');$observation->fault='absent';
         same('domain_not_in_account',$observer->run($d->id,readRecords:true),'The real exception classifier records absence: '.$case);
         $absentAt=$clock->now()->format(DATE_ATOM);
@@ -59,8 +59,8 @@ $cases['absence-status']=static function()use($fixed):void {extract($fixed);
         $check(false,RenewalOwnership::blocked($fresh),'Positive ownership releases the collection fence: '.$case);
         $check(false,DepartureChecks::suspected($fresh),'Positive ownership clears suspicion: '.$case);
         $check(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',RenewalOwnership::REVIEW)->whereNull('resolved_at')->count(),'Positive ownership resolves the alert: '.$case);
-        $check($status,$fresh->status,'Read results preserve the holding status: '.$case);
-    }}
+        $check('active',$fresh->status,'Read results preserve the holding status: '.$case);
+    }
     same($money,$nativeMoney(),'Absence retention changes no money');same($originalBefore,$original->fresh()->getAttributes(),'Absence retention preserves the purchase');
     expect($failures===[],implode("\n",$failures));
 };
@@ -172,7 +172,7 @@ $queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fi
     same('endpoint_failed', $d->fresh()->observation['departure_check']['registry']['reason'], 'Registry endpoint failure is retained');
 };
 
-// Grace and expired departure work runs in both phases, including status changes after admission.
+// Departure work runs in both phases.
 $cases['scheduled-status']=static function()use($fixed):void {extract($fixed);
     $pin();
     $healthy=$d->fresh()->observation;$money=$nativeMoney();$originalBefore=$original->fresh()->getAttributes();
@@ -189,14 +189,13 @@ $cases['scheduled-status']=static function()use($fixed):void {extract($fixed);
     }));
     $worker=new HoldingObservationWork($observer,$clock);
 $queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint];$guard=static fn()=>null;
-    // Exercise both work phases independently, including a status change after the work was admitted.
-    foreach(['grace','expired'] as $status){foreach([$status,'active'] as $admitted){foreach(['departure_registry','departure_recheck'] as $phase){
-        $case=$status.' admitted as '.$admitted.' '.$phase;
-        $d->refresh()->update(['status'=>$admitted,'observation'=>$healthy]);
+    // Exercise both work phases independently.
+    foreach(['departure_registry','departure_recheck'] as $phase){
+        $case=$phase;
+        $d->refresh()->update(['observation'=>$healthy]);
         HoldingObservationWork::current($d->fresh())->update(['safe_code'=>null,'tries'=>0,'claim'=>null,'lease_until'=>0]);
         $clock->instant=$clock->now()->modify('+61 seconds');$observation->fault='owner';
         same('domain_not_in_account',$observer->run($d->id,readRecords:true),'Definite snapshot absence prepares '.$case);
-        $d->refresh()->update(['status'=>$status]);
         $at=$d->fresh()->observation['departure_check']['at'];
         if($phase==='departure_recheck'){
             // Isolate the registrar phase from registry-phase claim failures.
@@ -223,8 +222,8 @@ $queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fi
             $check(false,isset($fresh->observation['departure_check']),'Positive recheck clears suspicion: '.$case);
             $check(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',RenewalOwnership::REVIEW)->whereNull('resolved_at')->count(),'Positive recheck resolves the alert: '.$case);
         }
-        $check($status,$fresh->status,'Read work preserves the holding status: '.$case);
-    }}}
+        $check('active',$fresh->status,'Read work preserves the holding status: '.$case);
+    }
     same($money,$nativeMoney(),'Scheduled checks do not change money');same($originalBefore,$original->fresh()->getAttributes(),'Scheduled checks preserve the purchase');
     expect($failures===[],implode("\n",$failures));
 };

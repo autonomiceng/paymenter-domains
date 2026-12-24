@@ -79,7 +79,7 @@ $cases=[
     'unreadable renewal settings'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['renewal_policy'=>'not-encrypted']),
     'unreadable renewal settings, renewal paid'=>function()use($d,$invoice,$cycle){DB::table('domains_domains')->where('id',$d->id)->update(['renewal_policy'=>'not-encrypted']);
         DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);DB::table('domains_operations')->where('id',$cycle->id)->update(['state'=>'queued']);},
-    'expired'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'expired']),
+    'expired'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>(new DateTimeImmutable($expiry))->modify('-60 days')->format('Y-m-d')]),
     'redemption'=>function()use($d,$clock,$expiry){$clock->instant=(new DateTimeImmutable($expiry.'T12:00:00Z'))->modify('+40 days');
         DB::table('domains_domains')->where('id',$d->id)->update(['observation'=>Crypt::encryptString(json_encode(['redemption'=>['identity'=>ObservationRecords::identity($d),'expiry'=>$expiry]]))]);},
     'cancelled'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'cancelled']),

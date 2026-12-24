@@ -122,17 +122,16 @@ $observation->during=static fn()=>throw new DomainException('Registrar read fail
 same('read_failed',$worker->turn($queue,$guard),'The last quick lookup retry fails');
 expect(HoldingObservationWork::stopped($d->fresh())&&HoldingReadRetry::status($d->fresh(),$clock->now())['read_retry_at']!==null,'A stopped lookup failure counts as a daily retry');
 same(0,$alerts(),'The daily retry clears a lookup hold by itself, so it raises no staff alert');
-$d->fresh()->update(['status'=>'grace']);expect(HoldingReadRetry::status($d->fresh(),$clock->now())['read_retry_at']!==null,'A domain in grace shows its daily retry time');
-// A domain in grace reads no record family, so its next successful lookup of this identity ends the failure, its hold and the retry by itself.
+expect(HoldingReadRetry::status($d->fresh(),$clock->now())['read_retry_at']!==null,'The domain shows its daily retry time');
+// The next successful lookup of this identity ends the failure, its hold and the retry by itself.
 $clock->instant=$clock->now()->setTimestamp((int)(clone $q)->value('due_at'));
-same('refreshed',$worker->turn($queue,$guard),'The next lookup in grace succeeds');
+same('refreshed',$worker->turn($queue,$guard),'The next lookup succeeds');
 $healed=$d->fresh();$read=HoldingReadRetry::status($healed,$clock->now());
 same([false,false,null,false,0],[isset($healed->observation['record_failure']),ObservationRecords::held($healed),$read['read_retry_at'],HoldingObservationWork::stopped($healed),(int)(clone $q)->value('tries')],
-    'A successful lookup in grace clears the failure, its hold and the daily retry');
-// A family failure saved apart waits for that family's own read, which only an active domain gets: in grace the lookup stays a success.
+    'A successful lookup clears the failure, its hold and the daily retry');
+// A family failure saved apart is retried.
 ObservationRecords::hold($healed,'records_unavailable',$clock->now(),'read_failed','srv');
-same(['refreshed',true],[HoldingReadRetry::result($d->fresh(),'refreshed'),ObservationRecords::held($d->fresh())],'In grace a family hold stays and leaves the lookup a success');
-$d->fresh()->update(['status'=>'active']);same('read_failed',HoldingReadRetry::result($d->fresh(),'refreshed'),'An active domain retries its held family');
+same('read_failed',HoldingReadRetry::result($d->fresh(),'refreshed'),'A held family is retried');
 $p=$d->fresh()->observation;unset($p['record_hold']);$d->fresh()->update(['observation'=>$p]);
 // Legacy stopped work has no retry receipt. A repaired, verified account gets one recovery only.
 $p=$d->fresh()->observation;unset($p['read_retry']);$d->fresh()->update(['observation'=>$p]);$q->update(['safe_code'=>'configuration_unverified','tries'=>5]);$state->fault='';

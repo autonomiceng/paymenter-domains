@@ -60,7 +60,7 @@ final class DomainStates
     public static function reasonKey(string $state, array $order, ?string $rejected = null): string
     {
         if ($state === 'transfer_rejected' || $rejected === 'transfer') { return 'transfer_stays'; }
-        return ($order['state'] ?? null) === 'cancelled' ? 'order_cancelled' : ($state === 'grace' ? 'expired' : $state);
+        return ($order['state'] ?? null) === 'cancelled' ? 'order_cancelled' : $state;
     }
     /** One owned domain's customer state from batch-loaded inputs. The Domains list and the domain page both call this. */
     public static function project(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): DomainState

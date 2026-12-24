@@ -27,7 +27,6 @@ foreach ([
     'uncertain'=>$pill('Under review','warning'),
     'active_no_expiry'=>$pill('Under review','warning','Expiry missing'),
     'expired'=>$pill('Expired','danger'),
-    'grace'=>$pill('Expired','danger'),
     'redemption'=>$pill('Redemption','danger'),
     'registration_rejected'=>$pill('Failed','danger','Registration did not finish'),
     'transfer_rejected'=>$pill('Failed','danger','Transfer did not finish'),

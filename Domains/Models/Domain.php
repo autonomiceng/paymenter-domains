@@ -14,8 +14,8 @@ class Domain extends Model
 {
     use HasAccountBinding;
 
-    /** Registered and kept here. Expired and redemption are read from the expiry date and the registrar's reply. */
-    public const REGISTERED = ['active', 'grace', 'expired'];
+    /** Registered and kept here. Expired and redemption are read from the expiry date and the registrar's reply, never saved as a status. */
+    public const REGISTERED = ['active'];
     /** Ordered, not yet confirmed at the registrar. */
     public const PENDING = ['registration_pending', 'transfer_pending'];
 

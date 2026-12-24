@@ -37,8 +37,6 @@ $cases=[
     'renewal-off-soon'=>[['status'=>'active','provider_expires_at'=>$day(10),'renewal_policy'=>$off],['state'=>'succeeded'],'Active',null],
     'no-expiry'=>[['status'=>'active','provider_expires_at'=>null],['state'=>'succeeded'],'Under review','Expiry missing'],
     'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],'Expired',null],
-    'expired'=>[['status'=>'expired','provider_expires_at'=>$day(-5)],['state'=>'succeeded'],'Expired',null],
-    'grace'=>[['status'=>'grace','provider_expires_at'=>$day(-5)],['state'=>'succeeded'],'Expired',null],
     'redemption'=>[['status'=>'active','provider_expires_at'=>$day(-40),'observation'=>$redemption($day(-40))],['state'=>'succeeded'],'Redemption',null],
     'review'=>[['status'=>'needs_review'],['state'=>'succeeded'],'Under review',null],
     'registration-rejected'=>[['status'=>'registration_rejected'],['action'=>'register','state'=>'rejected'],'Failed','Registration did not finish'],
@@ -79,7 +77,7 @@ foreach ([1=>'active',0=>'expires_today',-1=>'expired'] as $offset=>$want) {
     same($want,Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($d->fresh())['key'],'Staff read '.$want.' at '.$offset.' days');
 }
 // A real expired domain gets its next step, and never a link to the ticket page that answers 404 when tickets are off.
-DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'expired','provider_expires_at'=>$day(-5)]);
+DB::table('domains_domains')->where('id',$d->id)->update([...$base,'status'=>'active','provider_expires_at'=>$day(-5)]);
 DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','safe_code'=>null,'state'=>'succeeded']);
 $expired=static function()use($controller,$request,$d){$html=$controller->show($request(),$d->id)->render();$page=domainPage($html);return [$page['status']['state'],($page['notice']??[])['links']??[],array_map(fn($a)=>$a->value,iterator_to_array(storefrontDom($html)->query('//div[@class="domains"]//a/@href[contains(.,"tickets")]')))];};
 same(['expired',[route('tickets.create')],[route('tickets.create')]],$expired(),'Tickets on: the notice opens the ticket form');

@@ -36,7 +36,7 @@ $offNotice=App\Models\Notification::where('user_id',$d->user_id)->latest('id')->
 expect(str_contains($offNotice->title,$d->domain)&&str_contains($offNotice->body,'Auto-renew is off. To keep this domain, contact support before it expires.'),'Actual native in-app reminder says auto-renew is off for the cancelled domain');
 
 [$d]=$make(placeholderComFixtureName('expired-off-placeholder.com'),false);ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Synthetic request']);
-$d->update(['status'=>'expired']);$clock->instant=new DateTimeImmutable('2027-10-21T12:00:00Z');
+$clock->instant=new DateTimeImmutable('2027-10-21T12:00:00Z');
 expect($reminders->remind($d->id),'Expired notice at configured three-day window');
 // ICANN requires the expiry emails: a customer's preferences turn off only the in-app notice.
 [$d]=$make(placeholderComFixtureName('preference-off-placeholder.com'));$template=NotificationTemplate::where('key','domains_domain_expiring')->sole();

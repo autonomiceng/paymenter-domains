@@ -137,7 +137,7 @@ final class StaffDomainStatus
             'transfer_pending' => [self::TRANSFERRING, false],
             'active', 'expires_today', 'verify_email', 'suspended' => [null, false],
             'needs_review' => ['Check the domain and its requests.', false],
-            'expired', 'grace' => [self::LATE, true],
+            'expired' => [self::LATE, true],
             'redemption' => [self::RESTORE, true],
             'departed', 'departed_deleted' => [null, false],
             'registration_rejected', 'transfer_rejected', 'cancelled' => [null, true],

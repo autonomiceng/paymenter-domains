@@ -12,12 +12,12 @@ require_once __DIR__.'/stored-waits.php';
         'active' => ['Active', 'ok', null], 'adoption_pending' => ['Under review', 'prog', 'Import not confirmed'],
         'registration_pending' => ['Pending registration', 'prog', null], 'transfer_pending' => ['Pending transfer', 'prog', null],
         'registration_rejected' => ['Failed', 'err', 'Registration did not finish'], 'transfer_rejected' => ['Failed', 'err', 'Transfer did not finish'],
-        'needs_review' => ['Under review', 'prog', null], 'expired' => ['Expired', 'err', null], 'grace' => ['Expired', 'err', null],
-        'redemption' => ['Redemption', 'err', null], 'cancelled' => ['Cancelled', 'off', null],
+        'needs_review' => ['Under review', 'prog', null], 'expired' => ['Expired', 'err', null], 'cancelled' => ['Cancelled', 'off', null],
         'unknown_status' => ['Under review', 'prog', null],
     ];
     foreach ($cases as $state => $expected) {
-        $d = $base->fresh(); $d->status = $state; $d->provider_expires_at = $clock->now()->modify('+200 days');
+        $d = $base->fresh(); $d->status = $state === 'expired' ? 'active' : $state;
+        $d->provider_expires_at = $clock->now()->modify($state === 'expired' ? '-5 days' : '+200 days');
         $dto = $quiet->present($d, false);
         same($expected, [$dto->status, $dto->tone, $dto->statusReason], 'D3 status label/tone: '.$state);
         same(array_values(\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::of($state)), [$dto->status, $dto->tone, $dto->statusReason], 'OwnedDomain uses the shared status pill: '.$state);

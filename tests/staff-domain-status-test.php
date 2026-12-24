@@ -84,9 +84,10 @@ $cases['no expiry']=[$row('active','transfer','succeeded',null,120),'under_revie
 DB::table('domains_domains')->where('id',$cases['no expiry'][0]->id)->update(['provider_expires_at'=>null]);
 $cases['active']=[$row('active','transfer','succeeded'),'active','Active',null];
 $cases['past expiry']=[$row('active','transfer','succeeded',null,-1),'expired','Expired',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainStatus::LATE];
-$cases['grace']=[$row('grace','transfer','succeeded',null,-5),'expired','Expired',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainStatus::LATE];
 // The list and the page give the same step for staff, whatever its words.
-$restorable=$row('redemption','transfer','succeeded',null,-40);$cases['redemption']=[$restorable,'redemption','Redemption',DomainDecisions::statusLine(DomainDecisions::status($restorable))];
+$restorable=$row('active','transfer','succeeded',null,-40);
+$restorable->update(['observation'=>['redemption'=>['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($restorable),'expiry'=>$restorable->provider_expires_at->format('Y-m-d')]]]);
+$cases['redemption']=[$restorable,'redemption','Redemption',DomainDecisions::statusLine(DomainDecisions::status($restorable))];
 same(true,DomainDecisions::status($restorable)['act'],'Redemption is a job for staff');
 $cases['rejected']=[$row('registration_rejected','register','rejected','preflight_failed'),'failed','Failed','Registration did not finish.'];
 $cases['cancelled order']=[$row('cancelled','register','rejected','acquisition_cancelled_unpaid'),'cancelled','Cancelled',null];
@@ -456,10 +457,10 @@ $records='Paymenter\\Extensions\\Servers\\Domains\\Holding\\Observation\\Observa
 $heldPage=collect(range(1,3))->map(function()use($row,$records,$instant){$h=$row('active',null,null);$records::hold($h,'caa_unsupported',$instant);return $h->fresh();});
 $queries=static function(Illuminate\Support\Collection $page):int{$reads=new Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates($page);DB::enableQueryLog();DB::flushQueryLog();foreach($page as $h){$reads->of($h);}$n=count(DB::getQueryLog());DB::disableQueryLog();return $n;};
 same($queries($heldPage->take(1)),$queries($heldPage),'Three held domains read in the same number of queries as one');
-// Disabled record reads need recovery only without a next read; active holdings and transient retries keep theirs.
+// Only stopped work needs recovery; disabled record reads and transient retries keep their next read.
 $heldWork=collect();$stoppedExpected=[];
-foreach ([['grace','records_disabled',true],['active','read_failed',false],['active','records_disabled',false]] as [$status,$code,$stopped]) {
-    $h=$row($status,null,null);Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::queueInitial($h,$instant);
+foreach ([['read_unavailable',true],['read_failed',false],['records_disabled',false]] as [$code,$stopped]) {
+    $h=$row('active',null,null);Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::queueInitial($h,$instant);
     Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($h)->update(['safe_code'=>$code,
         'tries'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingReadRetry::LIMIT-1,'due_at'=>$timestamp+600]);
     $records::hold($h,'caa_unsupported',$instant);$h=$h->fresh();$heldWork->push($h);
@@ -470,14 +471,9 @@ $heldReads=new Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStat
 same($queries($heldWork->take(1)),$heldWorkQueries,'Held domains with current work use the same query count for one or three domains');
 expect($heldWorkQueries<=$queries($heldPage),'Current work stays within the existing held-page query bound');
 foreach ($heldWork as $h) {
-    same($stoppedExpected[$h->id],$records::stopped($h),'Disabled records stop a held domain only without a next read');
+    same($stoppedExpected[$h->id],$records::stopped($h),'A held domain has stopped only without a next read');
     same($stoppedExpected[$h->id],$heldReads->of($h)->stopped,'The stopped list preserves scheduled reads for disabled records and retries below the limit');
 }
-// A held grace domain with its retry queued is read again by the scheduler, so sync has not stopped.
-$d=$row('grace',null,null);Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::queueInitial($d,$instant);
-Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d)->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>$timestamp+600]);
-$records::hold($d,'caa_unsupported',$instant);$d=$d->fresh();
-expect(!$records::stopped($d),'A held grace domain with its retry queued has not stopped sync');
 $d=$row('registration_pending','register','held','staff_review_required');
 expect(DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'A visible staff task counts even before a saved alert is written');
 $table=Livewire::actingAs($viewer)->test(ListDomains::class)->instance()->getTable();

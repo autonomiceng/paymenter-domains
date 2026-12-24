@@ -42,14 +42,14 @@ $row=Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::expires($e
 DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>$expiresAt]);
 DB::table('services')->where('id',$d->service_id)->update(['status'=>$serviceStatus]);
 DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'active']);
-// The two saved words, and the redemption a registrar read leaves beside a passed expiry.
+// A passed expiry alone, and with the redemption a registrar read leaves beside it.
 DB::table('domains_operations')->where('id',$acq->id)->update(['state'=>'succeeded']);$kept=(array)DB::table('domains_domains')->where('id',$d->id)->first(['status','provider_expires_at','observation']);
 $passed=(new DateTimeImmutable('@'.$now))->modify('-40 days')->format('Y-m-d');
 $redemption=['redemption'=>['identity'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($d->fresh()),'expiry'=>$passed]];
-foreach([['domain.expired',['status'=>'expired']],['domain.expired',['status'=>'grace']],
+foreach([['domain.expired',['status'=>'active','provider_expires_at'=>$passed]],
     ['domain.redemption',['status'=>'active','provider_expires_at'=>$passed,'observation'=>Crypt::encryptString(json_encode($redemption))]]] as [$key,$saved]){
     DB::table('domains_domains')->where('id',$d->id)->update([...$kept,...$saved]);$entry=$r->one($owner,$d->id,$now+62);
-    expect(in_array($key,$entry->stateKeys,true),'The list tells '.$key.' from the other: '.implode(', ',$entry->stateKeys));same('err',\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::summary($entry)['tone'],'D3 known expired/grace/redemption is bad');
+    expect(in_array($key,$entry->stateKeys,true),'The list tells '.$key.' from the other: '.implode(', ',$entry->stateKeys));same('err',\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::summary($entry)['tone'],'D3 known expired/redemption is bad');
 }
 DB::table('domains_domains')->where('id',$d->id)->update($kept);
 DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'active']);

@@ -66,7 +66,7 @@ final class ConsumerFixtures
         'expired' => ['active', -10], 'no_expiry' => ['active', null], 'reader_unmarked' => ['active', 10],
         'owner_on' => ['active', 90], 'owner_off' => ['active', 90], 'registration_pending' => ['registration_pending', 90],
         'transfer_pending' => ['transfer_pending', 90], 'review_expiry' => ['needs_review', 90],
-        'expired_status' => ['expired', 90], 'cancelled' => ['cancelled', 90],
+        'cancelled' => ['cancelled', 90],
     ];
     /** Request scenario => [state, safe code]. These states have no real transition from a fixture; a wait enters through the operation writer. */
     private const REQUESTS = ['held' => ['held', 'configuration_unavailable'], 'uncertain' => ['uncertain', 'unverified'], 'transfer_awaiting_code' => [OperationEvent::Wait, Operations::CODE_WAIT]];
