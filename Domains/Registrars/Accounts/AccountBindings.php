@@ -457,13 +457,13 @@ final class AccountBindings
         return $this->registry->adoptionReader($expected, $credentials, $clock);
     }
 
-    /** Guard for later engine claim/dispatch; never grants admission by itself. */
-    public function requireProcessing(AccountBinding $expected): void
+    /** Guard for later engine claim/dispatch; never grants admission by itself. A page passes the server and account it just read. */
+    public function requireProcessing(AccountBinding $expected, ?Server $server = null, ?Account $account = null): void
     {
-        $this->server($expected->serverId);
-        $account = Account::where('server_id', $expected->serverId)->firstOrFail();
+        $server = $this->server($expected->serverId, loaded: $server);
+        $account ??= Account::where('server_id', $expected->serverId)->firstOrFail();
         $expected->requireMatch($this->binding($account));
-        $this->configuration($account, true);
+        $this->configuration($account, true, $server, advisory: true);
         if (!$account->processing_enabled) { throw new RuntimeIneligible(RuntimeReason::ProcessingOff); }
     }
 
@@ -505,10 +505,9 @@ final class AccountBindings
         $this->binding($account); $this->configuration($account, true, $server);
     }
 
-    private function server(int $id, bool $lock = false): Server
+    private function server(int $id, bool $lock = false, ?Server $loaded = null): Server
     {
-        $query = Server::whereKey($id); if ($lock) { $query->lockForUpdate(); }
-        $server = $query->firstOrFail();
+        $server = $loaded ?? Server::whereKey($id)->when($lock, fn ($q) => $q->lockForUpdate())->firstOrFail();
         if ($server->extension !== 'Domains' || !$server->enabled) { throw new \DomainException(self::SERVER_OFF); }
         return $server;
     }

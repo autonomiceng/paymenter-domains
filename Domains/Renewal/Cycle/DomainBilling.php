@@ -193,7 +193,7 @@ final class DomainBilling
         $d=$l['domain'];
         if (RenewalOwnership::blocked($d)) { throw new RuntimeIneligible(RuntimeReason::LifecycleNotReady); }
         AdoptionRenewalEligibility::requireBilling($d);
-        if($l['advisory']??false){$bindings->requireProcessing(AccountBindings::binding($l['account']));}
+        if($l['advisory']??false){$bindings->requireProcessing(AccountBindings::binding($l['account']),$l['server'],$l['account']);}
         else{$bindings->requireProcessingLocked($l['server'],$l['account']);}
         match (RenewalEligibility::decide($l, RenewalPhase::Issue, manual: $manual)) {
             RenewalCode::Paused => throw new RuntimeIneligible(RuntimeReason::SpendingPaused),
@@ -245,10 +245,8 @@ final class DomainBilling
      * Reads without a transaction or row locks. The writer repeats every check under HoldingLocks. */
     public function renewalChoices(Domain $d): array
     {
-        $l = HoldingLocks::take($d, advisory: true, catalogue: $this->catalogue);
+        $l = HoldingLocks::page($d, catalogue: $this->catalogue);
         $l['settings'] = $l['server']->settings()->orderBy('id')->get();
-        // Replacement proof needs all invoice members, including unexpected retained items.
-        $l['items'] = \App\Models\InvoiceItem::whereIn('invoice_id', $l['invoices']->pluck('id'))->orderBy('id')->get();
         RenewalCycles::next($l);
         $late = self::late($l, $this->clock);
         $this->requireRequest($l, true, $late ? 1 : null, $late);
