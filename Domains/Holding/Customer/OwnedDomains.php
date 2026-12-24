@@ -304,7 +304,7 @@ final readonly class OwnedDomains
             if ($label) { $progress[]=['label'=>$label,'state'=>'Under review','date'=>$entries->firstWhere('operation_key',$row['operation_key']??null)?->updated_at?->toIso8601String()]; }
         }
         if ($caps) { $setup['maxNameservers']=Accounts::nameserverLimit($d->registrar_key); }
-        try { $contactOperations=$forms?$entries:collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
+        try { $contactOperations=$forms?self::pageContactOperations($d,$entries):collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
         if ($forms) {
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
             if ($d->registrar_key==='enom') { $labels+=['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DNSSEC']; }
@@ -432,15 +432,19 @@ final readonly class OwnedDomains
             departureSuspected:DepartureChecks::suspected($d), restoreFee:$forms?AfterExpiry::fee($d):null, redemption:$redemption, invoiceLink:$state->invoiceLink, complimentary:$d->price_mode==='complimentary', dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
     }
-    /** The requests contacts() reads. */
+    /** The requests contacts() reads, and how many of them: the newest by id. */
     public const CONTACT_ACTIONS = ['register', 'transfer', 'contacts'];
+    public const CONTACT_LIMIT = 100;
     private static function contactOperations(Domain $d): \Illuminate\Support\Collection
-    { return $d->operations()->whereIn('action', self::CONTACT_ACTIONS)->where('authority_generation', $d->authority_generation)->where('account_fingerprint', $d->account_fingerprint)->orderByDesc('id')->limit(100)->get(); }
+    { return $d->operations()->whereIn('action', self::CONTACT_ACTIONS)->where('authority_generation', $d->authority_generation)->where('account_fingerprint', $d->account_fingerprint)->orderByDesc('id')->limit(self::CONTACT_LIMIT)->get(); }
+    /** The same requests from the page's own, which are the last changed ones: at the limit those can be others than the newest, so they are read again. */
+    private static function pageContactOperations(Domain $d, \Illuminate\Support\Collection $entries): \Illuminate\Support\Collection
+    { return $entries->whereIn('action', self::CONTACT_ACTIONS)->count() < self::CONTACT_LIMIT ? $entries : self::contactOperations($d); }
     /** Details by role as last stored: the registration request, then confirmed contact changes in order. Throws on unreadable data. Shared by the customer and staff domain pages. */
     public static function contacts(Domain $d, ?\Illuminate\Support\Collection $operations = null): array
     {
         $ops = $operations ?? self::contactOperations($d);
-        $ops = $ops->filter(fn($op) => in_array($op->action, self::CONTACT_ACTIONS, true) && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->take(100);
+        $ops = $ops->filter(fn($op) => in_array($op->action, self::CONTACT_ACTIONS, true) && $op->authority_generation === $d->authority_generation && $op->account_fingerprint === $d->account_fingerprint)->sortByDesc('id')->take(self::CONTACT_LIMIT);
         $saved = array_intersect_key(self::acquisition($ops, $d)?->payload['contacts'] ?? [], array_flip(ContactDetails::ROLES));
         foreach ($ops->where('action', 'contacts')->where('state', 'succeeded')->sortBy('id') as $change) {
             $role = $change->payload['role'] ?? null;

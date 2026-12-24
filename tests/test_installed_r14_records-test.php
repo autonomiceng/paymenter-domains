@@ -24,9 +24,8 @@ $dom=new DOMDocument;@$dom->loadHTML($panel->html());$xp=new DOMXPath($dom);
 same(1,substr_count($dom->textContent,$recordFamilies['read_cause']),'Staff see one cause for all unread records');
 $times=array_map(fn($t)=>strtotime($t->getAttribute('datetime')),iterator_to_array($xp->query('//*[@data-piece="notice"]//time')));
 same([$now->getTimestamp(),$now->getTimestamp()+60],$times,'The notice has the failure and scheduled retry times');
-foreach(['Nameservers','DNS records'] as $label){
-    same(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label(),panelRowValue($panel->html(),$label),$label.' has no confirmation');
-}
+$read=domainPage($panel->html());
+foreach(['nameservers','dns'] as $key){same('couldnt_read',$read[$key]['state'],$key.' has no confirmation');}
 // A successful read with no saved contact is a different state from a failed lookup.
 DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['safe_code'=>'refreshed','tries'=>0]);
 $known=['state'=>'complete','records'=>[]];
@@ -38,7 +37,7 @@ same([null,'complete'],[$contactsFact['value'],$contactsFamily['state']],'Fixtur
 $familyRow=new ReflectionMethod($nativePage,'familyRow');
 $contactsHtml=\Filament\Schemas\Schema::make($nativePage)->components([$familyRow->invoke($nativePage,$contactsFamily,$contactsFact,[])])->toHtml();
 $contactsDom=new DOMDocument;@$contactsDom->loadHTML($contactsHtml);$contactsXp=new DOMXPath($contactsDom);
-same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label(),panelRowValue($contactsHtml,'Contacts'),'A complete read with no saved contacts reads Not set, not a failed read');
+same('not_set',domainPage($contactsHtml)['contacts']['state'],'A complete read with no saved contacts reads Not set, not a failed read');
 expect(str_contains($contactsHtml,'data-domains-tone="warn"'),'No saved contacts stays a job for staff');
 expect(str_contains($contactsHtml,DomainDecisions::ADD_CONTACTS),'Missing contacts keep their own step after a successful read');
 // ui-r15 R5: once the read stopped, a sync won't help. DS is a plain red Missing, and partial families ask for no refresh.

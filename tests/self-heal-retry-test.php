@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owner-records.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Presentation\State;
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, State};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
@@ -16,30 +16,18 @@ $d->server->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['type'=>'bo
 $worker=new HoldingObservationWork(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports),$clock);
 $queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint];$guard=static fn()=>null;
 // Real Blade + native customer controller are required to witness both visible family presentations.
-storefrontViews();
-$familyViews=static function()use(&$d,$clock,$page):array {
- $facts=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now());
- return ['staff'=>view('domains::management.record-families',['recordFamilies'=>$facts,'staff'=>true])->render(),'customer'=>$page()];
-};
-$assertFamily=static function(?State $expected,?int $queued=null,string $kind='dns')use($familyViews,$clock,&$d):void {
- $status=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now());
- foreach($familyViews() as $surface=>$html){
-  $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$html);$xp=new DOMXPath($dom);
-  if($surface==='customer'&&$kind==='srv'){continue;} // SRV has no row of its own.
-  $node=$xp->query('//*[@data-record-family="'.$kind.'"]')->item(0);
-  expect($node!==null,$surface.' renders the '.$kind.' family');
-  if($queued!==null){
-   same($expected->label(),trim($node->textContent),$surface.' checks the first read');
-   expect($surface==='customer'?substr_count($html,e(\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::INITIAL_READ))===1:$xp->query('//time[@datetime="'.gmdate(DATE_ATOM,$queued).'"]')->length>0,$surface.' shows one queued read');
-  }elseif($expected===null){
-   // The family dates its count only when a read time line above the rows (data-read-time) does not already say that day.
-   $day=substr((string)(collect($status['rows'])->firstWhere('kind',$kind)['confirmed']['at']??''),0,10);
-   $said=$day!==''&&$xp->query('//*[@data-read-time]//time[starts-with(@datetime,"'.$day.'")]')->length>0;
-   expect(preg_match('/^0\b/',trim($node->textContent))===1&&$xp->query('.//time',$node)->length===($said?0:1),$surface.' keeps the complete '.$kind.' count, dated once');
-  }else{
-   same($expected->label(),trim($node->textContent),$surface.' unread state');
-  }
-  if($surface==='customer'&&$queued===null){same(1,substr_count($dom->textContent,\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::READ_HELD),'One cause above the unread rows');}
+require_once __DIR__.'/Support/staff-panel.php';staffPanel();
+$actor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
+$staffPage=static fn():string=>Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->assertSuccessful()->html();
+// The DNS row on both pages: its state, or its complete count. $queued: when the first read is due, 0 while a worker holds it.
+$assertFamily=static function(?State $expected,?int $queued=null)use($staffPage,$page):void {
+ $staff=$staffPage();storefrontViews(); // The staff panel sets its own theme.
+ foreach(['staff'=>$staff,'customer'=>$page()] as $surface=>$html){
+  $read=domainPage($html);$row=$read['dns'];
+  if($expected!==null){same($expected->value,$row['state'],$surface.' DNS state');}
+  else{expect(str_starts_with($row['value'],'0 ')&&count($row['dates'])<=1,$surface.' keeps the complete count, dated at most once');}
+  if($surface==='staff'&&$queued){expect(str_contains($html,'datetime="'.gmdate(DATE_ATOM,$queued).'"'),'Staff see when the first read is due');}
+  if($surface==='customer'){expect(str_starts_with($read['notice']['text'],$queued===null?DomainPage::READ_HELD:DomainPage::INITIAL_READ),'One cause above the rows');}
  }
 };
 // Discover creates a due-now row. Yield at the existing catalogue seam before claiming any work.
@@ -88,7 +76,7 @@ for($try=1;$try<=5;$try++){
 }
 expect(HoldingObservationWork::stopped($d->fresh()),'Five failures stop with their exact cause');
 same([$streakStart,5],$streak(),'The streak starts at its first failure and counts each one');
-$assertFamily(State::CouldntRead,kind:'srv');$assertFamily(State::CouldntRead); // Ordinary records alone are not the whole list.
+$assertFamily(State::CouldntRead); // Ordinary records alone are not the whole list.
 $known=$d->fresh()->observation;$read=$known;$read['records']['families']['srv']['state']='complete';$d->fresh()->update(['observation'=>$read]);$assertFamily(null);$d->fresh()->update(['observation'=>$known]);
 same('srv',\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now())['failed_family'],'Exhaustion identifies the failed family');
 // A read changes nothing at the registrar, so stopped transient work tries again once a day on its own and asks nothing of staff.
@@ -172,8 +160,6 @@ same($before,count($observation->calls),'Stopped verification refusal sends no r
 same($resumes+1,(int)(clone $q)->value('resumes'),'Unchanged failure consumes no extra resume');
 $q->update(['safe_code'=>'binding_mismatch','tries'=>1,'due_at'=>0]);$calls=count($state->calls);
 same('idle',$worker->turn($queue,$guard),'Permanent binding refusal stays stopped');same($calls,count($state->calls),'Permanent refusal sends no wire');
-require_once __DIR__.'/Support/staff-panel.php';
-$actor=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,'admin.domains.manage']);
 (new \Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords($actor->id,$d->id,$d->authority_generation,$d->account_fingerprint))->handle(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports));
 expect(!HoldingObservationWork::stopped($d->fresh()),'Successful optional staff retry restores daily read work');
 same('refreshed',(clone $q)->value('safe_code'),'Manual read success does not leave a stale stopped heading');

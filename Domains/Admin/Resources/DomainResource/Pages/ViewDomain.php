@@ -129,6 +129,8 @@ class ViewDomain extends RecordDetailPage
     }
     /** Each fact's row in the sheet. The other facts are for staff alone and always show. */
     private const ROWS=['Nameservers'=>'nameservers','DNS records'=>'dns','DS records'=>'ds','Glue records'=>'glue','Renewal'=>'auto_renew','Contacts'=>'contacts','Transfer lock'=>'lock','WHOIS privacy'=>'privacy','Email auth code'=>'auth_code_email'];
+    /** Keys of rows only staff see. */
+    private const STAFF_ROWS=['In registrar account'=>'in_account','Last sync'=>'last_sync','Registrar'=>'registrar'];
     /** The customer page asks the same class which slots and rows this state shows and what each opens; staff bring their own edits. */
     private function sheet(): DomainSheet
     {
@@ -562,7 +564,9 @@ class ViewDomain extends RecordDetailPage
      * state alone for families with no saved value (Domain settings). */
     private function familyRow(array $family, ?array $fact, array $side): Row
     {
-        if ($fact===null||$family['read_failed']||($family['state']==='unsupported'&&!isset($fact['progress'])&&!isset($fact['saved']))) {
+        // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step.
+        $checking=in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&!in_array($fact['sub']??null,[DomainDecisions::CHECK_KEY,DomainDecisions::LATER],true)&&DomainRows::family($family)->waits();
+        if ($fact===null||$checking||$family['read_failed']||($family['state']==='unsupported'&&!isset($fact['progress'])&&!isset($fact['saved']))) {
             // Not supported already says the TLD takes no DS changes; a failed read does not.
             $refusal=$family['kind']==='ds'&&$family['state']!=='unsupported'?\Paymenter\Extensions\Servers\Domains\Presentation\DsState::refusal($this->getRecord()):null;
             $value=DomainRows::family($refusal===null?$family:[...$family,'staff'=>$refusal],$this->shownReads());
@@ -604,7 +608,7 @@ class ViewDomain extends RecordDetailPage
         if ($label==='Service'&&$fact['value']!==null) { $fact['value']=$this->getRecord()->domain.' registration'; }
         $key=['Transfer lock'=>'locked','WHOIS privacy'=>'privacy','Registrar auto-renew'=>'auto_renew'][$label]??null;
         if ($key) { $fact['confirmed']=$this->familyState()['switches'][$key]??null; $fact['shownReads']=$this->shownReads(); }
-        $name=self::ROWS[$label]??(array_search($label,self::SLOTS,true)?:null);
+        $name=self::ROWS[$label]??self::STAFF_ROWS[$label]??(array_search($label,self::SLOTS,true)?:null);
         $row=DomainRows::row($label,$fact,$side,self::SHOWN[$label]??null)->named($name,$name===null?null:$this->sheet()->action($name));
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
             // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit and Edit SRV are muted.

@@ -286,17 +286,18 @@ $filtered=$caseList()->filterTable('status',['awaiting_payment']);
 expect($filtered->instance()->getTableRecords()->contains('id',$cases['order: unpaid invoice'][0]->id)&&!$filtered->instance()->getTableRecords()->contains('id',$one->id),'Unpaid shows the unpaid order, not an Active domain');
 // One answer on every surface: the list, the heading, the Registration card and the request page.
 $oneView=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$one->id])->assertSee('Active')->assertDontSee('Registrar request needs a check');
-expect(str_contains(panelNoticesText($oneView->html()),'Customer has not paid the invoice. Not sent yet.'),'Domain 1 status notice names the open request');
+$notices=static fn($view):string=>implode(' ',array_column(domainPage($view->html())['notices']??[],'text'));
+expect(str_contains($notices($oneView),'Customer has not paid the invoice. Not sent yet.'),'Domain 1 status notice names the open request');
 same('Unpaid',RequestStatus::for($oneRenewal->state)['label'],'Request page says the same');
 // An early renewal says so: the same words on the heading and the request page, and only until the billing window opens.
 $calendar=static function(int $issue,int $due)use($oneRenewal):void {DB::table('domains_operations')->where('id',$oneRenewal->id)->update(['policy'=>encrypt(json_encode([...$oneRenewal->policy,'calendar'=>['issue'=>today()->addDays($issue)->format('Y-m-d'),'due'=>today()->addDays($due)->format('Y-m-d')]]),false)]);};
 $early='Invoice ready. Due '.today()->addDays(113)->format('M j, Y').'.';$calendar(99,113);
-expect(str_contains(panelNoticesText(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$one->id])->html()),$early),'Early renewal, staff status notice');same($early,Labels::requestStatus($oneRenewal->fresh())['reason'],'Early renewal, request page');
+expect(str_contains($notices(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$one->id])),$early),'Early renewal, staff status notice');same($early,Labels::requestStatus($oneRenewal->fresh())['reason'],'Early renewal, request page');
 $calendar(0,14);same('Customer has not paid the invoice. Not sent yet.',Labels::requestStatus($oneRenewal->fresh())['reason'],'Inside the billing window it is a normal unpaid invoice');
 // Real staff work names the request and links to it, in the list and in the heading.
 $link=OperationResource::getUrl('view',['record'=>$unfixedOriginal->id]);
 same($link,$columns['note']->record($records[$unfixed->id])->getUrl(),'The note opens the request that needs the work');
-expect(in_array($link,panelNoticeLinks(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$unfixed->id])->html()),true),'The status notice links to the request that needs the work');
+expect(in_array($link,array_merge(...array_column(domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$unfixed->id])->html())['notices'],'links')),true),'The status notice links to the request that needs the work');
 same(null,$columns['note']->record($records[$one->id])->getUrl(),'No request link when there is nothing to open');
 // Auto-renew off near expiry reads as the customer sees it, and the filter finds it.
 $soon=$row('active','transfer','succeeded',null,10); $soon->forceFill(['renewal_policy'=>['owner_auto_renew'=>false]])->saveQuietly();

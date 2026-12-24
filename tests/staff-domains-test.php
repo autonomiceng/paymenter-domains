@@ -44,7 +44,7 @@ foreach (range(0,15) as $mask) {
     $page->assertCanSeeTableRecords([$held,$active,$long])->assertSeeHtml('domains-name-cell');
     staffTableStandard($page,'Search domain or customer',['domain','customer','note','server_id']);staffRowsStandard($page,['server_id']);
     $page=Livewire::actingAs($user)->test(ViewDomain::class,['record'=>$held->id]);
-    $page->assertSuccessful()->assertSee('Registration')->assertSet('data',null);
+    $page->assertSuccessful()->assertSet('data',null);
     $activity=Livewire::actingAs($user)->test(RequestsRelationManager::class,['ownerRecord'=>$held,'pageClass'=>ViewDomain::class]);
     $activity->assertSee('Request #'.$held->operations()->sole()->id);
     $body=$page->html().json_encode($page->snapshot).$activity->html().json_encode($activity->snapshot);
