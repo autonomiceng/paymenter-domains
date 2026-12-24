@@ -35,7 +35,7 @@ $retrieved=0;
 Setting::retrieved(static function(Setting $s)use(&$retrieved):void {if($s->encrypted){$retrieved++;}});
 function historyCost(callable $run,int &$reads): array
 {
-    $reads=0;DB::enableQueryLog();DB::flushQueryLog();$run();$queries=DB::getQueryLog();DB::disableQueryLog();
+    nextRequest();$reads=0;DB::enableQueryLog();DB::flushQueryLog();$run();$queries=DB::getQueryLog();DB::disableQueryLog();
     return [count($queries),$reads];
 }
 function validatedHistory(int $serverId,?int $tldId,int $actorId): array

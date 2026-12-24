@@ -39,6 +39,8 @@ function submitStaffAction(\Livewire\Features\SupportTesting\Testable $page, arr
     return $page->update(calls: [['method' => 'callMountedAction', 'params' => [[]], 'path' => '']], updates: $updates);
 }
 
+/** Starts the next request, for a test that calls page code directly: what the last one read is gone. */
+function nextRequest(): void { app()->instance('request', Illuminate\Http\Request::create((string) config('app.url'))); }
 function staffUser(array $permissions): App\Models\User
 {
     $role=App\Models\Role::create(['name'=>'Synthetic role '.App\Models\Role::count(),'permissions'=>$permissions]);

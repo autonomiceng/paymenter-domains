@@ -479,7 +479,7 @@ $pace()->update(['daily_due_at'=>0]);$replacedLimiter=new class($a,$replacement)
     public function release(AccountBinding $binding,RequestOrigin $origin,string $token):void{}
 };
 (new RegistrarBalances($manualBindings,$clock,$replacedLimiter))->daily($a);same($replacement,(int)$pace()->value('daily_due_at'),'Quota refusal cannot release replacement claim');
-$role=$staff->role;$role->update(['permissions'=>[]]);try{$balances->refresh($a->server_id);expect(false,'Permission revoked between renders must refuse');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Current permission reloaded');}
+$role=$staff->role;$role->update(['permissions'=>[]]);nextRequest();try{$balances->refresh($a->server_id);expect(false,'Permission revoked between renders must refuse');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Current permission reloaded');}
 \Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();same('6.00',$row($a)->amount,'Schema reinstall retains balance');
 (new Domains([]))->uninstalled();
 same('6.00',$row($a)->amount,'Uninstall retains saved balance');

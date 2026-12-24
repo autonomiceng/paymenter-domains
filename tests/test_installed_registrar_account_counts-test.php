@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffD
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent,Operations,OperationWriter};
 // One staff price read checks staff access and the catalogue gate a fixed few times; per term it would add 36 here.
-const GRANT_READS=12;
+const GRANT_READS=7;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
 $staff=staffUser([Staff::VIEW,Staff::POLICY]);Auth::setUser($staff);
 $account=Account::where('server_id',$server)->sole();

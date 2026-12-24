@@ -95,7 +95,7 @@ foreach([
 ]as[$revoked,$canEdit]){
     // Keep the acting user's loaded role stale while revoking its persisted grants.
     Auth::setUser($u);$u->load('role');
-    Illuminate\Support\Facades\DB::table('roles')->where('id',$u->role_id)->update(['permissions'=>json_encode(array_values(array_diff($permissions,$revoked)))]);
+    Illuminate\Support\Facades\DB::table('roles')->where('id',$u->role_id)->update(['permissions'=>json_encode(array_values(array_diff($permissions,$revoked)))]);nextRequest();
     $nativeNotice=$shown(PricingEditorNotice::render($product->fresh()));
     same(!in_array(Staff::VIEW,$revoked,true),str_contains($nativeNotice,$direct),'Staff who can view the TLD get its link');
     same($canEdit?0:1,substr_count($nativeNotice,$ask),'Staff who cannot change its prices are told whom to ask, once');

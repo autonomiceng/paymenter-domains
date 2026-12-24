@@ -84,12 +84,11 @@ $last=Tld::where('server_id',$binding->serverId)->where('tld','like','scale%')->
 DB::table('domains_tlds')->where('id',$last->id)->update(['catalogue_intent'=>'{"sell":']);
 $component=\Livewire\Livewire::actingAs($actor)->test(OfferStaffPage::class)->filterTable('for_sale',false)->assertSee('12.00');
 same(599,$component->instance()->getTableRecords()->total(),'Real rendered table preserves paginator');
-// While the page is drawn, every row and action asks for the signed-in staff's rights; they are read once.
-$drawing=false;$rights=0;
-DB::listen(static function($q)use(&$drawing,&$rights):void {if($drawing&&str_starts_with($q->sql,'select * from "users"')){$rights++;}});
-\Livewire\on('render',static function()use(&$drawing):Closure {$drawing=true;return static function()use(&$drawing):void {$drawing=false;};});
+// Every row and action asks for the signed-in staff's rights; one request reads them once.
+$rights=0;
+DB::listen(static function($q)use(&$rights):void {if(str_starts_with($q->sql,'select * from "users"')){$rights++;}});
 $component->set('tableRecordsPerPage',25);same(25,count($component->instance()->getTableRecords()->items()),'Fixture: the page draws 25 TLDs');
-same(1,$rights,'The drawn page reads its staff rights once');
+same(1,$rights,'One request reads its staff rights once');
 $component->assertSee('Prices left out for .')->assertSee('It is on another page of this list.');
 same([],array_column($component->instance()->savedPrices()['skipped'],'id'),'Saved prices remain limited to the current page');
 $component->searchTable('com')->assertSee('12.00');same(1,$component->instance()->getTableRecords()->total(),'Real rendered search narrows converted identities');
@@ -111,7 +110,7 @@ expect($notices->contains(fn($n)=>$n['title']==="Couldn't save"&&str_contains($n
 expect(!$notices->contains(fn($n)=>$n['title']==='Saved'),'A partially failed batch cannot report unqualified success');
 expect($notices->contains(fn($n)=>$n['title']==='Partly saved'&&$n['body']==='.com is no longer for sale. Other TLDs were not saved. See the errors below.'),'A mixed batch identifies exactly the saved endings');
 same(false,\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($t->fresh()->catalogue_intent)['sell'],'Valid sibling remains saved when reporting missing row');
-$actor->role()->first()->update(['permissions'=>[Staff::VIEW]]);$redacted=$source->page(collect([$t->fresh()]));
+$actor->role()->first()->update(['permissions'=>[Staff::VIEW]]);nextRequest();$redacted=$source->page(collect([$t->fresh()]));
 foreach($redacted[$t->id]['prices'] as $price){expect(!array_key_exists('cost',$price),'Revoked cost permission redacts snapshot');}
 $plain=new SellTable([$binding->serverId=>$binding],1,false,static fn()=>[],$source);
 same(null,$plain->rows('com')->first()->register_cost,'SQL presentation rows omit costs without permission');

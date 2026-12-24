@@ -45,8 +45,8 @@ $refusedWithout=static function(string $action,$op)use($staff,$all,$run):void {
 };
 $hiddenWithout=static function($page,string $action,$op)use($staff,$all,$refusedWithout):void {
     $page->assertActionVisible($action);
-    $staff->role->update(['permissions'=>array_values(array_diff($all,[StaffOperationReview::permission($action)]))]);
-    try{$page->assertActionHidden($action);}finally{$staff->role->update(['permissions'=>$all]);}
+    $staff->role->update(['permissions'=>array_values(array_diff($all,[StaffOperationReview::permission($action)]))]);nextRequest();
+    try{$page->assertActionHidden($action);}finally{$staff->role->update(['permissions'=>$all]);nextRequest();}
     $refusedWithout($action,$op);
 };
 foreach(['recheck','release','refund'] as $action){$hiddenWithout($page,$action,$op);}

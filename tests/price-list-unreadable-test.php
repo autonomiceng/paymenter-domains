@@ -131,7 +131,7 @@ foreach($hiddenIds as $index=>$id){
     same($index<10?1:0,$xpath->query('//a[@href="'.$url.'"]')->length,'Hidden unreadable TLDs retain a recovery link, capped at ten');
 }
 // Permission checks remain in force even when settings cannot be read.
-$u->role->update(['permissions'=>[Staff::VIEW]]);
+$u->role->update(['permissions'=>[Staff::VIEW]]);nextRequest();
 foreach([fn()=>$service->read(),fn()=>$service->csv()] as $call){try{$call();expect(false,'Costs permission required');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Unreadable settings do not bypass permissions');}}
 Livewire::actingAs($u)->test(WhatYouSell::class)->assertSuccessful()->assertDontSee('Some TLDs are left out')->assertDontSee('Prices left out');
 echo "Unreadable settings are reported with explicit page/export omissions and no writes.\n";$nativeSuccessful=true;

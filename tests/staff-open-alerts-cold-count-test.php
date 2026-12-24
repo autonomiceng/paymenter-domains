@@ -26,7 +26,7 @@ $hydrated=0;
 Domain::retrieved(function() use (&$hydrated):void { $hydrated++; });
 Operation::retrieved(function() use (&$hydrated):void { $hydrated++; });
 $measure=static function () use (&$hydrated): array {
-    Cache::flush(); $hydrated=0;
+    Cache::flush(); nextRequest(); $hydrated=0;
     DB::connection()->flushQueryLog(); DB::connection()->enableQueryLog();
     $badge=DomainResource::getNavigationBadge();
     $all=DB::connection()->getQueryLog(); DB::connection()->disableQueryLog();

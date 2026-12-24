@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 final readonly class OwnedDomainController
 {
     public function __construct(private OwnedDomains $owners) {}
-    public function index(Request $request)
+    public function index(Request $request) { return AccountPageReads::during(fn()=>$this->list($request)); }
+    private function list(Request $request)
     {
         $raw=$request->query('q');$search=is_string($raw)?trim(substr($raw,0,253)):'';
         // An old link to a status opens the tab that status is under.
