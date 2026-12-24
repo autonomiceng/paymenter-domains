@@ -60,9 +60,7 @@ final class Labels
             if (!UnpaidAcquisitionProof::neverPaid($op)) { return 'Order cancelled: payment recorded'; }
             if (\App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->exists()) { return 'Order cancelled: payment attempted'; }
         }
-        if (\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::acceptanceHold($op)) {
-            return \Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::pending($op) ? self::ACCEPTANCE_RECHECK : 'Not sent: reason not saved';
-        }
+        if (\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::acceptanceHold($op)&&\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::pending($op)) { return self::ACCEPTANCE_RECHECK; }
         // The domain page notice names one step for this hold. The reason names the same one, not Cancel or Release hold.
         if ($op->funding_basis==='complimentary'&&$op->safe_code==='registrar_price_increased') {
             $grants??=Staff::requireView();$costs=$grants->costs;

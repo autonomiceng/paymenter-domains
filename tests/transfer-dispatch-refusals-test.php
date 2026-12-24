@@ -105,11 +105,16 @@ same(1,App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD
 // A failed transfer read retries by itself on the read schedule, as a registration's does.
 $restoreRead=nativeFixtureCheckpoint();$op=$newTransfer(placeholderComFixtureName('refuse-read-placeholder.com'),1);$makeTransfer(1);$state->calls=[];$state->reads=0;$state->premium=null;$r=$engine->execute($op->id);$state->premium=false;
 same(['held','registrar_read_failed'],[$r->state,$r->safe_code],'A failed transfer read keeps its read cause');expect(BalanceRetries::pending($r),'The failed read retries by itself');
-// An acceptance hold on a transfer gets no automatic look, so the words and Release say so.
-$op=$newTransfer(placeholderComFixtureName('refuse-acceptance-placeholder.com'),1);$makeTransfer(1);$state->calls=[];$state->reads=0;$state->funds='1.00';$r=$engine->execute($op->id);$state->funds='100.00';
+// An acceptance hold with no automatic look reads as the same hold does before a claim: its reason, Release and the way to the account's checks.
+$op=$newTransfer(placeholderComFixtureName('refuse-acceptance-placeholder.com'),1);Illuminate\Support\Facades\Auth::setUser($staff);
+$shown=static function(array $row)use($op):array {Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update($row);$notice=RequestFacts::notice($op->fresh());return array_intersect_key($notice,array_flip(['title','action','link','link_label','fallback']));};
+$saved=['state'=>$op->state,'safe_code'=>$op->safe_code];$unclaimed=$shown(['state'=>'held','safe_code'=>'write_acceptance_required']);Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update($saved);
+$makeTransfer(1);$state->calls=[];$state->reads=0;$state->funds='1.00';$r=$engine->execute($op->id);$state->funds='100.00';
 same(['held','registrar_balance_insufficient'],[$r->state,$r->safe_code],'The transfer is held before any send');
-Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>'write_acceptance_required']);$r=$op->fresh();
-Illuminate\Support\Facades\Auth::setUser($staff);$notice=RequestFacts::notice($r);same(['Not sent: reason not saved.','release',null],[$notice['title'],$notice['action'],$notice['link']??null],'A hold with no automatic look claims no cause');
+$claimed=$shown(['safe_code'=>'write_acceptance_required']);$r=$op->fresh();
+expect(BalanceRetries::acceptanceHold($r)&&!BalanceRetries::pending($r),'The hold has a claim behind it and no look ahead');
+same(['release','registrars'],[$claimed['action'],$claimed['link']],'Staff can release it, and get to the account behind it');
+same($unclaimed,$claimed,'An earlier claim does not change what staff read');
 $act($r,'release');same('queued',$r->fresh()->state,'Release readmits the transfer');same(($r->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($r->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Release keeps the claim audit');
 $makeTransfer(1);$state->available=false;$r=$engine->execute($op->id);same(['held','name_unavailable'],[$r->state,$r->safe_code],'Release finds the real answer');$state->available=true;$restoreRead();
 
