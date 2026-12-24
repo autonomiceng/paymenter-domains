@@ -7,18 +7,27 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 final readonly class DomainSheet
 {
     /** The page's sections and their rows, in order. */
-    public const SECTIONS = ['DNS' => ['nameservers', 'dns', 'ds', 'glue'], 'Registration' => ['auto_renew', 'contacts', 'lock', 'privacy', 'auth_code_email']];
+    public const SECTIONS = ['DNS' => ['nameservers', 'dns', 'ds', 'glue'], 'Registration' => ['registrar', 'auto_renew', 'contacts', 'lock', 'privacy', 'auth_code_email']];
     /** Every slot by its key, with its name. The pages print the keys (data-domains-key) on slots and rows alike. */
-    public const SLOTS = ['status' => 'Status', 'expires' => 'Expires', 'renewal_price' => 'Renewal price', 'restore_fee' => 'Restore fee', 'invoice' => 'Invoice', 'due' => 'Due', 'auto_pay' => 'Auto Pay'];
-    /** @param array<string,?string> $slots @param array<string,array<string,?string>> $rows each section's rows @param array<string,?string> $actions every row's, also of one that does not show */
-    private function __construct(private bool $redemption, public array $slots, public array $rows, private array $actions) {}
+    public const SLOTS = ['status' => 'Status', 'expires' => 'Expires', 'returned' => 'Refunded', 'renew_by' => 'Renew online by', 'renewal_price' => 'Renewal price', 'restore_fee' => 'Restore fee', 'invoice' => 'Renewal invoice', 'due' => 'Due', 'auto_pay' => 'Auto Pay'];
+    /** @param array<string,?string> $slots @param array<string,array<string,?string>> $rows each section's rows @param array<string,?string> $actions every row's, also of one that does not show
+     * @param ?string $head the page's one renewal button: pay, renew, support or null @param ?State $status the status word only this page says, null for the domain's own */
+    private function __construct(private bool $redemption, public array $slots, public array $rows, private array $actions, public ?string $head, public ?State $status, public array $headReasons) {}
     /** @param array<string,array> $records by row, what this reader has: its family (RecordFamilies::read), records, progress, the actions granted, and held while none of them opens
-     * @param ?array{action:?string,covers?:?bool} $invoice this expiry's renewal invoice (DomainStates::renewalInvoice), null without one; covers: Auto Pay covers it (DomainStates::autoPay) */
-    public static function of(bool $redemption, array $records, ?array $invoice = null): self
+     * @param ?array{action:?string,covers?:?bool} $invoice this expiry's renewal invoice (DomainStates::renewalInvoice), null without one; covers: Auto Pay covers it (DomainStates::autoPay)
+     * @param ?array{offered:bool,expired:bool,ending:bool,ended:bool,by:bool,support:bool} $renewal what this customer can do about renewing (DomainPage::sheet); null for staff, who have their own buttons and keep the price beside an invoice */
+    public static function of(bool $redemption, array $records, ?array $invoice = null, ?array $renewal = null): self
     {
+        $head = match (true) {
+            $redemption || $renewal === null || $renewal['ending'] && $invoice === null => null,
+            $invoice !== null => $invoice['action'] === 'pay' ? 'pay' : null,
+            $renewal['offered'] => 'renew',
+            default => $renewal['expired'] && $renewal['support'] ? 'support' : null,
+        };
+        $priced = $renewal === null || $invoice === null && !$renewal['ending'] && ($renewal['offered'] || !$renewal['expired']);
         $actions = array_map(fn (string $row) => $redemption ? null : self::opens($row, $records[$row] ?? []), array_combine($all = array_merge(...array_values(self::SECTIONS)), $all));
         $shows = fn (string $row): bool => isset($records[$row]) && match ($row) {
-            'dns', 'auto_renew' => !$redemption,
+            'dns' => !$redemption, 'auto_renew' => !$redemption && !($renewal['expired'] ?? false),
             // A DS record breaks a domain nobody signs, so the row needs a DNS host that can, or a record to remove.
             'ds' => self::known($records[$row]) || !$redemption && in_array($records['dns']['family']['host'] ?? null, ['hosting', 'other'], true),
             // Without a host the way to add one is in the nameserver editor, so the row shows only when that is closed.
@@ -26,9 +35,9 @@ final readonly class DomainSheet
             'privacy' => PrivacyVisibility::SHOWN,
             default => true,
         };
-        return new self($redemption, ['status' => null, 'expires' => null, $redemption ? 'restore_fee' : 'renewal_price' => null,
+        return new self($redemption, ['status' => null, ($renewal['ended'] ?? false) ? 'returned' : 'expires' => null, ...(($renewal['by'] ?? false) && $head !== null ? ['renew_by' => null] : []), ...($redemption ? ['restore_fee' => null] : ($priced ? ['renewal_price' => null] : [])),
             ...($invoice === null ? [] : ['invoice' => $invoice['action']]), ...(($invoice['action'] ?? null) === 'pay' ? ['due' => null] : []), ...(isset($invoice['covers']) ? ['auto_pay' => null] : [])],
-            array_filter(array_map(fn (array $rows) => array_intersect_key($actions, array_flip(array_filter($rows, $shows))), self::SECTIONS)), $actions);
+            array_filter(array_map(fn (array $rows) => array_intersect_key($actions, array_flip(array_filter($rows, $shows))), self::SECTIONS)), $actions, $head, ($renewal['ending'] ?? false) ? State::Ending : null, $head && $renewal['expired'] ? ['expired'] : []);
     }
     /** The editor a row opens, else the hosting panel that holds its records, else support for records on our own nameservers. */
     private static function opens(string $row, array $have): ?string
@@ -45,7 +54,7 @@ final readonly class DomainSheet
         };
     }
     /** How many DNS records wait at the registrar while other nameservers answer, the same for customers and staff. */
-    public static function saved(int $count): string { return ($count ?: 'None').' saved at the registrar'; }
+    public static function saved(int $count, ?string $registrar): string { return ($count ?: 'None').' saved at '.($registrar ?? 'the registrar'); }
     /** A record is on file, or a change to one is under way, failed or was just refused. */
     private static function known(array $have): bool
     {
@@ -56,6 +65,4 @@ final readonly class DomainSheet
     public function shows(string $row): bool { return array_key_exists($row, array_merge(...array_values($this->rows))); }
     /** In redemption only a restore is possible, so the customer page offers its ticket and nothing else. */
     public function offersChanges(): bool { return !$this->redemption; }
-    /** An invoice for this expiry is the way to pay, so a second request has no button beside it. */
-    public function offersRenewal(): bool { return !$this->redemption && !array_key_exists('invoice', $this->slots); }
 }

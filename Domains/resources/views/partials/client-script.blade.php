@@ -205,7 +205,6 @@
             if (!option) return;
             form.querySelector('[data-renewal-expiry]').textContent = option.dataset.expiry;
             form.querySelector('[data-renewal-breakdown]').textContent = option.dataset.breakdown;
-            form.querySelector('[data-renewal-total]').textContent = option.dataset.total;
         };
         select.addEventListener('change', updateRenewal);
         const dialog = form.closest('dialog');

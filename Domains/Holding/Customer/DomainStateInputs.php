@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
-use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
+use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
 /** What DomainStates::project and OwnedDomains::pages read for a set of owned domains, in a fixed number of queries for up to 250 domains.
  * The Domains list loads a batch; the domain page loads its one domain and shares this reader between its parts, staff pages included.
@@ -64,7 +64,11 @@ final class DomainStateInputs
         $missing = array_keys(array_diff_key($domains, $keys));
         if ($missing) { $in->cycles = $in->cycles->union(Operation::whereIn('id', Operation::selectRaw('max(domains_operations.id)')->tap($current)->whereIn('d.id', $missing)->where('action', 'renew')->groupBy('domain_id'))->limit(250)->get()->keyBy('domain_id')); }
         $cycleInvoices = $in->cycles->pluck('invoice_id')->filter()->all();
-        $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])->get()->keyBy('id');
+        // History can name older invoices. Bound those per domain, without dropping the order or current cycle.
+        $renewals = Operation::select('invoice_id')->tap($current)->whereColumn('d.account_fingerprint', 'domains_operations.account_fingerprint')
+            ->where('action', 'renew')->whereNotNull('invoice_id')->orderByDesc('domains_operations.updated_at')->orderByDesc('domains_operations.id')->groupLimit(100, 'domain_id');
+        $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])
+            ->orWhereIn('id', DB::query()->fromSub($renewals, 'renewals')->select('invoice_id'))->get()->keyBy('id');
         $in->items = InvoiceItem::whereIn('invoice_id', $cycleInvoices)->get();
         $in->paid = $in->acquisitions->filter(OwnedDomains::readsOrderMoney(...))->concat($in->cycles->filter->moneyRecorded())->pluck('invoice_id');
         // An unpaid order's payments too: a cancelled order says nothing was charged only when no payment came in or is on its way.
@@ -121,9 +125,18 @@ final class DomainStateInputs
     /** A payment for this invoice is on its way, so there is nothing to pay again. */
     public function paymentProcessing(Invoice $invoice): bool
     { return self::processing($this->transactions,$invoice); }
+    /** When the payment on its way was made, null without one. */
+    public function paymentSubmitted(Invoice $invoice): ?\Carbon\CarbonInterface
+    { return $this->transactions->where('invoice_id',$invoice->id)->firstWhere('status',\App\Enums\InvoiceTransactionStatus::Processing)?->created_at; }
     /** The same rule on rows the caller read or locked. */
     public static function processing(Collection $transactions, Invoice $invoice): bool
     { return $transactions->where('invoice_id',$invoice->id)->contains('status',\App\Enums\InvoiceTransactionStatus::Processing); }
+    /** What a renewal invoice still asks for, as its own page counts it, from the batch. */
+    public function left(Invoice $invoice): string
+    {
+        foreach (['items' => $this->items, 'transactions' => $this->transactions] as $name => $rows) { $invoice->setRelation($name, $rows->where('invoice_id', $invoice->id)->values()); }
+        return MoneyDisplay::charge((string) $invoice->remaining, $invoice->currency_code);
+    }
     /** Invoice ids with a payment that succeeded or is processing, for OwnedDomains::order. */
     public function paying(): array { return $this->paying; }
     /** Money of the orders and renewals that recorded a return, and of $more invoices, each read once for the page (InvoiceMoney::reader). */

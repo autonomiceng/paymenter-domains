@@ -43,7 +43,7 @@ $assertRenewalForm=static function(string $html)use($d):void {
 };$assertRenewalForm($html);
 $form=storefrontDom($html);$options=$form->query('//select[@id="renew-years"]/option');
 same(['1'],array_map(fn($option)=>$option->getAttribute('value'),iterator_to_array($options)),'Owner form offers exactly the supported annual term');
-$option=$options->item(0);$total=$option?->getAttribute('data-total');expect($total!==''&&str_starts_with(trim($option->textContent),TermChoice::years(1))&&str_ends_with(trim($option->textContent),$total),'Owner form visibly pairs the term and its exact total');
+$option=$options->item(0);expect(str_starts_with(trim($option->textContent),TermChoice::years(1))&&preg_match('/\$[0-9]+\.[0-9]{2}$/',trim($option->textContent))===1,'Owner form visibly pairs the term and its exact total');
 foreach (range(2,10) as $years) { same(0,$form->query('//select[@id="renew-years"]/option[@value="'.$years.'"]')->length,'Unsupported longer term is not offered'); }
 
 // Term bounds and malformed input refuse before or at billing; none creates debt.
@@ -98,11 +98,11 @@ same($before,$ledger(),'An outdated form creates no invoice');
 // Success sends the owner to the invoice; duplicates return the same invoice.
 $first=$req($d,['years'=>'1']);$stale=clone $first;$response=$controller->renew($first,$d->id);
 $op=Operation::where('domain_id',$d->id)->where('action','renew')->sole();$invoice=Invoice::findOrFail($op->invoice_id);
-same(route('invoices.show',$invoice),$response->getTargetUrl(),'Owner lands on the renewal invoice');
+same(route('invoices.show',['invoice'=>$invoice,'pay'=>1]),$response->getTargetUrl(),'Owner lands on the renewal invoice');
 StoredWait::unpaid($op,'pending')->check('Requested term, due date and owner recorded');same([1,'2027-10-11',(int)$user->id,'pending'],[(int)$op->term,$invoice->due_at->format('Y-m-d'),(int)$invoice->user_id,$invoice->status],'Requested term, due date and owner recorded');
 same('Domain renewal: owner-renew-placeholder.com (1 year, Oct 18, 2027 to Oct 18, 2028)',$invoice->items->sole()->description,'Invoice names the requested term');
 $replay(fn()=>$controller->renew($stale,$d->id));$issued=$ledger();
-same(route('invoices.show',$invoice),$controller->renew($req($d,['years'=>'1']),$d->id)->getTargetUrl(),'Fresh duplicate returns the same invoice');
+same(route('invoices.show',['invoice'=>$invoice,'pay'=>1]),$controller->renew($req($d,['years'=>'1']),$d->id)->getTargetUrl(),'Fresh duplicate returns the same invoice');
 same($issued,$ledger(),'Duplicate submit creates no second invoice');
 $refused($d,['years'=>'3'],'This domain already has a renewal invoice for a different term. Pay that invoice, or contact support to change it.');
 same($issued,$ledger(),'Different term on an issued cycle creates no invoice');
@@ -111,7 +111,7 @@ $issuedPage=domainPage($page($d));$noRenewalForm($page($d),$d,'Issued page has n
 same([[route('invoices.show',$invoice)],['2027-10-11']],[$issuedPage['invoice']['links'],$issuedPage['due']['dates']],'Issued page links the invoice, with its due date');
 $setting('domains_manual_renewals_enabled',false);
 same(['invoice'=>route('invoices.show',$invoice)],$owners->present($d->fresh())->renewNow,'Off retains the issued-invoice link');
-same(route('invoices.show',$invoice),$controller->renew($req($d,['years'=>'1']),$d->id)->getTargetUrl(),'Turning requests off still returns the issued invoice');
+same(route('invoices.show',['invoice'=>$invoice,'pay'=>1]),$controller->renew($req($d,['years'=>'1']),$d->id)->getTargetUrl(),'Turning requests off still returns the issued invoice');
 same($issued,$ledger(),'Off duplicate creates nothing');$setting('domains_manual_renewals_enabled',true);
 
 // Auto-renew off: billing refuses manual requests for a stopped renewal, so the page offers none; turning it on restores the form.
@@ -190,7 +190,7 @@ DB::table(Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSch
 DB::table('invoice_items')->whereIn('id',$copyItems)->delete();DB::table('invoices')->whereIn('id',$copyInvoices)->delete();
 $response=$controller->renew($req($d,['years'=>'1']),$d->id);$replacement=Operation::where('domain_id',$d->id)->where('action','renew')->orderByDesc('id')->first();
 $replacementUrl=route('invoices.show',Invoice::findOrFail($replacement->invoice_id));
-same([$op->operation_key.':replacement:1',1,$replacementUrl],[$replacement->operation_key,(int)$replacement->term,$response->getTargetUrl()],'Replacement request lands on its own invoice');
+same([$op->operation_key.':replacement:1',1,$replacementUrl.'?pay=1'],[$replacement->operation_key,(int)$replacement->term,$response->getTargetUrl()],'Replacement request lands on its own invoice');
 same(['invoice'=>$replacementUrl],$cycle(),'Replacement cycle links its invoice');
 $savedTime=$clock->instant;$rawReplacement=$replacement->getRawOriginal();
 $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');
@@ -222,7 +222,7 @@ foreach ([true,false] as $autoRenew) {
     same(['terms'=>[1],'order_by'=>'2027-10-17'],array_intersect_key($billing->renewalChoices($lastDay),['terms'=>1,'order_by'=>1,'late'=>1]),'Last-day preview: '.($autoRenew?'On':'Off'));
     $response=$controller->renew($req($lastDay,['years'=>'1']),$lastDay->id);
     $lastOp=Operation::where('domain_id',$lastDay->id)->where('action','renew')->sole();$lastInvoice=Invoice::findOrFail($lastOp->invoice_id);
-    same(route('invoices.show',$lastInvoice),$response->getTargetUrl(),'Last-day POST accepts annual request');
+    same(route('invoices.show',['invoice'=>$lastInvoice,'pay'=>1]),$response->getTargetUrl(),'Last-day POST accepts annual request');
     same('2027-10-17',$lastInvoice->due_at->format('Y-m-d'),'Late invoice is due today');
     same($lastInvoice->id,$billing->invoice($lastDay->id,$user,1)->id,'Late duplicate reuses invoice');
     if($autoRenew){same($lastInvoice->id,$billing->invoice($lastDay->id)->id,'Scheduled billing reuses late manual cycle');}
@@ -230,7 +230,8 @@ foreach ([true,false] as $autoRenew) {
     same(1,Operation::where('domain_id',$lastDay->id)->where('action','renew')->count(),'One late cycle invoice');
     $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');$before=$ledger();
     same(['status'=>'review'],$owners->present($lastDay->fresh())->renewNow,'Expiry hides the payment link and shows review until the debt closes');
-    $html=$page($lastDay);expect(!str_contains($html,route('invoices.show',$lastInvoice)),'Expiry page has no invoice link');
+    $expired=domainPage($page($lastDay));
+    same([false,[],[route('invoices.show',$lastInvoice)]],[isset($expired['pay']),$expired['invoice']['links'],collect($expired['history'])->firstWhere('state','invoiced')['links']??[]],'Expiry keeps the issued invoice in History with no payment action');
     same('pending',$lastInvoice->fresh()->status,'Owner page leaves pending debt unchanged');
     $refused($lastDay,['years'=>'2'],'This domain is too close to its expiry date to renew online. Contact support to renew it.');
     same($before,$ledger(),'Expired duplicate and page are read-only');

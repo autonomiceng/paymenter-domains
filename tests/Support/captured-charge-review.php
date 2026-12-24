@@ -36,7 +36,7 @@ $review = static function ($d) use ($ports, $clock): void {
         'enom_bulk_bucket_2', $clock->now(), $clock->now()->modify('+30 days'))]), $ports->readOffers($q, Context::Staff)[0]->revision);
     $choices = $GLOBALS['billing']->renewalChoices($d);
     same([1, 2], $choices['terms'], 'Normal owner panel offers reviewed Enom TEST two-year renewal');
-    same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::total($choices['next_annual'], 2), $choices['lines'][2]['total'], 'Panel charges twice annual sell price');
+    same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::total($choices['lines'][1]['total'], 2), $choices['lines'][2]['total'], 'Panel charges twice annual sell price');
 };
 
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);

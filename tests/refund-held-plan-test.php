@@ -130,7 +130,7 @@ $equal(['amount'=>PricingRule::decimal($gross-100),'currency'=>'USD'],$refunds->
 $plan=MoneyFacts::returnOf($op->fresh());
 $equal('account_credit',$plan['to'],'Credit-only fallback destination is account credit');
 $equal($gross-100,$plan['minor'],'Credit-only plan amount equals held funds');
-$equal(true,str_contains((string)(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($op->domain->fresh(),$op->fresh(),null)['credit']??''),Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($gross-100)),'The customer page shows the recorded partial credit');
+$equal($gross-100,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($op->domain->fresh(),$op->fresh(),null)['money'][2]??null,'The customer page shows the recorded partial credit');
 $equal([$first->id=>100,$second->id=>$gross-200],$plan['paid'],'Credit-only plan retains exact held receipt shares');
 $equal($before+$gross-100,$balance(),'Credit-only fallback credits exactly the held amount');
 $funding=MoneyFacts::stored($op);

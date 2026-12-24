@@ -80,13 +80,18 @@ foreach (['enom' => '$299.99', 'namesilo' => '$83.99'] as $registrar => $fee) {
         // After the last day a renewal needs a late quote on the customer's invoice, so staff get no free one.
         $renew = $registrar === 'enom' ? ['renew' => 'offered'] : [];
         $shown = ['renewal_price' => ['$20.00'], ...$day, 'auto_renew' => 'shown'];
-        $expected["$registrar $state"] = $state === 'Redemption' ? [$restore, $restore] : [[...$shown, ...$renew], [...$shown, ...($state === 'Active' ? $renew : [])]];
+        $expected["$registrar $state"] = match ($state) {
+            'Redemption' => [$restore, $restore],
+            // The owner only sees a late price when renewal is offered. Staff keep the annual price and preference.
+            'Expired' => [$renew ? ['renewal_price' => ['$20.00'], ...$day, ...$renew] : $day, $shown],
+            'Active' => [[...$shown, ...$renew], [...$shown, ...$renew]],
+        };
         $actual["$registrar $state"] = $pages();
     }
 }
 expect($owners->present($d->fresh())->autoRenew === [], 'Redemption offers no Auto-renew change');
 commerceReject(fn () => (new Paymenter\Extensions\Servers\Domains\Renewal\Cycle\OwnerAutoRenew($clock))->set($customer, $d->id, false));
-same($expected, $actual, 'Each state shows one price, the same to the customer and to staff, from the registrar that holds the domain');
+same($expected, $actual, 'The customer and staff see the applicable price and actions for each registrar and state');
 
 // Tax applies to each price.
 $tax = TaxRate::create(['name' => 'Synthetic tax', 'country' => 'all', 'rate' => 10]);

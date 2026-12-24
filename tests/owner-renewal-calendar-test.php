@@ -19,7 +19,7 @@ foreach ([true,false] as $autoRenew) {
     same(['terms'=>[1,2],'order_by'=>'2027-10-17'],array_intersect_key($billing->renewalChoices($lastDay),['terms'=>1,'order_by'=>1,'late'=>1]),'Last-day preview: '.($autoRenew?'On':'Off'));
     $response=$controller->renew($req($lastDay,['years'=>'2']),$lastDay->id);
     $lastOp=Operation::where('domain_id',$lastDay->id)->where('action','renew')->sole();$lastInvoice=Invoice::findOrFail($lastOp->invoice_id);
-    same(route('invoices.show',$lastInvoice),$response->getTargetUrl(),'Last-day POST accepts two-year request');
+    same(route('invoices.show',['invoice'=>$lastInvoice,'pay'=>1]),$response->getTargetUrl(),'Last-day POST accepts two-year request');
     same('2027-10-17',$lastInvoice->due_at->format('Y-m-d'),'Late invoice is due today');
     same($lastInvoice->id,$billing->invoice($lastDay->id,$user,2)->id,'Late duplicate reuses invoice');
     if($autoRenew){same($lastInvoice->id,$billing->invoice($lastDay->id)->id,'Scheduled billing reuses late manual cycle');}
@@ -28,7 +28,8 @@ foreach ([true,false] as $autoRenew) {
     $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');$before=$ledger();
     same(['status'=>'review'],$owners->present($lastDay->fresh())->renewNow,'Expiry hides the payment link and shows review until the debt closes');
     storefrontViews();app('view')->getFinder()->flush();
-    $html=$page($lastDay);expect(!str_contains($html,route('invoices.show',$lastInvoice))&&!str_contains($html,'Pay invoice'),'Expiry page has no invoice link');
+    $expired=domainPage($page($lastDay));
+    same([false,[],[route('invoices.show',$lastInvoice)]],[isset($expired['pay']),$expired['invoice']['links'],collect($expired['history'])->firstWhere('state','invoiced')['links']??[]],'Expiry keeps the issued invoice in History with no payment action');
     same('pending',$lastInvoice->fresh()->status,'Owner page leaves pending debt unchanged');
     $refused($lastDay,['years'=>'2'],'This domain is too close to its expiry date to renew online. Contact support to renew it.');
     same($before,$ledger(),'Expired duplicate and page are read-only');

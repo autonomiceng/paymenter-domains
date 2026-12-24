@@ -11,6 +11,9 @@ final class CustomerValues
     public static function state(?string $state): State
     { return State::forKey(StatusPill::key($state)) ?? State::UnderReview; }
 
+    /** A bare number needs a label. Named invoices keep their own prefix unless a sentence introduces them. */
+    public static function invoice(string $number, string $prefix = ''): string
+    { return ctype_digit($number) ? 'Invoice #'.$number : $prefix.$number; }
     /** Unpaid already says the invoice needs payment. Keep any more specific reason. */
     private static function statusReason(?string $reason): ?string
     { return $reason === DomainStatus::STATES['awaiting_payment'][1] ? null : self::sentence($reason); }
@@ -23,10 +26,11 @@ final class CustomerValues
     }
 
     /** The state an OwnedDomain carries as its DomainStatus label (the DTO keeps the label, not the key). */
-    public static function labelled(string $label, ?string $reason = null, ?string $record = null): ?Value
+    public static function labelled(State|string $label, ?string $reason = null, ?string $record = null): ?Value
     {
+        if ($label instanceof State) { return Value::state($label, Reader::Customer, self::sentence($reason), $record); }
         foreach (DomainStatus::SET as $key => [$word]) {
-            if ($word === $label) { return Value::state(State::forKey($key), Reader::Customer, self::statusReason($reason), $record); }
+            if ($word === $label) { return Value::state(State::forKey($key), Reader::Customer, self::sentence($reason), $record); }
         }
         return null;
     }

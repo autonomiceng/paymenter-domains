@@ -37,7 +37,7 @@ foreach([[StoredWait::seed('payment'),'domain.awaiting_payment','>Unpaid<','prog
 $serviceStatus=DB::table('services')->where('id',$d->service_id)->value('status');DB::table('domains_operations')->where('id',$acq->id)->update(StoredWait::seed('payment'));DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']);
 // An order not yet registered has no expiry, so the row reads the cancelled order, not a date.
 $expiresAt=DB::table('domains_domains')->where('id',$d->id)->value('provider_expires_at');DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>null]);
-$entry=$r->one($owner,$d->id,$now+62);same(['cancelled','cancelled','Order cancelled',null],[$entry->order['state']??null,$entry->statusState,$entry->statusReason,$entry->expiry],'List closes an unpaid order on a cancelled service as a plain cancel');
+$entry=$r->one($owner,$d->id,$now+62);same(['cancelled','cancelled',null,null],[$entry->order['state']??null,$entry->statusState,$entry->statusReason,$entry->expiry],'List closes an unpaid order on a cancelled service as a plain cancel');
 $row=Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::expires($entry);same([false,null,null],[$row['missing'],$row['cause']??null,$row['tone']??null],'An unpaid cancel has no Missing mark and no Contact support');
 DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>$expiresAt]);
 DB::table('services')->where('id',$d->service_id)->update(['status'=>$serviceStatus]);

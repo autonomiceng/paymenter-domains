@@ -34,7 +34,7 @@ final readonly class OwnerRenewalController
             try { $status=OwnedDomains::renewalCycle($d)['status']??null; } catch (\Throwable) { $status=null; }
             return $this->failed($domain,self::refusal($e,$status)); }
         if (!$invoice) { return $this->failed($domain,self::UNAVAILABLE); }
-        return redirect()->route('invoices.show',$invoice);
+        return redirect()->route('invoices.show',['invoice'=>$invoice,'pay'=>1]);
     }
     /** Owner copy for billing refusals; status is this cycle's owner status. Internal reasons and messages never reach the page. */
     public static function refusal(\Throwable $e,?string $status=null): string

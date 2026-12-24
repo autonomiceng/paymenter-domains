@@ -10,28 +10,32 @@ final class RenewalPayment
      * @return array{text:string,link:?string} */
     public static function ownerLine(OwnedDomain $domain, bool $on): array
     {
-        $invoices = $on && $domain->invoicesScheduled;
-        $text = self::setting($invoices, $domain->complimentary, $domain->autoPay ? (string) $domain->autoPayMethod : null, 'your');
-        if (!$invoices || $domain->complimentary || !isset($domain->actions['autoPay'])) { return ['text' => $text, 'link' => null]; }
-        if ($domain->autoPay) { return ['text' => $text, 'link' => 'Auto Pay']; }
+        if ($on && !$domain->invoicesScheduled) { return ['text' => 'Auto-renew resumes when we restart renewal invoices.', 'link' => null]; }
+        // An issued invoice says in its own slots how it is paid.
+        if (!$on || $domain->complimentary || DomainPage::invoiceState($domain) !== null) { return ['text' => '', 'link' => null]; }
+        $pays = isset($domain->actions['autoPay']);
+        if ($domain->autoPay) { return ['text' => self::setting(true, false, (string) $domain->autoPayMethod, 'your'), 'link' => $pays ? 'Auto Pay' : null]; }
         // Manage while the account switch is On, so the link never offers to turn on what is already on.
-        $link = $domain->autoPayAccount ? 'Manage Auto Pay' : 'Turn on Auto Pay';
-        return ['text' => $text.' '.$link, 'link' => $link];
+        $link = $pays ? ($domain->autoPayAccount ? 'Manage Auto Pay' : 'Turn on Auto Pay') : null;
+        return ['text' => rtrim('We’ll email you an invoice. '.$link), 'link' => $link];
     }
-    /** The same words for the customer and staff, empty when complimentary: Renewal price says that. $invoices: renewal invoices go out by themselves. $method: the linked method's saved name, null without one. */
+    /** The customer turned Auto-renew off and we paused renewal invoices, so turning it on would do nothing yet. */
+    public static function turnOnPaused(OwnedDomain $domain): bool
+    { return $domain->autoRenew !== [] && !$domain->autoRenew['enabled'] && !$domain->invoicesScheduled; }
+    /** How it is set, for staff; the customer reads the same words for a linked method. Empty when complimentary: Renewal price says that. $invoices: renewal invoices go out by themselves. $method: the linked method's saved name, null without one. */
     public static function setting(bool $invoices, bool $complimentary, ?string $method, string $whose = 'the'): string
     {
         return match (true) {
             !$invoices => 'Automatic renewal invoices are off.',
             $complimentary => '',
             $method === null => 'Auto Pay isn’t set up for this domain.',
-            default => 'Auto Pay is set to use '.self::method(trim($method), $whose).'.',
+            default => 'Auto Pay uses '.self::method(trim($method), $whose).'.',
         };
     }
     /** What turning Auto-renew off does, for its dialog. After expiry it says when the domain expired and no longer asks to renew it. */
     public static function offRisk(OwnedDomain $domain): string|HtmlString
     {
-        $invoice = $domain->invoiceLink['name'] ?? null; $past = $domain->daysLeft < 0; $expires = $domain->name.($past ? ' expired' : ' expires').($domain->expiry ? ' on '.StaffTime::day($domain->expiry) : '');
+        $invoice = CustomerValues::invoice($domain->invoiceLink['name'] ?? ''); $past = $domain->daysLeft < 0; $expires = $domain->name.($past ? ' expired' : ' expires').($domain->expiry ? ' on '.StaffTime::day($domain->expiry) : '');
         $link = static fn (string $text, ?string $url): string => $url === null ? e($text) : '<a class="domains-a" href="'.e($url).'">'.e($text).'</a>';
         return match (true) {
             ($domain->autoRenew['invoice'] ?? null) === 'cancel' => $past ? $expires.'. We’ll cancel '.$invoice.'.' : 'We’ll cancel '.$invoice.'. '.$expires.'.',
@@ -47,6 +51,6 @@ final class RenewalPayment
     {
         if (preg_match('/^link\b/i', $method)) { return $whose.' Link wallet'; }
         return preg_match('/^(?:card|visa|mastercard|amex|american express|discover|jcb|diners(?: club)?|unionpay|cartes bancaires|eftpos(?: au)?) (?:(?:\*{4}|•{4})\h+|ending )([0-9]{4})$/iuD', $method, $last)
-            ? 'the card ending '.$last[1] : $whose.' saved payment method';
+            ? 'the card ending in '.$last[1] : $whose.' saved payment method';
     }
 }

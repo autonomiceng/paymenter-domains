@@ -19,7 +19,7 @@ $summary=static fn(string $name,array $states,array $extra=[])=>new DomainSummar
 // case => [summary states, summary extras, resolved state, expected pill, expected reason]
 $cases=[
     'active'=>[['domain.active','adopt.provenance'],[],'active','Active',null],
-    'expiring'=>[['domain.active','adopt.renewal_off'],['expiry'=>$soon,'renewalOff'=>true],'renewal_off_expiring','Action required','Auto-renew off'],
+    'expiring'=>[['domain.active','adopt.renewal_off'],['expiry'=>$soon,'renewalOff'=>true],'active','Active',null],
     'auto-renew-on-soon'=>[['domain.active'],['expiry'=>$soon],'active','Active',null],
     'no-expiry'=>[['domain.review'],['expiry'=>null],'active_no_expiry','Under review','Expiry missing'],
     'expired'=>[['domain.expired'],['expiry'=>$today],'expired','Expired',DomainStatus::LATE],

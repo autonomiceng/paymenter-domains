@@ -31,9 +31,8 @@ $reviewed=static function(Operation $saved,string $label)use($owners,$user,$cloc
     $quiet(function()use($saved,$label,$owners,$user,$clock,$reviewText,&$failures){
         same($reviewText,ReceiptReturns::summary($saved->fresh()),$label.': staff summary needs a check');
         $dto=$owners->present($saved->domain->fresh());
-        same($reviewText[1],$dto->order['return']??null,$label.': customer reads the review wording');
-        $note=DomainPage::expires($dto,null,null)['note']??'';
-        if(preg_match('/refunded|account credit|returning what you paid/',$note)){$failures[]=$label.': expiry note claims a return';}
+        $slots=DomainPage::slots($dto,null,null);
+        same(['review',['invoice'],route('invoices.show',App\Models\Invoice::findOrFail($saved->invoice_id))],[$dto->order['money'][0]??null,array_keys($slots),$slots['invoice']['url']??null],$label.': the owner can check the invoice without a claimed return');
         $now=$clock->now()->getTimestamp();$summaries=new DomainSummaries;
         expect($summaries->one($user,$saved->domain_id,$now)!==null,$label.': single summary exists');
         $row=$summaries->listed($user,$now)['managed:'.$saved->domain_id]??null;
@@ -73,28 +72,21 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         $reads=MoneyReceiptGateway::$projectionCalls;$quiet(fn()=>\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id),$action.': advisory money'); expect(MoneyReceiptGateway::$projectionCalls>$reads,'Advisory money uses the projection');
     }
     $money=$nativeMoney();$sends=MoneyReceiptGateway::$sends;
-    for($repeat=0;$repeat<2;$repeat++){$quiet(function()use(&$failures,&$html,&$dto,&$slots,&$expires,$owners,$saved,$expected,$action,$index,$user,$clock,$total){
+    for($repeat=0;$repeat<2;$repeat++){$quiet(function()use(&$failures,&$html,&$dto,&$slots,$owners,$saved,$expected,$action,$index,$user,$clock,$total,$bridge){
         $dto=$owners->present($saved->domain->fresh());
-        same($expected==='credited'?ReceiptReturns::credited($total):null,$dto->order['credit']??null,'Only recorded account credit shows, with its amount: '.($expected??'no payment'));
-        $expires=Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::expires($dto,null,null);
-        if(($expires['value']??null)===null||$expires['missing']){$failures[]=$action.':'.$index.': rejected expiry lost after return';}
-        $html=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>null])->render();$dom=storefrontDom($html);$slots=domainPage($html);
-        if([$slots['expires']['value'],$slots['expires']['dates']]!==[$expires['value'],[]]){$failures[]=$action.':'.$index.': real Blade lacks rejected expiry';}
-        if($dom->query('//dd/span[contains(@class,"domains-sub") and not(normalize-space())]')->length){$failures[]=$action.':'.$index.': empty expiry subline';}
-        expect(array_intersect(['renewal_price','restore_fee','invoice','due'],array_keys($slots))===[],'Rejected acquisitions offer no future renewal and no renewal payment');
+        same($expected==='credited'?['credited',0,$total,0]:($expected===null?null:['sent',0,$bridge,$total-$bridge]),$dto->order['money']??null,'The order says where its payment is: '.($expected??'no payment'));
+        $html=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>null])->render();$slots=domainPage($html);
+        if([isset($slots['returned']),isset($slots['expires'])]!==[$expected!==null,false]){$failures[]=$action.':'.$index.': one slot for the money, none for an expiry';}
+        expect(array_intersect(['renewal_price','restore_fee','due'],array_keys($slots))===[]&&isset($slots['invoice'])===($dto->status==='Under review'),'Rejected acquisitions offer no future renewal and no renewal payment');
         $summaries=new DomainSummaries;$now=$clock->now()->getTimestamp();
         foreach(['single'=>$summaries->one($user,$saved->domain_id,$now),'list'=>$summaries->listed($user,$now)['managed:'.$saved->domain_id]??null] as $kind=>$summary){
             expect($summary!==null,'Rejected acquisition has a '.$kind.' summary');
             $renew=DomainListRow::renewal($summary);expect($renew['value']!=='On'&&$renew['note']===null,'Rejected acquisition '.$kind.' row has no On price or renewal promise');
         }
-        if(in_array($expected,['split','returned'],true)){same(false,$dto->order['returned']??null,'A pending gateway plan is not shown as finished');}
     },$action.':'.$index.': render');}
     same($money,$nativeMoney(),'Repeated projection changes no native money history');same($sends,MoneyReceiptGateway::$sends,'Rendering never sends a return');
     same($record,MoneyFacts::returnRecords($saved->fresh())['refund']??null,'Rendering never rewrites retained allocation authority');
-    if($expected===null){
-        if($action==='transfer'){expect($expires['note']!==''&&str_contains($slots['expires']['text'],$expires['note']),'Note-only rejected transfer remains visible');}
-        else{config(['domains.support_url'=>'https://support.example.test/domains']);$supportOnly=view('domains::management.owner-slots',['domain'=>$dto,'summary'=>null,'support'=>'https://support.example.test/domains'])->render();same(1,count(domainPage($supportOnly)['expires']['links']),'Support-only rejected registration remains visible');config(['domains.support_url'=>null]);}
-    }
+    if($expected===null){same([$action==='transfer',true],[DomainPage::stays($dto)!==null,DomainPage::notice($dto,'/tickets/create')!==null],'A refusal without money still says the way on');}
     if(in_array($expected,['split','returned'],true)){
         // A return field no reader accepts; credit rows unlike their shares are covered by money-invariant-test.php.
         $faults=['unreadable'=>['unreadable']];
@@ -105,9 +97,8 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         MoneyFacts::restore($saved,$raw);
         foreach($plan['allocations']as$allocation){MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($op->invoice_id),$allocation['key']);}
         $refunds->creditRejected($op->id);
-        [$done,$completed]=$quiet(fn()=>[$done=$owners->present($saved->domain->fresh()),DomainPage::expires($done,null,null)],$action.':'.$index.': completed render');
-        if(($completed['value']??null)!==($action==='transfer'?'Not transferred':'Not registered')){$failures[]=$action.':'.$index.': completed return loses rejection';}
-        expect(($done->order['returned']??false)&&str_contains($done->order['return']??'',Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($total-$bridge)),'A completed gateway return is finished and shows its recorded card amount');
+        $done=$quiet(fn()=>$owners->present($saved->domain->fresh()),$action.':'.$index.': completed render');
+        same([$bridge?'returned':'refunded',$total-$bridge,$bridge,0],$done->order['money']??null,'A completed gateway return is finished and shows its recorded card amount');
         $money=$nativeMoney();$allocations=MoneyFacts::evidence($op->fresh());$sends=MoneyReceiptGateway::$sends;
         $refunds->creditRejected($op->id);$quiet(fn()=>$owners->present($saved->domain->fresh()),$action.':'.$index.': repeated completed render');
         same([$money,$allocations,$sends],[$nativeMoney(),MoneyFacts::evidence($op->fresh()),MoneyReceiptGateway::$sends],'Completed recovery and render preserve money and allocations');

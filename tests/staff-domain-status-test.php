@@ -102,7 +102,7 @@ $invoiced=static function(Domain $d, string $status, ?int $owner=null): Domain {
 $credited=$invoiced($row('registration_rejected','register','rejected','refund_approved'),'paid');$creditedOp=$credited->latestAcquisition;
 $paid=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$creditedOp->invoice_id,'amount'=>'10.00','fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
 MoneyFacts::retain($creditedOp,MoneyFacts::credit(MoneyFacts::creditOf($creditedOp),[$paid=>1000]));
-$cases['credited order']=[$credited->fresh(),'cancelled','Cancelled','Order cancelled.'];
+$cases['credited order']=[$credited->fresh(),'cancelled','Cancelled',null];
 $cases['order: unpaid invoice']=[$invoiced($row('registration_pending','register','waiting'),'pending'),'awaiting_payment','Unpaid',null];
 $cases['order: paid invoice of another customer']=[$invoiced($row('registration_pending','register','waiting'),'paid',999),'awaiting_payment','Unpaid',null];
 $cases['order: paid, nothing left for the customer']=[$invoiced($row('registration_pending','register','waiting'),'paid'),'pending_registration','Pending registration','Registration in progress.'];
@@ -299,10 +299,6 @@ $link=OperationResource::getUrl('view',['record'=>$unfixedOriginal->id]);
 same($link,$columns['note']->record($records[$unfixed->id])->getUrl(),'The note opens the request that needs the work');
 expect(in_array($link,array_merge(...array_column(domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$unfixed->id])->html())['notices'],'links')),true),'The status notice links to the request that needs the work');
 same(null,$columns['note']->record($records[$one->id])->getUrl(),'No request link when there is nothing to open');
-// Auto-renew off near expiry reads as the customer sees it, and the filter finds it.
-$soon=$row('active','transfer','succeeded',null,10); $soon->forceFill(['renewal_policy'=>['owner_auto_renew'=>false]])->saveQuietly();
-same(['Action required','Auto-renew off'],array_values(array_intersect_key(DomainDecisions::status($soon->fresh()),['label'=>1,'reason'=>1])),'Auto-renew off near expiry');
-expect(in_array($soon->id,$ids('action_required'),true),'The status filter reads auto-renew off');
 // A list row is amber when its sync stopped, so its note says so too. The same request on a healthy domain stays as it is.
 $job=['reason'=>null,'step'=>'Registrar request needs a check. Check request #9.','act'=>true,'request'=>9];
 $stoppedNote=DomainDecisions::note($job,'failed');$healthyNote=DomainDecisions::note($job,null);

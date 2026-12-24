@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DnsFacts,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement,ManagementForms,OwnerFormValidation,OwnerPorts};
@@ -20,7 +20,7 @@ final readonly class OwnedDnsController
     public function __construct(private OwnedDomains $owners, private DomainManagement $management, private OwnerPorts $ports) {}
     public function show(Request $request,int $domain)
     {
-        $d=$this->owners->owned($request->user(),$domain);$page=DnsPage::of($d,$this->owners->present($d),$request->integer('sent'));
+        $d=$this->owners->owned($request->user(),$domain);$page=DnsFacts::page($this->owners,$d,$request->integer('sent'));
         // No list to show, or it is not the one in use: the domain page says why.
         if (!$page) { return redirect()->route('domains.domains.show',$domain); }
         $entry=$page->entry($request->query('edit'));
@@ -37,7 +37,7 @@ final readonly class OwnedDnsController
     {
         $d=$this->owners->owned($request->user(),$domain);$context='owner:'.$domain.':dns';$nonce=FormKeys::verify($request,$context);
         if (DepartureChecks::dnsStopped($d)!==null) { return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>DepartureChecks::DNS_SAVE_STOPPED]); }
-        $page=DnsPage::of($d,$this->owners->present($d));$row=$old=null;$type='A';$delete=false;
+        $page=DnsFacts::page($this->owners,$d);$row=$old=null;$type='A';$delete=false;
         if (!$page) { return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>UnexpectedError::CUSTOMER]); }
         try {
             // Text records keep their spaces, so the body is read as it was sent.

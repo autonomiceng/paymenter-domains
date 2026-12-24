@@ -51,7 +51,7 @@ $scenario('Manual renewal issues a native invoice and extends only after it is p
     $form = $ownerForm($user, $page.'?edit=renew', $url);
     $payment = $http->post($url, [...$form, 'years' => '1'])->assertSessionHasNoErrors();
     $invoice = Invoice::whereBelongsTo($user)->where('status', 'pending')->sole();
-    $payment->assertRedirect(route('invoices.show', $invoice));
+    $payment->assertRedirect(route('invoices.show', ['invoice' => $invoice, 'pay' => 1]));
     same(13.0, (float) $invoice->total, 'One annual renewal at published retail');
     $tick();
     same(['active', 'pending', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Unpaid renewal cannot extend the domain');

@@ -23,13 +23,11 @@ final class DomainStatus
      * Staff read their step in the reason line; customers have none. Staff must act, so it is amber. state => tone */
     public const STOPPED = ['registration_held' => 'warning', 'registration_unconfirmed' => 'warning'];
     /** Internal state => [status key, default reason line]. Domain status column values, request states seen on a domain,
-     * derived states: renewal_off_expiring (auto-renew off, expiry within 30 days),
-     * active_no_expiry (active without a confirmed expiry), expires_today and setup_required (held until the customer finishes setup). */
+     * derived states: active_no_expiry (active without a confirmed expiry), expires_today and setup_required (held until the customer finishes setup). */
     public const STATES = [
         'active' => ['active', null], 'registration_pending' => ['pending_registration', null], 'transfer_pending' => ['pending_transfer', null],
         'registration_held' => ['pending_registration', null], 'registration_unconfirmed' => ['pending_registration', null],
         'awaiting_payment' => ['awaiting_payment', 'Invoice not paid'], 'awaiting_code' => ['action_required', 'Auth code needed'],
-        'renewal_off_expiring' => ['action_required', 'Auto-renew off'],
         'setup_required' => ['action_required', 'Finish setup'],
         'departure_suspected' => ['under_review', 'Not in our registrar account'],
         'needs_review' => ['under_review', null], 'adoption_pending' => ['under_review', 'Import not confirmed'],

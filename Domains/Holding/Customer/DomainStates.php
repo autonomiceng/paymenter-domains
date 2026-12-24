@@ -25,7 +25,7 @@ final class DomainStates
         return [$reason === 'deleted' ? 'departed_deleted' : 'departed', isset(HoldingDeparture::REASONS[$reason]) ? rtrim(HoldingDeparture::REASONS[$reason], '.') : null];
     }
     /** @return array{0:string,1:?string} */
-    public static function managed(Domain $d, ?Operation $op, ?int $daysLeft, bool $renewalOff): array
+    public static function managed(Domain $d, ?Operation $op, ?int $daysLeft): array
     {
         if ($d->adoptionPending()) { return ['adoption_pending', null]; }
         try { if (DepartureChecks::suspected($d)) { return ['departure_suspected', null]; } }
@@ -47,9 +47,14 @@ final class DomainStates
             $daysLeft === null => ['active_no_expiry', null],
             $daysLeft < 0 => [RenewalRedemption::current($d) ? 'redemption' : 'expired', null],
             $daysLeft === 0 => ['expires_today', null],
-            $renewalOff && BillingCalendar::expiryWarning($daysLeft) => ['renewal_off_expiring', null],
             default => ['active', null],
         };
+    }
+    /** A transfer that did not go through leaves the domain where it was, even when the order status now describes a refund. */
+    public static function reasonKey(string $state, array $order, ?string $rejected = null): string
+    {
+        if ($state === 'transfer_rejected' || $rejected === 'transfer') { return 'transfer_stays'; }
+        return ($order['state'] ?? null) === 'cancelled' ? 'order_cancelled' : ($state === 'grace' ? 'expired' : $state);
     }
     /** One owned domain's customer state from batch-loaded inputs. The Domains list and the domain page both call this. */
     public static function project(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): DomainState
@@ -59,7 +64,7 @@ final class DomainStates
         $op = $in->acquisition($d); $policy = $stops['policy']; $off = RenewalStop::stopped($stops);
         $order = $op ? OwnedDomains::order($d, $op, $in->invoice($op->invoice_id, $d), OwnedDomains::closed($in->service($d)?->status, $in->stopped($d)), $in->paying(), $in->money()) : [];
         if (($order['state'] ?? null) === 'unpaid') { $order['processing'] = $in->paymentProcessing($in->invoice($op->invoice_id, $d)); }
-        $status = $policy === null ? ['needs_review', null] : OwnedDomains::orderStatus(self::managed($d, $op, $daysLeft, $off), $d, $order);
+        $status = $policy === null ? ['needs_review', null] : OwnedDomains::orderStatus(self::managed($d, $op, $daysLeft), $d, $order);
         $renewal = $policy !== null && $d->status === 'active' ? ($off ? 'Off' : 'On') : '';
         $cycle = self::readCycle($d, $in, $now);
         try { $calendar = $d->provider_expires_at ? BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($in->settings($d))) : null; } catch (\Throwable) { $calendar = null; }
@@ -78,7 +83,7 @@ final class DomainStates
         $cycle ??= self::readCycle($d, $in, $now); $read = $cycle['current'] ?? $cycle['retained'] ?? null;
         $status = $read ? $read['status'] ?? ($in->paymentProcessing($invoice) ? 'processing' : 'pending') : null;
         $action = self::hold($d, $now) !== null ? null : match ($status) { 'pending' => 'pay', 'processing', 'paid', 'returned' => 'open', 'closed', 'cancelled' => 'support', default => null };
-        return ['id' => (int) $invoice->id, 'name' => $invoice->number ?: 'Proforma #'.$invoice->id, 'url' => route('invoices.show', $invoice), 'paid' => $invoice->status === 'paid', 'status' => $status,
+        return ['id' => (int) $invoice->id, 'name' => ($link = OwnerEvents::link($invoice))[0], 'url' => $link[1], 'paid' => $invoice->status === 'paid', 'status' => $status,
             'open' => $invoice->status === 'pending' && !in_array($op->state, RequestStatus::FINISHED, true),
             'action' => $action, 'due' => $action === 'pay' ? $invoice->due_at?->format('Y-m-d') : null, 'until' => $op->expected_expires_at?->format('Y-m-d')];
     }
@@ -91,7 +96,7 @@ final class DomainStates
     { return RenewalCycles::expiredInvoice($op, $now) || RenewalRetries::sendUntil($op, $d) <= $now; }
     private static function hold(Domain $d, \DateTimeImmutable $now): ?string
     {
-        $state = self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now), false)[0];
+        $state = self::managed($d, null, BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now))[0];
         return in_array($state, ['redemption', 'departure_suspected'], true) ? $state : null;
     }
     /** Whether renewal invoices go out by themselves on this registrar account. */

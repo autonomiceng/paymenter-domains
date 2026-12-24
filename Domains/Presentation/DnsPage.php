@@ -2,10 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,ManagementProgress,ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** One list of a domain's DNS records, whatever lists its registrar keeps them in. */
 final readonly class DnsPage
@@ -19,27 +16,16 @@ final readonly class DnsPage
      * @param ?array{state:string,wait:\DateTimeImmutable|bool|null,ready:bool,now:array,new:array} $saved the switch to these records, null while they are in use */
     public function __construct(public OwnedDomain $domain, public array $list, private array $confirmed, public string $digest, private array $types, private bool $oneList,
         public bool $editable, public ?array $sending, public bool $full, public ?array $failed, public ?array $saved=null, public ?array $moving=null, public bool $partial=false) {}
-    /** $sent: the save this page was opened after. When it failed, its record comes back in the form. */
-    public static function of(Domain $d,OwnedDomain $page,int $sent=0): ?self
+    /** @param array $facts what the page knows beside the domain page (DnsFacts) */
+    public static function of(OwnedDomain $page,array $facts): self
     {
-        $dns=$page->management['dns']??[];$srv=$page->management['srv']??[];if (!isset($dns['records'])||$page->redemption) { return null; }
-        $list=[];
+        $dns=$page->management['dns'];$srv=$page->management['srv']??[];$list=[];
         foreach (['dns'=>$dns['records'],'srv'=>$srv['records']??[],''=>$dns['fixed']] as $action=>$rows) { foreach ($rows as $i=>$r) { $list[]=self::item(DnsRecord::row($r),$action?:null,$i); } }
-        $confirmed=$list;$oneList=RegistrarRegistry::dnsDelta($d->registrar_key);$partial=RecordFamilies::srvUnread($d->registrar_key,$srv['records']??null);$full=count($list)>=OwnerRecords::LIMIT;
-        $progress=ManagementProgress::for($d);[$sending,$moving]=array_map(fn($setting)=>$progress[$setting]['pending']??false?$progress[$setting]:null,['dns','nameservers']);
-        if ($moving['sent']??false) {
-            $asked=($d->operations()->find($moving['id'])->policy['management']['input']['nameservers']??[])?:RegistrarRegistry::nameservers($d->registrar_key);
-            $now=ObservationProjection::nameservers($d)?->nameservers??[];$free=RegistrarRegistry::registrarDns($d->registrar_key,$asked);
-            // A sync can read the new ones before the change is confirmed. Then nothing here is a previous one.
-            $there=$free?RegistrarRegistry::registrarDns($d->registrar_key,$now):!array_diff($now,$asked)&&!array_diff($asked,$now);
-            $moving+=['now'=>$there?[]:$now,'new'=>$asked,'free'=>$free];
-        }
-        $ended=$sent?collect($progress)->first(fn($row)=>$row['id']===$sent&&!$row['pending']&&!($row['replaced']??true)):null;
-        $op=$sending||$ended?$d->operations()->find($sending['id']??$sent):null;$undone=$ended&&$op->state!=='succeeded'?$op->action:null;$failed=null;
-        if ($sending||in_array($undone,['dns','srv'],true)) {
-            [$gone,$made,$partly]=rescue(fn()=>OwnerRecords::left($op,array_column(array_filter($list,fn($item)=>$item['action']===$op->action),'row')),[[],[],false]);
-            $old=array_filter($list,fn($item)=>in_array($item['row'],$gone,true));
-            if (!$sending) { if ($old||$made) { $failed=['key'=>reset($old)['key']??null,'row'=>$made[0]??reset($old)['row'],'failed'=>self::ending($op,$ended['outcome'],$made?'save':'delete',$partly)]; } }
+        $confirmed=$list;$oneList=RegistrarRegistry::dnsDelta($facts['registrar']);$partial=RecordFamilies::srvUnread($facts['registrar'],$srv['records']??null);$full=count($list)>=OwnerRecords::LIMIT;
+        $sending=$facts['sending'];$failed=null;
+        if ($facts['left']) {
+            [$gone,$made]=$facts['left'];$old=array_filter($list,fn($item)=>in_array($item['row'],$gone,true));
+            if (!$sending) { if ($old||$made) { $failed=['key'=>reset($old)['key']??null,'row'=>$made[0]??reset($old)['row'],'failed'=>$facts['ending']]; } }
             else {
                 // The new record stands in for the old one until the registrar answers.
                 foreach ($made as $row) { if (!in_array($row,array_column($list,'row'),true)) { $list[]=self::item($row,null,-1); } }
@@ -49,20 +35,7 @@ final readonly class DnsPage
         }
         usort($list,fn($a,$b)=>strnatcmp(DnsRecord::owner($a['row']),DnsRecord::owner($b['row']))?:strcmp($a['row']['type'],$b['row']['type']));
         $types=array_filter($dns['types'],fn($type)=>$type!=='SRV'||!$partial);
-        return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&isset($dns['actions']['dns']),$sending,$full,$failed,
-            $dns['saved']?self::saved($d,$page,$undone==='nameservers'?(ManagementEvidence::unchanged($ended['outcome'])?'failed':'unconfirmed'):'saved'):null,$moving,$partial);
-    }
-    /** How a save ended without being saved, for what was still $asked. Only a recorded refusal is the registrar's. A sequence that ends early without one never sent its rest. */
-    private static function ending(Operation $op,?string $outcome,string $asked,bool $partly): string
-    {
-        if ($partly&&$outcome!==RequestStatus::NOT_CONFIRMED) { return $asked.' left'; }
-        return match($outcome) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',RequestStatus::NOT_CONFIRMED=>'unconfirmed',default=>ManagementSequence::plan($op->policy['management'])!==null?'unsent':'unconfirmed' };
-    }
-    private static function saved(Domain $d,OwnedDomain $page,string $state): array
-    {
-        $wait=DsState::nameserversWait($d);
-        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
-            'now'=>ObservationProjection::nameservers($d)?->nameservers??[],'new'=>RegistrarRegistry::nameservers($d->registrar_key)];
+        return new self($page,array_values($list),$confirmed,hash('sha256',$dns['digest'].($srv['digest']??'')),$types,$oneList,!$sending&&isset($dns['actions']['dns']),$sending,$full,$failed,$facts['saved'],$facts['moving'],$partial);
     }
     private static function item(array $row,?string $action,int $index): array
     { return ['key'=>substr(hash('sha256',serialize($row)),0,16),'row'=>$row,'action'=>$action,'index'=>$index]; }

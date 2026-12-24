@@ -100,11 +100,11 @@ DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>$origi
 $probe->setValue(null,null);
 storefrontViews();require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
 $domain=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'orbit-placeholder.com',status:'Active',tone:'ok',expiry:'2027-11-20',renewal:'On',renewalPrice:'$14.00',actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false,renewNow:['url'=>'/domains/1/renew','terms'=>[1,2]]);
-$choices=['lines'=>[1=>['years'=>1,'first_year'=>'14.00','renewal'=>'14.00','total'=>'14.00','expiry'=>'2028-11-20'],2=>['years'=>2,'first_year'=>'14.00','renewal'=>'14.00','total'=>'28.00','expiry'=>'2029-11-20']],'next_annual'=>'14.00'];
+$choices=['lines'=>[1=>['years'=>1,'first_year'=>'14.00','renewal'=>'14.00','total'=>'14.00','expiry'=>'2028-11-20'],2=>['years'=>2,'first_year'=>'14.00','renewal'=>'14.00','total'=>'28.00','expiry'=>'2029-11-20']]];
 $html=view('domains::management.owner-renew',['domain'=>$domain,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>$choices])->render();
 $dom = storefrontDom($html);
 $terms = $dom->query('//select[@name="years"]/option');
-same(['$14.00','$28.00'],array_map(fn ($term) => $term->getAttribute('data-total'),iterator_to_array($terms)),'The form keeps the quoted total for each term');
+same(['$14.00','$28.00'],array_map(fn ($term) => preg_match('/\$[0-9.]+/',$term->textContent,$m)?$m[0]:null,iterator_to_array($terms)),'The form keeps the quoted total for each term');
 same(['', ''],array_map(fn ($term) => $term->getAttribute('data-breakdown'),iterator_to_array($terms)),'Equal yearly prices need no split');
 $split=$choices;$split['lines'][2]=[...$split['lines'][2],'first_year'=>'12.00','total'=>'26.00'];
 $splitDom=storefrontDom(view('domains::management.owner-renew',['domain'=>$domain,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>$split])->render());

@@ -585,7 +585,7 @@ $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount'
 MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]));
 $beforeLocks=InvariantReceiptGateway::$ledgerLocks;
 $pageOp=clone $op;$pageOp->forceFill(['state'=>'rejected','action'=>'register','safe_code'=>'refund_approved']);
-same(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$pageOp,null)['return']??null),'Page ledger includes a lost payment before the account hold exists');
+same('review',DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$pageOp,null)['money'][0]??null),'Page ledger includes a lost payment before the account hold exists');
 same($beforeLocks,InvariantReceiptGateway::$ledgerLocks,'Advisory ledger never requests a lock even in a transaction');
 $credit->refresh()->update(['amount'=>'1.00']);$notices=fixtureNoticeEvents()->count();
 $record=DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($op->domain),(int)$op->invoice_id));

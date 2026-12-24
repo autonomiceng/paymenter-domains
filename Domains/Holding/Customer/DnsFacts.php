@@ -1,0 +1,53 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,ManagementProgress,ManagementSequence};
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DsState,OwnedDomain,RequestStatus};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+/** What the DNS records page needs beside the domain page. Both share one read of the domain's changes. */
+final class DnsFacts
+{
+    /** $sent: the save this page was opened after. When it failed, its record comes back in the form. */
+    public static function page(OwnedDomains $owners,Domain $d,int $sent=0): ?DnsPage
+    {
+        return AccountPageReads::during(static function() use($owners,$d,$sent): ?DnsPage {
+            $page=$owners->present($d);
+            return !isset($page->management['dns']['records'])||$page->redemption?null:DnsPage::of($page,self::of($d,$page,$sent));
+        });
+    }
+    /** left: what an unfinished or failed save still asks for (OwnerRecords::left). ending: how a failed one ended. sending, moving, saved: as DnsPage takes them. */
+    private static function of(Domain $d,OwnedDomain $page,int $sent): array
+    {
+        $progress=ManagementProgress::for($d);[$sending,$moving]=array_map(fn($setting)=>$progress[$setting]['pending']??false?$progress[$setting]:null,['dns','nameservers']);
+        $now=ObservationProjection::nameservers($d)?->nameservers??[];
+        if ($moving['sent']??false) {
+            $asked=($d->operations()->find($moving['id'])->policy['management']['input']['nameservers']??[])?:RegistrarRegistry::nameservers($d->registrar_key);
+            $free=RegistrarRegistry::registrarDns($d->registrar_key,$asked);
+            // A sync can read the new ones before the change is confirmed. Then nothing here is a previous one.
+            $there=$free?RegistrarRegistry::registrarDns($d->registrar_key,$now):!array_diff($now,$asked)&&!array_diff($asked,$now);
+            $moving+=['now'=>$there?[]:$now,'new'=>$asked,'free'=>$free];
+        }
+        $ended=$sent?collect($progress)->first(fn($row)=>$row['id']===$sent&&!$row['pending']&&!($row['replaced']??true)):null;
+        $op=$sending||$ended?$d->operations()->find($sending['id']??$sent):null;$undone=$ended&&$op->state!=='succeeded'?$op->action:null;
+        $left=$sending||in_array($undone,['dns','srv'],true)?rescue(fn()=>OwnerRecords::left($op,array_map(DnsRecord::row(...),$page->management[$op->action]['records']??[])),[[],[],false]):null;
+        return ['registrar'=>$d->registrar_key,'sending'=>$sending,'moving'=>$moving,'left'=>$left,'ending'=>$left&&!$sending?self::ending($op,$ended['outcome'],$left[1]?'save':'delete',$left[2]):null,
+            'saved'=>$page->management['dns']['saved']?self::saved($d,$page,$now,$undone==='nameservers'?(ManagementEvidence::unchanged($ended['outcome'])?'failed':'unconfirmed'):'saved'):null];
+    }
+    /** How a save ended without being saved, for what was still $asked. Only a recorded refusal is the registrar's. A sequence that ends early without one never sent its rest. */
+    private static function ending(Operation $op,?string $outcome,string $asked,bool $partly): string
+    {
+        if ($partly&&$outcome!==RequestStatus::NOT_CONFIRMED) { return $asked.' left'; }
+        return match($outcome) { RequestStatus::REFUSED=>$asked,RequestStatus::UNSENT=>'unsent',RequestStatus::NOT_CONFIRMED=>'unconfirmed',default=>ManagementSequence::plan($op->policy['management'])!==null?'unsent':'unconfirmed' };
+    }
+    private static function saved(Domain $d,OwnedDomain $page,array $now,string $state): array
+    {
+        $wait=DsState::nameserversWait($d);
+        return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
+            'now'=>$now,'new'=>RegistrarRegistry::nameservers($d->registrar_key)];
+    }
+}

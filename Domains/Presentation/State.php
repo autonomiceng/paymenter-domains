@@ -88,6 +88,8 @@ enum State: string implements HasLabel
     case Expired = 'expired';
     #[Entry([State::Expired], 'Past grace and in the registry\'s redemption period, where a restore costs more than a renewal.', 'DESIGN.md Panels seed list, Nov 12, 2026.')]
     case Redemption = 'redemption';
+    #[Entry([State::Active, State::Expired], 'A domain cancelled at the end of its term. It still works until its expiry date, so it is neither Expired nor Cancelled.', 'Approved domain page mock r3, Dec 23, 2026.')]
+    case Ending = 'ending';
 
     /** The block every repo shares (copied to Backups and AE Stripe later): results and the six availability states. */
     public const SHARED = [self::Ok, self::Failed, self::NotReadYet, self::Checking, self::CouldntRead, self::NotSet, self::NotForSale, self::NotSupported, self::NotRecognized];
@@ -102,7 +104,7 @@ enum State: string implements HasLabel
             self::PendingTransfer => 'Pending transfer', self::UnderReview => 'Under review',
             self::NotSet => 'Not set', self::NeedsReview => 'Needs review', self::ActionRequired => 'Action required', self::OrdersPaused => 'Orders off',
             self::ExpiresToday => 'Expires today', self::LowBalance => 'Low balance', self::BelowCost => 'Below cost', self::Delayed => 'Delayed', self::OutOfDate => 'Out of date',
-            self::CouldntRead => 'Couldn\'t read', self::Failed => 'Failed', self::ConnectionFailed => 'Connection failed', self::Expired => 'Expired', self::Redemption => 'Redemption',
+            self::CouldntRead => 'Couldn\'t read', self::Failed => 'Failed', self::ConnectionFailed => 'Connection failed', self::Expired => 'Expired', self::Redemption => 'Redemption', self::Ending => 'Ending',
         };
     }
     public function getLabel(): string { return $this->label(); }
@@ -117,7 +119,7 @@ enum State: string implements HasLabel
             self::Unpaid => $reader === Reader::Staff ? Tone::Progress : Tone::Attention,
             self::Ok, self::Active, self::Completed, self::Paid, self::ForSale => Tone::Ok,
             self::NotReadYet, self::NotIssuedYet, self::NotForSale, self::NotSupported, self::NotConnected, self::Paused, self::Stopped, self::Cancelled, self::TransferredAway, self::Deleted, self::NotRecognized => Tone::Off,
-            self::Checking, self::Queued, self::Running, self::PendingRegistration, self::PendingTransfer => Tone::Progress,
+            self::Checking, self::Queued, self::Running, self::PendingRegistration, self::PendingTransfer, self::Ending => Tone::Progress,
             self::NotSet, self::NeedsReview, self::ActionRequired, self::OrdersPaused, self::ExpiresToday, self::LowBalance, self::BelowCost, self::Delayed, self::OutOfDate => Tone::Attention,
             self::CouldntRead, self::Failed, self::ConnectionFailed, self::Expired, self::Redemption => Tone::Failed,
         };

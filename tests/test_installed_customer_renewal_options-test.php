@@ -52,7 +52,7 @@ foreach([false,true] as $complimentary){
     expect(str_contains($html,'<option value="1"'),'Customer renewal offers its supported annual term');
     same([1],$ownerBilling->renewalChoices($d->fresh())['terms'],'Advisory terms agree with the native page');
     $preview = $ownerBilling->renewalChoices($d->fresh());
-    same($complimentary?'0.00':'10.40',$preview['next_annual'],'Customer sees the authorized renewal price');
+    same($complimentary?'0.00':'10.40',$preview['lines'][1]['total'],'Customer sees the authorized renewal price');
     same($before,Invoice::count(),'Advisory page creates no invoice');
     $bindings->setProcessing($server->id,false);
     expect(!isset(domainPage($render())['renew']),'Processing off still hides customer renewal');

@@ -24,10 +24,4 @@ same(['/support'],$link(),'Without the panel action the row leads to support');
 mkdir($panel=storage_path('framework/testing/panel-views/services'),0775,true);file_put_contents($panel.'/cancellation-actions.blade.php','');
 app('view')->addLocation(dirname($panel));app('view')->getFinder()->flush();
 same(['/services/1'],$link(),'With the panel action the row leads to Keep service');
-// With Auto-renew off no later renewal is promised.
-foreach(['On'=>true,'Off'=>false] as $renewal=>$named){
-    $next=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($domain),'renewal'=>$renewal]);
-    $html=view('domains::management.owner-renew',['domain'=>$next,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>['next_annual'=>'13.37']])->render();
-    same($named,str_contains(storefrontDom($html)->query('//dialog')->item(0)->textContent,'13.37'),'The dialog names the next annual renewal only while Auto-renew is '.$renewal);
-}
 $nativeSuccessful=true;echo "Renewal dialog cancellation passed.\n";

@@ -43,6 +43,7 @@ trait RendersType
         $actions = array_values($this->actions());
         foreach ($actions as $action) {
             if (!$action instanceof Action && !$action instanceof ActionGroup) { throw new \InvalidArgumentException('A header action is a native Filament action.'); }
+            if ($action instanceof Action && $action->isLink()) { throw new \InvalidArgumentException('A page head draws buttons. Leave out ->link() on '.$action->getName().'.'); }
         }
         return $actions;
     }

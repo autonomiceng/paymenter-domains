@@ -12,17 +12,32 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 $earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');
 $early=static fn()=>$clock->instant=$earlyTime;
 // Label-only checks read stored states on their own renewal, so the financial path keeps its native billed row.
-[$labels,$labelDomain]=$makeRenewal(placeholderComFixtureName('customer-renewal-labels-placeholder.com'),false,1,false,$early);
+[$labels,$labelDomain,,$labelInvoice]=$makeRenewal(placeholderComFixtureName('customer-renewal-labels-placeholder.com'),false,1,false,$early);
 [$renewal,$d,,$creditInvoice]=$makeRenewal(placeholderComFixtureName('customer-renewal-history-placeholder.com'),false,1,false,$early);
 $clock->instant=$earlyTime;
 require __DIR__.'/Support/owner-pages.php';
 $rows=static fn($domain=null)=>array_values(array_filter($owners->present(($domain??$d)->fresh())->progress,static fn($row)=>$row['label']==='Renewal'));
 same([],$rows(),'An unpaid renewal invoice is not a change yet');
+// What happened, by key and newest first, with the invoices each step names.
+$events=static function($domain)use($owners):array{$html=view('domains::partials.activity',['domain'=>$owners->present($domain->fresh())])->render();return array_map(static fn($step)=>[$step['state'],$step['links']],domainPage($html)['history']??[]);};
+same([1,[route('invoices.show',$creditInvoice)]],[count(array_column($events($d),1,0)['acquired']),array_column($events($d),1,0)['invoiced']],'An unpaid renewal: its invoice beside the registration');
+$paying=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$creditInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'processing','created_at'=>'2027-09-27 10:00:00','updated_at'=>'2027-09-27 10:00:00']);
+expect(in_array(['payment',[]],$events($d),true),'A payment on its way');DB::table('invoice_transactions')->where('id',$paying)->delete();
+DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Audit\Audit::append($d->id,'owner_auto_renew',['actor_id'=>(int)$user->id,'data'=>['enabled'=>false]],type:'domain',owner:(int)$user->id));
+// A staff change and a previous owner's changes must neither appear nor crowd out the owner's event.
+DB::transaction(function()use($d,$user){
+    $other=(int)$user->id+1;
+    foreach ([[$other,$user->id],[$user->id,$other],...array_fill(0,20,[$other,$other])] as [$actor,$owner]) {
+        Paymenter\Extensions\Servers\Domains\Audit\Audit::append($d->id,'owner_auto_renew',['actor_id'=>$actor,'data'=>['enabled'=>true]],type:'domain',owner:$owner);
+    }
+});
+same(['auto_renew_off'],array_values(array_filter(array_column($events($d),0),static fn($event)=>str_starts_with($event,'auto_renew_'))),'Only this owner’s own switch changes, before applying the event limit');
 StoredWait::unpaid($renewal,'pending')->check('The renewal waits for its unpaid invoice');same('pending',$creditInvoice->fresh()->status,'The renewal waits for its unpaid invoice');
-foreach (['queued'=>'In progress','succeeded'=>'Completed'] as $state=>$word) {
-    DB::table('domains_operations')->where('id',$labels->id)->update(['state'=>$state]);
-    same([$word],array_column($rows($labelDomain),'state'),'History lists a '.$state.' renewal');
-}
+DB::table('domains_operations')->where('id',$labels->id)->update(['state'=>'queued']);
+same([Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::SET['in_progress'][0]],array_column($rows($labelDomain),'state'),'History lists a queued renewal');
+DB::table('domains_operations')->where('id',$labels->id)->update(['state'=>'succeeded','completed_at'=>'2027-09-28 10:00:00']);
+same([[],['renewed',[route('invoices.show',$labelInvoice)]]],[$rows($labelDomain),current(array_filter($events($labelDomain),static fn($step)=>$step[0]==='renewed'))],'A finished renewal is one event with its invoice');
+DB::table('domains_operations')->where('id',$labels->id)->update(['completed_at'=>null]);
 // Ended and stopped renewals read the request word staff read, through the owner page.
 $cases=[['rejected',null,'Failed'],['held',null,'Under review'],['uncertain',null,'Under review'],['rejected','renewal_cancelled_unpaid','Cancelled']];
 foreach ($cases as [$state,$code,$word]) {

@@ -19,5 +19,5 @@ foreach([['lock',['locked'=>'0','confirmed'=>'0']],['lock',['locked'=>'0']],['na
     same(422,$response->getStatusCode(),'Missing confirmation re-renders the page: '.$action);$confirmDom=storefrontDom($response->getContent());
     same(1,$confirmDom->query('//li[@id="'.$action.'"]//form[@data-confirm]//dialog[@data-confirm-dialog][@open][not(ancestor::dialog[not(@open)])]//button[@name="confirmed"][@value="1"]')->length,'Inline confirm step without script: '.$action);
 }
-expect(str_contains($response->getContent(),'Email the auth code?'),'Confirm step names the concrete action');
+same(1,$confirmDom->query('//li[@id="auth_code_email"]//dialog[@open]/*[@id=../@aria-labelledby and normalize-space()]')->length,'The auth code confirmation has an accessible name');
 $nativeSuccessful=true;echo "Owner management retained input, escaping and inline confirmation passed.\n";
