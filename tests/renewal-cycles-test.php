@@ -217,7 +217,7 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     // Scheduled replacement cases retain the original scheduled-billing setup.
     fixtureRules($product->server, ['scheduled_invoices'=>true]);
     // Money can land after the week: Stripe writes no local row until its first webhook, so a closed invoice can still be paid. It all becomes credit.
-    config(['settings.credits_auto_use'=>true]);$refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);$cash=static fn()=>PricingRule::minor((string)($user->credits()->first()?->amount??'0.00'));$pay=App\Helpers\ExtensionHelper::class;
+    config(['settings.credits_auto_use'=>true]);$cash=static fn()=>PricingRule::minor((string)($user->credits()->first()?->amount??'0.00'));$pay=App\Helpers\ExtensionHelper::class;
     $closed=static function(string $name)use($earlyRenewal,$cycles,$clock,$at,$user):array {
         $user->credits()->update(['amount'=>'0.00']);$made=$earlyRenewal($name,'2027-08-01T12:00:00Z');config(['settings.credits_auto_use'=>true]);$clock->instant=$at('2027-08-08T12:00:00Z');$cycles->closeEarlyUnpaid($made[1]->id);same('cancelled',$made[3]->fresh()->status,'The week closes the invoice');
         $clock->instant=$at('2027-08-09T12:00:00Z');return $made;
@@ -225,11 +225,11 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     $notes=static fn($domain)=>Operation::where('domain_id',$domain->id)->get()->map(fn($op)=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::lateNote($op))->filter()->values()->all();
     $words=static fn(string $amount)=>'Paid after this invoice closed. We added '.$amount.' to account credit.';
     [$late,$lateDomain,,$lateInvoice]=$closed('renew-late-partial-placeholder.com');
-    $pay::addPayment($lateInvoice->id,null,'1.00');$refunds->retryPending();
+    $pay::addPayment($lateInvoice->id,null,'1.00');refundTurn();
     same(100,$cash(),'A $1 payment on a closed invoice becomes $1 of credit');
     same([$words('$1.00')],$notes($lateDomain),'The closed request shows the amount and where it goes');
     same($words('$1.00'),\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::requestStatus($late->fresh())['reason'],'Staff read the same words');
-    same(0,$refunds->retryPending(),'The next sweep changes nothing');same(100,$cash(),'A payment is credited once');
+    refundTurn();same(100,$cash(),'A payment is credited once: the next sweep changes nothing');
     same(1,Operation::where('domain_id',$lateDomain->id)->where('action','renew')->count(),'Late money starts no renewal');
     // A late credit row that names an unknown payment, or whose amount differs from its shares, reads as a check on every page, with nothing written.
     $reader=commerceUser();$reader->update(['role_id'=>Role::create(['name'=>'Late credit reader','permissions'=>['admin.domains.view']])->id]);Illuminate\Support\Facades\Auth::login($reader);
@@ -248,7 +248,7 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     MoneyFacts::restore($late,$validLate);Illuminate\Support\Facades\Auth::logout();
     same([$words('$1.00')],$notes($lateDomain),'Readable coverage restores the credited amount');
     [$twice,$twiceDomain,,$twiceInvoice]=$closed('renew-late-twice-placeholder.com');$amount=PricingRule::minor($twice->amount);
-    foreach([1,2] as $n){$pay::addPayment($twiceInvoice->id,null,$twice->amount);$refunds->retryPending();same($n*$amount,$cash(),'Full payment '.$n.' on a closed invoice becomes credit');}
+    foreach([1,2] as $n){$pay::addPayment($twiceInvoice->id,null,$twice->amount);refundTurn();same($n*$amount,$cash(),'Full payment '.$n.' on a closed invoice becomes credit');}
     same([$words(\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::notice(PricingRule::decimal(2*$amount)))],$notes($twiceDomain),'The note adds up what was credited');
     // A retained refund record already covers the first payment; its after-commit credit never ran.
     [$frozen,,,$frozenInvoice]=$closed('renew-late-frozen-placeholder.com');app()->bind(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class,static fn()=>throw new RuntimeException('Synthetic lost worker'));
@@ -257,7 +257,7 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     $credit=App\Models\Credit::firstOrCreate(['user_id'=>$frozen->domain->user_id,'currency_code'=>'USD'],['amount'=>'0.00']);
     $credit->update(['amount'=>$frozen->amount]);
     MoneyFacts::retain($frozen,MoneyFacts::credit($credit->id,$paid));$refund=MoneyFacts::returnRecords($frozen->fresh())['refund'];
-    $pay::addPayment($frozenInvoice->id,null,'2.00');$refunds->retryPending();
+    $pay::addPayment($frozenInvoice->id,null,'2.00');refundTurn();
     same([200+PricingRule::minor($frozen->amount),$refund],[$cash(),MoneyFacts::returnRecords($frozen->fresh())['refund']],'A later payment is credited and the frozen credit stays as it was');
     // A card declined after the close leaves the scheduled renewal free to issue.
     [$declined,$declinedDomain,,$declinedInvoice]=$closed('renew-late-declined-placeholder.com');
@@ -265,13 +265,13 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     $clock->instant=$at('2027-09-27T12:00:00Z');$next=$billing->invoice($declinedDomain->id);same(['pending',true],[$next->status,str_ends_with(Operation::where('invoice_id',$next->id)->sole()->operation_key,':replacement:1')],'A declined card does not block the scheduled renewal');
     // A declined card is not money, so it does not stop a good payment after it. That credit then pays the scheduled invoice.
     [$good,$goodDomain,,$goodInvoice]=$closed('renew-late-good-placeholder.com');
-    $pay::addFailedPayment($goodInvoice->id,null,$good->amount);$pay::addPayment($goodInvoice->id,null,$good->amount);$refunds->retryPending();same(PricingRule::minor($good->amount),$cash(),'The good payment becomes credit');
+    $pay::addFailedPayment($goodInvoice->id,null,$good->amount);$pay::addPayment($goodInvoice->id,null,$good->amount);refundTurn();same(PricingRule::minor($good->amount),$cash(),'The good payment becomes credit');
     $clock->instant=$at('2027-09-27T12:00:00Z');$next=$billing->invoice($goodDomain->id);same(['paid',0],[$next->status,$cash()],'The next renewal invoice uses the credit');
     same([], \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($good)->terminal()['evidence']['transactions'], 'Recorded unpaid retirement keeps its empty evidence after the late return');
     same($next->id, $billing->invoice($goodDomain->id)->id, 'The scheduled replacement of an unpaid retirement is idempotent');
     // The replacement invoice was already open when the money landed. A checkout could be open on it, so the sweep leaves the credit to the customer.
     [$first,$openDomain,,$firstInvoice]=$closed('renew-late-open-placeholder.com');$open=$billing->invoice($openDomain->id,$user);same('pending',$open->status,'The replacement waits for payment');
-    $pay::addPayment($firstInvoice->id,null,$first->amount);$refunds->retryPending();$kept=PricingRule::minor($first->amount);same($kept,$cash(),'The late money is credit');
+    $pay::addPayment($firstInvoice->id,null,$first->amount);refundTurn();$kept=PricingRule::minor($first->amount);same($kept,$cash(),'The late money is credit');
     $billing->invoice($openDomain->id);same(['pending',$kept,0],[$open->fresh()->status,$cash(),$open->transactions()->count()],'A sweep leaves an open invoice and the credit alone');
     Livewire\Livewire::actingAs($user)->test(App\Livewire\Invoices\Show::class,['invoice'=>$open->fresh()])->set('selectedMethod','credit')->call('processPayment');
     same(['paid',0,1],[$open->fresh()->status,$cash(),$open->transactions()->count()],'The customer applies the credit on the invoice');

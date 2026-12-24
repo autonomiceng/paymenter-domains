@@ -142,7 +142,7 @@ foreach([1,2] as $fails){$case('release contention '.$fails,function()use($fails
     }
     $equal([false,$sends,false],[$released(),MoneyReceiptGateway::$sends,$repaired($op)],
         'Two contentions: nothing is released, the order needs no repair');
-    $refunds->retryPending($op->id-1,1);
+    refundTurn();
     $equal([true,$sends,false],[$released(),MoneyReceiptGateway::$sends,$repaired($op)],'The refund scan posts the deferred release');
 });}
 $poll=static fn(Operation $op)=>ReceiptReturns::release((int)$op->id,$clock->now(),'refund_rejected');

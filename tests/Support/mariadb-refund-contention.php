@@ -171,7 +171,7 @@ foreach($cases as $case=>$rounds){
         same($snapshot,$state($op),$case.': no credit, funding, operation or audit change after the staff decision');
         same(0,$repairs,$case.': deferred refund needs no repair');
         if($case==='timeout'){$signal('timeout-done');}
-        $refunds->retryPending($op->id-1,1);
+        refundTurn();
         same(PricingRule::minor($op->amount),$balance($op),$case.': the next sweep credits exactly once');
         same(0,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->count(),$case.': the sweep records no repair');
     }

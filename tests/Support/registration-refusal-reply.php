@@ -34,6 +34,6 @@ $cancelAndRefund=static function(App\Models\User $staff,Paymenter\Extensions\Ser
         Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::stamp($op,$op->domain),$clock);
     $credit=static fn():int=>Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)App\Models\Credit::where('user_id',$op->domain->user_id)->sum('amount'));$before=$credit();
     (new Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'refund',$ticket,'Synthetic refused order');
-    (new Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock))->retryPending();
+    refundTurn();
     return [$op->fresh()->state,$credit()-$before];
 };

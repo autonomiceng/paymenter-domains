@@ -56,7 +56,7 @@ ExtensionHelper::addPayment($pi,null,'1.00','0.00','cancelled-partial');
 ExtensionHelper::addPayment($pi,null,PricingRule::decimal(PricingRule::minor($partial->amount)-100),'0.00','cancelled-rest');
 ExtensionHelper::addPayment($pi,null,'1.00','0.00','cancelled-partial');
 same(4,$pi->transactions()->count(),'A gateway replay keeps the two actual receipts');
-$returns=new Refunds($clock);$returns->retryPending();$returns->retryPending();
+refundTurn();refundTurn();
 same(['cancelled','rejected',$before+PricingRule::minor($partial->amount)],[$pi->fresh()->status,$partial->fresh()->state,$cash()],'Settled parts on the closed renewal return once');
 same(0,$send($partial,$pb),'Partial settlement never sends a cancelled renewal');
 

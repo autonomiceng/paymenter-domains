@@ -35,7 +35,7 @@ $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$mak
 
 // Only a registrar that refused our account or balance proves it took no transfer. Staff Release then sends it once more.
 require __DIR__.'/registration-refusal-reply.php';
-$assertTransferRefused = static function (int $i) use ($state, $newTransfer, $makeTransfer, &$engine, $refunds, $clock, $accountRefusal, $codeReply, $releaseTwice): void {
+$assertTransferRefused = static function (int $i) use ($state, $newTransfer, $makeTransfer, &$engine, $clock, $accountRefusal, $codeReply, $releaseTwice): void {
     $role = App\Models\Role::create(['name' => 'Transfer release', 'permissions' => ['admin.domains.view', 'admin.domains.manage', 'admin.domains.fund', 'admin.invoices.update', 'admin.domains.operations.release']]);
     $staff = commerceUser(); $staff->update(['role_id' => $role->id]); $send = $i === 0 ? 'TP_CreateOrder' : 'transferDomain';
     $replies = $i === 0 ? ['account' => $accountRefusal($send), 'order' => str_replace('Bad User name or Password', 'Domain is locked', $accountRefusal($send))]
@@ -45,7 +45,7 @@ $assertTransferRefused = static function (int $i) use ($state, $newTransfer, $ma
         $op = $newTransfer(placeholderComFixtureName('refused-'.$i.'-'.$kind.'-placeholder.com'), $i);
         $sends = static fn (): int => count(array_keys($state->calls, $send, true));
         $run = static function (int $total, ?Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures $features = null) use ($makeTransfer, $i, &$engine, $op, $sends) { $makeTransfer($i, $features); return checkedAttempt([$total], static fn () => $engine->execute($op->id), static fn (): array => [$sends()], 'Transfer sends so far'); };
-        $run(1); $refunds->retryPending(); $held = $run(1);
+        $run(1); refundTurn(); $held = $run(1);
         same([$kind === 'order' ? 'uncertain' : 'held', $kind === 'order' ? 'reconciliation_required' : 'registrar_refused_'.$kind, 'transfer_pending', 1],
             [$held->state, $held->safe_code, $held->domain->status, $sends()], 'The answered transfer waits, is not returned and is not sent again: '.$kind);
         if ($kind === 'order') { commerceReject(static fn () => RefundProof::requireUnsent($held, $held->domain)); continue; }

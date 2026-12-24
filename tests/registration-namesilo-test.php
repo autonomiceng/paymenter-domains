@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, Refunds};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, ProfileAttempt};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountReadBudget, Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\PriceHoldRetries;
@@ -66,7 +66,7 @@ foreach ($refusals as $kind => $registrars) { foreach ($registrars as $registrar
         $credit = static fn () => PricingRule::minor((string) App\Models\Credit::where('user_id', $user->id)->sum('amount'));
         $before = $credit();
         $result = $runRegistration(Operation::findOrFail($id));
-        $refunds = new Refunds($clock); $refunds->retryPending(); $refunds->retryPending();
+        refundTurn(); refundTurn();
         checkedAttempt([1], static fn () => $engine->execute($id), static function () use (&$sends): array { return [$sends]; }, 'An answered order is never sent again');
         $result->refresh(); $returned = $kind === 'order'; $ours = in_array($kind, ['account', 'funds'], true);
         same($returned ? ['rejected', 'registration_rejected', PricingRule::minor($result->amount), 1] : [$ours ? 'held' : 'uncertain', 'registration_pending', 0, 1],

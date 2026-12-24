@@ -49,7 +49,7 @@ $noRetry=static function(Operation $op)use($refunds,$run,$refused):void {
     $op->refresh();
     same([false,false,false],[RefundCandidates::matches($op),RefundCandidates::automatic($op),ReceiptReturns::retryableLine($op)],'No automatic or staff retry candidate');
     $before=[StaffCard::$requests,StaffCard::$sends,nativeFinancialSnapshot($op)];
-    $refunds->retryPending($op->id-1,1);
+    refundTurn();
     $refunds->creditRejected($op->id);
     $refused(fn()=>$run($op,'credit'));
     same($before,[StaffCard::$requests,StaffCard::$sends,nativeFinancialSnapshot($op->fresh())],'No waiver, payout or credit after retry');

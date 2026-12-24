@@ -299,7 +299,7 @@ foreach(['accepted','not_processed','missing_ledger','expired_read','inherited_r
                     $locked = true;
                 }
             });
-            $automatic->retryPending($op->id - 1, 1);
+            refundTurn();
             $watchRetry = false;
             $openAfterRetry = $open();
             $automatic->creditRetired($account);
@@ -586,6 +586,6 @@ $reconcile->run($comp->id);$comp->refresh();$busy=2;
 App\Models\Service::updating(static function($service)use($comp,&$busy):void{if($service->id===$comp->service_id&&$service->status==='cancelled'&&$busy>0){$busy--;throw new \Illuminate\Database\DeadlockException('Synthetic contention');}});
 $settings->run($review($comp),$input($comp,'not_processed'),$clock->now());
 same(['refund_approved',0],[$comp->fresh()->safe_code,$busy],'Final answer survives deferred native closure');
-app(Refunds::class)->retryPending($comp->id-1,1);
+refundTurn();
 same('cancelled',$comp->domain->service->fresh()->status,'Refund scan closes the approved complimentary registration');
 echo "NameSilo support answers retain account, attempt, exact order/time and original financial evidence.\n";$nativeSuccessful=true;

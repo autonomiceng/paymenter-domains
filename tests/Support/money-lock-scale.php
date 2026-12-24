@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, 
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeSchema;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDiagnostics, RuntimeSchema};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionRetirement, CheckoutEvidence, UnpaidAcquisitionProof,
 };
@@ -97,6 +97,8 @@ final class MoneyScaleMeter
                 if ($frame['function'] === 'creditRejected') { $id = is_object($frame['args'][0]) ? $frame['args'][0]->id : $frame['args'][0]; break; }
                 if ($frame['function'] === 'creditClosed') { $id = $frame['args'][0]->id; break; }
             }
+            // The scheduler reads each refund row and its domain again before it decides: part of that row's decision.
+            if (($frame['class'] ?? '') === RuntimeDiagnostics::class && $frame['function'] === 'attempt' && $frame['args'][0] === 'refund') { $id = $frame['args'][2]; break; }
             if (($frame['class'] ?? '') === AcquisitionRetirement::class && $frame['function'] === 'inspect') {
                 $id = self::$domains[$frame['args'][0]] ?? null; break;
             }
@@ -172,13 +174,10 @@ $pass = static function(array $ops, bool $closed) use ($refunds,$account): array
         fixtureScan('closed_credit',(int)$account->server_id);
         for($i=0;$i<=intdiv(count($ops),100);$i++){ $done+=count($refunds->creditRetired($account));$pages++; }
     } else {
-        $after = $ops[0]->id-1;
-        // Queue selection includes settled replays. Advance by the fixture identities, not return count.
-        foreach (array_chunk($ops,100) as $page) {
-            $done += $refunds->retryPending($after,100); $after = end($page)->id; $pages++;
-        }
+        // Queue selection includes settled replays. The account reads its paid and its complimentary list; each full page of 25 costs one more read.
+        $pages = refundTurn($account); $done = null;
     }
-    same($closed ? intdiv(count($ops),100)+1 : (int)ceil(count($ops)/100), $pages, 'Complete pass consumes all cursor pages');
+    same($closed ? intdiv(count($ops),100)+1 : 2+intdiv(count($ops),25), $pages, 'Complete pass consumes all cursor pages');
     return [$done,$pages];
 };
 $checkMoney = static function(array $ops, array $owners, bool $closed, array $before = []): array {
@@ -214,7 +213,8 @@ foreach ($moneyScaleCells as [$n,$customers]) { foreach ([false,true] as $closed
         $required=$requiredFor($ops);
         $label = ($closed ? 'closed' : 'refund').':'.$phase.':N'.$n.':C'.$customers;
         $done = $measure($label,$ops,$required,static fn()=>$pass($ops,$closed));
-        same($phase === 'fresh' ? count($ops) : 0,$done,'Complete pass returns each fresh payment exactly once');
+        // The refund turn reports no count: the money check below proves each payment returned once.
+        if ($closed) { same($phase === 'fresh' ? count($ops) : 0,$done,'Complete pass returns each fresh payment exactly once'); }
         $funding = $checkMoney($ops,$owners,$closed,$phase === 'settled' ? $funding : []);
     }
     DB::table('domains_operations')->whereIn('id',array_column($ops,'id'))->update(['state'=>'succeeded']);

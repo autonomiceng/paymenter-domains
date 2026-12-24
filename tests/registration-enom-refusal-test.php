@@ -125,8 +125,8 @@ same([],\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::slots($pa
 $refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
 $account = Account::where('server_id', $result->server_id)->sole();
 $observe = fixtureCandidates('refund')[$account->server_id] ?? [];
-$retry = $refunds->retryPending($result->id - 1, 1);
-same([true, 1], [in_array($result->id, $observe, true), $retry], 'Observation selection and the refund retry return a proven refusal with no staff step');
+expect(in_array($result->id, $observe, true), 'Observation selection includes a proven refusal with no staff step');
+refundTurn();
 same(PricingRule::minor($result->amount), MoneyFacts::returnOf($result->fresh())['minor'] ?? null, 'The refund retry returns the paid line');
 same(false, RefundCandidates::waitsForStaff($result->fresh()), 'A proven refusal never waits for Staff Credit');
 same($creditBefore+\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($result->amount),

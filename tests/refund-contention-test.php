@@ -80,7 +80,7 @@ same(['succeeded', $funding, $money, $credit], [$done->fresh()->state, MoneyFact
 // One deadlock: the whole transaction rolls back and the fresh retry credits exactly once, with no repair.
 $op = $rejected('contention-once-placeholder.com'); $before = $balance();
 $failing(1, $busy('HY000', 1213));
-$refunds->retryPending($op->id - 1, 1); $inject = null;
+refundTurn(); $inject = null;
 same(2, $attempts, 'A deadlock is retried once');
 same($before + PricingRule::minor($op->amount), $balance(), 'The retry credits exactly once');
 same(false, $repaired($op), 'Contention is not a repair');
@@ -88,18 +88,18 @@ same(false, $repaired($op), 'Contention is not a repair');
 // Two lock wait timeouts: nothing commits and the debt remains. The next sweep finishes it.
 $op = $rejected('contention-twice-placeholder.com'); $before = $balance(); $money = $nativeMoney(); $funding = MoneyFacts::evidence($op->fresh());
 $failing(2, $busy('HY000', 1205));
-same(0, $refunds->retryPending($op->id - 1, 1), 'A deferred refund reports nothing credited'); $inject = null;
+refundTurn(); $inject = null;
 same([$money, $funding], [$nativeMoney(), MoneyFacts::evidence($op->fresh())], 'A deferred refund commits no money or funding');
 same(false, $repaired($op), 'Exhausted contention is not a repair');
 // Deferred again during the real refund scan: no money or repair changes.
 $failing(2, $busy('40001', 0, true));
-$refunds->retryPending($op->id - 1, 1); $inject = null;
+refundTurn(); $inject = null;
 same([$money,$funding,false],[$nativeMoney(),MoneyFacts::evidence($op->fresh()),$repaired($op)],'A repeated scan deferral changes nothing');
 // Operations-only mode uses the same scan without requiring observation enrollment.
 expect(in_array($op->id,fixtureCandidates('refund')[$account->server_id]??[],true),'Shared refund scan selects deferred debt');
 (new \Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts))->tickOperations();
 same($before+PricingRule::minor($op->amount),$balance(),'Operations-only scan credits the deferred debt');
-same([0,$before+PricingRule::minor($op->amount)],[$refunds->retryPending($op->id-1,1),$balance()],'The next refund scan cannot credit recovered debt twice');
+refundTurn();same($before+PricingRule::minor($op->amount),$balance(),'The next refund scan cannot credit recovered debt twice');
 
 // A staff retry that meets contention says to try again without a repair.
 $op = $rejected('contention-staff-placeholder.com'); $before = $balance();
@@ -113,7 +113,7 @@ same([$before, false], [$balance(), $repaired($op)], 'A busy staff retry changes
 
 // A real failure records the repair, today's staff path.
 $failing(1, $busy('23000', 1062));
-$refunds->retryPending($op->id - 1, 1); $inject = null;
+refundTurn(); $inject = null;
 same([1, true], [$attempts, $repaired($op)], 'A permanent error is not retried and records a repair');
 
 // The closed receipt remains in its own bounded scan after contention.

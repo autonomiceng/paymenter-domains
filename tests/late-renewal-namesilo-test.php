@@ -52,7 +52,7 @@ $account=Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',
 $clock->instant=$cutoff;
 $engine->run($late->id,$writer);
 $refunds=new Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
-$refunds->closeRefused($account);$refunds->retryPending();
+$refunds->closeRefused($account);refundTurn();
 same(['held','paid',0],[$late->fresh()->state,$bill->fresh()->status,$writes],'Paid unsent renewal waits for staff at the cutoff');
 Illuminate\Support\Facades\Auth::login($staff);
 same('refund',RequestFacts::notice($late->fresh())['action']??null,'After cutoff the request offers Cancel and refund');
