@@ -52,10 +52,12 @@ final readonly class WriteAcceptance
         $this->binding->requireMatch($binding);
         if (!$this->usdBalance || !$this->batchRoute || $this->intervalSeconds < 25 || $this->intervalSeconds > 86400) { throw new WriteHeld('write_acceptance_required'); }
         if ($this->protocolAcceptanceCheck && ($this->protocolAcceptanceCheck)($binding,false)!==true) { throw new WriteHeld('write_acceptance_required'); }
-        if (!Cache::add('domains-write-slot:'.$binding->fingerprint, true, $this->intervalSeconds)) {
+        if (!self::slot($binding->fingerprint, $this->intervalSeconds)) {
             throw new WriteHeld('write_rate_limited');
         }
     }
+    /** Take the account's write slot. It holds the time it frees, so a job that meets it can come back then. */
+    public static function slot(string $fingerprint, int $seconds): bool { return Cache::add('domains-write-slot:'.$fingerprint, now()->getTimestamp() + $seconds, $seconds); }
     public function __debugInfo(): array { return []; }
     public function __serialize(): never { throw new \LogicException('Write acceptance is server-only.'); }
 }

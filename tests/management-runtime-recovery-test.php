@@ -72,4 +72,18 @@ expect(Queue::pushed(RunOperation::class)->contains('operationId',$left->id),'Th
 (new RunOperation($left->id))->handle($work);same(['held',[]],[$left->fresh()->state,$state->calls],'The ended claim is released with nothing sent');
 $clock->instant=$clock->now()->modify('+15 minutes');(new RunOperation($left->id))->handle($work);
 same('succeeded',$left->fresh()->state,'The next try makes the change');
+
+// A change that meets the write slot another change just took comes back when the slot frees. No scheduler scan is needed.
+$sends=static fn()=>count(array_filter($state->calls,fn($call)=>$call[0]==='SetRegLock'));
+Cache::flush();Queue::fake();$state->calls=[];Carbon\Carbon::setTestNow($clock->now());
+$first=$submit($d->fresh(),$driver,'lock',['locked'=>true]);$sent=(new RunOperation($first->id))->withFakeQueueInteractions();$sent->handle($work);
+same(['succeeded',1],[$first->fresh()->state,$sends()],'The first change is sent and takes the slot');$sent->assertNotReleased();
+Carbon\Carbon::setTestNow(now()->addSecond());$second=$submit($d->fresh(),$driver,'lock',['locked'=>false]);
+$last=(new RunOperation($second->id))->withFakeQueueInteractions();$last->job->attempts=$last->tries;$last->handle($work);$last->assertNotReleased();
+$waits=(new RunOperation($second->id))->withFakeQueueInteractions();$waits->handle($work);
+same(['queued',1],[$second->fresh()->state,$sends()],'The second change waits for the slot');$waits->assertReleased(24);
+// The job that came back and a scheduler wake meet: the claim lets one of them send.
+Carbon\Carbon::setTestNow(now()->addSeconds(24));$back=(new RunOperation($second->id))->withFakeQueueInteractions();$scan=(new RunOperation($second->id))->withFakeQueueInteractions();
+$back->handle($work);$scan->handle($work);same(['succeeded',2],[$second->fresh()->state,$sends()],'The second change is sent once, right when the slot frees');
+$back->assertNotReleased();$scan->assertNotReleased();
 $nativeSuccessful=true;echo "Unsent lock preparation retries and settles once.\n";
