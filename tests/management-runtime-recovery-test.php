@@ -73,18 +73,23 @@ expect(Queue::pushed(RunOperation::class)->contains('operationId',$left->id),'Th
 $clock->instant=$clock->now()->modify('+15 minutes');(new RunOperation($left->id))->handle($work);
 same('succeeded',$left->fresh()->state,'The next try makes the change');
 
-// A change that meets the write slot another change just took comes back when the slot frees. No scheduler scan is needed.
+// Free changes on one account follow each other at once: each gives the write slot back with its recorded answer.
 $sends=static fn()=>count(array_filter($state->calls,fn($call)=>$call[0]==='SetRegLock'));
 Cache::flush();Queue::fake();$state->calls=[];Carbon\Carbon::setTestNow($clock->now());
 $first=$submit($d->fresh(),$driver,'lock',['locked'=>true]);$sent=(new RunOperation($first->id))->withFakeQueueInteractions();$sent->handle($work);
-same(['succeeded',1],[$first->fresh()->state,$sends()],'The first change is sent and takes the slot');same(false,$sent->job->isReleased(),'A sent change does not come back');
-Carbon\Carbon::setTestNow(now()->addSecond());$second=$submit($d->fresh(),$driver,'lock',['locked'=>false]);
-$last=(new RunOperation($second->id))->withFakeQueueInteractions();$last->job->attempts=$last->tries;$last->handle($work);same(false,$last->job->isReleased(),'A job on its last try ends and leaves the change to the scheduler');
-$waits=(new RunOperation($second->id))->withFakeQueueInteractions();$waits->handle($work);
-same(['queued',1],[$second->fresh()->state,$sends()],'The second change waits for the slot');same([true,24],[$waits->job->isReleased(),$waits->job->releaseDelay],'Its job comes back when the slot frees');
+$second=$submit($d->fresh(),$driver,'lock',['locked'=>false]);$next=(new RunOperation($second->id))->withFakeQueueInteractions();$next->handle($work);
+same(['succeeded','succeeded',2,false,false],[$first->fresh()->state,$second->fresh()->state,$sends(),$sent->job->isReleased(),$next->job->isReleased()],'Two free changes are sent one right after the other');
+// A paid order may follow at once too, and keeps the slot its full time: away from the next paid order, and from a free change, which comes back when it ends.
+$paid=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($b,true,true,25);
+$held=static function()use($paid,$b):?string{try{$paid->reserve($b);return null;}catch(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld $e){return $e->reason;}};
+same([null,'write_rate_limited'],[$held(),$held()],'A paid order starts right after a free change and keeps its distance from the next paid order');
+Carbon\Carbon::setTestNow(now()->addSecond());$third=$submit($d->fresh(),$driver,'lock',['locked'=>true]);
+$last=(new RunOperation($third->id))->withFakeQueueInteractions();$last->job->attempts=$last->tries;$last->handle($work);same(false,$last->job->isReleased(),'A job on its last try ends and leaves the change to the scheduler');
+$waits=(new RunOperation($third->id))->withFakeQueueInteractions();$waits->handle($work);
+same(['queued',2],[$third->fresh()->state,$sends()],'The free change waits for the paid order\'s slot');same([true,24],[$waits->job->isReleased(),$waits->job->releaseDelay],'Its job comes back when the slot frees');
 // The job that came back and a scheduler wake meet: the claim lets one of them send.
-Carbon\Carbon::setTestNow(now()->addSeconds(24));$back=(new RunOperation($second->id))->withFakeQueueInteractions();$scan=(new RunOperation($second->id))->withFakeQueueInteractions();
-$back->handle($work);$scan->handle($work);same(['succeeded',2],[$second->fresh()->state,$sends()],'The second change is sent once, right when the slot frees');
+Carbon\Carbon::setTestNow(now()->addSeconds(24));$back=(new RunOperation($third->id))->withFakeQueueInteractions();$scan=(new RunOperation($third->id))->withFakeQueueInteractions();
+$back->handle($work);$scan->handle($work);same(['succeeded',3],[$third->fresh()->state,$sends()],'The change is sent once, right when the slot frees');
 same([false,false],[$back->job->isReleased(),$scan->job->isReleased()],'Neither job comes back again');
 // The ring is full of old rows nobody can move and its cursor has passed a change that was never sent. That change goes out in the next pass; the old rows keep their turn.
 Cache::flush();$fresh=$submit($d->fresh(),$driver,'lock',['locked'=>true]);$row=(array)DB::table('domains_operations')->where('id',$second->id)->first();unset($row['id']);$old=[];
@@ -95,4 +100,7 @@ $at=static fn()=>(int)\Paymenter\Extensions\Servers\Domains\Operations\FairDueSc
 $clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();
 same([[$fresh->id],$old[24]],[$woken(),$at()],'A change that was never sent goes out in the next pass, and the ring took its 25 old rows as before');
 $clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();same(0,$at(),'The rest of the old rows get their turn in the pass after');
+// A send without a clear answer keeps the slot its full time.
+DB::table('domains_operations')->whereIn('id',$old)->delete();Cache::flush();$state->apply=false;(new RunOperation($fresh->id))->handle($work);$state->apply=true;
+same(['uncertain','write_rate_limited'],[$fresh->fresh()->state,$held()],'After an unclear answer the next write waits the full time');
 $nativeSuccessful=true;echo "Unsent lock preparation retries and settles once.\n";

@@ -43,6 +43,7 @@ final class DomainManagement
     private readonly ManagementAuthority $attempts;
     private ?ManagementGrant $grant = null;
     private ?ManagementGrant $receiptGrant = null;
+    private ?int $slot = null;
     public function __construct(private readonly AccountBindings $bindings, private readonly Clock $clock,
         private readonly WriteFeatures $features = new WriteFeatures, private readonly bool $accepted = false,
         private readonly int $intervalSeconds = 25, private readonly ?\Closure $localCheck = null) { $this->attempts = new ManagementAuthority($clock); }
@@ -109,11 +110,14 @@ final class DomainManagement
             $this->grant = new ManagementGrant($r, $ctx, $driver, $stamp, $seed, $id, $token);
             try { $result = $driver->perform($r, $ctx, $this); }
             finally {
-                $read = $this->receiptGrant?->read;
-                $this->grant = $this->receiptGrant = null;
+                $read = $this->receiptGrant?->read; $slot = $this->slot;
+                $this->grant = $this->receiptGrant = $this->slot = null;
             }
             if (!$read) { throw new \DomainException('Management send was not sealed.'); }
-            return $this->finish($seed, $id, $driver, $result, $read, evidence: $evidence);
+            $done = $this->finish($seed, $id, $driver, $result, $read, evidence: $evidence);
+            // These changes cost nothing, so once the registrar's answer is recorded the account's next write may start. Without a clear answer the slot runs its full time.
+            if ($slot && in_array($done->state, ['succeeded', 'rejected'], true)) { WriteAcceptance::free($done->account_fingerprint, $slot); }
+            return $done;
         } catch (\Throwable $error) {
             UnexpectedError::log($error, 'customer change', $id);
             return $this->stopWorker($seed, $id, $driver, $token, $read, $error, $refusals);
@@ -186,7 +190,7 @@ final class DomainManagement
                 || !self::holds($op, $g->attempt, false)) { throw new \DomainException('Management authority changed.'); }
             $driver->requireAtSeal($r, $ctx);
             if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException(ManagementProgress::EMAIL_COOLING);}}}
-            if(!WriteAcceptance::slot($op->account_fingerprint,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
+            if(!($this->slot=WriteAcceptance::slot($op->account_fingerprint,$this->intervalSeconds))){throw new WriteHeld('write_rate_limited');}
             $read = $this->attempts->seal($op, $g->attempt, $ctx);
             $seen = $projection = $l['domain']->observation ?? [];
             if (RegistrarRegistry::retainsDiscovery($op->registrar_key) && ManagementProgress::setting($op->action) === 'glue') { $projection['discovery_due']['glue'] = true; }
