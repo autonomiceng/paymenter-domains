@@ -23,11 +23,11 @@ final class DepartedPage
         try { $r = $d->status === 'departed' ? ($d->renewal_policy['departure'] ?? null) : null; } catch (\Throwable) { return null; }
         return is_array($r) && isset(HoldingDeparture::REASONS[$r['reason'] ?? '']) ? $r : null;
     }
-    /** The head's reason sentence and its "Confirmed by" line. @return array{0:string,1:?string} */
+    /** The head's reason sentence, unless Transferred away already says it, and its "Confirmed by" line. @return array{0:?string,1:?string} */
     public static function head(Domain $d, array $r): array
     {
         $at = self::time($r['confirmed_at'] ?? null);
-        return [HoldingDeparture::REASONS[$r['reason']], $at === null ? null : 'Confirmed by '.self::staff($r).', '.StaffTime::at($at).'.'];
+        return [$r['reason'] === 'other_registrar' ? null : HoldingDeparture::REASONS[$r['reason']], $at === null ? null : 'Confirmed by '.self::staff($r).', '.StaffTime::at($at).'.'];
     }
     /** @param list<Row> $billing the shipped Customer row, then the Service row's link */
     /** The Open alerts row of a departed page: every live alert but an account hold with its cause, a failed customer notice, and the reminder

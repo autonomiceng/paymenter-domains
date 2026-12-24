@@ -2,11 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support\Panel;
-use Filament\Actions\Action;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Plain, Reader, State};
-/** A page head: the title with its tag, then one line with the record's own state, a few facts and one link. It only
+/** A page head: the title with its tag, then one line with the record's own state, a few facts and links. It only
  * renders what it is given: no queries, and a job never takes the head (a job gets its own row). Header actions stay
  * native Filament actions on the page, so their modals, authorisation and refresh hooks are untouched.
  * A page returns heading() from getHeading() and line() from getSubheading(). */
@@ -18,7 +17,8 @@ final class Head
     private bool|string $store = false;
     private ?State $state = null;
     private ?string $record = null;
-    /** @var list<list<array{label?:string,fact?:Fact|Plain,url?:string,phone?:bool,action?:Action,named?:array,date?:?string}>> Facts and the link, in the order the page adds them; a group stays on one line. */
+    private ?string $help = null;
+    /** @var list<list<array{label?:string,fact?:Fact|Plain,url?:string,phone?:bool,title?:?string,named?:array,date?:?string}>> Facts and the link, in the order the page adds them; a group stays on one line. */
     private array $items = [];
     private ?string $note = null;
     private ?string $detail = null;
@@ -28,15 +28,13 @@ final class Head
     public function domain(): self { $this->domain = true; return $this; }
     /** Demo for seeded records, Test for a registrar test-mode record; $store is the store's Test mode (DemoData::tag). */
     public function tag(bool $demo, bool $test, bool|string $store = false): self { $this->demo = $demo; $this->test = $test; $this->store = $store; return $this; }
-    /** The record's own state. $record names the record, so a skin sweeps the mark only when this record's state changes. */
-    public function state(State $state, string $record): self { $this->state = $state; $this->record = $record; return $this; }
+    /** The record's own state. $record names the record, so a skin sweeps the mark only when this record's state changes. $help: what the state's word means, behind a "?". */
+    public function state(State $state, string $record, ?string $help = null): self { $this->state = $state; $this->record = $record; $this->help = $help; return $this; }
     /** A fact or a setting's word on the line, after its short label: "Expires Mar 4, 2027". $beside keeps it with the item before it. */
     public function fact(string $label, Fact|Plain $fact, bool $beside = false): self
     { $item = ['label' => $label, 'fact' => $fact]; if ($beside && $this->items) { $this->items[array_key_last($this->items)][] = $item; } else { $this->items[] = [$item]; } return $this; }
-    /** A page action beside the last fact, where that fact is what it changes. */
-    public function action(Action $action): self { $this->items[array_key_last($this->items)][] = ['action' => $action]; return $this; }
-    /** The one link on the line, such as the registrar account. $phone: only on a phone, where what it opens sits far down the page. */
-    public function link(string $label, string $url, bool $phone = false): self { $this->items[] = [['label' => $label, 'url' => $url, 'phone' => $phone]]; return $this; }
+    /** A link on the line, such as the registrar account. $phone: only on a phone, where what it opens sits far down the page. $title: its slot's name, when it is one. */
+    public function link(string $label, string $url, bool $phone = false, ?string $title = null): self { $this->items[] = [['label' => $label, 'url' => $url, 'phone' => $phone, 'title' => $title]]; return $this; }
     /** Names the last fact or link as the customer page does (DomainSheet::SLOTS), with its state and its calendar date. */
     public function named(string $key, ?string $state = null, ?string $date = null): self
     { $group = array_key_last($this->items); $item = array_key_last($this->items[$group]); $this->items[$group][$item] += ['named' => ['data-domains-key' => $key, 'data-domains-state' => $state], 'date' => $date]; return $this; }
@@ -63,6 +61,6 @@ final class Head
     {
         if ($this->state === null && $this->items === [] && $this->note === null && $this->detail === null) { return null; }
         return new HtmlString(view('domains::components.panel.head-line', ['tone' => $this->state?->tone($this->reader), 'word' => $this->state?->label(),
-            'record' => $this->record, 'items' => $this->items, 'note' => $this->note, 'detail' => $this->detail])->render());
+            'record' => $this->record, 'help' => $this->help === null ? null : \Paymenter\Extensions\Servers\Domains\Admin\Support\HelpHint::make($this->help, 'About '.$this->state?->label())->toHtml(), 'items' => $this->items, 'note' => $this->note, 'detail' => $this->detail])->render());
     }
 }

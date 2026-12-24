@@ -70,32 +70,28 @@ final class DomainRows
         return \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::value($family,Reader::Staff,$shown);
     }
     /** One notice for a section from its items, most urgent first: their sentences in order, with the first action.
+     * A failed read says since when the records are incomplete in place of its shared reason and its times. Under it
+     * staff keep any step they have, that its retries stopped, and the fixed cause or saved error the reader kept
+     * (HoldingReadRetry::reason, ReadFailure::detail). The rows below keep what was last confirmed.
      * @param list<array{0:State,1:mixed,2:?Action}> $items */
     public static function notice(string $key, array $items, string $record, ?array $read=null): ?Row
     {
         $items = array_values(array_filter($items, static fn (array $i): bool => RegistrarRows::sentence($i[1]) !== null));
         if ($items === []) { return null; }
         $action = array_values(array_filter(array_column($items, 2)))[0] ?? null;
-        // Staff read a failed read's fixed cause in place of the shared reason it explains (HoldingReadRetry::reason).
-        $cause = $read['read_reason'] ?? null; $replaced = false;
-        $line = implode(' ', array_map(static function (array $i) use ($cause, $read, &$replaced): string {
-            $sentence = (string) RegistrarRows::sentence($i[1]);
-            if ($cause === null || $sentence !== $read['read_cause']) { return $sentence; }
-            $replaced = true; return $cause;
-        }, $items));
-        if ($cause !== null && !$replaced) { $line .= ' '.$cause; }
-        $value=Value::state($items[0][0],Reader::Staff,$line,$record);
-        if ($read) {
-            if ($read['read_failed_at']) { $value=$value->when(strtotime($read['read_failed_at']),'Last failure'); }
-            if (($next=$read['read_retry_at']??($read['read_queued']?null:$read['next_read']))!==null) { $value=$value->when($next,'Next check'); }
-            // The failed-read streak and its saved error say since when, how many reads failed and what the reader saw (ReadFailure::detail).
-            // The first failure starts the streak, so its start shows only once a later failure differs (P-WRD-2).
-            if (($since=$read['read_since']??null)&&strtotime($since)!==strtotime((string)$read['read_failed_at'])) { $value=$value->when(strtotime($since),'Failing since'); }
-            // A daily retry runs past the capped tries, so it counts the streak; otherwise the tries are the count.
-            if (($read['read_retry_at']??null)&&($read['read_failures']??null)) { $value=$value->detail(Fact::count($read['read_failures'],'Attempts')); }
-            elseif ($n=$read['read_attempts']) { $value=$value->note(($read['read_stopped']&&!($read['read_retry_at']??null)?'Stopped after ':'').$n.($n===1?' attempt.':' attempts.')); }
-            if ($read['read_error']??null) { $value=$value->detail(...array_filter(array_map(Fact::code(...),explode(' at ',$read['read_error'])))); }
+        $said = static fn (array $list): string => implode(' ', array_map(static fn (array $i): string => (string) RegistrarRows::sentence($i[1]), $list));
+        $stopped = $read !== null && $read['read_stopped'] && !($read['read_retry_at'] ?? null) && ($n = $read['read_attempts']) ? 'Stopped after '.$n.($n === 1 ? ' attempt.' : ' attempts.') : null;
+        if (($read['read_failed'] ?? false) && ($since = strtotime((string) ($read['read_since'] ?? $read['read_failed_at'])))) {
+            $value = Value::stateAt(State::CouldntRead, Reader::Staff, 'Incomplete since', Fact::date($since, Reader::Staff));
+            $step = implode(' ', array_filter([$said(array_filter($items, static fn (array $i): bool => RegistrarRows::sentence($i[1]) !== ($read['read_cause'] ?? null))), $stopped, $read['read_reason'] ?? null]));
+            if ($step !== '') { $value = $value->note($step); }
+            if ($read['read_error'] ?? null) { $value = $value->detail(...array_filter(array_map(Fact::code(...), explode(' at ', $read['read_error'])))); }
+            return Row::notice($key, $value, $action);
         }
-        return Row::notice($key,$value,$action);
+        // A read with no failure time keeps its reason.
+        $value = Value::state($items[0][0], Reader::Staff, $said($items), $record);
+        if ($stopped !== null) { $value = $value->note($stopped); }
+        $next = $read === null ? null : $read['read_retry_at'] ?? ($read['read_queued'] ? null : $read['next_read']);
+        return Row::notice($key, $next === null ? $value : $value->when($next, 'Next check'), $action);
     }
 }
