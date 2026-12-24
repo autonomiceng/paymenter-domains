@@ -132,7 +132,7 @@ management acceptance remain separate from TEST, including their route and accou
 Credential verification and acceptance do not enable processing or renewal billing.
 Live transfer requires strict boolean `domains.enom_live.transfer=true` and encrypted
 `domains_enom_live_transfer` acceptance for TP_CreateOrder, the live route and 25-second interval.
-Live writes also need an [activated](live-activation.md) account. No saved transfer-ending list uses TLDs for sale only
+Live writes also need Registrar requests on for the account, which is its [approval](live-activation.md). No saved transfer-ending list uses TLDs for sale only
 after that exact Live acceptance.
 
 The retained `domains_enom_live_calls` table records daily UTC calls and reserved USD cost in
