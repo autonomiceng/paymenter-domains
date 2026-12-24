@@ -420,7 +420,7 @@ final class RequestFacts
             $reason=$balancePending === null ? AcquisitionRetryProof::balanceAdmissionReason($op) : $balanceReason;
             if(self::heldByOrders($reason,$op,$read(),$accounts)){return 'Not sent. '.self::ORDERS_OFF;}
             if($reason){return rtrim(Labels::reason($reason,$op->funding_basis==='complimentary'),'.').'.';}
-            if(BalanceRetries::legacyHold($op)){return Labels::LEGACY_BALANCE_RECHECK.'.';}
+            if(BalanceRetries::acceptanceHold($op)){return Labels::ACCEPTANCE_RECHECK.'.';}
             if($op->safe_code==='registrar_balance_insufficient'){return BalanceRetries::MESSAGE;}
             $reason=in_array($op->safe_code,BalanceRetries::READ_CODES,true)?(self::readLine($op)??Labels::reason($op->safe_code))
                 :($op->safe_code==='write_rate_limited'?'Not sent: our request limit reached':'Not sent');
@@ -466,13 +466,12 @@ final class RequestFacts
         $cause=RequestRows::failedCause($failure);
         return $read.' failed'.($cause===null?'':': '.lcfirst($cause));
     }
-    /** How long reads have kept failing: the streak's tries and its first failure (BalanceRetries::held). Older rows have no start. */
+    /** How long reads have kept failing: the streak's tries and its first failure (BalanceRetries::held). */
     private static function readRetry(Operation $op): array
     {
-        $p=$op->policy??[];$since=$p['read_since']??null;
-        if(!in_array($op->safe_code,BalanceRetries::READ_CODES,true)||!is_int($p['read_retries']??null)){return [];}
-        try{$since=is_string($since)?(new \DateTimeImmutable($since))->getTimestamp():null;}catch(\Exception){$since=null;}
-        return ['read_tries'=>$p['read_retries'],'failing_since'=>$since];
+        $p=$op->policy??[];
+        if(!in_array($op->safe_code,BalanceRetries::READ_CODES,true)||!isset($p['read_retries'],$p['read_since'])){return [];}
+        return ['read_tries'=>$p['read_retries'],'failing_since'=>(new \DateTimeImmutable($p['read_since']))->getTimestamp()];
     }
     /** When a timed retry runs next, in the viewer's time zone like every other time here. Nothing once it is due (the next
      * tick takes it), or once a deadline ends it first: OperationClaims::readmitBalance runs no try at or past the transfer
@@ -622,7 +621,7 @@ final class RequestFacts
                 $reason=$ready;$fix=$account->processing_enabled?($op->safe_code==='registrar_balance_insufficient'?'Go to balance':null):self::ORDERS_SWITCH;
                 if(!$account->processing_enabled){$recovery['link']='registrars';}
             }
-            if ($legacy=BalanceRetries::legacyHold($op)) { $fix=null; $recovery['link']=null; }
+            if ($acceptance=BalanceRetries::acceptanceHold($op)) { $fix=null; $recovery['link']=null; }
             $approval=$owes===null&&ComplimentaryCosts::awaitingApproval($op);
             $final=($facts['contact_refund']??false)||in_array($op->safe_code,[...WriteHeld::FINAL_REFUSALS,ResultReason::RestorationRefused->value],true);
             $notice=['tone'=>'warning','action'=>$final&&RequestOffers::relevant('refund',$op)?'refund':($releasable?'release':null),
@@ -640,7 +639,7 @@ final class RequestFacts
             if ($fix===self::ORDERS_SWITCH) { return $notice+(ContactStepFacts::ordersPaused($op)??['title'=>self::orders($facts['orders']??false)]); }
             if ($contact!==null) { return $notice+['title'=>$contact]; }
             if ($owes!==null) { return $notice+['title'=>$owes==='payment'?'Ask the customer to pay the invoice before the hold can be released.':'Ask the customer to enter the auth code on the order page.']; }
-            if ($legacy) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>$balancePending?null:'Ask domain staff to review the hold because the reason was not saved.']; }
+            if ($acceptance) { return $notice+['title'=>rtrim($reason,'.').'.','fallback'=>$balancePending?null:'Ask domain staff to review the hold because the reason was not saved.']; }
             if ($balancePending) { return $notice+self::readRetry($op)+['title'=>$op->safe_code==='registrar_balance_insufficient'?BalanceRetries::MESSAGE
                 :(self::readLine($op)??ListNote::clause(Labels::reason($op->safe_code))).'.']; }
             // A release check that failed is the whole answer: there is nothing in the order to review.
@@ -658,8 +657,7 @@ final class RequestFacts
         $r = $op->policy['reconciliation'] ?? [];
         $now = app(Clock::class)->now()->getTimestamp();
         $schedule = TransferPolling::schedule($op, $now);
-        // Legacy reads have only read_at. Never substitute it for another attempt's read.
-        $last=isset($r['last_transfer_read'])?$schedule['last_read_at']:($r['read_at']??null);
+        $last=$schedule['last_read_at'];
         $result = match ($schedule['last_result']) {
             'pending' => self::AUTO_TRANSFER,
             'needs_action' => null,
@@ -680,7 +678,7 @@ final class RequestFacts
         return ['last_at'=>is_int($last)?$last:null, 'last_result'=>$result, 'next_at'=>$schedule['next_read_at'],
             'next_reason'=>$reason, 'due'=>$schedule['next_read_at'] !== null && $schedule['next_read_at'] <= $now,
             'manual_queued'=>($r['manual_check'] ?? false) === true,
-            'checking'=>TransferPolling::reading($op, $now), 'customer_action'=>(isset($r['last_transfer_read'])?$schedule['last_result']:($r['transfer_status']??null))==='needs_action'?self::transferFix($r):null];
+            'checking'=>TransferPolling::reading($op, $now), 'customer_action'=>$schedule['last_result']==='needs_action'?self::transferFix($r):null];
     }
     private static function transferFix(array $read): string
     { return ($read['transfer_privacy_blocked']??false)===true ? rtrim(self::OLD_REGISTRAR_FIX,'.').' and turn off WHOIS privacy there.' : self::OLD_REGISTRAR_FIX; }

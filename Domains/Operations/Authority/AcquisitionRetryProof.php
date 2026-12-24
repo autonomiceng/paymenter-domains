@@ -132,7 +132,7 @@ final class AcquisitionRetryProof
             && self::capacityRetry($op))) && $retry !== null;
         $review = in_array($op->safe_code, BalanceRetries::REVIEW_CODES, true) && $retry !== null;
         $held = $op->state === 'held' && in_array($op->safe_code, ExecutionWindow::BALANCE_HOLDS, true)
-            && (in_array($op->safe_code, BalanceRetries::INITIAL_CODES, true) || $released || $rateHold || $review || BalanceRetries::legacyHold($op));
+            && (in_array($op->safe_code, BalanceRetries::INITIAL_CODES, true) || $released || $rateHold || $review || BalanceRetries::acceptanceHold($op));
         $queued = $op->state === 'queued' && in_array($op->safe_code, [null, 'write_rate_limited'], true) && $released;
         if (!$held && !$queued) { return false; }
         try {

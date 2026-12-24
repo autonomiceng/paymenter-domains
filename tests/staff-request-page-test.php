@@ -419,7 +419,7 @@ $filter('status',['under_review'])->assertCanNotSeeTableRecords([$transfer]);
 $missingChecks=[];
 foreach (['needs_action'=>'transfer_needs_action','unknown'=>'transfer_status_unavailable'] as $result=>$reason) {
     $read=['transfer_status'=>$result,'reason'=>$reason,'staff_alert'=>$result==='unknown','read_at'=>$readNow-600,'next_at'=>$readNow+3600];
-    $transfer->update(['policy'=>[...$policy,'reconciliation'=>$read]]);
+    $transfer->update(['policy'=>\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferFollowup::record($transfer,[...$policy,'reconciliation'=>$read],$read['read_at'],$result)]);
     $page=Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$transfer->id])->assertSuccessful();
     $times=[];
     foreach (\Dom\HTMLDocument::createFromString($page->html(),LIBXML_NOERROR)->querySelectorAll('time[datetime]') as $time) {

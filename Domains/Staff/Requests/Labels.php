@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffGrants};
 final class Labels
 {
-    public const LEGACY_BALANCE_RECHECK='Not sent: checking this order again';
+    public const ACCEPTANCE_RECHECK='Not sent: checking this order again';
     /** Saved request status and cause. RequestFacts::reason adds what is true now. $ordersOff: Orders are off for this request's account. */
     public static function requestStatus(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, bool $ordersOff=false, ?StaffGrants $grants=null): array
     {
@@ -60,8 +60,8 @@ final class Labels
             if (!UnpaidAcquisitionProof::neverPaid($op)) { return 'Order cancelled: payment recorded'; }
             if (\App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->exists()) { return 'Order cancelled: payment attempted'; }
         }
-        if (\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::legacyHold($op)) {
-            return \Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::pending($op) ? self::LEGACY_BALANCE_RECHECK : 'Not sent: reason not saved';
+        if (\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::acceptanceHold($op)) {
+            return \Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::pending($op) ? self::ACCEPTANCE_RECHECK : 'Not sent: reason not saved';
         }
         // The domain page notice names one step for this hold. The reason names the same one, not Cancel or Release hold.
         if ($op->funding_basis==='complimentary'&&$op->safe_code==='registrar_price_increased') {
@@ -69,12 +69,6 @@ final class Labels
             try { $need=\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryCosts::need($op,$grants->approveCosts); }
             catch (\Throwable $error) { return DomainDecisions::unreadable($error,(int)$op->id); }
             if ($need!==null) { return $costs?$need:'Needs approval: registrar price increased. Ask staff with access to domain costs to review it.'; }
-        }
-        // Older checks retained a cap code even when the sending switch refused the read.
-        if(in_array($op->safe_code,['enom_test_reconciliation_call_cap','enom_test_transfer_reconciliation_call_cap'],true)){
-            try{$guarded=($op->policy['status_check']['reason']??null)==='send_guard';}
-            catch(\Illuminate\Contracts\Encryption\DecryptException){return DomainDecisions::UNREADABLE;}
-            if($guarded){return self::reason('enom_test_reconciliation_send_guard');}
         }
         if (($held=self::staffHold($op))!==null) { return $held; }
         // The approval alone proves no return, so a finished card refund is named by its result.

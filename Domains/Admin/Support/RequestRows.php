@@ -34,7 +34,7 @@ final class RequestRows
         $fact = $value === null ? null : (Fact::host($value) ?? Fact::names([$value]));
         return $fact === null ? self::missing($cause ?? $sub) : Value::fact($fact, self::sentence($sub));
     }
-    /** Only the failed check on this hold. Older requests have no detail, and registrar text may contain account data. */
+    /** Only the failed check on this hold. Null when the check saved no detail, and registrar text may contain account data. */
     public static function failedCheck(array $failure): ?Row
     {
         $label = match ($failure['step'] ?? null) {

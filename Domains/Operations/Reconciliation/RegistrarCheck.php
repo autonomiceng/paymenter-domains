@@ -261,7 +261,7 @@ final class RegistrarCheck
     /** The one date format these lines use, the staff pages' own: Nov 4, 2026, 1:53 PM PST. */
     private static function at(int $at): string
     { return \Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($at); }
-    /** Older lost replies need no worker turn to expose their existing answer step. Read only.
+    /** A lost reply shows its answer step without waiting for a worker turn. Read only.
      * $known: batch-loaded reads for customer lists, the server's 'accounts' and its 'server' with settings. Its domain relation is set.
      * $renewal: the renewal's attempt facts when the page already read them. */
     public static function status(Operation $op, ?array $known = null, ?RenewalAttempt $renewal = null): ?array

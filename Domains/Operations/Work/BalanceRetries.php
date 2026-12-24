@@ -23,8 +23,9 @@ final class BalanceRetries
      * Each try runs the full fresh preflight, so a price or name that really changed still meets its own refusal. */
     public const DAILY_WAIT=86400;
     public const INITIAL_CODES=[...self::BALANCE_CODES,...self::READ_CODES];
-    /** Old builds saved failed reads and taken names under this code too, so a claimed hold proves nothing until one fresh look. */
-    public const LEGACY_CODE='write_acceptance_required';
+    /** The account stopped accepting orders after a worker claimed this one and before anything was sent. That says nothing
+     * about the order, so it gets one fresh look. */
+    public const ACCEPTANCE_CODE='write_acceptance_required';
     public const REVIEW_CODES=['balance_retry_funding_changed','balance_retry_authority_changed','balance_retry_setup_changed'];
     public const CODES=[...self::INITIAL_CODES,...self::REVIEW_CODES,'write_rate_limited','processing'];
     public const MESSAGE='The registrar balance is too low to send this order, so add funds.';
@@ -36,9 +37,9 @@ final class BalanceRetries
     {
         return $op->state === 'held' && AcquisitionResult::continuation($op)?->lane === AcquisitionLane::BalanceWait;
     }
-    public static function legacyHold(Operation $op): bool
+    public static function acceptanceHold(Operation $op): bool
     {
-        return $op->state==='held'&&$op->safe_code===self::LEGACY_CODE&&!isset($op->policy['balance_retry']['window_at'])
+        return $op->state==='held'&&$op->safe_code===self::ACCEPTANCE_CODE&&!isset($op->policy['balance_retry']['window_at'])
             &&($prior=$op->acquisitionAttemptFacts())!==null&&!$prior->sealed()&&AcquisitionRetryProof::releasedForReadmission($op,$prior)
             &&($op->action!=='register'||!AcquisitionRetryProof::catalogueRetry($op));
     }
@@ -52,7 +53,7 @@ final class BalanceRetries
         return AcquisitionResult::continuation($op)?->lane?->ownsBalance() === true;
     }
     private static function reads(Operation $op): int {return (int)($op->policy['read_retries']??0);}
-    /** Only a check with no reply at all shows a passing outage, and only the automatic chain continues: a staff retry or an older stop stays manual. */
+    /** Only a check with no reply at all shows a passing outage, and only the automatic chain continues: a staff retry or a final stop stays manual. */
     private static function slowReads(Operation $op,int $reads): bool
     {
         return $reads<self::READ_RECOVERY_LIMIT&&$op->action==='register'&&$op->funding_basis==='paid_invoice'
@@ -74,7 +75,7 @@ final class BalanceRetries
     public static function held(Operation $op,\DateTimeImmutable $now,?Money $cost=null,bool $confirmedShortfall=false): bool
     {
         if ((!in_array($op->safe_code, [...self::INITIAL_CODES, ...self::REVIEW_CODES, 'write_rate_limited'], true)
-                && !self::legacyHold($op))
+                && !self::acceptanceHold($op))
             || !self::supported($op) || !AcquisitionRetryProof::balanceRefusalRetryable($op)) { return false; }
         $retry=BalanceRetry::held($op,$now,$cost);
         // Tries cannot bound reads: a long balance wait says nothing about read health, and a balance answer proves it.
