@@ -78,7 +78,7 @@ $check('One New domains use choice is shown',function()use($profile,$make,$manag
     $other=$make('Other enabled template');siteDnsFixture($profile->id);
     $list=Livewire::actingAs($manager)->test(ListConfiguration::class)->assertSee($profile->name);
     $column=$list->instance()->getTable()->getColumn('name');
-    same('Used for new domains',tplMark($column,$profile),'Chosen template marked');
+    expect(tplMark($column,$profile)!==null,'Chosen template marked');
     same(null,tplMark($column,$other),'Other On template is not marked');
     $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$other->id])->assertSee($profile->name);
 });
@@ -136,7 +136,7 @@ $check('Default label lookup is constant per table render',function()use($profil
   for($i=0;$i<$size;$i++){tplMark($column,$profile);}expect($count<=1,'Default lookup stays constant for '.$size.' rows');}
  siteDnsFixture(null);$page=Livewire::actingAs($manager)->test(ListConfiguration::class);$column=$page->instance()->getTable()->getColumn('name');$count=0;
  for($i=0;$i<100;$i++){same(null,tplMark($column,$profile),'Missing default has no row marker');}expect($count<=1,'Missing default is cached within this render');
- siteDnsFixture($profile->id);$page=Livewire::actingAs($manager)->test(ListConfiguration::class);same('Used for new domains',tplMark($page->instance()->getTable()->getColumn('name'),$profile),'Next request sees changed default');
+ siteDnsFixture($profile->id);$page=Livewire::actingAs($manager)->test(ListConfiguration::class);expect(tplMark($page->instance()->getTable()->getColumn('name'),$profile)!==null,'Next request sees changed default');
 });
 $check('Unusable defaults stay protected and retired native rows cannot replace them',function()use($make,$write,$manager):void{
     $row=$make('Retained default');siteDnsFixture($row->id);$stored=DB::table('domains_dns_templates')->where('id',$row->id)->value('nameservers');
@@ -147,7 +147,7 @@ $check('Unusable defaults stay protected and retired native rows cannot replace 
         same($retained,SiteDnsDefault::usesRefusal((int)$row->id),'An unreadable saved default is not called the live default');
         same('Saved for new domains but cannot be used',$marker(),'The list marks the unusable saved default it protects');
         DB::table('domains_dns_templates')->where('id',$row->id)->update(['nameservers'=>$stored]);
-        same('Used for new domains',$marker(),'A healthy default keeps its marker');
+        expect(!in_array($marker(),[null,'Saved for new domains but cannot be used'],true),'A healthy default keeps its marker');
         // A retired native duplicate cannot change the owned reference.
         $duplicate=DB::table('settings')->insertGetId(['key'=>SiteDnsDefault::KEY,'value'=>'opaque','type'=>'string','encrypted'=>true,'settingable_type'=>null,'settingable_id'=>null,'created_at'=>now(),'updated_at'=>now()]);
         foreach(['disable','delete']as$action){

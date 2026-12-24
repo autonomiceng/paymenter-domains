@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource
 use Filament\Pages\Enums\SubNavigationPosition;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffTabs;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{NavigationCount, StaffTabs};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, OperationQueries, PaidUncertainty, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -26,6 +26,8 @@ class ListOperations extends RecordListPage
     /** Request-scoped reads of the Orders switches and this reader's grants, so the Status filter and every row's word agree. Protected, so never part of the Livewire snapshot. */
     protected ?array $read = null;
     protected ?\WeakMap $rowStatus = null;
+    /** The tab's count and the list under it say one number. */
+    public function mount(): void { parent::mount(); NavigationCount::forget('requests'); }
     public function getSubNavigation(): array { return StaffTabs::domains('Registrar requests'); }
     protected function head(): Head { Staff::requireView(); return Head::make('Domains', Reader::Staff); }
     public function getBreadcrumbs(): array { return []; }

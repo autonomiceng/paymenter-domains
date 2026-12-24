@@ -23,6 +23,17 @@ $ops=Operation::orderBy('id')->get();
 $page=Livewire::actingAs($viewer)->test(ListOperations::class)->assertSuccessful()->assertCanSeeTableRecords($ops);
 expect(!str_contains($page->html().json_encode($page->snapshot),'PRIVATE-'),'Queue never serializes private evidence');
 assertDomainNameOneLine($page->html(),$long->domain,'Requests list');
+// The Registrar requests tab counts what waits on staff, and the closed help names a registrar only while it has an account.
+$tab=collect($page->instance()->getSubNavigation())->first(fn($item)=>$item->getUrl()===OperationResource::getUrl('index'));
+same([true,'1'],[$tab?->isActive(),$tab?->getBadge()],'The requests tab is marked and counts the one request waiting on staff');
+$help=fn():string=>Livewire::actingAs($viewer)->test(ListOperations::class)->html();$helpRows=fn(string $html):int=>substr_count($html,'data-piece="settings-row"');
+$registrars=DB::table('domains_accounts')->pluck('registrar_key','id');
+DB::table('domains_accounts')->update(['registrar_key'=>'enom']);same(2,$helpRows($help()),'No NameSilo account, no NameSilo row');
+DB::table('domains_accounts')->limit(1)->update(['registrar_key'=>'namesilo']);same(3,$helpRows($shown=$help()),'A NameSilo account adds its contact row');
+// The help shows the scheduler's own timings, so the page can't drift from the code.
+foreach([...\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries::WAITS,\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::WAIT_DAYS*86400] as $wait){
+    expect(str_contains($shown,\Paymenter\Extensions\Servers\Domains\Presentation\Fact::waits([$wait])->text),'The help shows the wait of '.$wait.' seconds');}
+foreach($registrars as $id=>$key){DB::table('domains_accounts')->where('id',$id)->update(['registrar_key'=>$key]);}
 foreach (['under_review'=>[$ops[0]], 'in_progress'=>[], 'failed'=>[$ops[2]], 'completed'=>[$ops[1]]] as $name=>$yes) {
     echo 'Filter '.$name."\n"; $p=Livewire::actingAs($viewer)->test(ListOperations::class)->filterTable('status',[$name]);
     $p->set('tableDeferredFilters',$p->get('tableFilters'))->call('applyTableFilters')->assertCanSeeTableRecords($yes)->assertCountTableRecords(count($yes));
