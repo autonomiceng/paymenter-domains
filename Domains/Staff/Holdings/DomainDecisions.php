@@ -477,7 +477,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         }
         return $facts;
     }
-    /** @return ?array{text:string,request:?int,waiting:bool,tone:?string,state?:State} A section's newest change, or null when its row shows none. DNS and SRV records share one row. */
+    /** @return ?array{text:string,request:?int,waiting:bool,tone:?string,state?:State,delayed?:int} A section's newest change, or null when its row shows none. DNS and SRV records share one row. delayed: the request of a change that takes too long. */
     public static function progress(array $progress, string $section, ?int $named=null): ?array
     {
         $row=$progress[\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::setting($section)]??null;
@@ -496,7 +496,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         $text=$stopped?StaffDomainStatus::sentence($row['outcome']).($request===null?'':' Check request #'.$request.'.'):str_replace(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::ENTER_CODE,'',$row['text']);
         // A stopped change failed, or needs a check when the registrar never confirmed it; it never reads as done.
         $tone=$row['tone']??null; if ($stopped&&!in_array($tone,['danger','warning'],true)) { $tone=$row['outcome']===RequestStatus::UNCONFIRMED?'warning':'danger'; }
-        return ['text'=>$text,'request'=>$request,'waiting'=>(bool)($row['pending']??false),'tone'=>$tone,...(($row['slow']??false)?['delayed'=>true]:[])];
+        return ['text'=>$text,'request'=>$request,'waiting'=>(bool)($row['pending']??false),'tone'=>$tone,...(($row['slow']??false)?['delayed'=>(int)$row['id']]:[])];
     }
     /** A count above the glue detail: "1 of 2 differs." */
     public static function differs(int $count, int $of): string

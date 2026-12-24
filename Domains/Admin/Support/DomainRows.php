@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Rea
  * the value and says the alert under it; a change in progress takes the place of the edit button but leaves read access. */
 final class DomainRows
 {
-    /** One fact row: its value, the line under it, its "?", its alert or change, and at most two actions. */
+    /** One fact row: its value, the line under it, its "?", its alert or change, and at most two actions. Only a change still waiting with no step of its own trades its delay sentence for its request's link; the row's own actions stay as the page gave them. */
     public static function row(string $label, array $fact, array $actions = [], ?string $shown = null, bool $besideAction = false): Row
     {
         [$sub, $link] = RegistrarRows::line($fact['sub'] ?? null, 'row_'.substr(md5($label), 0, 6));
@@ -19,20 +19,21 @@ final class DomainRows
         $row = Row::make($shown ?? $label, self::value($fact, $alert ? null : $sub))->key('fact_'.md5($label));
         if ($alert) { $row->result(Value::state($fact['tone'] === 'danger' ? State::Failed : State::NeedsReview, Reader::Staff, $sub)); }
         $progress = $fact['progress'] ?? null;
-        if (is_array($progress)) { self::progress($row, $progress, $alert, $besideAction); }
-        $actions = array_values(array_filter([...$actions, $link]));
+        $request = ($progress['waiting'] ?? false) && $progress['text'] === ManagementProgress::SLOW && ($url = \Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestUrl(['request' => $progress['delayed'] ?? null])) !== null ? Sheet::link('row_request', 'Open request #'.$progress['delayed'], $url) : null;
+        if (is_array($progress)) { self::progress($row, $progress, $alert, $besideAction, $request !== null); }
+        $actions = array_values(array_filter([...$actions, $link, $request]));
         $actions = array_slice($actions, 0, Row::MAX_ACTIONS);
         if ($actions !== []) { $row->actions(...$actions); }
         if (!empty($fact['help'])) { $row->help((string) $fact['help']); }
         return $row;
     }
-    /** A change line on $row: waiting, or its result by tone. A row with an open alert keeps the alert as its result. */
-    public static function progress(Row $row, array $progress, bool $alert = false, bool $besideAction = false): Row
+    /** A change line on $row: waiting, or its result by tone. A row with an open alert keeps the alert as its result. $linked: the change takes too long and the row links its request, so Delayed stands with no sentence that repeats it. */
+    public static function progress(Row $row, array $progress, bool $alert = false, bool $besideAction = false, bool $linked = false): Row
     {
         if (($text = RegistrarRows::sentence($progress['text'] ?? null)) === null) { return $row; }
         if ($progress['waiting'] ?? false) {
-            $state = Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : ($progress['state'] ?? State::Checking)), Reader::Staff, $progress['text'] === State::Checking->label() ? null : $text);
-            return $besideAction ? $row->result($state) : $row->running($state);
+            $state = Value::state(($progress['delayed'] ?? false) ? State::Delayed : (($progress['tone'] ?? null) === 'warning' ? State::NeedsReview : ($progress['state'] ?? State::Checking)), Reader::Staff, $linked || $progress['text'] === State::Checking->label() ? null : $text);
+            return $besideAction || $linked ? $row->result($state) : $row->running($state);
         }
         return $alert ? $row : $row->result(Value::state(match ($progress['tone'] ?? null) { 'danger' => State::Failed, 'warning' => State::NeedsReview, default => State::Completed }, Reader::Staff, $progress['text'] === ManagementProgress::SAVED ? null : $text));
     }

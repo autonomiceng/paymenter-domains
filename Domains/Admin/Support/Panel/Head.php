@@ -22,6 +22,7 @@ final class Head
     private array $items = [];
     private ?string $note = null;
     private ?string $detail = null;
+    private ?array $detailLink = null;
     private function __construct(public readonly string $title, public readonly Reader $reader) {}
     public static function make(string $title, Reader $reader): self { return new self($title, $reader); }
     /** The title is a domain name: it wraps after dots and hyphens. */
@@ -46,12 +47,12 @@ final class Head
         $this->note = $sentence;
         return $this;
     }
-    /** Sentences on their own line under the state, such as where and when the state was read. */
-    public function detail(string $sentences): self
+    /** Sentences on their own line under the state, such as where and when the state was read. Or a few words that end in a link: "Renewal under review" with "Open request #120". */
+    public function detail(string $sentences, ?string $link = null, ?string $url = null): self
     {
         $sentences = trim($sentences);
-        if ($sentences === '' || !str_ends_with($sentences, '.')) { throw new \InvalidArgumentException('A head detail ends with a full stop.'); }
-        $this->detail = $sentences;
+        if ($sentences === '' || ($url === null) !== str_ends_with($sentences, '.')) { throw new \InvalidArgumentException('A head detail ends with a full stop or with its link.'); }
+        $this->detail = $sentences; $this->detailLink = $url === null ? null : ['label' => $link, 'url' => $url];
         return $this;
     }
     public function heading(): Htmlable
@@ -61,6 +62,6 @@ final class Head
     {
         if ($this->state === null && $this->items === [] && $this->note === null && $this->detail === null) { return null; }
         return new HtmlString(view('domains::components.panel.head-line', ['tone' => $this->state?->tone($this->reader), 'word' => $this->state?->label(),
-            'record' => $this->record, 'help' => $this->help === null ? null : \Paymenter\Extensions\Servers\Domains\Admin\Support\HelpHint::make($this->help, 'About '.$this->state?->label())->toHtml(), 'items' => $this->items, 'note' => $this->note, 'detail' => $this->detail])->render());
+            'record' => $this->record, 'help' => $this->help === null ? null : \Paymenter\Extensions\Servers\Domains\Admin\Support\HelpHint::make($this->help, 'About '.$this->state?->label())->toHtml(), 'items' => $this->items, 'note' => $this->note, 'detail' => $this->detail, 'detailLink' => $this->detailLink])->render());
     }
 }

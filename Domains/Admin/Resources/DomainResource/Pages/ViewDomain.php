@@ -95,6 +95,7 @@ class ViewDomain extends RecordDetailPage
     private ?array $head = null;
     /** The head notice, read once per request (false: not read yet). Refresh and actions clear it. */
     private array|false|null $notice = false;
+    private array|false|null $underSlots = false;
     #[\Livewire\Attributes\Locked]
     public string $complimentaryCostStamp='';
     /** The domain's own state, with its tag. What the state is waiting for opens its section, as a notice. */
@@ -104,15 +105,24 @@ class ViewDomain extends RecordDetailPage
         $head=Head::make((string)$d->domain,Reader::Staff)->domain()->tag(DemoData::is($d),$test=DomainDecisions::test($d),$test?app(Storefront::class)->testMode():false)
             ->state($this->headState(),'domain-'.$d->id,$this->headState()===State::Redemption?\Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::REDEMPTION_HELP:null);
         foreach ($this->slots() as $slot=>$fact) { ($fact['url']&&in_array($slot,['invoice','customer'],true)?$head->link($fact['value'],$fact['url'],title:$fact['label']):$head->fact($fact['label'],Fact::names([$fact['value']]),$slot==='due'))->named($slot,$fact['state'],$fact['date']); }
-        // A confirmed departure says who confirmed it, and its reason when the state's word does not already.
-        if (($r=DepartedPage::record($d))!==null) { [$note,$confirmed]=DepartedPage::head($d,$r); if ($note!==null) { $head->note($note); } return $confirmed===null?$head:$head->detail($confirmed); }
+        // A confirmed departure says its reason and who confirmed it in Departure, once.
+        if (DepartedPage::record($d)!==null) { return $head; }
         if ($this->departureSuspected()) { return $head->note('Not in our registrar account.'); }
-        if ($line=DomainPage::verification($this->verification(),Reader::Staff)??$this->lateStep()) { $head->detail($line); }
-        return $head;
+        return ($line=$this->underSlots())===null?$head:$head->detail(...$line);
     }
-    /** Past expiry the step is text alone, so the head says it and the sheet does not. An invoice the customer can pay is the renewal on offer, so then nobody is sent to the registrar to ask. */
-    private function lateStep(): ?string
-    { return $this->headLine()['step']===StaffDomainStatus::LATE&&($this->facts()['Open invoice']['action']??null)!=='pay'?StaffDomainStatus::LATE:null; }
+    /** The one line under the slots, which the sheet does not say again: the owner's email step, else the domain's own step past expiry, else a renewal the registrar has not confirmed, with its request.
+     * A read that stopped has its notice in DNS and never takes the own step's place. Late money (alone, or with its invoice on a read notice) or a request that holds changes does, and an invoice the
+     * customer can pay is the renewal on offer, so then nobody is sent to the registrar to ask. @return ?array{0:string,1?:string,2?:string} the words, then a link's words and where it goes */
+    private function underSlots(): ?array
+    {
+        if ($this->underSlots!==false) { return $this->underSlots; }
+        $held=$this->edits()['request']; $notice=$this->notice(); $step=DomainDecisions::statusLine($this->status());
+        $own=!$held&&($notice===null||($notice['resume']??false)&&!array_key_exists('invoice',$notice))&&in_array($step,StaffDomainStatus::OWN,true)&&($this->facts()['Open invoice']['action']??null)!=='pay'?$step:null;
+        if ($line=DomainPage::verification($this->verification(),Reader::Staff)??$own) { return $this->underSlots=[$line]; }
+        $op=$held||!($id=$this->status()['request'])?null:\Paymenter\Extensions\Servers\Domains\Models\Operation::find($id);
+        $url=$op?->action==='renew'&&$op->state==='uncertain'?DomainNotices::requestUrl(['request'=>$op->id]):null;
+        return $this->underSlots=$url===null?null:['Renewal under review','Open request #'.$op->id,$url];
+    }
     /** What the registrar says about the contact email, while the state is about it. */
     private function verification(): array
     { return in_array($this->headState(),[State::ActionRequired,State::Suspended],true)?ObservationRecords::verification($this->getRecord()):[]; }
@@ -126,8 +136,6 @@ class ViewDomain extends RecordDetailPage
     private const ROWS=['Nameservers'=>'nameservers','DNS records'=>'dns','Forwarding'=>'forwarding','DS records'=>'ds','Glue records'=>'glue','Renewal'=>'auto_renew','Contacts'=>'contacts','Transfer lock'=>'lock','WHOIS privacy'=>'privacy','Email auth code'=>'auth_code_email'];
     /** Keys of rows only staff see. */
     private const STAFF_ROWS=['In registrar account'=>'in_account','Registrar auto-renew'=>'registrar_renew','Last sync'=>'last_sync','Registrar'=>'registrar'];
-    /** The answer staff expect on a row. While reads work that row is left out; any other answer brings it back. */
-    private const USUAL=['In registrar account'=>'Yes','Registrar auto-renew'=>'Off'];
     /** The customer page asks the same class which slots and rows this state shows and what each opens; staff bring their own edits. */
     private function sheet(): DomainSheet
     {
@@ -158,9 +166,9 @@ class ViewDomain extends RecordDetailPage
     private function headState(): State { return State::forKey((string)($this->status()['key']??''))??State::UnderReview; }
     private function status(): array { return $this->domainStatus??=DomainDecisions::status($this->getRecord()); }
     private function notice(): ?array { if ($this->notice===false) { $this->notice=DomainNotices::notice($this->getRecord(),$this->familyState()); } return $this->notice; }
-    /** The request beside a failed read: the read holds the page notice, so the request gets its own line in Registration. */
+    /** The request beside a failed read: the read's notice has its own button, so the request gets its own line in Registration unless the line under the slots links it. */
     private function requestStatus(): ?array
-    { return !$this->departureSuspected()&&$this->recordsLate($this->getRecord())&&($this->notice()['resume']??false)&&!$this->edits()['request']&&$this->status()['request']?$this->status():null; }
+    { return !$this->departureSuspected()&&$this->recordsLate($this->getRecord())&&($this->notice()['resume']??false)&&!$this->edits()['request']&&$this->status()['request']&&!isset($this->underSlots()[1])?$this->status():null; }
     private function facts(): array
     {
         if ($this->facts!==null) { return $this->facts; }
@@ -331,7 +339,8 @@ class ViewDomain extends RecordDetailPage
         }
         $read=$this->familyState();
         $readAt=$late?$read['last_complete_at']:$read['at'];
-        if ($readAt&&isset($facts['Last sync']['at'])&&$facts['Last sync']['sub']===null&&$facts['Last sync']['at']===strtotime($readAt)) { unset($facts['Last sync']); }
+        // Last sync beside a read time that shows the same minute says nothing new.
+        if ($readAt&&isset($facts['Last sync']['at'])&&$facts['Last sync']['sub']===null&&$facts['Last sync']['value']===\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)strtotime($readAt))) { unset($facts['Last sync']); }
         if ($readNotice&&in_array($facts['Last sync']['value']??null,[null,'Read stopped',DomainDecisions::COULDNT_READ],true)) { unset($facts['Last sync']); }
         if (!DomainDecisions::ended($d)&&!$read['last_complete_at']&&!$read['read_failed']&&!$read['cancelled_without_records']) {
             foreach (self::READ_FACTS as $label) {
@@ -341,7 +350,8 @@ class ViewDomain extends RecordDetailPage
             }
         }
         foreach (self::ROWS as $label=>$row) { if (!$this->sheet()->shows($row)) { unset($facts[$label]); } }
-        foreach ($late?[]:self::USUAL as $label=>$usual) { if (($facts[$label]['value']??null)===$usual) { unset($facts[$label]); } }
+        // The answer staff expect is left out. While a read fails the registrar's own auto-renew stays, with the day it was last confirmed like the rows around it.
+        foreach (['In registrar account'=>'Yes',...($late?[]:['Registrar auto-renew'=>'Off'])] as $label=>$usual) { if (($facts[$label]['value']??null)===$usual) { unset($facts[$label]); } }
         // Reminder issues sit on Renewal, then on Open alerts, which they open when neither row exists.
         $review=$this->getAction('notice_review',false); $review=$review?->isVisible()?$review:null;
         if ($review&&!isset($facts['Renewal'])) { $facts['Open alerts']??=['value'=>['A reminder needs a check.'],'sub'=>null,'url'=>null,'tone'=>'warning','help'=>null,'demo'=>false]; }
@@ -356,22 +366,21 @@ class ViewDomain extends RecordDetailPage
         $this->heldNotice=$suspected?null:$this->requestHold($d,$edits['request']);
         $heldIn=$this->heldNotice?null:($recordsHeld?self::HELD_SECTION:array_key_first($placed));
         $items=$this->noticeItems($d,$late,$heldIn);
-        // A daily retry is a notice about the records, at the top of DNS (P-NTC-5); other read problems hold the page.
-        $readIn=($this->notice()['retry']??false)?self::HELD_SECTION:'Read';
-        $statusIn=$readNotice?$readIn:(array_key_first($placed)??self::HELD_SECTION);
+        // A read problem is a notice about the records, at the top of DNS (P-NTC-5), beside when they were last read.
+        $statusIn=$readNotice?self::HELD_SECTION:(array_key_first($placed)??self::HELD_SECTION);
         if ($requestStatus) {
             [$line,$requestLink]=RegistrarRows::line(DomainNotices::stepHtml($requestStatus,false),'request_status');
             $items['Registration'][]=[State::NeedsReview,$line,$requestLink];
         }
-        $items[$statusIn]=[...($suspected?[]:$this->statusItems(isset($requestLink),$readNotice)),...($items[$statusIn]??[])];
+        $items[$statusIn]=[...($suspected?[]:$this->statusItems(isset($requestLink)||isset($this->underSlots()[1]),$readNotice)),...($items[$statusIn]??[])];
         if ($suspected) { unset($items[self::HELD_SECTION]); $items['Registration'][]=[State::UnderReview,DepartureChecks::PAUSED,null]; }
         $notices=[];
         foreach ($items as $title=>$list) {
-            $readHere=$readNotice&&$title===$readIn;
+            $readHere=$readNotice&&$title===self::HELD_SECTION;
             // The head names the domain's state, so a notice in that same state gives only its cause, next step and link.
-            if ($title!=='Read'&&!$readHere&&count($list)===1&&$list[0][0]===$this->headState()&&($line=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence($list[0][1]))!==null) { $notices[$title]=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice($line,null,$list[0][2]); continue; }
+            if (!$readHere&&count($list)===1&&$list[0][0]===$this->headState()&&($line=\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence($list[0][1]))!==null) { $notices[$title]=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::notice($line,null,$list[0][2]); continue; }
             if (($row=DomainRows::notice(strtolower((string)preg_replace('/[^A-Za-z]+/','-',$title)),$list,'domain-'.$d->id.'-'.md5($title),$readHere?$read:null))!==null) { $notices[$title]=$row; } }
-        $this->pageNotices=array_values(array_filter([$this->heldNotice,$notices['Read']??null]));
+        $this->pageNotices=array_filter([$this->heldNotice]);
         if ($suspected && isset($notices['Registration'])) { $notices['Registration']->target(); }
         $this->heldNotice??=($suspected?(isset($placed['Registration'])?($notices['Registration']??null):null):($heldIn!==null&&$edits['note']!==null?($notices[$heldIn]??null):null));
         $records=$this->familyRows($d,$facts,$edits);
@@ -491,10 +500,8 @@ class ViewDomain extends RecordDetailPage
         $value=Value::state($state,Reader::Staff,$line,'domain-'.$d->id.'-hold');
         return Row::notice('request-hold',$next?$value->when((int)$next,'Next request check'):$value,$link);
     }
-    /** What the domain's state waits for, which the head line used to say: the notice's cause and links, else the hold,
-     * else the status step. A change the page stopped following says so here too.
-     * @return list<array{0:State,1:mixed,2:?Action}> */
-    /** $readNotice: the read notice's title is its own item, so DomainRows::notice puts a failed read's cause in its place alone. */
+    /** What the domain's state waits for: the notice's cause and links, else the hold, else the status step unless the line under the slots says it. A change the page stopped following says so here too.
+     * $readNotice: the read notice's title is its own item, so DomainRows::notice puts a failed read's cause in its place alone. @return list<array{0:State,1:mixed,2:?Action}> */
     private function statusItems(bool $requestLinked, bool $readNotice=false): array
     {
         $d=$this->getRecord(); $status=$this->status(); $notice=$this->notice(); $held=$this->edits()['request'];
@@ -515,9 +522,9 @@ class ViewDomain extends RecordDetailPage
             $state=($notice['resume']??false)?($this->familyState()['notice']??$state):$state;
             if (!$readNotice) { $items[]=[$state,implode(' ',array_filter([$notice['title']??null,$notice['body']??null])),$action]; }
             else { $rest=trim((string)($notice['body']??'')); $items[]=[$state,(string)($notice['title']??''),$rest===''?$action:null]; if ($rest!=='') { $items[]=[$state,$rest,$action]; } }
-        } elseif ($held===null) {
+        } elseif ($held===null&&!isset($this->underSlots()[1])) {
             $step=$this->headLine()['step']; $due=$this->facts()['Next invoice']['due']??null;
-            if ($due&&$step===RequestStatus::earlyRenewal($due)||$step===StaffDomainStatus::LATE) { $step=null; }
+            if ($due&&$step===RequestStatus::earlyRenewal($due)||in_array(DomainDecisions::statusLine($status),StaffDomainStatus::OWN,true)) { $step=null; }
             if ($step!==null) { [$line,$link]=RegistrarRows::line($step,'status_link'); if ($line!==null) { $items[]=[$word,$line,$link]; } }
         }
         if ($this->managementPoll()['stopped']) { $items[]=[State::Checking,'A change is still waiting. Reload this page to check it again.',null]; }
@@ -571,8 +578,8 @@ class ViewDomain extends RecordDetailPage
         if (($state['not_at_registrar']??null)!==null) { return []; }
         $own=array_intersect_key($facts,array_flip([...DomainDecisions::SECTIONS[self::HELD_SECTION],'Contacts']));$own['DS records']=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($d,$state['initial_read_pending']);
         foreach (($state['cancelled_without_records']??false)?[]:$state['rows'] as $family) {
-            // The settings family has no value of its own: its rows are the settings, so it shows only a read that failed.
-            if ($family['kind']==='srv'||$family['kind']==='flags'&&!$family['read_failed']) { continue; }
+            // The settings family has no value of its own: its rows are the settings, each with the day it was last confirmed.
+            if (in_array($family['kind'],['srv','flags'],true)) { continue; }
             $label=$family['label'];$fact=$own[$label]??null;
             $hosting=$this->sheet()->action($family['kind'])!=='hosting'?[]:[Sheet::link('open_hosting','Open hosting',Facts::serviceUrl($family['hosting']))];
             $rows[$label]=$this->familyRow($family,$fact,[...($fact!==null&&$label!=='DS records'?$this->side($label,$fact,$edits,null):[]),...$hosting]);
@@ -586,8 +593,7 @@ class ViewDomain extends RecordDetailPage
     { return $this->families??=RecordFamilies::read($this->getRecord(),app(Clock::class)->now()); }
     /** The read times the records head says (record-families partial), which the rows below then leave out. */
     private function shownReads(): array { return [$this->recordsLate($this->getRecord())?null:$this->familyState()['at'],$this->familyState()['last_complete_at']]; }
-    /** A family row: the saved value with the family's read state under it when the read is not complete, or the read
-     * state alone for families with no saved value (Domain settings). */
+    /** A family row: the saved value with the family's read state under it when the read is not complete. */
     private function familyRow(array $family, ?array $fact, array $side): Row
     {
         // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step, and a change that failed keeps its text.
@@ -627,7 +633,6 @@ class ViewDomain extends RecordDetailPage
     private function row(string $label, array $fact, array $side): Row
     {
         $waiting=$fact['progress']['waiting']??false;
-        if (in_array($label,['Transfer lock','WHOIS privacy'],true)&&$waiting) { $fact['sub']=RegistrarRows::sentence('Was '.strtolower((string)$fact['value']).'.'); }
         $key=['Transfer lock'=>'locked','WHOIS privacy'=>'privacy','Registrar auto-renew'=>'auto_renew'][$label]??null;
         if ($key) { $fact['confirmed']=$this->familyState()['switches'][$key]??null; $fact['shownReads']=$this->shownReads(); }
         $name=self::ROWS[$label]??self::STAFF_ROWS[$label]??(array_search($label,DomainSlots::ROWS,true)?:null);

@@ -17,7 +17,7 @@ final class ManagementProgress
 {
     public const UNREADABLE='This change cannot be read. Contact support.';
     /** A plain change that went through. On a staff row Completed says it alone. */
-    public const SAVED='Saved.';
+    public const SAVED='Saved.', SLOW='Taking longer than usual.';
     public const ACTIONS=['lock','nameservers','contacts','contact_profile','dns','srv','forwarding','auth_code_email',
         'privacy_enable','privacy_disable','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     /** The tail of a failed change's words. OwnedDomains swaps it when the customer can't make the change. */
@@ -108,7 +108,7 @@ final class ManagementProgress
             $pending && $op->action==='forwarding'=>$sent?'Checking':'Saving…',
             $pending && $privacy=>$sent?'Checking':($op->action==='privacy_enable'?'Turning on…':'Turning off…'),
             $slow&&$unconfirmedEmail=>"We couldn't confirm ".OwnedDomains::authCodeSender($d).' sent the auth code email to '.OwnedDomains::authCodeRecipient($d).". If it hasn't arrived, contact support.",
-            $slow=>'Taking longer than usual.',
+            $slow=>self::SLOW,
             $pending && $sent && $op->action==='auth_code_email'=>'Checking whether '.OwnedDomains::authCodeSender($d).' accepted the request.',
             $pending && $sent=>'Checking',
             $pending && $op->action==='lock'=>($op->policy['management']['input']['locked']??false)?'Turning on…':'Turning off…',
