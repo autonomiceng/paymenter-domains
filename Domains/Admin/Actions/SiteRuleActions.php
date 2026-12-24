@@ -103,9 +103,11 @@ final class SiteRuleActions
         // A plain form keeps the heading alone when there is no description.
         return Action::make($rule.'_switch')->visible(fn()=>self::can($rule))->requiresConfirmation(fn()=>$description()!==null)->modalWidth('lg')->modalSubmitActionLabel($turn)
             ->modalHeading(fn()=>$turn().' '.match($rule){'reminders'=>'expiry reminder emails for all registrars','early_renewal'=>'early renewal for all registrars','late_renewal'=>'late renewal'}.'?')->modalDescription($description)
-            ->schema([self::ticket($rule)])
+            ->schema([self::ticket($rule),SettingsActions::direction(fn()=>SiteRules::on($rule))])
             ->action(static function(array $data)use($rule):void {
-                $on=!SiteRules::on($rule);self::save($rule,[...$data,'on'=>$on,'reason'=>$on?'Turned on':'Turned off']);
+                // The dialog does what it said when it opened. A rule that already stands there is left alone.
+                $on=($data['on']??null)===true;
+                if(SiteRules::on($rule)!==$on){self::save($rule,[...$data,'on'=>$on,'reason'=>$on?'Turned on':'Turned off']);}
             });
     }
     /** @param ?\Closure(Review,array):void $write a writer of its own; the site rules share theirs */
