@@ -26,7 +26,7 @@ final class Profile
         return new RegistrarProfile(
             name: self::NAME, dnsName: 'NameSilo DNSOwl', registryName: 'namesilo', authCodeTo: 'admin',
             contactLimits: array_combine(ContactDetails::FIELDS,[32,32,64,128,128,64,64,16,4,128,32]),
-            stateRequired: true, stateCodeCountries: ['US','CA'], localPhoneCountries: ['US','CA'], usFields: ['category'=>'usnc','purpose'=>'usap'], describesRegistryFields: false, profileFirst: true, reservesSends: true, testTransfersWaitForFunds: false,
+            stateRequired: true, stateCodeCountries: ['US','CA'], localPhoneCountries: ['US','CA'], usFields: ['category'=>'usnc','purpose'=>'usap'], describesRegistryFields: false, profileFirst: true, reservesSends: true, pricesImports: false, testTransfersWaitForFunds: false,
             maxNameservers: PurchaseMapping::MAX_NAMESERVERS, nameservers: Dns::DEFAULT_NAMESERVERS,
             dnsSuffix: null, implicitNameservers: false, resetToDefault: false, transferCustomNameservers: true,
             externalPurchaseHosts: true, letterEnding: true,

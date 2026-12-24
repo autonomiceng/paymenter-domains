@@ -37,8 +37,6 @@ final class RegistrarRegistry
 
     /** Enom quotes a yearly rate only, so a multi-year renewal that cost more than its quote waits for review. */
     public static function yearlyRateOnly(string $registrar): bool { return $registrar === 'enom'; }
-    /** Whether the registrar quotes the renewal price for an owned name. */
-    public static function pricesImports(string $registrar): bool { return $registrar === 'enom'; }
     /** @return array<string,\Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile> Registrars with an account here. */
     public static function connected(): array
     { return array_intersect_key(Profiles::all(), array_flip(Account::distinct()->pluck('registrar_key')->all())); }

@@ -20,6 +20,7 @@ final readonly class RegistrarProfile
      * @param bool $rejectedTransferFee A rejected transfer can leave one charge, which proves neither finality nor a refund.
      * @param bool $profileFirst An order needs a contact profile saved at the registrar before its purchase is sent.
      * @param bool $reservesSends Every write runs inside the registrar's saved send reservation, which alone proves a stopped write unsent. Without one, only the attempt's unspent send grant proves it.
+     * @param bool $pricesImports The registrar quotes the renewal price for an owned name. Without that, staff confirm the standard price of an imported domain before it gets a renewal invoice.
      * @param bool $testTransfersWaitForFunds A TEST transfer draws on TEST funds that can run short, so it waits for them as a registration does.
      * @param array<string,string> $usFields The registrar's own names for a .us order's category, purpose and, where it takes one, country.
      * @param bool $describesRegistryFields Its registry field list describes each field and its options. Otherwise the list is the bare field names.
@@ -35,7 +36,7 @@ final readonly class RegistrarProfile
         public array $dnsTypes, public array $dsTypes, public bool $separateSrv, public bool $forwarding, public bool $nativeForwarding,
         public bool $renewalByName, public bool $readsPremiumAtRenewal, public ?array $lateEndings, public ?int $lateLastDay,
         public bool $pauseLateOnDifference, public bool $staffReturnAtCutoff, public ?int $renewalRepeatHours, public bool $settlesWithAutoRenewOff,
-        public bool $transferNumber, public bool $replyNamesOrder, public bool $rejectedTransferFee, public OrderHistory $history, public array $usFields, public bool $describesRegistryFields, public bool $profileFirst, public bool $reservesSends, public bool $testTransfersWaitForFunds,
+        public bool $transferNumber, public bool $replyNamesOrder, public bool $rejectedTransferFee, public OrderHistory $history, public array $usFields, public bool $describesRegistryFields, public bool $profileFirst, public bool $reservesSends, public bool $pricesImports, public bool $testTransfersWaitForFunds,
         public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly, public ?string $lateWarning = null, public ?array $defaultRecord=null, public ?array $testRenewalHistory = null,
     ) {}
 
