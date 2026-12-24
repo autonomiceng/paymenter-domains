@@ -1,6 +1,6 @@
 # Registrar balances
 
-Staff with `admin.domains.view` see balances on **Domains → Registrars** and on each account's
+Staff with `admin.domains.view` see balances on **Domains → Settings → Registrars** and on each account's
 page, which also says when the balance was last checked. The old Registrar balances address opens
 Registrars. Balance facts never include credentials or provider response text.
 **Add funds** opens the official registrar site in a new tab. Enom uses its account home

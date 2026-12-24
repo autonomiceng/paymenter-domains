@@ -16,7 +16,7 @@ and restart workers after deliberate deployment configuration changes. No creden
 this configuration. Live account reads still need the existing explicit current-site binding;
 there is no staff live-site binding action.
 
-On **Domains → Registrars**, create a native Domains server, open **Connect**, choose
+On **Domains → Settings → Registrars**, create a native Domains server, open **Connect**, choose
 Enom and the configured environment, enter UID/token and a reason, and confirm. This makes at most
 one ten-second `GetBalance` call and saves encrypted credentials only after positive identity proof.
 Reload to see the verified lowercase UID and TEST/Live badge. Credential fields are never prefilled.

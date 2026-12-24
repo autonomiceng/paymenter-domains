@@ -55,7 +55,7 @@ Initial DNS/SRV inventories unlock editing only after a complete current-identit
 
 The native producer seam is owned at registration and runs independent holding and offer producers; deployment code registers account port factories, not another producer. Port factories must be pure and perform no I/O: acceptance is checked within both locked observation windows. Customer recovery notes and staff alerts also recognize stopped current-generation/current-phase scheduled jobs; stale jobs do not hold the current domain. Staff alerts link to the bound registrar request and name its existing Resume scheduled reads action, with administrator guidance when no current request exists.
 
-Each registrar account page (Domains → Registrars) shows its go-live facts in the Setup checklist
+Each registrar account page (Domains → Settings → Registrars) shows its go-live facts in the Setup checklist
 and System checks, from saved local facts only, without constructing provider readers or
 executors. Registration, transfer, renewal and management acceptance remain independent.
 The old Activation status address redirects to Registrars.
