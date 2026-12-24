@@ -69,7 +69,7 @@ final class RequestFacts
     {
         $grants ??= Staff::requireView();
         $out=['reason'=>self::reason($op),'review_payment'=>$grants->reviewPayment,'orders'=>$grants->orders,'manage'=>$grants->manage,
-            'release'=>$grants->release&&($op->funding_basis!=='complimentary'||$grants->fund)];
+            'release'=>$grants->releases($op)];
         try {
             $blockedCode=false;
             if($op->state==='held'&&$op->safe_code==='contact_details_required'){
