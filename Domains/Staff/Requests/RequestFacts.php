@@ -353,10 +353,10 @@ final class RequestFacts
         return OperationQueries::ordersOff($op,$accounts)?self::PAID_PAUSED:self::PAID_QUEUED;
     }
     /** A scheduled contact check keeps a hold in Checking. Uncertain requests with automatic checks can become Delayed. */
-    public static function checkState(Operation $op): ?State
+    public static function checkState(Operation $op, ?array $known = null, ?RenewalAttempt $renewal = null): ?State
     {
         if (ContactStepFacts::scheduled($op)?->lane===AcquisitionLane::ContactWait) { return State::Checking; }
-        try { return $op->state==='uncertain'&&RegistrarCheck::scheduled($op) ? PaidUncertainty::waitState($op) : null; }
+        try { return $op->state==='uncertain'&&RegistrarCheck::scheduled($op,$known,$renewal) ? PaidUncertainty::waitState($op,$renewal) : null; }
         catch (\Exception) { return null; }
     }
     public static function answerState(Operation $op): ?string

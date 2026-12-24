@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use App\Helpers\ExtensionHelper;
 use App\Models\Service;
+use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,SiteDnsDefault};
@@ -22,14 +23,17 @@ final class RecordFamilies
     public static function owner(OwnedDomain $page,array $facts): OwnedDomain
     {
         $management=$page->management;
+        // The Nameservers editor counts what the registrar keeps and leads to that page. An unread SRV list leaves no count.
+        if (isset($management['dns']['records'],$management['nameservers'])) {
+            $management['nameservers']['kept']=['url'=>$management['dns']['url'],'count'=>self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)?null
+                :count($management['dns']['records'])+count($management['dns']['fixed'])+count($management['srv']['records']??[])];
+        }
+        // While others answer, the DNS records row only names them. The saved list keeps its own page.
+        if ($management['dns']['saved']??false) { unset($management['dns'],$management['srv']); }
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;
             if ($key==='dns'&&isset($section['records'])&&self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)) { $section['partial']=true; }
-            // While the registrar's nameservers don't answer, the row says what is saved there for later.
-            if ($key==='dns'&&($section['saved']??false)&&isset($section['records'])) {
-                $management[$key]=[...$section,'prepared'=>count($section['records'])+count($section['fixed'])+count($management['srv']['records']??[])];continue;
-            }
             // A failed recheck can leave only the last confirmed DNS list for the owner to copy.
             if ($key === 'dns' && !empty($section['unavailable']) && !$facts['current_read'] && isset($family['confirmed'])) {
                 $section['inventory'] = $family['confirmed']['value'];
@@ -75,9 +79,8 @@ final class RecordFamilies
     {
         $state=$row['state']; $kind=$row['kind']??null; $day=static fn(string $at)=>Fact::date(strtotime($at),$reader); $own=static fn(?string $at)=>$at&&!in_array($day($at),array_map($day,array_filter($shown)));
         $note=($row[$reader===Reader::Staff?'staff':'customer']??'')?:null;
-        if ($state==='unsupported'&&isset($row['hosting'])) { return Value::fact(Fact::lines([$note])); }
-        // Our own nameservers without hosting: the row opens a ticket and has no value (DomainSheet). This one is for a row that opens nothing now.
-        if ($state==='unsupported'&&$reader===Reader::Customer&&($row['host']??null)==='ours') { return Value::state(State::NotReadYet,$reader); }
+        // Records kept elsewhere: the customer reads who runs the DNS, staff where to change them. A site without a name has no word for it.
+        if ($note!==null&&$state==='unsupported'&&(isset($row['hosting'])||$reader===Reader::Customer&&in_array($row['host']??null,['ours','other'],true))) { return Value::fact(Fact::lines([$note])); }
         if ($state==='unsupported') { return Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
@@ -143,7 +146,7 @@ final class RecordFamilies
                 if (($action['type']??null)==='button'
                     && is_string($action['url']??null) && trim($action['url'])!==''
                     && is_string($action['label']??null) && trim($action['label'])!=='') {
-                    return ['product'=>$hosting->product->name]+array_intersect_key($action,['url'=>true,'label'=>true,'target'=>true]);
+                    return array_intersect_key($action,['url'=>true,'label'=>true,'target'=>true]);
                 }
             }
         } catch (\Throwable $error) { UnexpectedError::log($error,'hosting actions',$hosting->id); }
@@ -217,7 +220,7 @@ final class RecordFamilies
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
                     ...($kind==='dns'?['host'=>$host,'hosting'=>$hosting?->id,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),
-                    'customer'=>$limit,
+                    'customer'=>$kind==='dns'?match($host){'other'=>'Another provider','ours','hosting'=>CompanyLabels::company(),default=>$limit}:$limit,
                     'staff'=>$kind==='dns'&&$host==='ours'&&!$hosting?'Change these on our nameservers.':$limit];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}

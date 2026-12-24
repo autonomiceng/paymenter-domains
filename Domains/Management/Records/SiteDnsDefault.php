@@ -53,7 +53,7 @@ final class SiteDnsDefault
         $row=self::row();
         $id=self::reference($row);
         if($id===null){return [];}
-        return [$id=>self::usable($row)?->id===$id?'Used for new domains':'Saved for new domains but cannot be used'];
+        return [$id=>self::usable($row)?->id===$id?'Default nameservers':'Saved for new domains but cannot be used'];
     }
     /** Called only after lifecycle initialization has proved and installed the retained schema. */
     public static function ensure(): void

@@ -44,15 +44,16 @@ final class DefaultNameservers
     /** Use another template. */
     public static function choose(): Action
     {
-        return Sheet::button(Action::make('siteDefault')->label('Change'))->modalHeading('Change nameservers for new domains')
+        return Sheet::edit(Action::make('siteDefault'),'Default nameservers')->modalHeading('Edit default nameservers')
             ->modalDescription('Existing domains keep their nameservers and DNS records.')
             ->modalSubmitActionLabel('Save')
             ->schema(function():array {
                 $options=self::options();
                 $help=match(true){
-                    $options!==[]=>static function(Select $component)use($options):?string {
+                    // One nameserver per line. The helper is drawn inside a span, which can't hold the panel's own list.
+                    $options!==[]=>static function(Select $component)use($options):?\Illuminate\Support\HtmlString {
                         $hosts=$options[$component->getState()]['hosts']??[];
-                        return $hosts===[]?null:implode(', ',$hosts).(self::testNames($hosts)?' (test names, not for real domains)':'');
+                        return $hosts===[]?null:new \Illuminate\Support\HtmlString(implode('<br>',array_map('e',[...$hosts,...(self::testNames($hosts)?['(test names, not for real domains)']:[])])));
                     },
                     !Staff::can(DnsTemplateWrites::MANAGE)=>'Ask staff who manage DNS templates to add or enable a compatible template.',
                     !DnsTemplate::query()->exists()=>'Close this window and select Add DNS template. Enter at least two nameservers and enable the template.',

@@ -9,11 +9,15 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{PaidUncertainty, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema,OperationWriter,SealTerms,StepKey,WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
+use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 staffPanel();[$held,$active,$uncertain]=staffData();
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
@@ -26,7 +30,7 @@ $page=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSuccessful();
 $queries=DB::getQueryLog();DB::disableQueryLog();
 $opQueries=array_filter($queries,fn($q)=>str_contains($q['query'],'from "domains_operations"'));
 // each notice status filter also reads encrypted automatic-transfer evidence.
-same(8,count($opQueries),'Three domain-page batch queries and five queries for the account hold notice, one for its Delayed state');
+same(10,count($opQueries),'Three domain-page batch queries, five queries for the account hold notice, one for its Delayed state, and two for the count on the Registrar requests tab');
 $userReads=array_filter($queries,fn($q)=>str_contains($q['query'],'from "users"')&&str_contains($q['query'],'"email"'));
 same(1,count($userReads),'Customer descriptions use one eager query');
 $customer=trim($viewer->first_name.' '.$viewer->last_name)?:$viewer->email;
@@ -59,6 +63,39 @@ $resolved=Livewire::actingAs($viewer)->test(ListDomains::class)->instance();
 $record=$resolved->getTableRecords()->keyBy('id')[$held->id];
 $column=$resolved->getTable()->getColumn('status')->record($record);
 same(['Under review','Check the domain and its requests.'],[$column->getState(),$resolved->getTable()->getColumn('note')->record($record)->getState()],'Resolved latest acquisition never revives an older hold');
+// The tab count on a cold cache. Each renewal was sent and its reply lost, so its check reads the attempt, domain, account and
+// server settings. The scan shares them per chunk, so three more renewals cost no more queries of any table.
+$sent=\DateTimeImmutable::createFromInterface(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())->modify('-1 hour');
+$scheduled=static function(int $n)use($base,$sent):Operation{
+    $copy=$base->replicate();$copy->operation_key='synthetic-scheduled-'.$n;$copy->action='renew';$copy->state='uncertain';
+    $copy->policy=['status_check'=>['outcome'=>'scheduled','next_at'=>$sent->getTimestamp()+7200]];$copy->save();
+    DB::transaction(static function()use($copy,$sent):void{
+        $writer=OperationWriter::at($sent);$token=$writer->claim((int)$copy->id,StepKey::renew(),$sent->modify('+360 seconds'));
+        $writer->seal($token,new SealTerms(1,str_repeat('d',64),new Money('8.12','USD'),'ordinary',$sent->modify('+360 seconds')));
+        $writer->recordReply($token,WireOutcome::unknown(['send_failure'=>['phase'=>'reply']]));
+    });
+    return $copy->fresh();
+};
+$queriesOf=static function(\Closure $read):array{
+    DB::flushQueryLog();DB::enableQueryLog();$result=$read();$log=array_column(DB::getQueryLog(),'query');DB::disableQueryLog();
+    return [$result,$log];
+};
+$coldCount=static function()use($queriesOf):array{
+    NavigationCount::forget('requests');[$shown,$log]=$queriesOf(OperationResource::getNavigationBadge(...));
+    return [(int)$shown,count($log)];
+};
+$first=$scheduled(1);
+// Read alone, the check gets as far as the server's settings. A fixture that stopped earlier would prove nothing about the shared reads.
+[,$alone]=$queriesOf(fn()=>RegistrarCheck::status($first));
+expect((bool)array_filter($alone,static fn(string $query):bool=>str_contains($query,'from "settings"')),'A sent renewal read alone reaches its server settings');
+[$shownOne,$one]=$coldCount();
+foreach([2,3,4] as $n){$scheduled($n);}
+[$shownFour,$four]=$coldCount();
+same($shownOne+3,$shownFour,'Each sent renewal without an answer is counted');
+same($one,$four,'The count costs the same queries for one sent renewal as for four');
+// One request whose saved policy can't be read is judged alone; the others stay counted.
+DB::table('domains_operations')->where('id',$scheduled(5)->id)->update(['policy'=>'unreadable policy']);
+expect($coldCount()[0]>=$shownFour,'An unreadable policy on one request leaves the others counted');
 // Fallback descriptions preserve retained rows when native records are missing.
 DB::table('domains_domains')->where('id',$held->id)->update(['user_id'=>999999,'server_id'=>999999]);
 $fallback=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSeeText($held->domain)->assertDontSee('#999999');

@@ -33,7 +33,7 @@ $reject=static function(int $n,string $rule)use($names,$staff):void {
     same(null,fixtureBusinessRaw(SiteDnsDefault::KEY),'Rejected deployment leaves the default unset');
     same($before,[DnsTemplate::count(),DB::table('domains_events')->count()],'Rejected deployment creates no template or audit');
     $html=Livewire::actingAs($staff)->test(DomainSettings::class)->assertSee($rule)->html();
-    same(State::NotSet->label(),panelRowValue($html,'Nameservers for new domains'),'Rejected seed reads Not set');
+    same(State::NotSet->label(),panelRowValue($html,'Default nameservers'),'Rejected seed reads Not set');
     unset($html);gc_collect_cycles();gc_mem_caches();
 };
 $connect('namesilo');

@@ -47,7 +47,7 @@ $cases['invoice-due']=[$domain('invoice-due.example',['expiry'=>'2028-10-25','re
 $cases['saved-auth-code']=[new OwnedDomain(...[...get_object_vars($cases['pending'][0]),'name'=>'saved-code.example','transfer'=>['open'=>true,'received'=>true,'phase'=>'editing']]),$cases['pending'][1]];
 // Each state of the page as drawn: where DNS lives, glue, a failed read, redemption and the renewal invoice.
 $family=static fn(string $kind,array $more=[])=>['kind'=>$kind,'label'=>$kind,'state'=>'complete','value'=>'Complete','count'=>0,'counted'=>'0 records','at'=>'2026-10-22T12:00:00Z','last_good_at'=>null,'confirmed'=>null,'customer'=>'','staff'=>'',...$more];
-$dns=static fn(array $row)=>[...array_diff_key($m,['dns'=>1,'ds'=>1,'privacy'=>1]),'dns'=>['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>$family('dns',['state'=>'unsupported',...$row])],'ds'=>$m['ds']];
+$dns=static fn(array $row)=>[...array_diff_key($m,['dns'=>1,'ds'=>1,'privacy'=>1]),'dns'=>['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>$family('dns',['state'=>'unsupported','customer'=>$row['host']==='other'?'Another provider':'Example Site',...$row])],'ds'=>$m['ds']];
 $sheet=static fn(array $management,array $more=[])=>$domain('example.com',['management'=>$management,'progress'=>[],'history'=>[],'expiry'=>'2027-12-21','autoPay'=>true,'autoPayMethod'=>'Visa **** 4242',...$more]);
 $ours=$dns(['host'=>'ours']);$at=['daysLeft'=>424];
 $registrar=$m;$registrar['dns']['family']=$family('dns',['host'=>'registrar','count'=>5]);$registrar['srv']=['label'=>'SRV records','url'=>null,'actions'=>[],'records'=>[['service'=>'sip','protocol'=>'tcp','priority'=>1,'weight'=>1,'port'=>5060,'target'=>'sip.example.com']]];
@@ -57,11 +57,11 @@ $quiet=array_map(static fn($section)=>[...$section,'actions'=>[]],$ours);
 $unpaid=['renewNow'=>['invoice'=>'/invoices/198'],'invoiceLink'=>['name'=>'INV-198','url'=>'/invoices/198','paid'=>false,'status'=>'pending','action'=>'pay']];
 $redeemed=['status'=>'Redemption','tone'=>'err','expiry'=>'2026-09-14','daysLeft'=>-39,'redemption'=>true,'restoreFee'=>'$189.98','renewNow'=>[],'autoRenew'=>[],'management'=>$quiet];
 $cases+=[
-    'sheet-hosting'=>[$sheet($dns(['host'=>'hosting','hosting'=>1,'customer'=>'With Example Hosting'])),$at],
-    'sheet-suspended'=>[$sheet($dns(['host'=>'ours','hosting'=>1,'customer'=>'Example Hosting (Suspended)'])),$at],
+    'sheet-hosting'=>[$sheet($dns(['host'=>'hosting','hosting'=>1])),$at],
+    'sheet-suspended'=>[$sheet($dns(['host'=>'ours','hosting'=>1])),$at],
     'sheet-no-hosting'=>[$sheet($ours),$at],
     'sheet-registrar'=>[$sheet($registrar),$at],
-    'sheet-elsewhere'=>[$sheet($dns(['host'=>'other','customer'=>'Ask your DNS host for these records.'])),$at],
+    'sheet-elsewhere'=>[$sheet($dns(['host'=>'other'])),$at],
     'sheet-nameservers-form'=>[$sheet($ours),$at,'nameservers'],
     'sheet-glue-add'=>[$sheet($ours),$at,'glue-add'],
     'sheet-glue'=>[$sheet($glue),$at],
@@ -81,7 +81,7 @@ $colors=':root{--color-primary:229 100% 64%;--color-neutral:220 25% 85%;--color-
 $rows=['a'=>['type'=>'A','name'=>'','value'=>'203.0.113.20'],'www'=>['type'=>'CNAME','name'=>'www','value'=>'example.com'],'mx'=>['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'10'],
     'txt'=>['type'=>'TXT','name'=>'','value'=>'v=spf1 include:_spf.example.com ~all'],'srv'=>['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'','value'=>'sip.example.com','port'=>'5060','priority'=>'10','weight'=>'5'],'park'=>['type'=>'A','name'=>'*','value'=>'203.0.113.80']];
 $five=['a','www','mx','txt','srv'];$three=['a','www','mx'];$theirs=['ns1.example.net','ns2.example.net'];$ours=['ns1.hosting.example','ns2.hosting.example'];
-$saved=static fn(string $state='saved',array $now=['ns1.hosting.example','ns2.hosting.example'])=>['state'=>$state,'wait'=>['ds'=>true,'unread'=>false,'wait'=>new DateTimeImmutable('2026-12-24T01:36:00Z')][$state]??null,'ready'=>in_array($state,['saved','failed','unconfirmed'],true),'now'=>$now,'new'=>Profiles::of('enom')->nameservers];
+$saved=static fn(string $state='saved',array $now=['ns1.hosting.example','ns2.hosting.example'])=>['state'=>$state,'wait'=>['ds'=>true,'unread'=>false,'wait'=>new DateTimeImmutable('2026-12-24T01:36:00Z')][$state]??null,'ready'=>in_array($state,['saved','failed','unconfirmed'],true),'now'=>$now,'ours'=>$now!==$theirs,'new'=>Profiles::of('enom')->nameservers];
 $dns=static function(array $keys,?array $form=null,?array $saved=null,?string $switch=null,?string $sending=null,?array $moving=null,?string $plain='Sending to the registrar…',bool $sent=false,bool $partial=false)use($rows,$domain):array {
     $list=array_map(fn($key,$i)=>['key'=>$key,'row'=>$rows[$key],'action'=>'dns','index'=>$i,'sending'=>$key===$sending],$keys,array_keys($keys));$change=['id'=>7,'plain'=>$plain,'sent'=>$sent];
     $of=$domain('example.com',['management'=>['dns'=>['label'=>'DNS records','url'=>'/domains/1/dns','actions'=>[]]]]);
@@ -101,7 +101,7 @@ $dnsCases=['live-list'=>$dns($five),'live-add'=>$dns($five,$new('A')),'live-edit
     'srv-unread'=>$dns(['a','www','mx'],partial:true),'srv-unread-none'=>$dns([],partial:true),'srv-unread-saved'=>$dns([],null,$saved(),partial:true),'srv-unread-ask'=>$dns(['a','www','mx'],null,$saved(),'ask',partial:true),
     'refused-delete'=>['said'=>\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::KEPT]+$dns($five),'full'=>$dns(array_fill(0,50,'a')),
     'refused-changed'=>$dns($five,$edit('a',['said'=>\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::CHANGED])),'refused-now-live'=>$dns($five,$edit('a',['said'=>\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::NOW_LIVE])),'refused-not-live'=>$dns($five,$edit('a',['said'=>\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::NOT_LIVE]),$saved('saved',$theirs)),'refused-waiting'=>$dns($five,$edit('a',['said'=>\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::WAITS]),sending:'mx')];
-$row=static fn(int $prepared,array $servers=['ns1.hosting.example','ns2.hosting.example'])=>[$domain('example.com',['management'=>[...$m,'nameservers'=>['current'=>$servers]+$m['nameservers'],'dns'=>[...$m['dns'],'url'=>'/domains/1/dns','prepared'=>$prepared,'family'=>$family('dns',['state'=>'unsupported','host'=>$servers===$theirs?'other':'ours'])]]]),['daysLeft'=>129]];
+$row=static fn(int $prepared,array $servers=['ns1.hosting.example','ns2.hosting.example'])=>[$domain('example.com',['management'=>[...$m,'nameservers'=>['current'=>$servers,'kept'=>['url'=>'/domains/1/dns','count'=>$prepared]]+$m['nameservers'],'dns'=>[...$m['dns'],'url'=>'/domains/1/dns','family'=>$family('dns',['state'=>'unsupported','host'=>$servers===$theirs?'other':'ours','customer'=>$servers===$theirs?'Another provider':'Example Site'])]]]),['daysLeft'=>129]];
 $waiting=$row(3);$waiting[0]=new OwnedDomain(...['management'=>['nameservers'=>['progress'=>['pending'=>true,'id'=>7,'text'=>'Sending to the registrar…']]+$waiting[0]->management['nameservers']]+$waiting[0]->management]+get_object_vars($waiting[0]));
 $cases+=['row-sending'=>$waiting,'row-saved'=>$row(1),'row-none'=>$row(0),
     'row-elsewhere'=>$row(1,$theirs),'row-elsewhere-none'=>$row(0,$theirs)];

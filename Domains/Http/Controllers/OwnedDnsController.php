@@ -46,7 +46,7 @@ final readonly class OwnedDnsController
             $delete=($in['do']??null)==='delete';$type=$row['type']??'';$type=isset(DnsRecord::TYPES[$type])?$type:'A';
             // A new type shows its own fields first, still for the list the form was opened on. The script asks for them too.
             if (!$delete&&$type!==($in['shown']??null)) { return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,['type'=>$in['shown']??$type]+$row)]+array_map(fn($v)=>is_string($v)?$v:'',['digest'=>$in['digest']??'','live'=>$in['live']??''])); }
-            if (!$page->editable) { throw new \DomainException($page->sending?DomainManagement::PRIOR_UNRESOLVED:(string)$page->domain->changesRefused); }
+            if (!$page->editable) { throw new \DomainException($page->sending||$page->moving?DomainManagement::PRIOR_UNRESOLVED:(string)$page->domain->changesRefused); }
             $same=$page->digest===($in['digest']??null);
             if ($delete?!$old&&$same:$old&&!array_diff_assoc($old['row'],$row)) { return redirect()->route('domains.domains.dns',$domain); }
             FormKeys::consume($request,$context);
@@ -81,7 +81,7 @@ final readonly class OwnedDnsController
         FormKeys::consume($request,'owner:'.$d->id.':dns');
         try {
             if (!$page->saved||$page->digest!==($in['digest']??null)) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
-            $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,'nameservers',['registrar'=>'1','confirmed'=>'1'],$nonce);
+            $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,'nameservers',['set'=>'registrar','confirmed'=>'1'],$nonce);
             return redirect()->route('domains.domains.dns',[$d->id,'sent'=>$op->id]);
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
             UnexpectedError::log($error,'customer dns switch',$d->id);return $this->page($request,$d,$page,null,422,'failed');

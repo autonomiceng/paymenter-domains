@@ -5,19 +5,23 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Filament\Navigation\NavigationItem;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{DomainSettings,RegistrarSetup,WhatYouSell};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource,RoutingProfileResource,TldResource};
-/** The tabs under each of the three menu items. Explicit, because generateNavigationItems() skips pages left out of the menu. */
+/** The tabs under each of the three menu items, as label => [allowed, address, count]. Explicit, because generateNavigationItems() skips pages left out of the menu. */
 final class StaffTabs
 {
+    /** The title over every Settings tab. */
+    public const SETTINGS='Domain settings';
     /** @return list<NavigationItem> */
     public static function domains(string $active): array
     {
         return self::items($active,['All domains'=>[DomainResource::canViewAny(),fn()=>DomainResource::getUrl('index')],
-            'DNS templates'=>[RoutingProfileResource::canViewAny(),fn()=>RoutingProfileResource::getUrl('index')],
-            'Settings'=>[DomainSettings::canAccess(),fn()=>DomainSettings::getUrl()]]);
+            'Registrar requests'=>[OperationResource::canViewAny(),fn()=>OperationResource::getUrl('index'),OperationResource::getNavigationBadge(...)]]);
     }
-    /** @return list<NavigationItem> */
-    public static function registrars(string $active): array
-    { return self::items($active,['All accounts'=>[RegistrarSetup::canAccess(),fn()=>RegistrarSetup::getUrl()],'Registrar requests'=>[OperationResource::canViewAny(),fn()=>OperationResource::getUrl('index')]]); }
+    /** The rules every account shares open first. @return list<NavigationItem> */
+    public static function settings(string $active): array
+    {
+        return self::items($active,['Shared rules'=>[DomainSettings::canAccess(),fn()=>DomainSettings::getUrl()],'Registrars'=>[RegistrarSetup::canAccess(),fn()=>RegistrarSetup::getUrl()],
+            'DNS templates'=>[RoutingProfileResource::canViewAny(),fn()=>RoutingProfileResource::getUrl('index')]]);
+    }
     /** @return list<NavigationItem> */
     public static function tlds(string $active): array
     { return self::items($active,['All TLDs'=>[TldResource::canViewAny(),fn()=>TldResource::getUrl('index')],'For sale'=>[WhatYouSell::canAccess(),fn()=>WhatYouSell::salesUrl()]]); }
@@ -34,9 +38,9 @@ final class StaffTabs
     private static function items(string $active, array $tabs): array
     {
         $items=[];
-        foreach ($tabs as $label=>[$allowed,$url]) {
-            if (!$allowed) { continue; }
-            try { $item=NavigationItem::make($label)->url($url())->isActiveWhen(fn()=>$label===$active); } catch (\Throwable) { continue; }
+        foreach ($tabs as $label=>$tab) {
+            if (!$tab[0]) { continue; }
+            try { $item=NavigationItem::make($label)->url($tab[1]())->isActiveWhen(fn()=>$label===$active)->badge($tab[2]??null,'warning'); } catch (\Throwable) { continue; }
             $items[]=$item;
         }
         return count($items)>1 && count(array_filter($items, static fn (NavigationItem $item): bool => $item->isActive())) === 1 ? $items : [];

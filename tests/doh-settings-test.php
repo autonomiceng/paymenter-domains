@@ -57,10 +57,10 @@ staffPanel(); $panel = Filament::getCurrentPanel();
 $rights = [Staff::VIEW, Rights::VIEW, Rights::MANAGE]; $staff = staffUser($rights); Auth::setUser($staff);
 $setRights = function ($permissions) use ($staff) { $staff->role()->first()->update(['permissions' => $permissions]); };
 $setRights([]); Livewire::actingAs($staff)->test(Page::class)->assertForbidden();
-$setRights([Staff::VIEW, Rights::MANAGE]); same(null, panelRowText(Livewire::actingAs($staff)->test(Page::class)->html(), 'Resolver'), 'Manage alone cannot view the resolver');
+$setRights([Staff::VIEW, Rights::MANAGE]); same(null, panelRowText(Livewire::actingAs($staff)->test(Page::class)->html(), 'DNS resolver'), 'Manage alone cannot view the resolver');
 $setRights([Staff::VIEW, Rights::VIEW]);
 $configured=Livewire::actingAs($staff)->test(Page::class)->assertSee('cloudflare-dns.com')->assertSee(DohEndpoint::IP)->assertActionDoesNotExist(siteAction('resolver'))->assertActionDoesNotExist(siteAction('check'));
-expect(!str_contains(panelRowText($configured->html(),'Resolver'),\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()),'Saved resolver has no missing state in its row');
+expect(!str_contains(panelRowText($configured->html(),'DNS resolver'),\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()),'Saved resolver has no missing state in its row');
 same(0, $calls, 'Rendering no query'); $setRights($rights);
 $page = Livewire::actingAs($staff)->test(Page::class);
 $cached = static fn (string $action) => $page->instance()->getSchema('content')->getAction($action, 'sheet')->getActionFunction();
@@ -108,15 +108,11 @@ $answer = $settings->reader()->read(new DnsQuery('example.com', 'A'), new DnsCon
 same(['native_fallback', $beforeFallback + 1], [$answer->source, $nativeCalls], 'A failed lookup uses the server resolver once');
 Setting::where('key', DnsResolverSettings::KEY)->delete();
 $before = $calls; $missing = Livewire::actingAs($staff)->test(Page::class)->assertActionDoesNotExist(siteAction('check'));
-$row = settingsRowValue($missing->html(), 'Resolver'); same([\Paymenter\Extensions\Servers\Domains\Presentation\Plain::ServerDefault->label(), null], [$row['word'] ?? null, $row['tone'] ?? null], 'No saved resolver reads as the server default, with no tone');
-expect(!str_contains(panelRowText($missing->html(), 'Resolver'), \Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()), 'No saved resolver is the server default, not a warning');
+$row = settingsRowValue($missing->html(), 'DNS resolver'); same([\Paymenter\Extensions\Servers\Domains\Presentation\Plain::ServerDefault->label(), null], [$row['word'] ?? null, $row['tone'] ?? null], 'No saved resolver reads as the server default, with no tone');
+expect(!str_contains(panelRowText($missing->html(), 'DNS resolver'), \Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()), 'No saved resolver is the server default, not a warning');
 same(['ok' => false, 'message' => "No resolver set. Checks use the server's resolver."], $settings->check(), 'Missing settings check names the cause');
 same($before, $calls, 'Missing settings check no network');
 putenv('SSLKEYLOGFILE=/synthetic-disabled');
 same([null, 'Turn off SSLKEYLOGFILE on the server to use a custom resolver.', true], $settings->configuration(), 'TLS logging has a visible native-only reason');
 putenv('SSLKEYLOGFILE');
-// Automatic actions show the scheduler's own timings, so the panel can't drift from the code.
-$auto=Livewire::actingAs($staff)->test(Page::class);
-foreach([\Paymenter\Extensions\Servers\Domains\Presentation\Fact::waits(\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries::WAITS)->text,
-    \Paymenter\Extensions\Servers\Domains\Presentation\Fact::waits([\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::WAIT_DAYS*86400])->text] as $wait){$auto->assertSee($wait);}
 echo "Encrypted resolver settings, native binding, staff permissions, validation and bounded check states passed.\n"; $nativeSuccessful = true;

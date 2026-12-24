@@ -135,7 +135,7 @@ final class LiveActivation
             $c=$this->provider->account($b);$calls=$c['daily_call_cap']??null;$spend=$c['daily_spend_limit_usd']??null;
             if(!is_int($calls)||$calls<1||!is_string($spend)||!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$spend)||(float)$spend<=0){throw new \DomainException('Our daily limits Missing. Ask your site admin to set a positive call cap and USD spending limit.');}
         });
-        if(($features['renewal']??false)&&SiteRules::read('renewal_billing')===null){$missing[]='Invoice days Missing. Fix Renewal invoices in Domains > Settings.';}
+        if(($features['renewal']??false)&&SiteRules::read('renewal_billing')===null){$missing[]='Invoice days Missing. Fix Auto-renew invoices in Domains > Settings.';}
         $check(function()use($b,$features):void {
             $e=$this->evidence($b);
             foreach(['registration','renewal'] as $feature){$this->history($b,$e,$feature);}

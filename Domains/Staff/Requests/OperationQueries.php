@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class OperationQueries
@@ -49,9 +50,10 @@ final class OperationQueries
             ->orWhere(RefundCandidates::staffCandidates(...)))
             ->chunkById(200,function($rows)use(&$automatic,&$delayed,&$staff):void{
                 Operation::loadAcquisitionAttempts($rows);
+                [$renewals,$known]=self::checkReads($rows);
                 foreach ($rows as $op) {
                     if (RefundCandidates::waitsForStaff($op)) { $staff[]=(int)$op->id; continue; }
-                    $check=RequestFacts::checkState($op);
+                    $check=RequestFacts::checkState($op,$known[$op->server_id]??null,$renewals[(int)$op->id]??null);
                     if ($check===State::Delayed || RequestFacts::delayedTransfer($op)) { $delayed[]=(int)$op->id; }
                     elseif ($check===State::Checking || RequestFacts::automaticTransfer($op)) { $automatic[]=(int)$op->id; }
                 }
@@ -59,6 +61,14 @@ final class OperationQueries
         return [$automatic, $delayed, $staff];
     }
 
+    /** A renewal still being confirmed reads its attempt, domain, account and server. Loaded once for a chunk, picked by plain columns: [attempts by request, known reads by server]. */
+    private static function checkReads(\Illuminate\Database\Eloquent\Collection $rows): array
+    {
+        $waiting=$rows->where('action','renew')->where('state','uncertain');if($waiting->isEmpty()){return [[],[]];}
+        $waiting->loadMissing('domain');$ids=$waiting->pluck('server_id')->unique();
+        $servers=\App\Models\Server::with('settings')->whereIn('id',$ids)->get()->keyBy('id');$accounts=Account::whereIn('server_id',$ids)->get()->groupBy('server_id');
+        return [RenewalAttempt::loaded($waiting),$ids->mapWithKeys(static fn($id)=>[$id=>['accounts'=>$accounts->get($id,collect()),'server'=>$servers->get($id)]])->all()];
+    }
     private static function applyStatus(Builder $q, array $keys, ?array $ordersOff, array $candidates): Builder
     {
         [$automatic, $delayed, $staff] = $candidates;

@@ -14,6 +14,8 @@ class RoutingProfileResource extends DomainReadResource
     protected static ?string $navigationLabel='DNS templates';
     protected static string|\BackedEnum|null $navigationIcon='heroicon-o-document-duplicate';
     protected static bool $shouldRegisterNavigation=false;
+    /** Resource pages take the tab position from here, not from a page property. Top, as on the plain pages of the area. */
+    protected static ?\Filament\Pages\Enums\SubNavigationPosition $subNavigationPosition=\Filament\Pages\Enums\SubNavigationPosition::Top;
     protected static ?string $modelLabel='DNS template';
     protected static ?string $pluralModelLabel='DNS templates';
     protected static ?string $breadcrumb='DNS templates';

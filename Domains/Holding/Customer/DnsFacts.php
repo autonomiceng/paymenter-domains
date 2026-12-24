@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjecti
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence,ManagementProgress,ManagementSequence};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DsState,OwnedDomain,RequestStatus};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DsState,OwnedDomain,RecordFamilies,RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 /** What the DNS records page needs beside the domain page. Both share one read of the domain's changes. */
@@ -49,6 +49,6 @@ final class DnsFacts
     {
         $wait=DsState::nameserversWait($d);
         return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
-            'now'=>$now,'new'=>(Profiles::of($d->registrar_key)?->nameservers??Profiles::FALLBACK_HOSTS)];
+            'now'=>$now,'ours'=>RecordFamilies::dnsHost($d,$now)[0]!=='other','new'=>(Profiles::of($d->registrar_key)?->nameservers??Profiles::FALLBACK_HOSTS)];
     }
 }

@@ -32,11 +32,8 @@ $dom=$render($dto($management(null)));$area=$dom->query('//textarea[@name="names
 same('',$area->textContent,'Unknown nameservers leave the form empty');
 same("ns1.example.com\nns2.example.com",$area->getAttribute('placeholder'),'Neutral placeholder only');
 same(1,$dom->query('//dialog[@id="confirm-nameservers"]//div[dt="Current"][@hidden]')->length,'Unknown current nameservers are not shown as a value');
-// Defaults fill the textarea with script; without script the same button submits the server-side defaults path.
-same(implode("\n",$siteServers),$dom->query('//form[@data-default-servers]')->item(0)?->getAttribute('data-default-servers'),'Default list ready to fill the textarea');
-$fill=$dom->query('//button[@data-fill-defaults]')->item(0);
-same(['submit','fill_site_default','1'],[$fill->getAttribute('type'),$fill->getAttribute('name'),$fill->getAttribute('value')],'Use site defaults resolves the explicit nameservers without script');
-expect($fill->hasAttribute('formnovalidate'),'Defaults can fill an empty field without attempting a save');
+// The site's set is a choice the form posts by its key, so it works without script. Script reads the same hosts for the confirm step.
+same([$siteServers,1],[json_decode($dom->query('//form[@data-sets]')->item(0)?->getAttribute('data-sets')??'',true)['site']??null,$dom->query('//dialog[@id="edit-nameservers"]//input[@type="radio"][@name="set"][@value="site"]')->length],'The site set is one choice with its hosts ready');
 same(1,$dom->query('//dialog[@id="edit-nameservers"]//button[@type="submit"][not(@name)][not(ancestor::dialog[@data-confirm-dialog])]')->length,'One Save button');
 same(0,$dom->query('//input[@name="use_default"]')->length,'No registrar-reset flag exists in the form');
 

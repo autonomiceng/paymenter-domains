@@ -40,6 +40,9 @@ trait BuildsList
     /** Above the table, only while something needs saying: each section opens with a notice, or holds the steps it
      * asks for as a trace. @return list<Section> */
     protected function notices(): array { return []; }
+    /** Below the table and closed until staff open it: what happens by itself to the rows above. Each section holds
+     * rows, and its note is the last line inside. @return list<Section> */
+    protected function help(): array { return []; }
     final public function content(Schema $schema): Schema
     {
         $notices = self::sectionsOnly($this->notices(), 'Above a list');
@@ -53,6 +56,7 @@ trait BuildsList
             ...($summary === [] ? [] : [Sheet::single(array_map(static fn (Section $s) => $s->toSchema(), $summary), 'list-summary')]),
             ...($notices === [] ? [] : [Sheet::single(array_map(static fn (Section $s) => $s->toSchema(), $notices), 'list-notices')]),
             EmbeddedTable::make(),
+            ...array_map(static fn (Section $s) => Sheet::single([Sheet::section($s->title, $s->rows, null, $s->key)->footer($s->note)->collapsed()], 'list-help'), self::sectionsOnly($this->help(), 'The help below a list')),
         ]);
     }
     /** @return array{0:list<Column>,1:list<Filter>} */

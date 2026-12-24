@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Support};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Contract\RegistrarProfile, Dispatch\Accounts, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
@@ -320,12 +320,15 @@ final readonly class OwnedDomains
                 $supported=self::supported($d,$caps,$cap);
                 if ($policy!==null && ($cap!=='contacts'||$contacts!==null) && $supported && !RenewalStop::blocksExisting($renewalState) && !($policy['automatic_spend_paused']??false)) { $management[$cap]=['label'=>$label]; }
             }
+            $inUse=RegistrationDns::registrarDns($d);
             if ($caps) {
                 if (isset($management['nameservers'])) { $management['nameservers']['max']=$setup['maxNameservers']; $management['nameservers']['letterEnding']=$profile?->letterEnding??false; $choice=ManagementNameservers::choice($d,$this->ports);$management['nameservers']['defaultServers']=$choice['servers'];$management['nameservers']['defaultError']=$choice['error'];
                     $management['nameservers']['defaults']=$management['nameservers']['defaultServers']!==[];
-                    $management['nameservers']['registrar']=ManagementNameservers::registrar($d);
+                    $management['nameservers']['registrar']=ManagementNameservers::registrar($d);$management['nameservers']['own']=$profile?->nameservers??[];
                     // Only a confirmed readback supplies current nameservers; otherwise the form starts empty.
-                    $management['nameservers']['current']=self::storedNameservers($d); }
+                    $management['nameservers']['current']=$now=self::storedNameservers($d);$site=$choice['servers'];
+                    // The set that answers now: the registrar's own, the site's, or the customer's.
+                    $management['nameservers']['inUse']=match(true){$inUse===true=>'registrar',!$now=>null,!array_diff($now,$site)&&!array_diff($site,$now)=>'site',default=>'custom'}; }
                 if (isset($management['contacts'])) { $management['contacts']+=self::contactForm($d,$contacts)+['digest'=>self::contactsFormDigest($d,$contactOperations)]; }
                 if (isset($management['auth_code_email'])) { $to=self::authCodeRecipient($d); $management['auth_code_email']['route']=self::authCodeSender($d).' emails it to '.$to.'.'; $management['auth_code_email']['recipient']='By email to '.$to; }
                 if ($window = self::transferOutWindow($op, $this->clock->now())) {
@@ -340,9 +343,8 @@ final readonly class OwnedDomains
                 // Lock and privacy as last read from the registrar, null until read.
                 foreach (['lock'=>'locked','privacy'=>'privacy'] as $cap=>$fact) { if (isset($management[$cap])) { $management[$cap]['state']=self::storedFlag($d,$cap,$fact); } }
             }
-            // The registrar keeps a list whatever the nameservers. While others answer it is only saved, and our hosting has its own place to edit.
-            $inUse=RegistrationDns::registrarDns($d);
-            if ($inUse===null||!$inUse&&RecordFamilies::dnsHost($d,ObservationProjection::nameservers($d)->nameservers)[1]!==null) { unset($management['dns'],$management['srv']); }
+            // The registrar keeps a list whatever the nameservers. While others answer it is only saved.
+            if ($inUse===null) { unset($management['dns'],$management['srv']); }
             elseif (isset($management['dns'])) { $management['dns']['saved']=!$inUse; }
             try {
                 $sections=$forms&&array_intersect(array_keys($management),['dns','srv','ds','glue'])?ObservationProjection::sections($d):[];

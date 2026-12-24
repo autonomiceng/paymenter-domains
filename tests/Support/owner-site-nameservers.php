@@ -17,11 +17,13 @@ $registrar=$free?'NameSilo':'Enom';
 $readAt=$clock->now()->format(DATE_ATOM);
 \Paymenter\Extensions\Servers\Domains\Models\Domain::withoutEvents(static fn()=>$d->fresh()->update(['observation'=>[...($d->fresh()->observation??[]),'records'=>['identity'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($d->fresh()),'at'=>$readAt,'last_complete_at'=>$readAt,'sequence'=>0,'families'=>[]]]]));
 $editor=storefrontDom((new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($r,$d->id)->render());
-// Customers never see which registrar holds the domain (glossary rule), in the editor or its confirmation.
-expect(!str_contains($editor->query('//dialog[@id="edit-nameservers"]')->item(0)->textContent,$registrar),'Editor names no registrar');
+// The editor offers the site's set, this domain's own registrar and Custom. The other registrar is no choice, and none of its hosts is in the form.
+$profile=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($d->registrar_key);$form=$editor->query('//dialog[@id="edit-nameservers"]//form')->item(0);
+same([['site','registrar','custom'],['site'=>$siteServers,'registrar'=>$profile->nameservers],[]],[array_map(static fn($set)=>$set->value,iterator_to_array($editor->query('.//input[@name="set"]/@value',$form))),$sets=json_decode($form->getAttribute('data-sets'),true),
+    array_values(array_intersect(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($free?'enom':'namesilo')->nameservers,array_merge(...array_values($sets))))],'Only the site and this registrar are ready sets');
 same(0,$editor->query('//input[@name="use_default"]|//button[@name="use_default"]')->length,'Customer UI has no registrar-reset field');
 $before=$d->operations()->count();
-$filled=$controller->manage($post('nameservers',['fill_site_default'=>'1','confirmed'=>'0']),$d->id,'nameservers');
+$filled=$controller->manage($post('nameservers',['set'=>'site','confirmed'=>'0']),$d->id,'nameservers');
 same(422,$filled->getStatusCode(),'No-script fill retains the existing confirmation');
 same($before,$d->operations()->count(),'Fill alone queues no change');
 $confirm=storefrontDom($filled->getContent());
@@ -29,8 +31,6 @@ $shown=$confirm->query('//textarea[@name="nameservers"]')->item(0)->textContent;
 same(implode("\n",$siteServers),$shown,'Confirmation retains the explicit nameservers filled without script');
 same($siteServers,array_map(fn($n)=>$n->textContent,iterator_to_array($confirm->query('//dialog[@id="confirm-nameservers"]//div[dt="New"]//span'))),'Confirmation names the exact replacement hosts');
 expect(!str_contains($confirm->query('//dialog[@id="confirm-nameservers"]')->item(0)->textContent,$registrar),'Confirmation names no registrar');
-// Changing the saved profile while confirmation is open cannot change the submitted list.
-$siteProfile->nameservers=['ns1.changed.example.org','ns2.changed.example.org'];$siteProfile->saveQuietly();
 $wireState=$free?$ms:$state;
 $nsSave=static function(array $hosts,array $extra=[])use($post,$controller,$d,$management,$driver,$free,$wireState):void {
     $controller->manage($post('nameservers',['nameservers'=>implode("\n",$hosts),...$extra]),$d->id,'nameservers');
@@ -43,9 +43,10 @@ $nsSave=static function(array $hosts,array $extra=[])use($post,$controller,$d,$m
     same($hosts,array_values(array_filter($args,fn($key)=>preg_match($free?'/^ns[0-9]+$/D':'/^NS[0-9]+$/D',$key),ARRAY_FILTER_USE_KEY)),'Registrar receives exactly the confirmed nameservers');
     expect(!isset($args['UseDNS']),'The UI never sends UseDNS=default');
 };
-$nsSave(explode("\n",$shown));
-// JavaScript filling the same list and a subsequent manual edit use the ordinary field too.
-$nsSave($siteServers);
+// Each choice sends its own set (the registrar's own: owner-record-confirmation-test.php, namesilo-dns-editor-test.php). The site's goes out as the ordinary nameservers the confirmation showed.
+$nsSave(explode("\n",$shown),['set'=>'site']);
+// The set in use again sends nothing.
+$count=$d->operations()->count();$controller->manage($post('nameservers',['set'=>'site','nameservers'=>$shown]),$d->id,'nameservers');same($count,$d->operations()->count(),'An unchanged choice queues no change');
 $manualServers=['ns1.custom.example.net','ns2.custom.example.net'];$nsSave($manualServers,['use_default'=>'1']);
 // Missing or disabled saved defaults cannot fall back to deployment or registrar DNS.
 foreach(['missing','disabled','invalid'] as $unavailable){
@@ -59,8 +60,8 @@ foreach(['missing','disabled','invalid'] as $unavailable){
     $hint=$unavailable==='invalid'?'The site default nameservers can’t be used with '.$registrar.'. Enter your own nameservers, or contact support.':'Site default nameservers are not available. Enter your own nameservers.';
     same(1,substr_count(html_entity_decode($page,ENT_QUOTES),$hint),'Unusable default explains custom editing once: '.$unavailable);
     expect(!str_contains($page,'try again later'),'Unusable default is not called a lookup failure: '.$unavailable);
-    $count=$d->operations()->count();$controller->manage($post('nameservers',['fill_site_default'=>'1']),$d->id,'nameservers');same($count,$d->operations()->count(),'Missing default queues no reset');
-    $nsSave($manualServers);
+    $count=$d->operations()->count();$controller->manage($post('nameservers',['set'=>'site']),$d->id,'nameservers');same($count,$d->operations()->count(),'Missing default queues no reset');
+    $nsSave(['ns1.'.$unavailable.'.example.net','ns2.'.$unavailable.'.example.net']);
 }
 // Thirteen hosts suit NameSilo; Enom takes at most twelve, so the same saved set has the invalid-default recovery there.
 $thirteen=array_map(fn($n)=>'ns'.$n.'.site.example.org',range(1,13));

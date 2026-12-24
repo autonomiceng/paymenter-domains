@@ -317,7 +317,7 @@ class WhatYouSell extends Page implements HasTable
                     $this->write(['rule'=>['mode'=>$data['sell_new']==='yes'?'except':'only','max_cost'=>$data['max_cost']??null,'years'=>(int)($data['years']??1),'transfers'=>(bool)$data['transfers']]]);
                 }),
             Action::make('csv')->label('Download CSV')->color('gray')->visible(fn()=>$this->canSeeCosts())->action(fn()=>$this->downloadCsv()),
-            Action::make('domain_settings')->label('Domain settings')->color('gray')->visible(fn()=>DomainSettings::canAccess())->url(fn()=>DomainSettings::getUrl()),
+            Action::make('domain_settings')->label('Default pricing')->color('gray')->visible(fn()=>DomainSettings::canAccess())->url(fn()=>DomainSettings::at(DomainSettings::PRICING)),
         ])];
     }
     /** Export every account offer in the selected years, search, filters and exact focus. */

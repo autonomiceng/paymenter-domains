@@ -18,7 +18,9 @@ class TldResource extends Resource
     protected static string|\BackedEnum|null $navigationIcon='heroicon-o-tag';
     protected static string|\UnitEnum|null $navigationGroup='Domains';
     protected static ?string $navigationLabel='TLDs & pricing';
-    protected static ?int $navigationSort=3;
+    protected static ?int $navigationSort=2;
+    /** Resource pages take the tab position from here, not from a page property. Top, as on the plain pages of the area. */
+    protected static ?\Filament\Pages\Enums\SubNavigationPosition $subNavigationPosition=\Filament\Pages\Enums\SubNavigationPosition::Top;
     protected static ?string $modelLabel='TLD';
     protected static ?string $pluralModelLabel='TLDs';
     protected static ?string $breadcrumb='TLDs & pricing';

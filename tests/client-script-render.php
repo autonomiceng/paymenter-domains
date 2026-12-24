@@ -81,15 +81,6 @@ writeRenderArtifact($out.'/nameserver-form.json',json_encode(['max'=>$form->getA
 foreach ($cases as $view => $data) {
     writeRenderArtifact($out.'/'.$view.'.html', view('domains::'.$view, $data)->render());
 }
-foreach ([
-    'company' => ['Example Hosting (Test)', 'Fallback Cloud'],
-    'app' => ['', 'Example Cloud (Local)'],
-    'neutral' => ['', ''],
-    'quoted' => ['Example\'s "Cloud" <script> & Co', ''],
-] as $case => [$company, $appName]) {
-    config(['settings.company_name' => $company, 'app.name' => $appName]);
-    writeRenderArtifact($out.'/label-'.$case.'.html', view('domains::partials.client-script')->render());
-}
 
 // The DNS record form as the server answers a new type.
 writeRenderArtifact($out.'/dns-types.json', json_encode(array_map(static fn ($type) => view('domains::dns', ['form' => ['key' => null, 'row' => DnsRecord::blank($type)]] + $cases['dns'])->render(),

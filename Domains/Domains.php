@@ -28,7 +28,7 @@ class Domains extends Server
     public function getConfig($values = []): array
     {
         Runtime::register();app(Installation\Runtime\NativeServerGuard::class)->boot();
-        return [['name'=>SettingsInventory::SETUP_NOTE,'type'=>'placeholder','label'=>'Connect accounts and choose TLDs in Domains → Registrars. Staff who can edit servers can see saved credentials.']];
+        return [['name'=>SettingsInventory::SETUP_NOTE,'type'=>'placeholder','label'=>'Connect accounts and choose TLDs in Domains → Settings → Registrars. Staff who can edit servers can see saved credentials.']];
     }
     public function getProductConfig($values = []): array { return []; }
     public function getCheckoutConfig($product, $values = [], $settings = []): array

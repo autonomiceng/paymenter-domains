@@ -77,12 +77,12 @@
 .domains .domains-row__a .domains-a, .domains .domains-card dd > .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { text-decoration: none; }
 .domains .domains-a:hover { text-decoration: underline; }
 @media (pointer: coarse), (max-width: 639px) { .domains .domains-row__a .domains-a, .domains .domains-card__a .domains-a, .domains .domains-linkbtn { display: inline-flex; align-items: center; min-height: 2.75rem; } }
-.domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn):hover { text-decoration: none; }
+.domains .domains-row__a .domains-a:hover { text-decoration: none; }
 .domains .domains-back { display: inline-flex; align-items: center; gap: .25rem; font-size: .875rem; color: var(--e-muted); min-height: 2rem; }
 .domains .domains-back:hover { color: var(--e-fg); }
 .domains .domains-stack > * + * { margin-top: 1rem; }
 .domains .domains-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
-.domains-sr, .domains .domains-sr { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; border: 0 !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; }
+.domains-sr, .domains .domains-sr, .domains .domains-choice__more > .domains-label { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; border: 0 !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; }
 
 /* Page header */
 .domains .domains-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; }
@@ -490,11 +490,10 @@
 .domains .domains-dns-row .domains-btn[aria-disabled="true"] { opacity: .45; }
 .domains .domains-dns-state { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem 1.5rem; align-items: center; padding: 1.125rem 1.5rem; font-size: .9375rem; line-height: 1.5rem; }
 .domains .domains-dns-state .domains-panel-st { font-weight: 600; vertical-align: bottom; }
-.domains .domains-dns-state .domains-btn[aria-disabled="true"] { opacity: .45; } .domains .domains-dns-state p a { white-space: nowrap; }
-.domains .domains-dns-servers { grid-column: 1 / -1; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1.75rem; margin-top: .625rem; font-size: .875rem; }
-.domains .domains-dns-servers dt { color: var(--e-muted); }
-.domains .domains-dns-servers dd { display: flex; flex-wrap: wrap; gap: .125rem 1.25rem; }
-.domains .domains-dns-fold { display: none; }
+.domains .domains-dns-state p a { white-space: nowrap; } .domains .domains-dns-state:not(:has(*)) { display: none; }
+/* Previous and new nameservers, one name per line: side by side, one under the other on a phone. */
+.domains .domains-dns-servers { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, max-content); gap: .875rem 3.5rem; margin-top: .75rem; }
+.domains .domains-dns-servers dt { margin-bottom: .25rem; font-size: .8125rem; color: var(--e-muted); }
 .domains .domains-dns-none { padding: .875rem 1.5rem 1.375rem; border-top: 1px solid var(--e-line); font-size: .875rem; color: var(--e-muted); }
 .domains .domains-dns-form { padding: 1.125rem 1.5rem 1.25rem; border-top: 1px solid var(--e-line); background: color-mix(in srgb, var(--e-accent) 4%, transparent); }
 .domains .domains-dns-form h2 { margin-bottom: .875rem; font-size: .9375rem; font-weight: 600; }
@@ -514,13 +513,7 @@
     .domains .domains-dns-row { grid-template-columns: minmax(0, 1fr) auto; padding: .75rem 1rem; }
     .domains .domains-dns-row > :nth-child(2) { text-align: end; color: var(--e-muted); }
     .domains .domains-dns-state { grid-template-columns: minmax(0, 1fr); padding-inline: 1rem; }
-    .domains .domains-dns-state .domains-btn { order: 1; justify-self: start; margin-top: .625rem; }
-    .domains .domains-dns-state > .domains-dns-servers { display: none; }
-    .domains .domains-dns-fold { display: block; margin-top: .5rem; }
-    .domains .domains-dns-fold > summary { min-height: 2.75rem; }
     .domains .domains-dns-servers { grid-template-columns: minmax(0, 1fr); }
-    .domains .domains-dns-servers dd { display: grid; }
-    .domains .domains-dns-servers dd + dt { margin-top: .5rem; }
     .domains :is(.domains-dns-form, .domains-dns-none) { padding-inline: 1rem; }
     .domains .domains-dns-grid > div { grid-column: 1 / -1; }
     .domains .domains-dns-grid > .domains-dns-half { grid-column: span 6; }
@@ -705,8 +698,22 @@
 .domains .domains-row__a { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .75rem; font-size: .8125rem; font-weight: 500; }
 /* A row without a value: the action stays at the end, on the label's line. */
 .domains .domains-rows > .domains-row > .domains-row__l + .domains-row__a { grid-column: 2 / -1; }
-/* An edit in place (a ?edit= dialog link, or its disabled stand-in) is a small outlined button; every other row link stays a link. */
-.domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn) { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 .75rem; border: 1px solid var(--e-line); border-radius: .375rem; color: var(--e-fg); white-space: nowrap; }
+/* Every row action is one small outlined button, whether it edits in place, opens a page or adds hosting. */
+.domains .domains-row__a :is(.domains-a, .domains-btn) { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 .75rem; border: 1px solid var(--e-line); border-radius: .375rem; background: transparent; color: var(--e-fg); font-size: .8125rem; font-weight: 500; white-space: nowrap; box-shadow: none; }
+/* The Nameservers choice: one line per set. Only the chosen one shows what it needs, and a refusal always shows. */
+.domains .domains-choices { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; }
+.domains .domains-choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; min-height: 2.75rem; border-top: 1px solid var(--e-line); cursor: pointer; }
+.domains .domains-choices > .domains-choice:first-of-type { border-top: 0; }
+.domains .domains-choice input { appearance: none; width: 1.125rem; height: 1.125rem; margin: 0; border: 1.5px solid var(--e-muted); border-radius: 50%; background: transparent; }
+.domains .domains-choice input:checked { border-color: var(--e-accent); background: radial-gradient(circle, var(--e-accent) 0 38%, transparent 42%); }
+.domains .domains-choice input:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
+.domains .domains-choice__n { font-weight: 500; }
+.domains .domains-choice .domains-muted { font-size: .8125rem; }
+.domains .domains-choice__more { display: grid; gap: .5rem; margin: 0 0 .75rem 1.875rem; color: var(--e-muted); font-size: .875rem; }
+.domains p.domains-choice__more { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; }
+.domains .domains-choice__more a { font-weight: 500; }
+.domains .domains-choice:not(:has(:checked)) + .domains-choice__more:not(:has(.domains-error)), .domains .domains-choice:not(:has(:checked)) + .domains-choice__more > :not(.domains-error),
+.domains .domains-owner-form:has([name="set"][value="registrar"]:checked) [data-set-risk="other"], .domains .domains-owner-form:not(:has([name="set"][value="registrar"]:checked)) [data-set-risk="registrar"] { display: none; }
 .domains .domains-sub { display: block; margin-top: .1875rem; font-size: .75rem; font-weight: 400; color: var(--e-muted); }
 .domains .domains-linkbtn { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .domains .domains-linkbtn:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; }
@@ -766,7 +773,7 @@
     /* Two controls beside a value leave it a sliver on a phone: the value and its line take the full width, the controls follow. */
     .domains .domains-sheet .domains-card dd:has(> .domains-card__a > :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
     .domains .domains-sheet .domains-card dd > .domains-card__a:has(> :nth-child(2)) { grid-column: 1; grid-row: auto; justify-content: flex-start; flex-wrap: wrap; gap: 0 1rem; margin-top: .25rem; }
-    .domains .domains-row__a .domains-a, .domains .domains-row__a .domains-a:is([data-dialog-open], .domains-linkbtn) { min-height: 2.75rem; }
+    .domains .domains-row__a :is(.domains-a, .domains-btn) { min-height: 2.75rem; }
 }
 .domains-total{display:block;font-size:1.5rem;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
 .domains .domains-result__price:empty{display:none}

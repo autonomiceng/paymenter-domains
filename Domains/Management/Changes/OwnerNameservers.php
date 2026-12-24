@@ -53,11 +53,13 @@ final class OwnerNameservers
         $wait=DsState::nameserversWait($d);
         return $wait===null||$wait===false&&!Profiles::of($d->registrar_key)?->hostsDns($servers)?null:['kind'=>'ds','wait'=>$wait];
     }
-    /** The nameservers a form asks for: the typed ones, or the registrar's own. */
+    /** The nameservers a form asks for: the typed ones, or the registrar's own. The set already in use is refused, so nothing is sent for it. */
     public static function change(Domain $d,#[\SensitiveParameter] array $p): array
     {
-        $profile=Profiles::of($d->registrar_key); $own=($p['registrar']??null)==='1';
+        $profile=Profiles::of($d->registrar_key); $own=($p['set']??null)==='registrar';
         $servers=$own?($profile?->nameservers??Profiles::FALLBACK_HOSTS):self::parse($p['nameservers']??null,false,$d->registrar_key);
+        $now=ObservationProjection::nameservers($d)?->nameservers??[];
+        if ($own?$profile?->hostsDns($now):$now&&!array_diff($now,$servers)&&!array_diff($servers,$now)) { throw new OwnerFormValidation(['nameservers'],['kind'=>'same']); }
         if ($refusal=self::refusal($d,$servers)) { throw new OwnerFormValidation(['nameservers'],$refusal); }
         return $own&&$profile?->resetToDefault?['nameservers'=>[],'use_default'=>true]:['nameservers'=>$servers];
     }
@@ -75,6 +77,7 @@ final class OwnerNameservers
             'ds'=>DsState::waitText($reason['wait']),
             'transfer'=>$reason['now']?'Enter your current nameservers for this transfer ('.implode(', ',$reason['now']).').':self::UNCHECKED,
             'format'=>'Enter nameservers as hostnames, one per line.',
+            'same'=>'These nameservers are already in use.',
             default=>'These nameservers cannot be used for this domain. Contact support.',
         };
     }

@@ -11,16 +11,16 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{Column,RecordListPage};
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-/** Domains > DNS templates, a List page. Domains > Settings chooses the one new domains use. */
+/** Settings > DNS templates, a List page. Shared rules chooses the one new domains use. */
 class ListConfiguration extends RecordListPage
 {
     protected const PAGE_CLASSES = [...parent::PAGE_CLASSES, 'domains-template-list'];
     protected static string $resource=RoutingProfileResource::class;
     protected ?array $marks = null;
     #[Locked] public int $createRevision = -1;
-    public function getSubNavigation(): array{return StaffTabs::domains('DNS templates');}
+    public function getSubNavigation(): array{return StaffTabs::settings('DNS templates');}
     public function getBreadcrumbs(): array{return [];}
-    protected function head(): Head{return Head::make('Domains',Reader::Staff);}
+    protected function head(): Head{return Head::make(StaffTabs::SETTINGS,Reader::Staff);}
     protected function actions(): array{return [DnsTemplateActions::addTemplate()];}
     private function mark(int $id): ?string{$this->marks??=SiteDnsDefault::marks();return $this->marks[$id]??null;}
     protected function columns(): array

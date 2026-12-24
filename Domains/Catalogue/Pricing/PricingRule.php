@@ -84,7 +84,7 @@ final class PricingRule
     public const ROUNDING_LABELS = ['none' => 'No rounding', 'whole' => 'Up to the next whole dollar', 'half' => 'Up to the next $0.50', 'ending_99' => 'Up to the next .99'];
 
     /** The rule as staff read it, e.g. "cost + $1.00, rounded up to the next $0.50" or "cost + 30%". */
-    public static function describe(array $rule): string
+    public static function describe(array $rule, bool $sentence = false): string
     {
         $rule = self::validate($rule);
         if ($rule['mode'] === 'fixed') {
@@ -92,6 +92,7 @@ final class PricingRule
         }
         $markup = $rule['mode'] === 'markup_amount' ? MoneyDisplay::charge($rule['markup']) : rtrim(rtrim($rule['markup'], '0'), '.').'%';
         $round = ['none' => '', 'whole' => ', rounded up to the next whole dollar', 'half' => ', rounded up to the next $0.50', 'ending_99' => ', rounded up to the next .99'][$rule['round_up']];
+        if ($sentence) { return $markup.' markup on cost'.($rule['mode'] === 'markup_fee_percent' ? ' and card fee' : '').$round; }
         return ($rule['mode'] === 'markup_fee_percent' ? '(cost + card fee) + ' : 'cost + ').$markup.$round;
     }
 

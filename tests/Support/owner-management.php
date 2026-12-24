@@ -49,7 +49,7 @@ if($free){ // Stopped reads never restart by themselves, so an unknown row names
 if($free){expect(!str_contains($html,'privacy_purchase'),'Free privacy offers no paid action');commerceReject(fn()=>$driver->validate('nameservers',['use_default'=>true,'nameservers'=>[]],$d->domain));}
 else {
     commerceReject(fn()=>$driver->validate('nameservers',['nameservers'=>[]],$d->domain));
-    expect(str_contains($html,e('Use '.\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::nameservers())),'Saved site nameservers have a fill action');
+    same(1,storefrontDom($html)->query('//dialog[@id="edit-nameservers"]//input[@name="set"][@value="site"]')->length,'Saved site nameservers are one choice');
     // Only a domain whose DS records were read, and are none, goes to the registrar's own nameservers.
     $read=$d->fresh()->observation;$read['records']['families']['ds']=['state'=>'complete','records'=>[]];$d->fresh()->update(['observation'=>$read]);
     $reset=$management->request($user,$d->id,'nameservers',['nameservers'=>[],'use_default'=>true],hash('sha256','legacy-default-reset'),$driver);

@@ -34,7 +34,7 @@ $connect=static function(string $registrar)use($snapshot):Account {
     same($saved,fixtureBusinessRaw(SiteDnsDefault::KEY),'Connection preserves the exact saved default');
     return $account;
 };
-$row=static fn(?\App\Models\User $user=null):array=>settingsRowValue(Livewire::actingAs($user??$staff)->test(DomainSettings::class)->html(),'Nameservers for new domains');
+$row=static fn(?\App\Models\User $user=null):array=>settingsRowValue(Livewire::actingAs($user??$staff)->test(DomainSettings::class)->html(),'Default nameservers');
 $assertMissing=static function(string $rule)use($row):void {
     // Settings shows the problem straight after the connection and keeps the saved template's name.
     $dns=$row();same(State::NeedsReview->label(),$dns['word'],'A newly incompatible default needs review');expect(str_contains($dns['text'],$rule),'The row names the rule: '.$dns['text']);
@@ -58,12 +58,12 @@ $enom=$connect('enom');$enomRule='Enom takes 2 to 12 nameservers. Update this DN
 $assertMissing($enomRule);
 same($thirteen->id,SiteDnsDefault::profile()->id,'Later Enom connection never replaces NameSilo-compatible default');
 $twelve=$make(12);$select($twelve,$enomRule);
-// Change needs the policy right and the right to change the default; the writer refuses the rest too.
+// Edit needs the policy right and the right to change the default; the writer refuses the rest too.
 $all=array_keys(Staff::permissions());
 foreach(['view only'=>[Staff::VIEW],'no domain policy'=>array_values(array_diff($all,[Staff::POLICY])),'no site DNS default'=>array_values(array_diff($all,[SiteDnsDefault::MANAGE])),'full'=>$all] as $case=>$grants){
-    $user=staffUser($grants);$dns=$row($user);
+    $user=staffUser($grants);$page=Livewire::actingAs($user)->test(DomainSettings::class);$dns=settingsRowValue($page->html(),'Default nameservers');
     expect(str_contains($dns['text'],$twelve->name),'Every staff member sees the default: '.$case);
-    same($case==='full',str_contains($dns['text'],'Change'),'The row offers Change only with full rights: '.$case);
+    $case==='full'?$page->assertActionVisible(siteAction('siteDefault')):$page->assertActionDoesNotExist(siteAction('siteDefault'));
     if($case==='full'){continue;}
     try{SiteDnsDefault::save($user,$thirteen->id);expect(false,'The writer refuses without edit rights: '.$case);}
     catch(Symfony\Component\HttpKernel\Exception\HttpException $error){same(403,$error->getStatusCode(),'The writer refuses without edit rights: '.$case);}

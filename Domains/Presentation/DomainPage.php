@@ -183,6 +183,8 @@ final class DomainPage
         foreach ($d->management as $row => $have) { $records[$row] = ['held' => self::held($d, $row, $have)] + $have; }
         // On our nameservers only a switch or support changes the live records. A suspected departure pauses both, and Contact support is already beside the slots.
         if ($d->departureSuspected && ($records['dns']['family']['host'] ?? null) === 'ours') { unset($records['dns']); }
+        // A nameserver change on its way: nobody knows yet who answers, so the DNS records row opens nothing.
+        if (isset($records['dns']) && ($records['nameservers']['progress']['pending'] ?? false)) { $records['dns']['held'] = true; }
         if ($d->renewal !== '' && !$d->setupPending) {
             $records['auto_renew'] = ['held' => $d->departureSuspected || RenewalPayment::turnOnPaused($d), 'actions' => array_filter(['auto_renew' => $d->autoRenew !== [],
                 'keep' => isset($d->actions['keep']), 'support' => $d->renewal === 'Off' && $support !== null])];

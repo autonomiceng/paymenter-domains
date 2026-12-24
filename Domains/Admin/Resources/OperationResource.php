@@ -17,6 +17,8 @@ class OperationResource extends Resource
     protected static string|\UnitEnum|null $navigationGroup='Domains';
     protected static ?string $navigationLabel='Registrar requests';
     protected static bool $shouldRegisterNavigation=false;
+    /** Resource pages take the tab position from here, not from a page property. Top, as on the plain pages of the area. */
+    protected static ?\Filament\Pages\Enums\SubNavigationPosition $subNavigationPosition=\Filament\Pages\Enums\SubNavigationPosition::Top;
     protected static ?string $modelLabel='registrar request';
     protected static ?string $pluralModelLabel='registrar requests';
     // Sentence case: Filament's default breadcrumb title-cases the plural label.

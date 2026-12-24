@@ -23,7 +23,7 @@ $post=static function(array $data)use($d,$user,$session){
 };
 $freshFill=static function()use($d,$post,$controller):void {
  $before=$d->operations()->count();
- $r=$post(['fill_site_default'=>'1','confirmed'=>'1','nameservers'=>"ns1.old.example.net\nns2.old.example.net"]);
+ $r=$post(['set'=>'site','confirmed'=>'1','nameservers'=>"ns1.old.example.net\nns2.old.example.net"]);
  $response=$controller->manage($r,$d->id,'nameservers');
  same($before,$d->operations()->count(),'Filling a fresh site default cannot accept an old confirmation');
  same("ns3.example.net\nns4.example.net",$r->input('nameservers'),'The resolved current hosts are shown for review');
@@ -35,7 +35,7 @@ $freshFill=static function()use($d,$post,$controller):void {
 $changedDefault=static function()use($d,$post,$controller,$profile):void {
  $before=$d->operations()->count();
  $profile->nameservers=['ns5.example.net','ns6.example.net'];$profile->saveQuietly();
- $r=$post(['fill_site_default'=>'1','confirmed'=>'1','nameservers'=>"ns3.example.net\nns4.example.net"]);$refill=$controller->manage($r,$d->id,'nameservers');
+ $r=$post(['set'=>'site','confirmed'=>'1','nameservers'=>"ns3.example.net\nns4.example.net"]);$refill=$controller->manage($r,$d->id,'nameservers');
  same(422,$refill->getStatusCode(),'An intervening default change returns to confirmation');
  same("ns5.example.net\nns6.example.net",$r->input('nameservers'),'The new default hosts replace the reviewed ones');
  same($before,$d->operations()->count(),'The old confirmation cannot accept the changed default');

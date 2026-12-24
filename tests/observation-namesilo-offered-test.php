@@ -44,7 +44,7 @@ $saveTemplate=static function(string $name,array $servers)use($user):void {
 };
 $saveTemplate('Our nameservers',array_reverse($record['settings']['nameservers']['facts']['nameservers']));
 $opens=static fn():?string=>\Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::of(false,['dns'=>['family'=>array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['dns']]])->action('dns');
-same(['','support'],[$step(),$opens()],'Our nameservers with no hosting and no saved list lead the customer to support');
+same([Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company(),'support'],[$step(),$opens()],'Our nameservers with no hosting name the site and lead the customer to support');
 expect($step('staff')!==$staffExternal,'Staff are not sent to an outside DNS host for records on our own nameservers');
 require __DIR__.'/Support/owner-pages.php';
 $owners=new OwnedDomains($clock,new OwnerPorts(fn($b)=>$driver),$management);
@@ -72,23 +72,22 @@ $host=static function($owner,$plan)use($d){
     return $service;
 };
 $host(commerceUser()->id,$plan);
-$none=static function()use($customer,$d){
+$none=static function()use($customer,$owners,$d){
     $page=domainPage($customer());
-    same(['dns',['/plans/'.$d->domain]],[$page['dns']['opens'],$page['hosting']['links']??[]],'The saved registrar list and theme offer remain available without hosting of our own');
+    same(['support',['/plans/'.$d->domain],true],[$page['dns']['opens'],$page['hosting']['links']??[],Paymenter\Extensions\Servers\Domains\Holding\Customer\DnsFacts::page($owners,$d->fresh())?->saved['ours']??null],'Without hosting of our own the row leads to support, and the saved registrar list and theme offer remain');
 };
 $none();
 // The older plan has no server. At the same status the plan with a server wins.
 $basic=$host($d->user_id,$manual);
 $hosting=$host($d->user_id,$plan);
-$linked=static function($service,string ...$actions)use($customer){
-    $urls=[route('services.show',$service->id),...$actions];
+$linked=static function($service,string ...$actions)use($customer,$owners,$d){
+    $urls=$actions?:[route('services.show',$service->id)];
     $html=$customer();$page=domainPage($html);
-    same(['hosting',$urls,false,true],[$page['dns']['opens'],$page['dns']['links'],isset($page['hosting']),str_contains($page['dns']['value'],$service->product->name)],'The hosting row links to the service once and offers no editor or new plan');
+    same(['hosting',$urls,false,Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company()],[$page['dns']['opens'],$page['dns']['links'],isset($page['hosting']),$page['dns']['value']],'The DNS records row names the site, leads once to where the live records are edited and offers no editor or new plan');
+    same(true,Paymenter\Extensions\Servers\Domains\Holding\Customer\DnsFacts::page($owners,$d->fresh())?->saved['ours']??null,'The list saved at the registrar keeps its page beside hosting, not in use while the site answers');
     return storefrontDom($html);
 };
-$links=$linked($hosting,'/panel/'.$d->domain)->query('//*[@data-domains-key="dns"]//a');
-same($plan->name,trim($links->item(0)->textContent),'The product name opens the service beside the panel action');
-$link=$links->item(1);
+$link=$linked($hosting,'/panel/'.$d->domain)->query('//*[@data-domains-key="dns"]//a')->item(0);
 same([$plan->slug,'_blank'],[trim($link->textContent),$link->getAttribute('target')],'The first URL button keeps its label and target');
 class_alias(App\Classes\Extension\Server::class,'Paymenter\Extensions\Servers\BasicHosting\BasicHosting');
 $plan->server->update(['extension'=>'BasicHosting']);
