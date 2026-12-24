@@ -52,16 +52,14 @@ final class ObservationReader implements ReadPort
         foreach ($reads as $family=>$read) { try { $read(); } catch (\Throwable $e) { if (!ReadFailure::family($out,$family,$e)) { break; } } }
         // Optional: a missing RAA reply must not put an otherwise readable domain on hold.
         if (empty($out['read_ended']) && $c->budget->remaining()) {
-            try {
-                $owner=$out['settings']['contacts']['facts']['contacts']['registrant']['email_address']??null;
-                $out['verification']=self::verification($this->get($r,$c,R::Verification),$r->name,$owner);
-            }
+            try { $out['verification']=self::verification($this->get($r,$c,R::Verification),$r->name); }
             catch (LoginRefused|\PDOException $e) { throw $e; }
             catch (\DomainException|\RuntimeException) { $out['verification']=null; }
         }
         return $out;
     }
-    private static function verification(ProtocolResult $reply, string $name, ?string $owner): ?array
+    /** email: where the registrar says the link went. The registrant address is no stand-in: an unnamed address stays null. */
+    private static function verification(ProtocolResult $reply, string $name): ?array
     {
         $domain=$reply->value('domain','');
         if (!is_string($domain) || ($domain!=='' && strcasecmp($domain,$name)!==0)) { return null; }
@@ -74,7 +72,7 @@ final class ObservationReader implements ReadPort
         $due=null;
         if ($required && !$suspended && is_string($raw) && preg_match('~^(\d{1,2})/(\d{1,2})/(\d{4})(?: \d{1,2}:\d{2}:\d{2} [AP]M)?$~D',$raw,$m)
             && checkdate((int)$m[1],(int)$m[2],(int)$m[3])) { $due=sprintf('%04d-%02d-%02d',$m[3],$m[1],$m[2]); }
-        return ['required'=>$required,'suspension'=>$suspended?'email':null,'due'=>$due,'email'=>$reply->value('emailaddress')?:$owner];
+        return ['required'=>$required,'suspension'=>$suspended?'email':null,'due'=>$due,'email'=>$reply->value('emailaddress')?:null];
     }
     private function get(ManagementRequest $r,RequestContext $c,R $command): ProtocolResult
     {
