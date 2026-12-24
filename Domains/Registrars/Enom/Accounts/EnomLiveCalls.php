@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,Money};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomLiveReservationPolicy;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
@@ -23,17 +23,12 @@ final class EnomLiveCalls
     }
     public static function read(string $uid): string
     {
-        // Identity-only deployments retain their existing read-only behavior.
-        if(!EnomLive::requested()){return '';}
-        $uid=strtolower($uid);$held=false;
-        foreach(Account::where('registrar_key','enom')->where('environment','live')->get() as $a){
-            try{$binding=AccountBindings::binding($a);$held=$held||$a->stable_identity===$uid;if($a->stable_identity===$uid&&EnomLive::enabled($binding,'catalogue')){return self::reserve($binding);}}catch(\PDOException|EnomTestCallLimit $error){throw $error;}catch(\Throwable){continue;}
-        }
-        // A login no account holds yet gets its first check when the site's list names it: on this Live site and from
-        // the daily limit the list sets for it, like every later read.
-        if(!$held&&array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){
-            return self::refusing(static function()use($uid):string {EnomLive::site();return LiveReservations::reserveUnheld('enom',$uid,ApiCallLimits::read(Environment::Live,$uid)['day']);});
-        }
-        EnomTestCalls::refuse();
+        $uid=strtolower($uid);
+        // A login the site's list doesn't name keeps the identity-only read of a deployment with no Live action on.
+        if(!array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){if(EnomLive::requested()){EnomTestCalls::refuse();}return '';}
+        // A listed login is held to its entry whatever is turned on: through its account, or by itself before an account holds it.
+        $holder=Account::where('registrar_key','enom')->where('environment','live')->get()->first(static fn(Account $a):bool=>$a->stable_identity===$uid);
+        return self::refusing(static fn():string=>$holder!==null?self::reservations()->reserve(AccountBindings::binding($holder))
+            :LiveReservations::reserveLogin('enom',$uid,EnomLive::entry($uid)));
     }
 }

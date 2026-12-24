@@ -76,16 +76,11 @@ final class LiveReservations
         return $this->allocate($binding, $cost)[0];
     }
 
-    /** A login no account holds yet. Its first check takes one call of the daily limit the site set for it, on the counter
-     * its account will use. No limit, or zero, sends nothing. */
-    public static function reserveUnheld(string $provider, #[\SensitiveParameter] string $identity, ?int $limit): string
+    /** The first check of a login no account holds yet: one call under the limits its site entry sets, on the counter
+     * its account will use. */
+    public static function reserveLogin(string $provider, #[\SensitiveParameter] string $identity, array $limits): string
     {
-        OperationClaims::outside();
-        if ($limit === null || $limit < 1) { throw new LiveReservationLimit; }
-        $day = self::day(); $row = ['account'=>self::key($provider, $identity), 'day'=>$day];
-        DB::table(EnomLiveCallSchema::TABLE)->insertOrIgnore([...$row, 'used'=>0, 'spend_micros'=>0]);
-        if (DB::table(EnomLiveCallSchema::TABLE)->where($row)->where('used', '<', $limit)->update(['used'=>DB::raw('used + 1')]) !== 1) { throw new LiveReservationLimit($limit); }
-        return $day;
+        return self::take(static fn (): array => [$limits, self::key($provider, $identity)], null)[0];
     }
 
     /** The return callback owns only this unsent call's usage, including its original day's spend and share. */
@@ -98,13 +93,19 @@ final class LiveReservations
 
     private function allocate(AccountBinding $binding, ?Money $cost, ?string $command = null, CallConsumer $consumer = CallConsumer::Other): array
     {
+        return self::take(fn (): array => [$this->policy->limits($binding), $this->account($binding)], $cost, $command, $consumer);
+    }
+
+    /** One conditional update takes the call from the limits and the counter $entry names: [limits, counter key]. */
+    private static function take(\Closure $entry, ?Money $cost, ?string $command = null, CallConsumer $consumer = CallConsumer::Other): array
+    {
         try {
             OperationClaims::outside();
-            $row=$this->policy->limits($binding);$limit=$row['daily_call_cap']??0;$spend=$row['daily_spend_limit_usd']??'0.00';
+            [$row,$key]=$entry();$limit=$row['daily_call_cap']??0;$spend=$row['daily_spend_limit_usd']??'0.00';
             if(!is_int($limit)||$limit<1||!is_string($spend)||$cost!==null&&$cost->currency!=='USD'){throw new LiveReservationLimit;}
             $ceiling=self::micros($spend);$amount=$cost?self::micros($cost->amount):0;
             if($amount>$ceiling){throw new LiveReservationLimit;}
-            $day=self::day();$key=$this->account($binding);
+            $day=self::day();
             $catalogue=isset(self::$catalogue[$key])?CatalogueShare::limit($limit):null;
             if(isset(self::$checkoutHeadroom[$key])){$limit=CatalogueShare::limit($limit,self::$checkoutHeadroom[$key]);}
             DB::table(EnomLiveCallSchema::TABLE)->insertOrIgnore(['account'=>$key,'day'=>$day,'used'=>0,'spend_micros'=>0]);
