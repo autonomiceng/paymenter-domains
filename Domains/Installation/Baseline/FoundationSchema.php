@@ -84,7 +84,10 @@ final class FoundationSchema extends TableSchema
                 $t->text('card_fee')->nullable();
                 $t->text('site_dns_template')->nullable();
                 $t->text('dns_template_revision')->nullable();
-                foreach (['price_age_hours', 'unpaid_minutes', 'reminders', 'transfer_lock_days'] as $rule) { $t->text($rule)->nullable(); }
+                $t->text('price_age_hours')->nullable();
+                $t->text('unpaid_minutes')->nullable();
+                $t->text('reminders')->nullable();
+                $t->text('transfer_lock_days')->nullable();
             },
         ];
     }

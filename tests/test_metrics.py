@@ -16,7 +16,7 @@ from metrics import (code_only, json_key_sites, money_write_sites, operation_wri
                      wait_sites, without_strings)
 
 # The tables every store starts from. Current schemas follow this code, so no other check sees it change.
-BASELINE_SHA256 = 'bb2bee4254b63d2d8830099ee7fa6eb4ad2f789915ce1f2d1b5e374207d898c4'
+BASELINE_SHA256 = '9437b635714a87a6f69e3c57e42c2e609611f6928c4fe26599e70174bced64ff'
 
 # Operation state, reason and revision writes, issue and lease decisions. Operations::apply
 # owns them all; a new site anywhere else must call the owner instead. Counts may only decrease.
@@ -529,6 +529,11 @@ class MetricsTest(unittest.TestCase):
             problems = wait_refusals(root, {}, checkpoints)
             self.assertEqual([f'{WAIT_OWNER}: refusedWait is never used; remove it or use it.'], problems)
             self.assertTrue(wait_refusals(root, {'Support/fixture.php': {}}, checkpoints))
+
+    def test_reads_every_table_of_the_package(self):
+        # A pull request compares these counts; a column whose name is not written out stops the comparison.
+        command = [sys.executable, str(ROOT / 'scripts/metrics.py'), '--root', str(ROOT), '--json']
+        self.assertGreater(json.loads(subprocess.check_output(command, text=True))['Schema/columns'], 0)
 
     def test_schema_and_comparison(self):
         with tempfile.TemporaryDirectory() as scratch:
