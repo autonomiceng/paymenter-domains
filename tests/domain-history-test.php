@@ -91,11 +91,15 @@ $list=\Paymenter\Extensions\Servers\Domains\Admin\Support\Facts::requestsUrl((in
 $elsewhere=$new(placeholderComFixtureName('other-domain-history-placeholder.com'));DB::table('domains_domains')->where('id',$elsewhere->domain_id)->update(['domain'=>$d->domain,'reservation_name'=>null]);
 Livewire\Livewire::actingAs($viewer)->withQueryParams($query)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->assertCanSeeTableRecords([$order])->assertCanNotSeeTableRecords([$elsewhere]);
 
-// The page reads a fixed number of queries however many entries it has.
-$pages=['staff'=>static fn(Domain $d)=>Livewire\Livewire::actingAs($viewer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html(),
+// Each page reads a fixed number of queries however many entries it has. "edits": staff who may do everything.
+$as=static fn(App\Models\User $reader)=>static fn(Domain $d)=>Livewire\Livewire::actingAs($reader->fresh())->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html();
+$pages=['staff'=>$as($viewer),'edits'=>$as($staff),
     'history'=>static fn(Domain $d)=>[DomainHistory::entries($d,$in=DomainStateInputs::one($d),Reader::Staff),DomainHistory::entries($d,$in,Reader::Customer)],
-    'customer'=>static fn(Domain $d)=>view('domains::partials.activity',['domain'=>$owners->present($d)])->render()];
-$count=static function(Closure $page)use($d):int{$fresh=$d->fresh();DB::flushQueryLog();DB::enableQueryLog();try{$page($fresh);return count(DB::getQueryLog());}finally{DB::disableQueryLog();}};
+    'customer'=>static function(Domain $d)use($user):string{
+        app()->instance('request',$r=Illuminate\Http\Request::create(url('/domains/'.$d->id)));app()->forgetScopedInstances();Illuminate\Support\Facades\Auth::login($u=$user->fresh());$r->setUserResolver(static fn()=>$u);$r->setLaravelSession(app('session')->driver('array'));app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
+        $finder=app('view')->getFinder();$finder->flush();$finder->setPaths([$harness=getenv('PAYMENTER_TEST_FIXTURE').'/resources/views/domains-harness',...array_diff($finder->getPaths(),[$harness])]);
+        return app(\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController::class)->show($r,(int)$d->id)->render();}];
+$count=static function(Closure $page,?Domain $of=null)use($d):int{$fresh=($of??$d)->fresh();DB::flushQueryLog();DB::enableQueryLog();try{$page($fresh);return count(DB::getQueryLog());}finally{DB::disableQueryLog();}};
 $plan=static function()use($renew):void{
     static $n=0;$key='plan:'.(++$n);$steps=['sequence'=>['steps'=>[['key'=>$key.':step:0'],['key'=>$key]]],'sequence_index'=>1,'input'=>[]];
     $renew(['action'=>'dns','state'=>'rejected','safe_code'=>'management_provider_refused','operation_key'=>$key.':step:0'],['management'=>['sequence_index'=>0,'sequence_parent'=>$key,'input'=>[]]],false);
@@ -117,6 +121,10 @@ foreach([1,2] as $copy){
 }
 $total=count($entries());$many=array_map($count,$pages);
 echo 'Entries '.$short.' and '.$total.', queries '.json_encode([$few,$many])."\n";expect($total>=$short+16,'Many more entries');foreach($many as $page=>$queries){expect($queries<=$few[$page],'More entries cost no more queries: '.$page);}
+// What a whole page may read, on a domain with every kind of request and on one with only its registration.
+[$plain]=$holding(placeholderComFixtureName('plain-history-placeholder.com'),NameserverEvidence::observed(['ns1.example.com','ns2.example.com'],'enom_getdns',$clock->now()));$observation->name=$plain->domain;$observation->fault='';$tick();$observer->run($plain->id);
+$whole=array_diff_key($pages,['history'=>1]);foreach($whole as $page){$count($page,$plain);}$least=array_map(static fn($page)=>$count($page,$plain),$whole);echo 'Plain '.json_encode($least)."\n";
+foreach(['staff'=>[90,155],'edits'=>[145,180],'customer'=>[100,125]] as $page=>[$one,$every]){expect($least[$page]<=$one&&$many[$page]<=$every,'The '.$page.' page reads each thing once: '.$least[$page].' and '.$many[$page]);}
 $html=$pages['customer']($d->fresh());same([5,$total],[storefrontDom($html)->query('//section[@id="history"]//li[not(ancestor::details)]')->length,storefrontDom($html)->query('//section[@id="history"]//li')->length],'The customer sees the newest 5 and can open the rest');
 $html=$pages['staff']($d->fresh());same([$list],array_values(array_unique(array_filter(array_map(static fn($a)=>$a->getAttribute('href'),iterator_to_array(storefrontDom($html)->query('//*[@data-piece="section"][.//li[@data-domains-tone]]//a'))),static fn($href)=>$href===$list))),'The heading opens the list of its requests');
 same([8,$total],[storefrontDom($html)->query('//li[@data-domains-tone][not(ancestor::details)]')->length,storefrontDom($html)->query('//li[@data-domains-tone]')->length],'Staff see the newest 8 and can open the rest');
