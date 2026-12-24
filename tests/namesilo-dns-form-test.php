@@ -15,12 +15,13 @@ use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingObservationWork, ObservationProjection};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -94,6 +95,13 @@ $told=function(callable $arrange)use($restore,&$d,&$lines,$dnsSend,$new,$wire,$m
 same([422,UnexpectedError::CUSTOMER],$told(function()use($ms){$ms->fault='owner';}),'A domain the registrar holds back gets the general sentence');
 same([['info','Domains customer dns refused.',['record'=>$d->id,'exception_class'=>DomainException::class,'file'=>'Registrars/NameSilo/Management.php']]],
     array_map(fn($line)=>[$line[0],$line[1],array_diff_key($line[2],['line'=>true])],$lines),'A refusal the customer cannot read is logged with its place alone');
+// The registrar's list is ahead of the stored one. The customer reads that the records changed, and the stored list is read again at once, so the next save can pass.
+$later=$clock->now()->getTimestamp()+86400;
+same([422,OwnerRecords::CHANGED],$told(function()use($wire,&$d,$clock,$later){
+    $wire->records[]=['name'=>'other','type'=>'A','address'=>'192.0.2.7','mx_pref'=>10,'record_id'=>'other','ttl'=>7207];
+    HoldingObservationWork::queueInitial($d,$clock->now());HoldingObservationWork::current($d)->update(['due_at'=>$later,'tries'=>0,'claim'=>null]);
+}),'Records changed at the registrar say so');
+same([[],$clock->now()->getTimestamp()],[$lines,(int)HoldingObservationWork::current($d)->value('due_at')],'Its own sentence needs no log line, and the next read is due now');
 // Nobody can confirm the first of two steps. Staff end it: both steps close, nothing more is sent, and the customer can save again.
 $restore();$d=$d->fresh();$wire->answer=fn()=>throw new RuntimeException('Synthetic lost DNS response');$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>$text]);$last=$drive();$wire->answer=null;
 $step=$d->operations()->where('action','dns')->where('state','uncertain')->sole();$staffRole=$staff->role;$staffRole->update(['permissions'=>[...$staffRole->permissions,StaffOperationReview::permission('mark_failed')]]);

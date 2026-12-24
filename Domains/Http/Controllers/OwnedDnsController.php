@@ -3,7 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DnsFacts,OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement,ManagementForms,OwnerFormValidation,OwnerPorts};
@@ -62,6 +64,8 @@ final readonly class OwnedDnsController
             // A delete whose record left the list has no form to come back to.
             $back=$row?DnsRecord::blank($type,$row):$old['row']??null;$said=self::said($error,$delete,($in['live']??null)===($page->saved?'1':'0')?!$page->saved:null,$page->moving!==null);
             UnexpectedError::log($error,'customer dns',$domain,$said===UnexpectedError::CUSTOMER);
+            // The stored list is behind the registrar's, so every retry would be refused the same way: its next routine read comes now.
+            if ($error->getMessage()===ManagementProtocol::DNS_CHANGED) { HoldingObservationWork::expedite($d,app(Clock::class)->now()); }
             return $this->page($request,$d,$page,$back?['key'=>$old['key']??null,'row'=>$back,'said'=>$said]:null,422,said:$back?null:$said);
         }
     }
@@ -71,6 +75,7 @@ final readonly class OwnedDnsController
         return match(true) {
             $error instanceof ReadDeferred=>ManagementForms::REGISTRAR_BUSY,
             $error->getMessage()===ManagementForms::RECORDS_REQUIRED=>$delete?OwnerRecords::KEPT:match($live) { true=>OwnerRecords::NOW_LIVE,false=>OwnerRecords::NOT_LIVE,null=>OwnerRecords::CHANGED },
+            $error->getMessage()===ManagementProtocol::DNS_CHANGED=>OwnerRecords::CHANGED,
             $error->getMessage()===OwnerRecords::FULL=>OwnerRecords::FULL,
             $error->getMessage()===DomainManagement::PRIOR_UNRESOLVED=>$moving&&!$delete?OwnerRecords::MOVING:OwnerRecords::WAITS,
             default=>DomainPage::HELD[$error->getMessage()]??UnexpectedError::CUSTOMER,
