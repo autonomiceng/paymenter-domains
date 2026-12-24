@@ -86,16 +86,13 @@ try {
 } finally {DB::rollBack();}
 DB::table('domains_domains')->where('id',$active->id)->update(['provenance'=>null]);
 $acquisition=$active->operations()->sole();$storedState=$acquisition->state;
-DB::table('domains_domains')->where('id',$active->id)->update(['status'=>'needs_review']);
+DB::table('domains_domains')->where('id',$active->id)->update(['status'=>'transfer_pending']);
 foreach(['held'=>['Under review','Not sent. Check request #'.$acquisition->id.'.'],'uncertain'=>['Under review','Registrar has not confirmed the result. Check request #'.$acquisition->id.'.']] as $shown=>$read){
     DB::table('domains_operations')->where('id',$acquisition->id)->update(['state'=>$shown]);
     staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['under_review'])->assertCanSeeTableRecords([$active]);
     staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['active','pending_transfer'])->assertCanNotSeeTableRecords([$active]);
     same($read,[DomainDecisions::status($active->fresh())['label'],DomainDecisions::statusLine(DomainDecisions::status($active->fresh()))],'Latest acquisition: the customer word, then its request');
 }
-DB::table('domains_operations')->where('id',$acquisition->id)->update(['state'=>'succeeded']);
-staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['under_review'])->assertCanSeeTableRecords([$active]);
-same(['Under review','Check the domain and its requests.'],[DomainDecisions::status($active->fresh())['label'],DomainDecisions::statusLine(DomainDecisions::status($active->fresh()))],'Stored review status without a held acquisition');
 DB::table('domains_domains')->where('id',$active->id)->update(['status'=>'active']);
 DB::table('domains_operations')->where('id',$acquisition->id)->update(['state'=>$storedState]);
 

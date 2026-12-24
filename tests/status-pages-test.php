@@ -38,7 +38,6 @@ $cases=[
     'no-expiry'=>[['status'=>'active','provider_expires_at'=>null],['state'=>'succeeded'],'Under review','Expiry missing'],
     'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],'Expired',null],
     'redemption'=>[['status'=>'active','provider_expires_at'=>$day(-40),'observation'=>$redemption($day(-40))],['state'=>'succeeded'],'Redemption',null],
-    'review'=>[['status'=>'needs_review'],['state'=>'succeeded'],'Under review',null],
     'registration-rejected'=>[['status'=>'registration_rejected'],['action'=>'register','state'=>'rejected'],'Failed','Registration did not finish'],
     'transfer-rejected'=>[['status'=>'transfer_rejected'],['state'=>'rejected'],'Failed','Transfer did not finish'],
     'cancelled'=>[['status'=>'cancelled'],['state'=>'rejected','safe_code'=>'acquisition_cancelled_unpaid'],'Cancelled',null],

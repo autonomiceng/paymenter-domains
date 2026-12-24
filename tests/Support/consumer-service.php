@@ -31,8 +31,6 @@ trait ConsumerService
                 return;
             case 'registration_pending':
             case 'transfer_pending':
-            case 'needs_review':
-            case 'expired':
             case 'cancelled':
                 $domain->updateQuietly(['status'=>$scenario]);
                 return;

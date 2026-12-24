@@ -62,10 +62,10 @@ final class ConsumerFixtures
     private const ACCOUNTS = ['enom' => '42.17', 'namesilo' => '7.25'];
     /** Holding scenario => [status, days until registrar expiry]. */
     private const HOLDINGS = [
-        'expiring' => ['active', 10], 'active' => ['active', 90], 'review' => ['needs_review', null],
+        'expiring' => ['active', 10], 'active' => ['active', 90], 'review' => ['transfer_pending', null],
         'expired' => ['active', -10], 'no_expiry' => ['active', null], 'reader_unmarked' => ['active', 10],
         'owner_on' => ['active', 90], 'owner_off' => ['active', 90], 'registration_pending' => ['registration_pending', 90],
-        'transfer_pending' => ['transfer_pending', 90], 'review_expiry' => ['needs_review', 90],
+        'transfer_pending' => ['transfer_pending', 90],
         'cancelled' => ['cancelled', 90],
     ];
     /** Request scenario => [state, safe code]. These states have no real transition from a fixture; a wait enters through the operation writer. */

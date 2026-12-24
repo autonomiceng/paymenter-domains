@@ -509,6 +509,7 @@ Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($active->doma
 // Saved data that cannot be decrypted gives one danger notice.
 DB::table('domains_domains')->where('id',$long->id)->update(['observation'=>'not-encrypted']);
 same(["Can't read saved data. Ask your site admin to check the encryption key.",'danger'],[DomainNotices::notice($long->fresh())['title'],DomainNotices::notice($long->fresh())['tone']],'Encryption failure notice');
+$unread=DomainDecisions::status($long->fresh());same(['under_review',true],[$unread['key'],$unread['act']],'A domain whose saved reads cannot be decrypted is under review, for staff');
 
 // The Registrar row leaves out only what the head says about orders.
 foreach([['Not sent: orders paused for this domain',true],['Turn Orders on to send it',false]] as [$said,$kept]){

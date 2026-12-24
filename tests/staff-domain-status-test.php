@@ -79,7 +79,6 @@ $cases['registration whose booked check is overdue']=[$overdue,'pending_registra
 $cases['queued registration']=[$row('registration_pending','register','queued'),'pending_registration','Pending registration','Registration in progress.'];
 // A transfer that needs the old registrar, or is sealed with no reply, is a real order: staff-transfer-status-test.php.
 $cases['queued with an alert']=[$row('registration_pending','register','queued',null,120,['unknown_cost']),'pending_registration','Pending registration',"Cost missing. Check the registrar account's price."];
-$cases['stored review']=[$row('needs_review','transfer','succeeded'),'under_review','Under review','Check the domain and its requests.'];
 $cases['no expiry']=[$row('active','transfer','succeeded',null,120),'under_review','Under review','Expiry missing. Check the domain.'];
 DB::table('domains_domains')->where('id',$cases['no expiry'][0]->id)->update(['provider_expires_at'=>null]);
 $cases['active']=[$row('active','transfer','succeeded'),'active','Active',null];

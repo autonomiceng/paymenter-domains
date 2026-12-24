@@ -46,7 +46,7 @@ same(['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>\Paymenter\Ex
 // The batch gives each service the word the Domains page gives it.
 $single=fn(Domain $x)=>(fn(array $s)=>['label'=>$s['label'],'tone'=>$s['tone'],'tooltip'=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::statusLine($s)])(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($x->fresh()));
 $reads=function(array $ids):array{$n=0;DB::listen(function()use(&$n){$n++;});$batch=Reads::staffServiceStatuses($ids);return [$batch,$n];};
-foreach(['active','needs_review','cancelled',$d->status] as $state){DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$state]);
+foreach(['active','transfer_pending','cancelled',$d->status] as $state){DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$state]);
     $all=Domain::all();[$batch]=$reads($all->pluck('service_id')->all());same($all->mapWithKeys(fn($x)=>[(int)$x->service_id=>$single($x)])->all(),$batch,"Batch matches each domain's own read: $state");}
 // Each more domain adds only its request evidence reads, as on the Domains list.
 same(true,count($all)>1&&$reads($all->pluck('service_id')->all())[1]<=$reads([(int)$d->service_id])[1]+2*(count($all)-1),'The batch reads at most two more queries a domain');

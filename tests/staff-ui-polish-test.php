@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 staffPanel();[$held,$active,$uncertain]=staffData();
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
 Server::whereKey($held->server_id)->update(['name'=>'Offline registrar (synthetic)']);
-DB::table('domains_domains')->update(['user_id'=>$viewer->id,'status'=>'needs_review','provider_expires_at'=>null]);
+DB::table('domains_domains')->update(['user_id'=>$viewer->id,'provider_expires_at'=>null]);
 DB::table('domains_operations')->where('domain_id',$uncertain->id)->update(['state'=>'uncertain']);
 // Exercise the real table render and its eager-load queries, rather than a standalone helper.
 DB::enableQueryLog();DB::flushQueryLog();
@@ -39,7 +39,7 @@ $instance=$page->instance();$columns=$instance->getTable()->getColumns();
 $records=$instance->getTableRecords()->keyBy('id');
 foreach([$held,$active,$uncertain] as $domain){assertDomainNameOneLine($page->html(),$domain->domain,'Domains list '.$domain->domain);}
 assertDomainNameWraps(Livewire::actingAs($viewer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$uncertain->id])->instance()->getHeading()->toHtml(),$uncertain->domain,'Domain page title','title');
-foreach([[$held,'Under review','Old registrar needs approval. Check request #'.$held->operations()->sole()->id.'.'],[$uncertain,'Under review','Old registrar needs approval. Check request #'.$uncertain->operations()->sole()->id.'.'],[$active,'Under review','Check the domain and its requests.']] as [$domain,$label,$reason]){
+foreach([[$held,'Under review','Old registrar needs approval. Check request #'.$held->operations()->sole()->id.'.'],[$uncertain,'Under review','Old registrar needs approval. Check request #'.$uncertain->operations()->sole()->id.'.'],[$active,'Under review','Expiry missing. Check the domain.']] as [$domain,$label,$reason]){
     $record=$records[$domain->id];$column=$columns['status']->record($record);
     same($label,$column->getState(),'A held or unconfirmed transfer reads the customer word');
     expect(str_contains((string)$column->formatState($column->getState()),'data-domains-tone="'.\Paymenter\Extensions\Servers\Domains\Presentation\Tone::Attention->value.'"'),'Staff have a job here');
@@ -49,7 +49,7 @@ foreach([[$held,'Under review','Old registrar needs approval. Check request #'.$
     same(OwnedDomains::acquisition($record->operations,$record)?->id,$record->latestAcquisition?->id,'Batch matches customer acquisition lookup');
     same($customer,$columns['customer']->record($record)->getState(),'Customer name has its own column');
     expect(!str_contains((string)$columns['domain']->record($record)->getTooltip(),$customer),'The name tooltip carries no customer identifiers');
-    same(null,$columns['provider_expires_at']->record($record)->getState(),'Expiry of a domain under review is blank, not Missing');
+    same($domain->id===$active->id?\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet->label():null,$columns['provider_expires_at']->record($record)->getState(),'Expiry is blank until the transfer is done, then says it was not read');
 }
 // A newer unrelated action, stale generation or foreign binding must not displace the acquisition.
 $base=$held->operations()->sole();
@@ -58,11 +58,11 @@ foreach([['action'=>'renew'],['authority_generation'=>2],['account_fingerprint'=
     DB::table('domains_operations')->where('id',$copy->id)->update($changes);
 }
 same($base->id,$held->fresh()->latestAcquisition->id,'Foreign lookalikes do not displace latest acquisition');
-$copy=$base->replicate();$copy->operation_key='synthetic-resolved';$copy->state='succeeded';$copy->save();
+$copy=$base->replicate();$copy->operation_key='synthetic-resolved';$copy->state='succeeded';$copy->save();DB::table('domains_domains')->where('id',$held->id)->update(['status'=>'active']);
 $resolved=Livewire::actingAs($viewer)->test(ListDomains::class)->instance();
 $record=$resolved->getTableRecords()->keyBy('id')[$held->id];
 $column=$resolved->getTable()->getColumn('status')->record($record);
-same(['Under review','Check the domain and its requests.'],[$column->getState(),$resolved->getTable()->getColumn('note')->record($record)->getState()],'Resolved latest acquisition never revives an older hold');
+same(['Under review','Expiry missing. Check the domain.'],[$column->getState(),$resolved->getTable()->getColumn('note')->record($record)->getState()],'Resolved latest acquisition never revives an older hold');
 // The tab count on a cold cache. Each renewal was sent and its reply lost, so its check reads the attempt, domain, account and
 // server settings. The scan shares them per chunk, so three more renewals cost no more queries of any table.
 $sent=\DateTimeImmutable::createFromInterface(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())->modify('-1 hour');

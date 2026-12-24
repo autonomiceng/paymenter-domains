@@ -83,7 +83,7 @@ function staffDomainFilterLookalikes($viewer, Domain $seed, array $real): void
         // The Status filter selects exactly the rows whose page status is in that group. A real order keeps its own holding and
         // its fixed group; stored rows take each holding status in turn.
         $stored = array_map(fn ($r) => $r['domain']->id, array_diff_key($rows, STAFF_REAL_LOOKALIKE_GROUPS));
-        foreach ([null => ['running'], 'active' => ['yesterday', 'today'], 'transfer_pending' => ['provider_rejected'], 'registration_pending' => ['contact_hold'], 'needs_review' => ['succeeded']] as $status => $sample) {
+        foreach ([null => ['running'], 'active' => ['yesterday', 'today'], 'transfer_pending' => ['provider_rejected'], 'registration_pending' => ['contact_hold'], 'not_a_status' => ['succeeded']] as $status => $sample) {
             if ($status) { DB::table('domains_domains')->whereIn('id', $stored)->update(['status' => $status]); }
             $expected = array_fill_keys(array_keys(DomainStatus::SET), []);
             foreach ($rows as $key => $pair) {

@@ -33,7 +33,7 @@ final class DomainStates
         if ($d->adoptionPending()) { return ['adoption_pending', null]; }
         try { if (DepartureChecks::suspected($d)) { return ['departure_suspected', null]; } }
         catch (\Illuminate\Contracts\Encryption\DecryptException) { return ['needs_review', null]; }
-        if ($op && self::current($op, $d) && in_array($d->status, [...Domain::PENDING, 'needs_review'], true)) {
+        if ($op && self::current($op, $d) && in_array($d->status, Domain::PENDING, true)) {
             $register = $op->action === 'register';
             $state = match (true) {
                 ($wait = RequestStatus::waitWord($op->state, $op->safe_code)) !== null => [$wait, null],

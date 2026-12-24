@@ -209,7 +209,7 @@ $service = App\Models\Service::withoutEvents(fn()=>App\Models\Service::create(['
     'plan_id' => $product->plans()->where('billing_period', 1)->sole()->id, 'price' => 10, 'quantity' => 1, 'currency_code' => 'USD', 'status' => 'pending']));
 $domain = Domain::create(['domain' => 'private-placeholder.com', 'sld' => 'private-placeholder', 'tld' => 'com', 'reservation_name' => 'private-placeholder.com',
     'user_id' => $user->id, 'service_id' => $service->id, 'server_id' => $tlds[0]->server_id, 'registrar_key' => 'enom',
-    'account_fingerprint' => $tlds[0]->account_fingerprint, 'authority_generation' => 1, 'status' => 'needs_review']);
+    'account_fingerprint' => $tlds[0]->account_fingerprint, 'authority_generation' => 1, 'status' => 'registration_pending']);
 $before = $reads->calls; $guest = $check('private-placeholder.com')->getData(true);
 same($guest, $controller->check($req(['domain' => 'private-placeholder.com', '_request_key' => $key], user: $other))->getData(true), 'Cross-owner/held record privacy');
 same($before, $reads->calls, 'Reservations never trigger provider lookup or disclose holding state');
