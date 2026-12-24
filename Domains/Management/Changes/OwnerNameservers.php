@@ -49,7 +49,9 @@ final class OwnerNameservers
     {
         $now=$signed??ObservationProjection::nameservers($d)?->nameservers??[];
         if (!array_diff($now,$servers)&&!array_diff($servers,$now)) { return null; }
-        if ($signed!==null) { return ['kind'=>'transfer','now'=>$signed]; }
+        // A registrar that takes no host under the domain can't keep a domain signed by one: nothing typed here would pass.
+        $inside=$signed&&Profiles::of($d->registrar_key)?->externalPurchaseHosts&&array_filter($signed,static fn(string $host):bool=>$host===$d->domain||str_ends_with($host,'.'.$d->domain));
+        if ($signed!==null) { return ['kind'=>$inside?'signed_inside':'transfer','now'=>$signed]; }
         $wait=DsState::nameserversWait($d);
         return $wait===null||$wait===false&&!Profiles::of($d->registrar_key)?->hostsDns($servers)?null:['kind'=>'ds','wait'=>$wait];
     }
@@ -75,6 +77,7 @@ final class OwnerNameservers
             'duplicate'=>$duplicate.' is listed more than once.',
             'external'=>'Use nameservers outside '.$domain.', such as ns1.example.com.',
             'ds'=>DsState::waitText($reason['wait']),
+            'signed_inside'=>'We can’t set up this transfer while DNSSEC is on and a nameserver is under '.$domain.'. Open a ticket.',
             'transfer'=>$reason['now']?'Enter your current nameservers for this transfer ('.implode(', ',$reason['now']).').':self::UNCHECKED,
             'format'=>'Enter nameservers as hostnames, one per line.',
             'same'=>'These nameservers are already in use.',

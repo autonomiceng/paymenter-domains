@@ -95,7 +95,7 @@ class DomainSettings extends SettingsPage
     {
         try{$value=Value::fact(Fact::words(PricingRule::describe((new PricingRules)->defaultRule(),true)),SettingsActions::usedBy(SettingsCatalogue::followers()).' Estimated card fee is '.CardFee::describe(CardFee::read()).' per payment.');}
         catch(\DomainException|\InvalidArgumentException){$value=Value::state(State::CouldntRead,Reader::Staff,'Edit it to save a new value.');}
-        return SettingsRow::make('Default pricing',$value)->help('A TLD can have its own pricing rule. Changing the fee also affects other rules that use it.')->actions(Sheet::edit(SettingsActions::defaultPricing(),'Default pricing'))->target($this->row===self::PRICING);
+        return SettingsRow::make('Default pricing',$value)->help('Some custom markups include the card fee.')->actions(Sheet::edit(SettingsActions::defaultPricing(),'Default pricing'))->target($this->row===self::PRICING);
     }
     private static function orderReview(): SettingsRow
     {

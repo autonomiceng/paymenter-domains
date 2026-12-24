@@ -32,7 +32,7 @@ class PanelKitDetail extends DetailPage
         $staff = Reader::Staff;
         return [Section::make('Registration', [
             Row::make('Renewal', Value::state(State::Checking, $staff, 'Renewing for 1 year at Enom TEST.')->when(PanelKit::AT)),
-            Row::make('Registrar', Value::fact(Fact::names(['Enom TEST'])))->actions(Sheet::link('kit_account', 'Open account', '#sec-registration')),
+            Row::make('Registrar', Value::fact(Fact::names(['Enom TEST'])))->actions(Sheet::link('kit_account', \Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN, '#sec-registration')),
             Row::make('Expires', Value::fact(Fact::date(PanelKit::EXPIRES, $staff))),
             Row::make('Nameservers', Value::fact(Fact::names(['ns1.example.net', 'ns2.example.net'])))->actions(PanelKit::kit('ns', 'Edit', 'Nameservers')),
         ]), Section::make('Domain lock', [

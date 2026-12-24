@@ -19,12 +19,15 @@ final class ReminderSchedules
         }
         return $saved;
     }
-    /** "30, 7 and 1 day before, 3 days after", or null with no days. @param list<int> $before @param list<int> $after */
+    public const LABEL='Expiry reminder emails';
+    /** "60, 30 and 7 days before expiry, 1 day before and 3 days after", or null with no days. Day 0 is "on the expiry date". @param list<int> $before @param list<int> $after */
     public static function describe(array $before,array $after):?string
     {
         rsort($before,SORT_NUMERIC);sort($after,SORT_NUMERIC);
         $list=static fn(array $v,string $side):?string=>$v===[]?null:(count($v)>1?implode(', ',array_slice($v,0,-1)).' and '.end($v):$v[0]).' '.(end($v)===1?'day':'days').' '.$side;
-        return implode(', ',array_filter([$list($before,'before'),$list($after,'after')]))?:null;
+        $parts=array_filter([$list(array_values(array_diff($before,[0,1])),'before'),in_array(1,$before,true)?'1 day before':null,in_array(0,[...$before,...$after],true)?'on the expiry date':null,$list(array_values(array_diff($after,[0])),'after')]);
+        $last=array_pop($parts);
+        return $last===null?null:preg_replace('/ (before|after)/',' $1 expiry',($parts?implode(', ',$parts).' and ':'').$last,1);
     }
     public static function offsets(string $value):array
     {

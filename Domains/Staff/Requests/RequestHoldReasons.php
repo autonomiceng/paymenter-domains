@@ -18,7 +18,7 @@ final class RequestHoldReasons
     {
         $account=RequestReads::account($op)['account'];
         $staff=['step'=>'review the saved order'];
-        $registrar=['link'=>'registrars','link_label'=>'Open account'];
+        $registrar=['link'=>'registrars','link_label'=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN];
         $orders=['link'=>'registrars','link_label'=>'Go to Orders switch'];
         $domain=['link'=>'domain'];
         $outcome=$domain+['step'=>'check the original result at the registrar','blocked'=>'Check the original registrar result before retrying.'];

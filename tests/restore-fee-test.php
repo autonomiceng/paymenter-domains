@@ -123,7 +123,7 @@ $days = static fn (): ?array => AfterExpiry::read(['com', 'net'])['emails'];
 $set = static fn (array $values) => fixtureReminders(changes: $values);
 same([[1, 3, 7, 30, 60], [3]], $days(), 'The default schedule');
 $set(['before_days' => '[7,45]']); same([[7, 45], [3]], $days(), 'The saved days');
-$set(['before_days' => '[7]', 'after_days' => '[0]']); same([[7], []], $days(), 'Day 0 is the expiry day, not after it');
+$set(['before_days' => '[7]', 'after_days' => '[0]']); same([[7], [0]], $days(), 'Day 0 is kept: the schedule says it is the expiry date');
 $set(['after_days' => '[3]']);
 $emails = static fn (): int => $rendered()->query('//section[@aria-labelledby="domains-after-expiry"]//dt')->length;
 $listed = $emails();

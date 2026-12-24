@@ -16,7 +16,7 @@ final class SiteRules
     public const CHOICES=['price_freshness'=>SettingsInventory::PRICE_AGE,'unpaid_hold'=>SettingsInventory::UNPAID_MINUTES,'renewal_billing'=>SettingsInventory::INVOICE_DAYS,
         'early_renewal'=>SettingsInventory::EARLY_RENEWAL,'late_renewal'=>SettingsInventory::LATE_RENEWAL,'reminders'=>SettingsInventory::REMINDERS,'registrar_privacy'=>SettingsInventory::PRIVACY];
     public const LABELS=['price_freshness'=>'Registrar prices','unpaid_hold'=>'Unpaid orders','renewal_billing'=>'Auto-renew invoices',
-        'early_renewal'=>'Early renewal','late_renewal'=>'Late renewal','reminders'=>'Expiry reminder emails','registrar_privacy'=>'WHOIS privacy'];
+        'early_renewal'=>'Early renewal','late_renewal'=>'Late renewal','reminders'=>ReminderSchedules::LABEL,'registrar_privacy'=>'WHOIS privacy'];
     public const INCLUDED='included', NOT_OFFERED='not_offered';
     public const PRIVACY=[self::NOT_OFFERED=>'Not offered',self::INCLUDED=>'Included for eligible TLDs'];
 
@@ -64,14 +64,7 @@ final class SiteRules
         }
         return match(true){$value===null=>null,$rule==='registrar_privacy'=>self::PRIVACY[$value]??null,is_bool($value)=>$value?'On':'Off',$rule==='price_freshness'=>'Block new orders if synced prices are over '.$value.' hours old',$rule==='unpaid_hold'=>'Close after '.$value.' minutes',
             $rule==='renewal_billing'=>'Issued '.$value['issue'].' days before expiry, due '.$value['due'].' days before',
-            default=>self::schedule($value['before'],$value['after'])};
-    }
-    /** "60, 30 and 7 days before expiry, 1 day before and 3 days after": the single day reads apart from the days. */
-    private static function schedule(array $before,array $after): string
-    {
-        $parts=array_filter([ReminderSchedules::describe(array_diff($before,[1]),[]),in_array(1,$before,true)?'1 day before':null,ReminderSchedules::describe([],$after)]);
-        $last=array_pop($parts)??'No days set';
-        return preg_replace('/ (before|after)/',' $1 expiry',($parts?implode(', ',$parts).' and ':'').$last,1);
+            default=>ReminderSchedules::describe($value['before'],$value['after'])??'No days set'};
     }
     /** Every account is locked, the page must show the last saved value, and each account's History records the change. */
     public static function save(StaffSettingsReview $r,array $data): void

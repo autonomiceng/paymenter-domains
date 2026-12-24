@@ -52,14 +52,13 @@ $check('Dependencies refuse turn off and delete with a reason',function()use($pr
     foreach(['disable','delete']as$action){
         $before=DB::table('domains_events')->count();$error=null;
         try{$write($row,$action);}catch(DomainException $e){$error=$e->getMessage();}
-        expect($error!==null && str_contains($error,'new domains'),'Default refuses '.$action.' with the reason');
+        same(SiteDnsDefault::REPLACE,$error,'Default refuses '.$action.' with the reason');
         same($before,DB::table('domains_events')->count(),'Default refusal rolls back audit');
         same(true,$row->fresh()->enabled,'Default stays on');
     }
     $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id]);
     foreach(['disable','delete']as$action){$page->assertActionVisible($action);same('true',$page->instance()->getAction($action)->getExtraAttributes()['aria-disabled']??null,'Blocked control stays visible');}
-    $reason='Choose another template for new domains first.';
-    $page->assertSee($reason);
+    $reason=SiteDnsDefault::REPLACE;same($reason,$page->instance()->getAction('disable')->getTooltip(),'The blocked switch gives the reason');
     $dom=new DOMDocument();@$dom->loadHTML($page->html());$xpath=new DOMXPath($dom);
     $buttons=$xpath->query('//button[normalize-space(.)="Delete"]');
     same(1,$buttons->length,'One blocked Delete stays visible');$button=$buttons->item(0);
@@ -104,6 +103,9 @@ $check('Default template saves require both default permissions',function()use($
     $rights=['admin.domains.view',Writes::VIEW,Writes::MANAGE];
     $full=staffUser([...$rights,'admin.domains.manage-policy',SiteDnsDefault::MANAGE]);
     $input=fn(DnsTemplate $row)=>['name'=>$row->name,'nameservers'=>"ns1.changed.test\nns2.changed.test"];
+    // The rail's Change link opens the Default nameservers row, whose editor needs the same two rights.
+    $rail=Livewire::actingAs($full)->test(ViewConfiguration::class,['record'=>$default->id]);
+    $setting=\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::at(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::NAMESERVERS);$rail->assertSeeHtml($setting);
     // Each default right is required independently, even with all template editing rights.
     foreach([[],['admin.domains.manage-policy'],[SiteDnsDefault::MANAGE]]as$extra){
         $editor=staffUser([...$rights,...$extra]);$before=[$default->fresh()->getRawOriginal(),DB::table('domains_events')->count(),Writes::inventoryRevision()];$status=null;
@@ -111,7 +113,7 @@ $check('Default template saves require both default permissions',function()use($
         catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$status=$e->getStatusCode();}
         same(403,$status,'Default template save needs both default permissions');
         same($before,[$default->fresh()->getRawOriginal(),DB::table('domains_events')->count(),Writes::inventoryRevision()],'Permission refusal preserves the template, audit and inventory revision');
-        Livewire::actingAs($editor)->test(ViewConfiguration::class,['record'=>$default->id])->assertActionHidden('save');
+        Livewire::actingAs($editor)->test(ViewConfiguration::class,['record'=>$default->id])->assertActionHidden('save')->assertDontSeeHtml($setting);
     }
     $editor=staffUser($rights);
     $page=Livewire::actingAs($editor)->test(ViewConfiguration::class,['record'=>$ordinary->id])->assertActionVisible('save');
@@ -141,7 +143,7 @@ $check('Default label lookup is constant per table render',function()use($profil
 $check('Unusable defaults stay protected and retired native rows cannot replace them',function()use($make,$write,$manager):void{
     $row=$make('Retained default');siteDnsFixture($row->id);$stored=DB::table('domains_dns_templates')->where('id',$row->id)->value('nameservers');
     $marker=fn()=>tplMark(Livewire::actingAs($manager)->test(ListConfiguration::class)->instance()->getTable()->getColumn('name'),$row);
-    $retained='This template is saved for new domains but cannot be used. Choose another template for new domains first.';
+    $retained=SiteDnsDefault::RETAINED;
     try{
         DB::table('domains_dns_templates')->where('id',$row->id)->update(['nameservers'=>'["bad host"]']);
         same($retained,SiteDnsDefault::usesRefusal((int)$row->id),'An unreadable saved default is not called the live default');

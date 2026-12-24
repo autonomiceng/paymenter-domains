@@ -15,10 +15,8 @@ final class DomainStatus
         'redemption' => ['Redemption', 'danger'], 'failed' => ['Failed', 'danger'], 'cancelled' => ['Cancelled', 'gray'],
         'transferred_away' => ['Transferred away', 'gray'], 'deleted' => ['Deleted', 'gray'],
     ];
-    /** Shared support fallback for a managed domain past expiry. */
-    public const LATE = 'Contact support to check whether it can still be renewed';
-    /** Redemption has no renewal route here, and no restoration option is known, so support checks restoration. */
-    public const RESTORE = 'Contact support to check whether the domain can be restored';
+    /** What Redemption means for the domain, as the help beside the word for both readers. */
+    public const REDEMPTION_HELP = 'The renewal period has ended. This domain will be deleted unless it’s restored.';
     /** A stopped registration keeps the Pending registration word for everyone, so the tab and its rows agree (approved mock).
      * Staff read their step in the reason line; customers have none. Staff must act, so it is amber. state => tone */
     public const STOPPED = ['registration_held' => 'warning', 'registration_unconfirmed' => 'warning'];
@@ -33,8 +31,8 @@ final class DomainStatus
         'departure_suspected' => ['under_review', 'Not in our registrar account'],
         'needs_review' => ['under_review', null], 'adoption_pending' => ['under_review', 'Import not confirmed'],
         'held' => ['under_review', null], 'uncertain' => ['under_review', null], 'active_no_expiry' => ['under_review', 'Expiry missing'],
-        'expires_today' => ['expires_today', null], 'expired' => ['expired', self::LATE], 'grace' => ['expired', self::LATE],
-        'redemption' => ['redemption', self::RESTORE],
+        'expires_today' => ['expires_today', null], 'expired' => ['expired', null], 'grace' => ['expired', null],
+        'redemption' => ['redemption', null],
         'registration_rejected' => ['failed', 'Registration did not finish'], 'transfer_rejected' => ['failed', 'Transfer did not finish'],
         'cancelled' => ['cancelled', null],
         // A confirmed departure: the saved departure record gives the reason (DomainStates::managed).

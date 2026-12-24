@@ -25,8 +25,8 @@ final class NextSteps
     {
         $offer=$offers[$action.':'.$term]??null;$reason=$offer?->decision->reason;$now=$this->clock->now();
         if(!$offers){return self::missing('Check saved settings on .'.$t->tld.'.');}
-        if($reason==='account_unavailable'){return self::missing('Check account setup on Registrar account.','account');}
-        try{$rule=StaffCatalogue::ruleOnce($t,$once);}catch(\DomainException|\InvalidArgumentException){return self::missing('Fix the pricing rule in Edit prices on .'.$t->tld.'.');}
+        if($reason==='account_unavailable'){return self::setup((int)$t->server_id,$once);}
+        try{$rule=StaffCatalogue::ruleOnce($t,$once);}catch(\DomainException|\InvalidArgumentException){return self::missing(TldFacts::ruleProblem([]));}
         if($reason==='staff_term_stopped'){return self::step('off',self::stoppedTerm($action,$once),'tld');}
         if(in_array($reason,StaffCatalogue::STARTS,true)){return $this->stopped($t,$action,$once);}
         // Account reads and queue hints are per account, so the rows of one page share them.
@@ -88,7 +88,7 @@ final class NextSteps
     /** @return array{0:?array,1:?array} a step to return now, or a step to show unless a cost step comes first */
     private function terms(Tld $t,\Closure $binding,\Closure $readable,int $server,array &$once,bool $queueRecovery,\DateTimeImmutable $now): array
     {
-        if(!$this->work||!$readable($b=$binding())){return [self::missing('Check account setup on Registrar account.','account'),null];}
+        if(!$this->work||!$readable($b=$binding())){return [self::setup($server,$once),null];}
         if($queueRecovery){$this->work->requestFacts($b,$t->tld);}
         $status=$once['terms'][$server][$t->tld]??=$this->work->status($b,$t->tld);
         if(!$queueRecovery&&$status['state']==='unknown'){return [null,self::missing('Registrar terms not read yet.')];}
@@ -108,7 +108,7 @@ final class NextSteps
                     $quote=Retail::quote($observation,$rule,$costs);
                     if($quote===null||PricingRule::units($quote,2)<1){return self::missing('Set a positive '.self::NAMES[$observation->action].' price in Edit prices on .'.$t->tld.'.');}
                 }
-                if(!$this->work||!$readable($b=$binding())){return self::missing('Check account setup on Registrar account.','account');}
+                if(!$this->work||!$readable($b=$binding())){return self::setup($server,$once);}
                 $status=$once['synced'][$server]??$once['status'][$server]??=$this->work->status($b);
                 if(!$observation&&($status['succeeded_at']??0)>$now->getTimestamp()-86400&&empty($status['remaining'])&&self::readSinceSelected($t,(int)$status['succeeded_at'],$once)){
                     [$needed,$years]=explode(':',$key);$name=self::NAMES[$needed];
@@ -128,6 +128,9 @@ final class NextSteps
     }
     private static function step(string $state,string|HtmlString $next,?string $open=null): array { return compact('state','next','open'); }
     private static function missing(string $next,?string $open='tld'): array { return self::step('missing',$next,$open); }
+    /** The account's own setup stops the row. A list says this once for the account, above its rows. */
+    private static function setup(int $server,array &$once): array
+    { return self::missing($once['account'][$server]??=TldFacts::setupStep($server),'account')+['setup'=>true]; }
     /** A term the registrar doesn't offer: the table says Not supported once, with this as its hover. */
     /** A registrar refusal, the same Not supported for every operation; a staff Off stays its own state. */
     private static function unsupported(?string $next=null): array { return self::step('off',$next??self::TERM_NOT_OFFERED)+['unsupported'=>true]; }

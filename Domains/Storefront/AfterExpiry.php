@@ -46,8 +46,7 @@ final class AfterExpiry
     private static function days(bool $sells): ?array
     {
         $saved = $sells ? ReminderSchedules::read() : null;
-        // Day 0 sends on the expiry day itself, neither before nor after it.
-        $days = $saved !== null && $saved['enabled'] ? [array_values(array_filter($saved['before'])), array_values(array_filter($saved['after']))] : [[], []];
+        $days = $saved !== null && $saved['enabled'] ? [$saved['before'], $saved['after']] : [[], []];
         return $days === [[], []] ? null : $days;
     }
 }

@@ -42,13 +42,13 @@ $seen=static function()use($d,$clock):array{
 };
 require __DIR__.'/Support/owner-pages.php';
 // Staff get the restore step that the redemption key selects, as a job for them.
-$restore=['redemption',DomainStatus::RESTORE,'redemption',true];
+$restore=['redemption',null,'redemption',true];
 $billing=new DomainBilling($renewBindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
 // The customer opens Renew now while Enom reports redemption.
 $state->expired='RGP';Cache::flush();
 try{$billing->invoice($d->id,$user,1);$refused=null;}catch(RenewalRefused $refused){}
 same(RenewalCode::Restore,$refused?->reason,'Renew now issues no invoice and refuses with the restore code');
-same(DomainStatus::RESTORE.'.',OwnerRenewalController::refusal($refused),'Renew now gives the restore step, not the expiry-date refusal');
+same('Contact support to '.DomainPage::RESTORE,OwnerRenewalController::refusal($refused),'Renew now gives the restore step, not the expiry-date refusal');
 same($restore,$seen(),'The quote read shows the restore step to the customer and staff');
 $kept=$redemptionInvoice($d,'2027-10-25');same(['cancelled',true],[$kept['state'],str_contains($kept['text'],(string)App\Models\Invoice::findOrFail(Operation::where('domain_id',$d->id)->where('action','renew')->sole()->invoice_id)->number)],'Redemption keeps the cancelled invoice, has no new one and leaves support to its ticket');
 // A renewable quote clears it and still issues the late renewal invoice.
@@ -59,7 +59,7 @@ $registry=static fn(string $status,\Closure $first)=>new Rdap(static function(st
 });
 $state->expired='Expired';Cache::flush();$invoice=null;
 RenewalRedemption::registry($d->fresh(),$registry('redemption period',function()use(&$invoice,$billing,$d,$user):void{$invoice=$billing->invoice($d->id,$user,1);}),$clock->now());
-same(['expired',DomainStatus::LATE,'expired'],array_slice($seen(),0,3),'A renewable read returns the domain to late renewal');
+same(['expired',null,'expired'],array_slice($seen(),0,3),'A renewable read returns the domain to late renewal');
 $op=Operation::where('invoice_id',$invoice->id)->sole();
 $renewable=$d->fresh()->observation;
 // Pay with credit, a gateway or a saved card, and the panel's "pay open invoices" (stop), all ask one check. It moves no money and closes nothing.
@@ -137,7 +137,7 @@ $refunded=$op->fresh()->policy;unset($refunded['renewal_replacement']);$op->fres
 // Support restores it at the registrar: the next domain read shows a later expiry.
 $observation->name=$d->domain;$observation->expiryYears=2;
 (new DomainObservation($readBindings,$clock,new AccountReadBudget($clock)))->run($d->id);
-same(['expired',DomainStatus::LATE,'expired'],array_slice($seen(),0,3),'A restored domain returns to its normal state');
+same(['expired',null,'expired'],array_slice($seen(),0,3),'A restored domain returns to its normal state');
 // The later date alone moves nothing. Staff confirm it on the domain page.
 staffPanel();require __DIR__.'/Support/reminder-mail.php';app()->instance(AccountBindings::class,$readBindings);$prior=$d->fresh();
 same('2027-10-18',$prior->provider_expires_at->format('Y-m-d'),'A read never moves the confirmed date');

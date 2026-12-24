@@ -142,7 +142,7 @@ final class RequestFacts
                 // A return to the card is a refund, not credit, so the row is named for what happened.
                 $returned=ReceiptReturns::words($status); $out['refund']=$returned[0]; $out['refund_label']=in_array($status[0],['credited','zero'],true)?'Credit':'Refund';
                 // The customer's words, with the recorded amounts; a return under review gets the staff step instead.
-                $out['refund_sub']=$status[0]==='review'?'Check the refund alert. Don’t refund it again.':$returned[1];
+                $out['refund_sub']=match($status[0]){'review'=>'Check the refund alert. Don’t refund it again.','refunded'=>MoneyDisplay::charge($status[1]).' to the original payment method',default=>$returned[1]};
             }
             elseif ($op->moneyRecorded()) {
                 try{$money=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id);

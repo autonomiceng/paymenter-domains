@@ -23,7 +23,7 @@ final class TldRows
             $rows = [$fix === null ? $pricing : $pricing->actions($fix), $costs ? $registration->help(self::COST_HELP) : $registration, self::price('Renewal', $a['renew']),
                 self::price('Transfer', $a['transfer']), Row::make('Domains', Value::fact(Fact::count($a['holders'])))];
             $section = Section::make($a['name'].($a['demo'] ? ' (demo data)' : ''), $rows, key: 'account-'.md5($a['name']));
-            return $a['url'] === null ? $section : $section->link(Sheet::link('open_'.md5($a['name']), 'Open account', $a['url']));
+            return $a['url'] === null ? $section : $section->link(Sheet::link('open_'.md5($a['name']), \Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN, $a['url']));
         }, $accounts);
     }
     /** An unsold term can still have a registrar cost. Never present it as the retail price. */

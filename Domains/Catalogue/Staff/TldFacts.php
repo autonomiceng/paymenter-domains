@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SiteRul
 /** Saved facts only. No reader factory, credentials or provider calls. */
 final class TldFacts
 {
-    public const AUDIT = \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::KEY;
     /** A sync read this term and the registrar has no cost for it, so it does not sell it. Nothing to do. */
     public const NOT_OFFERED='Not offered';
     public const NO_SELLER='No registrar chosen';
@@ -21,6 +20,9 @@ final class TldFacts
     public const UNREADABLE_SETTINGS="Saved TLD settings can't be read, so Edit prices can't fix them. Ask your site admin to restore them from a backup.";
     public const TERMS_CHECKING='Set to sell; checking registrar terms';
     public const TERMS_FAILED="Set to sell; couldn't read registrar terms";
+    /** The step when an account's own setup stops its TLDs. It ends with the account's name, as its list names it. */
+    public const SETUP='Check registrar setup for ';
+    public static function setupStep(int $server): string { return self::SETUP.(\App\Models\Server::whereKey($server)->value('name')??'Registrar account #'.$server).'.'; }
     /** Registrations here need annual renewals on the same account, and its Renewals switch is off. */
     public const RENEWALS_OFF='Renewals are off for this account';
     /** Why a TLD is not for sale when no term has current prices. */
@@ -80,15 +82,18 @@ final class TldFacts
         return (($at=$date($status['succeeded_at']??null))?'Prices updated '.$at.'.':'Prices not updated yet.')
             .(($at=$date($status['due_at']??null))?' Next update '.$at.'.':' No update scheduled.');
     }
-    public static function ruleProblem(array $fact): string
+    public const DEFAULT_UNREAD='Default pricing can’t be read.', DEFAULT_FIX=self::DEFAULT_UNREAD.' Edit it in Domains > Settings.';
+    /** What is wrong with a TLD's saved pricing and its fix. $form names the open form, which needs no way to itself. */
+    public static function ruleProblem(array $fact, ?string $form=null): string
     {
+        $edit=$form==='override'?'':' in Edit prices';
         return match($fact['invalid_rule_kind']??'pricing'){
-            'fixed'=>'Invalid fixed price rule. Use Edit prices to enter all three positive prices.',
-            'markup'=>'Invalid markup rule. Use Edit prices to enter a valid markup and rounding rule.',
-            'default'=>'Invalid default pricing rule. Edit default pricing in Domains > Settings.',
+            'fixed'=>'Enter a positive price for registration, renewal and transfer.',
+            'markup'=>"Check the markup and rounding$edit.",
+            'default'=>$form==='default_pricing'?self::DEFAULT_UNREAD:self::DEFAULT_FIX,
             'account_defaults'=>"This account's TLD defaults are invalid. Open TLD defaults in TLDs & pricing and save them.",
             'unreadable'=>self::UNREADABLE_SETTINGS,
-            default=>'Invalid pricing rule. Use Edit prices to repair it.',
+            default=>"This TLD’s pricing can’t be read. Enter new prices$edit.",
         };
     }
     public static function feedConfirmed(array $refresh): bool
@@ -338,14 +343,6 @@ final class TldFacts
         'catalogue_call_capacity'=>'Ask your site admin to raise our call limit using Edit on API calls.'];
     public static function syncStep(?string $code): ?string { return self::SYNC_STEPS[$code]??null; }
     public static function syncCause(?string $code): string { return self::CAUSES[$code]??self::CAUSES['read_exception']; }
-    public static function refreshState(int $serverId): string
-    {
-        $status=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed()?->progress($serverId)??['state'=>'idle'];
-        return !empty($status['failure'])?'Sync failed: '.self::syncCause($status['failure']):match($status['state']){
-            'idle'=>'Not read yet','ready'=>isset($status['succeeded_at'])?'Synced':'Not read yet',
-            default=>ucfirst($status['state']),
-        };
-    }
     /** The current price sync failure: an active hold, or a retained failure newer than the latest saved prices.
      * Returns the plain cause and the failure time (null when the stored failure has no time). */
     public static function syncFailure(int $serverId, ?\Carbon\CarbonImmutable $lastPrices=null): ?array

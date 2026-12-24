@@ -23,7 +23,7 @@ final class ManagementCheck
         }catch(\Throwable){return null;}
         $email=$op->action==='auth_code_email';
         $confirmed=$op->state==='succeeded';$failed=$op->state==='rejected';$lost=$email&&($op->managementAttempt()?->ack['email_accepted']??null)!==true;
-        $detail=match(true){$confirmed=>$email?'The registrar accepted the auth code email request.':'The change is confirmed.',$failed=>Labels::operationReason($op)??RequestStatus::REFUSED.' The customer can try again.',$lost=>self::EMAIL,
+        $detail=match(true){$confirmed=>$email?'The registrar accepted the request to email the auth code.':'The change is confirmed.',$failed=>Labels::operationReason($op)??RequestStatus::REFUSED.' The customer can try again.',$lost=>self::EMAIL,
             default=>'The latest check didn’t confirm this change.'};
         return ['title'=>$confirmed?self::CONFIRMED:($failed?RequestStatus::SET['failed'][0]:self::UNCONFIRMED),'at'=>$at,'detail'=>$detail,'body'=>'Checked '.StaffTime::at($at).'. '.$detail,'confirmed'=>$confirmed];
     }

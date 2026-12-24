@@ -84,6 +84,11 @@ foreach([['signed',1,true,$chosen,$present],['unsigned',1,false,$chosen,null],['
     $r=$req($d,'setup',['nameservers'=>$allowed]);nativeNormalizeInput($r);$action->setup($r,$d->id);
     expect(isset($op->fresh()->policy['owner_setup']),'The present nameservers are taken');
 }
+// A signed domain served from under its own name can't move to a registrar that takes no such host, so it is told why, not asked for hosts it can't enter.
+$op=$newTransfer('owner-registry-inside-placeholder.com',1,true,false);$d=$op->domain;$session->forget(['errors','domains_status']);
+$registry->domain=[...$registry->domain,'ldhName'=>strtoupper($d->domain),'nameservers'=>[['ldhName'=>'ns1.'.$d->domain],['ldhName'=>'ns2.signed.example']]];
+$action->setup($req($d,'setup',['nameservers'=>$chosen]),$d->id);
+same([false,true],[isset($op->fresh()->policy['owner_setup']),str_contains((string)$session->get('errors')?->first('nameservers'),'under '.$d->domain)],'One host under a signed domain refuses the setup with the reason');
 $registry->domain=null;
 // JSON reaches the same owned boundary with the same form key and secret scrubbing.
 $jsonOp=$newTransfer(placeholderComFixtureName('owner-json-code-placeholder.com'),0,true,false);$exactJson='  + % é雪  ';

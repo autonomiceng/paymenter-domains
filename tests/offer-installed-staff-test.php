@@ -22,7 +22,7 @@ $product=$native->product($t->fresh(),'register');
 expect($product!==null,'The retained sold TLD has its native registration product');
 $nativeNotice=\Paymenter\Extensions\Servers\Domains\Admin\Support\PricingEditorNotice::render($product);
 $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$nativeNotice);$xpath=new DOMXPath($dom);
-same('Check account setup on Registrar account.',$xpath->evaluate('normalize-space(//*[@data-piece="sub"])'),
+same('Check registrar setup for '.\App\Models\Server::whereKey($t->server_id)->value('name').'.',$xpath->evaluate('normalize-space(//*[@data-piece="sub"])'),
     'The native product edit notice gives the actual account step instead of re-saving a sold TLD');
 DB::table('settings')->where('key','domains_credentials')->where('settingable_id',$t->server_id)->update(['value'=>'synthetic-unreadable-ciphertext']);
 $before=retainedOfferObligations();$calls=$reads->calls;

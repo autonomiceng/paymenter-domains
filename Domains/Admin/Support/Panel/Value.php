@@ -30,10 +30,10 @@ final class Value implements Htmlable
     /** A provider code's state. An unmapped code keeps the code on the staff line. */
     public static function coded(Coded $coded, Reader $reader, ?string $reason = null, ?string $record = null): self
     { $value = self::state($coded->state, $reader, $reason, $record); return $coded->code === null ? $value : $value->detail($coded->code); }
-    /** $at ends the sentence with its time, as a finished change reads: "Confirmed at the registrar, <time>." */
+    /** $at follows a short label with no punctuation, as under a fact: "Last confirmed <time>". */
     public static function plain(Plain $plain, ?string $sub = null, ?Fact $at = null): self
     {
-        if ($at !== null && $sub === null) { throw new \InvalidArgumentException('A time ends a sentence.'); }
+        if ($at !== null && $sub === null) { throw new \InvalidArgumentException('A time follows a label.'); }
         return new self('plain', $plain->label(), null, null, $sub, null, null, [], null, $at);
     }
     /** $at follows a short label under the fact, with no punctuation, as the mock's schedule reads: "Weekly, Sunday 03:00"

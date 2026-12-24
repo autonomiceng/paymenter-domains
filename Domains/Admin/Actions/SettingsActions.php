@@ -175,9 +175,9 @@ final class SettingsActions
         };
         // Remember the markup's unit while fixed pricing hides the input.
         $fields[]=Hidden::make('last_markup_unit')->default(fn()=>$markupUnit($rule()['mode']??null))->dehydrated(false);
-        $fields[]=Select::make('mode')->label($methodLabel)->options(['markup_percent'=>'Add a percentage to cost','markup_fee_percent'=>'Add a percentage to cost and card fee','markup_amount'=>'Add an amount to cost',
+        $fields[]=Select::make('mode')->label($methodLabel)->options(['markup_percent'=>'Percentage markup on cost','markup_fee_percent'=>'Markup on cost and card fee','markup_amount'=>'Dollar markup on cost',
             // One own price for every TLD ignores each TLD's cost, so own prices are set per TLD only.
-            ...($allowFixed?['fixed'=>'Set my own price']:[])])->required()->live()->default(fn()=>$rule()['mode']??null)->visible($own)
+            ...($allowFixed?['fixed'=>'Fixed price']:[])])->required()->live()->default(fn()=>$rule()['mode']??null)->visible($own)
             ->afterStateUpdated(static function (mixed $state, Get $get, Set $set) use ($markupUnit): void {
                 $unit = $markupUnit($state);
                 if ($unit === null) {
@@ -189,7 +189,7 @@ final class SettingsActions
                 }
                 $set('last_markup_unit', $unit);
             });
-        $fields[]=TextInput::make('markup')->label(fn($get)=>$get('mode')==='markup_amount'?'Amount to add (USD)':'Percentage to add')->default(fn()=>$rule()['markup']??null)->required()->maxLength(12)->live(debounce:500)
+        $fields[]=TextInput::make('markup')->label(fn($get)=>$get('mode')==='markup_amount'?'Markup (USD)':'Markup (%)')->default(fn()=>$rule()['markup']??null)->required()->maxLength(12)->live(debounce:500)
             ->rule(static fn($get):\Closure=>static function(string $attribute,mixed $value,\Closure $fail)use($rule,$get):void{if(($error=self::margin($value,$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null){$fail($error);}})
             ->visible(fn($get)=>$own($get)&&$get('mode')!=='fixed');
         $fields[]=Select::make('round_up')->label('Rounding')->options(PricingRule::ROUNDING_LABELS)->default(fn()=>$rule()['round_up']??null)->required()->live()
@@ -221,10 +221,10 @@ final class SettingsActions
                         if($t){$kind='pricing';$kind=SettingsCatalogue::ruleKind($t);}
                         $rule=SettingsCatalogue::savedRule($server,$t);
                         return ['rule'=>$rule,'error'=>null];
-                    }catch(\Throwable){return ['rule'=>null,'error'=>match($kind){'fixed'=>'Invalid fixed price rule','markup'=>'Invalid markup rule','default'=>'Invalid default pricing rule',default=>'Invalid pricing rule'}];}
+                    }catch(\Throwable){return ['rule'=>null,'error'=>TldFacts::ruleProblem(['invalid_rule_kind'=>$kind],$name)];}
                 });
                 $rule=static fn()=>$savedRule()['rule'];
-                $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Missing: '.$savedRule()['error'].'. Enter valid prices below or choose Default pricing.')
+                $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$savedRule()['error'])
                     ->key('invalid_saved_rule')->visible(fn()=>$savedRule()['error']!==null);
                 $default=self::cached(static function(){try{return (new PricingRules)->defaultRule();}catch(\Exception){return null;}});
                 $own=static fn($get)=>$name!=='override'||$get('pricing')!=='default';
@@ -252,7 +252,7 @@ final class SettingsActions
                         ...($get('mode')==='markup_fee_percent'?['card_fee'=>$name==='override'?$saved():$newFee($get)]:[])]);}
                     catch(\Exception){return null;}
                 };
-                $pays=fn($get,string $before='')=>($r=$entered($get))!==null?$before.PricingRule::describe($r)
+                $pays=fn($get,string $before='')=>($r=$entered($get))!==null?$before.PricingRule::describe($r,true)
                     :($get('mode')!=='fixed'&&($bad=self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null?$bad:'Enter prices to see what customers pay.');
                 if($name==='override'){$fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>$pays($get,'Customer pays: '))->key('formula');$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
                 else{
@@ -673,7 +673,8 @@ final class SettingsActions
                 CardFee::INVALID=>'Enter a card fee from 0% to 99.99% and a fixed amount from $0 to $100,000, with up to two decimal places. Nothing was changed.',
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::NO_SELLER=>'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.',
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::OTHER_SELLER=>'Another registrar account takes its new orders, so Sell here would do nothing. Use Change registrar on its TLD page to move it. Nothing was saved.',
-                Review::CHANGED=>$name==='enroll_sandbox'?'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.':($name==='probe'?'':'Nothing was saved. ').'Reload the page and try again.',
+                // The TLDs for sale list has already refreshed itself.
+                Review::CHANGED=>match($name){'enroll_sandbox'=>'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.','acceptance'=>'Review the refreshed list and try again.',default=>($name==='probe'?'':'Nothing was saved. ').'Reload the page and try again.'},
                 Review::STAFF_REQUIRED=>$name==='enroll_sandbox'?'Your permissions changed. '.self::NO_KEY_CHECK:'Your permissions changed. Nothing was saved.',
                 StaffSettingsWrites::WORKERS_REQUIRED=>($account=Account::where('server_id',$server)->first())?StaffSettingsWrites::processingBlocker($account)??'Orders setup changed. Reopen Orders and try again.':'This registrar account was removed. Choose another registrar.',
                 RegistrarFactories::TEST_CATALOGUE_OFF=>'Sync prices is off for this account on this site. '.self::NOT_SENT,

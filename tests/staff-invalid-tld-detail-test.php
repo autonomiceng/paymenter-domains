@@ -19,7 +19,8 @@ try {
 // r16: with no registrar for new orders either, the head says the invalid price rule and the Not set row says only what to do.
 DB::table('domains_sales_policies')->where('tld','invalid')->update(['server_id'=>null]);
 $seen=preg_replace('/\s+/',' ',html_entity_decode(strip_tags(preg_replace('~<(script|style)\b.*?</\1>~si','',Livewire\Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->html())),ENT_QUOTES|ENT_HTML5));
-same([1,1],[substr_count($seen,'Invalid fixed price rule'),substr_count($seen,'Registrar for new orders Not set Use More → Change registrar.')],'The invalid price cause shows once; the seller row says what to do');
+$problem=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::ruleProblem(['invalid_rule_kind'=>'fixed']);
+same([1,1],[substr_count($seen,$problem),substr_count($seen,ViewTld::CHOOSE_SELLER)],'The invalid price cause shows once; the seller row says what to do');
 // Disabled feed entries and malformed rules coexist in saved native accounts.
 DB::table('domains_tlds')->where('id',$t->id)->update(['tld'=>'com']);
 foreach(DB::table('domains_prices')->where('server_id',$t->server_id)->where('tld','com')->get() as $price){
@@ -27,7 +28,6 @@ foreach(DB::table('domains_prices')->where('server_id',$t->server_id)->where('tl
     $cost['enabled']=false;$cost['total']=null;
     DB::table('domains_prices')->where('id',$price->id)->update([...costColumns(json_encode($cost,JSON_THROW_ON_ERROR))]);
 }
-$problem='Invalid fixed price rule. Use Edit prices to enter all three positive prices.';
 Livewire\Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertSee($problem);
 Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ListTlds::class)->assertSee($problem);
 $fact=\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::snapshot($t->fresh());

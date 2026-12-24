@@ -58,7 +58,7 @@ same(['Put on hold by staff','Not sent: Orders off for this account','Not sent: 
     [Labels::reason('staff_review_required'),Labels::reason('processing'),Labels::reason('balance'),Labels::reason('transfer_needs_action'),Labels::reason(null)],'Reason lines');
 same('Not sent: stopped by our test send check',Labels::reason('enom_test_call_cap'),'Enom test limit is one short line');
 same(null,Labels::reason('refreshed'),'Internal codes have no reason line');
-same(['Transfer lock','Auth code email','DNS records','Other'],[Labels::action('lock'),Labels::action('auth_code_email'),Labels::action('dns'),Labels::action('future')],'Type names');
+same(['Transfer lock','Auth code','DNS records','Other'],[Labels::action('lock'),Labels::action('auth_code_email'),Labels::action('dns'),Labels::action('future')],'Type names');
 same(['recheck','resume_reads','resume_observation','hold','release','disposition','mark_failed','approve_charge','refund','credit','replacement'],
     array_keys(StaffOperationReview::ACTIONS),'Staff request actions');
 
@@ -103,7 +103,7 @@ Auth::setUser($manager);
 expect(str_contains((string)$page->instance()->getHeading(),'Request #'.$heldOp->id)&&str_contains($page->instance()->getSubheading()->toHtml(),'Under review'),'The line under the heading carries the request state');
 same([Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource::getUrl()=>'Registrar requests','Request #'.$heldOp->id],$page->instance()->getBreadcrumbs(),'Breadcrumbs');
 // Retained expiry and actual charge in this display fixture cannot prove an unsent acquisition.
-$page->assertSee('Open account')->assertSeeHtml(e(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$heldOp->server_id])))->assertDontSee('Release hold')->assertSee('History')
+$page->assertSee(RegistrarFacts::OPEN)->assertSeeHtml(e(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$heldOp->server_id])))->assertDontSee('Release hold')->assertSee('History')
     ->assertSee('Registrar account')->assertSee('NameSilo, Test')->assertSee('Request created')
     ->assertDontSee('Domain not found')->assertDontSee('No time recorded')->assertDontSee('Review actions')->assertDontSee('Saved evidence')->assertDontSee('Request type')->assertDontSee('Customer credit');
 $page->assertActionHidden('release')->assertActionHidden('refund')->assertActionHidden('hold');
@@ -126,20 +126,20 @@ foreach(['configuration_unavailable','processing','balance','usd_balance_require
     $n=RequestFacts::notice($heldOp->fresh()); $links[$code]=[$n['link']??null,$n['link_label']??null,$n['action']??null];
 }
 // domains-fixes-r2-fix-r1 restores queue-only release while Orders is off; staff holds no longer direct release to the Orders switch.
-same(['configuration_unavailable'=>['registrars','Open account',null],'processing'=>['registrars','Go to Orders switch',null],
+same(['configuration_unavailable'=>['registrars',RegistrarFacts::OPEN,null],'processing'=>['registrars','Go to Orders switch',null],
     'balance'=>['registrars','Go to balance',null],'usd_balance_required'=>[null,null,null],
     'write_disabled'=>['registrars','Go to System checks',null],'staff_review_required'=>[null,null,null]],$links,'Notice link per cause');
 // Repair links depend on retained safe codes even if display copy changes.
 $accountCodes=[
-    'authority'=>'Open account','renewal_authority_invalid'=>'Open account','renewal_binding_changed'=>'Open account',
-    'claim_authority_invalid'=>'Open account','seal_authority_invalid'=>'Open account','registration_authority_changed'=>'Open account',
-    'configuration_unavailable'=>'Open account','transfer_setup_review_required'=>'Open account','enom_test_transfer_setup_required'=>'Open account','enom_test_setup_required'=>'Open account',
+    'authority'=>RegistrarFacts::OPEN,'renewal_authority_invalid'=>RegistrarFacts::OPEN,'renewal_binding_changed'=>RegistrarFacts::OPEN,
+    'claim_authority_invalid'=>RegistrarFacts::OPEN,'seal_authority_invalid'=>RegistrarFacts::OPEN,'registration_authority_changed'=>RegistrarFacts::OPEN,
+    'configuration_unavailable'=>RegistrarFacts::OPEN,'transfer_setup_review_required'=>RegistrarFacts::OPEN,'enom_test_transfer_setup_required'=>RegistrarFacts::OPEN,'enom_test_setup_required'=>RegistrarFacts::OPEN,
     'processing'=>'Go to Orders switch','balance'=>'Go to balance','funding'=>'Go to balance',
     'registrar_balance_insufficient_or_unknown'=>'Go to balance','registrar_balance_insufficient'=>'Go to balance',
     'usd_balance_required'=>null,'enom_test_transfer_usd_balance_required'=>null,
     'awaiting_acceptance'=>'Go to System checks','write_disabled'=>'Go to System checks','write_acceptance_required'=>'Go to System checks','renewal_acceptance_required'=>'Go to System checks','grace_capability_unaccepted'=>'Go to System checks'];
-foreach([...$accountCodes,'staff_review_required'=>null,'enom_test_call_cap'=>'Open account','nameservers_required'=>null,
-    'name_unavailable'=>null,'premium_name'=>null,'order_not_supported'=>null,'registrar_price_missing'=>'Open account','registrar_read_failed'=>null] as $code=>$label){
+foreach([...$accountCodes,'staff_review_required'=>null,'enom_test_call_cap'=>RegistrarFacts::OPEN,'nameservers_required'=>null,
+    'name_unavailable'=>null,'premium_name'=>null,'order_not_supported'=>null,'registrar_price_missing'=>RegistrarFacts::OPEN,'registrar_read_failed'=>null] as $code=>$label){
     DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>$code]);
     $copy=RequestFacts::for($heldOp->fresh());$copy['reason']='Reviewed cause with different wording';
     $notice=RequestFacts::notice($heldOp->fresh(),$copy);
@@ -240,7 +240,7 @@ foreach([['review','synthetic-sent','Refund needs review'],['pending',null,'Refu
 same(0,StaffPageReceiptGateway::$locks,'Staff request return facts never enter the locked ledger read');
 // rw-J9-1: a card refund is a refund, and its row says where the money went.
 same('Refund approved',Labels::reason('refund_approved'),'The staff approval reads Refund approved');
-// Review: the staff approval reads Refund approved wherever the money went; the refund row says where.
+// The staff approval reads Refund approved until a card refund finishes; the refund row says where the money went.
 DB::table('domains_operations')->where('id',$longOp->id)->update(['safe_code'=>'refund_approved']);
 $approved=static function(array $money)use($longOp):string{$row=Operation::find($longOp->id);$row->forceFill($money)->saveQuietly();return Labels::requestStatus(Operation::find($longOp->id))['reason'];};
 $staffReturn=static function(string $state)use($returnPayment,$returnGateway,$returnInvoice,$staffKey,$longOp,$manager):array{
@@ -253,9 +253,9 @@ $staffReturn=static function(string $state)use($returnPayment,$returnGateway,$re
     if($state==='refunded'){MoneyReceiptGateway::complete($returnInvoice,$staffKey);}
     return MoneyFacts::returned(MoneyFacts::card([['key'=>$staffKey,'amount_minor'=>100,'transaction_id'=>$returnPayment,'gateway_id'=>$returnGateway->id,
         'receipt'=>'synthetic_staff_return']],[$returnPayment=>100]));};
-same(['Refund approved','Refund approved','Refund approved','Refund approved'],
-    [$approved($staffReturn('account')),$approved($staffReturn('credited')),$approved($staffReturn('refunded')),$approved($staffReturn('pending'))],
-    'Credit and card returns, done or pending, read Refund approved');
+$reasons=[$approved($staffReturn('account')),$approved($staffReturn('credited')),$approved($staffReturn('pending')),$approved($staffReturn('refunded'))];
+same([[Labels::reason('refund_approved')],true],[array_values(array_unique(array_slice($reasons,0,3))),!in_array($reasons[3],[null,'',$reasons[0]],true)],
+    'Only a finished card refund has its own reason; every other return keeps the approval');
 
 // A change that never reached the registrar has no button, so its notice gives the first pause: no matching account, Orders off, then management.
 $unsent=$manageRow([]);fixtureManagementClaim($unsent,$fixtureNow->modify('-400 seconds'),$fixtureNow->modify('-1 second'));$unsent=$unsent->fresh();

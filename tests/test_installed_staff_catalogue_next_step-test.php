@@ -298,13 +298,13 @@ if($pending){DB::table('domains_tlds')->where('id',$t->id)->increment('catalogue
 [$table,$row]=nextTable();
 same('Left out',$table->cell($row,'register','price')['text'],'Unreadable pricing remains Left out in money cells');
 $status=$table->status($row);
-same('Fix the pricing rule in Edit prices on .com.',$status['next'],'Unreadable pricing asks for the saved rule to be fixed');
+same(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::ruleProblem([]),$status['next'],'Unreadable pricing asks for the saved rule to be fixed');
 expect($status['label']!=='Checking','A saved staff rule cannot be repaired by repeated publication');
 same(null,$work->status($binding)['due_at'],'Unreadable pricing does not queue a provider price read');
-$html=\Livewire\Livewire::actingAs($actor)->test(NextStepStaffPage::class)->filterTable('for_sale',false)->assertSee('Left out')->html();
-$dom=new DOMDocument;@$dom->loadHTML($html);$xpath=new DOMXPath($dom);
+$listed=\Livewire\Livewire::actingAs($actor)->test(NextStepStaffPage::class)->filterTable('for_sale',false)->assertSee('Left out');
 $url=\Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource::getUrl('view',['record'=>$t->id]);
-expect($xpath->query('//td[contains(@class,"domains-sell-status") and (contains(.,"Fix the pricing rule in Edit prices on .com.") or .//*[contains(@x-tooltip,"Fix the pricing rule in Edit prices on .com.")])]//a[@href="'.$url.'"]')->length===1,'The table renders the invalid row with its Edit prices guidance and TLD link');
+$page=$listed->instance();$record=$page->getTableRecords()->items()[0];
+same(['tld',$url,1],[$status['open'],$page->getTable()->getColumn('status')->record($record)->getUrl(),substr_count($listed->html(),e(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::ruleProblem([])))],'The invalid row says its repair once and its status opens the TLD');
 } catch (Throwable $error) {$failures[]='Unreadable rule '.($pending?'pending':'current').': '.$error->getMessage();}
 }
 try {
@@ -313,14 +313,14 @@ $intent=OfferState::decode($original['catalogue_intent']);$intent['transfers']=f
 $sales=\Livewire\Livewire::actingAs($actor)->test(NextStepStaffPage::class)->filterTable('for_sale',false)->assertSee('Missing');
 $html=$sales->html();
 $dom=new DOMDocument;@$dom->loadHTML($html);$xpath=new DOMXPath($dom);
-expect($xpath->query('//*[contains(@class,"description") and contains(.,"Check account setup on Registrar account.")]')->length>0,'The next step is visible beside Missing, outside its tooltip');
+$setup=trim(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::SETUP);
+same(0,$xpath->query('//td[contains(.,"'.$setup.'")]')->length,'No row repeats the account step');
 $url=\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$binding->serverId]);
 $page=$sales->instance();$record=$page->getTableRecords()->items()[0];
 foreach(['status','register_price'] as $column){
     same($url,$page->getTable()->getColumn($column)->record($record)->getUrl(),'Account recovery has an explicit destination in '.$column);
 }
-$statusLinks=$xpath->query('//td[contains(@class,"domains-sell-status") and contains(.,"Check account setup on Registrar account.")]//a[@href]');
-same([$url],array_map(fn($link)=>$link->getAttribute('href'),iterator_to_array($statusLinks)),'Status links only to the account that fixes setup');
+same(1,$xpath->query('//*[not(ancestor::table)][self::span or self::div][a[@href="'.$url.'"]][contains(.,"'.$setup.'")]')->length,'The account step shows once above the list, with its link');
 expect($xpath->query('//td[contains(@class,"domains-sell-register")]//a[@href="'.$url.'" and contains(.,"Missing")]')->length>0,
     'The missing price links to the account that fixes setup');
 } catch (Throwable $error) {$failures[]='Account status link: '.$error->getMessage();}
@@ -414,7 +414,7 @@ DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld',
 [$table,$row]=nextTable();$cell=$table->cell($row,'renew','cost');
 same($canRead?'Checking':'Missing',$cell['text'],'Retained renewal costs preserve automatic recovery');
 same($canRead?null:'account',$cell['open'],'Retained renewal setup preserves its account destination');
-if(!$canRead){same('Check account setup on Registrar account.',$cell['next'],'Retained renewal cost explains account repair');}
+if(!$canRead){same(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::setupStep($binding->serverId),$cell['next'],'Retained renewal cost explains account repair');}
 } catch (Throwable $error) {$failures[]='Retained renewal recovery '.($canRead?'queued':'account').': '.$error->getMessage();}
 }
 try {
