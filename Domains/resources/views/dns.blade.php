@@ -6,7 +6,7 @@
 @use('Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus')
 @php
     $domain = $page->domain; $here = $domain->management['dns']['url']; $saved = $page->saved; $moving = $page->moving; $state = $saved ? ($switch === 'failed' && $saved['wait'] === null ? 'failed' : $saved['state']) : null; $count = $page->partial ? null : count($page->list);
-    $title = $saved ? 'Saved DNS records' : 'DNS records'; $busy = $page->sending || $moving;
+    $title = $saved ? 'Saved DNS records' : 'DNS records'; $busy = $page->sending || $moving; $blocked = $domain->management['dns']['blocked'] ?? false;
     // A change that may have reached the registrar leaves nobody sure which nameservers answer.
     $sent = isset($moving['new']); $servers = $sent ? $moving : $saved;
 @endphp
@@ -14,12 +14,14 @@
 <div class="container mt-14"><div class="domains">
 @include('domains::partials.styles')
 <x-domains::customer.head :title="$title" :crumbs="[['Domains', route('domains.domains.index')], [$domain->name, $domain->actions['show']]]" :demo="$domain->demo" :test="$domain->testEnvironment" :store="$storeMode">
-<x-slot:actions>@unless ($form)<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" @endif>Add record</a>@endunless</x-slot:actions>
+<x-slot:actions>@unless ($form || $blocked)<a class="domains-btn domains-btn--{{ $saved && !$busy ? 'primary' : 'secondary' }} domains-btn--sm" @if ($page->editable && !$page->full) href="{{ $here }}?add=1" @else aria-disabled="true" @endif>Add record</a>@endunless</x-slot:actions>
 </x-domains::customer.head>
 <div class="domains-sheet" data-piece="sheet">
 <section class="domains-panel" aria-label="DNS records">
 <div class="domains-dns-state" data-domains-key="dns" data-domains-state="{{ $moving ? 'moving' : ($state ?? 'in_use') }}">
-@if ($moving)<p>@include('domains::management.pending', ['setting' => 'nameservers', 'progress' => $moving])</p>
+@if ($blocked)<p>Stop forwarding to edit DNS records.</p>
+@if (!empty($domain->management['forwarding']['actions']))<a class="domains-a" href="{{ $domain->actions['show'] }}?edit=stop-forwarding#confirm-forwarding">Stop forwarding</a>@endif
+@elseif ($moving)<p>@include('domains::management.pending', ['setting' => 'nameservers', 'progress' => $moving])</p>
 @elseif (!$saved)<p><span class="domains-panel-st" data-domains-tone="ok">In use</span></p>
 @else<p><span class="domains-panel-st" data-domains-tone="muted">Not in use.</span>
 @if ($state === 'ds')<a class="domains-a" href="{{ $domain->actions['show'] }}#ds">Remove all DS records</a> in DNSSEC before switching nameservers.
@@ -64,7 +66,7 @@
 <span role="cell">@if ($owner !== ''){{ $owner }}<span class="domains-muted">.{{ $domain->name }}</span>@else{{ $domain->name }}@endif</span>
 <span role="cell">{{ $item['row']['type'] }}</span>
 <span role="cell">{{ $value }}@if ($detail)<span class="domains-sub">{{ $detail }}</span>@endif @if ($sending)<span class="domains-sub">@include('domains::management.pending', ['setting' => 'dns', 'progress' => $page->sending])</span>@endif</span>
-<span role="cell">@if ($item['action'] && !$sending)<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($page->editable) href="{{ $here }}?edit={{ $item['key'] }}#record" @else aria-disabled="true" @endif aria-label="Edit {{ $item['row']['type'] }} record {{ $owner === '' ? $domain->name : $owner }}">Edit</a>@endif</span>
+<span role="cell">@if (!$blocked && $item['action'] && !$sending)<a class="domains-btn domains-btn--secondary domains-btn--sm" @if ($page->editable) href="{{ $here }}?edit={{ $item['key'] }}#record" @else aria-disabled="true" @endif aria-label="Edit {{ $item['row']['type'] }} record {{ $owner === '' ? $domain->name : $owner }}">Edit</a>@endif</span>
 </div>
 @endforeach
 </div>

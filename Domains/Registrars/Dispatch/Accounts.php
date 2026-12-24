@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLive, EnomTestRegistration, EnomTestRenewal, EnomTestTransfer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLateRenewal, EnomLive, EnomTestRegistration, EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 
@@ -63,6 +63,12 @@ final readonly class Accounts
     /** One switch over the send permission and scheduled invoices. Either half left on shows On, so the first click clears both. */
     public function renewalsOn(): bool
     { return $this->purchaseStored('renewal') || RenewalBillingSettings::scheduled($this->binding->serverId); }
+
+    public function lateRenewalAvailable(): bool
+    {
+        return $this->binding->registrarKey === 'enom' ? EnomLateRenewal::available($this->binding)
+            : RegistrarRegistry::lateRenewal($this->binding->registrarKey) && $this->purchaseAccepted('renewal');
+    }
 
     public function purchaseEnabled(string $feature): bool
     {

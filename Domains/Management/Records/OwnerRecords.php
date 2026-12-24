@@ -5,12 +5,39 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Records;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementPayload, ManagementSequence, OwnerFormValidation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 /** Whitelist proven records; DNS/SRV/DS unknown stays absent. Glue is explicitly partial history. No I/O. */
 final class OwnerRecords
 {
+    /** The two sources may also have unrelated records. Only an exact URL pair has one destination. */
+    public static function redirects(array $rows): array
+    { return array_filter($rows,fn($r)=>in_array($r['name'],['@','www'],true)&&in_array($r['type'],['URL','FRAME'],true)); }
+    public static function pair(array $rows): string|false|null
+    {
+        $pair=self::redirects($rows);
+        if (!$pair) { return false; }
+        return count($pair)===2 && count(array_unique(array_column($pair,'name')))===2 && array_unique(array_column($pair,'type'))===['URL']
+            && count(array_unique(array_column($pair,'address')))===1 ? reset($pair)['address'] : null;
+    }
+    /** False is off. True is on without a confirmed address. Null leaves individual redirects in DNS. */
+    public static function forwarding(Domain $d,array $records,bool $stopped=false): ?array
+    {
+        $profile=Profiles::of($d->registrar_key);
+        if (!$profile || RegistrationDns::registrarDns($d)!==true) { return null; }
+        $native=$profile->nativeForwarding;
+        $state=$native ? ObservationRecords::current($d)['settings']['flags']['facts']['forwarding']??null : self::pair($records['dns']??[]);
+        $blocked=$native && (bool)$state;
+        $spare=$state===false && isset($records['dns']) && (!$profile->separateSrv || ($records['srv']??null)===[])
+            && $profile->spare([...$records['dns'],...($records['dns_fixed']??[])]);
+        $show=$profile->forwarding && ($state || $spare || !$native && $state===null || $stopped && $state===false && isset($records['dns']));
+        $unavailable=!$state && !$spare;
+        if (!$show && !$blocked) { return null; }
+        $value=match($state) { true=>'On · Destination unknown',false=>'Off',null=>'In DNS records',default=>$state };
+        $risk=$blocked?'This stops forwarding and may interrupt your website and email.':($state?'Forwarding won’t apply on the new nameservers. '.ManagementForms::NAMESERVERS_RISK:ManagementForms::NAMESERVERS_RISK);
+        return compact('state','value','blocked','show','risk','unavailable')+['digest'=>hash('sha256',serialize($state))];
+    }
     /** Records a registrar takes for one domain, over all its lists. */
     public const LIMIT=50;
     public const FULL='Up to 50 records. Delete one first.';
@@ -26,6 +53,7 @@ final class OwnerRecords
         $sections=ObservationProjection::sections($d);$now=self::forDomain($d,$sections);$saved=$now[$action]??null;$digest=$p['preimage_digest']??null;$rows=$p['records']??null;
         // Nothing saved and nothing asked is no change either.
         if ($saved===null||$now[$action.'_digest']!==$digest||!is_array($rows)||!$saved&&!$rows) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
+        if (self::forwarding($d,$now)['blocked']??false) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
         $typed=$out=$wrong=[];
         foreach (array_values($rows) as $i=>$in) {
             $source=$in['_source']??'';$source=isset($saved[$source])?(int)$source:null;$was=$source===null?null:DnsRecord::row($saved[$source]);

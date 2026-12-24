@@ -34,7 +34,7 @@ use Paymenter\Extensions\Servers\Domains\Support\{DemoData, UnexpectedError};
 final class DomainDecisions
 {
     /** The page's sections and their rows, in order. */
-    public const SECTIONS=['DNS'=>['Nameservers','DNS records','DS records','Glue records'],
+    public const SECTIONS=['DNS'=>['Nameservers','DNS records','Forwarding','DS records','Glue records'],
         'Registration'=>['Expires','Renewal','Renewal price','Restore fee','Next invoice','Open invoice','Auto Pay','Contacts','Domain settings','Transfer lock','WHOIS privacy','Email auth code',
             'Registrar','In registrar account','Registrar auto-renew','Last sync','Customer','Service','Invoice to check','Open alerts']];
     /** Rows that open another page, and what their link says. */
@@ -151,6 +151,14 @@ final class DomainDecisions
             } elseif ($profile?->separateSrv) {
                 $limit=ObservationRecords::limitNotice($d);
                 $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
+            }
+            $p=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['forwarding']??[];
+            $forward=OwnerRecords::forwarding($d,$records,$p['stopped']??false);
+            if (isset($records['dns']) && ($forward['blocked']??false)) { $f['DNS records']=Facts::row($count.' saved',sub:'The customer must stop forwarding first.'); }
+            if ($forward['show']??false) {
+                $value=($p['unknown']??false) && $forward['state']!==true?'Status unknown':$forward['value'];
+                $f['Forwarding']=Facts::row(($p['pending']??false)&&empty($p['unknown'])?'Last confirmed · '.$value:$value,
+                    sub:($p['refused']??false)?'The registrar refused the change.':(empty($p['settled'])&&empty($p['unknown'])?($p['text']??null):null));
             }
             $glue=$records['glue']??[];
             if ($glue) {

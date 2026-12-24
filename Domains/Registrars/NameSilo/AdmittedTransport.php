@@ -37,7 +37,7 @@ final class AdmittedTransport implements DeadlineTransport
         return match($command){
             'getAccountBalance','getPrices','checkRegisterAvailability','checkTransferAvailability','getDomainInfo','checkTransferStatus','listOrders','orderDetails','contactList','listRegisteredNameServers','dnsListRecords','dnsSecListRecords'=>'catalogue',
             'registerDomain'=>'registration','transferDomain'=>'transfer','renewDomain'=>'renewal',
-            'contactAdd','contactDomainAssociate','changeNameServers','domainLock','domainUnlock','addPrivacy','removePrivacy','removeAutoRenewal','retrieveAuthCode',
+            'contactAdd','contactDomainAssociate','domainForward','changeNameServers','domainLock','domainUnlock','addPrivacy','removePrivacy','removeAutoRenewal','retrieveAuthCode',
             'addRegisteredNameServer','modifyRegisteredNameServer','deleteRegisteredNameServer','dnsAddRecord','dnsUpdateRecord','dnsDeleteRecord','dnsSecAddRecord','dnsSecDeleteRecord'=>'management',
             default=>throw new LiveReservationLimit,
         };

@@ -39,13 +39,13 @@ final class RegistrarRegistry
     public static function yearlyRateOnly(string $registrar): bool { return $registrar === 'enom'; }
     /** Whether the registrar quotes the renewal price for an owned name. */
     public static function pricesImports(string $registrar): bool { return $registrar === 'enom'; }
-    /** The connected registrars whose expired domains can renew late, or every one we support before any is connected. Null when none can. */
-    public static function lateRenewals(): ?string
+    /** @return array<string,\Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile> Connected registrars offering late renewal. */
+    public static function lateRenewals(): array
     {
-        $keys = Account::distinct()->orderBy('registrar_key')->pluck('registrar_key')->all() ?: array_keys(self::CREDENTIAL_KEYS);
-        return implode(' and ', array_map(Accounts::displayName(...), array_filter($keys, self::lateRenewal(...)))) ?: null;
+        $connected = array_flip(Account::distinct()->pluck('registrar_key')->all());
+        return array_filter(array_intersect_key(Profiles::all(), $connected), self::lateRenewal(...), ARRAY_FILTER_USE_KEY);
     }
-    public static function lateRenewal(string $registrar): bool { return $registrar === 'enom'; }
+    public static function lateRenewal(string $registrar): bool { return ($profile = Profiles::of($registrar)) && $profile->lateEndings !== []; }
     public static function glueAddress(string $registrar,#[\SensitiveParameter] mixed $input): string
     {
         if (Profiles::of($registrar)?->ipv4GlueOnly) { return implode(', ',Glue::addresses($input)); }

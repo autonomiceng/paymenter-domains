@@ -6,6 +6,10 @@ require __DIR__.'/Support/management-namesilo.php';
 (static function (): void { require __DIR__.'/Support/demo-c-ds-management.php'; })();
 require __DIR__.'/Support/owner-pages.php';
 require __DIR__.'/Support/staff-panel.php';
+use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Capability,NameserverEvidence};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords,ObservationProjection};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DnsFacts;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Management,Dns,Profile};
 use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth,Cache};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -109,4 +113,57 @@ foreach ([true,false] as $paid) {
 }
 // A real encrypted ledger and engine grant are required to prove unknown DS sends never replay.
 require __DIR__.'/Support/demo-c-ds-durable.php';
+
+// Exercise the normal one-use grant with the future capability enabled only on this synthetic account.
+[$d,$driver]=$holding('web-forward');
+Auth::setUser(staffUser([Staff::VIEW,'admin.domains.manage']));
+app()->instance(\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::class,$owners);
+same(Support::Unsupported,$driver->capabilities()->get('forwarding')->support,'Disabled until destination readback is proven');
+$ms->ns=Dns::DEFAULT_NAMESERVERS;
+$ms->info=['traffic_type'=>'Custom DNS'];
+$d->update(['observation'=>ObservationProjection::recordNameservers($d,NameserverEvidence::observed($ms->ns,'namesilo_domain_info',$clock->now()))]);
+ObservationRecords::save($d,['dns'=>['state'=>'complete','records'=>[]]],$clock->now(),$driver->observationCapabilities());
+$default=['record_id'=>'c1','type'=>'TXT','host'=>'_domainconnect','value'=>'www.namesilo.com/domainconnect','ttl'=>3600,'distance'=>0];
+$other=['name'=>'mail','type'=>'TXT','address'=>'keep'];
+same(false,Profile::facts()->spare([$other]),'An existing record rules out setup');
+$wire=static function($o,$cmd,$p,$t)use($ms,$managementExchange,$default) {
+    if ($cmd==='dnsListRecords') { return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>300,'detail'=>'synthetic','resource_record'=>[$default]]]); }
+    if (!in_array($cmd,['domainForward','changeNameServers'],true)) { return $managementExchange($o,$cmd,$p,$t); }
+    $ms->calls[]=[$cmd,$p];
+    if ($ms->fault==='refused') { return json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>210,'detail'=>'synthetic']]); }
+    $ms->info=$cmd==='changeNameServers'?['traffic_type'=>'Custom DNS','forward_url'=>'https://stale.example.org']:
+        ['traffic_type'=>'Forwarded','forward_url'=>$ms->fault?'N/A':$p['protocol'].'://'.$p['address'],'forward_type'=>'Permanent Forward (301)'];
+    return '{}';
+};
+$enabled=new class($binding,$wire) extends Management {
+    public function capabilities(): Capabilities { return new Capabilities($this->binding,['forwarding'=>new Capability(Support::Supported)]); }
+};
+$first='https://example.org';$next='http://example.org/shop?q=1';
+// The key of a nameserver form opened while forwarding was off.
+$open=$key();
+foreach ([[false,$first,'','succeeded'],[$first,$next,'refused','rejected'],[$first,$next,'','succeeded'],[$next,false,'','succeeded'],[false,$first,'missing','uncertain']] as [$before,$target,$fault,$expected]) {
+    $ms->calls=[];$ms->fault=$fault;Cache::flush();
+    $op=$submit($d,$enabled,'forwarding',compact('before','target'));
+    if ($open) {
+        try { $management->request($user,$d->id,'nameservers',['nameservers'=>['ns1.example.net','ns2.example.net']],$open,$driver); throw new LogicException('A queued forward admitted a nameserver change'); }
+        catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementDeferred) { same(0,$d->operations()->where('action','nameservers')->count(),'A queued forward refuses a nameserver form opened before it'); }
+        $open=null;
+    }
+    same($expected,$management->run($op->id,$enabled)->state,'Only an exact readback confirms the forward');
+    $management->run($op->id,$enabled);
+    $sent=array_values(array_filter($ms->calls,fn($call)=>in_array($call[0],['domainForward','changeNameServers'],true)));
+    same([$target?'domainForward':'changeNameServers'],array_column($sent,0),'Only one send, even with no destination on readback');
+    same($target?'301':$ms->ns[0],$sent[0][1][$target?'method':'ns1'],'Permanent redirect or stop on the same servers');
+    same(match($fault){'missing'=>true,'refused'=>$before,default=>$target},ObservationRecords::current($d->fresh())['settings']['flags']['facts']['forwarding'],'A stale destination never survives stop');
+    if ($expected==='succeeded') {
+        same(!$target,DnsFacts::page($owners,$d->fresh())?->editable,'DNS records can only be edited while off');
+        $edits=\Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions::for($d->fresh());
+        same(!$target,isset($edits['rows']['DNS records']),'Staff editors follow the same guard');
+        if ($target) {
+            same(false,isset(DomainDecisions::for($d->fresh())['Forwarding']),'The profile also gates staff display');
+            try { $submit($d,$driver,'dns',['records'=>[]]); throw new LogicException('Forwarded domain admitted DNS changes'); }
+            catch (DomainException) { same('getDomainInfo',end($ms->calls)[0],'Forwarding blocks writes before reading any records'); }
+        }
+    }
+}
 $nativeSuccessful=true; echo "NameSilo management baseline passed\n";

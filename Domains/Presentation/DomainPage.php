@@ -197,7 +197,7 @@ final class DomainPage
             'ending' => $d->renewalOff === 'cancellation' && in_array($d->status, [State::Active->label(), State::ExpiresToday->label()], true)]);
     }
     /** Rows a suspected departure pauses, and rows whose values wait for the demo registrar. */
-    public const DEPARTURE_PAUSED = ['lock', 'auth_code_email', 'contacts', 'nameservers', 'ds', 'glue'], SYNC_PAUSED = ['nameservers', 'dns', 'glue', 'ds', 'lock', 'privacy'];
+    public const DEPARTURE_PAUSED = ['forwarding', 'lock', 'auth_code_email', 'contacts', 'nameservers', 'ds', 'glue'], SYNC_PAUSED = ['forwarding', 'nameservers', 'dns', 'glue', 'ds', 'lock', 'privacy'];
     /** Nothing opens on this row now: a change is under way, its first read is, or it is paused or not offered. */
     private static function held(OwnedDomain $d, string $row, array $have): bool
     {

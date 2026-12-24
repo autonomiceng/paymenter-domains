@@ -31,8 +31,12 @@ final class Profile
             dnsSuffix: null, implicitNameservers: false, resetToDefault: false, transferCustomNameservers: true,
             externalPurchaseHosts: true, letterEnding: true,
             nameserverSource: self::SOURCE, privacy: self::PRIVACY, privacyIncluded: true, privacyClosed: ['us','in','tickets','ca','nl','eu','uk','at'],
-            dnsTypes: Dns::TYPES, separateSrv: false,
+            dnsTypes: Dns::TYPES, separateSrv: false, forwarding: false, nativeForwarding: true,
+            defaultRecord: ['name'=>'_domainconnect','type'=>'TXT','address'=>parse_url(Api\Environment::Live->origin(),PHP_URL_HOST).'/domainconnect'],
             dsTypes: ['algorithm'=>[...RegistrarProfile::COMMON_DS['algorithm'],15,16], 'digest_type'=>[...RegistrarProfile::COMMON_DS['digest_type'],4]],
+            renewalByName: true, readsPremiumAtRenewal: false, lateEndings: ['com'], lateLastDay: 25,
+            pauseLateOnDifference: true, staffReturnAtCutoff: true,
+            lateWarning:'First, turn on Block Restorations in API Manager for each '.self::NAME.' account to avoid restore fees. We can’t check this setting.',
             basicFamilies: ['glue'], glueByHost: false, ipv4GlueOnly: true,
         );
     }

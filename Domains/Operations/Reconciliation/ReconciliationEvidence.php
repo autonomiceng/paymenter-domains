@@ -79,8 +79,9 @@ final class ReconciliationEvidence
             grantConsumedAt: $renewal ? null : $sealed->grantConsumedAt);
     }
     /** Exactly one charged original order AND owned full-term expiry; neither read alone is completion. */
-    public static function completion(AttemptEvidence $attempt, Evidence $facts, \DateTimeImmutable $now): ?array
+    public static function completion(AttemptEvidence $attempt, Evidence $facts, \DateTimeImmutable $now, ?Money &$matchedCharge = null): ?array
     {
+        $matchedCharge = null;
         if ($attempt->query->action === \Paymenter\Extensions\Servers\Domains\Data\Action::Transfer
             && ($facts->transfer !== \Paymenter\Extensions\Servers\Domains\Data\TransferStatus::Completed
                 || ($attempt->binding->registrarKey === 'enom' && (!$attempt->transferReference || $facts->transferReference !== $attempt->transferReference)))) { return null; }
@@ -98,6 +99,8 @@ final class ReconciliationEvidence
             || (!$attempt->executionFacts && !$history)
             || ($attempt->providerReference === null && !$history)
             || $domain->owned !== true || !$domain->expiry) { return null; }
+        // The matched order can stop further spending even when its amount or expiry cannot settle this attempt.
+        $matchedCharge = $order->charge;
         $late = $date->precision === ExpiryPrecision::Instant && new \DateTimeImmutable($date->value) > $attempt->windowEnd;
         if ($late && (!$attempt->expectedExpiry || $domain->providerAutoRenew !== false)) { return null; }
         // A late renewal or an unknown charge must match the original authorized amount exactly.

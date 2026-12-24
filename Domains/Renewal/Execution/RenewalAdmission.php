@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, BalanceReads, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalCode, RenewalDecision, RenewalRequest};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{LateRenewal, Profiles};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 /** Prospective admission only: no obligation, invoice, claim, seal, funding grant or provider write. */
 final readonly class RenewalAdmission
@@ -53,31 +53,33 @@ final readonly class RenewalAdmission
             if ($assessment->disposition !== Disposition::Accepted || !in_array($status, [RenewalStatus::Ordinary, RenewalStatus::Grace], true)) {
                 throw new RenewalRefused(RenewalCode::State);
             }
-            // Account opt-in is independent of ordinary renewal acceptance.
+            $profile = Profiles::of($binding->registrarKey) ?? throw new RenewalRefused(RenewalCode::Acceptance);
             if ($status === RenewalStatus::Grace) {
-                $accepted = $binding->registrarKey === 'enom' ? EnomLateRenewal::accepted($binding) : $this->accepted->grace;
-                if (!$accepted || $request->years !== 1) {
-                    throw new RenewalRefused($request->years !== 1 ? RenewalCode::Term : RenewalCode::Grace);
-                }
+                if ($request->years !== 1) { throw new RenewalRefused(RenewalCode::Term); }
                 $expiry = $facts->domain?->expiry;
-                if ($expiry?->precision !== ExpiryPrecision::Instant || $this->clock->now() < new \DateTimeImmutable($expiry->value)
-                    || (EnomLateRenewal::accepted($binding) && ($facts->renewalUntil === null || $facts->renewalUntil <= $this->clock->now()->modify('+25 seconds')))) {
-                    throw new RenewalRefused(RenewalCode::Grace);
-                }
+                $now = $this->clock->now();
+                $cutoff = $profile->lateUntil($request->expiry);
+                if (!LateRenewal::accepted($binding) || !$profile->allowsLate(explode('.', $name, 2)[1], $request->expiry, $now)
+                    || $expiry?->precision !== ($cutoff ? ExpiryPrecision::Date : ExpiryPrecision::Instant)
+                    || $now < new \DateTimeImmutable($expiry->value, new \DateTimeZone('UTC'))
+                    || !$facts->renewalUntil || $facts->renewalUntil <= $now->modify('+25 seconds')
+                    || ($cutoff && $facts->renewalUntil != $cutoff)) { throw new RenewalRefused(RenewalCode::Grace); }
             }
             $this->owned($facts->domain, $request, $binding, $name);
-            if ($binding->registrarKey === 'namesilo' ? !$nonpremium : $facts->premium !== false) { throw new RenewalRefused(RenewalCode::Cost); }
+            if ($profile->readsPremiumAtRenewal ? $facts->premium !== false : !$nonpremium) { throw new RenewalRefused(RenewalCode::Cost); }
             $cost = WriteMoney::cost($facts->quote, $query, $started, $this->clock->now());
             if (!$cost) { throw new RenewalRefused(RenewalCode::Cost); }
+            // For date-only grace the last read before sealing must still confirm the exact status.
+            $balance = $profile->renewalByName && $status === RenewalStatus::Grace ? BalanceReads::read($reader, $context, 'renewal') : null;
             $flags = $reader->readRenewalDomain($name, $context); $binding->requireMatch($flags->binding);
             if ($flags->disposition !== Disposition::Accepted) { throw new RenewalRefused($flags->unread() ? RenewalCode::Reads : RenewalCode::Owner); }
             $this->owned($flags->evidence()->domain, $request, $binding, $name);
-            if ($binding->registrarKey === 'namesilo' && $flags->evidence()->domain->active !== true) { throw new RenewalRefused(RenewalCode::State); }
+            if ($profile->renewalByName && $flags->evidence()->renewal !== $status) { throw new RenewalRefused(RenewalCode::State); }
             if ($flags->evidence()->domain->expiry != $facts->domain->expiry) { throw new RenewalRefused(RenewalCode::Anchor); }
             if ($flags->evidence()->domain->providerAutoRenew !== false) { throw new RenewalRefused(RenewalCode::AutoRenew); }
             $renewalUntil = $facts->renewalUntil ?? ($status === RenewalStatus::Ordinary && $facts->domain->expiry->precision === ExpiryPrecision::Instant
                 ? new \DateTimeImmutable($facts->domain->expiry->value) : null);
-            $balance = BalanceReads::read($reader, $context, 'renewal'); $binding->requireMatch($balance->binding);
+            $balance ??= BalanceReads::read($reader, $context, 'renewal'); $binding->requireMatch($balance->binding);
             $funds = $balance->disposition === Disposition::Accepted ? $balance->evidence()->balance : null;
             if ($funds?->currency !== 'USD') { throw new RenewalRefused(RenewalCode::Reads); }
             if (!WriteMoney::sufficient($funds, $cost)) { throw new RenewalRefused(RenewalCode::Balance); }
@@ -95,7 +97,7 @@ final readonly class RenewalAdmission
     {
         if (!$snapshot || $snapshot->binding->fingerprint !== $binding->fingerprint || $snapshot->owned !== true
             || $snapshot->name !== $name
-            || ($binding->registrarKey === 'namesilo'
+            || (Profiles::of($binding->registrarKey)->renewalByName
                 ? $snapshot->providerReference !== null || $request->providerId !== null
                 : $snapshot->providerReference !== $request->providerId)) { throw new RenewalRefused(RenewalCode::Owner); }
         // Store the normalized evidence calendar date without inventing a new timezone.

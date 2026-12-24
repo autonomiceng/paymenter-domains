@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Missing,Reader,StaffTime};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -85,7 +85,10 @@ final class AccountChecklist
     {
         if(!SiteRules::on('late_renewal')){return null;}
         if(!RegistrarRegistry::lateRenewal($a->registrar_key)){return self::row('Late renewal','Not supported by this registrar');}
-        if(EnomLateRenewal::available($binding)){return null;}
+        if(LateRenewal::chargeChanged($binding->registrarKey,$binding->fingerprint)){
+            return self::row('Late renewal','Paused',null,\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('actual_charge_changed'));
+        }
+        if(RegistrarRegistry::settings($binding)->lateRenewalAvailable()){return null;}
         return self::row('Late renewal','Paused',null,RegistrarRegistry::settings($binding)->purchaseAccepted('renewal')?'Ask your site admin to record this registrar’s late renewal evidence.':'Turn on Renewals first.');
     }
     /** Live stays off until activation; sent transfers keep reconciling after revocation. */

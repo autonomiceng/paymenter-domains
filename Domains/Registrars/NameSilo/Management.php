@@ -38,7 +38,7 @@ class Management extends ManagementProtocol
     public function capabilities(): Capabilities
     {
         return new Capabilities($this->binding, array_fill_keys(['nameservers','contacts','lock','privacy','auto_renew_off','auth_code_email','glue','dns','ds'], new Capability(Support::Supported))
-            + ['auth_code_display' => new Capability(Support::Unsupported)], Profile::PRIVACY);
+            + ['forwarding'=>new Capability(Profile::facts()->forwarding?Support::Supported:Support::Unsupported), 'auth_code_display' => new Capability(Support::Unsupported)], Profile::PRIVACY);
     }
     private static function dsAction(string $action): bool { return in_array($action, ['ds_add','ds_delete'], true); }
     public function sequences(string $action): bool { return $action === 'dns' || self::dsAction($action); }
@@ -96,7 +96,7 @@ class Management extends ManagementProtocol
     protected function writeCommand(string $action): string
     {
         return match ($action) {
-            'nameservers' => 'changeNameServers', 'contacts' => 'contactDomainAssociate', 'contact_profile' => 'contactAdd',
+            'forwarding'=>'domainForward', 'nameservers' => 'changeNameServers', 'contacts' => 'contactDomainAssociate', 'contact_profile' => 'contactAdd',
             'lock' => 'domainLock', 'privacy_enable' => 'addPrivacy', 'privacy_disable' => 'removePrivacy',
             'glue_add'=>'addRegisteredNameServer', 'glue_update'=>'modifyRegisteredNameServer', 'glue_delete'=>'deleteRegisteredNameServer',
             'auto_renew_off' => 'removeAutoRenewal', 'auth_code_email' => 'retrieveAuthCode',
@@ -106,6 +106,7 @@ class Management extends ManagementProtocol
     protected function requestCommand(ManagementRequest $r): string
     {
         return match (true) {
+            $r->action==='forwarding' && !$r->payload()['target']=>'changeNameServers',
             $r->action === 'dns' => DnsSequence::mapping($r->name, $r->payload()['delta'])->command,
             self::dsAction($r->action) => self::dsMapping($r)->command,
             default => $r->action === 'lock' && ($r->payload()['locked'] ?? null) === false ? 'domainUnlock' : $this->writeCommand($r->action),
@@ -135,7 +136,14 @@ class Management extends ManagementProtocol
         if ($info->outcome !== Outcome::Success || ($status!=='Active' && (!$verification['suspension'] || !in_array($r->action,Profile::WHILE_SUSPENDED,true)))) {
             throw new \DomainException('Owned active domain required.');
         }
+        $address=$info->value('forward_url');
+        $forwarding=match($info->value('traffic_type')) {
+            'Forwarded'=>is_string($address) && preg_match('~^https?://~i',$address) && filter_var($address,FILTER_VALIDATE_URL)?$address:true,
+            'Custom DNS','Parked'=>false, default=>null,
+        };
+        if ($r->action==='dns' && $forwarding) { throw new \DomainException(self::DNS_CHANGED); }
         return ['verification'=>$verification, 'locked' => self::flag($info->value('locked')), 'privacy' => self::flag($info->value('private')),
+            'forwarding'=>$forwarding, 'method'=>$info->value('forward_type'),
             'auto_renew' => self::flag($info->value('auto_renew')), 'nameservers' => $info->value('nameservers'), 'contact_ids' => $info->value('contact_ids')];
     }
     private static function flag(mixed $v): ?bool { return match ($v) { 'Yes' => true, 'No' => false, default => null }; }
@@ -149,13 +157,27 @@ class Management extends ManagementProtocol
         $body=$this->read($r,$c,'listRegisteredNameServers',['domain'=>$r->name]);
         return Glue::records(self::reply(Glue::preserveAddresses($body),'listRegisteredNameServers'),$r->name);
     }
+    protected function preparationKeys(string $action, array $frozen, array $prepared): array
+    { return $action==='forwarding'?['nameservers','inventory']:[]; }
+    private function forwardState(ManagementRequest $r,RequestContext $c,array $facts): array
+    {
+        $nameservers=ManagementPayload::nameservers(array_column($facts['nameservers'],'nameserver')); sort($nameservers);
+        $inventory=DnsSequence::records($this->dnsInventory($r,$c));
+        return compact('nameservers','inventory');
+    }
     public function prepare(ManagementRequest $r, RequestContext $c): array
     {
         if ($r->action === 'dns') { return $this->prepareDns($r, $c); }
         if (self::dsAction($r->action)) { return $this->prepareDs($r, $c); }
         $this->writeCommand($r->action);
         if (in_array($r->action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($r->name, $r->domainId); }
-        $this->owned($r, $c);
+        $facts=$this->owned($r, $c);
+        if ($r->action==='forwarding') {
+            $p=$r->payload()+$this->forwardState($r,$c,$facts);
+            if ($facts['forwarding']!==$p['before'] || !Profile::facts()->hostsDns($p['nameservers'])
+                || !$p['before'] && !Profile::facts()->spare($p['inventory'])) { throw new \DomainException(self::DNS_CHANGED); }
+            return $p;
+        }
         if ($r->action === 'contacts') {
             $this->profile($r, $c, ManagementProfiles::resolve($r, $c->now()));
         }
@@ -177,7 +199,10 @@ class Management extends ManagementProtocol
             return $this->observeDs($refused ? $this->kept($r, $c, ['refused'=>true]) : $r, $c);
         }
         $p = $r->payload(); $args = ['domain' => $r->name];
-        if ($r->action === 'nameservers') { foreach ($p['nameservers'] as $i => $ns) { $args['ns'.($i + 1)] = $ns; } }
+        if ($r->action==='forwarding' && $p['target']) {
+            [$protocol,$address]=explode('://',$p['target'],2);
+            $args+=['protocol'=>strtolower($protocol),'address'=>$address,'method'=>'301'];
+        } elseif (in_array($r->action,['nameservers','forwarding'],true)) { foreach ($p['nameservers'] as $i => $ns) { $args['ns'.($i + 1)] = $ns; } }
         elseif ($r->action === 'contact_profile') { $args = RegistrationProfiles::parameters($p['contact']); }
         elseif ($r->action === 'contacts') {
             $id = ManagementProfiles::resolve($r, $c->now());
@@ -191,6 +216,10 @@ class Management extends ManagementProtocol
         }
         $cmd = $this->requestCommand($r);
         $body = $this->write($r, $c, $cmd, $args);
+        if ($r->action==='forwarding') {
+            if (Dns::refused($body,$cmd,[...ResponseParser::REFUSALS,200,210,254])) { $this->acknowledge($r,$c,['refused'=>true]); }
+            return $this->observe($r,$c);
+        }
         try { $ack = self::reply($body, $cmd); } catch (\Throwable $e) {
             if (in_array($cmd,['addPrivacy','removePrivacy'],true)
                 && Dns::refused($body,$cmd,[...ResponseParser::REFUSALS,200,210,$cmd==='addPrivacy'?255:256])) {
@@ -223,10 +252,15 @@ class Management extends ManagementProtocol
             return new ManagementResult($r->action==='glue_delete'?$ip===null:$ip===$p['ip'],false,['host'=>$p['host'],'ip'=>$ip]);
         }
         switch ($r->action) {
+            case 'forwarding':
+                $after=$this->forwardState($r,$c,$facts);
+                $same=$after['nameservers']===$p['nameservers'] && $after['inventory']===$p['inventory'];
+                $ok=$same && $facts['forwarding']===$p['target'] && (!$p['target'] || $facts['method']==='Permanent Forward (301)');
+                $facts=['forwarding'=>$facts['forwarding'],'unchanged'=>$same && $facts['forwarding']===$p['before']]; break;
             case 'nameservers':
                 $rows = $facts['nameservers']; if (!is_array($rows) || !array_is_list($rows)) { break; }
                 $actual = ManagementPayload::nameservers(array_map(fn ($row) => $row['nameserver'] ?? null, $rows)); $desired = $p['nameservers'];
-                sort($actual); sort($desired); $ok = $actual === $desired; $facts = ['nameservers' => $actual]; break;
+                sort($actual); sort($desired); $ok = $actual === $desired; $facts = ['nameservers' => $actual,'forwarding'=>$facts['forwarding']]; break;
             case 'lock': $ok = $facts['locked'] === $p['locked']; $facts = ['locked' => $facts['locked']]; break;
             case 'privacy_enable': case 'privacy_disable':
                 $ok = $facts['privacy'] === ($r->action === 'privacy_enable'); $facts = ['enabled' => $facts['privacy']]; break;

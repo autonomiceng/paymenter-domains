@@ -34,7 +34,12 @@ final readonly class ManagementForms
         if (in_array($action,['privacy_enable','privacy_disable'],true) && !\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::offersPrivacy($d)) {
             throw new \DomainException(DomainManagement::UNSUPPORTED);
         }
+        if ($action==='forwarding') {
+            $row=OwnerRecords::forwarding($d,OwnerRecords::forDomain($d));
+            if (empty($row['show']) || !isset($row['state']) || $row['digest']!==($p['digest']??null)) { throw new \DomainException(self::RECORDS_REQUIRED); }
+        }
         $payload=match($action) {
+            'forwarding'=>['before'=>$row['state'],'target'=>($p['stop']??null)==='1'?false:($p['target']??null)],
             'nameservers'=>OwnerNameservers::change($d,$p),
             'lock'=>['locked'=>match($p['locked']??null){'1'=>true,'0'=>false,default=>throw new \DomainException}],
             'contacts','contact_profile'=>['role'=>$p['role']??'all','contact'=>$p['contact']??[]],
@@ -49,6 +54,7 @@ final readonly class ManagementForms
         // Actions that can take a site offline or move the domain need the confirm step's field; plain edits do not.
         $risky=match($action) {
             'nameservers','auth_code_email','auto_renew_off','privacy_disable','ds_delete','glue_delete'=>true,
+            'forwarding'=>$payload['target']===false,
             'lock'=>$payload['locked']===false,
             'dns','srv'=>count($payload['records'])<count(OwnerRecords::forDomain($d)[$action]),
             default=>false,
@@ -56,7 +62,7 @@ final readonly class ManagementForms
         if ($risky&&($p['confirmed']??null)!=='1') { throw new OwnerConfirmRequired; }
         $engine=Runtime::management($d,$this->management); $driver=$this->ports->forDomain($d);
         $op=$engine->request($actor,(int)$d->id,$action,$payload,$nonce,$driver,recordIdentity:$records?[ObservationRecords::identity($d),$p['preimage_digest']]:null,contactsDigest:$contactsDigest);
-        if (in_array($action,['lock','privacy_enable','privacy_disable','nameservers','contacts','contact_profile','dns','srv','auth_code_email'],true)) { ManagementStart::afterResponse($op,$engine,$driver); }
+        if (in_array($action,['lock','privacy_enable','privacy_disable','nameservers','contacts','contact_profile','dns','srv','forwarding','auth_code_email'],true)) { ManagementStart::afterResponse($op,$engine,$driver); }
         return $op;
     }
 }

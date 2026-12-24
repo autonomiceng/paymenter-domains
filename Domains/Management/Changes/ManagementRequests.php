@@ -31,7 +31,7 @@ trait ManagementRequests
             $blocked = $this->unresolved($l);
             if ($blocked !== null) { $refused = (int)$blocked->id; }
             return array_values(array_filter($actions,function($action)use($l,$actor,$driver,$blocked,&$refused):bool {
-                if ($blocked !== null && $this->unresolved($l, action:$action) !== null) { return false; }
+                if ($blocked !== null && $this->unresolved($l, action:$action) !== null || !self::forwardFree($l['domain'],$action)) { return false; }
                 try { $this->authority($l,(int)$actor->id,$action,$driver,advisory:true); }
                 // Orders off holds every action, so it is the reason over another action's own refusal; a request in the way stays first.
                 catch (\Throwable $refusal) { if(!is_int($refused)&&$refusal instanceof RuntimeIneligible&&$refusal->reason===RuntimeReason::ProcessingOff){$refused=$refusal->getMessage();} $refused??=$refusal->getMessage(); return false; }
@@ -102,8 +102,11 @@ trait ManagementRequests
     /** A DNS or SRV save is a whole list, made before the one under way changes it, so it waits for that one. Both panels ask the same before they offer an edit. */
     private function recordsFree(Domain $d, string $action, ?string $correction): void
     {
-        if ($correction === null && in_array($action, ['dns', 'srv'], true) && (ManagementProgress::for($d)['dns']['pending'] ?? false)) { throw new ManagementDeferred(DomainManagement::PRIOR_UNRESOLVED); }
+        if ($correction === null && (in_array($action, ['dns', 'srv'], true) && (ManagementProgress::for($d)['dns']['pending'] ?? false) || !self::forwardFree($d, $action))) { throw new ManagementDeferred(DomainManagement::PRIOR_UNRESOLVED); }
     }
+    /** A forward under way sets the nameservers and the records it needs, so these wait for it, on the pages and for a form opened before it. */
+    private static function forwardFree(Domain $d, string $action): bool
+    { return !in_array($action, ['nameservers', 'dns', 'srv', 'forwarding'], true) || !(ManagementProgress::for($d)['forwarding']['pending'] ?? false); }
     private function planRequest(ManagementProtocol $driver, Domain $seed, User $actor, string $action,
         #[\SensitiveParameter] array $payload, string $nonce, \DateTimeImmutable $deadline, ?string $correction): array
     {

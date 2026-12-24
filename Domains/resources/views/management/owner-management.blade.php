@@ -14,7 +14,7 @@
     $confirmStep = $retry && ($retry['confirm'] ?? false) ? $retry['action'] : null;
     $failed = session('domains_failed_form');
     $editUrl = $show.'?edit='.$cap.'#edit-'.$cap;
-    $editOpen = $section !== null && (request()->query('edit') === $cap || $retry !== null
+    $editOpen = $section !== null && (request()->query('edit') === $cap || $cap === 'forwarding' && request('edit') === 'stop-forwarding' || $retry !== null
         || ($failed !== null && in_array($failed, array_filter([$section['url'] ?? null, ...array_values($section['actions'] ?? [])]), true)));
     $records = $section['records'] ?? null;
     // SRV records are part of the domain's DNS records, wherever the registrar saves them.
@@ -48,10 +48,49 @@
     $met = !$display && !$paused && isset($glue[$section['progress']['host'] ?? '']) ? [$section['progress']['host'] => $section['progress']['text']] : [];
 @endphp
 @continue($section === null && !($cap === 'nameservers' && $domain->syncPaused))
-<x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::SECTIONS)" :pending="!$privacyUnknown && ($section['progress']['pending'] ?? false)" :opens="$action">
+<x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::SECTIONS)" :pending="!($section['progress']['unknown'] ?? false) && ($section['progress']['pending'] ?? false)" :opens="$action">
 <x-slot:status>@if (!$display && $familyLabel && !$departurePaused)@include('domains::management.record-family-status',['family'=>$section['family']])@endif
-@if (!$privacyUnknown && !$privacyRefused && !$departurePaused && !$met && ($section['progress'] ?? null) && !$section['progress']['pending'] && !($section['progress']['accepted'] ?? false))<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
-@if (isset($section['excluded']))
+@if ($cap !== 'forwarding' && !$privacyUnknown && !$privacyRefused && !$departurePaused && !$met && ($section['progress'] ?? null) && !$section['progress']['pending'] && !($section['progress']['accepted'] ?? false))<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
+@if ($cap === 'forwarding')
+@php
+    $p = $section['progress'] ?? [];
+    $unknown = $p['unknown'] ?? false;
+    $waiting = !$unknown && ($p['pending'] ?? false);
+    $ticket = ($unknown || ($p['refused'] ?? false)) ? \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() : null;
+@endphp
+<span class="domains-row__v">
+@if ($unknown && $state !== true)<span class="domains-panel-st" data-domains-tone="warn">Status unknown</span><span class="domains-sub">Domain changes are paused while we check forwarding.</span>
+@elseif ($state === null)<a class="domains-a" href="{{ $domain->management['dns']['url'] }}">{{ $section['value'] }}</a>
+@else{{ $waiting ? 'Last confirmed · ' : '' }}{{ $section['value'] }}@endif
+@if ($p['refused'] ?? false)<span class="domains-sub"><span class="domains-tone-text-err">The registrar refused the change.</span>@if ($ticket) <a class="domains-a domains-nowrap" href="{{ $ticket }}">Open a ticket</a>@endif</span>
+@elseif ($state === false && $section['unavailable'])<span class="domains-sub">Setup unavailable with these DNS records.@if ($section['redirecting']) Visitors may still be redirected for up to 72 hours.@endif</span>
+@elseif (!$unknown && !$waiting && $p)<span class="domains-sub">{{ $p['text'] }}</span>@endif
+</span>
+@if ($waiting)<span class="domains-row__a domains-checking" role="status" data-management-pending="forwarding" data-operation="{{ $p['id'] }}">{{ $p['text'] }}</span>
+@elseif ($unknown && $ticket)<span class="domains-row__a"><a class="domains-a" href="{{ $ticket }}">Open a ticket</a></span>
+@elseif ($action && !$unknown)
+<span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="{{ $state ? 'Edit' : 'Set up' }} forwarding">{{ $state ? 'Edit' : 'Set up' }}</a></span>
+@component('domains::management.owner-edit', ['id' => $cap, 'title' => 'Forwarding', 'open' => $editOpen, 'cancel' => $show, 'buttons' => true, 'headerClose' => true])
+<form method="POST" action="{{ $section['url'] }}" class="domains-stack">
+@include('domains::partials.form-key', ['action' => $cap])
+<input type="hidden" name="digest" value="{{ $section['digest'] }}">
+<dl class="domains-confirm__facts"><div><dt>From</dt><dd>@foreach ([$domain->name, 'www.'.$domain->name] as $source)<span class="domains-record-value">{{ $source }}</span>@endforeach</dd></div></dl>
+<div><label class="domains-label" for="destination">Forward to</label><input type="url" name="target" id="destination" class="domains-input" required pattern="https?://.+" maxlength="2048" value="{{ is_string($state) ? $state : '' }}" placeholder="https://example.org"></div>
+@include('domains::management.edit-buttons', ['open' => $editOpen, 'cancel' => $show, 'label' => 'Save', 'remove' => $state ? ['form'=>'stop-forwarding','label'=>'Stop forwarding','tone'=>'outline-danger'] : null])
+</form>
+@if ($state)
+<form id="stop-forwarding" method="POST" action="{{ $section['url'] }}" data-confirm>
+@include('domains::partials.form-key', ['action' => $cap])
+<input type="hidden" name="digest" value="{{ $section['digest'] }}"><input type="hidden" name="stop" value="1">
+@include('domains::management.owner-confirm', ['id' => $cap, 'open' => $confirmStep === $cap || request('edit') === 'stop-forwarding', 'cancel' => $editUrl, 'title' => is_string($state) ? 'Stop forwarding to '.$state.'?' : 'Stop forwarding', 'button' => 'Stop forwarding', 'risk' => ''])
+</form>
+@endif
+@endcomponent
+@endif
+@elseif ($cap === 'dns' && isset($records) && !empty($section['blocked']))
+<span class="domains-row__v">{{ count($records) + count($section['fixed']) }} saved</span>
+<span class="domains-row__a"><a class="domains-a" href="{{ $section['url'] }}">View</a></span>
+@elseif (isset($section['excluded']))
 <span class="domains-row__v">Not available for .{{ $section['excluded'] }}</span>
 @elseif ($privacyUnknown)
 <span class="domains-row__v" role="status" data-management-pending="privacy" data-operation="{{ $section['progress']['id'] }}" data-privacy-unknown><span class="domains-panel-st" data-domains-tone="warn">Privacy status unknown</span></span>
@@ -98,7 +137,7 @@
 <span class="domains-row__v">{{ $elsewhere ? 'Live records at your DNS host' : $sheet::saved($prepared, $domain->registrar) }}@if (!$elsewhere)<span class="domains-sub">These nameservers don’t use the saved records.</span>@elseif ($prepared && !$partial)<span class="domains-sub">{{ $sheet::saved($prepared, $domain->registrar) }}</span>@endif</span>
 @elseif ($cap === 'dns')
 @php $total = isset($section['inventory']) ? count($inventory) : ($records === null ? 0 : count($records) + count($section['fixed'] ?? []) + count($inventory)); @endphp
-<span class="domains-row__v">@if ($records === null && $familyState === 'unknown')@elseif ($records === null && ($section['family']['state'] ?? null) === 'unknown'){{ $value::state($st::Checking, $customer) }}@elseif ($records === null || $partial)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@endif@else{{ $total }} {{ $total === 1 ? 'record' : 'records' }}@endif @if ($records !== null && !$section['actions'] && !$inventory)<span class="domains-sub">You can’t change DNS records here yet.@include('domains::partials.contact-support', ['before' => ' ', 'after' => ' for a change.'])</span>@endif</span>{{-- Read but not changeable here: why, once, with the next step. --}}
+<span class="domains-row__v">@if ($records === null && $familyState === 'unknown')@elseif ($records === null && ($section['family']['state'] ?? null) === 'unknown'){{ $value::state($st::Checking, $customer) }}@elseif ($records === null || $partial)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" :calm="$waits === null" />@endif@else{{ $total }} {{ $total === 1 ? 'record' : 'records' }}@endif @if ($records !== null && !$section['actions'] && !$inventory && empty($domain->management['forwarding']['progress']['pending']))<span class="domains-sub">You can’t change DNS records here yet.@include('domains::partials.contact-support', ['before' => ' ', 'after' => ' for a change.'])</span>@endif</span>{{-- Read but not changeable here: why, once, with the next step. --}}
 @elseif ($cap === 'glue')
 <span class="domains-row__v">@if ($glue)@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue, 'notes' => $met])@elseif ($records === []){{ $value::plain($plain::None) }}@endif@foreach ($section['warnings'] ?? [] as $warning)<span class="domains-sub domains-tone-warn">{{ $warning }}</span>@endforeach</span>
 @elseif ($cap === 'ds')
@@ -130,7 +169,7 @@
 @include('domains::management.edit-buttons', ['open' => $editOpen, 'cancel' => $show, 'label' => 'Save'])
 @include('domains::management.owner-confirm', ['id' => 'nameservers', 'open' => $confirmStep === 'nameservers', 'cancel' => $show.'?edit=nameservers#edit-nameservers', 'title' => 'Change nameservers?', 'tone' => 'primary', 'button' => 'Change nameservers',
     'facts' => [['label' => 'Current', 'value' => $currentServers], ['label' => 'New', 'slot' => 'nameservers', 'value' => preg_split('/\R/', trim($nsValue), -1, PREG_SPLIT_NO_EMPTY)]],
-    'risk' => \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::NAMESERVERS_RISK])
+    'risk' => $section['risk'] ?? \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::NAMESERVERS_RISK])
 </form>
 @endcomponent
 @elseif ($action === 'dns')

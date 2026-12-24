@@ -134,7 +134,7 @@ class ViewDomain extends RecordDetailPage
         return $slots;
     }
     /** Each fact's row in the sheet. The other facts are for staff alone and always show. */
-    private const ROWS=['Nameservers'=>'nameservers','DNS records'=>'dns','DS records'=>'ds','Glue records'=>'glue','Renewal'=>'auto_renew','Contacts'=>'contacts','Transfer lock'=>'lock','WHOIS privacy'=>'privacy','Email auth code'=>'auth_code_email'];
+    private const ROWS=['Nameservers'=>'nameservers','DNS records'=>'dns','Forwarding'=>'forwarding','DS records'=>'ds','Glue records'=>'glue','Renewal'=>'auto_renew','Contacts'=>'contacts','Transfer lock'=>'lock','WHOIS privacy'=>'privacy','Email auth code'=>'auth_code_email'];
     /** Keys of rows only staff see. */
     private const STAFF_ROWS=['In registrar account'=>'in_account','Last sync'=>'last_sync','Registrar'=>'registrar'];
     /** The customer page asks the same class which slots and rows this state shows and what each opens; staff bring their own edits. */
@@ -584,7 +584,7 @@ class ViewDomain extends RecordDetailPage
             $rows[$label]=$this->familyRow($family,$fact,[...($fact!==null&&$label!=='DS records'?$this->side($label,$fact,$edits,null):[]),...$hosting]);
         }
         foreach (array_diff_key($own,$rows) as $label=>$fact) { $rows[$label]=$this->row($label,$fact,$label==='DS records'?[]:$this->side($label,$fact,$edits,null)); }
-        return $rows;
+        return array_replace(array_intersect_key(array_flip(DomainDecisions::SECTIONS[self::HELD_SECTION]),$rows),$rows);
     }
     /** One registrar records read per render, shared by the records section and the Last sync row. */
     private ?array $families=null;

@@ -21,10 +21,27 @@ final readonly class RegistrarProfile
         public bool $implicitNameservers, public bool $resetToDefault, public bool $transferCustomNameservers,
         public bool $externalPurchaseHosts, public bool $letterEnding,
         public string $nameserverSource, public PrivacyMode $privacy, public bool $privacyIncluded, public array $privacyClosed,
-        public array $dnsTypes, public array $dsTypes, public bool $separateSrv,
-        public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly,
+        public array $dnsTypes, public array $dsTypes, public bool $separateSrv, public bool $forwarding, public bool $nativeForwarding,
+        public bool $renewalByName, public bool $readsPremiumAtRenewal, public ?array $lateEndings, public ?int $lateLastDay,
+        public bool $pauseLateOnDifference, public bool $staffReturnAtCutoff,
+        public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly, public ?string $lateWarning = null, public ?array $defaultRecord=null,
     ) {}
 
+    /** Null endings and day defer to the registrar's fresh per-TLD lifecycle and exact expiry instant. */
+    public function lateUntil(string $expiry): ?\DateTimeImmutable
+    {
+        return $this->lateLastDay === null ? null
+            : (new \DateTimeImmutable($expiry.'T00:00:00Z'))->modify('+'.($this->lateLastDay + 1).' days');
+    }
+
+    public function allowsLate(string $tld, string $expiry, \DateTimeImmutable $now): bool
+    {
+        return ($this->lateEndings === null || in_array($tld, $this->lateEndings, true))
+            && (($until = $this->lateUntil($expiry)) === null || $now < $until);
+    }
+
+    public function spare(array $rows): bool
+    { return !$rows || $this->defaultRecord && count($rows)===1 && !array_diff_assoc($this->defaultRecord,reset($rows)); }
     /** Some DNS services use a whole suffix, others just the listed hosts. */
     public function hostsDns(array $hosts): bool
     {

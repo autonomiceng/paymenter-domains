@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{FundsWaits, RenewalFunding};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\LateRenewalQuote;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -39,9 +39,17 @@ final class RenewalRetries
         return LateRenewalQuote::deadline($op)
             ??(str_starts_with($seen,$day.'T')?new \DateTimeImmutable($seen):RegistrarRegistry::renewalUntil($op->registrar_key,$day));
     }
-    /** The registrar refused this renewal and a worker could no longer seal it. The Release offer, its press, the notice and the sweep share this time. */
+    public static function staffReturnAtCutoff(Operation $op): bool
+    {
+        return $op->funding_basis === 'paid_invoice' && isset($op->policy['renewal']['late'])
+            && Profiles::of($op->registrar_key)?->staffReturnAtCutoff;
+    }
+    /** An unsent paid renewal needs staff at its cutoff. A refused order also needs enough time to resend. */
     public static function refusedTooLate(Operation $op,\DateTimeImmutable $now): bool
-    { return $op->action==='renew'&&OperationAttempts::registrarRefusal((int)$op->id)!==null&&self::tooLate($op,$op->domain,$now); }
+    {
+        return $op->action === 'renew' && (self::staffReturnAtCutoff($op) && LateRenewalQuote::deadline($op) <= $now
+            || OperationAttempts::registrarRefusal((int)$op->id) !== null && self::tooLate($op,$op->domain,$now));
+    }
     private static function tooLate(Operation $op,Domain $d,\DateTimeImmutable $now): bool
     { $send=$now->modify('+25 seconds');return self::sendUntil($op,$d)<=$send||FundsWaits::elapsed($op,$send); }
     public static function readDue(Operation $op,\DateTimeImmutable $now): bool

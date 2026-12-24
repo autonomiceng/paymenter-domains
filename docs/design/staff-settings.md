@@ -29,15 +29,20 @@ retained holders depend on it.
 
 ## After expiry
 
-There are no per-TLD grace or redemption settings. **Late renewal** is one account
-switch, Off by default and separate from **Renewals**. TEST can issue a one-year
-late invoice only after fresh owned-domain, exact expiry, expired-list status,
-TLD reactivation/deletion facts and matching renewal costs pass. The native invoice
-freezes fresh cost plus the regular dollar margin, cost ceiling and exact deadline.
-Auto Pay follows existing consent and attempts once; an earlier ordinary debit
-cannot become another scheduled attempt after expiry. No overdue write retries.
-Live additionally requires normal activation and dated account-specific late-renewal
-evidence; no evidence ships. See the release runbook for the supported reader contract.
+**Late renewal** is one site switch, off by default. Each account also needs **Renewals** on.
+A one-year invoice freezes the fresh registrar cost, the price with the regular dollar margin,
+and the deadline. Late invoices have no automatic card charge. A lost reply never authorizes a second send.
+
+At NameSilo, turn on **Block Restorations** in API Manager first. Only standard `.com` domains
+qualify. The [expiration schedule](https://www.namesilo.com/support/v2/articles/policies/expiration-process)
+varies by ending. The last eligible day is 25 days after expiry, through the end of that UTC day.
+The account must still own the name with the same expiry and exact grace status before sending.
+At the deadline an unpaid invoice closes. Staff use **Cancel and refund** for a paid renewal
+that never went out or received the confirmed blocked restoration reply. A charge different from
+the authorized price alerts staff and stops further late renewals on that account.
+
+At Enom, the expired list, exact expiry, TLD lifecycle and matching prices must agree.
+Live also requires normal activation and dated account evidence. See the release runbook.
 
 Rows left by older versions under `domains_lifecycle.<tld>` are ignored. Their
 audit history still shows on the TLD page as "Grace and redemption changed".

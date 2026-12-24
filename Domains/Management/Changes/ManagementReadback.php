@@ -112,11 +112,12 @@ trait ManagementReadback
             $refused=!$confirmed&&!$email&&($privacy
                 ? ($result->refused||($ack['refused']??false)) && ($facts['enabled']??null)===($op->action==='privacy_disable')
                 : $result->refused);
+            if ($op->action==='forwarding' && !$confirmed && ($ack['refused']??false)) { $refused=$facts['unchanged']??false; }
             $terminal=$refused&&$op->funding_basis==='non_billable_management';
             // A refused DNS or DS step comes with the complete list, still as it was, so no saved list is out of date.
             $same=$refused&&isset($facts['sequence_preimage']);
             // A newer saved inventory stays the record source: this older confirmed read keeps its history but ranks no higher than it.
-            if (($newer || $same) && in_array($op->action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true) && ($inventory=ObservationRecords::current($l['domain']))!==null) { $entry['sequence']=min($sequence,$inventory['sequence']); }
+            if (($newer || $same) && in_array($op->action,['forwarding','dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true) && ($inventory=ObservationRecords::current($l['domain']))!==null) { $entry['sequence']=min($sequence,$inventory['sequence']); }
             $recovery=$op->managementAttempt()?->recovery;
             if(!$recovery&&count($op->managementAttempt()?->reads ?? [])>=20){throw new \DomainException('Management read budget exhausted.');}
             $proof = $recovery ? [...$entry, 'recovery_number'=>$recovery['number']] : $entry;
@@ -144,12 +145,15 @@ trait ManagementReadback
             $discovery = !$refused && RegistrarRegistry::retainsDiscovery($op->registrar_key)
                 && in_array($op->action, ['glue_add','glue_update','glue_delete','contacts'], true) ? ManagementProgress::setting($op->action) : null;
             if ($discovery !== null) { $projection['discovery_due'][$discovery] = true; }
+            if (!$newer && isset($facts['forwarding'],$projection['records']) && ObservationRecords::current($l['domain'])) {
+                $projection['records']['settings']['flags']['facts']['forwarding']=$facts['forwarding'];
+            }
             // A read ranked below the newer inventory is not a later read.
             $projection['management_sequence']=max($projection['management_sequence']??0,$entry['sequence']); $l['domain']->update(['observation'=>$projection]);
             if ($discovery !== null) {
                 \Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::expedite($l['domain'], $this->clock->now());
             }
-            if ($op->action==='dns' && ($ok && $confirmed || $same) && !$newer && ManagementEvidence::resolved($op,$l['domain'])) {
+            if (($op->action==='dns' || ($op->action==='forwarding' && isset($facts['records']))) && ($ok && $confirmed || $same) && !$newer && ManagementEvidence::resolved($op,$l['domain'])) {
                 ObservationRecords::saveDnsReadback($l['domain'],$facts,$this->clock->now(),$driver->observationCapabilities());
             }
             RequestAlerts::readback($op);

@@ -127,7 +127,7 @@ final class RequestFacts
                 $out['invoice_sub']=$op->invoice_id ? null : Missing::NO_INVOICE;
             }
             if (self::pastCutoff($op,$blockedCode)) { $out['cutoff']='Auth code deadline passed.'; }
-            elseif ($op->state==='held' && $r && ($r->unsealed()||$r->sealedRefusal()) && RenewalRetries::refusedTooLate($op,app(Clock::class)->now())) { $out['cutoff']='Too late to send this renewal.'; }
+            elseif ($op->state==='held' && $r && $op->safe_code!==ResultReason::RestorationRefused->value && ($r->unsealed()||$r->sealedRefusal()) && RenewalRetries::refusedTooLate($op,app(Clock::class)->now())) { $out['cutoff']='Too late to send this renewal.'; }
             $admissionHold=$op->state==='held'&&RenewalCycles::registrarVirgin($op)&&ReleaseDecision::renewalAdmission((string)$op->action,$op->safe_code);
             if ($op->action==='renew' && ($admissionHold || !$r->untouched())
                 && (($p['renewal_execution']['reason']??null)==='provider_auto_renew_unconfirmed'
@@ -180,7 +180,7 @@ final class RequestFacts
                 $out['registrar_refund']='If '.($who=PaidUncertainty::registrar($op)).' charged for this transfer, ask '.$who.' support for a refund.';
             }
             // Completed, Failed and Cancelled requests are final, so a lost send response no longer leaves the result unconfirmed.
-            $unsent=$op->state==='held'&&in_array($op->safe_code,['acquisition_definitely_unsent','management_definitely_unsent','renewal_definitely_unsent',...ResultReason::REFUSED_HOLDS],true);
+            $unsent=$op->state==='held'&&($r?->sealedRefusal()||in_array($op->safe_code,['acquisition_definitely_unsent','management_definitely_unsent','renewal_definitely_unsent',...ResultReason::REFUSED_HOLDS],true));
             $unknown=!$unsent&&!in_array($op->state,RequestStatus::FINISHED,true) && ($op->state==='uncertain' || ($r ? $r->replyRecord()===ExecutionRecord::RecordedNull || $r->sealed()
                 : ($purchase ? $acquisition?->sealed() && $acquisition->hasOriginalClaim()
                     : $op->managementAttempt()?->sealed())));
@@ -623,7 +623,7 @@ final class RequestFacts
             }
             if ($legacy=BalanceRetries::legacyHold($op)) { $fix=null; $recovery['link']=null; }
             $approval=$owes===null&&ComplimentaryCosts::awaitingApproval($op);
-            $final=($facts['contact_refund']??false)||in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true);
+            $final=($facts['contact_refund']??false)||in_array($op->safe_code,[...WriteHeld::FINAL_REFUSALS,ResultReason::RestorationRefused->value],true);
             $notice=['tone'=>'warning','action'=>$final&&RequestOffers::relevant('refund',$op)?'refund':($releasable?'release':null),
                 'link'=>$approval?'domain':$recovery['link'],'link_label'=>$fix,'next_try'=>$nextTry];
             if (($message=self::heldCause($op))!==null&&$contact===null&&$owes===null&&$recovery['blocked']===null) {

@@ -7,8 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{ComplimentaryCosts, ComplimentaryInvoices};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
@@ -69,7 +70,7 @@ final readonly class RenewalCompletion
             return [$attempt, $l['stampForHeldRows'](), $read, $readProof];
         }, $staff);
         if (!$capture) { return Operation::findOrFail($id); }
-        [$attempt, $stamp,$financialRead,$saved] = $capture; $proof = null; $covered = false; $autoRenewConfirmed = false; $autoRenewUnconfirmed = $attempt->binding->registrarKey === 'namesilo'; $scan = null; $sample = null;
+        [$attempt, $stamp,$financialRead,$saved] = $capture; $proof = null; $matchedCharge = null; $covered = false; $autoRenewConfirmed = false; $autoRenewUnconfirmed = $attempt->binding->registrarKey === 'namesilo'; $scan = null; $sample = null;
         try {
             $ctx = $check->context = new RequestContext($attempt->binding, RequestOrigin::Background, $deadline, new RequestBudget(25), $this->clock, Runtime::limiter());
             $ctx->observe($saved->saw(...));
@@ -85,7 +86,7 @@ final readonly class RenewalCompletion
                         || $facts->domain->name !== $attempt->query->name || $facts->domain->owned !== true
                         || $facts->domain->providerAutoRenew !== false);
                 $autoRenewConfirmed = $attempt->binding->registrarKey === 'namesilo' && !$autoRenewUnconfirmed;
-                $proof = $autoRenewUnconfirmed ? null : ReconciliationEvidence::completion($attempt, $facts, $this->clock->now());
+                $proof = $autoRenewUnconfirmed ? null : ReconciliationEvidence::completion($attempt, $facts, $this->clock->now(), $matchedCharge);
                 if ($facts->domain) { $saved->saw($facts->domain); }
                 $check->observe($attempt,$facts,$proof!==null);
             }
@@ -100,7 +101,7 @@ final readonly class RenewalCompletion
         try {
         // A check with nothing to project still releases its claim.
         if (!$financialRead && !$covered && !$autoRenewUnconfirmed && !$autoRenewConfirmed && !$ran) { return Operation::findOrFail($id); }
-        return $this->decide($seed, function (MoneyLockContext $locks) use ($id, $stamp, $proof, $attempt, $covered, $autoRenewUnconfirmed, $autoRenewConfirmed,$financialRead,$check,$scan,$ran,$saved) {
+        return $this->decide($seed, function (MoneyLockContext $locks) use ($id, $stamp, $proof, $matchedCharge, $attempt, $covered, $autoRenewUnconfirmed, $autoRenewConfirmed,$financialRead,$check,$scan,$ran,$saved) {
             $op = $locks->operation($id); $d = $locks->domain(); $l = $locks->facts();
             if (!$op || !self::eligible($op,$this->clock) || $l['stamp'] !== $stamp || ($proof && $proof['provider_domain_id'] !== $d->provider_domain_id)) { return $op; }
             try { $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true); }
@@ -114,8 +115,12 @@ final readonly class RenewalCompletion
             if (!$proof) {
                 $policy['renewal_execution']['reason'] = $autoRenewUnconfirmed ? 'provider_auto_renew_unconfirmed'
                     : ($policy['renewal_polls'] >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved');
-                Operations::apply($op, OperationEvent::Note, ['safe_code' => $autoRenewUnconfirmed ? 'provider_auto_renew_unconfirmed'
-                    : ($autoRenewConfirmed && $op->safe_code === 'provider_auto_renew_unconfirmed' ? null : $op->safe_code), 'policy' => $policy]); return $op;
+                $changed = isset($policy['renewal']['late']) && Profiles::of($op->registrar_key)?->pauseLateOnDifference
+                    && ($op->safe_code === 'actual_charge_changed' || $matchedCharge && $attempt->expectedCharge
+                        && WriteMoney::compare($matchedCharge->amount, $attempt->expectedCharge->amount) !== 0);
+                $code = $autoRenewUnconfirmed ? 'provider_auto_renew_unconfirmed'
+                    : ($autoRenewConfirmed && $op->safe_code === 'provider_auto_renew_unconfirmed' ? null : $op->safe_code);
+                Operations::apply($op, OperationEvent::Note, ['safe_code' => $changed ? 'actual_charge_changed' : $code, 'policy' => $policy]); return $op;
             }
             $cost = $proof['charge']; $cap = $op->policy['renewal']['cost_cap'];
             if(isset($op->policy['account_complimentary'])){$cap['amount']=ComplimentaryCosts::cap($op,$cap['amount']);}

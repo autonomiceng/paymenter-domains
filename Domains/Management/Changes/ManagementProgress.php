@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 final class ManagementProgress
 {
     public const UNREADABLE='This change cannot be read. Contact support.';
-    public const ACTIONS=['lock','nameservers','contacts','contact_profile','dns','srv','auth_code_email',
+    public const ACTIONS=['lock','nameservers','contacts','contact_profile','dns','srv','forwarding','auth_code_email',
         'privacy_enable','privacy_disable','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     /** The tail of a failed change's words. OwnedDomains swaps it when the customer can't make the change. */
     public const TRY_AGAIN=' Try again. If it keeps happening, contact support.';
@@ -101,6 +101,7 @@ final class ManagementProgress
         $unconfirmedEmail=$op->action==='auth_code_email'&&$pending&&$sent&&$op->state==='uncertain'&&($op->managementAttempt()?->ack['email_accepted']??null)!==true;
         $privacy=self::setting($op->action)==='privacy';
         $text=match(true){
+            $pending && $op->action==='forwarding'=>$sent?'Checking':'Saving…',
             $pending && $privacy=>$sent?'Checking':($op->action==='privacy_enable'?'Turning on…':'Turning off…'),
             $slow&&$unconfirmedEmail=>"We couldn't confirm ".OwnedDomains::authCodeSender($d).' sent the auth code email to '.OwnedDomains::authCodeRecipient($d).". If it hasn't arrived, contact support.",
             $slow=>'Taking longer than usual.',
@@ -111,13 +112,14 @@ final class ManagementProgress
             $op->state==='succeeded' && $op->action==='auth_code_email'=>OwnedDomains::authCodeSender($d).' accepted the request to email the code to '.OwnedDomains::authCodeRecipient($d).'.'.self::ENTER_CODE,
             $op->state==='succeeded' && $op->action==='contact_profile'=>'Details approved. Use the approved details to finish.',
             $op->state==='succeeded' && $op->action==='nameservers' && self::nameserversChanged($op,$d)=>'Nameservers changed after this request. Check them and change them if needed.',
+            $op->state==='succeeded' && $op->action==='forwarding'=>'Changes can take up to 72 hours.',
             $op->state==='succeeded'=>'Saved.',
             $op->safe_code==='management_retired'=>'Replaced by your latest choice.',
             $refused=>self::nameserversRefused($op),
             ManagementEvidence::staffFailed($op)=>$op->action==='auth_code_email'?RequestStatus::EMAIL_NOT_CONFIRMED:RequestStatus::NOT_CONFIRMED.self::CHECK_FIRST,
             $op->safe_code==='nameservers_ds'=>RequestStatus::UNSENT.(($wait=DsState::nameserversWait($d))===null?self::TRY_AGAIN:' '.DsState::waitText($wait)),
             $op->safe_code==='glue_host_exists'=>'This record already exists. Edit it to use '.$op->policy['management']['input']['ip'].'.',
-            default=>(ManagementEvidence::outcome($op)===RequestStatus::UNSENT?RequestStatus::UNSENT:($op->action==='auth_code_email'?'The auth code email request failed.':'The '.(['lock'=>'transfer lock','nameservers'=>'nameservers','contacts'=>'contacts','dns'=>'DNS records','srv'=>'SRV records','privacy'=>'WHOIS privacy','ds'=>'DNSSEC','glue'=>'glue records'][$op->action==='srv'?'srv':self::setting($op->action)]??'change').' change failed.')).self::TRY_AGAIN,
+            default=>(ManagementEvidence::outcome($op)===RequestStatus::UNSENT?RequestStatus::UNSENT:($op->action==='auth_code_email'?'The auth code email request failed.':'The '.(['forwarding'=>'forwarding','lock'=>'transfer lock','nameservers'=>'nameservers','contacts'=>'contacts','dns'=>'DNS records','srv'=>'SRV records','privacy'=>'WHOIS privacy','ds'=>'DNSSEC','glue'=>'glue records'][$op->action==='srv'?'srv':self::setting($op->action)]??'change').' change failed.')).self::TRY_AGAIN,
         };
         // A refused nameserver change stays until a later registrar read shows the nameservers in use. History keeps it.
         $settled=$refused?self::readSince($op,$d):$op->state==='succeeded'&&$op->action!=='contact_profile'&&$op->updated_at->getTimestamp()<=now()->getTimestamp()-self::SETTLED_SECONDS;
@@ -129,7 +131,12 @@ final class ManagementProgress
             ...($op->action==='auth_code_email'&&$op->state==='succeeded'?['accepted'=>true]:[]),
             ...($refused?['tone'=>'err','support'=>true]:[]),...($op->safe_code==='glue_host_exists'?['host'=>$op->policy['management']['input']['host']]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
         if ($pending && !$slow && !$sent && $op->state==='queued' && Operations::unclaimed($op) && !ManagementSequence::linked($op->policy['management'])) { $row['queued']=1; }
-        if ($privacy) {
+        if ($op->action==='forwarding' && $op->state==='succeeded') {
+            $row['stopped']=($op->policy['management']['input']['target']??null)===false;
+            // Resolvers may keep the old answer this long after a stop.
+            $row['redirecting']=$row['stopped'] && $op->updated_at->getTimestamp()>now()->getTimestamp()-72*3600;
+        }
+        if ($privacy || $op->action==='forwarding') {
             $row['unknown']=$op->state==='uncertain'||$op->safe_code==='management_unconfirmed'||ManagementEvidence::staffFailed($op);
             $row['refused']=$op->safe_code==='management_provider_refused' && !$pending;
         }

@@ -33,7 +33,7 @@ final class ObservationReader extends Management
         } catch (\Throwable) {}
         if (!$this->records) { $out['not_applicable']=['dns','ds']; }
         $flags=array_intersect_key($facts,array_flip(['locked','privacy','auto_renew']));
-        $out['settings']['flags']=['state'=>in_array(null,$flags,true)?'partial':'complete','facts'=>$flags];
+        $out['settings']['flags']=['state'=>in_array(null,$flags,true)?'partial':'complete','facts'=>$flags+['forwarding'=>$facts['forwarding']]];
         $ids = array_map(static function (string $wire) use ($facts): ?string {
             $id = $facts['contact_ids'][$wire] ?? null;
             return is_int($id) || is_string($id) ? (string) $id : null;

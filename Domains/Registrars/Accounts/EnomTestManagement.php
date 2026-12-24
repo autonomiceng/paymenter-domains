@@ -61,6 +61,6 @@ final class EnomTestManagement
         $message=($b->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?'Live':'TEST').' management acceptance required.';
         if(!self::accepted($b)){throw new ManagementDeferred($message);}
         // The engine validates the original acquisition's funding, ownership and frozen correction link.
-        if(!in_array($action,['nameservers','lock','privacy_enable','privacy_disable','contacts','auth_code_email','dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true)&&!($correction&&$action==='auto_renew_off')){throw new \DomainException($message);}
+        if(!in_array($action,['nameservers','lock','privacy_enable','privacy_disable','contacts','forwarding','auth_code_email','dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true)&&!($correction&&$action==='auto_renew_off')){throw new \DomainException($message);}
     }
 }

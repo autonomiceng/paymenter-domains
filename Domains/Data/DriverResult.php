@@ -28,7 +28,7 @@ final class DriverResult implements \JsonSerializable
             Disposition::Pending => [ResultReason::Processing],
             Disposition::Rejected => $rejectionBasis === RejectionBasis::DefinitelyUnsent
                 ? [ResultReason::Unsent, ResultReason::Unsupported, ResultReason::BindingMismatch, ResultReason::Unverified]
-                : [ResultReason::ProvenRejected, ResultReason::AccountRefused, ResultReason::FundsRefused],
+                : [ResultReason::ProvenRejected, ResultReason::AccountRefused, ResultReason::FundsRefused, ResultReason::RestorationRefused],
             Disposition::Unknown => [ResultReason::Unresolved, ResultReason::Unverified],
         };
         if (!in_array($reason, $allowedReasons, true)
@@ -49,15 +49,16 @@ final class DriverResult implements \JsonSerializable
         $facts = self::$facts ??= new \WeakMap;
         $facts[$this] = $evidence;
     }
-    /** One rule for every registrar and paid order: a refusal of our account or balance bought nothing, any other one proves nothing. */
+    /** Only a documented refusal that bought nothing allows a payment return. */
     public static function refused(AccountBinding $binding, RefusalKind $kind, Evidence $evidence = new Evidence): self
     {
-        $reason = match ($kind) { RefusalKind::Account => ResultReason::AccountRefused, RefusalKind::Funds => ResultReason::FundsRefused, default => null };
+        $reason = match ($kind) { RefusalKind::Account => ResultReason::AccountRefused, RefusalKind::Funds => ResultReason::FundsRefused,
+            RefusalKind::Restoration => ResultReason::RestorationRefused, default => null };
         return $reason ? new self($binding, Disposition::Rejected, SendState::Sent, $reason, $evidence, rejectionBasis: RejectionBasis::ProviderProof)
             : new self($binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved, $evidence);
     }
     /** The hold after a refusal that bought nothing; null for every other result. */
-    public function refusedHold(): ?string { return in_array($this->reason->value, ResultReason::REFUSED_HOLDS, true) ? $this->reason->value : null; }
+    public function refusedHold(): ?string { return in_array($this->reason->value, [...ResultReason::REFUSED_HOLDS, ResultReason::RestorationRefused->value], true) ? $this->reason->value : null; }
     public function evidence(): Evidence { return self::$facts[$this]; }
     /** A read that was lost, never sent or answered with an error says nothing about the domain, so it is read again.
      * An answer about the domain, such as its absence from the account, is Unverified instead. */

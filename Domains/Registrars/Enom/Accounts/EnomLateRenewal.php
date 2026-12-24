@@ -3,13 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 /** The site rule allows late renewal; the account's own proof decides. Live requires dated provider evidence in the deployment, never prefilled lifecycle settings. */
 final class EnomLateRenewal
 {
-    public const PAUSED='late_renewal_paused';
     public const CONTRACT='enom_grace_v1';
-    public const HELP='Renews expired domains for one year after fresh registrar checks. The invoice uses the current cost plus the regular margin. Auto Pay follows the domain’s settings and tries once. Redemption needs support.';
     public static function available(AccountBinding $b): bool
     {
         if(!EnomTestRenewal::accepted($b)){return false;}
@@ -27,5 +25,5 @@ final class EnomLateRenewal
         }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
     public static function accepted(AccountBinding $b): bool
-    {return SiteRules::on('late_renewal')&&self::available($b);}
+    {return LateRenewal::accepted($b);}
 }

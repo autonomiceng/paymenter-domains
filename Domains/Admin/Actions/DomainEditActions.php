@@ -58,7 +58,7 @@ final class DomainEditActions
         if (isset($m['nameservers']['actions']['nameservers'])) { $rows['Nameservers']=[self::nameservers($d,$m['nameservers'])]; }
         if (isset($m['lock']['actions']['lock'])) { $rows['Transfer lock']=[self::lock($d,$m['lock']['state'])]; }
         foreach (['dns'=>'Edit','srv'=>'Edit SRV'] as $kind=>$label) {
-            if (isset($m[$kind]['records'],$m[$kind]['actions'][$kind])) { $rows['DNS records'][]=self::records($d,$kind,$label,$m[$kind]); }
+            if (empty($m[$kind]['blocked']) && isset($m[$kind]['records'],$m[$kind]['actions'][$kind])) { $rows['DNS records'][]=self::records($d,$kind,$label,$m[$kind]); }
         }
         if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],$m['auth_code_email']['route'],submit:'Email auth code')]; }
         $progress=ManagementProgress::for($d);
@@ -100,7 +100,7 @@ final class DomainEditActions
                 ->hintActions($m['defaults']?[Action::make('fill_site_default_nameservers')->label('Use site default nameservers')
                     ->action(fn(Set $set)=>$set('nameservers',implode("\n",$m['defaultServers'])))]:[])],
             fn(array $data)=>['nameservers'=>(string)($data['nameservers']??'')],
-            'Registrar: '.$m['registrar'].'. '.ManagementForms::NAMESERVERS_RISK,['nameservers'=>implode("\n",$m['current']??[])]);
+            'Registrar: '.$m['registrar'].'. '.($m['risk']??ManagementForms::NAMESERVERS_RISK),['nameservers'=>implode("\n",$m['current']??[])]);
     }
     /** An unknown state needs a choice; a known one has only one next step. */
     /** The lock button names its one step; with the state unread it is Change. A blocked button reads the same. */
