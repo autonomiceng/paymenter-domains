@@ -152,7 +152,7 @@ td.domains-history-detail{min-width:20rem}
 .domains-tbl td{padding:8px 12px;vertical-align:top;overflow-wrap:anywhere}
 .domains-tbl tbody tr{border-top:1px solid var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
 .domains-tbl .domains-money,.domains-table .domains-money{text-align:end}
-@media(max-width:40rem){.domains-sec .domains-card>div{grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 16px}}
+@media(max-width:40rem){.domains-sec .domains-card>div{grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 16px}.domains-sec .fi-section-footer{padding-inline:16px}}
 .domains-table-wrap{max-width:100%;overflow-x:auto}
 .domains-table{width:100%;border-collapse:collapse;font-size:.875rem}
 .domains-table th{padding:8px 12px;text-align:start;white-space:nowrap;font-weight:500}
