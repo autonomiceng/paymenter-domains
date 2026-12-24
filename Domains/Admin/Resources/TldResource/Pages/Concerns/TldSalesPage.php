@@ -37,8 +37,7 @@ trait TldSalesPage
         }
         // Writers load their own models. Rebuild the page so the next change needs no reload.
         $t=$this->getRecord()->refresh();$this->reviewStamp=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::stamp((int)$t->server_id,(int)$t->id);
-        unset($this->cachedSchemas['infolist'],$this->cachedSchemas['content']);$this->sales=null;$this->snap=null;$this->start=null;$this->registrarChoices=null;$this->cachedActions=[];$this->cachedHeaderActions=[];
-        $this->cacheInteractsWithHeaderActions();$this->forceRender();
+        $this->sales=null;$this->snap=null;$this->start=null;$this->registrarChoices=null;$this->redraw();
     }
     /** @return array<string,Action> */
     private function settings(): array

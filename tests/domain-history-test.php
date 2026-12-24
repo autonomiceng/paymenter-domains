@@ -93,13 +93,15 @@ Livewire\Livewire::actingAs($viewer)->withQueryParams($query)->test(\Paymenter\E
 
 // Each page reads a fixed number of queries however many entries it has. "edits": staff who may do everything.
 $as=static fn(App\Models\User $reader)=>static fn(Domain $d)=>Livewire\Livewire::actingAs($reader->fresh())->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html();
-$pages=['staff'=>$as($viewer),'edits'=>$as($staff),
+$polls=static fn(App\Models\User $reader)=>static function(Domain $d)use($reader):string{
+    $page=Livewire\Livewire::actingAs($reader->fresh())->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id]);DB::flushQueryLog();return $page->call('pollManagement')->html();};
+$pages=['staff'=>$as($viewer),'edits'=>$as($staff),'staff poll'=>$polls($viewer),'edits poll'=>$polls($staff),
     'history'=>static fn(Domain $d)=>[DomainHistory::entries($d,$in=DomainStateInputs::one($d),Reader::Staff),DomainHistory::entries($d,$in,Reader::Customer)],
     'customer'=>static function(Domain $d)use($user):string{
         app()->instance('request',$r=Illuminate\Http\Request::create(url('/domains/'.$d->id)));app()->forgetScopedInstances();Illuminate\Support\Facades\Auth::login($u=$user->fresh());$r->setUserResolver(static fn()=>$u);$r->setLaravelSession(app('session')->driver('array'));app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
         $finder=app('view')->getFinder();$finder->flush();$finder->setPaths([$harness=getenv('PAYMENTER_TEST_FIXTURE').'/resources/views/domains-harness',...array_diff($finder->getPaths(),[$harness])]);
         return app(\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController::class)->show($r,(int)$d->id)->render();}];
-$count=static function(Closure $page,?Domain $of=null)use($d):int{$fresh=($of??$d)->fresh();DB::flushQueryLog();DB::enableQueryLog();try{$page($fresh);return count(DB::getQueryLog());}finally{DB::disableQueryLog();}};
+$log=[];$count=static function(Closure $page,?Domain $of=null)use($d,&$log):int{$fresh=($of??$d)->fresh();DB::flushQueryLog();DB::enableQueryLog();try{$page($fresh);return count($log=DB::getQueryLog());}finally{DB::disableQueryLog();}};
 $plan=static function()use($renew):void{
     static $n=0;$key='plan:'.(++$n);$steps=['sequence'=>['steps'=>[['key'=>$key.':step:0'],['key'=>$key]]],'sequence_index'=>1,'input'=>[]];
     $renew(['action'=>'dns','state'=>'rejected','safe_code'=>'management_provider_refused','operation_key'=>$key.':step:0'],['management'=>['sequence_index'=>0,'sequence_parent'=>$key,'input'=>[]]],false);
@@ -119,12 +121,18 @@ foreach([1,2] as $copy){
         DB::table('domains_operations')->insert([...array_diff_key((array)$row,['id'=>1]),'operation_key'=>'copy:'.$copy.':'.$row->id]);}
     foreach(DB::table('domains_events')->where('subject_type','domain')->where('subject_id',$d->id)->where('kind',\Paymenter\Extensions\Servers\Domains\Holding\History\RegistrarChanges::KIND)->limit(2)->get() as $row){DB::table('domains_events')->insert(array_diff_key((array)$row,['id'=>1]));}
 }
+// A page over its limit names the reads it repeats. A poll also builds the header's actions, which Filament needs before it knows what was asked.
+$repeats=static function(string $page,Domain $of)use($pages,$count,&$log):string{
+    $count($pages[$page],$of);$shapes=array_count_values(preg_replace('/\((\?(, )?)+\)/','(?)',array_column($log,'query')));arsort($shapes);
+    return implode("\n",array_map(static fn($n,$query)=>$n.' x '.$query,$shapes=array_filter($shapes,static fn($n)=>$n>1),array_keys($shapes)));};
 $total=count($entries());$many=array_map($count,$pages);
-echo 'Entries '.$short.' and '.$total.', queries '.json_encode([$few,$many])."\n";expect($total>=$short+16,'Many more entries');foreach($many as $page=>$queries){expect($queries<=$few[$page],'More entries cost no more queries: '.$page);}
+echo 'Entries '.$short.' and '.$total.', queries '.json_encode([$few,$many])."\n";expect($total>=$short+16,'Many more entries');
+foreach($many as $page=>$queries){if($queries>$few[$page]){throw new RuntimeException('More entries cost more queries: '.$page.". It repeats:\n".$repeats($page,$d));}}
 // What a whole page may read, on a domain with every kind of request and on one with only its registration.
 [$plain]=$holding(placeholderComFixtureName('plain-history-placeholder.com'),NameserverEvidence::observed(['ns1.example.com','ns2.example.com'],'enom_getdns',$clock->now()));$observation->name=$plain->domain;$observation->fault='';$tick();$observer->run($plain->id);
 $whole=array_diff_key($pages,['history'=>1]);foreach($whole as $page){$count($page,$plain);}$least=array_map(static fn($page)=>$count($page,$plain),$whole);echo 'Plain '.json_encode($least)."\n";
-foreach(['staff'=>[90,155],'edits'=>[145,180],'customer'=>[100,125]] as $page=>[$one,$every]){expect($least[$page]<=$one&&$many[$page]<=$every,'The '.$page.' page reads each thing once: '.$least[$page].' and '.$many[$page]);}
+foreach(['staff'=>[90,155],'edits'=>[145,180],'staff poll'=>[100,165],'edits poll'=>[195,235],'customer'=>[100,125]] as $page=>$limits){
+    foreach([[$plain,$least[$page]],[$d,$many[$page]]] as $i=>[$of,$queries]){if($queries>$limits[$i]){throw new RuntimeException('The '.$page.' page made '.$queries.' queries, over its '.$limits[$i].". It repeats:\n".$repeats($page,$of));}}}
 $html=$pages['customer']($d->fresh());same([5,$total],[storefrontDom($html)->query('//section[@id="history"]//li[not(ancestor::details)]')->length,storefrontDom($html)->query('//section[@id="history"]//li')->length],'The customer sees the newest 5 and can open the rest');
 $html=$pages['staff']($d->fresh());same([$list],array_values(array_unique(array_filter(array_map(static fn($a)=>$a->getAttribute('href'),iterator_to_array(storefrontDom($html)->query('//*[@data-piece="section"][.//li[@data-domains-tone]]//a'))),static fn($href)=>$href===$list))),'The heading opens the list of its requests');
 same([8,$total],[storefrontDom($html)->query('//li[@data-domains-tone][not(ancestor::details)]')->length,storefrontDom($html)->query('//li[@data-domains-tone]')->length],'Staff see the newest 8 and can open the rest');

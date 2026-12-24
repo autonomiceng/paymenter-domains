@@ -39,8 +39,8 @@ class ViewDomain extends RecordDetailPage
     /** The page reads stored progress every 2 seconds, or 10 for a slow change, kept alive for a bounded time (managementPoll), then stops. */
     protected function poll(): ?array { $poll=$this->managementPoll(); return $poll['every']===null?null:['pollManagement',$poll['every']==='2s'?2:10,true]; }
     public function pollManagement(): void { Staff::requireView(); $this->getRecord()->refresh(); $this->edits=$this->facts=$this->domainStatus=$this->families=$this->head=$this->progress=$this->sheet=null; $this->notice=false;
-        // The sheet was built before the poll ran; rebuild it from the fresh facts.
-        $this->cacheSchema('content'); }
+        // The sheet was built before the poll ran; it is drawn again from the fresh facts.
+        unset($this->cachedSchemas['content']); }
     #[\Livewire\Attributes\Locked]
     public ?int $resumeStarted=null;
     public function syncPending(): bool
@@ -191,7 +191,7 @@ class ViewDomain extends RecordDetailPage
         if ($action->getName()==='resume_observation') { $this->resumeStarted=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp(); }
         // A new change starts a new follow window.
         $this->followStarted=null;
-        $this->pollManagement();
+        $this->pollManagement();$this->redraw();
     }
     public function getBreadcrumbs(): array { return [$this->getResourceUrl()=>'Domains',$this->getTitle()]; }
     protected function actions(): array

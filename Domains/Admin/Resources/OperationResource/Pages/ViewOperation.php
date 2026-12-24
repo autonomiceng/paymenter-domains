@@ -101,10 +101,7 @@ class ViewOperation extends RecordDetailPage
     {
         // Writers load their own locked models. Rebuild every snapshot, including after a caught partial failure.
         RequestReads::renew(); $this->stamp($this->getRecord()->refresh());
-        unset($this->cachedSchemas['content']);
-        $this->review=null; $this->cachedActions=[]; $this->cachedHeaderActions=[];
-        $this->cacheInteractsWithHeaderActions();
-        $this->forceRender();
+        $this->review=null; $this->redraw();
     }
     /** The same projection places the action in the sheet or in More. Rebuilt after each action. */
     private ?array $review=null;
