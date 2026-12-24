@@ -53,14 +53,14 @@ foreach(['cancelled','paused','anchor','revision'] as $case){
     same(null,\Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->data['invoice'],'No misleading invoice payment promise: '.$case);
     expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','held_obligation')->exists(),'Current authority refusal alerts staff: '.$case);
 }
-// A recorded privacy credit must not wait behind an accepted renewal window.
+// A recorded registration credit must not wait behind an accepted renewal window.
 [$d,$invoice,$renew]=$make(placeholderComFixtureName('credit-during-renewal-placeholder.com'));expect($reminders->remind($d->id),'Renewal window already accepted');
 $credit=\App\Models\Credit::firstOrCreate(['user_id'=>$d->user_id,'currency_code'=>'USD'],['amount'=>'12.00']);
-$privacy=\Paymenter\Extensions\Servers\Domains\Models\Operation::create(operationRow(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,
-    'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>'privacy-credit-notice',
-    'action'=>'privacy_purchase','term'=>1,'funding_basis'=>'paid_invoice','state'=>'rejected','payload'=>[],'invoice_id'=>$invoice->id]));
+$order=\Paymenter\Extensions\Servers\Domains\Models\Operation::create(operationRow(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,
+    'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>'order-credit-notice',
+    'action'=>'register','term'=>1,'funding_basis'=>'paid_invoice','state'=>'rejected','payload'=>[],'invoice_id'=>$invoice->id]));
 $paid=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$invoice->id,'amount'=>'12.00','fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
-MoneyFacts::retain($privacy,MoneyFacts::credit($credit->id,[$paid=>1200],$clock->now()->format(DATE_ATOM)));
+MoneyFacts::retain($order,MoneyFacts::credit($credit->id,[$paid=>1200],$clock->now()->format(DATE_ATOM)));
 expect($reminders->remind($d->id),'Recorded credit sends during an already accepted renewal window');
 same(false,$reminders->remind($d->id),'Credit remains idempotent');
 $clock->instant=$clock->now()->modify('+3 days');$reminders->remind($d->id);

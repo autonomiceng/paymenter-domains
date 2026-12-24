@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, Operation
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{InvoiceBinding, UnpaidAcquisitionProof};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPrivacy, PrivacyRetirement};
+
 /** Exact issued line and complete signed native funding, under HoldingLocks. No lifecycle/price inference. */
 final class RefundPayment
 {
@@ -20,7 +20,7 @@ final class RefundPayment
     {
         $d = $l['domain']; $s = $l['service']; InvoiceScope::cover($l, (int) $op->invoice_id);
         $invoice = $l['invoices']->firstWhere('id', $op->invoice_id); $item = $l['items']->firstWhere('id', $op->invoice_item_id);
-        if (!in_array($op->action, ['register', 'renew', 'transfer', 'privacy_purchase', 'privacy_renew'], true) || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
+        if (!in_array($op->action, ['register', 'renew', 'transfer'], true) || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
             || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key || $op->account_fingerprint !== $d->account_fingerprint
             || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation || $op->term < TermSupport::MIN_YEARS || $op->term > TermSupport::MAX_YEARS
             || $op->funding_basis !== 'paid_invoice' || !$invoice || !$item || (int) $invoice->user_id !== (int) $s->user_id || $invoice->currency_code !== 'USD'
@@ -41,7 +41,7 @@ final class RefundPayment
                 || $item->reference_type !== null || $item->reference_id !== null || $l['items']->where('invoice_id', $invoice->id)->count() !== 1) {
                 throw new \DomainException('Renewal line changed.');
             }
-        } elseif (in_array($op->action, ['privacy_purchase','privacy_renew'],true)) { ManagementPrivacy::requireLine($op,$l,$invoice,$item); } else { throw new \DomainException('This action has no refund authority.'); }
+        } else { throw new \DomainException('This action has no refund authority.'); }
         return [$invoice, $item];
     }
     /** Retired debt can stop blocking a replacement only while its exact full credit still covers all activity. */
@@ -135,7 +135,7 @@ final class RefundPayment
     public static function requireCurrent(Operation $op, array $l, bool $closing = false,bool $spending=false): array
     {
         [$invoice, $item] = self::requireLine($op, $l);
-        if ($invoice->status !== 'paid' && !($invoice->status === 'cancelled' && ($closing || RefundProof::retired($op, $l['domain']) || FundsWaits::closedRenewal($op,$l['domain']) || PrivacyRetirement::safe($op, $l['domain'])))) {
+        if ($invoice->status !== 'paid' && !($invoice->status === 'cancelled' && ($closing || RefundProof::retired($op, $l['domain']) || FundsWaits::closedRenewal($op,$l['domain'])))) {
             throw new OperationRefused(OperationFailure::PaymentReview,'The invoice is not paid or proven closed. Check the invoice and request before returning payment.');
         }
         $payments = [];

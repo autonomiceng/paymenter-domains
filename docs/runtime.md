@@ -99,7 +99,7 @@ debt stays payable without automatic collection; there is no dispatch sweep.
 Corrections are queued from frozen original details with deterministic operation keys.
 A sealed management request is only read back. A proved unsent preparation can retry
 five times at least 15 minutes apart; uncertain sends never get a second write.
-Paid privacy purchases keep their separate invoice requirement. Native financial
+Native financial
 corrections remain on the sealed predecessor when an unsent renewal retries the same
 paid debt (at most three retries, 15 minutes apart, before ordinary expiry).
 An exactly refunded ordinary renewal can authorize replacement automatically; grace

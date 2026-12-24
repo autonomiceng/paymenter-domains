@@ -6,7 +6,6 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, FundsWaits, Posting};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\PrivacyRetirement;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions};
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyOutcome;
@@ -169,7 +168,7 @@ trait CreditsRejectedRequests
             throw new \DomainException('Refund authorization identity changed.');
         }
         $timeout = RefundProof::transferTimeout($op, $l['domain']);
-        $terminal = !$timeout && (OperationTerminalProof::safe($op, $l['domain']) || PrivacyRetirement::safe($op, $l['domain']));
+        $terminal = !$timeout && OperationTerminalProof::safe($op, $l['domain']);
         if ($op->action === 'transfer' && $sentReason !== TransferRejections::CODE && !$timeout && !$terminal) {
             throw new \DomainException('Transfer timeout proof required.');
         }

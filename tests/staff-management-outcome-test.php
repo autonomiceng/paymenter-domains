@@ -1,7 +1,10 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Staff close an unconfirmed free change as failed.
 declare(strict_types=1);
-require __DIR__.'/Support/management-privacy.php';
+require __DIR__.'/Support/management.php';
+require __DIR__.'/Support/staff-panel.php';
+$role=App\Models\Role::create(['name'=>'Domain changes','permissions'=>['admin.domains.manage']]);
+$staff=commerceUser();$staff->update(['role_id'=>$role->id]);
 use Illuminate\Support\Facades\{Cache,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
@@ -75,9 +78,4 @@ same([true,[],$sealed,true],$inFlight,'A change being sent, sealed on its own at
 $state->apply=true;[$doneDomain,$doneDriver]=$holding(placeholderComFixtureName('outcome-done-placeholder.com'));
 Cache::flush();$done=$submit($doneDomain,$doneDriver,'lock',['locked'=>false]);same('succeeded',$management->run($done->id,$doneDriver)->state,'A confirmed change');
 $page($done)->assertActionHidden('mark_failed');commerceReject(fn()=>$run($done));
-// A paid change keeps the registrar support answer instead.
-[$paidDomain,$paidDriver]=$holding(placeholderComFixtureName('outcome-paid-placeholder.com'));$state->apply=false;$state->privacy=false;
-Cache::flush();$paid=$submit($paidDomain,$paidDriver,'privacy_purchase');$pay($paid);same('uncertain',$management->run($paid->id,$paidDriver)->state,'An unconfirmed paid change');
-$page($paid)->assertActionHidden('mark_failed');commerceReject(fn()=>$run($paid));same('uncertain',$paid->fresh()->state,'A paid change stays under review');
-echo "Paid, settled and in-flight changes refused.\n";
 $nativeSuccessful=true;echo "staff-management-outcome-test.php passed\n";

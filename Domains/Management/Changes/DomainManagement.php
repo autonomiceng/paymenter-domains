@@ -9,17 +9,15 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, Support};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, AccountSpendingHolds, LiveReservations, WriteFeatures,
+    AccountBindings, LiveReservations, WriteFeatures,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     AttemptToken, OperationAttempts, OperationClaims, OperationEvent, Operations, ReadToken,
 };
@@ -51,7 +49,7 @@ final class DomainManagement
     public static function capability(string $action): string
     {
         if (!in_array($action, ['nameservers', 'contacts', 'contact_profile', 'lock', 'dns', 'srv', 'auto_renew_off', 'auth_code_email', 'ds_add', 'ds_delete',
-            'glue_add', 'glue_update', 'glue_delete', 'privacy_enable', 'privacy_disable', 'privacy_purchase', 'privacy_renew'], true)) { throw new \DomainException('Unsupported management action.'); }
+            'glue_add', 'glue_update', 'glue_delete', 'privacy_enable', 'privacy_disable'], true)) { throw new \DomainException('Unsupported management action.'); }
         return ManagementProgress::setting($action);
     }
     public function run(int $id, ManagementProtocol $driver, RequestOrigin $origin = RequestOrigin::Interactive, ?int $seconds = null): Operation
@@ -77,7 +75,7 @@ final class DomainManagement
             return $this->recoverAttempt($seed, $id, expire: true);
         }
         if (!in_array($op->state, ['queued', 'waiting'], true) || ($op->managementAttempt()?->recorded() && !ManagementEvidence::retryable($op))) { return $op; }
-        if ($op->funding_basis === 'paid_invoice' && InvoiceMoney::status($op->invoice_id) !== 'paid') { return $op; }
+        if ($op->funding_basis !== 'non_billable_management' || $op->invoice_id !== null) { return $op; }
         $token = $read = null;
         try {
             [$r, $stamp, $token] = $this->locked($seed, $id, $driver, function ($l, $op): array {
@@ -86,7 +84,6 @@ final class DomainManagement
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action);
                 if (!ManagementEvidence::retryable($op) && ($op->payload??[]) !== ($op->policy['management']['input']??null)) { throw new \DomainException('Management desired state changed.'); }
                 if (($op->managementAttempt()?->recorded() && !ManagementEvidence::retryable($op)) || !in_array($op->state, ['queued', 'waiting'], true)) { throw new \DomainException('Management attempt already exists.'); }
-                if ($op->funding_basis === 'paid_invoice') { RefundPayment::requireCurrent($op, $l,spending:true); $this->noInflight($op); }
                 if(Cache::has('domains-write-slot:'.$op->account_fingerprint)){throw new WriteHeld('write_rate_limited');}
                 $now = $this->clock->now(); $until = $now->modify('+360 seconds');
                 $token = $this->attempts->claim($op, $until);
@@ -101,7 +98,6 @@ final class DomainManagement
                 if ($l['stamp'] !== $stamp) { throw new \DomainException('Management authority changed during preparation.'); }
                 if (!self::holds($op, $token, false)) { throw new \DomainException('Management claim changed.'); }
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action); $this->features->requireManagement();
-                $this->noInflight($op);
                 // A DS record may have been read since the form. A correction brings back the order's own nameservers, so it is no switch.
                 if ($op->action === 'nameservers' && !isset($op->policy['management']['correction'])
                     && OwnerNameservers::refusal($l['domain'], $op->policy['management']['input']['nameservers'] ?: (Profiles::of($op->registrar_key)?->nameservers??Profiles::FALLBACK_HOSTS))) { throw new ManagementStopped('nameservers_ds'); }
@@ -190,9 +186,8 @@ final class DomainManagement
                 || !self::holds($op, $g->attempt, false)) { throw new \DomainException('Management authority changed.'); }
             $driver->requireAtSeal($r, $ctx);
             if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException(ManagementProgress::EMAIL_COOLING);}}}
-            $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l,spending:true):[];
             if(!Cache::add('domains-write-slot:'.$op->account_fingerprint,true,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
-            $read = $this->attempts->seal($op, $g->attempt, $ctx, $funding);
+            $read = $this->attempts->seal($op, $g->attempt, $ctx);
             $seen = $projection = $l['domain']->observation ?? [];
             if (RegistrarRegistry::retainsDiscovery($op->registrar_key) && ManagementProgress::setting($op->action) === 'glue') { $projection['discovery_due']['glue'] = true; }
             // From here on the registrar may send its verification link to another address, whatever the reply says.
@@ -245,10 +240,6 @@ final class DomainManagement
         }
         if($this->localCheck&&($this->localCheck)($b)!==true){throw new ManagementDeferred('Management acceptance required.');}
         $driver->requireChange($b, $action, $correction !== null);
-        if(in_array($action,['privacy_purchase','privacy_renew'],true)){
-            if($actor!==(int)$l['service']->user_id){throw new \DomainException('Privacy billing is owner-only.');}
-            $this->features->requireManagement(); if(!$this->accepted||$this->intervalSeconds<25||$this->intervalSeconds>86400){throw new \DomainException('Management acceptance required.');}
-        }
         if ($actor !== (int) $l['service']->user_id && (!$l['staff'] || !$l['staff']->hasPermission('admin.domains.manage'))) { throw new \DomainException(self::PERMISSION_REQUIRED); }
         if (!$driver->bindsTo($b) || !$driver->capabilities()->binding->matches($b)
             || $driver->capabilities()->get(self::capability($action))->support !== Support::Supported) { throw new \DomainException(self::UNSUPPORTED); }
@@ -258,10 +249,6 @@ final class DomainManagement
         else { $this->bindings->requireProcessingLocked($l['server'], $l['account']); }
         if ((($d->status !== 'active' || $l['service']->status !== 'active') && !ManagementCorrections::pending($l, $action, $correction)) || RenewalStop::blocksExisting($l)
             || ($d->renewal_policy['automatic_spend_paused'] ?? false)) { throw new \DomainException(self::LIFECYCLE_HELD); }
-    }
-    private function noInflight(Operation $op): void
-    {
-        if ($op->funding_basis === 'paid_invoice' && AccountSpendingHolds::query(Operation::where('account_fingerprint',$op->account_fingerprint)->where('id','!=',$op->id))->orderBy('id')->lockForUpdate()->get(['id'])->isNotEmpty()) { throw new WriteHeld('write_rate_limited'); }
     }
     private function peers(array $l, ?int $except = null, ?string $correction = null, ?string $action = null): void
     { if ($this->unresolved($l, $except, $correction, $action) !== null) { throw new ManagementDeferred(self::PRIOR_UNRESOLVED); } }

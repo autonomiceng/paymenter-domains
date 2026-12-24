@@ -17,7 +17,7 @@ final class ManagementProgress
 {
     public const UNREADABLE='This change cannot be read. Contact support.';
     public const ACTIONS=['lock','nameservers','contacts','contact_profile','dns','srv','auth_code_email',
-        'privacy_enable','privacy_disable','privacy_purchase','privacy_renew','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
+        'privacy_enable','privacy_disable','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     /** The tail of a failed change's words. OwnedDomains swaps it when the customer can't make the change. */
     public const TRY_AGAIN=' Try again. If it keeps happening, contact support.';
     /** The tail after a change staff closed without the registrar's answer. */
@@ -31,7 +31,7 @@ final class ManagementProgress
     { return ($op->managementAttempt()?->sealedAt()??$op->created_at->toDateTimeImmutable())->modify('+10 minutes'); }
     public static function setting(string $action): string
     { return match($action) { 'contact_profile'=>'contacts','srv'=>'dns',
-        'privacy_enable','privacy_disable','privacy_purchase','privacy_renew'=>'privacy','ds_add','ds_delete'=>'ds',
+        'privacy_enable','privacy_disable'=>'privacy','ds_add','ds_delete'=>'ds',
         'glue_add','glue_update','glue_delete'=>'glue',default=>$action }; }
     /** The customer's next step after the registrar accepts the email. Staff rows leave it out. */
     public const ENTER_CODE=' Enter the code at your new registrar to start the transfer.';

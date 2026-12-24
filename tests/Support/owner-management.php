@@ -58,17 +58,4 @@ else {
     same('succeeded',$management->run($reset->id,$driver)->state,'Explicit default reset requires provider default readback');
     $writes=array_values(array_filter($state->calls,fn($call)=>$call[0]==='ModifyNS'));same('default',end($writes)[1]['UseDNS'],'The grant sends explicit default DNS intent');$state->apply=true;
 }
-// Exercise the real retirement and owner presenter together; raw operation state alone is rejected.
-if (!$free) {
-    [$cancelDomain,$cancelDriver]=$holding(placeholderComFixtureName('owner-cancel-privacy-placeholder.com'));
-    storefrontViews();
-    $state->privacy=false;$state->enabled=false;$state->cost='8.00';
-    $product->server->settings()->updateOrCreate(['key'=>'domains_privacy_price'],['value'=>'5.00','type'=>'string']);
-    $cancelled=$management->request($user,$cancelDomain->id,'privacy_purchase',[],hash('sha256','owner-cancel-privacy'),$cancelDriver);
-    $cancelled=$management->retire($user,$cancelled->id);
-    $history=$owners->present($cancelDomain->fresh(),false)->progress;
-    same('Cancelled',$history[0]['state'],'Customer history shows the retired privacy purchase as Cancelled');
-    same(null,$history[0]['note'],'Cancelled privacy has no failed-change message');
-    same($history[0]['state'],\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::requestStatus($cancelled)['label'],'Customer and staff cancellation status match');
-}
 $nativeSuccessful=true;echo "Owner management presentation, native engine, replay and cancellation passed.\n";

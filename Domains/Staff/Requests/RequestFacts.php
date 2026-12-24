@@ -51,7 +51,7 @@ final class RequestFacts
     /** Link words that promise a switch, and the switch they land on (RegistrarFacts::SWITCHES). */
     public const SWITCH_LINKS=[self::ORDERS_SWITCH=>'orders'];
     /** Only these requests cost anything at the registrar. */
-    private const PAID_ACTIONS=['register','transfer','renew','privacy_purchase','privacy_renew'];
+    private const PAID_ACTIONS=['register','transfer','renew'];
     /** Why "Use updated account details" can't run, by service refusal. */
     private static function contactRecovery(string $cause): string
     { return match($cause){ContactRecovery::OWNER_CHANGED=>'Check the order because the customer changed.',

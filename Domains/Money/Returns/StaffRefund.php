@@ -254,7 +254,7 @@ final class StaffRefund
         if ($op->state==='succeeded') { return ['keep',null]; }
         if (RefundCandidates::staffClosed($op)) { return ['closed',null]; }
         if (!self::unsent($op,$l)) { return ['wait',self::WAIT]; }
-        if (($refused = self::refused($op)) || in_array($op->action,['renew','privacy_renew'],true)) {
+        if (($refused = self::refused($op)) || $op->action==='renew') {
             return ['wait',($refused ? Labels::reason($op->safe_code).'. ' : '').'Open the request and choose Put on hold if needed, then Cancel and refund. This closes the request and returns the remaining payment.'];
         }
         return ['close_unsent',null];

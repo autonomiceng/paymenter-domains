@@ -20,10 +20,9 @@ $make=static function(bool $free=false,bool $setup=false,bool $held=false):Owned
         $management[$cap]=['label'=>$label,'url'=>'/domains/1/manage/'.$cap,'actions'=>[]];
     }
     $management['nameservers']['max']=$free?13:12; $management['nameservers']['defaults']=!$free; $management['contacts']+=['staged'=>$free,'saved'=>[]];$management['contacts']['limits']=\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::limits($free?'namesilo':'enom');
-    $management['privacy']+=['free'=>$free,'price'=>$free?null:'$8.00'];
     $management['auth_code_email']['route']='Synthetic route.';$management['auth_code_email']['recipient']='Synthetic recipient';
     foreach(['contacts']as$a){$management['contacts']['actions'][$a]='/domains/1/manage/'.$a;}
-    foreach(['privacy_enable','privacy_disable',...($free?[]:['privacy_purchase','privacy_renew'])]as$a){$management['privacy']['actions'][$a]='/domains/1/manage/'.$a;}
+    foreach(['privacy_enable','privacy_disable']as$a){$management['privacy']['actions'][$a]='/domains/1/manage/'.$a;}
     return new OwnedDomain(placeholderComFixtureName((str_repeat('a',51).'-placeholder').'.com'),$setup?'Action required':'Active',$setup?'warn':'ok','2027-10-18','On','$14.00',$actions,
         [['label'=>'Contacts','state'=>'Under review'],['label'=>'Nameservers','state'=>'Under review']],
         ['contacts'=>$held,'required'=>$setup,'nameservers'=>true,'privacy'=>$free,'defaults'=>!$free,'maxNameservers'=>$free?13:12],

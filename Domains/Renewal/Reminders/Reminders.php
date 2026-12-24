@@ -138,7 +138,7 @@ final readonly class Reminders
             $at=self::moved($op,$prefix);
             if(!$at||$at>$now){$alerts[]=ObligationAlerts::record($d,'credit_notice_overdue',$now->getTimestamp(),(int)$op->id);continue;}
             return ['identity'=>$identity,'template'=>'domains_domain_order_refunded','data'=>['domain'=>$d->domain,
-                'action'=>match($op->action){'register'=>'registration','transfer'=>'transfer','renew'=>'renewal','privacy_purchase'=>'privacy purchase','privacy_renew'=>'privacy renewal',default=>'domain request'},
+                'action'=>match($op->action){'register'=>'registration','transfer'=>'transfer','renew'=>'renewal',default=>'domain request'},
                 'amount'=>MoneyDisplay::notice(PricingRule::decimal($minor)),'domain_url'=>url('/domains/'.$d->id)]];
             }
         }

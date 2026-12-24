@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -62,8 +61,7 @@ final class OwnerSetup
                 TransferInputs::requireEditable($op,$this->clock->now());
             }
             $servers=$input['nameservers']??[];
-            if (!PrivacyVisibility::SHOWN && ($input['privacy']??false)===true) { throw new OwnerFormValidation(['privacy']); }
-            $privacy=PrivacyVisibility::SHOWN?($input['privacy']??false):($op->payload['privacy']??false);
+            $privacy=$op->payload['privacy']??false;
             if (!is_array($servers)||!is_bool($privacy)) { throw new \DomainException('Setup unavailable.'); }
             if ($privacy&&$caps->privacy!==PrivacyMode::Free) { throw new SetupValidation(['privacy']); }
             $effective=$servers ?: NewDomainDns::forOperation($op);

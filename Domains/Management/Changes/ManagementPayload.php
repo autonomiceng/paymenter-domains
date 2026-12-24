@@ -21,7 +21,7 @@ class ManagementPayload
             $all = ContactDetails::validate($registrar, array_fill_keys(ContactDetails::ROLES, array_diff_key($input,$extras)));
             return ['role' => $role, 'contact' => $all['registrant']+array_map('trim',$extras)];
         }
-        if (in_array($action, ['privacy_enable', 'privacy_disable', 'privacy_purchase', 'privacy_renew', 'auto_renew_off', 'auth_code_email'], true)) { return []; }
+        if (in_array($action, ['privacy_enable', 'privacy_disable', 'auto_renew_off', 'auth_code_email'], true)) { return []; }
         if (str_starts_with($action, 'glue_')) {
             $host = strtolower(rtrim(self::text($p['host'] ?? '', 253), '.'));
             if (!str_ends_with($host, '.'.$name) || !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) { throw new \DomainException('Glue must be a child of this domain.'); }

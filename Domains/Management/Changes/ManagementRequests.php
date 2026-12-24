@@ -5,8 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{PrivacyMode, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{EntryDeadline, RuntimeIneligible, RuntimeReason};
@@ -52,27 +51,22 @@ trait ManagementRequests
     {
         OperationClaims::outside(); self::capability($action);
         if (!preg_match('/^[a-f0-9]{64}$/D', $nonce) || !in_array($reason,['owner_request','staff_correction'],true)) { throw new \DomainException('Invalid management request identity.'); }
-        $seed = Domain::findOrFail($id); $paid = in_array($action, ['privacy_purchase', 'privacy_renew'], true); $terms = null; $initial = null;
-        if ($paid) {
-            [$request, $initial, $existing] = $this->privacyRequest($seed, $actor, $action, $nonce, $driver);
-            if ($existing) { if ($existing->action !== $action || (int)$existing->authorized_by !== (int)$actor->id) { throw new \DomainException('Management key reused.'); } return $existing; }
-            $terms = $driver->billingTerms($request, new RequestContext($request->binding, RequestOrigin::Interactive, $deadline, new RequestBudget(10), $this->clock, Runtime::limiter()));
-        }
-        [$plan, $sequenceStamp, $existing] = $this->planRequest($driver, $seed, $actor, $action, $payload, $nonce, $deadline, $paid, $correction);
+        $seed = Domain::findOrFail($id);
+        [$plan, $sequenceStamp, $existing] = $this->planRequest($driver, $seed, $actor, $action, $payload, $nonce, $deadline, $correction);
         if ($existing) { return $existing; }
-        return FreshTransaction::run(function () use ($seed, $actor, $action, $payload, $nonce, $driver, $reason, $terms, $initial, $correction, $recordIdentity, $plan, $sequenceStamp, $contactsDigest): Operation {
+        return FreshTransaction::run(function () use ($seed, $actor, $action, $payload, $nonce, $driver, $reason, $correction, $recordIdentity, $plan, $sequenceStamp, $contactsDigest): Operation {
             $l = HoldingLocks::take($seed, (int) $actor->id); $d = $l['domain']; $this->authority($l, (int) $actor->id, $action, $driver, correction: $correction);
             if ($action === 'contacts' && $contactsDigest !== null && !hash_equals(OwnedDomains::contactsFormDigest($d, $l['operations']), $contactsDigest)) {
                 throw new OwnerFormStale;
             }
             if ($sequenceStamp!==null && $sequenceStamp!==$l['stamp']) { throw new \DomainException('Management changed while reading inventory.'); }
             if ($recordIdentity!==null && $recordIdentity!==[ObservationRecords::identity($d),OwnerRecords::forDomain($d)[$action.'_digest']??null]) { throw new \DomainException(ManagementForms::RECORDS_REQUIRED); }
-            $clean = $terms ?? $driver->validate($action, $payload, $d->domain); $key = 'manage:'.$seed->id.':'.$nonce;
+            $clean = $driver->validate($action, $payload, $d->domain); $key = 'manage:'.$seed->id.':'.$nonce;
             $clean = $driver->freeze($key, $d->domain, $action, $clean, (int) $d->id);
             if ($correction !== null) { ManagementCorrections::require($l, $action, $clean, $correction); }
             $old = $l['operations']->firstWhere('operation_key', $key);
             if ($old) {
-                if (($old->policy['management']['correction'] ?? null) !== $correction || $old->action !== $action || (int)$old->authorized_by !== (int) $actor->id || ($terms===null && ManagementSequence::replayInput($old->policy['management'] ?? null) !== $clean)) { throw new \DomainException('Management key reused.'); }
+                if (($old->policy['management']['correction'] ?? null) !== $correction || $old->action !== $action || (int)$old->authorized_by !== (int) $actor->id || ManagementSequence::replayInput($old->policy['management'] ?? null) !== $clean) { throw new \DomainException('Management key reused.'); }
                 return $old;
             }
             $this->recordsFree($d,$action,$correction);
@@ -95,8 +89,6 @@ trait ManagementRequests
             }
             if ($keep) { return $keep; }
 
-            if($terms!==null&&($pending=ManagementPrivacy::pending($l,$action))){return $pending;}
-            if ($initial !== null && $l['stamp'] !== $initial) { throw new \DomainException('Privacy authority changed.'); }
             $this->peers($l, correction: $correction, action: $action);
             if ($action === 'auth_code_email' && $this->emailCooling($l)) { throw new \DomainException(ManagementProgress::EMAIL_COOLING); }
             $policy = ['management' => ['actor_id' => (int) $actor->id, 'reason' => (int)$actor->id===(int)$l['service']->user_id?'owner_request':'staff_correction', 'input' => $clean,
@@ -104,7 +96,6 @@ trait ManagementRequests
             $data = ['domain_id' => $d->id, 'service_id' => $d->service_id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
                 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'authorized_by' => (int) $actor->id,
                 'operation_key' => $key, 'action' => $action, 'term' => 1, 'funding_basis' => 'non_billable_management', 'state' => 'queued', 'payload' => $clean, 'policy' => $policy];
-            if (in_array($action, ['privacy_purchase', 'privacy_renew'], true)) { $data = ManagementPrivacy::invoice($data, $l, $driver, $this->clock); }
             return ManagementSequence::create($data, $driver->prerequisite($action, $clean), $plan);
         });
     }
@@ -113,22 +104,12 @@ trait ManagementRequests
     {
         if ($correction === null && in_array($action, ['dns', 'srv'], true) && (ManagementProgress::for($d)['dns']['pending'] ?? false)) { throw new ManagementDeferred(DomainManagement::PRIOR_UNRESOLVED); }
     }
-    private function privacyRequest(Domain $seed, User $actor, string $action, string $nonce, ManagementProtocol $driver): array
-    {
-        return FreshTransaction::run(function () use ($seed, $actor, $action, $nonce, $driver) {
-            $l = HoldingLocks::take($seed, (int) $actor->id); $this->authority($l, (int) $actor->id, $action, $driver);
-            if($driver->capabilities()->privacy!==PrivacyMode::Paid){throw new \DomainException('Paid privacy unsupported.');}
-            $old = $l['operations']->firstWhere('operation_key', 'manage:'.$seed->id.':'.$nonce) ?? ManagementPrivacy::pending($l,$action);
-            return [new ManagementRequest(AccountBindings::binding($l['account']), 'manage:'.$seed->id.':'.$nonce, $seed->domain, $action, [], $seed->provider_domain_id), $l['stamp'], $old];
-        });
-    }
-
     private function planRequest(ManagementProtocol $driver, Domain $seed, User $actor, string $action,
-        #[\SensitiveParameter] array $payload, string $nonce, \DateTimeImmutable $deadline, bool $paid, ?string $correction): array
+        #[\SensitiveParameter] array $payload, string $nonce, \DateTimeImmutable $deadline, ?string $correction): array
     {
         $plan=null;$sequenceStamp=null;
         if ($driver->sequences($action)) {
-            if ($paid || $correction!==null) { throw new \DomainException('Sequenced billing or correction unsupported.'); }
+            if ($correction!==null) { throw new \DomainException('Sequenced correction unsupported.'); }
             [$input,$sequenceStamp,$binding,$configuration,$existing,$confirmed]=FreshTransaction::run(function()use($seed,$actor,$action,$payload,$nonce,$driver):array {
                 $l=HoldingLocks::take($seed,(int)$actor->id);$this->authority($l,(int)$actor->id,$action,$driver);
                 $input=$driver->validate($action,$payload,$l['domain']->domain);$key='manage:'.$seed->id.':'.$nonce;
@@ -149,21 +130,15 @@ trait ManagementRequests
         return [$plan, $sequenceStamp, null];
     }
 
-    /** Local retirement only; paid or financially touched invoices require the refund boundary. */
     public function retire(User $actor,int $id): Operation
     {
         OperationClaims::outside();$seed=Operation::findOrFail($id)->domain()->firstOrFail();
         return FreshTransaction::run(function()use($actor,$id,$seed):Operation{
             $l=HoldingLocks::take($seed,(int)$actor->id);$op=$l['operations']->firstWhere('id',$id);
             if((int)$actor->id!==(int)$l['service']->user_id&&(!$l['staff']||!$l['staff']->hasPermission('admin.domains.manage'))){throw new \DomainException(DomainManagement::PERMISSION_REQUIRED);}
-            if(!$op||ManagementSequence::started($op,$l['operations'])||!ManagementEvidence::resolved($op,$l['domain'])||!ManagementEvidence::idle($op)){throw new \DomainException('Management retirement unavailable.');}
+            if(!$op||$op->invoice_id||ManagementSequence::started($op,$l['operations'])||!ManagementEvidence::resolved($op,$l['domain'])||!ManagementEvidence::idle($op)){throw new \DomainException('Management retirement unavailable.');}
             if($op->managementAttempt()?->terminal!==null){return $op;}
-            if($op->invoice_id){$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);
-                if(!$invoice||!$item||(int)$item->invoice_id!==(int)$invoice->id||(int)$invoice->user_id!==(int)$l['service']->user_id||$invoice->currency_code!=='USD'||(string)$item->quantity!=='1'||PricingRule::minor($item->price)<=0){throw new \DomainException('Privacy line changed.');}ManagementPrivacy::requireLine($op,$l,$invoice,$item);
-                if((int)$actor->id!==(int)$l['service']->user_id||!$invoice||!in_array($invoice->status,['pending','cancelled'],true)||$l['transactions']->contains('invoice_id',$invoice->id)){throw new \DomainException('Privacy financial activity requires review.');}
-                $invoice->update(['status'=>'cancelled']);
-            }
-            $at=$this->clock->now();$terminal=$op->invoice_id?PrivacyRetirement::terminal($op,$l['domain'],(int)$actor->id,$at):['actor_id'=>(int)$actor->id,'at'=>$at->format(DATE_ATOM)];
+            $at=$this->clock->now();$terminal=['actor_id'=>(int)$actor->id,'at'=>$at->format(DATE_ATOM)];
             ManagementSequence::retirePrerequisite($op,$l['operations'],(int)$actor->id,$at);
             ManagementAuthority::retire($op, $terminal, $at);
             return $op;

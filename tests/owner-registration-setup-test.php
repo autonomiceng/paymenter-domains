@@ -48,7 +48,7 @@ foreach([0,1]as$i){
         foreach([[],['ns1.owner-register-1-placeholder.com','ns2.example.com'],['xn--bad.example.com','ns2.example.com']]as$invalid){
             $r=$req($registration->domain,'setup',['nameservers'=>implode("\n",$invalid),'privacy'=>'0','confirmed'=>'1','password'=>'PRIVATE-PASSWORD']);$action->setup($r,$registration->domain_id);
             expect($session->get('errors')->has('nameservers'),'Purchase grammar maps to a fixed field error');
-            same(['nameservers'=>implode("\n",$invalid),'privacy'=>'0'],$session->get('_old_input'),'Setup retains only submitted nonsecret fields');
+            same(['nameservers'=>implode("\n",$invalid)],$session->get('_old_input'),'Setup retains only submitted nonsecret fields');
             expect(!isset($registration->fresh()->policy['owner_setup']),'Invalid settings never freeze');
         }
         $us=clone $registration->domain;$us->domain=reservedFixtureName('synthetic.example.com');$us->tld='us';
@@ -61,8 +61,6 @@ foreach([0,1]as$i){
         same(0,storefrontDom($html)->query('//input[@name="privacy"]')->length,'Setup errors do not expose the hidden privacy choice');
         app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
     }
-    commerceReject(fn()=>$setup->save($user,$registration->domain_id,['nameservers'=>$i?['ns1.example.com','ns2.example.com']:[],'privacy'=>true]));
-    expect(!isset($registration->fresh()->policy['owner_setup']),'Local writer also refuses hidden privacy without freezing setup');
     // Exercise the actual POST grammar: blank nameservers use the site template on either registrar.
     $template=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>'Owner POST registration DNS '.$i,'enabled'=>true,
         'nameservers'=>['ns1.provider.example','ns2.provider.example'],

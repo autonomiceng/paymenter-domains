@@ -29,7 +29,7 @@ final readonly class ManagementAuthority
         return $token;
     }
 
-    public function seal(Operation $op, AttemptToken $token, RequestContext $context, array $funding): ReadToken
+    public function seal(Operation $op, AttemptToken $token, RequestContext $context): ReadToken
     {
         $approval = OperationAttempts::evidence($token->operationId, $token->attemptId, 'claim')['evidence']['management_approval'] ?? null;
         if ($token->operationId !== (int) $op->id || $approval !== [
@@ -40,12 +40,10 @@ final readonly class ManagementAuthority
         }
         $digest = hash('sha256', json_encode([$op->operation_key, $op->authorized_by, $op->authority_generation,
             $op->account_fingerprint, $op->payload], JSON_THROW_ON_ERROR));
-        $cost = $funding ? $op->payload['privacy_terms']['cost'] ?? null : '0.00';
-        if (!is_string($cost)) { throw new \DomainException('Management spending terms unavailable.'); }
         // The seal enters pending in this transaction; the sealed attempt records the revision it leaves.
         Operations::apply($op, OperationEvent::Seal);
-        $terms = new SealTerms($op->transition_revision, $digest, new Money($cost, 'USD'), 'management', $context->deadline);
-        if ($this->writer->seal($token, $terms, $funding ? ['funding'=>$funding] : null) !== Transition::Applied
+        $terms = new SealTerms($op->transition_revision, $digest, new Money('0.00', 'USD'), 'management', $context->deadline);
+        if ($this->writer->seal($token, $terms) !== Transition::Applied
             || $this->writer->consumeGrant($token) !== Transition::Applied) {
             throw new \DomainException('Management claim changed.');
         }

@@ -14,7 +14,7 @@
             $note = new \Illuminate\Support\HtmlString(e($note).$help);
         }
         return [
-            'label' => ($step['url'] ?? null) ? $values::invoice($step['number']) : ($step['label'] === 'WHOIS privacy' && !\Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN ? 'Domain change' : $step['label']),
+            'label' => ($step['url'] ?? null) ? $values::invoice($step['number']) : $step['label'],
             'url' => $step['url'] ?? null, 'invoice' => $step['invoice'] ?? null, 'state' => $values::step($word), 'word' => $word, 'by' => $step['by'] ?? null,
             'reason' => $note, 'date' => $step['date'] ?? null, 'moment' => $step['moment'] ?? false,
         ];

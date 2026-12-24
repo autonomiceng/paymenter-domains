@@ -3,12 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{OperationTerminalProof, RegistrarAnswers};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, PrivacyRetirement};
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactProfileHold, RegistrationRefusals};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, PurchaseFinalAnswer, PurchaseSendState, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -87,19 +86,7 @@ final class RefundProof
             }
             return $send->latest;
         }
-        if ($op->action === 'renew') { self::requireRenewalUnsent($op, $renewal ?? RenewalAttempt::of($op)); return null; }
-        if (PrivacyRetirement::safe($op, $d)) { return null; }
-
-        $m = $op->managementAttempt();
-        if (!$m?->recorded()) { return null; }
-        if ($m?->claimed() && (count($m->deferrals) > ManagementEvidence::DEFERRAL_LIMIT
-            || $m->facts->claimedAt === null || !in_array($op->safe_code, ['management_unconfirmed', 'refund_approved'], true))) {
-            throw new \DomainException('Unknown privacy claim.');
-        }
-        if (!$m?->claimed() || !$m->unsealed() || $m->sendState() !== SendState::DefinitelyUnsent || $m->terminal !== null
-            || !$m->preparationOnly()) {
-            throw new \DomainException('Unresolved attempt facts prevent refund.');
-        }
+        self::requireRenewalUnsent($op, $renewal ?? RenewalAttempt::of($op));
         return null;
     }
 
@@ -116,7 +103,7 @@ final class RefundProof
     {
         $policy = $purchase ? $op->operationPolicy() : ($op->policy ?? []);
         $c = $op->cost ?? []; $closed = $op->safe_code === UnpaidAcquisitionProof::CODE;
-        if (!in_array($op->action, ['register', 'renew', 'transfer', 'privacy_purchase', 'privacy_renew'], true) || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
+        if (!in_array($op->action, ['register', 'renew', 'transfer'], true) || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
             || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key || $op->account_fingerprint !== $d->account_fingerprint
             || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation
             || $op->provider_order_id !== null || $op->confirmed_expires_at !== null || (!$purchase && Operations::worker($op) !== null)

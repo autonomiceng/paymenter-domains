@@ -17,7 +17,7 @@ final class ObservationProjection
 {
     /** Changes to a list the inventory reads whole, and all changes that read their whole setting back. */
     private const LISTS=['dns','srv','ds_add','ds_delete'];
-    private const WHOLE=[...self::LISTS,'nameservers','contacts','lock','auto_renew_off','privacy_purchase','privacy_renew','privacy_enable','privacy_disable'];
+    private const WHOLE=[...self::LISTS,'nameservers','contacts','lock','auto_renew_off','privacy_enable','privacy_disable'];
     /** Several, because a staff correction of the contacts is one change for each role. */
     private const NEWEST=10;
     public static function acquired(Domain $d, string $key, ?NameserverEvidence $nameservers = null): array

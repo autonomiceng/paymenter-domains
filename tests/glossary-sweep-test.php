@@ -6,7 +6,6 @@ require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Do
 use App\Models\NotificationTemplate;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController,OwnerHelpController,OwnerRenewalController};
 use Paymenter\Extensions\Servers\Domains\Presentation\{OwnedDomain, OwnerHelp, TransferNotice};
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceDescription;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 config(['settings.company_name'=>'Example Hosting']);
 storefrontViews();
@@ -54,12 +53,6 @@ foreach(priorReminderDefaults() as $key=>$fields){
         $t->forceFill([$field=>$current[$field]])->save();
     }
 }
-
-// Invoice lines: WHOIS privacy, still capped at 255 characters.
-$issued=new DateTimeImmutable('2026-10-19T12:00:00Z');
-same('WHOIS privacy: example.com (1 year, Oct 19, 2026 to Oct 19, 2027)',InvoiceDescription::privacy('example.com',null,$issued),'Privacy invoice line');
-$long=str_repeat('a',63).'.'.str_repeat('b',63).'.'.str_repeat('c',63).'.'.str_repeat('d',57).'.com';
-same(255,mb_strlen(InvoiceDescription::privacy($long,null,$issued)),'Long privacy line stays at the cap');
 
 // Transfer keeps its existing storefront terms.
 $data=storefrontData();

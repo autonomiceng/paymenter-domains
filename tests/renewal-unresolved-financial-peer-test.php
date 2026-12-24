@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 
 // Every financial action retains both its new-debt and existing-funded-debt refusal.
-foreach (['register', 'renew', 'transfer', 'privacy_purchase', 'privacy_renew'] as $action) {
+foreach (['register', 'renew', 'transfer'] as $action) {
     [$op, $d, $b] = $makeRenewal(placeholderComFixtureName('renew-blocked-'.str_replace('_', '-', $action).'-placeholder.com'));
     $peer = Operation::create(operationRow([
         'domain_id' => $d->id, 'service_id' => $d->service_id, 'server_id' => $d->server_id,
@@ -32,5 +32,5 @@ foreach (['register', 'renew', 'transfer', 'privacy_purchase', 'privacy_renew'] 
     same($writes, $state->writes, 'Unresolved '.$action.' prevents renewal dispatch');
     same('uncertain', $peer->fresh()->state, 'Financial peer remains unresolved');
 }
-echo "Unresolved registration, renewal, transfer and paid privacy still block renewal\n";
+echo "Unresolved registration, renewal, and transfer still block renewal\n";
 $nativeSuccessful = true;

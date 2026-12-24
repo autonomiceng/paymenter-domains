@@ -3,9 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use App\Models\User;
-use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{OwnerRecordInput, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -32,10 +30,6 @@ final readonly class ManagementForms
     { return $d->operations()->where('operation_key','manage:'.$d->id.':'.$nonce)->where('action',$action)->where('authorized_by',$actor->id)->exists(); }
     public function submit(User $actor, Domain $d, string $action, #[\SensitiveParameter] array $p, string $nonce, ?string $contactsDigest = null): Operation
     {
-        // Paid-service toggles and renewals require an existing subscription at the driver; new offerings stay closed.
-        if (!PrivacyVisibility::SHOWN && ($action==='privacy_purchase' || $action==='privacy_enable' && $this->ports->forDomain($d)->capabilities()->privacy!==PrivacyMode::Paid)) {
-            throw new OwnerFormValidation(['privacy']);
-        }
         $records=in_array($action,['dns','srv'],true);
         $payload=match($action) {
             'nameservers'=>OwnerNameservers::change($d,$p),
