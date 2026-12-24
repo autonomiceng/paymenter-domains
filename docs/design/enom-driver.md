@@ -141,8 +141,9 @@ them. Registration, transfer and renewal reserve their admitted cost before the 
 wire consumes that same request reservation once. Free management reserves a call with zero cost;
 paid privacy remains unavailable, as in TEST. Read calls use the same daily account counter.
 Failed, timed-out, uncertain and reserved-but-unsent requests retain usage. UTC rollover refuses
-an old reservation; it never creates a fresh send or frees an earlier reservation. Identity-only
-mode with every live action off retains its existing identity/balance read behavior.
+an old reservation; it never creates a fresh send or frees an earlier reservation. A login the
+site's list names reads under its entry and daily limit from its first check, whatever live action
+is on. A login no list names keeps the identity/balance read while every live action is off.
 
 Upgrade adds only the retained counter schema. It creates no account, site binding, acceptance,
 opt-in or processing authority. Installed synthetic tests exercise funded live registration and
