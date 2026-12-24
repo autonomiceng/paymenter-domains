@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Records;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementForms, ManagementPayload, ManagementSequence, OwnerFormValidation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
@@ -21,22 +22,24 @@ final class OwnerRecords
         return count($pair)===2 && count(array_unique(array_column($pair,'name')))===2 && array_unique(array_column($pair,'type'))===['URL']
             && count(array_unique(array_column($pair,'address')))===1 ? reset($pair)['address'] : null;
     }
-    /** False is off. True is on without a confirmed address. Null leaves individual redirects in DNS. */
-    public static function forwarding(Domain $d,array $records,bool $stopped=false): ?array
+    /** False is off. True is on without a confirmed address. Null leaves individual redirects in DNS.
+     * $change: its last change (ManagementProgress). While one runs the row stays even when the records or nameservers are unread. */
+    public static function forwarding(Domain $d,array $records,array $change=[]): ?array
     {
-        $profile=Profiles::of($d->registrar_key);
-        if (!$profile || RegistrationDns::registrarDns($d)!==true) { return null; }
+        $profile=Profiles::of($d->registrar_key);$answers=RegistrationDns::registrarDns($d);
+        $unread=$profile?->forwarding && ($change['pending']??false) && ($answers===null || $answers && !isset($records['dns']));
+        if (!$profile || !$unread && $answers!==true) { return null; }
         $native=$profile->nativeForwarding;
-        $state=$native ? ObservationRecords::current($d)['settings']['flags']['facts']['forwarding']??null : self::pair($records['dns']??[]);
+        $state=$unread ? null : ($native ? ObservationRecords::current($d)['settings']['flags']['facts']['forwarding']??null : self::pair($records['dns']??[]));
         $blocked=$native && (bool)$state;
         $spare=$state===false && isset($records['dns']) && (!$profile->separateSrv || ($records['srv']??null)===[])
             && $profile->spare([...$records['dns'],...($records['dns_fixed']??[])]);
-        $show=$profile->forwarding && ($state || $spare || !$native && $state===null || $stopped && $state===false && isset($records['dns']));
+        $show=$profile->forwarding && ($state || $spare || !$native && $state===null || ($change['stopped']??false) && $state===false && isset($records['dns']));
         $unavailable=!$state && !$spare;
         if (!$show && !$blocked) { return null; }
-        $value=match($state) { true=>'On · Destination unknown',false=>'Off',null=>'In DNS records',default=>$state };
+        $value=match($state) { true=>'On · Destination unknown',false=>'Off',null=>$unread?State::NotReadYet->label():'In DNS records',default=>$state };
         $risk=$blocked?'This stops forwarding and may interrupt your website and email.':($state?'Forwarding won’t apply on the new nameservers. '.ManagementForms::NAMESERVERS_RISK:ManagementForms::NAMESERVERS_RISK);
-        return compact('state','value','blocked','show','risk','unavailable')+['digest'=>hash('sha256',serialize($state))];
+        return compact('state','value','blocked','show','risk','unavailable','unread')+['digest'=>hash('sha256',serialize($state))];
     }
     /** Records a registrar takes for one domain, over all its lists. */
     public const LIMIT=50;

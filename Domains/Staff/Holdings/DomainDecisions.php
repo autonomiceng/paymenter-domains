@@ -144,11 +144,11 @@ final class DomainDecisions
                 $f['DNS records']=Facts::row($limit===null?Missing::NOT_READ:null,sub:$limit??(empty($families['initial_read_pending'])&&Staff::can('admin.domains.manage')?'Use Sync now to read them.':null));
             }
             $p=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d)['forwarding']??[];
-            $forward=OwnerRecords::forwarding($d,$records,$p['stopped']??false);
-            if (isset($records['dns']) && ($forward['blocked']??false)) { $f['DNS records']=Facts::row($count.' saved',sub:'The customer must stop forwarding first.'); }
+            $forward=OwnerRecords::forwarding($d,$records,$p);
+            if (isset($records['dns']) && ($forward['blocked']??false)) { $f['DNS records']=Facts::row($count.' saved',sub:$profile->forwarding?'The customer must stop forwarding first.':'Stop forwarding at the registrar, then use Sync now.'); }
             if ($forward['show']??false) {
                 $value=($p['unknown']??false) && $forward['state']!==true?'Status unknown':$forward['value'];
-                $f['Forwarding']=Facts::row(($p['pending']??false)&&empty($p['unknown'])?'Last confirmed · '.$value:$value,
+                $f['Forwarding']=Facts::row(($p['pending']??false)&&empty($p['unknown'])&&!$forward['unread']?'Last confirmed · '.$value:$value,
                     sub:($p['refused']??false)?'The registrar refused the change.':(empty($p['settled'])&&empty($p['unknown'])?($p['text']??null):null));
             }
             $glue=$records['glue']??[];

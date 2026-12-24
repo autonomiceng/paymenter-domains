@@ -278,6 +278,7 @@ final readonly class OwnedDomains
                 foreach (['lock'=>'locked','privacy'=>'privacy'] as $cap=>$fact) { if (isset($management[$cap])) { $management[$cap]['state']=self::storedFlag($d,$cap,$fact); } }
             }
             // The registrar keeps a list whatever the nameservers. While others answer it is only saved.
+            $forwards=isset($management['dns']);
             if ($inUse===null) { unset($management['dns'],$management['srv']); }
             elseif (isset($management['dns'])) { $management['dns']['saved']=!$inUse; }
             try {
@@ -292,9 +293,9 @@ final readonly class OwnedDomains
             }
             // The types the page offers, and the rows we can only show.
             if (isset($management['dns'])) { $management['dns']+=['fixed'=>$records['dns_fixed']??[],'types'=>$profile?->dnsTypes??array_keys(DnsRecord::TYPES)]; }
-            $forward=OwnerRecords::forwarding($d,$records,$progressBySetting['forwarding']['stopped']??false);
-            if ($forward && isset($management['dns'])) {
-                $management['dns']['blocked']=$forward['blocked'];
+            $forward=OwnerRecords::forwarding($d,$records,$progressBySetting['forwarding']??[]);
+            if ($forward && $forwards) {
+                if (isset($management['dns'])) { $management['dns']['blocked']=$forward['blocked']; }
                 if (isset($management['nameservers'])) { $management['nameservers']['risk']=$forward['risk']; }
                 if ($forward['show']) { $management['forwarding']=['label'=>'Forwarding','redirecting'=>$progressBySetting['forwarding']['redirecting']??false]+$forward; }
             }

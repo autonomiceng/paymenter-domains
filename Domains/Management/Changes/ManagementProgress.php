@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationEvent, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** Stored state only. Shared by both controls and the owner status endpoint. */
@@ -141,7 +141,7 @@ final class ManagementProgress
             $row['redirecting']=$row['stopped'] && $op->updated_at->getTimestamp()>now()->getTimestamp()-72*3600;
         }
         if ($privacy || $op->action==='forwarding') {
-            $row['unknown']=$op->state==='uncertain'||$op->safe_code==='management_unconfirmed'||ManagementEvidence::staffFailed($op)&&!($privacy&&self::privacyReadSince($op,$d));
+            $row['unknown']=$op->state==='uncertain'||$op->safe_code==='management_unconfirmed'||ManagementEvidence::staffFailed($op)&&!($privacy?self::privacyReadSince($op,$d):self::recordsReadSince($op,$d));
             $row['refused']=$op->safe_code==='management_provider_refused' && !$pending;
         }
         return $row;
@@ -247,6 +247,11 @@ final class ManagementProgress
         $read=$d->observation['sections']['privacy']??null;
         return is_array($read) && ObservationProjection::matches($d,$read) && is_bool($read['facts']['enabled']??null)
             && new \DateTimeImmutable($read['at'])>$op->completed_at;
+    }
+    private static function recordsReadSince(Operation $op, Domain $d): bool
+    {
+        $read=ObservationRecords::current($d);$dns=$read['families']['dns']??[];
+        return ($dns['state']??null)==='complete' && new \DateTimeImmutable($dns['at']??$read['at'])>$op->completed_at;
     }
     private static function nameserversChanged(Operation $op, Domain $d): bool
     {

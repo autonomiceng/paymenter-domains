@@ -49,7 +49,7 @@ def main():
         consumers = {str(path.relative_to(ROOT/'Domains/resources/views'))[:-10]
                      for path in (ROOT/'Domains/resources/views').rglob('*.blade.php')
                      if re.search(r"@include\s*\(\s*['\"]domains::partials\.client-script['\"]", path.read_text())}
-        expected = consumers | {'partials.client-script', 'replace', 'replace-retry', 'show-records', 'show-management-pending', 'show-privacy-unknown', 'show-order-pending'}
+        expected = consumers | {'partials.client-script', 'replace', 'replace-retry', 'show-records', 'show-management-pending', 'show-privacy-unknown', 'show-forwarding-unknown', 'show-order-pending'}
         assert {path.stem for path in paths} == expected, 'Render cases must cover every client-script consumer'
         count = 0
         for path in paths:
@@ -62,11 +62,12 @@ def main():
                 count += 1
         pending = InlineScripts()
         pending.feed((Path(temporary)/'show-management-pending.html').read_text())
-        unknown = InlineScripts()
-        rendered = (Path(temporary)/'show-privacy-unknown.html').read_text()
-        unknown.feed(rendered)
-        assert 'data-management-pending="privacy" data-operation="42" data-privacy-unknown' in rendered, 'Unknown privacy keeps its polling hooks'
-        assert pending.scripts[-1] == unknown.scripts[-1], 'Unknown privacy keeps polling'
+        for setting in ('privacy', 'forwarding'):
+            unknown = InlineScripts()
+            rendered = (Path(temporary)/f'show-{setting}-unknown.html').read_text()
+            unknown.feed(rendered)
+            assert f'data-management-pending="{setting}" data-operation="42" data-unknown' in rendered, f'Unknown {setting} keeps its polling hooks'
+            assert pending.scripts[-1] == unknown.scripts[-1], f'Unknown {setting} keeps polling'
         checked = subprocess.run([node, str(ROOT/'tests/Support/management-poll.js')],
                                  input=pending.scripts[-1], capture_output=True, text=True, timeout=10)
         assert checked.returncode == 0, checked.stdout + checked.stderr

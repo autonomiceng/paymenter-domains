@@ -22,6 +22,13 @@ foreach (['ftp://example.org','https:///path','https://example.org/'.str_repeat(
     commerceReject(fn()=>$driver->validate('forwarding',['before'=>false,'target'=>$invalid],$d->domain));
 }
 $first='https://example.org';$next='http://example.org/shop?q=1';
+// A refused address comes back in the form it was typed in, and nothing else does.
+$session->forget(['_old_input','domains_failed_form']);$typed='ftp://typed.example.org';
+$controller->manage($r=$post('forwarding',['digest'=>$forward()['digest'],'target'=>$typed,'password'=>'PRIVATE']),$d->id,'forwarding');
+same(['target'=>$typed],$session->get('_old_input'),'Only the address is kept');
+$field=static fn()=>storefrontDom((new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($r,$d->id)->render())->query('//input[@name="target"]')->item(0)?->getAttribute('value');
+same($typed,$field(),'The form keeps the address');
+$session->put('domains_failed_form','another form');same('',$field(),'Another form\'s address stays out');$session->forget(['_old_input','domains_failed_form']);
 // A nameserver form opened while forwarding was off, sent once the forward is queued.
 $open=$post('nameservers',['nameservers'=>"ns1.example.net\nns2.example.net"]);
 foreach ([[$first,'','succeeded'],[false,'refused','rejected'],[$next,'','succeeded'],[false,'','succeeded'],[$first,'SetHosts','uncertain']] as [$target,$fault,$expected]) {
@@ -31,6 +38,12 @@ foreach ([[$first,'','succeeded'],[false,'refused','rejected'],[$next,'','succee
     $op=$d->operations()->where('action','forwarding')->latest('id')->firstOrFail();
     $queued=$owners->present($d->fresh())->management;
     same([[],[]],[$queued['dns']['actions'],$queued['nameservers']['actions']],'A queued forward withholds competing editors');
+    // A failed read, of the records or of everything, leaves the running change on the page without its form.
+    $kept=$d->fresh()->observation;
+    foreach (['records'=>static fn()=>ObservationRecords::failPrimary($d->fresh(),$clock->now()),'all'=>static fn()=>$d->fresh()->update(['observation'=>null])] as $lost=>$lose) {
+        $lose();$left=$forward();same([null,true,[],$op->id],[$left['state'],$left['unread'],$left['actions'],$left['progress']['id']],'The running change stays: '.$lost);
+        $d->fresh()->update(['observation'=>$kept]);
+    }
     if ($open) {
         $had=$d->operations()->where('action','nameservers')->count();
         $controller->manage($open,$d->id,'nameservers');$open=null;

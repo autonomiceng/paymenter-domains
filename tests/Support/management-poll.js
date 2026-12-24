@@ -64,16 +64,18 @@ const script = require('node:fs').readFileSync(0, 'utf8');
         world.tick = async () => { const callback = world.timer; world.timer = null; await callback(); };
         return world;
     };
-    const privacy = (pending, unknown) => ({status: 200, body: {privacy: {id: 42, pending, unknown}}});
-    const checking = page([privacy(true, true)], {managementPending: 'privacy'});
-    await checking.tick();
-    assert.equal(checking.reloaded, 1, 'A lost reply replaces progress with support');
-    for (const pending of [true, false]) {
-        const unknown = page([privacy(pending, true), privacy(false, false)], {managementPending: 'privacy', privacyUnknown: ''});
-        await unknown.tick();
-        assert.equal(unknown.reloaded, 0, 'An unresolved request keeps polling');
-        await unknown.tick();
-        assert.equal(unknown.reloaded, 1, 'A confirmed result restores the controls');
+    for (const setting of ['privacy', 'forwarding']) {
+        const answer = (pending, unknown) => ({status: 200, body: {[setting]: {id: 42, pending, unknown}}});
+        const checking = page([answer(true, true)], {managementPending: setting});
+        await checking.tick();
+        assert.equal(checking.reloaded, 1, 'A lost reply replaces progress with support: ' + setting);
+        for (const pending of [true, false]) {
+            const unknown = page([answer(pending, true), answer(false, false)], {managementPending: setting, unknown: ''});
+            await unknown.tick();
+            assert.equal(unknown.reloaded, 0, 'An unresolved request keeps polling: ' + setting);
+            await unknown.tick();
+            assert.equal(unknown.reloaded, 1, 'A confirmed result restores the controls: ' + setting);
+        }
     }
     // A stalled read is given up at its deadline, so the next one still runs.
     {
