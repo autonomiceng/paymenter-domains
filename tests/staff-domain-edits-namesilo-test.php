@@ -69,6 +69,7 @@ $rows=static fn()=>array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Action
 $queued=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::withProgress(['WHOIS privacy'=>['value'=>'Off']],\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh()))['WHOIS privacy']['progress']['state']??null;
 foreach(['privacy_disable'=>false,'privacy_enable'=>true] as $action=>$private){
     expect(in_array('WHOIS privacy',$rows(),true),'Staff can start '.$action);
+    Cache::put('domains-write-slot:'.$d->account_fingerprint,true,25); // Another write has the account, so the change waits where the row can show it.
     Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->callAction(TestAction::make('edit_'.$action)->schemaComponent('relationManagerTabs.sheet','content'))->assertNotified(ManagementForms::REQUESTED);$op=$d->operations()->where('action',$action)->orderByDesc('id')->first();
     same([(int)$staff->id,\Paymenter\Extensions\Servers\Domains\Presentation\State::Queued,false],[(int)$op->authorized_by,$queued(),in_array('WHOIS privacy',$rows(),true)],'The queued '.$action.' shows on the row and takes its button');
     Cache::flush();same(['succeeded',$private,null],[$management->run($op->id,$driver)->state,$ms->privacy,$queued()],'The registrar has '.$action.' and the row is no longer queued');
