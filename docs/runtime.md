@@ -58,7 +58,6 @@ The native producer seam is owned at registration and runs independent holding a
 Each registrar account page (Domains → Settings → Registrars) shows its go-live facts in the Setup checklist
 and System checks, from saved local facts only, without constructing provider readers or
 executors. Registration, transfer, renewal and management acceptance remain independent.
-The old Activation status address redirects to Registrars.
 Runtime diagnostics use bounded reasons and numeric locators. Expected ineligibility uses an
 atomic per-producer/reason UTC-day slot on supported shared cache stores; local or unavailable
 stores keep these notices quiet. Unexpected failures remain warnings. Candidate filters exclude

@@ -46,9 +46,4 @@ final class EnomLive
     }
     public static function key(AccountBinding $b,string $testKey): string
     {return $b->environment===Environment::Live?str_replace('_test_','_live_',$testKey):$testKey;}
-    public static function facts(AccountBinding $b): array
-    {
-        $out=[];foreach(['catalogue','registration','transfer','renewal','management'] as $action){$out['Enom live '.$action]=self::enabled($b,$action)?'Deployment allows live '.$action.'. Independent live acceptance and processing are required.':'Off or account/site binding unavailable.';}
-        $out['Our daily safety limits for live Enom']=EnomLiveCalls::facts($b);return $out;
-    }
 }

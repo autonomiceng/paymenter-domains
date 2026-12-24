@@ -19,13 +19,6 @@ final class EnomLiveCalls
         try{return self::reservations()->reserve($b,$cost);}catch(\PDOException $error){throw $error;}
         catch(LiveReservationLimit $limit){EnomTestCalls::refuse($limit->dailyCap===null?'send_check':'over_limit');}catch(\Throwable){EnomTestCalls::refuse();}
     }
-    public static function facts(AccountBinding $b): string
-    {
-        try {
-            $config=EnomLive::account($b);$row=self::reservations()->usage($b);$amount=bcdiv((string)$row['spend_micros'],'1000000',6);
-            return $row['used'].' / '.($config['daily_call_cap']??0).' calls under our daily call cap; $'.$amount.' / $'.($config['daily_spend_limit_usd']??'0.00').' reserved today (UTC). Failed and unsent reservations remain counted.';
-        }catch(\Throwable){return 'Our live account safety limits could not be read; sends are refused.';}
-    }
     public static function read(string $uid): string
     {
         // Identity-only deployments retain their existing read-only behavior.

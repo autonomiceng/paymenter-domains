@@ -4,7 +4,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-test-activation.php';
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,RegistrarAccount,RegistrarBalances as BalancesPage,RegistrarHistory,RegistrarSetup};
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\{RegistrarAccount,RegistrarBalances as BalancesPage,RegistrarHistory,RegistrarSetup};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveReservations;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
@@ -14,7 +14,7 @@ config(['domains.namesilo_test.daily_call_cap'=>2]);
 $ledger=new LiveReservations(Offers::reservations($binding),$binding->environment);
 $ledger->reserveCall($binding,'getDomainInfo');$ledger->reserveCall($binding,'getDomainInfo');
 same(State::Paused,RegistrarFacts::calls($account->fresh())['state']??null,'A reached NameSilo limit is Paused');
-config(['cache.default'=>'array']);staffPanel();$panel=Filament\Facades\Filament::getCurrentPanel();$pages=[RegistrarSetup::class,RegistrarAccount::class,RegistrarHistory::class,BalancesPage::class,ActivationStatus::class];$panel->pages($pages);
+config(['cache.default'=>'array']);staffPanel();$panel=Filament\Facades\Filament::getCurrentPanel();$pages=[RegistrarSetup::class,RegistrarAccount::class,RegistrarHistory::class,BalancesPage::class];$panel->pages($pages);
 Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel,$pages){foreach($pages as $page){$page::registerRoutes($panel);}});app('router')->getRoutes()->refreshNameLookups();
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])
     ->assertSee(State::Paused->label())->assertSee('2 of 2');

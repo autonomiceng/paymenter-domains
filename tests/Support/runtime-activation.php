@@ -6,7 +6,7 @@ use App\Models\{Invoice,InvoiceItem,Credit};
 use Illuminate\Support\Facades\{DB,Queue,Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Illuminate\Log\Events\MessageLogged;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,RegistrarAccount};
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\{
     RuntimeCandidates, RuntimeDiagnostics, RuntimeIneligible, RuntimeReason, RuntimeWork,
 };
 expect(!is_link(base_path('extensions/Servers/Domains')),'Activation tests use extracted ZIP bytes');
-foreach([ActivationStatus::class,RuntimeCandidates::class,RuntimeDiagnostics::class] as $class){expect(str_starts_with((new ReflectionClass($class))->getFileName(),base_path('extensions/Servers/Domains/')),'Installed activation class');}
+foreach([RegistrarAccount::class,RuntimeCandidates::class,RuntimeDiagnostics::class] as $class){expect(str_starts_with((new ReflectionClass($class))->getFileName(),base_path('extensions/Servers/Domains/')),'Installed activation class');}
 $clock=new class implements Clock {
     public DateTimeImmutable $at;
     public function __construct(){$this->at=new DateTimeImmutable('2026-10-20T23:59:00Z');}
@@ -92,7 +92,6 @@ require_once __DIR__.'/installed.php';installedPanel(); // Discover after the fi
 $panel=Filament\Facades\Filament::getPanel('admin');Filament\Facades\Filament::setCurrentPanel($panel);
 expect(in_array(RegistrarAccount::class,$panel->getPages(),true),'Native discovery finds the registrar account page');
 // Activation status's go-live facts now live in the account's System checks; its old address redirects.
-Livewire\Livewire::actingAs($staff)->test(ActivationStatus::class)->assertRedirect(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::getUrl());
 $account=['account'=>$server->id];
 $test=Livewire\Livewire::actingAs($staff)->test(RegistrarAccount::class,$account)->assertSuccessful();
 // Administrative term intent cannot replace unknown independent provider facts.

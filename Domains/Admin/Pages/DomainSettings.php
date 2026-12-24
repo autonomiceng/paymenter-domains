@@ -46,7 +46,7 @@ class DomainSettings extends SettingsPage
     { return self::canAccess()?self::getUrl(['row'=>$row]).'#'.$row:null; }
     /** The menu item stays marked on every Settings tab and on a registrar account. */
     public static function getNavigationItemActiveRoutePattern(): string|array
-    { return [static::getRouteName(),RegistrarSetup::getRouteName(),RegistrarAccount::getRouteName(),RegistrarHistory::getRouteName(),RegistrarBalances::getRouteName(),ActivationStatus::getRouteName(),RoutingProfileResource::getRouteBaseName().'.*']; }
+    { return [static::getRouteName(),RegistrarSetup::getRouteName(),RegistrarAccount::getRouteName(),RegistrarHistory::getRouteName(),RegistrarBalances::getRouteName(),RoutingProfileResource::getRouteBaseName().'.*']; }
     public function getSubNavigation(): array{return StaffTabs::settings('Shared rules');}
     protected function head(): Head { return Head::make(StaffTabs::SETTINGS,Reader::Staff); }
     protected function actions(): array { return []; }
