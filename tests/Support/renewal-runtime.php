@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 $renewalRuntime=static function($b,$engine,$writer,$completion)use($renewBindings,$clock):RuntimeWork {
     $offline=static fn()=>throw new LogicException('No unrelated provider exchange');
-    $composition=RuntimeComposition::make($b,$renewBindings,$clock,new WriteFeatures(renewal:true),new WriteAcceptance($b,true,true,25,catalogue:$GLOBALS['caps']??null),new RenewalAcceptance($b,true,true,25,true),
+    $composition=RuntimeComposition::make($b,$renewBindings,$clock,new WriteFeatures(renewal:true),new WriteAcceptance($b,true,true,25,catalogue:$GLOBALS['caps']??null),new RenewalAcceptance($b,true,true,25),
         new TransferPrecheck(new Rdap($offline)),new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration($b,$offline),
         new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Transfer($b,$offline),$offline,new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,$offline));
     $composition['renewal']=$engine;$composition['renewal_writer']=$writer;$composition['renewal_completion']=$completion;

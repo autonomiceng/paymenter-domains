@@ -11,9 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRefused;
 final readonly class RenewalAcceptance
 {
     private WriteAcceptance $account;
-    /** The legacy grace argument no longer grants admission. Every check reads the site rule. */
     public function __construct(private AccountBinding $binding, private bool $usdBalance = false,
-        private bool $batchRoute = false, private int $intervalSeconds = 0, bool $grace = false, private ?\Closure $localCheck = null)
+        private bool $batchRoute = false, private int $intervalSeconds = 0, private ?\Closure $localCheck = null)
     { $this->account = new WriteAcceptance($binding, $usdBalance, $batchRoute, $intervalSeconds); }
     public function requireCurrent(AccountBinding $binding): void
     {

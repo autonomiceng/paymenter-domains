@@ -94,8 +94,8 @@ $transport = new class($state) implements Transport {
     };
     $observeRenewal();
     fixtureRules($binding->serverId, ['early_renewal'=>true]);
-$compose = static function ($binding, bool $enabled = true, bool $grace = true) use ($renewBindings, $authority, $clock, $state) {
-    $accepted = new RenewalAcceptance($binding, true, true, 25, $grace); $features = new WriteFeatures(renewal: $enabled);
+$compose = static function ($binding, bool $enabled = true) use ($renewBindings, $authority, $clock, $state) {
+    $accepted = new RenewalAcceptance($binding, true, true, 25); $features = new WriteFeatures(renewal: $enabled);
     $service = new RenewalAdmission($authority, $renewBindings, $accepted, $clock);
     $engine = new RenewalExecution($renewBindings, $authority, $service, $accepted, $features, $clock);
     $writer = new RenewalWriter($binding, $features, $accepted, fn () => $engine, static function ($origin, $command, $params, $timeout) use ($state) {
