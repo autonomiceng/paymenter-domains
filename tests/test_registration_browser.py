@@ -86,6 +86,7 @@ const localUrl = path => new URL(path, localOrigin).href;
         let retryCount = 0, suggestionFailures = 0, expired = false;
         const failures = {};
         const dnsTypes = JSON.parse(readFileSync(join(fixture, 'dns-types.json'))), dnsPosts = [];
+        const dnsForm = {...JSON.parse(readFileSync(join(fixture, 'dns-form.json'))), ...dnsTypes};
         let failDns = false, answerDns, dnsAnswer = new Promise(resolve => { answerDns = resolve; });
         await context.route('**/*', async route => {
             const request = route.request();
@@ -105,6 +106,7 @@ const localUrl = path => new URL(path, localOrigin).href;
                 if (url.href === supportUrl) {
                     return route.fulfill({body: 'Support'});
                 }
+                if (url.pathname.startsWith('/dns-form/')) return route.fulfill({contentType: 'text/html; charset=utf-8', body: dnsForm[url.pathname.slice(10)]});
                 const result = pages.get(url.href);
                 if (result) return route.fulfill({contentType: 'text/html; charset=utf-8', body: readFileSync(join(fixture, result + '.html'))});
             }
@@ -404,6 +406,24 @@ const localUrl = path => new URL(path, localOrigin).href;
         console.log('Order contact guidance, Cancel, consent and checkout payload passed.');
 
         if (width === 390) {
+            // The DNS records page puts the focus where the work is: the first field of an opened form, the first wrong field of a refused one, and the changed row after a save.
+            const focused = () => page.evaluate(() => { const at = document.activeElement; return at.getAttribute('name') ?? [at.closest('[data-domains-key]')?.dataset.domainsKey, at.tagName]; });
+            await page.goto(localUrl('/dns-form/open#record'));
+            assert.equal(await focused(), 'record[name]', 'An opened record form starts in its first field');
+            await page.goto(localUrl('/dns-form/refused'));
+            assert.equal(await focused(), 'record[value]', 'A refused record form starts in its first wrong field');
+            await page.goto(localUrl('/dns-form/sent?sent=7'));
+            assert.deepEqual(await focused(), ['made', 'DIV'], 'A saved record has the focus on its row');
+            await page.goto(localUrl('/dns-form/done?sent=7'));
+            assert.deepEqual(await focused(), ['made', 'A'], 'The row keeps the focus once the registrar has answered');
+            // The line under Name follows the typing, and reads it as the server does at the save.
+            let shown;
+            for (const [{type, ...typed}, name] of dnsForm.names) {
+                if (type !== shown) await page.goto(localUrl('/dns-form/' + (shown = type)));
+                for (const [field, text] of Object.entries(typed)) await page.locator(`[name="record[${field}]"]`).fill(text);
+                assert.equal(await page.locator('[data-dns-name]').textContent(), name, 'The whole name for ' + JSON.stringify(typed));
+            }
+            console.log('The DNS record form moves the focus and shows the whole name.');
             // A new DNS record type is on its way: a second choice would save the form if its type is the shown one, so the form takes nothing.
             await page.goto(localUrl('/dns'));
             const type = page.locator('[name="record[type]"]');

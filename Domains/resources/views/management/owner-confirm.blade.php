@@ -13,7 +13,7 @@
 @if ($risk)<p id="{{ $confirmId }}-risk">{{ $risk }}</p>@endif
 @php($dismiss = $dismiss ?? ($button === null ? 'Close' : 'Cancel'))
 <div class="domains-buttons">
-@if ($open ?? false)<a class="domains-btn domains-btn--secondary" href="{{ $cancel }}">{{ $dismiss }}</a>@else<button type="button" class="domains-btn domains-btn--secondary" data-confirm-cancel autofocus>{{ $dismiss }}</button>@endif
+@if ($open ?? false)<a class="domains-btn domains-btn--secondary" href="{{ $cancel }}">{{ $dismiss }}</a>@else<button type="button" class="domains-btn domains-btn--secondary" data-confirm-cancel>{{ $dismiss }}</button>@endif
 @if ($button !== null)
 <button type="submit" name="confirmed" value="1" class="domains-btn domains-btn--{{ $tone ?? 'danger' }}">{{ $button }}</button>
 @endif

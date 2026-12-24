@@ -12,6 +12,34 @@
         if (selected.left < bounds.left) strip.scrollBy({left: Math.floor(selected.left - bounds.left), behavior: 'instant'});
         else if (selected.right > bounds.right) strip.scrollBy({left: Math.ceil(selected.right - bounds.right), behavior: 'instant'});
     });
+    // The DNS records page puts the focus where the work is, once it has loaded: the browser's own autofocus skips a link to #record, and inside the panel it does not land.
+    // After a save that is the changed row, and again once the registrar has answered and the page has loaded anew.
+    addEventListener('load', () => {
+        document.querySelectorAll('[data-grow]').forEach(grow); // The fonts are in by now, so a long text is measured again.
+        const list = document.querySelector('[data-dns-sent]');
+        const row = list?.querySelector('.domains-dns-row--pending') ?? list?.querySelector(`[data-domains-key="${sessionStorage.getItem('domains-dns-row')}"] a`);
+        if (row?.tabIndex === -1) sessionStorage.setItem('domains-dns-row', row.dataset.domainsKey);
+        (row ?? document.querySelector('[data-dns-record] > form [autofocus]'))?.focus();
+    });
+    // A long text shows whole in a box that grows with it, and Enter saves as in any other field.
+    const grow = box => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 2 + 'px'; };
+    document.querySelectorAll('[data-grow]').forEach(grow);
+    document.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-grow]')) { event.preventDefault(); event.target.form.querySelector('[type=submit]')?.click(); } });
+    // The line under Name follows the typing. DnsRecord::typed() and owner() draw it first and read the name at the save, so this reads it their way.
+    document.addEventListener('input', event => {
+        if (event.target.matches?.('[data-grow]')) grow(event.target);
+        const form = event.target.form, line = form?.querySelector('[data-dns-name]');
+        if (!line) return;
+        const domain = line.dataset.dnsName, typed = field => form.elements[`record[${field}]`]?.value.trim().toLowerCase();
+        const short = whole => { const name = whole.replace(/\.+$/, ''); return name === '@' || name === domain ? '' : name.endsWith('.' + domain) ? name.slice(0, -domain.length - 1) : whole; };
+        let name = short(typed('name')), service = typed('service');
+        if (service !== undefined) {
+            const whole = (service = short(service)).match(/^_?([^.]+)\._(tcp|udp)(?:\.(.+))?$/);
+            service = (whole?.[1] ?? service).replace(/^_+/, '');
+            name = `_${service}._${whole?.[2] ?? typed('protocol')}.${whole?.[3] ?? name}`.replace(/\.+$/, '');
+        }
+        [line.firstChild.textContent, line.lastChild.textContent] = service === '' ? ['', ''] : name === '' ? [domain, ''] : [name, '.' + domain];
+    });
     // The DNS record form: a new type asks the server for its own fields. Without script, Save does the same.
     document.addEventListener('change', async event => {
         const box = event.target.closest('[data-dns-record]');
@@ -24,7 +52,7 @@
             const response = await fetch(form.action, {method: 'POST', credentials: 'same-origin', body});
             const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-dns-record]');
             next.querySelector('[autofocus]')?.removeAttribute('autofocus');
-            box.replaceWith(next); next.querySelector('select').focus();
+            box.replaceWith(next); next.querySelector('select').focus(); next.querySelectorAll('[data-grow]').forEach(grow);
         } catch { event.target.value = type; box.inert = false; form.submit(); }
     });
     // Back can restore a chosen type over the fields of another.

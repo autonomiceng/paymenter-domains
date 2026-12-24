@@ -1,9 +1,11 @@
-@php $error = ($showError ?? true) ? $errors->first($key) : '';  @endphp
-<div data-field @isset($width) style="--w: {{ $width }}" @endisset @class(['domains-dns-half' => $half ?? false])>
+@php $error = ($showError ?? true) ? $errors->first($key) : ''; $description = implode(' ', array_filter([$hintId ?? '', $error ? $id.'-error' : ''])); @endphp
+<div data-field @isset($width) style="--w: {{ $width }}" @endisset @class(['domains-dns-half' => $half ?? false, 'domains-dns-third' => $third ?? false])>
 <label class="domains-label" for="{{ $id }}">{{ $label }}@if ($labelSuffix ?? '')<span class="domains-sr">{{ $labelSuffix }}</span>@endif</label>
-@if ($suffix ?? '')<div class="domains-suffixed">@endif
-@include('domains::partials.input', ['auto'=>'off', 'description'=>implode(' ',array_filter([$hintId ?? '',$error?$id.'-error':''])), 'invalid'=>(bool)$error, 'placeholder'=>null, 'machine'=>true])
-@if ($suffix ?? '')<span>{{ $suffix }}</span></div>@endif
+{{-- A long text shows whole: the script grows its box, and the save drops any line break. --}}
+@if ($grow ?? false)<textarea id="{{ $id }}" name="{{ $name }}" rows="1" maxlength="{{ $limit }}" class="domains-input" autocomplete="off" spellcheck="false" autocapitalize="none" data-grow @if ($autofocus ?? false) autofocus @endif @if ($error) aria-invalid="true" @endif @if ($description) aria-describedby="{{ $description }}" @endif>{{ $current ?? '' }}</textarea>
+@else @include('domains::partials.input', ['auto'=>'off', 'invalid'=>(bool)$error, 'placeholder'=>null, 'machine'=>true]) @endif
+{{-- The whole name a DNS record will have, as the list writes it. The script keeps it current. --}}
+@isset($named)<p id="{{ $hintId }}" class="domains-hint domains-dns-name" data-dns-name="{{ $named[2] }}"><span>{{ $named[0] }}</span><span class="domains-muted">{{ $named[1] }}</span></p>@endisset
 @if ($hint ?? '')<p id="{{ $hintId }}" class="domains-hint">{{ $hint }}</p>@endif
 @if ($error)<p id="{{ $id }}-error" class="domains-error">{{ $error }}</p>@endif
 </div>

@@ -149,7 +149,6 @@ final class DomainEditActions
                 $fields[]=Grid::make(['default'=>2])->columnSpan(['lg'=>2])->schema($choices)->visible(fn(Get $get)=>$get('type')==='CAA');
             }
             $input=TextInput::make($field)->label($name)->default(DnsRecord::blank('SRV')[$field])->visible(fn(Get $get)=>in_array($get('type'),$shown,true));
-            if ($field==='name') { $input->helperText(fn(Get $get)=>$get('type')==='CAA'?DnsRecord::fields('CAA')['name'][1]:null); }
             $fields[]=$input->columnSpan($span);
         }
         // A row's source is its place in the saved list, so the registrar's record ids stay server-side.

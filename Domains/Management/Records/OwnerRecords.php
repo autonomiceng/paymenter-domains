@@ -42,7 +42,7 @@ final class OwnerRecords
     public const LIMIT=50;
     public const FULL='Up to 50 records. Delete one first.';
     /** Why a save was refused on the records page. The form comes back on the list as it is now, with what was typed. */
-    public const CHANGED='The list changed. Your edit wasn’t saved. Check the list and try again.', WAITS='Your edit wasn’t saved. Try again when the other change finishes.',
+    public const CHANGED='The list changed. Your edit wasn’t saved. Check the list and try again.', WAITS='Your edit wasn’t saved. Try again when the other change finishes.', MOVING='Your record wasn’t saved. Try again after the nameserver change.',
         NOW_LIVE='These records are now in use. Your edit wasn’t saved. Check it before saving again.',
         NOT_LIVE='These records are no longer in use. Your edit wasn’t saved. Check it before saving again.',
         KEPT='The list changed. We didn’t delete anything. Check whether the record is still there.';
