@@ -7,6 +7,7 @@ PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Bui
 
 use App\Models\{Invoice,Order,Service,User};
 use Illuminate\Support\Facades\{DB,Event,Schema};
+use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeDomainGuard, UserDeletionSchema};
@@ -127,16 +128,18 @@ same(['users',UserDeletionSchema::TABLE],array_column($trace->reads,'table'),'Ad
 // Nested native writers fail at the lock seam, before taking any rows.
 $nested=commerceUser();DB::beginTransaction();DB::beginTransaction();
 try{$reject(fn()=>$nested->delete(),'Customer deletion requires the outer database transaction.');}finally{DB::rollBack();DB::rollBack();}
-// Half an update: a customer with a domain service is kept and it can't be cancelled, both as handled refusals. One without a domain goes.
+// Half an update: no customer can be deleted and no domain service cancelled, all as handled refusals. Without any Domains table a customer goes.
 NativeCancellation::boot();$held=commerceUser();$service=$makeService($held,$held,true);$plain=commerceUser();$makeService($plain,$plain,false);
 Schema::rename(UserDeletionSchema::TABLE,'saved_user_deletions');nextRequest();
 try{
-    foreach([[fn()=>$held->delete(),DomainException::class],[fn()=>$service->update(['status'=>'cancelled']),Illuminate\Validation\ValidationException::class]] as[$write,$handled]){
+    foreach([[fn()=>$held->delete(),DomainException::class],[fn()=>$plain->delete(),DomainException::class],[fn()=>$service->update(['status'=>'cancelled']),Illuminate\Validation\ValidationException::class]] as[$write,$handled]){
         $refused=null;try{$write();}catch(Throwable $e){$refused=$e::class;}same($handled,$refused,'An unfinished update refuses in its own words');
     }
-    $plain->delete();
 }finally{Schema::rename('saved_user_deletions',UserDeletionSchema::TABLE);nextRequest();}
-same([true,'pending',false],[User::whereKey($held->id)->exists(),$service->fresh()->status,User::whereKey($plain->id)->exists()],'Only the customer without a domain is deleted');
+same([true,'pending',true],[User::whereKey($held->id)->exists(),$service->fresh()->status,User::whereKey($plain->id)->exists()],'Half an update keeps everyone');
+$tables=Registry::tables();foreach($tables as $table){Schema::rename($table,'saved_'.$table);}nextRequest();
+try{$plain->delete();}finally{foreach($tables as $table){Schema::rename('saved_'.$table,$table);}nextRequest();}
+same(false,User::whereKey($plain->id)->exists(),'Before the first install a customer can be deleted');
 // The native staff action shows one handled refusal and leaves the native/retained rows unchanged.
 staffPanel();$staff=staffUser(['admin.users.viewAny','admin.users.view','admin.users.update','admin.users.delete']);
 $before=$rows();fixtureNotifications();

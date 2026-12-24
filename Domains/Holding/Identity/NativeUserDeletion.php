@@ -45,18 +45,17 @@ final class NativeUserDeletion
             $services=Service::where(fn($q)=>$q->whereIn('user_id',$ids)->orWhereIn('order_id',$orders->pluck('id')))->orderBy('id')->lockForUpdate()->get();
             // Native user deletion cascades invoices. No core schema change is permitted here, so retain the owner.
             if($invoices->isNotEmpty()){self::refuse($user,self::RETAINED);}
-            $routed=$services->contains(fn($s)=>NativeIdentity::routed($s));
             $owner=(int)($user->getRawOriginal('id')??$user->id);
-            // Half an install can't look up domains or record the deletion. A domain always has its service, so a customer without one goes.
+            // Half an install can't find this customer's domains or erase their history, so nobody goes until it is finished.
             if(Registry::installed()){
                 $domains=Domain::where(fn($q)=>$q->whereIn('user_id',$ids)->orWhereIn('service_id',$services->pluck('id')))->orderBy('id')->lockForUpdate()->get(['id']);
                 $operations=Operation::where(fn($q)=>$q->whereIn('domain_id',$domains->pluck('id'))->orWhereIn('service_id',$services->pluck('id')))->orderBy('id')->lockForUpdate()->get(['id']);
-                if($routed||$domains->isNotEmpty()||$operations->isNotEmpty()){self::refuse($user,self::RETAINED);}
+                if($services->contains(fn($s)=>NativeIdentity::routed($s))||$domains->isNotEmpty()||$operations->isNotEmpty()){self::refuse($user,self::RETAINED);}
                 if(!DB::table(UserDeletionSchema::TABLE)->where('user_id',$owner)->lockForUpdate()->exists()){
                     DB::table(UserDeletionSchema::TABLE)->insert(['user_id'=>$owner,'created_at'=>now()]);
                 }
                 \Paymenter\Extensions\Servers\Domains\Audit\Audit::eraseOwner($owner);
-            }elseif($routed){self::refuse($user,'Customer deletion is unavailable until the Domains update is finished.');}
+            }elseif(Registry::tables()!==[]){self::refuse($user,'Customer deletion is unavailable until the Domains update is finished.');}
             User::find($owner)?->properties()->whereIn('key', [...ContactDetails::REQUIRED_PROPERTIES, 'company_name', 'address2'])->delete();
         };
         if(DB::transactionLevel()===0){DB::transaction($write);}else{$write();}
