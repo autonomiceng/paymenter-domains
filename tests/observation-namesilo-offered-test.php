@@ -80,10 +80,11 @@ $none();
 // The older plan has no server. At the same status the plan with a server wins.
 $basic=$host($d->user_id,$manual);
 $hosting=$host($d->user_id,$plan);
-$linked=static function($service,string ...$actions)use($customer){
+$linked=static function($service,string ...$actions)use($customer,$owners,$d){
     $urls=[route('services.show',$service->id),...$actions];
     $html=$customer();$page=domainPage($html);
     same(['hosting',$urls,false,true],[$page['dns']['opens'],$page['dns']['links'],isset($page['hosting']),str_contains($page['dns']['value'],$service->product->name)],'The hosting row links to the service once and offers no editor or new plan');
+    expect(Paymenter\Extensions\Servers\Domains\Holding\Customer\DnsFacts::page($owners,$d->fresh())?->saved!==null,'The list saved at the registrar keeps its page beside hosting, not in use');
     return storefrontDom($html);
 };
 $links=$linked($hosting,'/panel/'.$d->domain)->query('//*[@data-domains-key="dns"]//a');

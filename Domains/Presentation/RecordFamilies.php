@@ -22,6 +22,8 @@ final class RecordFamilies
     public static function owner(OwnedDomain $page,array $facts): OwnedDomain
     {
         $management=$page->management;
+        // The saved list keeps its own page with hosting too. The DNS records row has only the hosting's place for the live ones.
+        if (isset($facts['hosting'])) { unset($management['dns'],$management['srv']); }
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;
