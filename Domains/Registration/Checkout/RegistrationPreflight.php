@@ -6,8 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\SealPreflight;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchReadiness, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
-    AccountBindings, BalanceReads, WriteAcceptance, WriteFeatures, WriteMoney,
+use Paymenter\Extensions\Servers\Domains\Registrars\{
+    Accounts\AccountBindings, Accounts\BalanceReads, Accounts\WriteAcceptance, Accounts\WriteFeatures, Accounts\WriteMoney, Dispatch\Profiles,
 };
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
     AcquisitionSetup, RegistrationProfiles, SetupValidation,
@@ -44,7 +44,7 @@ final readonly class RegistrationPreflight implements SealPreflight
             throw new WriteHeld($error->fields === ['nameservers'] ? 'nameservers_required' : 'order_not_supported');
         } catch (\DomainException) { throw new WriteHeld('registry_details_unsupported'); }
         $retryBalance = BalanceRetries::probe($op, $this->bindings, $context, Action::Register);
-        if ($this->profiles && $context->binding->registrarKey === 'namesilo') {
+        if ($this->profiles && Profiles::of($registrar)?->profileFirst) {
             $this->accepted->requireCurrent($context->binding, $query, $op, profile: false);
             $this->profiles->prepare($op, $context);
         }

@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Action, RequestContext, SendState
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchReadiness, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Contract\ReadDeferred, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactProfileHold, ProfileAuthorityMismatch};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
@@ -38,7 +38,7 @@ final readonly class AcquisitionDispatch
             try {
                 self::requireSameEvidence($op, $claimed); self::requireNoSendEvidence($op);
                 [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account);
-                if ($op->registrar_key === 'namesilo' && $op->contactRecheckSince() !== null && !$savedContact) {
+                if (Profiles::of($op->registrar_key)?->profileFirst && $op->contactRecheckSince() !== null && !$savedContact) {
                     throw new WriteHeld(ContactProfileHold::CODE);
                 }
                 if (!InvoiceFunding::sameFunding($op->acquisitionAttempt()?->claimFunding(), $paid)) {

@@ -207,7 +207,7 @@ final class DomainManagement
             if((!self::holds($op,$g->read->attempt,true)&&$op->state!=='uncertain')||!$op->managementAttempt()?->sealed()||$op->managementAttempt()->ack!==[]){throw new \DomainException('Acknowledgement unavailable.');}
             $valid=$op->action==='auth_code_email' && $facts===['email_accepted'=>true];
             // NameSilo is the only accepted durable profile creator; no generic inventory acknowledgement.
-            if($op->action==='contact_profile'&&$op->registrar_key==='namesilo'){$valid=count($facts)===1&&is_string($facts['profile_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['profile_id']);}
+            if($op->action==='contact_profile'&&Profiles::of($op->registrar_key)?->profileFirst){$valid=count($facts)===1&&is_string($facts['profile_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['profile_id']);}
             if($op->action==='dns' && ManagementSequence::index($op->policy['management'] ?? null)!==null) { $valid=count($facts)===1 && is_string($facts['record_id']??null) && preg_match('/^[a-zA-Z0-9]{1,128}$/D',$facts['record_id']); }
             if(in_array($op->action,['dns','ds_add','ds_delete'],true) && ManagementSequence::index($op->policy['management'] ?? null)!==null && $facts===['refused'=>true]) { $valid=true; }
             if (in_array($op->action,['privacy_enable','privacy_disable'],true) && Profiles::of($op->registrar_key)?->privacy===PrivacyMode::Free && $facts===['refused'=>true]) { $valid=true; }

@@ -138,6 +138,9 @@ foreach (['enom', 'namesilo'] as $registrar) {
     $us = \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($registrar); $wire = array_values($us->usFields);
     $fields = $us->describesRegistryFields ? array_map(static fn (string $name): array => ['name' => $name, 'options' => [['value' => 'C11'], ['value' => 'P3']]], $wire) : $wire;
     same(array_combine(array_slice($wire, 0, 2), ['C11', 'P3']), RegistryInputs::usAttributes($registrar, $fields, ['category' => 'C11', 'purpose' => 'P3'], 0), $registrar.' sends .us details under its own names');
+    $order = static fn (string $action): Operation => (new Operation)->forceFill(['registrar_key' => $registrar, 'action' => $action]);
+    same([$us->profileFirst, $us->profileFirst, false], array_map(static fn (string $action): bool => \Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt::applies($order($action)), ['register', 'transfer', 'renew']), $registrar.' orders have a contact profile step only where one must be saved first');
+    expect($us->profileFirst || \Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold::allowsPurchaseDisposition($order('register')), $registrar.' purchase waits on no contact profile');
 }
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
 $facts=fixtureOfferFacts($binding);$unsupported=$facts->endings;$unsupported[$fixtureEnding]['registry']=false;

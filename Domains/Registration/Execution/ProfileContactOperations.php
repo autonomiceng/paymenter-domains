@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred, ReadRefusal};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Operations\{OperationFailure, OperationRefused, WriteHeld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +24,7 @@ final class ProfileContactOperations
         private readonly Clock $clock,private readonly WriteReservation $reservation,#[\SensitiveParameter] \Closure $exchange,
         #[\SensitiveParameter] private readonly ?\Closure $diagnostic=null)
     {
-        if($binding->registrarKey!=='namesilo'||!$reservation->bindsTo($binding)){throw new \DomainException('Profile transport binding unavailable.');}
+        if(!Profiles::of($binding->registrarKey)?->profileFirst||!$reservation->bindsTo($binding)){throw new \DomainException('Profile transport binding unavailable.');}
         $this->exchange=new \SensitiveParameterValue($exchange);
     }
     public function bindsTo(AccountBinding $binding): bool {return $this->binding->matches($binding);}
@@ -32,10 +32,10 @@ final class ProfileContactOperations
     {
         OperationClaims::outside();$this->binding->requireMatch($ctx->binding);
         if($ctx->origin!==RequestOrigin::Background){throw new WriteHeld('contact_profile_proof_required');}
-        $contacts=ContactDetails::validate('namesilo',$op->payload['contacts']??null);
+        $contacts=ContactDetails::validate($this->binding->registrarKey,$op->payload['contacts']??null);
         if(count(array_unique(array_map(static fn($c)=>json_encode($c,JSON_THROW_ON_ERROR),$contacts)))!==1){throw new WriteHeld('contact_profile_proof_required');}
         $parameters=RegistrationProfiles::parameters($contacts['registrant']);
-        $parameters += RegistryInputs::validate('namesilo', $op->domain->tld, $op->payload['registry_schema'], $op->payload['registry'], $op->action);
+        $parameters += RegistryInputs::validate($this->binding->registrarKey, $op->domain->tld, $op->payload['registry_schema'], $op->payload['registry'], $op->action);
         $step=$this->authority($op,function(Operation $r)use($op,$ctx):ProfileAttempt {
             $step=ProfileAttempt::load((int)$r->id,true);
             if($step){$this->matches($r,$op,$step);}
@@ -234,7 +234,7 @@ final class ProfileContactOperations
     }
     private function matches(Operation $r,Operation $op,ProfileAttempt $s): void
     {
-        if($r->server_id!==$this->binding->serverId||$op->server_id!==$r->server_id||$op->registrar_key!=='namesilo'
+        if($r->server_id!==$this->binding->serverId||$op->server_id!==$r->server_id||$op->registrar_key!==$this->binding->registrarKey
             ||$r->account_fingerprint!==$this->binding->fingerprint||$op->account_fingerprint!==$r->account_fingerprint
             ||$r->authority_generation!==$op->authority_generation||($op->relationLoaded('domain')&&$op->domain->user_id!==$r->domain->user_id)
             ||$s->payloadDigest!==OperationClaims::payloadDigest($op)
