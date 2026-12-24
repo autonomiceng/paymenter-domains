@@ -31,7 +31,7 @@ final class ComplimentaryAccounts
             $staff=$users->firstWhere('id',$actor->id);$staff?->setRelation('role',$staff->role()->lockForUpdate()->first());
             if(!$users->contains('id',$user)||!$staff?->hasPermission('admin.domains.fund')){throw new \DomainException('Domain funding permission required.');}
             $current=self::current($user,true);$revision=$current['revision']??0;
-            if($seen!==null&&$revision!==$seen){throw new ComplimentaryAccountChanged('Complimentary domains changed after this opened');}
+            if($seen!==null&&$revision!==$seen){throw new \DomainException('Complimentary domains changed meanwhile. Your change wasn’t saved.');}
             if(!self::changes($current,$enabled)){return;}
             DB::table('domains_complimentary_accounts')->updateOrInsert(['user_id'=>$user],['revision'=>$revision+1,'enabled'=>$enabled,
                 'actor_id'=>(int)$staff->id,'reason'=>$reason,'changed_at'=>$clock->now()->getTimestamp()]);
