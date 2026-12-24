@@ -1,5 +1,5 @@
 <?php
-// Enom 444f31c routes; MIT, Copyright (c) 2026 Autonomic Engineering. Not loaded by any provider.
+// Enom 444f31c routes; MIT, Copyright (c) 2026 Autonomic Engineering. Loaded by Installation/Runtime/Runtime.php.
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController as Action;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDnsController as Dns;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerAutoRenewController as Billing;

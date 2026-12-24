@@ -40,13 +40,6 @@ final class DomainNotices
         $html=new HtmlString(($url?self::requestLink($url,$label):e($label)).' Changes are on hold until it is checked.');
         return $mark?StatusMark::act($html):$html;
     }
-    /** A row's words with its "Check request #N" as a link, when this panel can open it. */
-    public static function linkRequest(string|HtmlString $words, int $request): string|HtmlString
-    {
-        $url=self::requestUrl(['request'=>$request]); $label='Check request #'.$request;
-        if (!$url) { return $words; }
-        return new HtmlString(str_replace($label,self::requestLink($url,$label),$words instanceof HtmlString?$words->toHtml():e($words)));
-    }
     /** The page's one status line: the notice, else the hold, else the status step, under one mark.
      * Active can't stay green over a stopped sync or rows that need work. An amber or red state is already the mark, so its words get none of their own.
      * $held is the request holding changes. It comes first, then the request the status names, and no request names none.
