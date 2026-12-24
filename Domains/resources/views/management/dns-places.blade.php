@@ -15,7 +15,7 @@
 @if ($staff)@isset($place['under'])<span class="domains-panel-sub" @if ($place['under'] === $families::SUSPENDED) data-domains-tone="warn" @endif>{{ $place['under'] }}</span>@endisset
 @elseif ($place['key'] === 'ours' && ($section['family']['suspended'] ?? false))<span class="domains-sub"><span class="domains-tone-text-warn">{{ $families::SUSPENDED }}</span></span>
 {{-- Hosting that came after the domain: the nameserver editor opens with our set chosen. Never switched for the customer, whose records may be at the registrar. --}}
-@elseif ($place['key'] === 'ours' && $places[0]['key'] === 'registrar' && $sheet->action('nameservers') === 'nameservers' && ($domain->management['nameservers']['defaultServers'] ?? []))<span class="domains-sub"><a class="domains-a" data-dialog-open href="{{ $show }}?edit=nameservers&amp;set=site#edit-nameservers">Use these nameservers</a></span>
+@elseif ($place['key'] === 'ours' && ($section['family']['switch'] ?? false) && $sheet->action('nameservers') === 'nameservers' && ($domain->management['nameservers']['defaultServers'] ?? []))<span class="domains-sub"><a class="domains-a" data-dialog-open href="{{ $show }}?edit=nameservers&amp;set=site#edit-nameservers">Use these nameservers</a></span>
 @elseif ($place['key'] === 'registrar' && !$used)@isset($idle['count'])<span class="domains-sub">{{ \Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::saved($idle['count']) }}</span>@endisset
 @elseif ($place['key'] === 'registrar' && $display)@include('domains::management.record-family-status', ['family' => $display])
 @elseif ($place['key'] === 'registrar' && $records === null && $familyState === 'unknown')

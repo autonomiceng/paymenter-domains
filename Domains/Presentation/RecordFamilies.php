@@ -8,10 +8,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementNameservers,ManagementProgress};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementNameservers,ManagementProgress,OwnerNameservers};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     ObservationProjection, ObservationRecords, ReadProjection,
@@ -253,11 +254,12 @@ final class RecordFamilies
                 $note=$kind==='dns'&&$outside&&in_array($host,[null,'registrar'],true)?'Ask your DNS host for these records.':'';
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
-                    ...($kind==='dns'?['host'=>$host,'moving'=>$moving,'places'=>$moving?[]:self::places($host,self::serves($hosting),ManagementNameservers::registrar($d)),'hosting'=>$hosting?->id,'suspended'=>$hosting?->status===Service::STATUS_SUSPENDED,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),'note'=>$note];
+                    ...($kind==='dns'?['host'=>$host,'switch'=>$host==='registrar'&&self::serves($hosting)&&OwnerNameservers::takes($d,SiteDnsDefault::profile()?->nameservers??[]),'moving'=>$moving,'places'=>$moving?[]:self::places($host,self::serves($hosting),ManagementNameservers::registrar($d)),'hosting'=>$hosting?->id,'suspended'=>$hosting?->status===Service::STATUS_SUSPENDED,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),'note'=>$note];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}
                 // The names we can stand behind: the nameservers that answer, or a full read's.
                 if($kind==='glue'){ $rows[$index]['hosts']=$state==='complete'?array_keys($f['records']??[]):[]; }
+                if($kind==='contacts'){ $rows[$index]['owner']=$state==='complete'?OwnedDomains::owner($f['facts']['contacts']??[]):null; }
                 if($kind==='nameservers'){ $rows[$index]['hosts']=$observed||$state==='complete'?$f['facts']['nameservers']??[]:[]; }
                 if($limited){
                     $rows[$index]+=['limited'=>true,'known_glue'=>$f['records']];

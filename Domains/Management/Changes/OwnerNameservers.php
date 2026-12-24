@@ -75,6 +75,9 @@ final class OwnerNameservers
             &&($bare=array_values(array_diff($inside,array_column(OwnerRecords::forDomain($d)['glue'],'host'))))) { throw new OwnerFormValidation(['nameservers'],['kind'=>'glue','hosts'=>$bare]); }
         return $own&&$profile?->resetToDefault?['nameservers'=>[],'use_default'=>true]:['nameservers'=>$servers];
     }
+    /** Whether a save of these nameservers would pass now, for a link that offers them. */
+    public static function takes(Domain $d,array $servers): bool
+    { try { return self::change($d,['nameservers'=>implode("\n",$servers)])!==[]; } catch (OwnerFormValidation) { return false; } }
     public static function message(array $reason,#[\SensitiveParameter] mixed $text,string $domain): string
     {
         $line=self::lines($text)[$reason['row']??-1]??'';
