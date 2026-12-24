@@ -124,7 +124,7 @@ encrypted column is re-encrypted.
 | `domains_events.details` | Audit entry | `Audit` | `Audit`, staff activity |
 | `domains_accounts.stable_identity` | Provider account identity | `AccountBindings` | `AccountBindings`, `AcquisitionAuthority`, Enom live call limits (`ApiCallLimits`, `LiveReservations`) |
 | `domains_accounts.profile_index_key` | Random 32-byte key, hex, set once; the `updating` hook refuses any change | `Models/Account` `creating` hook | `ProfileContactOperations::fingerprint`, which hashes a provider contact profile ID with it into `domains_operations.profile_fingerprint`. Losing it breaks contact profile proof for the account |
-| `domains_dns_templates.reason` | Staff reason (`LegacyEncryptedString` also reads older plain rows) | `DnsTemplateWrites` | Staff nameserver template pages |
+| `domains_dns_templates.reason` | Staff reason, encrypted | `DnsTemplateWrites` | Staff nameserver template pages |
 
 Plain JSON columns: `domains_accounts.catalogue_defaults`, `balance_observation`, `offer_work`, `call_limits`;
 `domains_tlds.registry_fields`, `catalogue_intent`, `catalogue_facts`, `catalogue_published_revision`;

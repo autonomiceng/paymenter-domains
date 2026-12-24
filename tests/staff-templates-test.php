@@ -23,8 +23,8 @@ $audit = DB::table('domains_events')->where('subject_type','dns_profile')->where
 expect(!str_contains($audit->details,$reason),'Audit reason is encrypted'); same($reason,Paymenter\Extensions\Servers\Domains\Audit\Audit::details($audit)['reason'],'Audit preserves reason');
 foreach ([$off->fresh()] as $record) {
     $raw = $record->getRawOriginal('reason');
-    expect(str_starts_with($raw, 'encrypted:v1:') && !str_contains($raw, $reason), 'Reason is stored as versioned ciphertext in '.$record->getTable());
-    same($reason, Crypt::decryptString(substr($raw, strlen('encrypted:v1:'))), 'Raw reason uses application encryption');
+    expect(!str_contains($raw, $reason), 'Reason is stored encrypted in '.$record->getTable());
+    same($reason, Crypt::decryptString($raw), 'Raw reason uses application encryption');
     same($reason, $record->reason, 'Model reads the original reason');
     expect(!array_key_exists('reason', $record->toArray()), 'Serialization hides the reason');
 
