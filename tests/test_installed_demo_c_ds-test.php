@@ -52,7 +52,7 @@ $pending->created_at=now()->subSeconds(31);$check(str_contains(DsState::event($p
 $held->update(['status'=>'active']);
 Operation::create(['domain_id'=>$held->id,'service_id'=>$held->service_id,'server_id'=>$held->server_id,'registrar_key'=>$held->registrar_key,'authority_generation'=>$held->authority_generation,'account_fingerprint'=>$held->account_fingerprint,'operation_key'=>'ds-before-send-ui','action'=>'ds_add','state'=>'queued','policy'=>['management'=>['action'=>'ds_add']]]);
 $same('Waiting',DsState::progress($held)['ds']['state'],'Customer polling waits before the first read');
-$unknown=DsState::owner(new OwnedDomain(...[...get_object_vars($base),'name'=>$held->domain,'management'=>$page->management]),$held,true);
+$unknown=DsState::owner(new OwnedDomain(...[...get_object_vars($base),'name'=>$held->domain,'management'=>['ds'=>[...$page->management['ds'],'progress'=>DsState::progress($held)['ds']]]]),$held,true);
 $html=view('domains::management.owner-management',['domain'=>$unknown,'caps'=>['ds']])->render();
 $check(str_contains($html,'data-ds-state>Waiting</strong>')&&str_contains($html,'Nothing was sent'),'Real stored pre-send operation renders Unknown in the customer row');
 $tuple=['key_tag'=>12345,'algorithm'=>13,'digest_type'=>2,'digest'=>str_repeat('A',64)];
