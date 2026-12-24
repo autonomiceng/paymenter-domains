@@ -7,7 +7,6 @@ require_once __DIR__.'/Support/renewal-attempts.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
@@ -38,8 +37,6 @@ $reminders->remind($d->id);
 expect(!$openAlert(),'Repeated reminder checks do not reopen the old warning');
 same($oldRow,$old->fresh()->getAttributes(),'Old request and its retirement audit stay in history');
 same($invoiceRow,$oldInvoice->fresh()->getAttributes(),'Old cancelled invoice stays in history');
-Livewire::actingAs($staff)->test(RequestsRelationManager::class,['ownerRecord'=>$d->fresh(),'pageClass'=>ViewDomain::class])
-    ->assertSee('Search changes')->assertSee('Request #'.$old->id)->assertSee('Renewal cancelled: not paid');
 
 // Latest payment status is read from the transaction batch.
 foreach (['failed'=>true,'processing'=>false] as $paymentStatus=>$declined) {

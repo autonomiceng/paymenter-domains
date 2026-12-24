@@ -2,6 +2,7 @@
 // Enom 444f31c/f7175ff transfer reconciliation; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/stored-waits.php';
+require_once __DIR__.'/Support/domain-page.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 require_once __DIR__.'/Support/attempt-phase.php';
@@ -16,7 +17,6 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema,P
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestFacts, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\{TransferPolling, TransferRejections};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
@@ -396,13 +396,11 @@ same(['uncertain',null],[$fullRead()->state,$op->domain->fresh()->provider_expir
 $observe->fault=''; $reconcile->resume($op->id,'provider_facts_updated'); $r=$fullRead(); unset($observe->charge); $state->rdapUnknown=false;
 same(['succeeded','2028-01-01',null],[$r->state,$r->domain->fresh()->provider_expires_at?->format('Y-m-d'),$r->acquisitionAttempt()->reconciliation()['base_expiry']??null],'A waiting transfer settles on its next full read');
 expect(RenewalAuthority::completed($r,$r->domain->fresh(),$binding),'The domain can renew from the registrar\'s date');
-$noted=static fn($row)=>array_column(array_filter(DomainHistory::entries($row->domain->fresh()),'is_array'),'sub','__key')['ended-'.$row->id]!==null;
-same([true,false],[$noted($r),$noted($completed)],'Only this transfer carries a note on its last row');
-// Evidence that can't be read leaves out the note only: the last row, and every row around it, stays.
-$rows=static fn($row)=>array_column(json_decode(json_encode(array_values(array_filter(DomainHistory::entries($row->domain->fresh()),'is_array')),JSON_THROW_ON_ERROR),true),null,'__key');
-$before=$rows($r);$before['ended-'.$r->id]['sub']=null;
-$restore=changeAcquisitionEvidence($r,'claim',static fn()=>[]);
-same($before,$rows($r),'Unreadable evidence keeps the history');$restore();
+// The registrar's old expiry was never read, so History can't say this transfer added a year; the other one can.
+$years=static fn($row)=>domainHistory($row->domain,kind:'transfer')[0]['facts']['years'];
+same([null,1],[$years($r),$years($completed)],'Only a proven year is named');
+$before=domainHistory($r->domain);$restore=changeAcquisitionEvidence($r,'claim',static fn()=>[]);
+same(array_column($before,'kind'),array_column(domainHistory($r->domain),'kind'),'Unreadable evidence keeps the history');$restore();
 // Renewal authority accepts the exact completed transfer anchor.
 $renewalFacts=(new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null))->capture(new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($completed->domain_id,$completed->authority_generation,$completed->domain->confirmed_revision,'2028-01-01','456'));
 same($completed->domain->domain,$renewalFacts[1],'Transfer anchor admitted by execution consumer');

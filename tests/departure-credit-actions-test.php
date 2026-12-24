@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureProof, HoldingDeparture};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{Reminders};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainHistory, StaffHoldingReview};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, Returns\ReceiptReturns, Returns\RefundPayment, StripeGateway};
 // Every case starts from the same issued renewal followed by the registrar's definite absence. Each case adds its own
 // payment history, then runs the real staff departure decision or refund sweep against it.
@@ -72,15 +72,12 @@ $cases['card-return']=static function()use($fixed,$fixture,$creditMails):void {e
     $reminders->remind((int)$d->id);same([],$creditMails(),'The credit the departure email named gets no second email');
     $refunds=new Refunds($clock);$refunds->creditRejected((int)$op->id);
     same([$before+$bank,1],[$cash($owner),MoneyReceiptGateway::$sends],'A pending card return adds no credit and no second return');
-    $history=static fn()=>implode(' ',array_column(array_filter(DomainHistory::entries($d->fresh()),static fn($r)=>is_array($r)&&str_starts_with((string)($r['__key']??''),'departed-')),'sub'));
-    expect(str_contains($history(),'$2.00'),'History names the credit already added while the refund is pending');
     // The card refund fails before it was sent: the same share becomes account credit once.
     $key=array_key_first(MoneyReceiptGateway::$returns);MoneyReceiptGateway::$returns[$key]=[...MoneyReceiptGateway::$returns[$key],'state'=>'void','refund_id'=>null];
     $refunds->creditRejected((int)$op->id);$refunds->creditRejected((int)$op->id);
     same($before+$amount,$cash($owner),'A cancelled card return falls back to account credit once');
     $reminders->remind((int)$d->id);$reminders->remind((int)$d->id);
     same([MoneyDisplay::notice(PricingRule::decimal($card))],$creditMails(),'The card share credited later gets its own email once');
-    same([true,false],[str_contains($history(),'$'.PricingRule::decimal($amount)),str_contains($history(),'$'.PricingRule::decimal($card))],'History names what was credited, not the refund first planned');
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
 };
 
@@ -266,8 +263,7 @@ $cases['zero-credit']=static function()use($fixed,$fixture):void {extract($fixed
     same(1,Mail::queued(DomainNotice::class)->count(),'The departure email is sent once');
     same([['invoice'=>(string)($invoice->fresh()->number??$invoice->id),'credited'=>true,'amount'=>'$0.00','card'=>null,'credit'=>null]],($mail=Mail::queued(DomainNotice::class)->first())->data['renewals'],'The email data holds the zero credit');
     expect(!str_contains($mail->render(),'$0.00'),'The email says nothing about a payment that already went back');
-    $rows=array_filter(Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::entries($held),fn($r)=>is_array($r)&&str_starts_with((string)($r['__key']??''),'departed-'));
-    expect($rows!==[]&&!str_contains(serialize(array_column($rows,'sub')),'$0.00'),'History has no row for a credit that was not made');
+    same([],domainHistory($held,kind:'refund'),'History has no entry for a credit that was not made');
 };
 nativeFixtureCases($cases,compact('clock','observation','state','observer','billing','d','user','invoice','renewal','staff'));
 echo "Departure credit actions keep the staff decision, refund sweep and each payment history.\n";

@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema};
@@ -49,9 +48,6 @@ $renewal=$op->replicate();$renewal->fill(['operation_key'=>'held-renewal-one-not
 same($renewal->id,DomainEditActions::for($d->fresh())['request'],'The unconfirmed renewal holds changes on the domain');
 DB::table('domains_operations')->where('id',$renewal->id)->delete();
 
-// History names the staff member, and the customer sees Staff.
-Livewire::actingAs($actor)->test(RequestsRelationManager::class,['ownerRecord'=>$d->fresh(),'pageClass'=>ViewDomain::class])->assertSee('Sam Support');
-same(['Support'],array_unique(array_column(domainHistory($d,\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer,'nameservers'),'who')),'Customer history says Support');
 
 // Lock: the owner's warning and the same request.
 $lock = $open('Transfer lock','lock')->assertMountedActionModalSee(ManagementForms::lockRisk($d->domain));

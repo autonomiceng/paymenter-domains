@@ -78,7 +78,7 @@ Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'The se
 $progress($op,[2]);same(['dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],$wire->writes,'One write per change');
 // Staff save through the same editor and sequence.
 $rows=$edited('TXT','v=spf1 mx -all');
-$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']])->assertNotified(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED);
+$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']])->assertNotified(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED);
 $op=$latest();same((int)$staff->id,(int)$op->authorized_by,'The staff save is one request');Cache::flush();$management->run($op->id,$driver);
 // Owner and staff progress parity is proven above; the staff request reports through the same polling row.
 // A finished change tells the customer no request number, on the page or in the status answer. Staff keep it.
@@ -98,7 +98,7 @@ $back=$dnsSend(['record'=>array_replace($add,['value'=>'not a certificate author
 same([422,['value'],$count],[$back->getStatusCode(),array_keys($back->getOriginalContent()->getData()['form']['errors']),$d->operations()->count()],'The customer form refuses it on the field');
 $dom=storefrontDom($back->getContent());$help=[];foreach($dom->query('//*[@id=//input[@id="record-value"]/@aria-describedby]/*') as $line){$help[$line->getAttribute('data-caa-hint')]=trim($line->textContent);}
 same(['issue'=>$back->getOriginalContent()->getData()['form']['errors']['value'],'iodef'=>Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord::fields('CAA','iodef')['value'][1]],$help,'The refusal stands in for its own tag, and the other tag keeps its hint');
-$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>[...$form(),['type'=>'CAA','name'=>'','flags'=>'0','tag'=>'issue','value'=>'not a certificate authority!']],'preimage_digest'=>$section()['digest']]);
+$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('sheet','content'),['records'=>[...$form(),['type'=>'CAA','name'=>'','flags'=>'0','tag'=>'issue','value'=>'not a certificate authority!']],'preimage_digest'=>$section()['digest']]);
 same($count,$d->operations()->count(),'The staff editor refuses it too');
 $record=array_replace($add,['flags'=>'128','tag'=>'iodef','value'=>'mailto:dns@example.com']);
 $wire->writes=[];$dnsSend(['record'=>$record]);same('succeeded',$drive()->state,'CAA added');
@@ -107,7 +107,7 @@ same($record,$edit,'The editor reopens the saved flags, tag and full value');
 $edit['value']='mailto:admin@example.com';$dnsSend(['key'=>$key,'record'=>$edit]);same('succeeded',$drive()->state,'CAA edited');
 expect(in_array('128:iodef:mailto:admin@example.com',array_column($wire->records,'address'),true),'Changing the value preserves 128');
 $rows=$edited('CAA','mailto:staff@example.com');
-$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']]);
+$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']]);
 same('succeeded',$drive()->state,'Staff can edit CAA');
 expect(in_array('128:iodef:mailto:staff@example.com',array_column($wire->records,'address'),true),'Staff preserve flags and tag');
 $dnsSend(['key'=>$dnsKey('CAA','mailto:staff@example.com'),'do'=>'delete']);same('succeeded',$drive()->state,'CAA deleted');

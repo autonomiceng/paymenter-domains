@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
 /** Domains > Registrar requests, a List page: every request with its status, note and registrar account. */
@@ -74,11 +74,14 @@ class ListOperations extends RecordListPage
     protected function filters(): array
     {
         // A held request reads Under review, so one word picks both.
-        $words = [];
+        $words = []; $holding = (int) ($this->tableFilters['domain']['value'] ?? 0);
         foreach (array_keys(RequestFacts::STATUSES) as $key) { if ($key !== 'on_hold') { $words[$key] = RequestFacts::state(['label' => RequestFacts::STATUSES[$key][0]])->label(); } }
         return [
             Filter::select('status', 'Status', $words)->multiple()->query(fn (Builder $q, array $data): Builder => OperationQueries::status($q,
                 in_array('under_review', $data['values'] ?? [], true) ? [...$data['values'], 'on_hold'] : ($data['values'] ?? []), $this->off())),
+            // One holding, opened from its domain page. The search finds a name.
+            ...($holding === 0 ? [] : [Filter::select('domain', 'Domain', Domain::whereKey($holding)->pluck('domain', 'id')->all())
+                ->query(fn (Builder $q, array $data): Builder => filled($data['value'] ?? null) ? $q->where('domain_id', (int) $data['value']) : $q)]),
             // Every request the customer is billed for, paid or not. Complimentary requests carry a $0 receipt; DNS or nameserver changes carry none.
             Filter::toggle('paid', 'Billed to customer', fn (Builder $q): Builder => $q->where('funding_basis','paid_invoice')),
             Filter::toggle('paid_uncertainty', 'No registrar result yet', fn (Builder $q): Builder => OperationQueries::status(OperationQueries::paidUncertainty($q), PaidUncertainty::REQUEST_STATUSES, $this->off())),

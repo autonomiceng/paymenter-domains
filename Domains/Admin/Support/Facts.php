@@ -16,6 +16,9 @@ final class Facts
         $invoice=\App\Models\Invoice::find($id);
         return $invoice&&\App\Admin\Resources\InvoiceResource::canEdit($invoice)?self::url(fn()=>\App\Admin\Resources\InvoiceResource::getUrl('edit',['record'=>$id])):null;
     }
+    /** The Registrar requests list with only this holding's requests. Null without access. */
+    public static function requestsUrl(int $domain): ?string
+    { return self::url(fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource::getUrl('index',['filters'=>['domain'=>['value'=>$domain]]])); }
     /** The service's edit page, when this staff member may edit it. */
     public static function serviceUrl(int $id): ?string
     {

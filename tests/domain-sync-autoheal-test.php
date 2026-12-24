@@ -46,7 +46,6 @@ $manual=new SyncDomainRecords((int)$actor->id,(int)$d->id,$d->authority_generati
 $manual->handle($wired);
 same([1,60],[(int)$work()->tries,$work()->due_at-$clock->now()->getTimestamp()],'Manual partial read schedules automatic recovery');
 same('Sync retry scheduled',SyncDomainRecords::result($d->fresh())['title'],'Manual partial read reports automatic recovery');
-expect(in_array('Sync retry scheduled',array_column(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::entries($d->fresh()),'event'),true),'History records that manual sync scheduled automatic recovery');
 $link=route('filament.admin.resources.domains.view',['record'=>$d->id]);$bell=App\Models\Notification::class;
 $retryNotice=$bell::where('user_id',$actor->id)->where('title','Sync retry scheduled')->where('url',$link)->whereNull('read_at')->sole();
 $colleague=$bell::create(['user_id'=>staffUser([Staff::VIEW])->id,'title'=>'Sync retry scheduled','body'=>$d->domain,'url'=>$link]);

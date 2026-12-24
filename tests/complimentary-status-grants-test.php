@@ -12,7 +12,6 @@ use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccoun
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 staffPanel();
 $all=[Staff::VIEW,Staff::COSTS,'admin.domains.manage','admin.domains.fund'];
 $actor=staffUser($all)->load('role');
@@ -39,7 +38,6 @@ foreach($cases as $role=>$permissions){
     $sources=[
         'shared reason'=>static fn()=>Labels::requestStatus($op->fresh())['reason'],
         'request notice'=>static fn()=>json_encode(RequestFacts::notice($op->fresh()),JSON_THROW_ON_ERROR),
-        'history'=>static fn()=>json_encode(DomainHistory::row($op->fresh(),$d->fresh(),false),JSON_THROW_ON_ERROR),
         'status'=>static fn()=>json_encode(DomainDecisions::status($d->fresh()),JSON_THROW_ON_ERROR),
         'list page'=>static fn()=>Livewire::actingAs($actor)->test(ListOperations::class)->assertCanSeeTableRecords([$op])->html(),
         'request page'=>static fn()=>Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$op->id])->assertSuccessful()->html(),
@@ -57,5 +55,5 @@ foreach($cases as $role=>$permissions){
     }
 }
 expect($failures===[],implode("\n",$failures));
-echo "Current complimentary status costs and approval instructions respect fresh grants across list, request, history and domain status\n";
+echo "Current complimentary status costs and approval instructions respect fresh grants across list, request and domain status\n";
 $nativeSuccessful=true;

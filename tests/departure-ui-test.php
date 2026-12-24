@@ -56,10 +56,6 @@ $fresh=$d->fresh();$absenceAt=strtotime($fresh->observation['renewal_ownership']
 foreach([\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::registrar($fresh),(string)$fresh->server->name] as $fact){$check($fact!==''&&str_contains((string)$first?->textContent,$fact),'First read names the registrar and account: '.$fact);}
 $owned=null;foreach($staffDom->querySelectorAll('[data-piece="row"]') as $row){if(trim((string)$row->querySelector('.domains-panel-row-k')?->textContent)==='In registrar account'){$owned=$row;}}
 foreach([$first,$owned] as $row){$check($row?->querySelector('[wire\:key="moment-'.$absenceAt.'"]')!==null,'The row carries the absence read time');}
-$railReads=$staffDom->querySelectorAll('[data-piece="trace"] [wire\:key="moment-'.$absenceAt.'"]');
-$check($railReads->length===1,'Activity lists the absence read at its recorded time');
-$absenceRow=$railReads->item(0)?->closest('[data-domains-tone]');
-$check($absenceRow?->getAttribute('data-domains-tone')===State::UnderReview->tone(\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff)->value,'The absence read has the staff review state');
 // Nameservers and DNS records say where DNS is served while the domain is under review.
 $case=\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::staffDnsCase($fresh);$rows=[];
 foreach($staffDom->querySelectorAll('[data-piece="row"]') as $row){$rows[trim((string)$row->querySelector('.domains-panel-row-k')?->textContent)]=$row->textContent;}
@@ -183,7 +179,7 @@ require_once __DIR__.'/Support/domain-page.php';
 $dnsStopped=static function()use($d,$departer,$actor):bool{
     $page=Livewire\Livewire::actingAs($departer)->test(ViewDomain::class,['record'=>$d->id]);
     same(['view_dns'],domainPage($page->html())['dns']['actions'],'Stored DNS stays readable without a write action');
-    $page->mountAction(\Filament\Actions\Testing\TestAction::make('view_dns')->schemaComponent('relationManagerTabs.sheet','content'));
+    $page->mountAction(\Filament\Actions\Testing\TestAction::make('view_dns')->schemaComponent('sheet','content'));
     $reason=$page->instance()->getMountedAction()->getModalDescription();
     Illuminate\Support\Facades\Auth::setUser($actor);
     return $reason!==null;

@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationProjection, ObservationSchema};
@@ -44,7 +43,7 @@ $edit('Nameservers','nameservers',['nameservers'=>"ns1.third.example\nns2.third.
 $registrarDns()->assertNotified(ManagementForms::REQUESTED);$finish($last('nameservers'));
 same(1,preg_match('/^0\b.*\bEnom\b/',DomainDecisions::for($d->fresh())['DNS records']['value']),'Registration card counts DNS records and names who answers');
 same('Turn on',DomainEditActions::for($d->fresh())['rows']['Transfer lock'][0]->getLabel(),'A known lock state offers its one next step');
-$view()->callAction(TestAction::make('edit_lock')->schemaComponent('relationManagerTabs.sheet','content'))->assertNotified(ManagementForms::REQUESTED);$op=$last('lock');same(true,$op->payload['locked'],'Turn on asks for the lock');$finish($op);
+$view()->callAction(TestAction::make('edit_lock')->schemaComponent('sheet','content'))->assertNotified(ManagementForms::REQUESTED);$op=$last('lock');same(true,$op->payload['locked'],'Turn on asks for the lock');$finish($op);
 $add=['name'=>'www','type'=>'A','value'=>'8.8.4.4'];
 $before=$d->operations()->count();$edit('DNS records','dns',['records'=>[['name'=>'www','type'=>'A','value'=>'not-an-ip']]]);same($before,$d->operations()->count(),'A record with a mistake makes no request');
 $edit('DNS records','dns',['records'=>[$add]])->assertNotified(ManagementForms::REQUESTED);

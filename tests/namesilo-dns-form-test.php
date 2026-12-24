@@ -132,6 +132,6 @@ $dnsSend($new);same(['succeeded','rejected'],[$drive()->state,$steps[3]->fresh()
 $panel=Filament\Facades\Filament::getCurrentPanel();Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::registerRoutes($panel));
 app('router')->getRoutes()->refreshNameLookups();
 $count=$d->operations()->count();$rows=$form();$rows[0]['value']='192.0.2.7';$ms->during=static fn()=>throw new LoginRefused;
-$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']]);
+$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']]);
 same([null,true,$count],[$ms->during,collect(fixtureNotifications())->contains('body',RegistrarFacts::refusedLoginHelp((int)$d->server_id)),$d->operations()->count()],'A refused login names the account to fix');
 $nativeSuccessful=true;echo "namesilo-dns-form-test.php passed\n";
