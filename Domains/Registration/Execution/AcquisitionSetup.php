@@ -4,22 +4,16 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,TermSupport};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration as EnomRegistration;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
+use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, Profiles};
 /** Local purchase grammar for owner input and frozen paid preflight. */
 final class AcquisitionSetup
 {
-    public static function nameservers(string $registrar, array $servers, ?string $domain = null): array
-    {
-        return array_values($registrar === 'enom' ? EnomRegistration::nameservers($servers) : PurchaseMapping::nameservers($servers, $domain));
-    }
     /** A blank owner form can retain real hosts, or use implicit Enom defaults unless the registry requires nameservers. */
     public static function ownerDefaults(Domain $domain, Operation $op, array $servers, ?Tld $tld = null): bool
     {
         if ($servers !== []) { return true; }
-        if ($domain->registrar_key !== 'enom') { return false; }
+        if (!Profiles::of($domain->registrar_key)?->implicitNameservers) { return false; }
         if ($op->action !== 'register') { return true; }
         $tld ??= Tld::where(['server_id'=>$domain->server_id, 'tld'=>$domain->tld,
             'registrar_key'=>$domain->registrar_key, 'account_fingerprint'=>$domain->account_fingerprint])->first();
@@ -28,27 +22,14 @@ final class AcquisitionSetup
     public static function validate(Domain $domain, Operation $op, mixed $servers, bool $privacy, ?string $registrar = null): array
     {
         $registrar ??= $domain->registrar_key;
-        if (!Accounts::known($registrar)) { throw new SetupValidation(['nameservers']); }
-        if ($privacy && ($registrar === 'enom' || $domain->tld === 'us')) { throw new SetupValidation(['privacy']); }
+        $profile = Profiles::of($registrar) ?? throw new SetupValidation(['nameservers']);
+        if ($privacy && ($profile->privacy !== PrivacyMode::Free || in_array($domain->tld, $profile->privacyClosed, true))) { throw new SetupValidation(['privacy']); }
+        if ($op->action === 'transfer' && !$profile->transferCustomNameservers && $servers) { throw new SetupValidation(['nameservers']); }
         try {
-            if ($registrar === 'enom') {
-                if ($op->action === 'transfer' && $servers) { throw new \InvalidArgumentException; }
-                $servers = self::nameservers($registrar, $servers);
-            } else {
-                if ($op->action === 'transfer') { self::validateTransfer($domain, $op, 'validation-only', $privacy, $servers); }
-                else {
-                    $nexus = RegistryInputs::nameSiloNexus($domain->tld, $op->payload['registry'] ?? null);
-                    PurchaseMapping::register($domain->domain, (int) $op->term, $privacy, '1', $servers, $nexus);
-                }
-                $servers = array_map('strtolower', $servers);
-            }
+            $servers = Offers::purchaseInput($registrar, $domain->domain, $domain->tld, $op->payload['registry'] ?? null,
+                (int) $op->term, $privacy, $servers, $op->action === 'transfer' ? 'validation-only' : null);
         } catch (\InvalidArgumentException) { throw new SetupValidation(['nameservers']); }
         return ['nameservers' => $servers, 'privacy' => $privacy];
-    }
-    public static function validateTransfer(Domain $domain, Operation $op, #[\SensitiveParameter] string $code, bool $privacy, array $servers): void
-    {
-        $nexus = RegistryInputs::nameSiloNexus($domain->tld, $op->payload['registry'] ?? null);
-        PurchaseMapping::transfer($domain->domain, $code, $privacy, '1', $servers, $nexus);
     }
 
     public static function ready(Operation $op): bool
@@ -59,7 +40,7 @@ final class AcquisitionSetup
             try { self::validate($domain, $op, $servers, $op->payload['privacy'] ?? false); return true; }
             catch (SetupValidation $error) {
                 // A usable late template lets a legacy order reach its frozen-input hold.
-                return $servers === [] && $op->action === 'register' && $domain->registrar_key === 'namesilo'
+                return $servers === [] && $op->action === 'register' && Profiles::of($domain->registrar_key)?->implicitNameservers === false
                     && $error->fields === ['nameservers'] && TermSupport::valid((int) $op->term)
                     && NewDomainDns::compatibleProfile($op) !== null;
             }

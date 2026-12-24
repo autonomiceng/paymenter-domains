@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
 /** A DNS correction cannot undo registration. Keep money and contact problems separate. */
@@ -37,7 +37,7 @@ final class RegistrationDns
     public static function registrarDns(Domain $d): ?bool
     {
         $actual=ObservationProjection::nameservers($d);if ($actual?->state!=='observed') { return null; }
-        $uses=array_unique(array_map(fn($host)=>RegistrarRegistry::registrarDns($d->registrar_key,[$host]),$actual->nameservers));
+        $uses=array_unique(array_map(fn($host)=>Profiles::of($d->registrar_key)?->hostsDns([$host])??false,$actual->nameservers));
         return count($uses)===1?reset($uses):null;
     }
 }

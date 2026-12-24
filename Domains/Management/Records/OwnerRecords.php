@@ -7,7 +7,6 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, Ma
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsSequence;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
 /** Whitelist proven records; DNS/SRV/DS unknown stays absent. Glue is explicitly partial history. No I/O. */
 final class OwnerRecords
@@ -70,7 +69,7 @@ final class OwnerRecords
         if (self::primaryFailed($d)) { return null; }
         $facts=($sections??ObservationProjection::sections($d))['dns']['facts']??[];
         $inventory=$facts['sequence_preimage']??(isset($facts['records'])?['state'=>'complete','records'=>$facts['records']]:[]);
-        try { DnsSequence::records($inventory); return $inventory; } catch (\Throwable) { return null; }
+        try { return RegistrarRegistry::indexedDns($inventory); } catch (\Throwable) { return null; }
     }
     private static function primaryFailed(Domain $d): bool
     { return !DepartureChecks::suspected($d)&&($d->observation['record_failure']['identity']??null)===ObservationRecords::identity($d); }
@@ -84,7 +83,7 @@ final class OwnerRecords
         foreach (['dns','srv','ds'] as $kind) {
             try {
                 if ($kind==='dns' && RegistrarRegistry::dnsDelta($d->registrar_key)) {
-                    if ($view=self::nameSilo($d,$facts)) { ['records'=>$out['dns'],'fixed'=>$out['dns_fixed'],'digest'=>$out['dns_digest']]=DnsSequence::editor($view); }
+                    if ($view=self::nameSilo($d,$facts)) { ['records'=>$out['dns'],'fixed'=>$out['dns_fixed'],'digest'=>$out['dns_digest']]=RegistrarRegistry::dnsEditor($view); }
                     continue;
                 }
                 if (in_array($kind,['dns','srv'],true)&&($primaryFailed||!$inventory||($inventory['families'][$kind]['state']??null)!=='complete')) { continue; }

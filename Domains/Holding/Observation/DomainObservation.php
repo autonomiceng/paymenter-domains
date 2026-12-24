@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\Reconciliatio
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer,Profiles,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -54,7 +54,7 @@ final class DomainObservation
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(250)){throw new ReadDeferred('Runtime turn budget.');}
         $ctx=new RequestContext($binding,RequestOrigin::Background,$this->clock->now()->modify('+250 seconds'),new RequestBudget(25),$this->clock,$this->budget,stopOnReadFailure:true,readNameservers:true,current:$wireGuard,
             observationName:$recordEnabled && $seed->status==='active' && !$recordOverflow ? $seed->domain : null,
-            retainDiscovery:$scheduled && $recordEnabled && $binding->registrarKey==='namesilo' ? ObservationRecords::weekly($seed, $this->clock->now()) : [],
+            retainDiscovery:$scheduled && $recordEnabled && RegistrarRegistry::retainsDiscovery($binding->registrarKey) ? ObservationRecords::weekly($seed, $this->clock->now()) : [],
             observationCredential:$scheduled && empty($seed->observation['discovery_due']['contacts']) ? $credential : null);
         $snapshot=null; $transfer=TransferStatus::Unknown; $records=null; $failed=false; $recordFailed=false; $deferred=false; $failureCode=null; $failureDetail=null; $capabilities=null; $failedFamily=null;
         $recordHeld=ObservationRecords::held($seed) && !$readRecords;
@@ -86,7 +86,7 @@ final class DomainObservation
                     $port=$dedicated??$this->records?->forDomain($seed);
                     if (!$port instanceof \Paymenter\Extensions\Servers\Domains\Contracts\ObservationReader || !$port->bindsTo($binding)) { throw new \DomainException('Observation reader binding changed.'); }
                     if ($dedicated!==null) { $capabilities=$port->observationCapabilities(); }
-                    if (RegistrarRegistry::namedGlue($binding->registrarKey)) { $knownGlue=GlueRecords::known($seed,$knownGlue,$snapshot?->nameservers?->nameservers??[]); }
+                    if (Profiles::of($binding->registrarKey)?->glueByHost) { $knownGlue=GlueRecords::known($seed,$knownGlue,$snapshot?->nameservers?->nameservers??[]); }
                     $r=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest($binding,'observation:'.$seed->id,$seed->domain,'discovery',[],$seed->provider_domain_id,domainId:(int)$seed->id);
                     $records = LiveReservations::forConsumer($scheduled ? CallConsumer::Discovery : CallConsumer::Staff,
                         fn () => $port->discover($r, $ctx, $knownGlue));

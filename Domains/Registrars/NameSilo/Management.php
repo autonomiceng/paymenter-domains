@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Capabilities, Capability, PrivacyMode, RequestContext, RequestOrigin, Support,
+    AccountBinding, Capabilities, Capability, RequestContext, RequestOrigin, Support,
 };
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementPayload, ManagementRequest, ManagementResult, ManagementStopped};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationProfiles;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailed};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, Outcome, RegistrarRequest, RegistrarResult, ResponseParser};
 /** The runtime's NameSilo management: nameservers, contacts, flags, glue, DNS records and DS records. DNS records and DS
@@ -38,7 +38,7 @@ class Management extends ManagementProtocol
     public function capabilities(): Capabilities
     {
         return new Capabilities($this->binding, array_fill_keys(['nameservers','contacts','lock','privacy','auto_renew_off','auth_code_email','glue','dns','ds'], new Capability(Support::Supported))
-            + ['auth_code_display' => new Capability(Support::Unsupported)], PrivacyMode::Free);
+            + ['auth_code_display' => new Capability(Support::Unsupported)], Profile::PRIVACY);
     }
     private static function dsAction(string $action): bool { return in_array($action, ['ds_add','ds_delete'], true); }
     public function sequences(string $action): bool { return $action === 'dns' || self::dsAction($action); }
@@ -220,7 +220,7 @@ class Management extends ManagementProtocol
                 sort($actual); sort($desired); $ok = $actual === $desired; $facts = ['nameservers' => $actual]; break;
             case 'lock': $ok = $facts['locked'] === $p['locked']; $facts = ['locked' => $facts['locked']]; break;
             case 'privacy_enable': case 'privacy_disable':
-                $ok = $facts['privacy'] === ($r->action === 'privacy_enable'); $facts = ['privacy' => ['enabled' => $facts['privacy']]]; break;
+                $ok = $facts['privacy'] === ($r->action === 'privacy_enable'); $facts = ['enabled' => $facts['privacy']]; break;
             case 'auto_renew_off': $ok = $facts['auto_renew'] === false; $facts = ['auto_renew' => $facts['auto_renew']]; break;
             case 'auth_code_email': return new ManagementResult(true); // Engine requires original live email acknowledgement.
             case 'contact_profile':
@@ -332,7 +332,7 @@ class Management extends ManagementProtocol
         // The domain may have moved since the last sync. Its current host must be able to sign the zone.
         if ($r->action === 'ds_add') {
             $hosts = ManagementPayload::nameservers(array_map(fn ($row) => $row['nameserver'] ?? null, $current['nameservers'] ?? []), $r->binding->registrarKey);
-            if (RegistrarRegistry::registrarDns($r->binding->registrarKey, $hosts)) { throw new ManagementStopped('ds_unsigned'); }
+            if (Profiles::of($r->binding->registrarKey)->hostsDns($hosts)) { throw new ManagementStopped('ds_unsigned'); }
         }
         if (Ds::records($r->sequence()['preimage']) !== Ds::records(Ds::inventory($this->dsBody($r, $c)))) {
             throw new \DomainException('DS inventory changed.');

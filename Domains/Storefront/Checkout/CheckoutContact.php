@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Storefront\Checkout;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
@@ -26,9 +27,14 @@ final class CheckoutContact
         $values = $contacts['registrant'];
         $values['phone'] = ContactDetails::phoneField($values['phone'], $values['country']);
         $registrars = array_unique(array_column(array_column($lines, 'tld'), 'registrar_key'));
-        $stateRequired = in_array('namesilo', $registrars, true);
+        $stateRequired = false; $limits = ContactDetails::limits();
+        foreach ($registrars as $key) {
+            $profile = Profiles::of($key);
+            $stateRequired = $stateRequired || $profile?->stateRequired;
+            foreach ($profile?->contactLimits ?? [] as $field => $limit) { $limits[$field] = min($limits[$field], $limit); }
+        }
         return ['values' => $values, 'ready' => self::ready($registrars, $contacts), 'stateRequired' => $stateRequired,
-            'limits' => ContactDetails::limits($stateRequired ? 'namesilo' : 'enom'), 'us' => RegistryInputs::usLines($lines),
+            'limits' => $limits, 'us' => RegistryInputs::usLines($lines),
             'count' => count($lines)];
     }
 

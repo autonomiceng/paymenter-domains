@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, NameserverEvidence};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -19,7 +20,7 @@ final readonly class AcquisitionRead
 
     public static function requestedNameservers(Operation $op): ?NameserverEvidence
     {
-        if ($op->action !== 'transfer' || $op->registrar_key !== 'namesilo' || !($op->payload['nameservers'] ?? [])) {
+        if ($op->action !== 'transfer' || !Profiles::of($op->registrar_key)?->transferCustomNameservers || !($op->payload['nameservers'] ?? [])) {
             return null;
         }
         try {

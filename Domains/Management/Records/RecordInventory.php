@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Records;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 /** Stored record evidence, canonical rows and completeness. */
 final class RecordInventory
@@ -71,7 +71,7 @@ final class RecordInventory
         foreach (self::FAMILIES as $kind) {
             if (($expected[$kind]??'supported')==='unsupported') { continue; }
             $f=$record['families'][$kind]??[];$state=$f['state']??null;
-            $complete=$kind==='glue'&&RegistrarRegistry::namedGlue($registrar)
+            $complete=$kind==='glue'&&Profiles::of($registrar)?->glueByHost
                 ? !($f['read_failed']??false)&&in_array($state,$legacySave?['complete','partial']:['complete','partial','unknown'],true)
                 : $state==='complete';
             if (!$complete) { return $kind; }

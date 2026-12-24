@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Retention;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,DnsReader};
 use Paymenter\Extensions\Servers\Domains\Dns\{QuotaDnsReader,RegistryContext};
@@ -73,7 +74,7 @@ final class DepartureChecks
     /** The staff words for dnsCase(): a short title for the Nameservers row and a sentence for the DNS records row; none for our own nameservers. @return array{0:string,1:string}|null */
     public static function staffDnsCase(Domain $d): ?array
     {
-        $product=match($d->registrar_key){'enom'=>'Enom DNS','namesilo'=>'NameSilo DNSOwl',default=>null};
+        $product=Profiles::of($d->registrar_key)?->dnsName;
         return match(self::dnsCase($d)){
             'registrar'=>["Our registrar's DNS",($product?'On '.$product.', our':'On our')." registrar's DNS."],
             'other'=>self::ourHosts($d)===null?['Other nameservers','On other nameservers.']:null,
@@ -91,7 +92,7 @@ final class DepartureChecks
     private static function registryOther(Domain $d): ?bool
     {
         $registry=$d->observation['departure_check']['registry']??null;
-        $ours=match($d->registrar_key){'enom'=>'enom','namesilo'=>'namesilo',default=>null};
+        $ours=Profiles::of($d->registrar_key)?->registryName;
         if(!is_array($registry)||($registry['result']??null)!=='facts'||!is_string($registry['registrar']??null)||$ours===null){return null;}
         $listed=(string)preg_replace('/[^a-z0-9]/','',strtolower($registry['registrar']));
         return $listed===''?null:!str_contains($listed,$ours);

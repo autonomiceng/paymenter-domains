@@ -44,9 +44,6 @@
   "Registrars\\Accounts\\EnomTestManagement",
   "Registrars\\Enom\\Accounts\\EnomLive"
  ],
- "Management/Records/OwnerRecords.php": [
-  "Registrars\\NameSilo\\DnsSequence"
- ],
  "Models/Account.php": [
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
  ],
@@ -126,10 +123,6 @@
  ],
  "Registration/Checkout/RegistryInputs.php": [
   "Registrars\\NameSilo\\Api\\UsNexus"
- ],
- "Registration/Execution/AcquisitionSetup.php": [
-  "Registrars\\Enom\\Registration",
-  "Registrars\\NameSilo\\Api\\PurchaseMapping"
  ],
  "Registration/Execution/DomainOperations.php": [
   "Registrars\\Enom\\Accounts\\EnomTestCallLimit",

@@ -13,6 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{
     RequestContext, RequestOrigin, ResultReason, SendState, Support,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, DispatchSeal, ExecutionRecord};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Tests\{FakeRegistrar, FakeWriter, FakeClock};
 
 function refuses(callable $action, string $message): void
@@ -58,6 +60,24 @@ refuses(fn () => new QuoteEvidence($query, null, CostUnit::TermTotal, 'term_quot
 refuses(fn () => new Capability(Support::Unknown, [1]), 'Unverified terms advertised');
 refuses(fn () => new Capability(Support::Supported, [1, 1]), 'Duplicate terms accepted');
 refuses(fn () => new Capability(Support::Supported, ['1']), 'String capability term accepted');
+
+// Every registered key must construct the full contract, including facts added after this test.
+same(null, Profiles::of('unknown'), 'An unknown key has no profile');
+same(null, Profiles::of(null), 'No registrar selected');
+foreach (RegistrarRegistry::CREDENTIAL_KEYS as $key => $_) {
+    $profile = Profiles::of($key);
+    expect($profile !== null, $key.' has no registrar profile');
+    same(Accounts::displayName($key), $profile->name, $key.' account and profile agree');
+    expect($profile->registryName !== '' && $profile->dnsName !== '', $key.' has public registry and DNS identities');
+    same(ContactDetails::FIELDS, array_keys($profile->contactLimits), $key.' covers every contact field');
+    expect(min($profile->contactLimits) > 0 && in_array($profile->authCodeTo, ContactDetails::ROLES, true), $key.' contact rules');
+    expect($profile->hostsDns($profile->nameservers) && !$profile->hostsDns([]) && count($profile->nameservers) >= 2
+        && count($profile->nameservers) <= $profile->maxNameservers, $key.' recognizes its own delegation');
+    expect($profile->privacy !== PrivacyMode::Unknown && in_array('us', $profile->privacyClosed, true), $key.' privacy rule');
+    expect($profile->dnsTypes && $profile->dsTypes['algorithm'] && $profile->dsTypes['digest_type'], $key.' record types');
+    same($profile->separateSrv, in_array('srv', $profile->basicFamilies, true), $key.' SRV list matches discovery');
+    same($profile->letterEnding, !$profile->acceptsSuffix('ns.123'), $key.' nameserver ending');
+}
 
 foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $registrar => $privacy) {
     $account = new AccountBinding($registrar, 11, Environment::Test, 'synthetic-account');

@@ -28,7 +28,7 @@ REVERSE = ROOT/'tests/registrar-reverse-imports.json'
 NAMES = ROOT/'tests/registrar-names.json'
 PROVIDERS = ('Registrars/Enom/', 'Registrars/NameSilo/')
 # Dispatch files that build provider objects or classify their refusals. Other Dispatch files stay provider neutral.
-COMPOSITION = {'Registrars/Dispatch/Accounts.php', 'Registrars/Dispatch/Offers.php', 'Registrars/Dispatch/RegistrarFactories.php',
+COMPOSITION = {'Registrars/Dispatch/Accounts.php', 'Registrars/Dispatch/Profiles.php', 'Registrars/Dispatch/Offers.php', 'Registrars/Dispatch/RegistrarFactories.php',
                'Registrars/Dispatch/RegistrarRegistry.php', 'Registrars/Dispatch/RenewalWriter.php'}
 SHARED_CONTRACT = {'Registrars\\Contract\\CanonicalName', 'Registrars\\Contract\\LiveReservationLimit',
                    'Registrars\\Contract\\ReadFailed', 'Registrars\\Contract\\ReadRefusal', 'Registrars\\CurlExchange', 'Registrars\\CurlGroup'}
@@ -192,7 +192,7 @@ def registrar_names(root=ROOT/'Domains'):
 def name_changes(found, recorded):
     """What to do about each file whose count differs from the ledger: names to move, then entries to lower."""
     added = [f'{file} names a registrar {count} times, {recorded.get(file, 0)} allowed. Put the fact under Registrars/ '
-             'and ask Registrars/Dispatch (Accounts or RegistrarRegistry) for it.'
+             'and ask Registrars/Dispatch/Profiles::of($key) for it.'
              for file, count in found.items() if count > recorded.get(file, 0)]
     stale = [f'{file}: lower {count} to {found[file]}' if file in found else f'{file}: remove the entry'
              for file, count in recorded.items() if found.get(file, 0) < count]

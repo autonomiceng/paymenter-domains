@@ -2,6 +2,7 @@
 // Enom 444f31c snapshot/glue refresh; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit, GlueRecords, RecordInventory};
@@ -76,7 +77,7 @@ final class ObservationRecords
     /** A confirmed or refused DNS write includes a complete registrar list, but does not recheck other families. */
     public static function saveDnsReadback(Domain $d, array $facts, \DateTimeImmutable $now, array $capabilities): void
     {
-        $family=$d->registrar_key==='namesilo'?($facts['sequence_preimage']??[]):
+        $family=RegistrarRegistry::dnsDelta($d->registrar_key)?($facts['sequence_preimage']??[]):
             (isset($facts['records'])?['state'=>'complete','records'=>$facts['records']]:[]);
         $family=RecordInventory::family('dns',$family,$d->registrar_key,$d->domain);
         if ($family['state']!=='complete' || ($capabilities['families']['dns']??null)!=='supported') { return; }

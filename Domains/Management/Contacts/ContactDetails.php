@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Contacts;
 
 use App\Models\{CustomProperty, User};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 
 /** Local validation only. Provider acceptance and contact readback remain separate gates. */
 final class ContactDetails
@@ -12,11 +12,11 @@ final class ContactDetails
     public const STATE_REQUIRED_COUNTRIES = ['US', 'CA', 'AU'];
     public const ROLES = ['registrant', 'admin', 'tech', 'auxbilling'];
     public const REQUIRED_PROPERTIES = ['address', 'city', 'state', 'zip', 'country', 'phone'];
+    public const FIELD_LIMIT = 255;
     public const FIELDS = ['first_name', 'last_name', 'organization_name', 'address1', 'address2', 'city',
         'state_province', 'postal_code', 'country', 'email_address', 'phone'];
-    private const NS_LIMITS = [32, 32, 64, 128, 128, 64, 64, 16, 4, 128, 32];
-    public static function limits(string $registrar): array
-    { return array_combine(self::FIELDS, $registrar === 'namesilo' ? self::NS_LIMITS : array_fill(0, count(self::FIELDS), 255)); }
+    public static function limits(?string $registrar = null): array
+    { return Profiles::of($registrar)?->contactLimits ?? array_fill_keys(self::FIELDS, self::FIELD_LIMIT); }
 
     /** Suggested codes for the countries whose registrar validation requires them. */
     public static function stateCodes(string $country): array
@@ -46,8 +46,8 @@ final class ContactDetails
 
     public static function validate(string $registrar, #[\SensitiveParameter] mixed $contacts): array
     {
-        if (!Accounts::known($registrar)) { throw new \DomainException('Contact schema unavailable.'); }
-        $limits = self::limits($registrar); $errors = []; $clean = []; $refusals = [];
+        $profile = Profiles::of($registrar) ?? throw new \DomainException('Contact schema unavailable.');
+        $limits = $profile->contactLimits; $errors = []; $clean = []; $refusals = [];
         if (!is_array($contacts) || array_diff(array_keys($contacts), self::ROLES)) { $errors[] = 'contacts'; }
         foreach (self::ROLES as $role) {
             $input = is_array($contacts) && is_array($contacts[$role] ?? null) ? $contacts[$role] : [];
@@ -61,7 +61,7 @@ final class ContactDetails
                 }
                 $row[$field] = trim($value);
                 if ($row[$field] === '' && !in_array($field, ['organization_name', 'address2'], true)
-                    && ($field !== 'state_province' || $registrar === 'namesilo')) { $errors[] = 'contacts.'.$role.'.'.$field; }
+                    && ($field !== 'state_province' || $profile->stateRequired)) { $errors[] = 'contacts.'.$role.'.'.$field; }
             }
             $country = strtoupper($row['country']); $row['country'] = $country;
             if (!preg_match('/^[A-Z]{2}$/D', $country) || !array_key_exists($country, config('app.countries', []))) { $errors[] = 'contacts.'.$role.'.country'; }
@@ -70,8 +70,10 @@ final class ContactDetails
             $read = PhoneNumber::read($row['phone'], $country); $phone = $read->number;
             if ($phone === null) { $errors[] = 'contacts.'.$role.'.phone'; $refusals['contacts.'.$role.'.phone'] = $read->refusal; }
             else { $row['phone'] = $phone; }
-            if ($registrar === 'namesilo' && in_array($country, ['US', 'CA'], true)) {
+            if (in_array($country, $profile->stateCodeCountries, true)) {
                 if (!in_array($row['state_province'], self::stateCodes($country), true)) { $errors[] = 'contacts.'.$role.'.state_province'; }
+            }
+            if (in_array($country, $profile->localPhoneCountries, true)) {
                 if ($phone === null || !preg_match('/^\+1\.([2-9][0-9]{2}[2-9][0-9]{6})$/D', $phone, $matches)) {
                     $errors[] = 'contacts.'.$role.'.phone'; $refusals['contacts.'.$role.'.phone'] ??= PhoneNumber::TEN_DIGITS;
                 }

@@ -8,10 +8,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Registration, TransferState};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Profile as EnomProfile, TransferState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, RegistrationCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, EnomLiveActivation, EnomTestManagement, LocalAccountEnrollment, NameSiloFeatureSettings, TestCatalogue,
 };
@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 final readonly class Accounts
 {
     /** Every registrar this extension knows, by key, with the name pages show. */
-    public const NAMES = ['enom' => 'Enom', 'namesilo' => 'NameSilo'];
+    public const NAMES = ['enom' => EnomProfile::NAME, 'namesilo' => NameSiloProfile::NAME];
     private const SWITCHES = ['renewal' => EnomTestRenewal::class, 'management' => EnomTestManagement::class, 'transfer' => EnomTestTransfer::class];
     /** A renewal switch that does not fit this account or site, by environment. */
     public const RENEWAL_UNAVAILABLE = ['Live' => 'Live renewal deployment is unavailable.', 'TEST' => 'TEST renewal deployment is unavailable.'];
@@ -50,9 +50,6 @@ final readonly class Accounts
             default => false,
         };
     }
-    public static function nameserverLimit(string $registrar): int { return $registrar === 'enom' ? Registration::MAX_NAMESERVERS : PurchaseMapping::MAX_NAMESERVERS; }
-    public static function nameserverSuffix(string $registrar, string $host, bool $purchase = false): bool
-    { return $registrar !== 'namesilo' || ($purchase ? !preg_match('/\.[0-9]+$/D',$host) : (bool) preg_match('/[a-z]/',substr($host,strrpos($host,'.')+1))); }
 
     /** A retained choice remains available after deployment is turned off. */
     public function switch(string $feature): array

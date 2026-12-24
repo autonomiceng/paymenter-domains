@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, Capability, CostUnit, Discrepancy, Disposition, DomainSnapshot,
-    DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult, RenewalStatus, TransferStatus, RejectionBasis, RequestContext, ResultReason, SendState, Support};
+    DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, Query, QuoteEvidence, ReconciliationResult, RenewalStatus, TransferStatus, RejectionBasis, RequestContext, ResultReason, SendState, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
@@ -28,7 +28,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     {
         $this->binding()->requireMatch($context->binding);
         // Provider-wide paid privacy semantics survive; eligibility is a separate per-TLD read.
-        return new Capabilities($this->binding(), [], PrivacyMode::Paid);
+        return new Capabilities($this->binding(), [], Profile::PRIVACY);
     }
     public static function flag(mixed $value): ?bool
     {

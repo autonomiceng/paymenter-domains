@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 /** Display evidence only. A failed primary lookup can coexist with an earlier or later incomplete discovery. */
 final class ReadProjection
@@ -91,11 +91,11 @@ final class ReadProjection
             $saved=$d->observation['sections'][$section]??[];
             if (!ObservationProjection::matches($d,$saved)) { continue; }
             $facts=$saved['facts']??[];
-            $keep($key,$key==='locked'?($facts['locked']??null):($facts['privacy']['enabled']??$facts['enabled']??null),$saved['at']??null);
+            $keep($key,$key==='locked'?($facts['locked']??null):($facts['enabled']??null),$saved['at']??null);
         }
         $list=$proof['glue']??null; $hosts=array_map(fn($ip)=>['ip'=>$ip,'at'=>$list['at']],$list['value']??[]);
         $glue=$batch['families']['glue']??[];
-        $checked=($glue['state']??null)==='partial'&&RegistrarRegistry::namedGlue($d->registrar_key)?array_flip($glue['checked']??[]):[];
+        $checked=($glue['state']??null)==='partial'&&Profiles::of($d->registrar_key)?->glueByHost?array_flip($glue['checked']??[]):[];
         foreach (array_intersect_key($glue['records']??[],$checked) as $host=>$ip) { $hosts[$host]=['ip'=>$ip,'at'=>$glue['at']??$batch['at']]; }
         foreach ($reads??ObservationProjection::confirmedReads($d)[0] as ['op'=>$op,'read'=>$read]) {
             if (($read['confirmed']??true)!==true) { continue; }

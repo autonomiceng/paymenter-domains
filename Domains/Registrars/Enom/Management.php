@@ -10,10 +10,10 @@ use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{BalanceReads, EnomTestManagement};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls, EnomTestWriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{
-    AccountBinding, Capabilities, Capability, PrivacyMode, RequestContext, Support,
+    AccountBinding, Capabilities, Capability, RequestContext, Support,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, ReadFailure};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, ManagementCommand as M, ProtocolResult, ReadCommand as R, ResponseParser};
 final class Management extends ManagementProtocol
 {
@@ -35,7 +35,7 @@ final class Management extends ManagementProtocol
     public function observationCapabilities(): array
     { return RegistrarRegistry::observationCapabilities($this->binding->registrarKey); }
     public function capabilities(): Capabilities
-    { return new Capabilities($this->binding, array_fill_keys(['nameservers','contacts','lock','privacy','dns','ds','glue','auto_renew_off','auth_code_email'],new Capability(Support::Supported))+['auth_code_display'=>new Capability(Support::Unsupported)],PrivacyMode::Paid); }
+    { return new Capabilities($this->binding, array_fill_keys(['nameservers','contacts','lock','privacy','dns','ds','glue','auto_renew_off','auth_code_email'],new Capability(Support::Supported))+['auth_code_display'=>new Capability(Support::Unsupported)],Profile::PRIVACY); }
     public function validate(string $action, #[\SensitiveParameter] array $payload, string $name): array { return ManagementInput::validate($action,$payload,$name); }
     protected function origin(RequestContext $context, string $command): string { return WireEnvironment::from($this->binding->environment->value)->origin(); }
     protected function readCommands(): array { return array_map(fn($c)=>$c->value,[R::Info,R::Nameservers,R::Contacts,R::Lock,R::Privacy,R::Renewal,R::Hosts,R::Srv,R::Ds,R::HostStatus,R::Balance,R::Order]); }
@@ -180,7 +180,13 @@ final class Management extends ManagementProtocol
         $cmd=match($a){'nameservers'=>R::Nameservers,'contacts'=>R::Contacts,'lock'=>R::Lock,'auto_renew_off'=>R::Renewal,'dns'=>R::Hosts,'srv'=>R::Srv,'ds_add','ds_delete'=>R::Ds,default=>str_starts_with($a,'privacy_')?R::Privacy:(str_starts_with($a,'glue_')?R::HostStatus:null)};
         if(!$cmd){return new ManagementResult($a==='auth_code_email');} $v=$this->get($r,$c,$cmd,$cmd===R::HostStatus?['CheckNSName'=>$p['host']]:null);
         if($cmd!==R::HostStatus&&$v->status!=='success'){return new ManagementResult(false);}
-        if($a==='nameservers'){$actual=ManagementRead::nameservers($v);$desired=$p['nameservers'];sort($actual);sort($desired);$ok=($p['use_default']??false)===true?ManagementRead::defaultDns($actual):($actual===$desired||ManagementRead::defaultDns($actual)&&ManagementRead::defaultDns($desired));$facts=['nameservers'=>$actual];}
+        if ($a==='nameservers') {
+            $profile=Profiles::of($this->binding->registrarKey);
+            $actual=ManagementRead::nameservers($v); $desired=$p['nameservers']; sort($actual); sort($desired);
+            $ok=($p['use_default']??false)===true ? $profile->hostsDns($actual)
+                : ($actual===$desired || $profile->hostsDns($actual) && $profile->hostsDns($desired));
+            $facts=['nameservers'=>$actual];
+        }
         elseif($a==='lock'){$state=Driver::flag($v->value('reg-lock'));$ok=$state===$p['locked'];$facts=['locked'=>$state];}
         elseif($a==='auto_renew_off'){$one=Driver::flag($v->value('auto-renew',$v->value('renewname')));$two=$v->value('renewname');$ok=$one===false&&($two===null||Driver::flag($two)===false);$facts=['auto_renew'=>$one];}
         elseif($a==='contacts'){

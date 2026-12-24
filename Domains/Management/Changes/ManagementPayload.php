@@ -2,7 +2,8 @@
 // Enom 444f31c DomainManager validation; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RegistrarProfile;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord;
 class ManagementPayload
@@ -37,10 +38,11 @@ class ManagementPayload
     }
     public static function nameservers(#[\SensitiveParameter] array $hosts,?string $registrar=null): array
     {
-        if(!array_is_list($hosts)||count($hosts)<2||count($hosts)>Accounts::nameserverLimit('namesilo')){throw new \DomainException('Invalid nameservers.');}
+        if(!array_is_list($hosts)||count($hosts)<2||count($hosts)>Profiles::MAX_NAMESERVERS){throw new \DomainException('Invalid nameservers.');}
         $out=[];foreach($hosts as $host){$host=strtolower(rtrim(self::text($host,254),'.'));if(!filter_var($host,FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME)||!str_contains($host,'.')||in_array($host,$out,true)){throw new \DomainException('Invalid nameserver.');}$out[]=$host;}
-        if (count($out)>Accounts::nameserverLimit($registrar??'')) { throw new \DomainException('Enom nameserver limit.'); }
-        foreach ($out as $host) { if (!Accounts::nameserverSuffix($registrar??'',$host)) { throw new \DomainException('Invalid nameserver host.'); } }
+        $profile=Profiles::of($registrar);
+        if (count($out)>($profile?->maxNameservers??Profiles::MAX_NAMESERVERS)) { throw new \DomainException('Enom nameserver limit.'); }
+        foreach ($out as $host) { if ($profile?->acceptsSuffix($host)===false) { throw new \DomainException('Invalid nameserver host.'); } }
         return $out;
     }
     public static function text(#[\SensitiveParameter] mixed $v, int $limit): string
@@ -55,7 +57,7 @@ class ManagementPayload
     public static function ds(#[\SensitiveParameter] array $r, ?string $registrar = null): array
     {
         $a = self::integer($r['algorithm'] ?? null); $t = self::integer($r['digest_type'] ?? null); $d = strtoupper(self::text($r['digest'] ?? '', 96));
-        $taken = $registrar === null ? null : RegistrarRegistry::dsTypes($registrar);
+        $taken = $registrar === null ? null : (Profiles::of($registrar)?->dsTypes ?? RegistrarProfile::COMMON_DS);
         if ($taken && (!in_array($a, $taken['algorithm'], true) || !in_array($t, $taken['digest_type'], true)) || !ctype_xdigit($d) || strlen($d) !== (self::DIGEST_LENGTHS[$t] ?? null)) { throw new \DomainException('Unsupported DS tuple.'); }
         return ['algorithm' => $a, 'digest_type' => $t, 'digest' => $d, 'key_tag' => self::integer($r['key_tag'] ?? null)];
     }

@@ -3,9 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Records;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionSetup;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, Profiles};
 use App\Models\User;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
@@ -106,7 +105,7 @@ final class SiteDnsDefault
     public static function serves(string $registrar): bool
     {
         $p=self::profile();
-        try{return $p!==null && AcquisitionSetup::nameservers($registrar,$p->nameservers)!==[];}catch(\InvalidArgumentException){return false;}
+        try{return $p!==null && Offers::purchaseNameservers($registrar,$p->nameservers)!==[];}catch(\InvalidArgumentException){return false;}
     }
     /** The staff fix when new registrations have no nameservers they can send. */
     public static function fix(bool $canEdit): string
@@ -116,9 +115,9 @@ final class SiteDnsDefault
     private static function rule(array $nameservers): ?string
     {
         foreach(Account::orderBy('registrar_key')->distinct()->pluck('registrar_key') as $registrar){
-            try{AcquisitionSetup::nameservers($registrar,$nameservers);}
+            try{Offers::purchaseNameservers($registrar,$nameservers);}
             catch(\InvalidArgumentException){
-                $max=Accounts::nameserverLimit($registrar);$label=Accounts::displayName($registrar)??'NameSilo';
+                $profile=Profiles::of($registrar);$max=$profile?->maxNameservers??Profiles::MAX_NAMESERVERS;$label=$profile?->name??'NameSilo';
                 return count($nameservers)<2||count($nameservers)>$max?$label.' takes 2 to '.$max.' nameservers.':$label.' needs valid nameserver hostnames.';
             }
         }

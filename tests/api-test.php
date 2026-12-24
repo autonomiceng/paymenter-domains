@@ -5,7 +5,7 @@ require __DIR__.'/bootstrap.php';
 // Exercise redaction even when the host includes arguments in exception traces.
 ini_set('zend.exception_ignore_args', '0');
 
-use Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionSetup;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, Outcome, RegistrarClient,
     RegistrarRequest as Request, PurchaseMapping as Purchase, ResponseParser, RejectionScope, RequestContext, Transport, TransportResponse, UsNexus, CurlTransport};
 
@@ -284,12 +284,12 @@ same('C11', Purchase::register('example.us', 1, false, '123', $ns, $nexus)->para
 same('P3', Purchase::transfer('example.us', 'synthetic-auth', false, '123', $ns, $nexus)->parameters()['usap'], '.us purpose mapped');
 // The Domains catalogue decides which endings are sold, so checkout and every mapping take any ending the account sells.
 foreach (['fixture.test', 'fixture.co.test'] as $name) {
-    same($ns, AcquisitionSetup::nameservers('namesilo', $ns, $name), 'Checkout nameserver check accepts a sold ending');
+    same($ns, Offers::purchaseNameservers('namesilo', $ns, $name), 'Checkout nameserver check accepts a sold ending');
     $register = Purchase::register($name, 2, false, '123', $ns);
     same(['registerDomain', $name, 2], [$register->command, $register->parameters()['domain'], $register->parameters()['years']], 'Sold ending registers');
     same($name, Purchase::transfer($name, 'synthetic-auth', false, '123', $ns)->parameters()['domain'], 'Sold ending transfers');
     same($name, Purchase::renew($name, 1, false)->parameters()['domain'], 'Sold ending renews');
-    $inZone = throws(fn () => AcquisitionSetup::nameservers('namesilo', ['ns1.'.$name, 'ns2.example.net'], $name), 'In-zone nameservers refused');
+    $inZone = throws(fn () => Offers::purchaseNameservers('namesilo', ['ns1.'.$name, 'ns2.example.net'], $name), 'In-zone nameservers refused');
     same('Purchase nameservers must be outside the purchased domain.', $inZone->getMessage(), 'Nameserver refusal names its own cause');
 }
 foreach ([fn () => Purchase::register('example.us', 1, false, '123', $ns),
