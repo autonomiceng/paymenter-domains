@@ -223,7 +223,7 @@ final class RecordFamilies
         // Enom keeps a DNS list for every domain, and a domain can leave its registrar's nameservers before the next read. Nothing on the
         // internet uses that list then, so nobody reads it as the domain's records.
         $servers=$readable?ObservationProjection::nameservers($d):null;$host=$hosting=null;
-        if($servers?->state==='observed'){$host=Profiles::of($d->registrar_key)?->hostsDns($servers->nameservers)?'registrar':self::dnsHost($d,$servers->nameservers);$hosting=self::hosting($d);}
+        if($observed=$servers?->state==='observed'){$status['settings']['nameservers']['facts']['nameservers']=$servers->nameservers;$host=Profiles::of($d->registrar_key)?->hostsDns($servers->nameservers)?'registrar':self::dnsHost($d,$servers->nameservers);$hosting=self::hosting($d);}
         if ($hosting) { $status['hosting']=$hosting; }
         if($host!==null&&$host!=='registrar'){
             foreach(['dns','srv'] as $kind){$status['families'][$kind]=['expectation'=>'unsupported','state'=>'unknown','records'=>[],'last_good'=>null]+$status['families'][$kind];}
@@ -248,8 +248,9 @@ final class RecordFamilies
                     ...($kind==='dns'?['host'=>$host,'moving'=>$moving,'places'=>$moving?[]:self::places($host,self::serves($hosting),ManagementNameservers::registrar($d)),'hosting'=>$hosting?->id,'suspended'=>$hosting?->status===Service::STATUS_SUSPENDED,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),'note'=>$note];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}
-                if($kind==='glue'){ $rows[$index]['hosts']=array_keys($f['records']??[]); }
-                if($kind==='nameservers'){ $rows[$index]['hosts']=$f['facts']['nameservers']??[]; }
+                // The names we can stand behind: the nameservers that answer, or a full read's.
+                if($kind==='glue'){ $rows[$index]['hosts']=$state==='complete'?array_keys($f['records']??[]):[]; }
+                if($kind==='nameservers'){ $rows[$index]['hosts']=$observed||$state==='complete'?$f['facts']['nameservers']??[]:[]; }
                 if($limited){
                     $rows[$index]+=['limited'=>true,'known_glue'=>$f['records']];
                     if(!$failed){$rows[$index]['confirmed']=ReadProjection::confirmed($d,$now,$reads)['glue']??null;}

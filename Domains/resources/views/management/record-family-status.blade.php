@@ -4,7 +4,7 @@
     $quiet = !$staff && $family['state'] === 'complete' && !($family['read_failed'] ?? false);
 @endphp
 <span data-record-family="{{ $family['kind'] }}">
-@if (!$quiet || (($asValue ?? false) && empty($family['hosts'])))
+@if (!$quiet || ($asValue ?? false))
     {{ \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::value($family, $reader, $shownReads ?? []) }}
 @endif
 </span>

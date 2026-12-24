@@ -95,6 +95,13 @@ same([1,true],[($at=$met('ns3.'.$name))->length,str_contains((string)$at->item(0
 $left=$render($g=$domain(['departureSuspected'=>true,'management'=>$management(['glue'=>['records'=>[['host'=>'ns1.'.$name,'ip'=>'192.0.2.10']]]])]),$summary($g));$glue=domainPage($left)['glue'];
 expect(str_contains($glue['text'],'ns1.'.$name)&&str_contains($glue['text'],'192.0.2.10'),'The saved glue host and its address show while a departure is checked');
 same([[],null,true,false],[$glue['links'],$glue['opens'],$glue['blocked'],str_contains($left,'/manage/glue_')],'Nothing there can change it');
+// While changes are paused the last read is all the page has: it names what it knows, counts what it can only count, and leaves no row blank.
+$held=static fn(array $hosts,?array $owner):array=>$read(\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($domain(['registrar'=>'Enom','management'=>[],'changesUnavailable'=>true,'owner'=>$owner]),['registrar_key'=>'enom','notice'=>null,'last_complete_at'=>null,'current_read'=>true,'settings'=>[],'families'=>['glue'=>[]],
+    'rows'=>[['kind'=>'nameservers','label'=>'Nameservers','state'=>'complete','count'=>2,'counted'=>'2 nameservers','hosts'=>$hosts],['kind'=>'contacts','label'=>'Contacts','state'=>'complete','count'=>4,'counted'=>'4 contacts'],['kind'=>'glue','label'=>'Glue records','state'=>'complete','count'=>1,'counted'=>'1 record','hosts'=>['ns1.'.$name]]]]));
+$rows=$held(['ns1.host.example','ns2.host.example'],['name'=>'Jane Doe','email'=>'jane@example.com']);
+same([true,true,true],[str_contains($rows['nameservers']['text'],'ns1.host.example ns2.host.example'),str_contains($rows['contacts']['text'],'Jane Doe'),str_contains($rows['glue']['text'],'ns1.'.$name)],'Paused changes: known names show');
+same([[2],[4]],[($rows=$held([],null))['nameservers']['counts'],$rows['contacts']['counts']],'Paused changes: a count shows when it is all we know');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->value,$read($domain(['departureSuspected'=>true,'management'=>$management(['nameservers'=>['current'=>null]])]))['nameservers']['state'],'A departure check with no nameservers read says so');
 // An unread family can still have saved values. Hiding empty rows must retain those values, without granting edits.
 $unreadRow=static function(string $cap,array $values=[])use($domain):?array{
     $family=['kind'=>$cap,'state'=>'unknown','value'=>'Unknown','at'=>null,'last_good_at'=>null,'customer'=>''];

@@ -119,6 +119,8 @@ $saved=$d->fresh()->observation;$newer=$saved;
 $newer['sections']['nameservers']=['name'=>$d->domain,'generation'=>$d->authority_generation,'account_fingerprint'=>$d->account_fingerprint,'operation_key'=>'moved-ns','at'=>$clock->now()->format(DATE_ATOM),'facts'=>['nameservers'=>['ns1.moved.example.net','ns2.moved.example.net']]];
 $d->fresh()->update(['observation'=>$newer]);same($beside=[['other',true],['ours',false],['registrar',false]],$step(),'A confirmed move to other nameservers puts the other provider first before the next full read, and active hosting keeps our place');
 same([null,['ours',false,['/panel/'.$d->domain]]],[($moved=domainPage($customer())['dns'])['opens'],$moved['places'][1]],'While another provider answers, active hosting still offers its control panel, not in use');
+$read=array_column(\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['nameservers'];
+same([$there=$newer['sections']['nameservers']['facts']['nameservers'],count($there)],[$read['hosts'],$read['count']],'The nameservers row names the ones that answer, not those of the last full read');
 $newer['record_failure']=['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$clock->now()->format(DATE_ATOM),'code'=>'read_failed'];
 $d->fresh()->update(['observation'=>$newer]);same($beside,$step(),'A failed read keeps the places for the nameservers in use');
 $own=$saved;$own['sections']['nameservers']=['operation_key'=>'own-ns','facts'=>['nameservers'=>Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($d->registrar_key)->nameservers]]+$newer['sections']['nameservers'];
