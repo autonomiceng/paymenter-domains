@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Offers, Profiles};
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferNameservers;
 /** Local purchase grammar for owner input and frozen paid preflight. */
 final class AcquisitionSetup
 {
@@ -36,7 +37,9 @@ final class AcquisitionSetup
     {
         if (!in_array($op->action,['register','transfer'],true)) { return true; }
         try {
-            $domain = $op->domain; $servers = $op->payload['nameservers'] ?? [];
+            if (TransferNameservers::reason($op) !== null) { return false; }
+            // Nameservers a transfer keeps are read when it is sent, so the rest of the order is checked with valid ones in their place.
+            $domain = $op->domain; $servers = TransferNameservers::kept($op) ? Profiles::of($op->registrar_key)->nameservers : $op->payload['nameservers'] ?? [];
             self::validate($domain, $op, $servers, $op->payload['privacy'] ?? false); return true;
         } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
     }

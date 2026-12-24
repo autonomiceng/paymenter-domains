@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, NameserverEviden
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ReadToken;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 
 /** Locked snapshot for a read of the original acquisition. */
 final readonly class AcquisitionRead
@@ -20,11 +21,9 @@ final readonly class AcquisitionRead
 
     public static function requestedNameservers(Operation $op): ?NameserverEvidence
     {
-        if ($op->action !== 'transfer' || !Profiles::of($op->registrar_key)?->transferCustomNameservers || !($op->payload['nameservers'] ?? [])) {
-            return null;
-        }
+        if ($op->action !== 'transfer' || !Profiles::of($op->registrar_key)?->transferCustomNameservers) { return null; }
         try {
-            return NameserverEvidence::requested($op->payload['nameservers'], 'transfer_request',
+            return NameserverEvidence::requested(RegistrationDns::ordered($op), 'transfer_request',
                 $op->acquisitionAttemptFacts()->sealedAt);
         } catch (\Throwable) {
             return null;

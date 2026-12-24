@@ -19,7 +19,7 @@ foreach ([0,1] as $i) {
     $serialized=strtolower(json_encode($dto));
     foreach(['fingerprint','server_id','provider_order','profile_id','wholesale','syntheticonly']as$secret){expect(!str_contains($serialized,$secret),'Safe owner DTO: '.$secret);}
     foreach(['show','setup','code']as$page){
-        if ($page==='setup' && !$i) { try { $controller->setup($request($user),$d->id); expect(false,'No empty transfer setup step'); } catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(404,$e->getStatusCode(),'No-op setup has no page'); } }
+        if ($page==='setup') { try { $controller->setup($request($user),$d->id); expect(false,'No empty transfer setup step'); } catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(404,$e->getStatusCode(),'No-op setup has no page'); } }
         else { $html=$controller->$page($request($user),$d->id)->render();expect(str_contains($html,$d->domain),'Native controller real Blade page '.$page); same(0,storefrontDom($html)->query('//*[contains(@class,"domains-testbar")]')->length,'No owned page has a test banner; the Test tag marks it: '.$page); same(0,storefrontDom($html)->query('//span[contains(@class,"domains-demo-tag--test")]')->length,'Every account here is Test, so the store says Test once and the domain has no tag of its own: '.$page); }
         foreach([$d->id,999999]as$id){try{$controller->$page($request($other),$id);expect(false,'Foreign and missing locator refused');}catch(Illuminate\Database\Eloquent\ModelNotFoundException){}}
     }

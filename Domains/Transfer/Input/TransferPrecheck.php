@@ -38,6 +38,9 @@ final readonly class TransferPrecheck
         foreach ($days as $day) { if (!is_int($day) || $day < 0 || $day > 365) { throw new \DomainException(self::LOCK_POLICY_INVALID); } }
         return $days;
     }
+    /** The nameservers the registry lists now, or null when it gives no whole list. */
+    public function nameservers(string $name, \DateTimeImmutable $now): ?array
+    { return $this->rdap->precheck($name, today: $now)['nameservers'] ?? null; }
     public function check(string $name, SaleSelection $s, RegistrarDriver $driver, RequestContext $context): array
     {
         CanonicalName::parse($name, [$s->tld]); $days = self::rules($s);
@@ -50,6 +53,6 @@ final readonly class TransferPrecheck
         if (!$rdap['allowed']) { throw new TransferRestriction($rdap['code'], isset($rdap['retry_at']) ? new \DateTimeImmutable($rdap['retry_at']) : null, $days, $rdap['registrar_locked'] ?? false); }
         // A public restriction can explain a refusal, but never replaces positive registrar eligibility.
         WriteMoney::requireRead($driver->binding(), availability: $r); WriteMoney::requireAvailable($r, transfer: true);
-        return ['rules' => $days, 'rdap_unchecked' => $rdap['warning'] !== null, 'base_expiry' => $rdap['expires_at']];
+        return ['rules' => $days, 'rdap_unchecked' => $rdap['warning'] !== null, 'base_expiry' => $rdap['expires_at'], 'nameservers' => $rdap['nameservers'] ?? null];
     }
 }

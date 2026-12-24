@@ -37,7 +37,7 @@ final class CorrectionWork
                 foreach($required as $section){
                     $inputs=match($section){
                         'auto_renew'=>[['auto_renew_off',[]]],
-                        'nameservers'=>[['nameservers',['nameservers'=>$original->payload['nameservers']??[]]]],
+                        'nameservers'=>[['nameservers',['nameservers'=>RegistrationDns::ordered($original)]]],
                         'contacts'=>array_merge(...array_map(fn($role)=>array_map(fn($action)=>[$action,['role'=>$role,'contact'=>$original->payload['contacts'][$role]??[]]],$driver->contactCorrectionActions()),ContactDetails::ROLES)),
                         // Never turn off protection on the customer's behalf.
                         'privacy'=>self::privacy($original,$d,$driver),

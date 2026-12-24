@@ -82,6 +82,7 @@ final class DomainOperations
             try {
                 $this->writer->requireEnabled(\Paymenter\Extensions\Servers\Domains\Data\Action::from($route->action));
                 // Missing/invalid owner setup is not an acquisition attempt or a rate reservation.
+                if ($this->preflight instanceof TransferPreflight) { $route = $this->preflight->readNameservers($route, $entry); }
                 if ($this->writer instanceof RegistrationBridge && !AcquisitionSetup::ready($route)) {
                     return $expired ? $this->claims->holdUnclaimed($id, 'claim_authority_invalid') : $route;
                 }

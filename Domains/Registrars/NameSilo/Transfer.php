@@ -24,7 +24,7 @@ final class Transfer extends TransferProtocol
     public function usesProfilePolicy(?RegistrationProfiles $profiles, WriteAcceptance $accepted): bool
     { return $this->profiles === $profiles && $accepted->usesProfiles($this->profiles); }
     protected function purchaseReservation(Operation $op,DispatchReadiness $ready): array
-    { $m=$this->mapping($ready->query,$op->payload,$op->operation_key,OperationClaims::payloadDigest($op));return [$m->command,$m->parameters()]; }
+    { $m=$this->mapping($ready->query,$ready->payload($op->payload),$op->operation_key,OperationClaims::payloadDigest($op));return [$m->command,$m->parameters()]; }
     private function mapping(Query $query,#[\SensitiveParameter] array $payload,string $key,string $digest): PurchaseMapping
     {
         $roles = $this->profiles->wireRoles($key, $digest);

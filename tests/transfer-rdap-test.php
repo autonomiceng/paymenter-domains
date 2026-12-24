@@ -17,7 +17,7 @@ foreach ([[CURLE_RECV_ERROR, 200], [CURLE_RECV_ERROR, 0], [CURLE_RECV_ERROR, 503
     verify($completedStatus->invoke(null, false, $errno, $status, '{}') === null, 'Transport failure accepted: '.$errno.' / '.$status);
 }
 $now = new DateTimeImmutable('2026-10-17T12:00:00Z');
-$body = ['objectClassName' => 'domain', 'ldhName' => 'example.com', 'status' => ['active'], 'events' => [
+$body = ['objectClassName' => 'domain', 'ldhName' => 'example.com', 'status' => ['active'], 'nameservers' => [['ldhName' => 'NS1.EXAMPLE.NET.'], ['ldhName' => 'ns2.example.net']], 'events' => [
     ['eventAction' => 'registration', 'eventDate' => '2020-01-01T00:00:00Z'],
     ['eventAction' => 'expiration', 'eventDate' => '2027-01-01T00:00:00Z'],
 ]];
@@ -32,7 +32,7 @@ function lookup(array $body, ?DateTimeImmutable $now = null, int $created = 60, 
     return $rdap->precheck('example.com', $created, $transferred, $now ?? new DateTimeImmutable('2026-10-17T12:00:00Z'));
 }
 $result = lookup($body);
-verify($result === ['allowed' => true, 'code' => null, 'warning' => null, 'expires_at' => '2027-01-01', 'registrar_locked' => false], 'Valid lookup failed.');
+verify($result === ['allowed' => true, 'code' => null, 'warning' => null, 'expires_at' => '2027-01-01', 'registrar_locked' => false, 'nameservers' => ['ns1.example.net', 'ns2.example.net']], 'Valid lookup failed.');
 verify($requests === ['https://data.iana.org/rdap/dns.json', 'https://rdap.example.com/domain/example.com'], 'Lookup ignored the bootstrap/name endpoint.');
 $locked = $body; $locked['status'] = ['active', 'clientTransferProhibited']; $lockedResult = lookup($locked);
 verify(!$lockedResult['allowed'] && $lockedResult['code'] === 'transfer_locked' && $lockedResult['registrar_locked'] === true, 'Registrar lock was not reported.');

@@ -59,6 +59,12 @@ UseCreditCard=no and all four frozen contact roles; custom DNS/privacy are held.
 NameSilo transferDomain uses a fresh non-default four-role profile, explicit privacy
 and auto_renew=0, required external nameservers and opaque encoded auth bytes.
 
+The nameservers are the registry's RDAP list from the last read before the seal, saved in the attempt's
+`transfer_admission`. A list from an earlier run is never sent. `TransferNameservers` also reads before the first
+claim, at most every 15 minutes, because a claim closes setup. Without a list NameSilo takes, nothing is claimed, the
+customer is asked with the reason, and a later answer sends the order. The customer's own list is in the payload and
+wins. An ending without public RDAP always asks. Enom keeps the nameservers by itself and is sent none.
+
 Paid waiting transfers with complete inputs can be explicitly executed. The
 original verified paid_at must exist; existing saved codes remain usable after the
 edit cutoff. Missing codes remain editable, without an attempt or account write-slot reservation. Two unlocked fresh

@@ -9,6 +9,9 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
 /** A DNS correction cannot undo registration. Keep money and contact problems separate. */
 final class RegistrationDns
 {
+    /** The nameservers the order asked the registrar for: a transfer's are saved with the attempt that sent them. */
+    public static function ordered(Operation $op): array
+    { return $op->acquisitionAttempt()?->transferAdmission()['nameservers'] ?? $op->payload['nameservers'] ?? []; }
     public static function corrections(Operation $op,array $observed=[]): array
     {
         $sections=$observed;
