@@ -32,7 +32,8 @@ DB::table('domains_accounts')->update(['registrar_key'=>'enom']);same(2,$helpRow
 DB::table('domains_accounts')->limit(1)->update(['registrar_key'=>'namesilo']);same(3,$helpRows($shown=$help()),'A NameSilo account adds its contact row');
 // The help shows the scheduler's own timings, so the page can't drift from the code.
 foreach([...\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries::WAITS,\Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits::WAIT_DAYS*86400] as $wait){
-    expect(str_contains($shown,\Paymenter\Extensions\Servers\Domains\Presentation\Fact::waits([$wait])->text),'The help shows the wait of '.$wait.' seconds');}
+    // A digit before the wait would make it another wait: "4 hours" is not found inside "24 hours".
+    expect(preg_match('/(?<!\d)'.preg_quote(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::waits([$wait])->text,'/').'/',$shown)===1,'The help shows the wait of '.$wait.' seconds');}
 foreach($registrars as $id=>$key){DB::table('domains_accounts')->where('id',$id)->update(['registrar_key'=>$key]);}
 foreach (['under_review'=>[$ops[0]], 'in_progress'=>[], 'failed'=>[$ops[2]], 'completed'=>[$ops[1]]] as $name=>$yes) {
     echo 'Filter '.$name."\n"; $p=Livewire::actingAs($viewer)->test(ListOperations::class)->filterTable('status',[$name]);

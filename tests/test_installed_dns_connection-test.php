@@ -61,9 +61,9 @@ $twelve=$make(12);$select($twelve,$enomRule);
 // Edit needs the policy right and the right to change the default; the writer refuses the rest too.
 $all=array_keys(Staff::permissions());
 foreach(['view only'=>[Staff::VIEW],'no domain policy'=>array_values(array_diff($all,[Staff::POLICY])),'no site DNS default'=>array_values(array_diff($all,[SiteDnsDefault::MANAGE])),'full'=>$all] as $case=>$grants){
-    $user=staffUser($grants);$dns=$row($user);
+    $user=staffUser($grants);$page=Livewire::actingAs($user)->test(DomainSettings::class);$dns=settingsRowValue($page->html(),'Default nameservers');
     expect(str_contains($dns['text'],$twelve->name),'Every staff member sees the default: '.$case);
-    same($case==='full',str_contains($dns['text'],'Edit'),'The row offers Edit only with full rights: '.$case);
+    $case==='full'?$page->assertActionVisible(siteAction('siteDefault')):$page->assertActionDoesNotExist(siteAction('siteDefault'));
     if($case==='full'){continue;}
     try{SiteDnsDefault::save($user,$thirteen->id);expect(false,'The writer refuses without edit rights: '.$case);}
     catch(Symfony\Component\HttpKernel\Exception\HttpException $error){same(403,$error->getStatusCode(),'The writer refuses without edit rights: '.$case);}

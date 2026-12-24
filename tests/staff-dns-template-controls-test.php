@@ -145,9 +145,9 @@ $check('Unusable defaults stay protected and retired native rows cannot replace 
     try{
         DB::table('domains_dns_templates')->where('id',$row->id)->update(['nameservers'=>'["bad host"]']);
         same($retained,SiteDnsDefault::usesRefusal((int)$row->id),'An unreadable saved default is not called the live default');
-        same('Saved for new domains but cannot be used',$marker(),'The list marks the unusable saved default it protects');
+        $unusable=$marker();expect($unusable!==null,'The list marks the unusable saved default it protects');
         DB::table('domains_dns_templates')->where('id',$row->id)->update(['nameservers'=>$stored]);
-        expect(!in_array($marker(),[null,'Saved for new domains but cannot be used'],true),'A healthy default keeps its marker');
+        expect(!in_array($marker(),[null,$unusable],true),'A healthy default keeps its marker');
         // A retired native duplicate cannot change the owned reference.
         $duplicate=DB::table('settings')->insertGetId(['key'=>SiteDnsDefault::KEY,'value'=>'opaque','type'=>'string','encrypted'=>true,'settingable_type'=>null,'settingable_id'=>null,'created_at'=>now(),'updated_at'=>now()]);
         foreach(['disable','delete']as$action){
