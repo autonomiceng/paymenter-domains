@@ -117,7 +117,7 @@ $newer['record_failure']=['identity'=>ObservationRecords::identity($d->fresh()),
 $d->fresh()->update(['observation'=>$newer]);same($external,$step(),'A failed read keeps the step for the nameservers in use');
 $own=$saved;$own['sections']['nameservers']=['operation_key'=>'own-ns','facts'=>['nameservers'=>Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($d->registrar_key)->nameservers]]+$newer['sections']['nameservers'];
 $d->fresh()->update(['observation'=>$own]);$atRegistrar=$staffDns();
-same([[0],false],[$atRegistrar['counts'],in_array($atRegistrar['value'],[$external,Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company()],true)],'The registrar answers: the row counts the records in use and names nobody else');
+same('0 records at NameSilo',$atRegistrar['value'],'The registrar answers: the row counts the records in use and names the registrar');
 $d->fresh()->update(['observation'=>$saved]);
 $ds='//*[@data-domains-key="ds"]|//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]';
 expect($linked($hosting,'/panel/'.$d->domain)->query($ds)->length>0,'Active hosting can enable DNSSEC');
