@@ -210,7 +210,12 @@ $storeNs($active,['ns1.example.net','ns2.example.net','ns3.example.net']);
 same(['ns1.example.net','ns2.example.net','ns3.example.net'],$value($active,'Nameservers'),'Stored nameservers in order');
 same(false,DomainDecisions::for($active->fresh())['Nameservers']['demo'],'Ordinary nameservers have no Demo tag');
 same($before+1,$queries($active->fresh()),'Read nameservers add one query, for the hosting that could keep the records: the default ones are already read');
-$shown=domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html());
+$shown=domainPage($staffHtml=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html());
+// Each row the customer's page explains has the same "?" here, with the customer's line (OwnerHelp).
+$help=\Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::class;$staffDom=new DOMDocument;@$staffDom->loadHTML('<?xml encoding="utf-8" ?>'.$staffHtml);$marks=new DOMXPath($staffDom);$helped=[];
+foreach($help::SECTIONS as $row=>$anchor){$key=strtr($row,'-','_');if(isset($shown[$key])){$helped[$key]=$marks->query('//*[@data-domains-key="'.$key.'"]//*[contains(@class,"domains-help")]')->length;}}
+same([true,array_fill_keys(array_keys($helped),1)],[count($helped)>=5,$helped],'Every explained row on the staff page has one "?"');
+expect(str_contains((string)$marks->query('//*[@data-domains-key="lock"]//*[contains(@class,"domains-help")]/@x-tooltip')->item(0)?->value,$help::SUMMARIES['transfer-lock']),'The staff "?" says the customer\'s line');
 same(['ns1.example.net ns2.example.net ns3.example.net','on',true],[$shown['nameservers']['value'],$shown['lock']['state'],isset($shown['last_sync'])],'The page lists the nameservers in order and the lock on');
 foreach([[],['ns1.example.net',7],['a'=>'ns1.example.net'],'ns1.example.net'] as $bad){$storeNs($active,$bad);same(null,$value($active,'Nameservers'),'Unusable stored nameservers are Missing');}
 $storeNs($active,['ns1.example.net','ns2.example.net']);

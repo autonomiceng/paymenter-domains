@@ -356,7 +356,7 @@ $excluded=[
     'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsActions::testRefusal.
 ];
 // Screens, labels and state names in these folders. This check has never covered them.
-$ownWords=['AccountChecklist.php','DnsAnswer.php','DomainStatus.php','Labels.php','Missing.php','NextSteps.php','OfferTerms.php','OperationEvent.php',
+$ownWords=['AccountChecklist.php','DnsAnswer.php','DomainStatus.php','Labels.php','Missing.php','NextSteps.php','OfferTerms.php','OperationEvent.php','OwnerHelp.php',
     'PaidUncertainty.php','ProfileAttempt.php','RequestFacts.php','RequestStatus.php','SalesSetupReview.php','SellTable.php','SettingsCatalogue.php','Snapshots.php',
     'StatusPill.php','TermChoice.php','TldFacts.php','TldRegistrar.php'];
 foreach(['Catalogue/Pricing','Catalogue/Publication','Catalogue/Staff','Dns','Holding','Installation','Management','Money',

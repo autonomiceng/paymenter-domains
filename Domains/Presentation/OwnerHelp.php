@@ -7,15 +7,27 @@ final class OwnerHelp
 {
     // Stable help page anchors and the ## heading each one belongs to.
     public const ANCHORS=['nameservers'=>'Nameservers','glue-records'=>'Glue records','dns-records'=>'DNS records','dnssec'=>'DNSSEC','transfer-lock'=>'Transfer lock','transfer-code'=>'Auth code','privacy'=>'WHOIS privacy','contacts'=>'Contacts','auto-renew'=>'Auto-renew'];
-    // The rows with a "?", where the name itself needs explaining, and the anchor that explains each one.
-    public const SECTIONS=['ds'=>'dnssec','lock'=>'transfer-lock','auth_code_email'=>'transfer-code','privacy'=>'privacy'];
-    // One short line per popover. The help page has the full text.
+    // The rows with a "?" on the customer's page, and the heading that explains each one. Staff rows with the same subject say the same line (staff()).
+    public const SECTIONS=['nameservers'=>'nameservers','dns'=>'dns-records','glue'=>'glue-records','auto-renew'=>'auto-renew','contacts'=>'contacts','privacy'=>'privacy','ds'=>'dnssec','lock'=>'transfer-lock','auth_code_email'=>'transfer-code'];
+    // One short line per popover: what the setting is, and when you would touch it. The help page has the full text.
     public const SUMMARIES=[
-        'dnssec'=>'Copy the DS record exactly as your DNS provider shows it.',
-        'transfer-lock'=>'When it’s off, anyone with the auth code can move this domain.',
-        'transfer-code'=>'Also called an EPP code. Treat it like a password.',
-        'privacy'=>'Some registries require the owner’s details to stay public.',
+        'nameservers'=>'Nameservers answer DNS queries for your domain. Change them when you switch DNS providers.',
+        'dns-records'=>'DNS records connect your domain to your website, email and other services. Only the provider marked “In use” answers for your domain.',
+        'glue-records'=>'Glue records give the IP addresses of nameservers under your domain, like ns1.example.com.',
+        'auto-renew'=>'We send a renewal invoice before expiry and renew your domain after payment.',
+        'contacts'=>'The registrant is the person or organization the domain is registered to. Keep these details current.',
+        'privacy'=>'WHOIS privacy hides contact details from public lookups where the registry allows it.',
+        'dnssec'=>'DNSSEC helps verify DNS answers. Use the exact DS record from your DNS provider.',
+        'transfer-lock'=>'Transfer lock blocks transfers to another registrar.',
+        'transfer-code'=>'Your new registrar needs this code, also called an EPP code, to transfer your domain.',
     ];
+    // Lines that are the whole answer: their popover has no Learn more.
+    public const WHOLE=['glue-records','transfer-lock'];
+    /** The line for a staff row, by the label staff read (DomainDecisions): the customer's own, or none for a row only staff have. */
+    public static function staff(string $label): ?string
+    {
+        return self::SUMMARIES[['DS records'=>'dnssec','Email auth code'=>'transfer-code','Renewal'=>'auto-renew'][$label]??array_search($label,self::ANCHORS,true)]??null;
+    }
     public static function path(): string
     {
         return dirname(__DIR__).'/resources/help/owner-help.md';

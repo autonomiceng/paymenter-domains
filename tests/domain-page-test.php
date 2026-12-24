@@ -153,7 +153,7 @@ foreach($fills as$label=>[$token,$hslFill]){
 expect(str_contains($page['auth_code_email']['text'],'Synthetic recipient'),'The auth code row says who gets it');
 same(['auth_code_email',false],[$page['auth_code_email']['opens'],isset($page['auto_renew_off'])],'Auth code row; the registrar auto-renew row is staff only');
 foreach(['lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anchor){
-    same(1,$dom->query('//*[@data-domains-key="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help: '.$id);
+    same(in_array($anchor,\Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::WHOLE,true)?0:1,$dom->query('//*[@data-domains-key="'.$id.'"]//a[@href="'.route('domains.help').'#'.$anchor.'"]')->length,'Help popover links to help unless its line is the whole answer: '.$id);
 }
 // The DNS records row lists each place that keeps records, the one in use first, with its own button: the registrar's editor, the hosting's control panel or the suspended service, and support for our own nameservers without hosting.
 $families=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::class;$to=\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl();

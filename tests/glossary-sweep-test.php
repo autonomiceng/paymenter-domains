@@ -17,7 +17,7 @@ $source=static fn(string $class):string=>(string)file_get_contents((new Reflecti
 // Help: the auth code and WHOIS privacy headings keep their old anchors, so old links still land on them.
 same(['nameservers'=>'Nameservers','glue-records'=>'Glue records','dns-records'=>'DNS records','dnssec'=>'DNSSEC','transfer-lock'=>'Transfer lock',
     'transfer-code'=>'Auth code','privacy'=>'WHOIS privacy','contacts'=>'Contacts','auto-renew'=>'Auto-renew'],OwnerHelp::ANCHORS,'Help headings use the glossary terms');
-same('Also called an EPP code. Treat it like a password.',OwnerHelp::SUMMARIES['transfer-code'],'Auth code popover: the help page names transfer code once');
+expect(str_contains(OwnerHelp::SUMMARIES['transfer-code'],'EPP code')&&!str_contains(strtolower(OwnerHelp::SUMMARIES['transfer-code']),'transfer code'),'Auth code popover names the EPP code; only the help page names transfer code, once');
 $md=file_get_contents(OwnerHelp::path());
 same(1,substr_count(strtolower($md),'transfer code'),'"transfer code" appears once, as the other name for the auth code');
 same(1,substr_count($md,'(also called EPP code or transfer code)'),'The auth code names its other terms once');
