@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 
 /** Acquisition evidence as seen by checkout, staff, profile and refund readers. */
 final readonly class AcquisitionAttempt
@@ -31,14 +32,17 @@ final readonly class AcquisitionAttempt
     /** One bad attempt must fail closed at its own reader without hiding the other rows. */
     public static function many(array $facts, bool $lock = false): array
     {
-        $steps = array_map(static fn (array $entry): int => $entry['facts']->token->stepId, $facts);
-        $rows = OperationAttempts::evidenceMany(array_keys($facts), self::KINDS, $lock, $steps);
-        $attempts = [];
-        foreach ($facts as $id => ['facts' => $attempt, 'action' => $action]) {
-            try { $attempts[$id] = self::fromRows($attempt, $action, $rows[$id] ?? []); }
-            catch (DecryptException|\DomainException $error) { $attempts[$id] = $error; }
-        }
-        return $attempts;
+        $read = static function () use ($facts, $lock): array {
+            $steps = array_map(static fn (array $entry): int => $entry['facts']->token->stepId, $facts);
+            $rows = OperationAttempts::evidenceMany(array_keys($facts), self::KINDS, $lock, $steps);
+            $attempts = [];
+            foreach ($facts as $id => ['facts' => $attempt, 'action' => $action]) {
+                try { $attempts[$id] = self::fromRows($attempt, $action, $rows[$id] ?? []); }
+                catch (DecryptException|\DomainException $error) { $attempts[$id] = $error; }
+            }
+            return $attempts;
+        };
+        return $lock ? $read() : AccountPageReads::get(__METHOD__, implode(',', array_keys($facts)), $read);
     }
 
     private static function fromRows(AttemptFacts $facts, string $action, array $rows): self
