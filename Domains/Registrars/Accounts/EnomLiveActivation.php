@@ -44,6 +44,13 @@ final class EnomLiveActivation
         return $offers->review($a,$features,DB::transactionLevel()>0);
     }
 
+    /** What stops the switch with no call needed: a copied site, then the site's entry and limits for the account. The switch
+     * asks before it reads the balance, and again under the lock. */
+    public static function requireSiteEntry(Account $a): void
+    {
+        if(($copy=LiveActivation::copyStops($a))!==null){throw new \DomainException($copy);}
+        $b=AccountBindings::binding($a);self::engine($b)->limits($b);
+    }
     public static function requireReady(Account $a,array $features): void
     {if($problems=self::problems($a,$features)){throw new \DomainException(implode("\n",$problems));}}
     /** The feature writers call this, so a feature cannot go on at a Live account whose requests were never approved. */
@@ -64,7 +71,7 @@ final class EnomLiveActivation
     /** Turning requests on is the approval. The caller holds the account and saves On in the same transaction. */
     public static function approve(Account $a): void
     {
-        $b=AccountBindings::binding($a);$engine=self::engine($b);self::requireReady($a,$features=self::features($b));
+        self::requireSiteEntry($a);$b=AccountBindings::binding($a);$engine=self::engine($b);self::requireReady($a,$features=self::features($b));
         if($features['registration']){HistoryAcceptances::saveLocked($engine->history($b,$engine->evidence($b),'registration'));}
         $s=Server::findOrFail($b->serverId)->settings()->firstOrNew(['key'=>self::KEY]);
         $s->encrypted=true;$s->type='string';$s->value=json_encode($engine->receiptFor($b),JSON_THROW_ON_ERROR);$s->save();

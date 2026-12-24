@@ -176,10 +176,11 @@ final class AccountChecklist
         $waits=Operation::where('server_id',$a->server_id)->where(fn($q)=>$q->where('state','queued')->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','processing')))->exists();
         return implode(' ',array_filter([$money,$waits?'Waiting orders, renewals and changes return to the queue.':null]))?:null;
     }
-    /** The first thing that stops this account turning on: a Live account the site doesn't list, then the words the writer refuses with. Null when nothing does. */
+    /** The first thing that stops this account turning on: a copied site, a Live account the site doesn't list, then the words the writer refuses with. Null when nothing does. */
     public static function blocked(Account $a): ?string
     {
         try{
+            if(($copy=LiveActivation::copyStops($a))!==null){return $copy;}
             if(self::unlisted($a)){return LiveActivation::UNLISTED;}
             if($a->environment==='live'){return EnomLiveActivation::problems($a,EnomLiveActivation::features(AccountBindings::binding($a)))[0]??null;}
             return app(AccountBindings::class)->configurationAvailable((int)$a->server_id)?StaffSettingsWrites::processingBlocker($a):LiveActivation::loginRefused($a->registrar_key);

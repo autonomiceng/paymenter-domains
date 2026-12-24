@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{
 };
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{FieldRules, HelpHint};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PriceCatalogue, PricingRule, PricingRules};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, IdentityRefused};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, IdentityRefused, LiveActivation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{CatalogueImportFailure, SalesSetupReview, SettingsCatalogue, TldFacts, TldRegistrar};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferTerms, ReviewedPublication};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -669,7 +669,7 @@ final class SettingsActions
         if($error instanceof EnomTestCallLimit&&(Account::where('server_id',$server)->value('environment')??($data['environment']??null))==='live'){return 'We stopped this before it reached Enom. Earlier reads may have been sent. Check API calls on the account page.';}
         return $error instanceof EnomTestCallLimit?self::testRefusal($error,$name,$server,$data)
                 :match($error->getMessage()){\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::MESSAGE=>\Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation::STAFF,PricingRule::TOO_LARGE=>'This makes a price too large to save. Lower the markup or the card fee. Nothing was changed.',StaffSettingsWrites::PROCESSING_UNCHANGED=>'Orders are already set that way. Nothing changed.',
-                AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED=>$error->getMessage(),
+                AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED,LiveActivation::LIMITS,LiveActivation::UNLISTED=>$error->getMessage(),
                 CardFee::INVALID=>'Enter a card fee from 0% to 99.99% and a fixed amount from $0 to $100,000, with up to two decimal places. Nothing was changed.',
                 OfferTerms::HIDDEN=>"That TLD isn't offered here. Nothing was saved.",
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::NO_SELLER=>'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.',

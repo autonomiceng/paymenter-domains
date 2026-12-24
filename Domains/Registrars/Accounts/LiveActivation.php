@@ -34,6 +34,9 @@ final class LiveActivation
     /** The one question about a copied site: the host this Live account was connected on, when this site is another. Null on its own site. */
     public static function copyOf(Account $a): ?string
     {return app(AccountBindings::class)->configurationStatus((int)$a->server_id)==='site_mismatch'?(string)parse_url((string)$a->live_site,PHP_URL_HOST):null;}
+    /** What a copy says before any other cause, whatever its own Live list holds. */
+    public static function copyStops(Account $a): ?string
+    {return ($host=self::copyOf($a))===null?null:'This is a copy of '.$host.'. Requests stay off here.';}
     public function __construct(private readonly LiveActivationEvidence $provider) {}
     private function balance(Account $a): ?object
     {return ($saved=Account::whereKey($a->id)->value('balance_observation'))===null?null:(object)$saved;}
@@ -107,15 +110,22 @@ final class LiveActivation
     }
     private function approval(AccountBinding $b): array
     {return ['fingerprint'=>$b->fingerprint,'environment'=>$b->environment->value,'login'=>$this->provider->login($b),'site'=>$this->provider->site()];}
+    /** The site's entry for this account and its daily call and spend limits. Reading them sends nothing, so they are asked
+     * before any check that needs a call. */
+    public function limits(AccountBinding $b): void
+    {
+        $c=$this->provider->account($b);$calls=$c['daily_call_cap']??null;$spend=$c['daily_spend_limit_usd']??null;
+        if(!is_int($calls)||$calls<1||!is_string($spend)||!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$spend)||(float)$spend<=0){throw new \DomainException(self::LIMITS);}
+    }
     /** Rechecked inside the review mutex. This also drives the page, so every refusal has a next step. */
     public function problems(Account $a,array $features,\Closure $priceReadiness): array
     {
-        if(($host=self::copyOf($a))!==null){return ['This is a copy of '.$host.'. Requests stay off here.'];}
+        if(($copy=self::copyStops($a))!==null){return [$copy];}
         $status=app(AccountBindings::class)->configurationStatus((int)$a->server_id);
         $missing=[];$check=static function(\Closure $work)use(&$missing):void {try{$work();}catch(\DomainException $e){$missing[]=$e->getMessage();}};
         if(Missing::supportUrl()===null){$missing[]='Customers have no support contact. Turn tickets on.';}
         $b=AccountBindings::binding($a);$now=app(Clock::class)->now();
-        $check(function()use($b):void {$this->provider->account($b);});
+        $check(function()use($b):void {$this->limits($b);});
         $check(function()use($b):void {$this->provider->login($b);});
         if($status!=='matched'){$missing[]=self::loginRefused($b->registrarKey);}
         $check(function()use($a,$b,$features):void {
@@ -131,10 +141,6 @@ final class LiveActivation
         if(!Currency::where('code','USD')->exists()){$missing[]='Add USD in Currencies.';}
         $balance=$this->balance($a);
         if(!$balance||$balance->currency!=='USD'||$balance->amount===null||$balance->last_error_code!==null||!$balance->read_at||(int)$balance->read_at>$now->getTimestamp()||(int)$balance->read_at<$now->getTimestamp()-86400){$missing[]='Couldn’t read the balance. Try again.';}
-        $check(function()use($b):void {
-            $c=$this->provider->account($b);$calls=$c['daily_call_cap']??null;$spend=$c['daily_spend_limit_usd']??null;
-            if(!is_int($calls)||$calls<1||!is_string($spend)||!preg_match('/^(?:0|[1-9][0-9]{0,8})\.[0-9]{1,6}$/D',$spend)||(float)$spend<=0){throw new \DomainException(self::LIMITS);}
-        });
         if(($features['renewal']??false)&&SiteRules::read('renewal_billing')===null){$missing[]='Set '.SiteRules::LABELS['renewal_billing'].' in Domains > Settings.';}
         $check(function()use($b,$features):void {
             $e=$this->evidence($b);

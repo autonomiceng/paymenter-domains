@@ -504,6 +504,8 @@ $line=static fn(array $parts,string $key)=>preg_match('/data-piece="sub">([^<]*)
 [$own]=$rowParts();
 DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>'https://first.example.invalid']);[$copy,$setup]=$rowParts();
 expect(str_contains($copy['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($setup,'first.example.invalid'),'On a copy the switch row and Site setup name the first site');
+config(['domains.enom_live.accounts'=>[]]);[$bare,$bareSetup]=$rowParts();config(['domains.enom_live.accounts'=>$listed]);
+expect(str_contains($bare['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($bareSetup,'first.example.invalid'),'A copy that lists no Live account still names the first site in both rows');unset($bare);
 same([],array_values(array_filter(['sheet.account.row-api-connection','sheet.account.row-api-calls','sheet.sales.row-transfers-experimental','sheet.renewal.row-renewals','sheet.renewal.switch-dns','sheet.usage.balance'],
     static fn(string $key)=>!isset($copy[$key])||str_contains($copy[$key],'<button')||($key!=='sheet.usage.balance'&&$line($copy,$key)!==null))),'On a copy each stopped row shows its word alone, with nothing to press');
 expect($line($copy,'sheet.usage.balance')!==null&&$line($copy,'sheet.usage.balance')!==$line($own,'sheet.usage.balance')&&str_ends_with((string)$line($own,'sheet.usage.balance'),(string)$line($copy,'sheet.usage.balance')),
