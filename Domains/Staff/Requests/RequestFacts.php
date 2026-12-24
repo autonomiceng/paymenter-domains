@@ -248,7 +248,7 @@ final class RequestFacts
     /** Orders are on for the request's account. A list passes its OperationQueries::ordersOffAccounts() snapshot, so the note
      * and step it builds agree with the word and Status filter that read the same snapshot. */
     private static function ordersOn(Operation $op, ?Account $account, ?array $accounts): bool
-    { return $account!==null&&(OperationQueries::snapshot($accounts)?!OperationQueries::ordersOff($op,$accounts):(bool)$account->processing_enabled); }
+    { return $account!==null&&($accounts!==null?!OperationQueries::ordersOff($op,$accounts):(bool)$account->processing_enabled); }
     /** The one reason for a request, on every page: for a request stopped here what is true now, else the saved reason.
      * Lists call this per row, so they pass $ordersOff: a queued row is only stopped while Orders are off, and held rows are rare. */
     public static function reason(Operation $op, bool $ordersOff=true, ?StaffGrants $grants=null, ?array $accounts=null, ?array $release=null): ?string

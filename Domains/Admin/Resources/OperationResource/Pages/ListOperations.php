@@ -37,12 +37,7 @@ class ListOperations extends RecordListPage
         return $this->read['store'];
     }
     private function grants(): \Paymenter\Extensions\Servers\Domains\Staff\Access\StaffGrants { return $this->read['grants'] ??= Staff::requireView(); }
-    /** Null means too many accounts to list; it is kept as the answer so the snapshot is read once. */
-    private function off(): ?array
-    {
-        if (! array_key_exists('off', $this->read ?? [])) { $this->read['off'] = OperationQueries::ordersOffAccounts(); }
-        return $this->read['off'];
-    }
+    private function off(): array { return $this->read['off'] ??= OperationQueries::ordersOffAccounts(); }
     private function status(Operation $o): array
     {
         $rows = $this->rowStatus ??= new \WeakMap();

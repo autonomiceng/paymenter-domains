@@ -26,13 +26,13 @@ final class OperationQueries
     public static function status(Builder $q, array $keys, ?array $ordersOff=null): Builder
     {
         if (!$keys) { return $q; }
-        return self::applyStatus($q, $keys, $ordersOff, self::statusCandidates($q));
+        return self::applyStatus($q, $keys, $ordersOff ?? self::ordersOffAccounts(), self::statusCandidates($q));
     }
 
     /** Counts for one account use the same status filters, with one read of the exceptional requests. */
     public static function statusCounts(Builder $q, array $keys, ?array $ordersOff = null): array
     {
-        $candidates = self::statusCandidates($q);
+        $candidates = self::statusCandidates($q); $ordersOff ??= self::ordersOffAccounts();
         $counts = [];
         foreach ($keys as $key) {
             $counts[$key] = self::applyStatus(clone $q, [$key], $ordersOff, $candidates)->count();
@@ -69,7 +69,7 @@ final class OperationQueries
         $servers=\App\Models\Server::with('settings')->whereIn('id',$ids)->get()->keyBy('id');$accounts=Account::whereIn('server_id',$ids)->get()->groupBy('server_id');
         return [RenewalAttempt::loaded($waiting),$ids->mapWithKeys(static fn($id)=>[$id=>['accounts'=>$accounts->get($id,collect()),'server'=>$servers->get($id)]])->all()];
     }
-    private static function applyStatus(Builder $q, array $keys, ?array $ordersOff, array $candidates): Builder
+    private static function applyStatus(Builder $q, array $keys, array $ordersOff, array $candidates): Builder
     {
         [$automatic, $delayed, $staff] = $candidates;
         $in=fn(string $state)=>in_array(RequestStatus::key($state),$keys,true);
@@ -99,7 +99,7 @@ final class OperationQueries
         });
     }
     /** SQL form of RequestFacts::heldAcquisition, including queued registrations stopped by Orders off and transfers staff held. */
-    private static function heldAcquisition(Builder $q, ?array $ordersOff): Builder
+    private static function heldAcquisition(Builder $q, array $ordersOff): Builder
     {
         return $q->where(fn($q)=>$q->where('action','register')->where(fn($q)=>$q
             ->where(fn($q)=>$q->where('state','held')->where(fn($q)=>$q->whereNull('safe_code')->orWhereNotIn('safe_code',RequestStatus::SETUP_CODES)))
@@ -110,25 +110,19 @@ final class OperationQueries
      * With an ordersOffAccounts() snapshot it reads that, so every row of one list uses the same accounts. */
     public static function ordersOff(Operation $op, ?array $accounts=null): bool
     {
-        if (self::snapshot($accounts)) { return $op->account_fingerprint!==null&&isset($accounts[self::accountKey($op->server_id,$op->registrar_key,$op->account_fingerprint)]); }
+        if ($accounts!==null) { return $op->account_fingerprint!==null&&isset($accounts[self::accountKey($op->server_id,$op->registrar_key,$op->account_fingerprint)]); }
         $account=Account::where('server_id',$op->server_id)->where('registrar_key',$op->registrar_key)->where('account_fingerprint',$op->account_fingerprint)->first();
         return $account!==null&&!$account->processing_enabled;
     }
-    /** A list holds a usable snapshot, so its rows read it instead of the accounts now. */
-    public static function snapshot(?array $accounts): bool { return $accounts!==null&&count($accounts)<=self::SNAPSHOT_LIMIT; }
-    /** Most accounts a snapshot holds. The Status filter repeats each one in its SQL, so with more the list reads the switches live. */
-    public const SNAPSHOT_LIMIT=20;
     /** The accounts with Orders off, read once. A list passes this to its Status filter and its row words.
-     * Null when more than SNAPSHOT_LIMIT accounts have Orders off: the filter and the words then read the accounts now.
-     * @return ?array<string,array{0:int,1:string,2:string}> by accountKey() */
-    public static function ordersOffAccounts(): ?array
+     * @return array<string,array{0:int,1:string,2:string}> by accountKey() */
+    public static function ordersOffAccounts(): array
     {
         $accounts=[];
         // A missing fingerprint matches no request, as in SQL.
         // Whether an account sends is not a column: a Live account saved On reads off without its approval, so each Live account is asked.
         $rows=Account::query()->whereNotNull('account_fingerprint')->where(fn($q)=>$q->where('processing_enabled',false)->orWhere('environment','live'))
-            ->orderBy('server_id')->limit(self::SNAPSHOT_LIMIT+1)->get();
-        if ($rows->count()>self::SNAPSHOT_LIMIT) { return null; }
+            ->orderBy('server_id')->get();
         foreach ($rows->reject->processing_enabled as $a) {
             $accounts[self::accountKey($a->server_id,$a->registrar_key,$a->account_fingerprint)]=[(int)$a->server_id,(string)$a->registrar_key,(string)$a->account_fingerprint];
         }
@@ -136,25 +130,19 @@ final class OperationQueries
     }
     public static function accountKey(mixed $server, mixed $registrar, mixed $fingerprint): string
     { return (int)$server."\0".$registrar."\0".$fingerprint; }
-    private static function whereOrdersOff(Builder $q, ?array $accounts): Builder
+    private static function whereOrdersOff(Builder $q, array $accounts): Builder
     {
-        if (self::snapshot($accounts)) {
-            // Matches nothing until an account matches. An empty group would be dropped and match every request.
-            return $q->where(function($q) use ($accounts) {
-                $q->whereRaw('0 = 1');
-                foreach ($accounts as [$server,$registrar,$fingerprint]) {
-                    $q->orWhere(fn($q)=>$q->where('domains_operations.server_id',$server)->where('domains_operations.registrar_key',$registrar)
-                        ->where('domains_operations.account_fingerprint',$fingerprint));
-                }
-            });
-        }
-        // Past the snapshot limit only the saved choice can be asked in SQL. A Live account saved On that reads off is then missing from this filter; its rows still say so.
-        return $q->whereExists(fn($a)=>$a->from('domains_accounts')->where('domains_accounts.processing_enabled',false)
-            ->whereColumn('domains_accounts.server_id','domains_operations.server_id')->whereColumn('domains_accounts.registrar_key','domains_operations.registrar_key')
-            ->whereColumn('domains_accounts.account_fingerprint','domains_operations.account_fingerprint'));
+        // Matches nothing until an account matches. An empty group would be dropped and match every request.
+        return $q->where(function($q) use ($accounts) {
+            $q->whereRaw('0 = 1');
+            foreach ($accounts as [$server,$registrar,$fingerprint]) {
+                $q->orWhere(fn($q)=>$q->where('domains_operations.server_id',$server)->where('domains_operations.registrar_key',$registrar)
+                    ->where('domains_operations.account_fingerprint',$fingerprint));
+            }
+        });
     }
     /** One RequestStatus::READS_AS rule. Codes need a value, so NOT of a rule keeps rows with no code. */
-    private static function readsAs(Builder $q, array $rule, ?array $ordersOff): Builder
+    private static function readsAs(Builder $q, array $rule, array $ordersOff): Builder
     {
         [$state,$codes,$off]=$rule; $q->where('state',$state);
         if ($codes!==null) { $q->whereNotNull('safe_code')->whereIn('safe_code',$codes); }
