@@ -481,7 +481,7 @@ final class DomainDecisions
         foreach (self::CHANGES as $label=>$section) {
             $line=self::progress($progress,$section,$named);
             if (!isset($facts[$label])||$line===null) { continue; }
-            if ($facts[$label]['value']===null) { $facts[$label]['sub']=$line['text']; continue; }
+            if ($facts[$label]['value']===null) { $facts[$label]['sub']=$line['text']; $facts[$label]['stopped']=in_array($line['tone'],['danger','warning'],true); continue; }
             $facts[$label]['progress']=$line;
         }
         return $facts;

@@ -209,10 +209,14 @@ $work->insert(['server_id'=>1,'account_fingerprint'=>$staffDomain->account_finge
 $management=['nameservers'=>['label'=>'Nameservers','current'=>$servers,'actions'=>[],'recordCheckHeld'=>true],
     'contacts'=>['label'=>'Contacts','actions'=>[]],'glue'=>['label'=>'Glue records','records'=>[],'actions'=>['glue_add'=>'/add'],'url'=>'/add']];
 $requested=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),'management'=>$management,'owner'=>['name'=>'Requested Owner','email'=>'requested@example.net']]);
-// A host's address, and the check time beside it when the page gives one. Staff read the instant, customers the day.
-$checkHost=static function(array $row,string $reader,string $host,string $ip,?string $when)use($check,$same):void{
-    $check(str_contains($row['text'],$host.' '.$ip),$reader.' address for '.$host);
-    if($when!==null){$check(in_array($reader==='staff'?strtotime($when):strtotime(substr($when,0,10)),array_map('strtotime',$row['dates']),true),$reader.' confirmation for '.$host);}
+// A host's address, and the check time in its own entry: the one the page gives, or none. A time beside another host does not count. Staff read the instant, customers the day.
+$checkHost=static function(string $html,string $reader,string $host,string $ip,?string $when)use($same):void{
+    $dom=storefrontDom(str_replace('<wbr>','',$html));
+    $named='[contains(.,"'.$host.'")][contains(.,"'.$ip.'")]';
+    $entry=$dom->query('//*[@data-domains-key="glue"]//*[not(ancestor::dialog)]'.$named.'[not(.//*'.$named.')]');
+    $same(1,$entry->length,$reader.' address for '.$host);
+    $dates=array_map(static fn($at)=>strtotime($at->value),iterator_to_array($dom->query('.//time/@datetime',$entry->item(0))));
+    $same($when===null?[]:[$reader==='staff'?strtotime($when):strtotime(substr($when,0,10))],$dates,$reader.' confirmation for '.$host);
 };
 foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     if($case==='held'){
@@ -231,8 +235,8 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     $owner=RecordFamilies::owner($requested,$status);
     $same($management['glue']['actions'],$owner->management['glue']['actions'],'Keep the authorized glue action');
     $same([],$owner->management['dns']['actions'],'Historical DNS grants no edits');
-    $customer=domainPage(view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render());
-    $staff=domainPage($staffPage($actor)->assertActionEnabled('sync_now')->html());
+    $html=['customer'=>view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render(),'staff'=>$staffPage($actor)->assertActionEnabled('sync_now')->html()];
+    $customer=domainPage($html['customer']);$staff=domainPage($html['staff']);
     $ds=$staff['ds'];
     $same($case==='held'?1:0,count($ds['dates']),'Only the previously confirmed DS inventory has a date');
     foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$read){
@@ -244,7 +248,7 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
             $check(str_contains($row['text'],$value)&&!str_contains($row['text'],'Requested Owner')&&!str_contains($row['text'],'ns1.example.net'),$case.' '.$reader.' confirmed '.$kind);
             if($kind==='glue'){
                 foreach(['ns.orbit-placeholder.com'=>['192.0.2.20',$at],$hostEdit['facts']['host']=>[$hostEdit['facts']['ip'],$hostEdit['at']]] as $host=>[$ip,$when]){
-                    $checkHost($row,$reader,$host,$ip,$when);
+                    $checkHost($html[$reader],$reader,$host,$ip,$when);
                 }
                 $check(!str_contains($row['text'],'192.0.2.21'),$case.' old IP was replaced');
                 continue;
@@ -267,8 +271,8 @@ $family=$owner->management['glue']['family'];
 $same(array_keys($hosts),array_keys($family['confirmed']['value']??[]),'A limited read confirms only the hosts within its budget');
 $same(null,$family['confirmed']['at']??null,'Named checks cannot confirm a full list');
 // The row's own value, read as the page reads it.
-$staff=domainPage('<div data-domains-key="glue">'.\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows::family($family)->toHtml().'</div>')['glue'];
-$customer=domainPage(view('domains::management.owner-management',['domain'=>$owner,'caps'=>['glue']])->render())['glue'];
+$staff='<div data-domains-key="glue">'.\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainRows::family($family)->toHtml().'</div>';
+$customer=view('domains::management.owner-management',['domain'=>$owner,'caps'=>['glue']])->render();
 foreach($hosts as $host=>$ip){
     $checkHost($staff,'staff',$host,$ip,$glueAt);
     $checkHost($customer,'customer',$host,$ip,$glueAt);
@@ -286,14 +290,13 @@ ObservationRecords::save($limited,['glue'=>['state'=>'partial','records'=>[$firs
 \Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::prepared($limited,['glue'=>['host'=>$second,'ip'=>'8.8.4.4']],new DateTimeImmutable($hostEdit['at']));
 $status=RecordFamilies::read($limited->fresh(),$now);
 $owner=RecordFamilies::owner($requested,$status);
-$staff=domainPage(Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$limited->id])->html());
-$customer=domainPage(view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render());
-foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$read){
-    $row=$read['glue'];
+$staff=Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$limited->id])->html();
+$customer=view('domains::show',['domain'=>$owner,'recordFamilies'=>$status,'summary'=>null,'keys'=>['glue_add'=>str_repeat('a',64)]])->render();
+foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$html){
     // Staff read the first host's check time in the records head, so only the later edit has its own date. The customer's row is hosts and addresses.
-    $checkHost($row,$reader,$first,'8.8.8.8',null);
-    $checkHost($row,$reader,$second,'8.8.4.4',$reader==='staff'?$hostEdit['at']:null);
-    $same($reader==='staff'?1:0,count($row['dates']),$reader.' shows only host dates the page does not already say');
+    $checkHost($html,$reader,$first,'8.8.8.8',null);
+    $checkHost($html,$reader,$second,'8.8.4.4',$reader==='staff'?$hostEdit['at']:null);
+    $same($reader==='staff'?1:0,count(domainPage($html)['glue']['dates']),$reader.' shows only host dates the page does not already say');
 }
 $viewer=$staffPage(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->assertActionHidden('sync_now');
 same(['view_dns'],domainPage($viewer->html())['dns']['actions'],'Staff with view permission alone can open the saved list');

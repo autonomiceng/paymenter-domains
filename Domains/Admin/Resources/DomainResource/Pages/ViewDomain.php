@@ -596,8 +596,8 @@ class ViewDomain extends RecordDetailPage
      * state alone for families with no saved value (Domain settings). */
     private function familyRow(array $family, ?array $fact, array $side): Row
     {
-        // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step.
-        $checking=in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&!in_array($fact['sub']??null,[DomainDecisions::CHECK_KEY,DomainDecisions::LATER],true)&&DomainRows::family($family)->waits();
+        // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step, and a change that failed keeps its text.
+        $checking=in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&!in_array($fact['sub']??null,[DomainDecisions::CHECK_KEY,DomainDecisions::LATER],true)&&empty($fact['stopped'])&&DomainRows::family($family)->waits();
         if ($fact===null||$checking||$family['read_failed']||($family['state']==='unsupported'&&!isset($fact['progress'])&&!isset($fact['saved']))) {
             return $this->row($family['label'],['value'=>DomainRows::family($family,$this->shownReads()),'progress'=>$fact['progress']??null],$side);
         }
