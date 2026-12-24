@@ -119,7 +119,8 @@ final readonly class OfferAdmission
         return $current;
     }
 
-    private static function fits(string $cost, string $ceiling, string $total): bool
+    /** The registrar cost fits both the issued total and the spending ceiling frozen with it. */
+    public static function fits(string $cost, string $ceiling, string $total): bool
     { return PricingRule::covers($total, $cost) && PricingRule::units($cost) <= PricingRule::units($ceiling); }
 
     /** A refused current offer whose fresh cost (daily table, or this request's refreshed quote) no longer fits
