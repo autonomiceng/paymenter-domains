@@ -6,7 +6,6 @@
 @php
     $select ??= null;
     $first = $lines[1]['saving'] ?? null;
-    $off = $first === null ? '' : trim(view('domains::storefront.saving', ['saving' => $first])->render()); // no space before a comma
     if (!$select || count($lines) < 2) { $lines = [$term => $lines[$term]]; }
     $menu = count($lines) > 1;
     $id ??= null;
@@ -18,12 +17,7 @@
                 <span class="domains-sr">Total</span>
                 <strong @if ($years === $term) data-register-total @endif @if (mb_strlen($line['total']) > 7) data-long @endif>{{ $line['total'] }}</strong>
                 <span class="domains-years__for">{{ $lead ?? 'for' }} {{ TermChoice::years($years) }}@if ($menu)<svg class="domains-years__more" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4" /></svg>@endif</span>
-                @if ($first !== null || $line['then'] !== null)
-                    {{-- "88% off first year, then $88.88 / year" is the longest line that fills the wide card's column. --}}
-                    @php($named = $years > 1 && $first !== null && $line['then'] !== null)
-                    <span @class(['domains-years__after', 'domains-years__after--fill' => $named && mb_strlen($line['then']) <= 13, 'domains-years__after--long' => $named && mb_strlen($line['then']) > 13])>@if ($first !== null)<span class="domains-years__first">{!! $off !!}{{ $years > 1 ? ' first year' : '' }}</span>{{ $line['then'] !== null ? ', ' : '' }}@endif
-@include('domains::storefront.renewal', ['then' => $line['then']])</span>
-                @endif
+                @include('domains::storefront.term-after', ['first' => $first, 'years' => $years, 'then' => $line['then']])
             </p>
         @endforeach
     </div>
