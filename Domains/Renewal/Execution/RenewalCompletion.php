@@ -86,7 +86,9 @@ final readonly class RenewalCompletion
                         || $facts->domain->name !== $attempt->query->name || $facts->domain->owned !== true
                         || $facts->domain->providerAutoRenew !== false);
                 $autoRenewConfirmed = $needsOff && !$autoRenewUnconfirmed;
-                $proof = $autoRenewUnconfirmed ? null : ReconciliationEvidence::completion($attempt, $facts, $this->clock->now(), $matchedCharge);
+                // The charge is matched on every read. Only completion waits for auto-renew to be off.
+                $completion = ReconciliationEvidence::completion($attempt, $facts, $this->clock->now(), $matchedCharge);
+                $proof = $autoRenewUnconfirmed ? null : $completion;
                 if ($facts->domain) { $saved->saw($facts->domain); }
                 $check->observe($attempt,$facts,$proof!==null);
             }

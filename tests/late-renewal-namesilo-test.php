@@ -99,6 +99,11 @@ same(['actual_charge_changed',true,false],[$different->safe_code,$different->pol
 same(ObligationAlerts::ACTIVE,ObligationAlerts::review($different,$holding->operations()->get(),$holding->fresh(),$clock->now()->getTimestamp()),'The charge needs staff review');
 same(false,LateRenewal::chargeChanged($binding->registrarKey,str_repeat('a',64)),'Other accounts keep their late renewal permission');
 $sent();
+// Auto-renew still on holds the renewal open, but the charge it already shows stops new late orders.
+$wire->auto='Yes';$open=$completion->run($late->id);$wire->auto='No';
+same(['uncertain','actual_charge_changed','provider_auto_renew_unconfirmed',false],[$open->state,$open->safe_code,$open->policy['renewal_execution']['reason'],
+    LateRenewal::accepted($binding)],'A different charge stops late renewals while registrar auto-renew is still on');
+$sent();
 HistoryAcceptances::save(new HistoryAcceptance($binding,'UTC',120,86400,'namesilo_renewal_v1'));
 $window=renewalAttempt($late)->windowEnd();$clock->instant=$window->modify('+121 seconds');
 $wire->historyDate=$window->modify('+3 seconds')->format('Y-m-d H:i:s');

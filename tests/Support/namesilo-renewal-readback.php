@@ -58,10 +58,11 @@ same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NeedsReview,Reque
     'A sent renewal waiting on staff after checks stop has one review state');
 // The held sealed renewal's automatic correction is its own request, linked to the renewal, and turns auto-renew off once.
 $autoRenew='Yes';$managementCalls=[];$money=static fn(array $snapshot)=>array_diff_key($snapshot,['domain'=>true,'operation_count'=>true]);
-// The safe code alone triggers this correction, so an unreadable reply cannot stop it.
+// The saved reason alone triggers this correction, so neither an unreadable reply nor a code that names a different charge stops it.
+$renewal->fresh()->update(['safe_code'=>'actual_charge_changed']);
 $replyRow=DB::table(OperationSchema::EVIDENCE)->where(['operation_id'=>$renewal->id,'kind'=>'reply'])->sole();
 DB::table(OperationSchema::EVIDENCE)->where('id',$replyRow->id)->update(['evidence'=>'correction-unreadable-fixture']);
-$correction=$produceCorrection();
+$correction=$produceCorrection();$renewal->fresh()->update(['safe_code'=>'provider_auto_renew_unconfirmed']);
 same(['auto_renew_off',$renewal->operation_key],[$correction?->action,$correction?->policy['management']['correction']??null],'The held sealed renewal schedules its auto-renew correction');
 same(['operation_key'=>$renewal->operation_key,'section'=>'auto_renew','generation'=>$renewal->authority_generation],$correction->policy['management']['correction_link'],'The correction links the sealed renewal');
 Illuminate\Support\Facades\Cache::flush();// The renewal's own account write slot has passed.
