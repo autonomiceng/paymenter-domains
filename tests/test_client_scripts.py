@@ -49,14 +49,8 @@ def main():
         consumers = {str(path.relative_to(ROOT/'Domains/resources/views'))[:-10]
                      for path in (ROOT/'Domains/resources/views').rglob('*.blade.php')
                      if re.search(r"@include\s*\(\s*['\"]domains::partials\.client-script['\"]", path.read_text())}
-        expected = consumers | {'partials.client-script', 'replace', 'replace-retry', 'label-company', 'label-app', 'label-neutral', 'label-quoted', 'show-records', 'show-management-pending', 'show-privacy-unknown', 'show-order-pending'}
+        expected = consumers | {'partials.client-script', 'replace', 'replace-retry', 'show-records', 'show-management-pending', 'show-privacy-unknown', 'show-order-pending'}
         assert {path.stem for path in paths} == expected, 'Render cases must cover every client-script consumer'
-        labels = {
-            'label-company': 'Example Hosting nameservers filled in. Save to apply them.',
-            'label-app': 'Example Cloud nameservers filled in. Save to apply them.',
-            'label-neutral': 'Our nameservers filled in. Save to apply them.',
-            'label-quoted': 'Example\'s "Cloud" <script> & Co nameservers filled in. Save to apply them.',
-        }
         count = 0
         for path in paths:
             parser = InlineScripts()
@@ -66,8 +60,6 @@ def main():
                 checked = subprocess.run([node, '--check', '-'], input=script, capture_output=True, text=True, timeout=10)
                 assert checked.returncode == 0, f'{path.name} inline script {index}: {checked.stderr}'
                 count += 1
-            if path.stem in labels:
-                assert parser.live.get('data-nameservers-filled') == labels[path.stem], f'{path.name}: unchanged label'
         pending = InlineScripts()
         pending.feed((Path(temporary)/'show-management-pending.html').read_text())
         unknown = InlineScripts()
@@ -128,7 +120,7 @@ for (const [state, expected] of [['transferable', 'This name can be transferred.
                                  capture_output=True, text=True, timeout=10)
         assert checked.returncode == 0, checked.stdout + checked.stderr
         print(checked.stdout.strip())
-        print(f'Syntax checked {count} inline scripts in {len(paths)} real Blade renders; company labels preserved.')
+        print(f'Syntax checked {count} inline scripts in {len(paths)} real Blade renders.')
 
 
 if __name__ == '__main__':

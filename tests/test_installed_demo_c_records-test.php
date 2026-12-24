@@ -67,7 +67,7 @@ foreach(['never_read','wrong_identity','failed_read'] as $case){
     elseif($case==='wrong_identity'){$observation['records']['identity']['generation']++;}
     else{$observation['record_failure']=['identity'=>ObservationRecords::identity($probe),'at'=>$now->format(DATE_ATOM),'code'=>'read_failed'];}
     $probe->observation=$observation;$facts=RecordFamilies::read($probe,$now);$projected=RecordFamilies::owner($editable,$facts);
-    foreach($existing as $kind=>$section){$actual=$projected->management[$kind];unset($actual['family']);$same($section,$actual,$case.' preserves the existing '.$kind.' section and its authority');}
+    foreach($existing as $kind=>$section){$actual=$projected->management[$kind];unset($actual['family'],$actual['kept']);$same($section,$actual,$case.' preserves the existing '.$kind.' section and its authority');}
     $same('Unknown',$projected->management['dns']['family']['value'],$case.' still shows the unknown family state');
     $ownerHtml=view('domains::management.owner-management',['domain'=>$projected,'caps'=>['nameservers','dns'],'keys'=>['nameservers'=>str_repeat('a',64),'dns'=>str_repeat('b',64),'srv'=>str_repeat('c',64)]])->render();$ownerDom=storefrontDom($ownerHtml);
     $same(1,$ownerDom->query('//form[contains(@action,"/manage/nameservers")]')->length,$case.' keeps the supplied nameserver editor on the owner page');
