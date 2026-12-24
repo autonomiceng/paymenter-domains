@@ -102,7 +102,7 @@ same(['succeeded','write_rate_limited'],$late(static fn()=>Cache::put($slot,now(
 Cache::flush();$row=(array)DB::table('domains_operations')->where('id',$second->id)->first();unset($row['id']);$old=[];
 for($i=0;$i<30;$i++){$old[]=DB::table('domains_operations')->insertGetId([...$row,'operation_key'=>'ring-old-'.$i,'domain_id'=>999000+$i,'state'=>'queued','safe_code'=>null,'created_at'=>now()->subDay()]);}
 $fresh=$submit($d->fresh(),$driver,'lock',['locked'=>!$state->locked]);
-\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',(int)$d->server_id,['after_id'=>0,'pending'=>null]);
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',(int)$d->server_id,['after_id'=>$old[0]-1,'pending'=>null]);
 Queue::fake();$woken=static fn()=>Queue::pushed(RunOperation::class)->pluck('operationId')->unique()->values()->all();
 $at=static fn()=>(int)\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::position('operation',(int)$d->server_id)->after_id;
 $clock->instant=$clock->now()->modify('+61 seconds');$work->tickOperations();
