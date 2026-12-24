@@ -1,5 +1,7 @@
 """Build the PHP 8.4 image and run a suite inside the caller's Linux cgroup."""
+import contextlib
 from contextlib import contextmanager
+import errno
 import fcntl
 import hashlib
 import json
@@ -9,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -16,6 +19,8 @@ RECIPE = SCRIPTS / 'php-suite.Dockerfile'
 RUNTIME = Path('/opt/php-suite/runtime')
 CGROUP = Path('/sys/fs/cgroup')
 SCOPE_OUTPUT_PREFIX = 'domains-tests-scope-'
+# Written last into a vendor opcode build (see vendor_opcodes), so a run publishes only a finished one.
+VENDOR_BUILT = 'built'
 # How to restore the pinned Paymenter release that native and UI runs read from PAYMENTER_TEST_APP.
 RELEASE_FIX = ('prepare it with the download and Composer install steps in .github/workflows/native.yml, then set '
                'PAYMENTER_TEST_APP to its canonical path')
@@ -91,12 +96,17 @@ def extract_image(image, root):
                 raise RuntimeError('PHP suite image export failed.')
 
 
+def cache_root():
+    cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home()/'.cache').resolve()/'domains-php-suite'
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return cache
+
+
 @contextmanager
 def image_root(bundle):
     image = image_id()
     root = bundle/'rootfs'
-    cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home()/'.cache').resolve()/'domains-php-suite'
-    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    cache = cache_root()
     # Invalidate images extracted with the caller's umask.
     extracted = cache/('image-'+hashlib.sha256(('preserve-modes:'+image).encode()).hexdigest())
     # Protect publication and copying from a concurrent run replacing the cached image.
@@ -117,6 +127,49 @@ def image_root(bundle):
         copy = '--link' if extracted.stat().st_dev == bundle.stat().st_dev else '--reflink=auto'
         subprocess.run(['cp', '-a', copy, '--', str(extracted), str(root)], check=True, env=host_environment())
     yield root, image
+
+
+@contextmanager
+def vendor_opcodes(image, root, vendor, output):
+    """The directory a run reads the opcodes of the pinned Paymenter VENDOR tree from, and whether it is kept from an
+    earlier run. Kept ones are keyed by all that compiles them: the image, the pinned release at its path, and the PHP
+    settings and file list of the runner's compile. Without one, the run builds it in OUTPUT, and a finished build whose
+    run then found the dependency unchanged is published by rename. Keys no run used for a day are removed."""
+    import native  # Imported here because it loads this module.
+    settings = [hashlib.sha256((root/name).read_bytes()).hexdigest()
+                for name in ('scripts/php-test', 'tests/Support/prepare-opcodes.php')]
+    key = hashlib.sha256('\0'.join([image, native.COMMIT, native.LOCK_SHA256, str(vendor), *settings]).encode()).hexdigest()
+    cache = cache_root()
+    kept = cache/('opcodes-'+key)
+    if kept.is_dir():
+        os.utime(kept)
+        yield kept, True
+        return
+    pending = output/'vendor-opcodes'
+    pending.mkdir()
+    try:
+        yield pending, False
+        try:
+            unchanged = json.loads((output/'receipt.json').read_text()).get('dependency_unchanged') is True
+        except (OSError, ValueError):
+            unchanged = False
+        if unchanged and (pending/VENDOR_BUILT).is_file():
+            with (cache/'lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                try:
+                    if not kept.exists():
+                        pending.rename(kept)
+                except OSError as error:
+                    if error.errno != errno.EXDEV:
+                        raise
+                    print('Vendor opcodes are not kept between runs: put TMPDIR on the filesystem of '+str(cache)+'.',
+                          file=sys.stderr)
+                for old in cache.glob('opcodes-*'):
+                    if old != kept and old.stat().st_mtime < time.time()-86400:
+                        shutil.rmtree(old)
+    finally:
+        if pending.exists():
+            shutil.rmtree(pending)
 
 
 def git_inputs(root):
@@ -321,9 +374,15 @@ def domains(root, arguments, *, coverage, history=None):
         phase = 'container'
         with tempfile.TemporaryDirectory(prefix='php-bundle-') as name:
             bundle = Path(name)
-            with image_root(bundle) as (rootfs, image):
+            with image_root(bundle) as (rootfs, image), contextlib.ExitStack() as stack:
                 env['PHP_SUITE_IMAGE'] = image
                 env['PHP_SUITE_OUTPUT'] = str(output)
+                if source:
+                    # A missing vendor tree is refused inside, with the fix, when the runner verifies the dependency.
+                    opcodes, kept = stack.enter_context(vendor_opcodes(image, root, (app/'vendor').resolve(), output))
+                    env['DOMAINS_TEST_VENDOR_OPCODES'] = str(opcodes)
+                    if kept:
+                        mounts[opcodes] = opcodes
                 # The checkout and /tmp stay read-only; each command can write only inside its case root under the output.
                 code = run_bundle(bundle, rootfs, ['python3', str(root/'scripts/test.py'), *arguments],
                                   root, env, mounts, writable=(output, group))

@@ -742,11 +742,11 @@ def main(*, launch=False):
         if fixture:
             env.update(PAYMENTER_TEST_FIXTURE=str(fixture), PAYMENTER_TEST_NATIVE_EXTENSIONS=str(extension.parent),
                        LD_LIBRARY_PATH=str(runtime/'usr/lib/x86_64-linux-gnu'))
-        if fixture and not args.only:
-            with timing('databases', timings):
-                test_workers.prepare_databases(env, output, ROOT)
+            if not args.only:
+                with timing('databases', timings):
+                    test_workers.prepare_databases(env, output, ROOT)
             with timing('opcodes', timings):
-                test_workers.prepare_opcodes(env, output, ROOT)
+                test_workers.prepare_opcodes(env, output, ROOT, whole=not args.only)
         php = str(ROOT/'scripts/php-test')
         batch = 32 if env.get('DOMAINS_TEST_CGROUP') else 1
         commands = [('lint', [php, '-l', *php_files[index:index+batch]])
