@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Notices;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementEvidence, ManagementProgress};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
@@ -45,6 +46,14 @@ same(0,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->wh
 same(true,ManagementEvidence::resolved($after,$d->fresh()),'The closed change no longer blocks new changes');
 commerceReject(fn()=>$run($after));
 echo "Free unconfirmed change marked as failed.\n";
+// A closed privacy change hides the setting only until a newer read confirms it.
+[$hidden,$hiddenDriver]=$holding(placeholderComFixtureName('outcome-privacy-placeholder.com'));$state->apply=false;$state->privacy=$state->enabled=true;Cache::flush();
+$op=$submit($hidden,$hiddenDriver,'privacy_disable');same('uncertain',$management->run($op->id,$hiddenDriver)->state,'The privacy change is unconfirmed');$run($op);
+foreach([[-1,true],[1,false]] as [$minutes,$unknown]){
+    $read=['operation_key'=>'observation','at'=>$op->fresh()->completed_at->copy()->addMinutes($minutes)->format(DATE_ATOM),'facts'=>['enabled'=>true]];
+    $hidden->fresh()->update(['observation'=>['sections'=>['privacy'=>ObservationProjection::section($hidden->fresh(),$read)]]+($hidden->fresh()->observation??[])]);
+    same($unknown,ManagementProgress::for($hidden->fresh())['privacy']['unknown'],'Only a read after the staff outcome shows the setting again');
+}
 // A closed nameserver change may still have been made, so the customer is told that nothing changed only after a refusal or an unsent change.
 $notice=static fn($op)=>DB::transaction(static fn()=>Notices::noticeFacts(\App\Models\Service::findOrFail($op->service_id),'nameservers',$op->id));
 $ends=[];foreach(['closed','refused','unsent'] as $case){

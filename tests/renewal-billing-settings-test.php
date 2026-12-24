@@ -81,6 +81,11 @@ foreach (['enom','namesilo'] as $key) {
         same($kept,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::offersPrivacy($imported),'Imported entitlement controls the switch');
         same($kept,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::storedFlag($imported,'privacy','privacy'),'Import keeps the observed value');
     }
+    foreach ([true,false] as $on) {
+        $ours=new Domain(['registrar_key'=>$key,'tld'=>'com','domain'=>'example.com','provenance'=>'native']);
+        $ours->observation=['facts'=>\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::section($ours,['operation_key'=>'observation','at'=>now()->format(DATE_ATOM),'facts'=>[]])+['privacy'=>$on]];
+        same($on,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::offersPrivacy($ours),'A domain that has protection keeps its switch');
+    }
 }
 $edit()->setActionData(['privacy'=>'included'])->callMountedAction()->assertHasNoActionErrors();
 Auth::setUser($u);

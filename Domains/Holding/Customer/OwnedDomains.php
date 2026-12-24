@@ -504,7 +504,7 @@ final readonly class OwnedDomains
     public static function offersPrivacy(Domain $d, ?string $registrar=null): bool
     {
         return SiteRules::privacy($registrar??$d->registrar_key)===SiteRules::INCLUDED
-            || $d->provenance==='adopted' && (self::importedPrivacy($d)===true || self::storedFlag($d,'privacy','privacy')===true)
+            || self::importedPrivacy($d)===true || self::storedFlag($d,'privacy','privacy')===true
             || ($d->observation['sections']['privacy']['facts']['exists']??false);
     }
     /** Privacy includes sync and refusal readbacks. Registration supplies no flags. */

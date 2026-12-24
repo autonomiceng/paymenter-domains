@@ -177,10 +177,8 @@ final class Management extends ManagementProtocol
         $facts=[]; if(in_array($a,['privacy_purchase','privacy_renew'],true)&&$ack->status==='success'&&is_string($id)&&preg_match('/^[1-9][0-9]{0,19}$/D',$id)){$facts['order_id']=$id;$this->acknowledge($r,$c,$facts);}
         $observed=isset($facts['order_id'])?new ManagementRequest($r->binding,$r->key,$r->name,$r->action,$p,$r->providerId,$facts['order_id']):$r;
         $refused=$ack->status==='rejected';
-        if ($a==='forwarding') {
-            if ($refused) { $this->acknowledge($r,$c,['refused'=>true]); }
-            return $this->observe($r,$c);
-        }
+        if ($refused && in_array($a,['forwarding','privacy_enable','privacy_disable'],true)) { $this->acknowledge($r,$c,['refused'=>true]); }
+        if ($a==='forwarding') { return $this->observe($r,$c); }
         try{$read=$this->observe($observed,$c);$ok=$read->confirmed;$refused=$refused||$read->refused;$facts+=$read->facts();}catch(\Throwable){$ok=false;}
         if(in_array($a,['privacy_purchase','privacy_renew'],true)){$ok=$ok&&isset($facts['order_id']);}
         // Enom answers every glue write in RegisterNameserver. A refused one is still done when the host is already as asked.

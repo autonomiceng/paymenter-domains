@@ -216,7 +216,7 @@ final class DomainManagement
             if($op->action==='contact_profile'&&Profiles::of($op->registrar_key)?->profileFirst){$valid=count($facts)===1&&is_string($facts['profile_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['profile_id']);}
             if($op->action==='dns' && ManagementSequence::index($op->policy['management'] ?? null)!==null) { $valid=count($facts)===1 && is_string($facts['record_id']??null) && preg_match('/^[a-zA-Z0-9]{1,128}$/D',$facts['record_id']); }
             if(in_array($op->action,['dns','ds_add','ds_delete'],true) && ManagementSequence::index($op->policy['management'] ?? null)!==null && $facts===['refused'=>true]) { $valid=true; }
-            if (in_array($op->action,['privacy_enable','privacy_disable'],true) && Profiles::of($op->registrar_key)?->privacy===PrivacyMode::Free && $facts===['refused'=>true]) { $valid=true; }
+            if (in_array($op->action,['privacy_enable','privacy_disable'],true) && $facts===['refused'=>true]) { $valid=true; }
             if ($op->action==='forwarding' && $facts===['refused'=>true]) { $valid=true; }
             if(!$valid){throw new \DomainException('Invalid management acknowledgement.');}
             $this->attempts->acknowledge($op, $g->read, $facts);
