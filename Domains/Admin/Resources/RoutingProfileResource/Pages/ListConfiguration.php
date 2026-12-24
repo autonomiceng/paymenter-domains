@@ -29,12 +29,12 @@ class ListConfiguration extends RecordListPage
     {
         return [
             Column::value('name','Template',fn(DnsTemplate $p): Value=>Value::fact(Fact::names([$p->name]))),
-            // A retained template the editor would refuse reads Couldn't read, the same check as its detail page.
-            Column::value('nameservers','Nameservers',fn(DnsTemplate $p): Value=>($r=$p->readProfile())?Value::fact(Fact::names([DefaultNameservers::summary($r->nameservers)])):Value::state(State::CouldntRead,Reader::Staff))->fill(),
             // A saved choice that can't be used is still the choice, as on its detail page.
             Column::value('default','Default',fn(DnsTemplate $p): Value=>match($saved=SiteDnsDefault::usesRefusal($p->id)){
                 null=>$p->exists?Value::plain(Plain::No):(SiteDnsDefault::profile()?Value::fact(Fact::words('Without hosting')):Value::plain(Plain::Yes)),
                 default=>Value::fact(Fact::words('With hosting'),$saved===SiteDnsDefault::RETAINED?$saved:SiteDnsDefault::refusal(Staff::canEditDefaultDns()))}),
+            // A retained template the editor would refuse reads Couldn't read, the same check as its detail page.
+            Column::value('nameservers','Nameservers',fn(DnsTemplate $p): Value=>($r=$p->readProfile())?Value::fact(Fact::names([DefaultNameservers::summary($r->nameservers)])):Value::state(State::CouldntRead,Reader::Staff))->fill(),
             Column::value('enabled','Enabled',fn(DnsTemplate $p): Value=>Value::plain($p->enabled?Plain::On:Plain::Off)),
         ];
     }
