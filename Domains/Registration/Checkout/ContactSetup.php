@@ -3,15 +3,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 
-use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, ContactValidation};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 
 final class ContactSetup
 {
     private static bool $recovering = false;
 
-    /** New orders must be ready before native Cart creates its invoice. Legacy capture stays read-only. */
+    /** New orders must be ready before native Cart creates its invoice. */
     public static function forOrder(Tld $tld, #[\SensitiveParameter] array $contacts, string $action, int $item, #[\SensitiveParameter] mixed $choice): array
     {
         $contacts = ContactDetails::validate($tld->registrar_key, $contacts);
@@ -23,17 +22,6 @@ final class ContactSetup
             : RegistryInputs::httpsAttributes($tld->registrar_key, $tld->tld, $tld->registry_fields);
         return ['contacts'=>$contacts, 'registry'=>$registry, 'registry_schema'=>$tld->registry_fields,
             'setup_required'=>false, 'setup_fields'=>[], 'registry_supported'=>true];
-    }
-
-    /** Read retained account details for legacy/review paths; new invoices use forOrder(). */
-    public static function capture(User $owner, Tld $tld): array
-    {
-        $contacts = ContactDetails::collect($owner); $fields = [];
-        try { $contacts = ContactDetails::validate($tld->registrar_key, $contacts); }
-        catch (ContactValidation $error) { $fields = $error->fields; }
-        $registry = $tld->tld !== 'us' && RegistryInputs::supported($tld->registrar_key, $tld->tld, $tld->registry_fields);
-        return ['contacts' => $contacts, 'registry' => [], 'registry_schema' => $tld->registry_fields,
-            'setup_required' => $fields !== [] || !$registry, 'setup_fields' => $fields, 'registry_supported' => $registry];
     }
 
     /** Revalidate the frozen desired state, never silently refresh from a native account. */

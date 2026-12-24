@@ -107,7 +107,7 @@ $historicalTransfer = static function(string $name,int $i)use($user,$native,$pri
             'account_fingerprint'=>$t->account_fingerprint,'authority_generation'=>1,'operation_key'=>'invoice-item:'.$item->id,
             'action'=>'transfer','term'=>1,'funding_basis'=>'paid_invoice',...StoredWait::seed('payment'),
             'policy'=>[\Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence::DIGEST=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence::digest($domain,$checkout),'price'=>$snapshot($price)],'cost'=>['estimated'=>$price->wholesale,'currency'=>'USD','unit'=>'term_total'],
-            'payload'=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::capture($user,$t)],$item));
+            'payload'=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::forOrder($t,\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails::collect($user),'transfer',0,null)],$item));
         InvoiceBinding::requireIdentity($op,$domain,$service,$invoice,$item);return $op;
     });
 };
