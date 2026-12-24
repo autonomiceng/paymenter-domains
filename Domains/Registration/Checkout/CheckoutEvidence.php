@@ -25,26 +25,23 @@ final class CheckoutEvidence
         if (!is_array($checkout) || $checkout === [] || (int) $operation->domain_id !== (int) $domain->id) {
             throw new \DomainException('Frozen checkout evidence is missing.');
         }
-        // A digest explicitly identifies the new format. A missing legacy copy never selects it.
-        $matches = array_key_exists(self::DIGEST, $policy)
-            ? hash_equals(self::digest($domain, $checkout), $policy[self::DIGEST])
-            : ($policy['checkout'] ?? null) === $checkout;
-        if (!$matches) { throw new \DomainException('Frozen checkout evidence changed.'); }
+        if (!isset($policy[self::DIGEST]) || !hash_equals(self::digest($domain, $checkout), $policy[self::DIGEST])) {
+            throw new \DomainException('Frozen checkout evidence changed.');
+        }
         return $checkout;
     }
 
     public static function guardFormat(array $policy): void
     {
         if (array_key_exists(self::DIGEST, $policy)
-            && (array_key_exists('checkout', $policy) || !is_string($policy[self::DIGEST])
-                || !preg_match('/^[a-f0-9]{64}$/D', $policy[self::DIGEST]))) {
+            && (!is_string($policy[self::DIGEST]) || !preg_match('/^[a-f0-9]{64}$/D', $policy[self::DIGEST]))) {
             throw new \DomainException('Invalid checkout digest evidence.');
         }
     }
 
     public static function guardUpdate(array $before, array $after): void
     {
-        $keys = ['checkout' => true, self::DIGEST => true];
+        $keys = [self::DIGEST => true];
         if (array_intersect_key($before, $keys) !== array_intersect_key($after, $keys)) {
             throw new \DomainException('Checkout evidence is frozen.');
         }

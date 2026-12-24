@@ -24,7 +24,7 @@ final class OperationInvariants
         'term', 'invoice_id', 'invoice_item_id', 'operation_key', 'funding_basis', 'authorized_by', 'funding_reason'];
     /** Checkout evidence present once is never changed or removed. */
     private const FROZEN_POLICY = ['native_acquisition_cancelled_at', 'native_acquisition_closure', 'unpaid_retirement', 'price',
-        'seller_revision', 'calendar', 'renewal', 'renewal_auto_pay', 'complimentary', 'management', InvoiceMoney::CLOSED_LINE_ENTITLEMENT];
+        'calendar', 'renewal', 'renewal_auto_pay', 'complimentary', 'management', InvoiceMoney::CLOSED_LINE_ENTITLEMENT];
     /** Append-only lists and their bounds. */
     private const HISTORY = ['staff_actions' => 100, 'renewal_resumptions' => 20];
 
