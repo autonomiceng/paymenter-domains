@@ -30,6 +30,7 @@
 @elseif ($place['key'] === 'registrar' && $used && $action === 'dns')<a class="domains-a" href="{{ $section['url'] }}" aria-label="Edit {{ $label }}">Edit</a>
 @elseif ($place['key'] === 'registrar' && !$used && $idle)<a class="domains-a" href="{{ $idle['url'] }}">{{ $idle['edit'] ? ($idle['count'] === 0 ? 'Add' : 'Edit').' at '.$place['name'] : 'View' }}</a>
 @elseif ($place['key'] === 'other')<span class="domains-muted">Edit with your provider</span>
+@elseif ($place['key'] === 'ours' && isset($panel['sign_in']) && ($action === 'hosting' || !$used))<form method="POST" action="{{ $panel['sign_in'] }}" target="_blank">@csrf<button class="domains-a domains-linkbtn">{{ $panel['label'] }}<x-ri-external-link-line class="domains-i" aria-hidden="true" /></button></form>
 @elseif ($place['key'] === 'ours' && $panel && ($action === 'hosting' || !$used))<a class="domains-a" href="{{ $panel['url'] }}" @if (!empty($panel['target'])) target="{{ $panel['target'] }}" @endif @if (($panel['target'] ?? null) === '_blank') rel="noopener noreferrer" @endif>{{ $panel['label'] }}@if ($panel['external'] ?? false)<x-ri-external-link-line class="domains-i" aria-hidden="true" />@endif</a>
 @elseif ($place['key'] === 'ours' && $action === 'support')@include('domains::partials.contact-support', ['supportLabel' => \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('#')['label']])
 @endif

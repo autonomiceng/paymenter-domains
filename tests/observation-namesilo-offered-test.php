@@ -43,10 +43,11 @@ $step=static fn():array=>array_map(static fn(array $place)=>[$place['key'],$plac
 same($external=[['other',true],['registrar',false]],$step(),'Another provider answers, and the registrar keeps a list nobody uses');
 // Staff read the same places on the same lines, each with whether it is in use and its own control. Under a name stays only what the registrar keeps, or that the hosting is suspended.
 require_once __DIR__.'/Support/staff-panel.php';require_once __DIR__.'/Support/storefront.php';staffPanel();
-$staffDns=static function(string ...$more)use($d,$user):array{
-    $row=domainPage(Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,...$more]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html())['dns'];
-    Illuminate\Support\Facades\Auth::setUser($user);return $row;
+$staffPage=static function(string ...$more)use($d,$user):string{
+    $html=Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,...$more]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html();
+    Illuminate\Support\Facades\Auth::setUser($user);return $html;
 };
+$staffDns=static fn(string ...$more):array=>domainPage($staffPage(...$more))['dns'];
 $named=static fn(array $row):array=>[$row['places'],$row['counts']];
 same([[['other',true,[]],['registrar',false,[]]],[0]],$named($staffDns()),'Another provider answers: staff read it in use and the registrar\'s place not, with the nothing it keeps and no button');
 $saveTemplate=static function(string $name,array $servers)use($user):void {
@@ -71,7 +72,7 @@ class HostingFixture extends App\Classes\Extension\Server {
         if (self::$mode==='throw') { throw new RuntimeException('Cannot load actions'); }
         $skip=[['type'=>'view','url'=>'/view'],['type'=>'button','function'=>'login'],
             ['type'=>'button','url'=>['/bad'],'label'=>'Link'],['type'=>'button','url'=>'/bad','label'=>['Link']]];
-        return self::$mode==='link'?[...$skip,['type'=>'button','url'=>'/panel/'.$properties['domain'],'label'=>$service->product->slug,'target'=>'_blank'],['type'=>'button','url'=>'/last','label'=>'Last']]:$skip;
+        return self::$mode!=='function'?[...$skip,['type'=>'button',...(self::$mode==='signed'?['sign_in'=>url('/sign-in/'.$service->id)]:[]),'url'=>'/panel/'.$properties['domain'],'label'=>$service->product->slug,'target'=>'_blank'],['type'=>'button','url'=>'/last','label'=>'Last']]:$skip;
     }
 }
 class_alias(HostingFixture::class,'Paymenter\Extensions\Servers\HostingFixture\HostingFixture');
@@ -115,6 +116,13 @@ same(['ours','registrar'],array_column(RecordFamilies::lines($dnsRow,null),'key'
 $hosted=$staffDns('admin.services.view','admin.services.update');
 same([[['ours',true,['/panel/'.$d->domain]],['registrar',false,[]]],false],[$hosted['places'],str_contains($hosted['text'],$plan->name)],'We answer with hosting: staff who may open the service get its control panel on our line, and the row never names the plan');
 same([],$staffDns()['links'],'Staff who cannot edit services get no link to one');
+// Hosting that can sign its owner in gets a form to post, for the DNS page, on both panels.
+HostingFixture::$mode='signed';
+foreach([$customer(),$staffPage('admin.services.view','admin.services.update')] as $html){
+    $form=storefrontDom($html)->query('//*[@data-domains-place="ours"]//form')->item(0);
+    same(['post',url('/sign-in/'.$hosting->id).'?page=dns','_blank',1],[strtolower((string)$form?->getAttribute('method')),$form?->getAttribute('action'),$form?->getAttribute('target')?:$form?->getElementsByTagName('button')->item(0)?->getAttribute('formtarget'),$form?->getElementsByTagName('button')->length],'Our place signs in to the control panel\'s DNS page');
+}
+HostingFixture::$mode='link';
 $saved=$d->fresh()->observation;$newer=$saved;
 $newer['sections']['nameservers']=['name'=>$d->domain,'generation'=>$d->authority_generation,'account_fingerprint'=>$d->account_fingerprint,'operation_key'=>'moved-ns','at'=>$clock->now()->format(DATE_ATOM),'facts'=>['nameservers'=>['ns1.moved.example.net','ns2.moved.example.net']]];
 $d->fresh()->update(['observation'=>$newer]);same($beside=[['other',true],['ours',false],['registrar',false]],$step(),'A confirmed move to other nameservers puts the other provider first before the next full read, and active hosting keeps our place');

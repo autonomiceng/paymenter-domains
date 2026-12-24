@@ -678,7 +678,7 @@ class ViewDomain extends RecordDetailPage
         $hosting=$this->familyState()['hosting']??null;
         if ($hosting===null||($service=Facts::serviceUrl($hosting->id))===null) { return null; }
         $panel=RecordFamilies::panel($hosting);
-        return Sheet::button(($panel['external']??false)?Sheet::link('control_panel',$panel['label'],$panel['url'],true):Sheet::link('view_hosting','View hosting',$service));
+        return Sheet::button(($panel['external']??false)?Sheet::link('control_panel',$panel['label'],$panel['sign_in']??$panel['url'],true)->postToUrl(isset($panel['sign_in']))->extraAttributes(isset($panel['sign_in'])?['formtarget'=>'_blank']:[]):Sheet::link('view_hosting','View hosting',$service));
     }
     private static function complimentaryTerms(Domain $d): array
     {

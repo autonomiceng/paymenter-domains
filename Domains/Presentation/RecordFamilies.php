@@ -172,6 +172,7 @@ final class RecordFamilies
         return array_map(static fn(array $place):array=>$place+['actions'=>$place['key']==='registrar','under'=>match($place['key']){'ours'=>($row['suspended']??false)?self::SUSPENDED:null,'registrar'=>$under??($place['in_use']?$row['counted']:null),default=>null}],$row['places']??[]);
     }
     /** Where the customer manages the hosting's DNS: the server's own button, named Control panel, or the service itself while it is suspended. Function buttons must run on the service page.
+     * A server that can open its panel signed in gives sign_in, where a form posts; url is then the panel's login page.
      * Staff who may open the service get the same button (ViewDomain), and their own page for the service where the customer gets it. */
     public static function panel(Service $hosting): ?array
     {
@@ -183,7 +184,7 @@ final class RecordFamilies
                 if (($action['type']??null)==='button'
                     && is_string($action['url']??null) && trim($action['url'])!==''
                     && is_string($action['label']??null) && trim($action['label'])!=='') {
-                    return ['label'=>'Control panel','external'=>true]+array_intersect_key($action,['url'=>true,'target'=>true]);
+                    return ['label'=>'Control panel','external'=>true]+(filled($action['sign_in']??null)?['sign_in'=>url()->query($action['sign_in'],['page'=>'dns'])]:[])+array_intersect_key($action,['url'=>true,'target'=>true]);
                 }
             }
         } catch (\Throwable $error) { UnexpectedError::log($error,'hosting actions',$hosting->id); }
