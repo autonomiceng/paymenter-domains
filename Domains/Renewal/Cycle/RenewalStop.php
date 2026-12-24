@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 use App\Models\ServiceCancellation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** Pure predicates; write callers hold HoldingLocks. Issued obligations retain authority. */
 final class RenewalStop
 {

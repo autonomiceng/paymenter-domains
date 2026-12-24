@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,OwnerReco
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DsState,OwnedDomain,RecordFamilies,RequestStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** What the DNS records page needs beside the domain page. Both share one read of the domain's changes. */
 final class DnsFacts
 {

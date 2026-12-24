@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{
     AcquisitionOffers, CheckoutEligibility, EligibilityUnconfirmed,
 };
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\{CartAdmission, CartHandoffFailure};
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Illuminate\Support\Facades\{Cache, Log};
 

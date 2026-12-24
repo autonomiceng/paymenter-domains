@@ -16,7 +16,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\{
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, Staff};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices, DomainSlots, StaffDomainStatus};
 use Paymenter\Extensions\Servers\Domains\Holding\History\DomainHistory;

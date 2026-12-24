@@ -17,7 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
-use Paymenter\Extensions\Servers\Domains\Staff\{Access\AccountPageReads, Settings\SiteRules};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** What DomainStates::project and OwnedDomains::pages read for a set of owned domains, in a fixed number of queries for up to 250 domains.
  * The Domains list loads a batch; the domain page loads its one domain and shares this reader between its parts, staff pages included.
  * It lives for one page. Reads only: no locks, writes or provider calls, and no check before a write asks it. */

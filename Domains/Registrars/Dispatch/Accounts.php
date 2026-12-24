@@ -43,7 +43,7 @@ final readonly class Accounts
     public static function sends(Account $account, bool $saved): bool
     {
         if (!$saved || $account->environment !== Environment::Live->value) { return $saved; }
-        return \Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): bool {
+        return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): bool {
             // An account that can't be read doesn't send. A database error is not an answer.
             try { return EnomLiveActivation::current(AccountBindings::binding($account)); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return false; }
         });
@@ -54,7 +54,7 @@ final readonly class Accounts
     {
         $saved = (bool) $account->getRawOriginal('processing_enabled');
         if (!$saved || $account->environment !== Environment::Live->value) { return $saved; }
-        return \Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): bool {
+        return \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::get(__METHOD__, (int) $account->server_id, static function () use ($account): bool {
             try { return EnomLiveActivation::stands(AccountBindings::binding($account)); } catch (\PDOException $error) { throw $error; } catch (\Exception) { return true; }
         });
     }

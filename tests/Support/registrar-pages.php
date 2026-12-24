@@ -498,7 +498,7 @@ unset($page);gc_collect_cycles();gc_mem_caches();
 $attempted=json_encode(['source'=>'manual','attempted_at'=>$clock->now()->getTimestamp(),'last_error_code'=>'configuration_unavailable','amount'=>null,'currency'=>null,'read_at'=>null],JSON_THROW_ON_ERROR);
 DB::table('domains_accounts')->where('id',$enom->id)->update(['balance_observation'=>$attempted]);
 $rowParts=static function()use($admin,$enom):array {
-    \Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads::end();$page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id]);$parts=[];
+    \Paymenter\Extensions\Servers\Domains\Support\AccountPageReads::end();$page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id]);$parts=[];
     foreach(explode('wire:partial="schema-component::content.',$page->html()) as $part){$parts[(string)strtok($part,'"')]=$part;}
     $setup=collect($page->instance()->checks()['failing'])->firstWhere('label','Site setup');
     return [$parts,(string)($setup['cause']??'')];
