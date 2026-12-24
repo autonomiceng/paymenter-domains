@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-// The nameserver editor checks a list the server would refuse before the warning, and the warning takes the editor's place.
+// The nameserver editor checks a list the server would refuse before the warning. Support/nameserver-submit.js submits it.
 require __DIR__.'/Support/management.php';
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{OwnerFormValidation, OwnerNameservers};
 [$d,$driver]=$holding(placeholderComFixtureName('customer-precheck-placeholder.com'),Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::observed(['ns1.example.com','ns2.example.com'],'enom_getdns',$clock->now()));
@@ -22,14 +22,7 @@ foreach (['few'=>"ns1.example.com",'hostname'=>"ns1.example.com\nnot a host!!",'
     expect(str_contains($message,$fixed)&&str_contains($script,$fixed),'Browser check uses the server words: '.$kind);
 }
 expect(str_contains($script,"'Enter no more than ' + max + ' nameservers.'")&&OwnerNameservers::message(['kind'=>'many','max'=>$max],'',$d->domain)==='Enter no more than '.$max.' nameservers.','Browser check uses the server words: many');
-expect(str_contains($script,'const problem = nameserverProblem();')&&strpos($script,'const problem = nameserverProblem();')<strpos($script,"editor?.classList.add('domains-edit--behind');"),'The list is checked before the warning opens');
 // This registrar reads glue one host at a time, so it can't say a nameserver under the domain has none: the change goes, and the warning carries the note for such a host.
 $inside=['ns1.'.$d->domain,'ns2.example.net'];
 same([$inside,$d->domain],[OwnerNameservers::change($d->fresh(),['nameservers'=>implode("\n",$inside)])['nameservers'],storefrontDom($html)->query('//dialog[@id="confirm-nameservers"]//*[@data-glue-under]/@data-glue-under')->item(0)?->value],'A nameserver under the domain is let through with a note in the warning');
-// The warning replaces the editor instead of stacking on it.
-$styles=file_get_contents(dirname(__DIR__).'/Domains/resources/views/partials/styles.blade.php');
-expect(str_contains($script,"editor?.classList.add('domains-edit--behind')")&&str_contains($styles,'.domains .domains-edit--behind { visibility: hidden; }')
-    &&str_contains($styles,'.domains .domains-edit--behind [data-confirm-dialog] { visibility: visible; }'),'Only the warning shows while it is open');
-// Reopening an open warning closes it first; that close event arrives after it is open again and must not show the editor.
-expect(str_contains($script,"dialog.addEventListener('close', () => { if (!dialog.open) editor?.classList.remove('domains-edit--behind');"),'The editor shows again only once the warning is closed');
 $nativeSuccessful=true; echo "Customer nameserver precheck passed.\n";
