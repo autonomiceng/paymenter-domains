@@ -97,10 +97,10 @@ class ListOperations extends RecordListPage
     protected function searchLabel(): ?string { return 'Search domain'; }
     protected function emptyLine(): array { return ['No registrar requests', 'No requests match']; }
     /** What happens by itself to a paid order before the registrar has it. Each timing is the constant the scheduler
-     * uses, so the page can't drift from the code. The contact step is NameSilo's alone (ContactProfileHold). */
+     * uses, so the page can't drift from the code. Only a registrar that saves a contact profile before a purchase has the contact step. */
     protected function help(): array
     {
-        $waits=array_map(static fn(int $wait): string=>Fact::waits([$wait])->text,ContactStepRetries::WAITS);$contacts=RegistrarRegistry::connected()['namesilo']??null;
+        $waits=array_map(static fn(int $wait): string=>Fact::waits([$wait])->text,ContactStepRetries::WAITS);$contacts=collect(RegistrarRegistry::connected())->first(static fn($profile): bool=>$profile->profileFirst);
         return [Section::make('Paid orders on hold',[
             SettingsRow::make('Name taken',Value::fact(Fact::words('Refund starts automatically at the next order check'),'Staff review premium names and unsupported orders.')),
             SettingsRow::make('Insufficient registrar funds',Value::fact(Fact::words('Refund starts automatically if funds are still short after '.Fact::waits([FundsWaits::WAIT_DAYS*86400])->text)))

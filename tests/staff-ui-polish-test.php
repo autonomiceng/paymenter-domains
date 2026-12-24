@@ -96,10 +96,6 @@ same($one,$four,'The count costs the same queries for one sent renewal as for fo
 // One request whose saved policy can't be read is judged alone; the others stay counted.
 DB::table('domains_operations')->where('id',$scheduled(5)->id)->update(['policy'=>'unreadable policy']);
 expect($coldCount()[0]>=$shownFour,'An unreadable policy on one request leaves the others counted');
-$ids=DB::table('domains_operations')->where('operation_key','like','synthetic-scheduled-%')->pluck('id');
-DB::table(OperationSchema::EVIDENCE)->whereIn('operation_id',$ids)->delete();
-DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id',DB::table(OperationSchema::STEPS)->whereIn('operation_id',$ids)->pluck('id'))->delete();
-DB::table(OperationSchema::STEPS)->whereIn('operation_id',$ids)->delete();DB::table('domains_operations')->whereIn('id',$ids)->delete();
 // Fallback descriptions preserve retained rows when native records are missing.
 DB::table('domains_domains')->where('id',$held->id)->update(['user_id'=>999999,'server_id'=>999999]);
 $fallback=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSeeText($held->domain)->assertDontSee('#999999');

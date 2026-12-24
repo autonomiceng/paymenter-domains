@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{HoldingReadRetry, ObservationRecords};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
@@ -114,6 +115,7 @@ $batch=static function() use ($page): array {
     return $out;
 };
 $list=static function() use ($viewer): array {
+    NavigationCount::forget('requests'); // Every list pays for the tab's count, which a page otherwise keeps for a minute.
     $page=Livewire::actingAs($viewer)->test(ListDomains::class)->update(updates:['tableSearch'=>'batch-','tableRecordsPerPage'=>100])->assertSuccessful();
     $columns=$page->instance()->getTable()->getColumns(); $out=[];
     foreach ($page->instance()->getTableRecords() as $d) { $out[$d->id]=[$columns['status']->record($d)->getState(),$columns['note']->record($d)->getState()]; }
