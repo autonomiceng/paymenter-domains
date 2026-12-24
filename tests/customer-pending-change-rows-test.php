@@ -22,7 +22,7 @@ expect($waiting!==[],'Other rows wait for the change');
 foreach ($waiting as $key=>$reason) { expect(str_contains($reason,'nameservers change'),'Row says when it opens: '.$key); }
 expect(isset($waiting['lock'])&&!$during['lock']['progress']['pending'],'A row with a finished change of its own waits with the same reason');
 $sheet=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($owners->present($d->fresh(),true));
-same([],array_filter(array_map(fn($key)=>$sheet->action($key),array_keys($waiting))),'A waiting row opens nothing, a ticket included');
+same([],array_keys(array_map(fn($key)=>$sheet->action($key),array_keys($waiting)),'support'),'A waiting row asks for no ticket');
 $request=Illuminate\Http\Request::create('/domains/'.$d->id); $request->setUserResolver(fn()=>$user); $request->setLaravelSession(app('request')->session());
 $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($request,$d->id)->render();
 $page=domainPage($html);

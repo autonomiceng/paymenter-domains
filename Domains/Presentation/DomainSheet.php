@@ -44,8 +44,7 @@ final readonly class DomainSheet
     /** The editor a row opens, else the hosting panel that holds its records, else support for records on our own nameservers. */
     private static function opens(string $row, array $have): ?string
     {
-        // A row that waits for another change says so and opens nothing, a ticket included.
-        if (($have['held'] ?? false) || isset($have['waiting'])) { return null; }
+        if ($have['held'] ?? false) { return null; }
         $granted = $have['actions'] ?? [];
         return match (true) {
             $row === 'glue' && !empty($have['records']) && array_diff_key($granted, ['glue_add' => 1]) !== [] => 'glue',
@@ -53,7 +52,8 @@ final readonly class DomainSheet
             $row === 'auto_renew' => array_key_first($granted),
             $row === 'ds' && !isset($granted['ds_add']) && empty($have['records']) => null,
             $granted !== [] && ($row !== 'dns' || isset($have['records'])) => $row,
-            default => isset($have['family']['hosting']) ? 'hosting' : (($have['family']['host'] ?? null) === 'ours' ? 'support' : null),
+            // A row that waits for another change says so. It needs no ticket.
+            default => isset($have['family']['hosting']) ? 'hosting' : (($have['family']['host'] ?? null) === 'ours' && !isset($have['waiting']) ? 'support' : null),
         };
     }
     /** How many DNS records wait at the registrar while other nameservers answer, the same for customers and staff. */
