@@ -20,7 +20,7 @@ final class DnsRecord
     public static function fields(string $type): array
     {
         $name = ['name' => ['Name', $type === 'CNAME' ? null : 'Leave empty for the domain itself.']];
-        $value = ['value' => [self::TYPES[$type][1], $type === 'CNAME' ? 'A name, such as shop.example.com.' : null]];
+        $value = ['value' => [self::TYPES[$type][1], ['CNAME' => 'A name, such as shop.example.com.', 'CAA' => 'Such as letsencrypt.org, or mailto:security@example.com for iodef.'][$type] ?? null]];
         return match ($type) {
             'CAA' => $name + ['flags' => ['Flags', null], 'tag' => ['Tag', null]] + $value,
             'MX' => $name + $value + ['priority' => ['Priority', 'Lowest is tried first.']],
@@ -85,7 +85,7 @@ final class DnsRecord
                 'name' => $v === '' || strlen(self::owner($r).'.'.$domain) <= 253 && preg_match('/^(?:'.($r['type'] === 'SRV' ? '' : '\*|').self::LABEL.')(?:\.'.self::LABEL.')*$/D', $v),
                 'flags', 'tag' => isset(self::CHOICES[$field][$v]),
                 'service' => preg_match(self::SERVICE, $v), 'protocol' => in_array($v, ['tcp', 'udp'], true),
-                'value' => $v !== '' && !($kind === 'host' && filter_var($v, FILTER_VALIDATE_IP)) && rescue(fn () => self::value($r['type'] === 'SRV' ? 'CNAME' : $r['type'], $v), report: false) !== null,
+                'value' => $v !== '' && !($kind === 'host' && filter_var($v, FILTER_VALIDATE_IP)) && rescue(fn () => self::value($r['type'] === 'SRV' ? 'CNAME' : $r['type'], $v), report: false) !== null && ($kind !== 'caa' || self::caa($r['tag'], $v)),
                 default => preg_match('/^[0-9]{1,5}$/D', $v) && (int) $v <= 65535,
             };
             if ($ok) { continue; }
@@ -97,7 +97,8 @@ final class DnsRecord
                     'ipv4' => 'Enter an IPv4 address, such as 203.0.113.10. To point to a name, choose '.($r['type'] === 'MXE' ? 'MX.' : 'CNAME.'),
                     'ipv6' => 'Enter an IPv6 address, such as 2001:db8::10. To point to a name, choose CNAME.',
                     'host' => 'Enter a name, such as mail.example.com, not an address.',
-                    'url' => 'Enter a web address, such as https://example.com.', 'text' => 'Enter the text for this record.', 'caa' => 'Enter a value for this record.',
+                    'url' => 'Enter a web address, such as https://example.com.', 'text' => 'Enter the text for this record.',
+                    'caa' => $r['tag'] === 'iodef' ? 'Enter a mailto: or web address, such as mailto:security@example.com.' : 'Enter a certificate authority’s name, such as letsencrypt.org, or ; for none.',
                 },
                 default => 'Enter a number from 0 to 65535.',
             };
@@ -108,6 +109,12 @@ final class DnsRecord
             $wrong += ['name' => $r['type'] === 'CNAME' ? 'This name already has records. Choose a different name for the CNAME.' : 'This name already has a CNAME record. Check the name with your provider.'];
         }
         return $wrong;
+    }
+    /** A CAA value its tag can carry: a certificate authority's host name, or ; for none; for iodef, where reports go. */
+    private static function caa(string $tag, string $v): bool
+    {
+        if ($tag !== 'iodef') { return $v === ';' || str_contains($v, '.') && filter_var($v, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false; }
+        return str_starts_with($v, 'mailto:') ? filter_var(substr($v, 7), FILTER_VALIDATE_EMAIL) !== false : rescue(fn () => self::value('URL', $v), report: false) !== null;
     }
     /** A checked row as the engine takes it. */
     public static function record(#[\SensitiveParameter] array $row): array

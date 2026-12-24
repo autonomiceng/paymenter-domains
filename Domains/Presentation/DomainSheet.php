@@ -44,7 +44,8 @@ final readonly class DomainSheet
     /** The editor a row opens, else the hosting panel that holds its records, else support for records on our own nameservers. */
     private static function opens(string $row, array $have): ?string
     {
-        if ($have['held'] ?? false) { return null; }
+        // A row that waits for another change says so and opens nothing, a ticket included.
+        if (($have['held'] ?? false) || isset($have['waiting'])) { return null; }
         $granted = $have['actions'] ?? [];
         return match (true) {
             $row === 'glue' && !empty($have['records']) && array_diff_key($granted, ['glue_add' => 1]) !== [] => 'glue',

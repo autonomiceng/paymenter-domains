@@ -57,12 +57,16 @@ final class DomainEditActions
         if (!empty($m['contacts']['actions'])) { $rows['Contacts']=self::contacts($d,$m['contacts']); }
         if (isset($m['nameservers']['actions']['nameservers'])) { $rows['Nameservers']=[self::nameservers($d,$m['nameservers'])]; }
         if (isset($m['lock']['actions']['lock'])) { $rows['Transfer lock']=[self::lock($d,$m['lock']['state'])]; }
+        $private=$m['privacy']['state']??null;
+        if (is_bool($private) && isset($m['privacy']['actions'][$toggle=$private?'privacy_disable':'privacy_enable'])) {
+            $rows['WHOIS privacy']=[self::edit($d,$toggle,self::lockLabel($private),$private?'Turn off WHOIS privacy?':'Turn on WHOIS privacy?',[],fn(array $data)=>[],$private?'The customer’s contact details may become public.':null)];
+        }
         foreach (['dns'=>'Edit','srv'=>'Edit SRV'] as $kind=>$label) {
             if (empty($m[$kind]['blocked']) && isset($m[$kind]['records'],$m[$kind]['actions'][$kind])) { $rows['DNS records'][]=self::records($d,$kind,$label,$m[$kind]); }
         }
         if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],$m['auth_code_email']['route'],submit:'Email auth code')]; }
         $progress=ManagementProgress::for($d);
-        foreach (['Contacts'=>'contacts','Nameservers'=>'nameservers','Transfer lock'=>'lock','DNS records'=>'dns','Email auth code'=>'auth_code_email'] as $label=>$setting) {
+        foreach (DomainDecisions::CHANGES as $label=>$setting) {
             if (($progress[$setting]['pending']??false)||$setting==='dns'&&($progress['nameservers']['pending']??false)) { unset($rows[$label]); }
         }
         return ['rows'=>$rows,'autoPay'=>$page->autoPayCovers,'reads'=>$reads,'authCode'=>app(OwnedDomains::class)->offersAuthCode($d),...($page->changesUnavailable?self::held($d,$page->changesRefused):['held'=>null,'note'=>null,'request'=>null])];

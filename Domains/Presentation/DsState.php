@@ -55,7 +55,7 @@ final class DsState
     }
     public static function progress(Domain $d): array
     {
-        $rows=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d);
+        $rows=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::forCustomer($d);
         if(isset($rows['ds']['id'])&&($op=$d->operations()->whereKey($rows['ds']['id'])->first())){
             $event=self::event($op,$d);$rows['ds']=[...$rows['ds'],'state'=>$event['state'],'text'=>$event['text'],'tone'=>$event['tone']];
         }

@@ -471,12 +471,14 @@ final class DomainDecisions
             sub:match(true) {$code==='below_cost'=>'Below cost',$code!==null=>'Cost missing',$d->price_mode==='complimentary'=>'Standard renewal price '.$annual.'. '.($company!==''?$company.' covers':'We cover').' registrar costs.',$amount===null=>'No renewal price set. Check the linked service.',default=>null},
             tone:$code===null?null:'danger');
     }
+    /** The rows a change runs on, each with its setting. */
+    public const CHANGES=['Contacts'=>'contacts','Nameservers'=>'nameservers','Transfer lock'=>'lock','WHOIS privacy'=>'privacy','DNS records'=>'dns','Email auth code'=>'auth_code_email'];
     /** Progress takes its own line under a row's words, so Contacts keeps its email; a Missing cause gives way to it. A settled or replaced result says nothing.
      * A stopped change reads its request's line, never the sentence written for the customer. It names its request only when that is $named, the one the head names (headRequest),
      * so the page sends staff to one request, and to none when none needs them. */
     public static function withProgress(array $facts, array $progress, ?int $named=null): array
     {
-        foreach (['Contacts'=>'contacts','Nameservers'=>'nameservers','Transfer lock'=>'lock','DNS records'=>'dns','Email auth code'=>'auth_code_email'] as $label=>$section) {
+        foreach (self::CHANGES as $label=>$section) {
             $line=self::progress($progress,$section,$named);
             if (!isset($facts[$label])||$line===null) { continue; }
             if ($facts[$label]['value']===null) { $facts[$label]['sub']=$line['text']; continue; }

@@ -82,6 +82,15 @@ final class OwnerRecords
         $asked=array_map(DnsRecord::row(...),$management['input']['records']);$without=fn($rows,$others)=>array_values(array_filter($rows,fn($row)=>!in_array($row,$others,true)));
         return [$without($saved,$asked),$without($asked,$saved),false];
     }
+    /** What a DNS request made of steps asked for: each record as added, edited or deleted, with its type and the name in front of the domain. */
+    public static function changes(Operation $op,$operations): array
+    {
+        $keys=array_column(ManagementSequence::plan($op->policy['management'])['steps']??[],'key');
+        return $operations->whereIn('operation_key',$keys)->map(function(Operation $step): array {
+            ['before'=>$old,'after'=>$new]=$step->policy['management']['input']['delta']+['before'=>null,'after'=>null];$row=DnsRecord::row(RegistrarRegistry::dnsFields($new??$old));
+            return [$old?($new?'edited':'deleted'):'added',$row['type'],DnsRecord::owner($row)];
+        })->values()->all();
+    }
     /** The lists and a form's source indexes use the same order; evidence digests keep their canonical order. */
     private static function ordered(string $kind,array $rows): array
     {

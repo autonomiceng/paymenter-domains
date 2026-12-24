@@ -271,19 +271,21 @@ final readonly class OwnedDomains
                     continue;
                 }
                 // One row per request: a planned change's steps are told by the one that decides it.
+                $changed=[];
                 if (ManagementSequence::index($entry->policy['management']??null)!==null) {
                     if (ManagementSequence::parentKey($entry->policy['management'])!==null) { continue; }
-                    $entry=ManagementSequence::deciding($entry,$entries);
+                    if (in_array($entry->action,['dns','srv'],true)) { $changed=OwnerRecords::changes($entry,$entries); } $entry=ManagementSequence::deciding($entry,$entries);
                 }
                 $key=ManagementProgress::statusKey($entry,$d);
                 $label=self::CHANGES[$entry->action]??null;
                 if ($key===null || !$label) { continue; }
                 $locked=$entry->policy['management']['input']['locked']??null;
                 if ($entry->action==='lock' && is_bool($locked)) { $label.=$locked?' On':' Off'; }
+                if (ManagementProgress::setting($entry->action)==='privacy') { $label.=$entry->action==='privacy_enable'?' On':' Off'; }
                 // The same word staff read on the domain's Activity rail. A forward under way says what its settings row says.
                 $word=RequestStatus::SET[$key][0];
                 $row=$entry->action==='forwarding' && $key==='in_progress'?ManagementProgress::for($d)['forwarding']??null:null;
-                $progress[]=['label'=>$label,'state'=>$word,'says'=>($row['id']??null)===(int)$entry->id?$row['text']:null,'date'=>$entry->updated_at?->toIso8601String(),'note'=>$word==='Failed'?self::failure($entry):null,
+                $progress[]=['label'=>$label,'state'=>$word,'says'=>($row['id']??null)===(int)$entry->id?$row['text']:null,'date'=>$entry->updated_at?->toIso8601String(),'note'=>$word==='Failed'?self::failure($entry):null,'changed'=>$changed,
                     'noteComplete'=>$entry->action==='nameservers' && $entry->safe_code==='management_provider_refused' || $entry->action==='auth_code_email' && ManagementEvidence::staffFailed($entry),
                     'by'=>(int)$entry->authorized_by!==(int)$d->user_id?'Staff':null,'setting'=>ManagementProgress::setting($entry->action)];
             } catch (\Illuminate\Contracts\Encryption\DecryptException) {
@@ -299,7 +301,7 @@ final readonly class OwnedDomains
         }
         if ($caps) { $setup['maxNameservers']=$profile?->maxNameservers??Profiles::MAX_NAMESERVERS; }
         try { $contactOperations=$forms?self::pageContactOperations($d,$entries):collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
-        $progressBySetting=$forms?ManagementProgress::for($d):[];
+        $progressBySetting=$forms?ManagementProgress::forCustomer($d):[];
         if ($forms) {
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
             $labels+=['dns'=>'DNS records',...(($profile?->separateSrv??true)?['srv'=>'SRV records']:[]),'ds'=>'DNSSEC'];
@@ -391,16 +393,17 @@ final readonly class OwnedDomains
                 $wanted=array_keys($section['actions']);
                 $section['actions']=array_intersect_key($section['actions'],array_flip($allowed));
                 if (DepartureChecks::suspected($d)&&in_array($key,['ds','glue',...DepartureChecks::REGISTRAR],true)) { $section['departurePaused']=true;continue; }
-                if ($key==='forwarding' || $forwardPending || !empty($section['unavailable']) || $section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
+                $own=$progressBySetting[ManagementProgress::setting($key)]??null;
+                if ($key==='forwarding' || $forwardPending || !empty($section['unavailable']) || $section['actions'] || ($own['pending']??false)) { continue; }
                 $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);
-                if ($busyLabel!==null && $supported) { $section['waiting']='Available when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' is complete.'; } else { unset($management[$key]); }
+                if ($busyLabel!==null && $supported) { $section['waiting']='Available when the '.$busyLabel.($busy==='auth_code_email'?' request':' change').' is complete.'; } elseif ($own===null) { unset($management[$key]); }
             } unset($section);
             $unavailable=!array_filter($management,fn($section)=>$section['actions']) && !array_filter($progressBySetting,fn($row)=>$row['pending']);
         }
         // DNS and SRV records share one setting and one row, so both follow its newest change.
-        foreach ($management as $key=>&$section) { $row=$progressBySetting[ManagementProgress::setting($key)]??null; $section['progress']=($row['settled']??false)?null:self::askUs($row,(bool)$section['actions']); } unset($section);
-        // Try again only where the customer can make the change; otherwise they ask us.
-        $editable=[]; foreach ($management as $key=>$section) { $editable[ManagementProgress::setting($key)]=($editable[ManagementProgress::setting($key)]??false)||$section['actions']; }
+        foreach ($management as $key=>&$section) { $row=$progressBySetting[ManagementProgress::setting($key)]??null; $section['progress']=($row['settled']??false)?null:self::askUs($row,$section['actions']||isset($section['waiting'])); } unset($section);
+        // Try again only where the customer can make the change, now or once another change is complete; otherwise they ask us.
+        $editable=[]; foreach ($management as $key=>$section) { $editable[ManagementProgress::setting($key)]=($editable[ManagementProgress::setting($key)]??false)||$section['actions']||isset($section['waiting']); }
         foreach ($progress as &$row) { if (isset($row['setting'])) { $row['retry']=$editable[$row['setting']]??false; unset($row['setting']); } } unset($row);
         // Only the exact retained issued renewal invoice supplies a due date.
         $renewalDue=isset($state->cycle['invoice'])?$state->due:null;
