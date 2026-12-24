@@ -79,7 +79,8 @@ final class Operations
         if ($op->isDirty('state')) { StaffOperationReview::noteReturn($op); }
         OperationInvariants::evidence($op);
         if (!$op->save()) { return false; }
-        if ($op->wasChanged('state')) { ObligationAlerts::settle($op); RequestAlerts::changed($op); }
+        if ($op->wasChanged('state')) { ObligationAlerts::settle($op); }
+        if ($op->wasChanged(['state', 'safe_code'])) { RequestAlerts::changed($op); }
         return true;
     }
 
