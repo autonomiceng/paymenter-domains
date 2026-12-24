@@ -63,10 +63,10 @@ trait RegistrarPage
     protected function notices(): array
     {
         $status = $this->status();$sections = [];$a = $this->record();
-        // The head already says requests are off. Only the demo's own pause has a cause to add.
+        // The head already says requests are off. Only the demo's own pause has a cause to add. With no TLD selected the Sales rows ask staff to choose.
         $state = match ($status['label']) {
             AccountStatus::SET['orders_paused'][0] => $a !== null && DemoData::paused($a) ? State::OrdersPaused : null, AccountStatus::SET['not_connected'][0] => State::NotConnected,
-            AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed, AccountStatus::SET['not_selling'][0] => State::NotForSale, default => null,
+            AccountStatus::SET['connection_failed'][0] => State::ConnectionFailed, AccountStatus::SET['not_selling'][0] => $status['reason'] === RegistrarFacts::NOTHING_SELECTED ? null : State::NotForSale, default => null,
         };
         if ($state !== null && $status['reason'] !== null) { $sections[] = Section::make('Account', [Row::notice('registrar-status', Value::state($state, Reader::Staff, $status['reason']))], null, 'account'); }
         $holds = array_map(fn (array $h): Row => Row::notice('paid-'.$h['server_id'], Value::state($h['state'], Reader::Staff, PaidUncertainty::line($h)),

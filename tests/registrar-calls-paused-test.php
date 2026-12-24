@@ -20,7 +20,7 @@ $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$serv
     ->assertSee(State::Paused->label())->assertSee('2 of 2');
 // A limit below 1 never resets by itself, so it stays Failed until staff fix the setting.
 config(['domains.namesilo_test.daily_call_cap'=>0]);
-same([null,'danger'],[RegistrarFacts::calls($account->fresh())['state'],RegistrarFacts::calls($account->fresh())['tone']],'A NameSilo limit of 0 is Failed, not Paused');
-$page->call('$refresh')->assertSee(State::Failed->label())->assertSee('2 of 0');
+$unset=RegistrarFacts::calls($account->fresh());same([State::Failed,null,'danger'],[$unset['state'],$unset['value'],$unset['tone']],'A NameSilo limit of 0 is Failed with no count, not Paused');
+$page->call('$refresh')->assertSee(State::Failed->label())->assertDontSee('2 of');
 echo "A reached NameSilo call limit reads Paused and a limit of 0 reads Failed on the account page.\n";
 $nativeSuccessful=true;

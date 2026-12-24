@@ -81,7 +81,7 @@ final class AccountChecklist
     }
     /** The registrar's reply the site admin still owes this account, named by the row's label. It stops its own feature only, so it is a System check and the switch stays available. */
     private static function answer(Account $a,string $label): array
-    { return [...self::row($label,'Not set','warning','Ask your site admin to record '.TldFacts::registrar($a->registrar_key).'’s reply and its date.'),'check'=>true]; }
+    { return [...self::row($label,'Not set','warning',LiveActivation::replyMissing(TldFacts::registrar($a->registrar_key))),'check'=>true]; }
     /** False for a Live account whose recorded reply says nothing about transfers. True when it does, or with no reply at all: the switch says that. */
     private static function transfersAnswered(AccountBinding $b): bool
     {
@@ -169,7 +169,7 @@ final class AccountChecklist
     public static function blocked(Account $a): ?string
     {
         try{
-            if(self::unlisted($a)){return 'Ask your site admin to add this Live account and set its daily limits.';}
+            if(self::unlisted($a)){return LiveActivation::UNLISTED;}
             if($a->environment==='live'){return EnomLiveActivation::problems($a,EnomLiveActivation::features(AccountBindings::binding($a)))[0]??null;}
             return app(AccountBindings::class)->configurationAvailable((int)$a->server_id)?StaffSettingsWrites::processingBlocker($a):LiveActivation::loginRefused($a->registrar_key);
         }catch(\PDOException $error){throw $error;}catch(\Exception){return LiveActivation::loginRefused($a->registrar_key);}

@@ -20,8 +20,11 @@ final class LiveActivation
     public const SETUP='Ask your site admin to set up this Live account and its daily limits.';
     public static function loginRefused(string $registrar): string
     {return $registrar==='namesilo'?'NameSilo refused the API key. Choose More → Edit API credentials.':'The registrar refused the saved login. Edit the API user.';}
-    public function answer(string $about): string
-    {return 'Ask your site admin to add '.$this->provider->label().'’s dated answer about '.$about.'.';}
+    /** The site's list has no row for this Live account. The page and a refused write say the same. */
+    public const UNLISTED='Ask your site admin to add this Live account and set its daily limits.';
+    /** The registrar's dated reply is missing or says nothing about what is asked. The page and a refused write say the same. */
+    public static function replyMissing(string $registrar): string
+    {return 'Ask your site admin to record '.$registrar.'’s reply and its date.';}
     public function __construct(private readonly LiveActivationEvidence $provider) {}
     private function balance(Account $a): ?object
     {return ($saved=Account::whereKey($a->id)->value('balance_observation'))===null?null:(object)$saved;}
@@ -36,7 +39,7 @@ final class LiveActivation
         $e=$this->provider->account($b)['evidence']??null;
         if(!is_array($e)||($e['fingerprint']??null)!==$b->fingerprint||($e['site']??null)!==$this->provider->site()||!$this->dated($e)
             ||($e['currency']??null)!=='USD'||($e['complete_history']??null)!==true){
-            throw new \DomainException($this->answer('order history'));
+            throw new \DomainException(self::replyMissing($this->provider->label()));
         }
         $this->provider->requireControls($e);
         return $e;
@@ -54,7 +57,7 @@ final class LiveActivation
         try{
             if(!is_array($h)||!is_string($h['timezone']??null)||!is_int($h['lag']??null)||!is_int($h['retention']??null)){throw new \DomainException;}
             return new HistoryAcceptance($b,$h['timezone'],$h['lag'],$h['retention'],$b->registrarKey.'_'.$feature.'_v1');
-        }catch(\Throwable){throw new \DomainException($this->answer($feature==='transfer'?'transfers':'order history'));}
+        }catch(\Throwable){throw new \DomainException(self::replyMissing($this->provider->label()));}
     }
     /** TEST history values cannot overwrite a separately confirmed Live contract. */
     public function requireHistory(HistoryAcceptance $h): void
