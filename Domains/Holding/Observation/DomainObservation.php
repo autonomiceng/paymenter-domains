@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueDiscoveryLimit, GlueRecords, RecordInventory};
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
+use Paymenter\Extensions\Servers\Domains\Holding\{History\RegistrarChanges, Retention\DepartureChecks};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, LiveReservations};
@@ -120,6 +120,7 @@ final class DomainObservation
                 // A deferred or overflowed records read proves nothing, so the failure stays for the next read.
                 if (!$failed&&$snapshot?->owned===true&&$records===null&&!$recordFailed&&!$deferred&&!$recordOverflow) { ObservationRecords::confirmed($l['domain']); }
             }
+            RegistrarChanges::record($l['domain'],$snapshot,$failed&&$failureCode==='domain_not_in_account',$l['operations'],$this->clock->now());
             $inventory=$records===null?null:ObservationRecords::current($l['domain'],$this->clock->now());
             $incomplete=$inventory===null?null:RecordInventory::firstIncomplete($inventory);
             $failedFamily??=$incomplete;

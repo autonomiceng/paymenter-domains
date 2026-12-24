@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 [$d,$driver]=$holding(placeholderComFixtureName('pending-control-placeholder.com'),
     \Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::observed(['ns1.example.net','ns2.example.net'],'enom_getdns',$clock->now()));
 $op=$submit($d,$driver,'lock',['locked'=>false]);
@@ -112,7 +113,7 @@ $damaged=$d->operations()->where('action','lock')->orderByDesc('id')->first();
 Cache::flush();$nameservers=$submit($d,$driver,'nameservers',['nameservers'=>['ns3.example.net','ns4.example.net']]);
 same(['ns1.example.net','ns2.example.net'],$nameservers->policy['management']['from']??null,'A nameserver change saves the nameservers in use when it was made');
 $asked=clone $d->fresh();$asked->observation=['nameservers'=>Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::requested(['ns1.example.net','ns2.example.net'],'registration_request',$clock->now())->toArray()+['name'=>$asked->domain,'generation'=>$asked->authority_generation,'account_fingerprint'=>$asked->account_fingerprint]];
-same(['requested',[]],[ObservationProjection::nameservers($asked)?->state,(new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequests::class,'from'))->invoke(null,$asked,'nameservers')],'Nameservers only asked for are never saved as the ones a change replaced');
+same(['requested',[]],[ObservationProjection::nameservers($asked)?->state,(new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequests::class,'from'))->invoke(null,$asked,'nameservers',[],collect())],'Nameservers only asked for are never saved as the ones a change replaced');
 foreach (['attempt','policy'] as $field) {
     $before=$state->calls;
     $corrupt = $field === 'attempt'
@@ -134,15 +135,14 @@ foreach (['attempt','policy'] as $field) {
         same($before,$state->calls,'Unreadable status and pages perform no registrar calls');
     } finally { $row->update([$column=>$raw]); }
 }
-// Unreadable financial history is not a management change; unreadable changes remain visible.
+// What a row can't say has no words, and the entries around it stay.
 $registration=$d->operations()->where('action','register')->firstOrFail();
 $renewal=$registration->replicate(\Paymenter\Extensions\Servers\Domains\Models\Operation::SCHEDULE_FIELDS);$renewal->fill(['action'=>'renew','operation_key'=>'renew:history:'.$key(),'invoice_id'=>null,'invoice_item_id'=>null]);$renewal->save();
 foreach ([$registration,$renewal,$nameservers] as $entry) {
     $raw=$entry->getRawOriginal('policy');
     DB::table('domains_operations')->where('id',$entry->id)->update(['policy'=>'unreadable synthetic history']);
     try {
-        $unreadable=array_values(array_filter($owners->present($d->fresh(),false)->progress,fn($row)=>$row['state']==='Unreadable'));
-        same($entry->action==='nameservers'?['Nameservers']:[],array_column($unreadable,'label'),'Only unreadable management actions enter change history');
+        $told=domainHistory($d,Reader::Customer);same([1,true],[count(array_filter($told,fn($e)=>$e['kind']==='unreadable')),count($told)>2],'One unreadable '.$entry->action);
     } finally { DB::table('domains_operations')->where('id',$entry->id)->update(['policy'=>$raw]); }
 }
 DB::table('domains_operations')->where('id',$renewal->id)->delete();
