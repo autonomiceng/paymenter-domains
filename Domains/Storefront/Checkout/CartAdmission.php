@@ -319,11 +319,14 @@ class CartAdmission
         }
         // Only the cart checkout orders the cart's domains. Staff, the API and imports order without one.
         if (!$page instanceof \App\Livewire\Cart) { return; }
-        $cart = NativeCart::get(); $lines = $selections = $names = [];
+        $cart = NativeCart::get(); $lines = $selections = $names = $hosting = [];
         // Use the SAME cached native items which checkout just locked; never reload a different batch here.
         foreach ($cart->items as $item) {
             $product = Product::findOrFail($item->product_id);
-            if (!$this->native->mapping($product)) { continue; }
+            if (!$this->native->mapping($product)) {
+                if ($product->server_id !== null) { $hosting[] = strtolower(trim((string) ($item->checkout_config['domain'] ?? ''))); }
+                continue;
+            }
             if (DB::transactionLevel() !== 1 || $this->order || (int) Auth::id() !== (int) $order->user_id
                 || ($cart->user_id !== null && (int) $cart->user_id !== (int) $order->user_id) || $order->currency_code !== 'USD') {
                 throw new \DomainException('Domain checkout requires its native transaction and owner.');
@@ -362,6 +365,7 @@ class CartAdmission
             }
             $this->requireCheck((string) $item->checkout_config['domains_check'], $line['name'], $this->identity($item), $line['mapping']['action'], true);
             $line['selection'] = $selection;
+            $line['hosting'] = in_array($line['name'], $hosting, true);
             $line['snapshot'] = $snapshot;
             $line['renewal_snapshot'] = $renewal;
             $line['contact_tld'] = $offers->contactTld($line['mapping']['tld']);

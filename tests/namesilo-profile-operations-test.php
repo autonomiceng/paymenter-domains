@@ -33,7 +33,7 @@ $makeProfiles=static function()use($binding,$claims,$clock,$grants,$profileExcha
 };
 $context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+240 seconds'),new RequestBudget(12),$clock);
 $claim=static function(string $name)use($nsNew,$claims):Operation {
-    $op=$nsNew(placeholderComFixtureName($name));$op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
+    $op=$nsNew(placeholderComFixtureName($name));$op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);
     return $claims->claim($op->id)[0];
 };
 $refuse=static function(callable $work):void {try{$work();throw new LogicException('Expected held profile');}catch(WriteHeld){}};
@@ -130,7 +130,7 @@ commerceAdd($cart,$nsProduct,$name);commerceCheckout($owner,$cart);
 $op=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$name)->sole()->operations()->sole();
 DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
 App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded']);
-$op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
+$op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);
 $op=$claims->claim($op->id)[0];$registration->id=(int)$providerId-1;
 $refuse(fn()=>$makeProfiles()->prepare($op,$context()));
 same(null,$op->fresh()->profile_fingerprint,'Another owner cannot reserve the same ID');

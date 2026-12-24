@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\State;
 // A new paid order with saved nameservers, ready for its contact step.
 $order=static function(string $name)use($nsNew):Operation {
     $op=$nsNew(placeholderComFixtureName($name));
-    $op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);return $op;
+    $op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);return $op;
 };
 
 MoneyReceiptGateway::$lost=false; // Each refund gets the gateway's reply.

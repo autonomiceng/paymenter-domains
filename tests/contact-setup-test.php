@@ -160,7 +160,7 @@ $nsCart=commerceCart($user);commerceAdd($nsCart,$nsProduct,$nsName);
 checkedAttempt([1],fn()=>commerceCheckout($user,$nsCart)->assertHasNoErrors(),fn()=>[Domain::where('domain',$nsName)->count()],'Checkout reserves the required-nameserver registration');
 $nsOp=Domain::where('domain',$nsName)->sole()->operations()->sole();
 StoredWait::unpaid($nsOp,'pending')->check('Required-nameserver checkout waits for payment');
-same(['ns1.site.example.net','ns2.site.example.net'],$nsOp->payload['nameservers'],'The registration freezes the site default hosts');
+same(\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of($binding->registrarKey)->nameservers,$nsOp->payload['nameservers'],'The registration names the registrar\'s own hosts');
 $held=null;try{$caps->requireOrder($binding,$fixtureEnding,'register',1);}catch(\Paymenter\Extensions\Servers\Domains\Operations\WriteHeld $e){$held=$e->reason;}
 same('nameservers_required',$held,'Paid acceptance without frozen nameservers holds for them');
 fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::KEY);

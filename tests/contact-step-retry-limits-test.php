@@ -53,7 +53,7 @@ $execute=static function(Operation $op)use($compose,$registration):Operation {
 // A new paid order with saved nameservers, ready for its contact step.
 $order=static function(string $name)use($nsNew):Operation {
     $op=$nsNew(placeholderComFixtureName($name));
-    $op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);return $op;
+    $op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);return $op;
 };
 $op=$order('held-contact-deferred-placeholder.com');$before=[$sent->contactAdd,$sent->registerDomain];
 // Every try refuses on a local read limit: each holds on the bounded contact retries, never a balance retry, then staff decide.

@@ -95,7 +95,7 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
     if($mode==='cap'){config([$accountKey.'.daily_spend_limit_usd'=>'0.00']);}
     if($mode==='off'){config(['domains.namesilo_live.registration'=>false]);}
     if($mode==='unsent'){
-        $op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
+        $op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);
         $claim=$claims->claim((int)$op->id);expect($claim!==null,'Funded acquisition can claim before capacity deferral');
         $deferred=$claims->defer($claim[0]);
         same('queued',$deferred->state,'Capacity deferral permits retry');

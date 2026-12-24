@@ -2,35 +2,32 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Models\{Operation,DnsTemplate};
+use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
+use Paymenter\Extensions\Servers\Domains\Models\{Operation,Tld};
+use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
-/** Site default for new registrations. Never creates a DNS zone.
- * Hosting-plan DNS zones are served by the hosting control panel (Plesk), provisioned by the hosting server
- * extension and never seen by this extension. Nameserver templates only name those nameservers.
- * Registrar DNS (Enom DNS, NameSilo DNSOwl) is used only while a domain points at the registrar's nameservers
- * and stops when the domain transfers out. */
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
+/** Where a new registration's DNS starts, decided once and frozen with its order. Never creates a DNS zone.
+ * With hosting for the name: the site's nameserver template, because the hosting's server holds the zone.
+ * Without hosting, or without a template: the registrar's own nameservers, where the owner can edit records right away. */
 final class NewDomainDns
 {
     /** Freeze the actual registration payload and its origin together; equality alone never proves a customer choice. */
-    public static function capture(string $action): array
+    public static function capture(string $action,Tld $tld,bool $hosted): array
     {
-        if($action!=='register' || !($profile=SiteDnsDefault::profile())){return [];}
-        return ['nameservers'=>$profile->nameservers,'nameservers_origin'=>['source'=>'site_default',
-            'profile_id'=>(int)$profile->id,'profile_revision'=>(int)$profile->revision]];
+        if($action!=='register'){return [];}
+        if($hosted && ($profile=SiteDnsDefault::profile())){
+            return ['nameservers'=>$profile->nameservers,'nameservers_origin'=>['source'=>'site_default',
+                'profile_id'=>(int)$profile->id,'profile_revision'=>(int)$profile->revision]];
+        }
+        $registrar=Profiles::of($tld->registrar_key);
+        // An order that names none gets an implicit registrar's own set. A registry that requires nameservers wants them named.
+        $implicit=$registrar->implicitNameservers && OfferState::savedFacts($tld->catalogue_facts)?->requiresNameservers!==true;
+        return ['nameservers'=>$implicit?[]:$registrar->nameservers,'nameservers_origin'=>['source'=>'registrar']];
     }
-    /** Captured choices survive site default changes; legacy editable orders may use the current template. */
     public static function forOperation(Operation $op): array
-    {
-        if($op->action!=='register'){return [];}
-        return ($op->payload['nameservers'] ?? []) ?: (self::compatibleProfile($op)?->nameservers ?? []);
-    }
-    public static function compatibleProfile(Operation $op): ?DnsTemplate
-    {
-        $profile = AccountPageReads::get(__METHOD__, 'site', static fn () => SiteDnsDefault::profile());
-        try { if ($profile) { Offers::purchaseNameservers($op->registrar_key, $profile->nameservers, $op->domain->domain); } }
-        catch (\InvalidArgumentException) { return null; }
-        return $profile;
-    }
+    { return $op->action==='register'?($op->payload['nameservers'] ?? []):[]; }
+    /** Whose nameservers a new domain gets when its owner chooses none, as the customer reads it. */
+    public static function label(array $payload): string
+    { return ($payload['nameservers_origin']['source']??null)==='site_default'?CompanyLabels::nameservers():'the registrar’s nameservers'; }
 }

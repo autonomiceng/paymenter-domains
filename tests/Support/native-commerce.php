@@ -77,3 +77,13 @@ function commerceHosting(): Product
     $plan->prices()->create(['currency_code' => 'USD', 'price' => 5, 'setup_fee' => 0]);
     return $product;
 }
+/** Hosting the customer already has for the name, paid for or not, on a server of its own. */
+function commerceHostedName(App\Models\User $owner, string $name, string $status = 'pending'): string
+{
+    $hosting = Product::firstWhere('slug', 'hosting') ?? commerceHosting();
+    if ($hosting->server_id === null) { $hosting->update(['server_id' => App\Models\Server::create(['name' => 'Hosting', 'extension' => 'HostingFixture', 'type' => 'server', 'enabled' => true])->id]); }
+    $service = App\Models\Service::withoutEvents(fn () => App\Models\Service::create(['user_id' => $owner->id, 'product_id' => $hosting->id, 'plan_id' => $hosting->plans()->sole()->id,
+        'status' => $status, 'price' => '5.00', 'currency_code' => 'USD', 'quantity' => 1]));
+    $service->properties()->create(['key' => 'domain', 'value' => $name]);
+    return $name;
+}

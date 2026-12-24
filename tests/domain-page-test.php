@@ -33,7 +33,7 @@ $management=static function(array $more=[]):array {
     return array_replace_recursive($m,$more);
 };
 $domain=static fn(array $more=[])=>new OwnedDomain(...[...['name'=>$name,'status'=>'Active','tone'=>'ok','expiry'=>'2027-03-01','renewal'=>'On','renewalPrice'=>'$14.99',
-    'actions'=>['show'=>'/domains/1'],'progress'=>[],'setup'=>['required'=>false,'contacts'=>false,'defaults'=>true],'transfer'=>[],'management'=>$management(),'testEnvironment'=>false,
+    'actions'=>['show'=>'/domains/1'],'progress'=>[],'setup'=>['required'=>false,'contacts'=>false,'defaults'=>true,'defaultNameservers'=>'our nameservers'],'transfer'=>[],'management'=>$management(),'testEnvironment'=>false,
     'renewNow'=>['url'=>'/domains/1/renew','terms'=>[1,2,3],'order_by'=>'2027-02-28'],'autoRenew'=>['url'=>'/domains/1/auto-renew','enabled'=>true],'owner'=>['name'=>'Jane Doe','email'=>'jane@example.com']],...$more]);
 $summary=static fn(OwnedDomain $d,array $more=[])=>new DomainSummary($d->name,null,'managed',...['registrationKey'=>'domain.registration.platform','stateKeys'=>[],'labels'=>DomainSummaryStrings::all(),
     'expiry'=>$d->expiry,'expiryPrecision'=>'date','expirySource'=>null,'renewalPrice'=>$d->renewalPrice,
@@ -323,7 +323,7 @@ same([null,[],false],[$page['expires']['state'],$page['expires']['links'],isset(
 $saved=new OwnedDomain(...[...get_object_vars($pending),'transfer'=>['open'=>true,'received'=>true,'phase'=>'editing']]);
 $html=$render($saved);
 same([1,false],[storefrontDom($html)->query('//a[@href="/domains/1/transfer-code"]')->length,isset(domainPage($html)['notice'])],'Saved transfer code still offers the authorized editor, with no notice');
-$setup=static fn(array $s,array $t=[])=>$domain(['status'=>'Action required','tone'=>'warn','renewal'=>'','management'=>[],'actions'=>['show'=>'/domains/1','setup'=>'/domains/1/setup'],'setup'=>$s,'transfer'=>$t]);
+$setup=static fn(array $s,array $t=[])=>$domain(['status'=>'Action required','tone'=>'warn','renewal'=>'','management'=>[],'actions'=>['show'=>'/domains/1','setup'=>'/domains/1/setup'],'setup'=>$s+['defaultNameservers'=>'our nameservers'],'transfer'=>$t]);
 foreach([[['defaults'=>true,'contacts'=>false],[]],[['defaults'=>false,'contacts'=>true],[]],[['defaults'=>false,'contacts'=>true],['phase'=>'cutoff','open'=>false,'received'=>false]]]as[$s,$t]){
     same(['/domains/1/setup'],domainPage($render($setup($s,$t)))['notice']['links'],'The setup notice opens setup: '.json_encode([$s,$t]));}
 $import=$domain(['status'=>'Under review','tone'=>'prog','renewal'=>'','management'=>[],'renewNow'=>[],'autoRenew'=>[],'setupPending'=>true]);
@@ -368,7 +368,7 @@ foreach([
     'setup plus missing auth code'=>[$awaitingCode,['actions'=>$needsSetup['actions']+$needsCode['actions']]+$needsSetup+$needsCode,['setup_required'],$awaitingCode],
     'auth code alone'=>[$awaitingCode,$needsCode,[$awaitingCode],null],
     'contact setup after cutoff'=>['setup_required',['setup'=>['contacts'=>true],'transfer'=>['phase'=>'cutoff']]+$needsSetup,['setup_required'],null],
-    'optional setup'=>[$awaitingCode,['setup'=>['defaults'=>true]]+$needsSetup+$needsCode,['setup_optional'],$awaitingCode],
+    'optional setup'=>[$awaitingCode,['setup'=>['defaults'=>true,'defaultNameservers'=>'our nameservers']]+$needsSetup+$needsCode,['setup_optional'],$awaitingCode],
     'rejected transfer with refund notice'=>['needs_review',['order'=>['kind'=>'transfer','money'=>['review',0,0,0]]+$cancelled,'rejectedAcquisition'=>'transfer'],['order_cancelled'],'transfer_stays'],
     'cancelled order with notice'=>['needs_review',['order'=>$cancelled],['order_cancelled'],null],
     'cancelled order without notice'=>['needs_review',['order'=>['money'=>['pending',0,0,1099]]+$cancelled],[],'order_cancelled'],

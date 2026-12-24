@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{ContactSetup, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{AcquisitionSetup, ContactRecovery, SetupValidation};
 $domain=$nexusOp->domain;
-$payload=$nexusOp->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false];
+$payload=['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$nexusOp->payload+['privacy'=>false];
 $nexusOp->update(['payload'=>$payload]);
 $nexusOp->refresh()->setRelation('domain',$domain);
 ContactSetup::requireReady($nexusOp);

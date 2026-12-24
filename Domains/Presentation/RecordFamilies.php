@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use App\Helpers\ExtensionHelper;
 use App\Models\Service;
+use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
@@ -140,11 +141,17 @@ final class RecordFamilies
     /** The customer's hosting for this domain, whoever answers for it: active before suspended, a plan with a server first. The editor and the records row must agree on the same service during this page read. */
     private static function hosting(Domain $d): ?Service
     {
-        return AccountPageReads::get(__METHOD__,$d->user_id.':'.$d->domain,fn()=>Service::where('user_id',$d->user_id)
+        return AccountPageReads::get(__METHOD__,$d->user_id.':'.$d->domain,fn()=>self::services($d->user_id,$d->domain)
             ->whereIn('status',[Service::STATUS_ACTIVE,Service::STATUS_SUSPENDED])->orderBy('status')
-            ->whereHas('product',fn($q)=>$q->whereNull('server_id')->orWhereNotIn('server_id',Account::select('server_id')))
-            ->withExists(['product as has_server'=>fn($q)=>$q->whereNotNull('server_id')])->orderByDesc('has_server')
-            ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$d->domain]))->first());
+            ->withExists(['product as has_server'=>fn($q)=>$q->whereNotNull('server_id')])->orderByDesc('has_server')->first());
+    }
+    /** Whether the customer has hosting on a server for this name that has not ended, so new DNS starts with us (NewDomainDns). */
+    public static function hosted(int $user,string $domain): bool
+    { return self::services($user,$domain)->where('status','!=',Service::STATUS_CANCELLED)->whereHas('product',fn($q)=>$q->whereNotNull('server_id'))->exists(); }
+    private static function services(?int $user,string $domain): Builder
+    {
+        return Service::where('user_id',$user)->whereHas('product',fn($q)=>$q->whereNull('server_id')->orWhereNotIn('server_id',Account::select('server_id')))
+            ->whereHas('properties',fn($q)=>$q->where('key','domain')->whereRaw('lower(trim(value)) = ?',[$domain]));
     }
     private static function serves(?Service $hosting): bool { return $hosting?->status===Service::STATUS_ACTIVE&&$hosting->has_server; }
     /** The places that keep this domain's DNS records, the one in use first: another provider when it answers, our own DNS while we answer or the hosting is active, then the registrar.

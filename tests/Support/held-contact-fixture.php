@@ -85,7 +85,7 @@ $execute=static function(Operation $op)use($compose,$registration):Operation {
 // One paid order held at its contact step, like request #290: purchase never sealed, contact row still waiting.
 $heldOrder=static function(string $name)use($nsNew,$grants,$execute,$sent,$clock,$staff):Operation {
     $op=$nsNew(placeholderComFixtureName($name));
-    $op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
+    $op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);
     $grants->cap=true;$before=[$sent->contactAdd,$sent->registerDomain];
     $held=$execute($op);$grants->cap=false;
     same(['held','contact_profile_proof_required'],[$held->state,$held->safe_code],'The order holds at its contact step');

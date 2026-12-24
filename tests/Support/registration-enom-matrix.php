@@ -4,8 +4,7 @@ declare(strict_types=1);
 foreach ($registrationModes as $mode) {
     $registration->mode = $mode; $registration->calls = []; $makeEngine($binding, $exchange);
     $operation = $new('enom-'.$mode.'.example.com');
-    if ($mode === 'defaultdns') { $operation->update(['payload' => [...$operation->payload, 'nameservers' => []]]); }
-    $result = $runRegistration($operation);
+    $result = $mode === 'defaultdns' ? $runRegistration($operation, []) : $runRegistration($operation);
     if (in_array($mode, ['unknown', 'pending', 'processing', 'queued', '1300', 'missingid', 'invalidid', 'missingexpiry', 'invalidexpiry'], true)) {
         same('uncertain', $result->state, 'Incomplete purchase stays unresolved'); same(['Purchase'], $registration->calls, 'No follow-ups on pending/unknown');
         same(in_array($mode, ['pending', 'processing', 'queued', '1300'], true) ? 'pending' : 'unknown', $result->acquisitionAttempt()?->reply()['evidence']['execution']['disposition'], 'Source Purchase classification');

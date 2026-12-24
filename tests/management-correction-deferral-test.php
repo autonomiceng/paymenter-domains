@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey;
 
-// The site default differs from the nameservers each registration was sent with, so every holding owes a correction.
+// Each name has hosting, so its registration asks for the site default. The registrar answers with others, so every holding owes a correction.
 $profile=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Correction DNS','nameservers'=>['ns1.example.com','ns2.example.com'],
     'enabled'=>true,'edited_by'=>$user->id,'reason'=>'Synthetic registration default']));
 fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$profile->id);
@@ -29,7 +29,7 @@ $manage=static function($binding)use(&$calls):Management{
 $snapshot=static fn(Domain $d)=>DB::table('domains_operations')->where('domain_id',$d->id)->orderBy('id')->get()->toJson();
 
 // Control: a billed, funded renewal with nothing on its attempt rows lets the correction through.
-[$op,$d,$b,$invoice]=$makeRenewal(placeholderComFixtureName('correction-untouched-renewal-placeholder.com'));
+[$op,$d,$b,$invoice]=$makeRenewal(commerceHostedName($user,placeholderComFixtureName('correction-untouched-renewal-placeholder.com')));
 // Payment leaves the renewal awaiting its worker; its attempt rows hold nothing yet.
 StoredWait::paidUnclaimed($op)->check('The control renewal is paid and no worker has claimed it');
 // A refused local acceptance check defers the scheduled correction instead of failing its job.
@@ -76,7 +76,7 @@ same(['below_cost',[['queued','queued',$review,$live,true],['sent','pending',$re
     [$registration->fresh()->policy['reconciliation']['reason'],$stages],'A correction closes its own alert on success and never clears a money review');
 
 // The same renewal class with a sealed attempt is an unresolved send, so the correction waits for it.
-[$op,$d,$b]=$makeRenewal(placeholderComFixtureName('correction-prior-renewal-placeholder.com'));
+[$op,$d,$b]=$makeRenewal(commerceHostedName($user,placeholderComFixtureName('correction-prior-renewal-placeholder.com')));
 $original=$d->operations()->where('action','register')->sole();
 [$engine,$writer]=$compose($b);$failure=null;$checked=false;$sentOn=[];
 $state->afterWrite=static function()use($op,$d,$b,$original,$management,$manage,$snapshot,$user,&$calls,&$failure,&$checked,&$sentOn):void{
@@ -104,7 +104,7 @@ same(true,$checked,'The deferral checks ran during the sealed send');
 same('pending',$sent->state,'The sealed renewal goes on to its own reply');
 
 // A renewal sent with its reply lost stays unresolved, so the correction keeps waiting and a direct request is refused.
-[$op,$d,$b]=$makeRenewal(placeholderComFixtureName('correction-lost-renewal-placeholder.com'));
+[$op,$d,$b]=$makeRenewal(commerceHostedName($user,placeholderComFixtureName('correction-lost-renewal-placeholder.com')));
 $original=$d->operations()->where('action','register')->sole();
 [$engine,$writer]=$compose($b);$writes=$state->writes;$state->lost=true;
 try{checkedAttempt([1,'uncertain'],fn()=>$engine->run($op->id,$writer),fn(Operation $done)=>[$state->writes-$writes,$done->state],'The renewal is sent once and its reply is lost');}
