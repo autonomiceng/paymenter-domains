@@ -15,7 +15,9 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{PaidUncertainty, RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema,OperationWriter,SealTerms,StepKey,WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
+use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 staffPanel();[$held,$active,$uncertain]=staffData();
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
@@ -61,23 +63,43 @@ $resolved=Livewire::actingAs($viewer)->test(ListDomains::class)->instance();
 $record=$resolved->getTableRecords()->keyBy('id')[$held->id];
 $column=$resolved->getTable()->getColumn('status')->record($record);
 same(['Under review','Check the domain and its requests.'],[$column->getState(),$resolved->getTable()->getColumn('note')->record($record)->getState()],'Resolved latest acquisition never revives an older hold');
-// The tab count on a cold cache: scheduled renewals share their reads, so three more of them cost no more queries of any table.
-$scheduled=static function(int $n)use($base):void{
+// The tab count on a cold cache. Each renewal was sent and its reply lost, so its check reads the attempt, domain, account and
+// server settings. The scan shares them per chunk, so three more renewals cost no more queries of any table.
+$sent=\DateTimeImmutable::createFromInterface(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())->modify('-1 hour');
+$scheduled=static function(int $n)use($base,$sent):Operation{
     $copy=$base->replicate();$copy->operation_key='synthetic-scheduled-'.$n;$copy->action='renew';$copy->state='uncertain';
-    $copy->policy=['status_check'=>['outcome'=>'scheduled','next_at'=>time()+3600]];$copy->save();
+    $copy->policy=['status_check'=>['outcome'=>'scheduled','next_at'=>$sent->getTimestamp()+7200]];$copy->save();
+    DB::transaction(static function()use($copy,$sent):void{
+        $writer=OperationWriter::at($sent);$token=$writer->claim((int)$copy->id,StepKey::renew(),$sent->modify('+360 seconds'));
+        $writer->seal($token,new SealTerms(1,str_repeat('d',64),new Money('8.12','USD'),'ordinary',$sent->modify('+360 seconds')));
+        $writer->recordReply($token,WireOutcome::unknown(['send_failure'=>['phase'=>'reply']]));
+    });
+    return $copy->fresh();
 };
-$coldCount=static function():array{
-    NavigationCount::forget('requests');DB::flushQueryLog();DB::enableQueryLog();
-    $shown=OperationResource::getNavigationBadge();$queries=count(DB::getQueryLog());DB::disableQueryLog();
-    return [$shown,$queries];
+$queriesOf=static function(\Closure $read):array{
+    DB::flushQueryLog();DB::enableQueryLog();$result=$read();$log=array_column(DB::getQueryLog(),'query');DB::disableQueryLog();
+    return [$result,$log];
 };
-$scheduled(1);[$shownOne,$one]=$coldCount();
+$coldCount=static function()use($queriesOf):array{
+    NavigationCount::forget('requests');[$shown,$log]=$queriesOf(OperationResource::getNavigationBadge(...));
+    return [(int)$shown,count($log)];
+};
+$first=$scheduled(1);
+// Read alone, the check gets as far as the server's settings. A fixture that stopped earlier would prove nothing about the shared reads.
+[,$alone]=$queriesOf(fn()=>RegistrarCheck::status($first));
+expect((bool)array_filter($alone,static fn(string $query):bool=>str_contains($query,'from "settings"')),'A sent renewal read alone reaches its server settings');
+[$shownOne,$one]=$coldCount();
 foreach([2,3,4] as $n){$scheduled($n);}
 [$shownFour,$four]=$coldCount();
-same($shownOne,$shownFour,'A renewal with a booked check waits on no one, so the count stays');
-same(\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking,RequestFacts::checkState(Operation::where('operation_key','synthetic-scheduled-4')->sole()),'The shared reads give the same answer as one request read alone');
-same($one,$four,'The count costs the same queries for one scheduled renewal as for four');
-DB::table('domains_operations')->where('operation_key','like','synthetic-scheduled-%')->delete();
+same($shownOne+3,$shownFour,'Each sent renewal without an answer is counted');
+same($one,$four,'The count costs the same queries for one sent renewal as for four');
+// One request whose saved policy can't be read is judged alone; the others stay counted.
+DB::table('domains_operations')->where('id',$scheduled(5)->id)->update(['policy'=>'unreadable policy']);
+expect($coldCount()[0]>=$shownFour,'An unreadable policy on one request leaves the others counted');
+$ids=DB::table('domains_operations')->where('operation_key','like','synthetic-scheduled-%')->pluck('id');
+DB::table(OperationSchema::EVIDENCE)->whereIn('operation_id',$ids)->delete();
+DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id',DB::table(OperationSchema::STEPS)->whereIn('operation_id',$ids)->pluck('id'))->delete();
+DB::table(OperationSchema::STEPS)->whereIn('operation_id',$ids)->delete();DB::table('domains_operations')->whereIn('id',$ids)->delete();
 // Fallback descriptions preserve retained rows when native records are missing.
 DB::table('domains_domains')->where('id',$held->id)->update(['user_id'=>999999,'server_id'=>999999]);
 $fallback=Livewire::actingAs($viewer)->test(ListDomains::class)->assertSeeText($held->domain)->assertDontSee('#999999');
