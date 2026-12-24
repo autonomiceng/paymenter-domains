@@ -25,5 +25,5 @@ $progress($op,[0,1],true);
 $ms->route='apibatch';$wire->fault='missing';Cache::flush();same('uncertain',$management->reconcile($op->id,$driver)->state,'A missing list does not prove the delete');$progress($op,[0,1],true);
 $wire->fault='';Cache::flush();same('succeeded',$management->reconcile($op->id,$driver)->state,'An explicit empty list proves the delete');
 $progress($op,[1]);same([],$section()['records'],'The editor opens empty');same(['dnsDeleteRecord'],$wire->writes,'The delete is sent once');
-expect(str_contains($text($page()->query('//li[@id="dns"]/span[contains(@class,"domains-row__v")]')->item(0)),'0 records'),'The row shows no records');
+expect(str_contains($text($page()->query('//li[@id="dns"]//*[@data-domains-place="registrar"]')->item(0)),'0 records'),'The row shows no records');
 $nativeSuccessful=true;echo "namesilo-dns-delete-recovery-test.php passed\n";

@@ -174,6 +174,16 @@ td.domains-history-detail{min-width:20rem}
 :where(.domains-panel-row-k){grid-column:1/-1;min-width:0;color:var(--panel-fg-2,inherit)}
 :where(.domains-panel-row-v){min-width:0;overflow-wrap:anywhere}
 .domains-panel-row-v .domains-demo-tag{display:inline-block;margin-inline-start:8px;padding:0 5px;border-radius:4px;font-size:11px;font-weight:500;line-height:16px;white-space:nowrap;vertical-align:1px}
+/* The DNS records row by place (management/dns-places): one line per place, its state beside the name and its own control at the end. */
+:where(.domains-places){display:grid;margin:0;padding:0;list-style:none}
+:where(.domains-panel-row-v:has(>.domains-places)){grid-column:1/-1}
+@media(min-width:40rem){:where(.domains-panel-row-v:has(>.domains-places)){grid-column:2/-1}}
+:where(.domains-places>li){display:grid;grid-template-columns:minmax(0,12.5rem) minmax(0,1fr) auto;column-gap:16px;align-items:center;min-height:44px;padding:6px 0}
+:where(.domains-places>li+li){border-top:1px dashed var(--panel-line-soft,color-mix(in srgb,currentColor 20%,transparent))}
+:where(.domains-places .domains-muted){color:var(--panel-fg-2,inherit)}
+:where(.domains-places .domains-panel-sub){display:block}
+:where(.domains-places .domains-row__a,.domains-places .domains-row__a .fi-ac){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
+@media(max-width:39.99rem){:where(.domains-places>li){grid-template-columns:minmax(0,1fr) auto}:where(.domains-places>li>:nth-child(2)){grid-area:2/1}:where(.domains-places>li>.domains-row__a){grid-area:1/2/span 2}}
 :where(.domains-panel-row-a,.domains-panel-row-a .fi-ac){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
 :where(.domains-panel-row-a:empty){display:none}
 :where(.domains-panel-row-a a.fi-ac-link-action){min-width:24px;min-height:24px}

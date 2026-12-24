@@ -69,7 +69,7 @@ final class DepartureChecks
     public static function ourHosts(Domain $d): ?array
     {
         $read=ObservationProjection::nameservers($d);
-        return $read?->state==='observed'&&RecordFamilies::dnsHost($d,$read->nameservers)[0]!=='other'?$read->nameservers:null;
+        return $read?->state==='observed'&&RecordFamilies::dnsHost($d,$read->nameservers)!=='other'?$read->nameservers:null;
     }
     /** The staff words for dnsCase(): a short title for the Nameservers row and a sentence for the DNS records row; none for our own nameservers. @return array{0:string,1:string}|null */
     public static function staffDnsCase(Domain $d): ?array

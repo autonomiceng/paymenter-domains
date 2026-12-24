@@ -167,6 +167,9 @@
             if (!needed()) return;
             event.preventDefault();
             if (servers) fill('nameservers', servers.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean));
+            // A registrar that can't list every glue record says so before a nameserver under this domain is saved.
+            const glue = dialog.querySelector('[data-glue-under]');
+            if (glue) glue.hidden = !servers.value.toLowerCase().split(/\s+/).some(host => host.replace(/\.$/, '').endsWith('.' + glue.dataset.glueUnder));
             if (dialog.open) dialog.close();
             editor?.classList.add('domains-edit--behind');
             dialog.showModal();

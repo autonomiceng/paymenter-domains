@@ -6,7 +6,7 @@ use Filament\Actions\Action;
 use Filament\Schemas\Components\{Actions, Component};
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\HelpHint;
-/** One sheet row: a label with an optional "?", one Value, and at most two native actions in the action column.
+/** One sheet row: a label with an optional "?", one Value (or a line per place, lines()), and at most two native actions in the action column.
  * The page registers its actions as it always has (keys, modals, authorisation and refresh hooks are its own); the
  * row only places them. A row whose value or live state is Checking gets the waiting edge, so a page can't paint one.
  * Emits neutral domains-panel-row markup with plain Filament actions, so it reads as a stacked line without a skin.
@@ -22,6 +22,8 @@ class Row extends Component implements HasEmbeddedView
     protected ?Row $blockedBy = null;
     /** @var list<Action> */
     protected array $controls = [];
+    /** @var list<array{key:string,name:string,in_use:bool,under?:?string,actions?:bool,control?:?\Illuminate\Contracts\Support\Htmlable}> */
+    protected array $lines = [];
     private bool $painting = false;
     private bool $target = false;
     private bool $linked = false;
@@ -72,6 +74,9 @@ class Row extends Component implements HasEmbeddedView
         // The actions' key follows the row's key, so a row keyed after its actions still names them by its own key.
         return $this->schema($actions === [] ? [] : [Actions::make($this->controls)->key(fn (): string => $this->getKey(false).'-actions')]);
     }
+    /** Lines in place of the value, one per place that keeps what the row names (RecordFamilies::lines): each says whether it is in use, with its own control beside it.
+     * The row's actions go on the line marked 'actions'. Another line brings a link of its own as 'control', which a block on the row leaves alone. */
+    public function lines(array $lines): static { $this->lines = $lines; return $this; }
     /** A change running in place: its state takes the action's place until it finishes, and nothing else moves. */
     public function running(Value $state): static { $this->live = self::needsState($state); return $this; }
     /** What the last change did, under the value, such as Failed with what failed. The value itself stays true. */
@@ -136,8 +141,11 @@ class Row extends Component implements HasEmbeddedView
         }
         $tip = $this->tip();
         [$inline, $actions, $count] = $this->placed($shown);
+        $places = $this->lines === [] ? null : new \Illuminate\Support\HtmlString(view('domains::management.dns-places', ['staff' => true,
+            'places' => array_map(static fn (array $line): array => $line + ['control' => ($line['actions'] ?? false) && $actions !== null ? new \Illuminate\Support\HtmlString($actions) : null], $this->lines)])->render());
+        if ($places !== null) { [$actions, $count] = [null, 0]; }
         return view('domains::components.panel.row', [
-            'kind' => $this->kind, 'name' => $this->name, 'opens' => $why === null && $shown !== [] ? $this->opens : null, 'id' => $this->anchor(), 'linked' => $this->linked, 'label' => $this->rowLabel, 'value' => $this->rowValue,
+            'kind' => $this->kind, 'name' => $this->name, 'opens' => $why === null && $shown !== [] ? $this->opens : null, 'id' => $this->anchor(), 'linked' => $this->linked, 'label' => $this->rowLabel, 'value' => $places ?? $this->rowValue,
             'help' => $tip === null ? null : HelpHint::make($tip, 'About '.$this->rowLabel)->toHtml(),
             'live' => $this->live, 'result' => $this->result, 'waits' => $this->waits(),
             'blocked' => $this->blocked, 'why' => $this->blocked !== null ? $why : null,

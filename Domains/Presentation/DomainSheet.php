@@ -32,15 +32,15 @@ final readonly class DomainSheet
             'dns', 'hosting' => !$redemption, 'auto_renew' => !$redemption && !($renewal['expired'] ?? false),
             // A DS record breaks a domain nobody signs, so the row needs a DNS host that can, or a record to remove.
             'ds' => self::known($records[$row]) || !$redemption && in_array($records['dns']['family']['host'] ?? null, ['hosting', 'other'], true),
-            // Without a host the way to add one is in the nameserver editor, so the row shows only when that is closed.
-            'glue' => self::known($records[$row]) || $actions['glue'] !== null && $actions['nameservers'] === null,
+            // The row is where the first glue record is added, so it shows whenever one can be.
+            'glue' => self::known($records[$row]) || $actions['glue'] !== null,
             default => true,
         };
         return new self(['status' => null, ($renewal['ended'] ?? false) ? 'returned' : 'expires' => null, ...(($renewal['by'] ?? false) && $head !== null && $head !== 'keep_support' ? ['renew_by' => null] : []), ...($redemption ? ['restore_fee' => null] : ($priced ? ['renewal_price' => null] : [])),
             ...($invoice === null ? [] : ['invoice' => $invoice['action']]), ...(($invoice['action'] ?? null) === 'pay' ? ['due' => null] : []), ...(isset($invoice['covers']) ? ['auto_pay' => null] : [])],
             array_filter(array_map(fn (array $rows) => array_intersect_key($actions, array_flip(array_filter($rows, $shows))), self::SECTIONS)), $actions, $head, ($renewal['ending'] ?? false) ? State::Ending : null, []);
     }
-    /** The editor a row opens, else the hosting panel that holds its records, else support for records on our own nameservers. */
+    /** The editor a row opens. While we answer, the DNS records row opens the reader's way to the hosting ($have['panel']), else support. Its other places keep their own buttons (RecordFamilies::places). */
     private static function opens(string $row, array $have): ?string
     {
         if ($have['held'] ?? false) { return null; }
@@ -51,17 +51,17 @@ final readonly class DomainSheet
             $row === 'auto_renew' => array_key_first($granted),
             $row === 'ds' && !isset($granted['ds_add']) && empty($have['records']) => null,
             $granted !== [] && ($row !== 'dns' || isset($have['records'])) => $row,
-            default => isset($have['family']['hosting']) ? 'hosting' : (($have['family']['host'] ?? null) === 'ours' ? 'support' : null),
+            default => !in_array($have['family']['host'] ?? null, ['ours', 'hosting'], true) ? null : (isset($have['panel']) ? 'hosting' : 'support'),
         };
     }
-    /** How many DNS records the registrar keeps while other nameservers answer, so nothing uses them. */
-    public static function saved(int $count, ?string $registrar): string { return $count.($count === 1 ? ' unused record at ' : ' unused records at ').($registrar ?? 'the registrar'); }
+    /** How many DNS records the registrar keeps, in words. */
+    public static function saved(int $count): string { return $count.($count === 1 ? ' record' : ' records'); }
     /** A record is on file, or a change to one is under way, failed or was just refused. */
     private static function known(array $have): bool
     {
         return !empty($have['records']) || !empty($have['progress']) || !empty($have['retry']) || ($have['family']['count'] ?? 0) > 0 || !empty($have['family']['confirmed']['value']);
     }
-    /** What the row opens now, null for nothing. It answers for a row that does not show too: the nameserver editor offers the first glue record. */
+    /** What the row opens now, null for nothing. */
     public function action(string $row): ?string { return $this->actions[$row] ?? null; }
     public function shows(string $row): bool { return array_key_exists($row, array_merge(...array_values($this->rows))); }
 }

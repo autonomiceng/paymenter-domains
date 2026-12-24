@@ -209,7 +209,7 @@ $storeNs=static function(Domain $d,mixed $servers){$p=$d->fresh()->observation;$
 $storeNs($active,['ns1.example.net','ns2.example.net','ns3.example.net']);
 same(['ns1.example.net','ns2.example.net','ns3.example.net'],$value($active,'Nameservers'),'Stored nameservers in order');
 same(false,DomainDecisions::for($active->fresh())['Nameservers']['demo'],'Ordinary nameservers have no Demo tag');
-same($before,$queries($active->fresh()),'Nameservers add no query: the default ones are already read');
+same($before+1,$queries($active->fresh()),'Read nameservers add one query, for the hosting that could keep the records: the default ones are already read');
 $shown=domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html());
 same(['ns1.example.net ns2.example.net ns3.example.net','on',true],[$shown['nameservers']['value'],$shown['lock']['state'],isset($shown['last_sync'])],'The page lists the nameservers in order and the lock on');
 foreach([[],['ns1.example.net',7],['a'=>'ns1.example.net'],'ns1.example.net'] as $bad){$storeNs($active,$bad);same(null,$value($active,'Nameservers'),'Unusable stored nameservers are Missing');}

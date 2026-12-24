@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection,ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\DsState;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
@@ -10,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 final class OwnerNameservers
 {
     public const KEEP='Keep your current nameservers during this transfer.',
+        GLUE_FIRST='Nameservers under this domain need glue records. Add them first if you haven’t.',
         UNCHECKED='We couldn’t check your current nameservers. Try again later or open a ticket.';
     public static function lines(#[\SensitiveParameter] mixed $text): array
     {
@@ -63,6 +65,10 @@ final class OwnerNameservers
         $now=ObservationProjection::nameservers($d)?->nameservers??[];
         if ($own?$profile?->hostsDns($now):$now&&!array_diff($now,$servers)&&!array_diff($servers,$now)) { throw new OwnerFormValidation(['nameservers'],['kind'=>'same']); }
         if ($refusal=self::refusal($d,$servers)) { throw new OwnerFormValidation(['nameservers'],$refusal); }
+        // A nameserver under this domain answers only once the registry has its glue record. A registrar whose full list we read refuses a host without one; elsewhere the confirm step says GLUE_FIRST.
+        $inside=array_filter($servers,static fn(string $host):bool=>str_ends_with($host,'.'.$d->domain));
+        if ($inside&&!$profile?->glueByHost&&(ObservationRecords::current($d)['families']['glue']['state']??null)==='complete'
+            &&($bare=array_values(array_diff($inside,array_column(OwnerRecords::forDomain($d)['glue'],'host'))))) { throw new OwnerFormValidation(['nameservers'],['kind'=>'glue','hosts'=>$bare]); }
         return $own&&$profile?->resetToDefault?['nameservers'=>[],'use_default'=>true]:['nameservers'=>$servers];
     }
     public static function message(array $reason,#[\SensitiveParameter] mixed $text,string $domain): string
@@ -81,6 +87,7 @@ final class OwnerNameservers
             'transfer'=>$reason['now']?'Enter your current nameservers for this transfer ('.implode(', ',$reason['now']).').':self::UNCHECKED,
             'format'=>'Enter nameservers as hostnames, one per line.',
             'same'=>'These nameservers are already in use.',
+            'glue'=>implode(' and ',$reason['hosts']).(count($reason['hosts'])===1?' has':' have').' no glue record. Add glue records, then save again.',
             default=>'These nameservers cannot be used for this domain. Contact support.',
         };
     }

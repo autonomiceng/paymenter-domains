@@ -311,7 +311,7 @@ final readonly class OwnedDomains
             }
             $inUse=RegistrationDns::registrarDns($d);
             if ($caps) {
-                if (isset($management['nameservers'])) { $management['nameservers']['max']=$setup['maxNameservers']; $management['nameservers']['letterEnding']=$profile?->letterEnding??false; $choice=ManagementNameservers::choice($d,$this->ports);$management['nameservers']['defaultServers']=$choice['servers'];$management['nameservers']['defaultError']=$choice['error'];
+                if (isset($management['nameservers'])) { $management['nameservers']['max']=$setup['maxNameservers']; $management['nameservers']['letterEnding']=$profile?->letterEnding??false; $management['nameservers']['glueByHost']=$profile?->glueByHost??false; $choice=ManagementNameservers::choice($d,$this->ports);$management['nameservers']['defaultServers']=$choice['servers'];$management['nameservers']['defaultError']=$choice['error'];
                     $management['nameservers']['defaults']=$management['nameservers']['defaultServers']!==[];
                     $management['nameservers']['registrar']=ManagementNameservers::registrar($d);$management['nameservers']['own']=$profile?->nameservers??[];
                     // Only a confirmed readback supplies current nameservers; otherwise the form starts empty.

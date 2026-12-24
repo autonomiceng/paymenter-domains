@@ -49,6 +49,6 @@ final class DnsFacts
     {
         $wait=DsState::nameserversWait($d);
         return ['state'=>match($wait) { true=>'ds',false=>'unread',null=>$state,default=>'wait' },'wait'=>$wait,'ready'=>$wait===null&&isset($page->management['nameservers']['actions']['nameservers']),
-            'now'=>$now,'ours'=>RecordFamilies::dnsHost($d,$now)[0]!=='other','new'=>(Profiles::of($d->registrar_key)?->nameservers??Profiles::FALLBACK_HOSTS)];
+            'now'=>$now,'ours'=>RecordFamilies::dnsHost($d,$now)!=='other','new'=>(Profiles::of($d->registrar_key)?->nameservers??Profiles::FALLBACK_HOSTS)];
     }
 }

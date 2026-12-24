@@ -197,6 +197,7 @@
     .domains .domains-slots > [data-domains-key="invoice"]:nth-child(odd):last-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
     .domains .domains-slots-actions { order: 1; flex-wrap: wrap; margin-top: .5rem; }
     .domains .domains-ns-list .domains-ns-ip { display: block; margin: 0; }
+    .domains .domains-ns-list > span:has(.domains-ns-ip) + span { margin-top: .5rem; }
 }
 /* Empty list: one line and the next step, left aligned inside the list's surface. */
 .domains .domains-list-empty { padding: 1.5rem 1.25rem; color: var(--e-muted); }
@@ -715,7 +716,11 @@
 .domains .domains-rows > .domains-row > .domains-row__l + .domains-row__a { grid-column: 2 / -1; }
 /* Every row action is one small outlined button, whether it edits in place, opens a page or adds hosting. */
 .domains .domains-row__a :is(.domains-a, .domains-btn) { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 .75rem; border: 1px solid var(--e-line); border-radius: .375rem; background: transparent; color: var(--e-fg); font-size: .8125rem; font-weight: 500; white-space: nowrap; box-shadow: none; }
-/* The Nameservers choice: one line per set. Only the chosen one shows what it needs, and a refusal always shows. */
+/* The DNS records row: one line per place that keeps records, with its state and its own button. Only the place in use reads at full strength. */
+.domains .domains-places { grid-column: 2 / -1; display: grid; margin: 0; padding: 0; list-style: none; }
+.domains .domains-places > li { display: grid; grid-template-columns: minmax(0, 12.5rem) minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; min-height: 2.75rem; padding-block: .375rem; }
+.domains .domains-places > li + li { border-top: 1px dashed var(--e-line); }
+/* The Nameservers choice: each set says where its records are edited. Only the chosen one shows what it needs and what the switch costs, and a refusal always shows. */
 .domains .domains-choices { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; }
 .domains .domains-choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; min-height: 2.75rem; border-top: 1px solid var(--e-line); cursor: pointer; }
 .domains .domains-choices > .domains-choice:first-of-type { border-top: 0; }
@@ -725,9 +730,9 @@
 .domains .domains-choice__n { font-weight: 500; }
 .domains .domains-choice .domains-muted { font-size: .8125rem; }
 .domains .domains-choice__more { display: grid; gap: .5rem; margin: 0 0 .75rem 1.875rem; color: var(--e-muted); font-size: .875rem; }
-.domains p.domains-choice__more { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; }
+.domains .domains-choice__more > [data-set-cost] { color: var(--e-fg); }
 .domains .domains-choice__more a { font-weight: 500; }
-.domains .domains-choice:not(:has(:checked)) + .domains-choice__more:not(:has(.domains-error)), .domains .domains-choice:not(:has(:checked)) + .domains-choice__more > :not(.domains-error),
+.domains .domains-choice:not(:has(:checked)) + .domains-choice__more > :not(.domains-error, .domains-choice__where),
 .domains .domains-owner-form:has([name="set"][value="registrar"]:checked) [data-set-risk="other"], .domains .domains-owner-form:not(:has([name="set"][value="registrar"]:checked)) [data-set-risk="registrar"] { display: none; }
 .domains .domains-sub { display: block; margin-top: .1875rem; font-size: .75rem; font-weight: 400; color: var(--e-muted); }
 .domains .domains-linkbtn { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
@@ -784,6 +789,10 @@
     .domains .domains-rows > .domains-row:has(> .domains-row__a) > .domains-row__l { grid-column: 1; }
     .domains .domains-rows > .domains-row > .domains-row__a { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
     .domains .domains-rows > .domains-row > .domains-row__l + .domains-row__a { grid-row: 1; align-self: center; }
+    .domains .domains-places { grid-column: 1 / -1; }
+    .domains .domains-places > li { grid-template-columns: minmax(0, 1fr) auto; }
+    .domains .domains-places > li > :nth-child(2) { grid-area: 2 / 1; }
+    .domains .domains-places > li > .domains-row__a { grid-area: 1 / 2 / span 2; }
     .domains .domains-sheet .domains-card > div { grid-template-columns: minmax(0, 1fr); padding: .5rem 1rem; }
     /* Two controls beside a value leave it a sliver on a phone: the value and its line take the full width, the controls follow. */
     .domains .domains-sheet .domains-card dd:has(> .domains-card__a > :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }

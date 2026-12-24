@@ -142,7 +142,8 @@ class ViewDomain extends RecordDetailPage
         if ($this->sheet!==null) { return $this->sheet; }
         $this->cacheHoldingActions();$facts=$this->facts();$edits=$this->edits()['rows'];$records=[];
         foreach (array_intersect_key(self::ROWS,$facts+$edits) as $row) { $records[$row]=[]; }
-        foreach ($this->familyState()['rows'] as $family) { if (isset($family['hosting'])&&Facts::serviceUrl($family['hosting'])===null) { unset($family['hosting']); } $records[$family['kind']]=['family'=>$family,'progress'=>DomainDecisions::progress($this->managementProgress(),$family['kind'])]; }
+        // Staff's way to the hosting is its service, for those who may open it.
+        foreach ($this->familyState()['rows'] as $family) { $records[$family['kind']]=['family'=>$family,'progress'=>DomainDecisions::progress($this->managementProgress(),$family['kind']),'panel'=>isset($family['hosting'])?Facts::serviceUrl($family['hosting']):null]; }
         foreach (array_intersect_key(self::ROWS,$edits) as $label=>$row) { $records[$row]+=['records'=>[],'actions'=>$edits[$label]]; }
         // Only the customer's own Off leaves manual renewal to block.
         if (isset($facts['Renewal'])) { $records['auto_renew']=['actions'=>array_filter(['stop'=>$facts['Renewal']['value']!=='Off'||($facts['Renewal']['ownerOff']??false),'resume'=>true],fn(bool $offered,string $name)=>$offered&&(($this->cachedActions[$name]??null)?->isVisible()??false),ARRAY_FILTER_USE_BOTH)]; }
@@ -581,8 +582,7 @@ class ViewDomain extends RecordDetailPage
             // The settings family has no value of its own: its rows are the settings, each with the day it was last confirmed.
             if (in_array($family['kind'],['srv','flags'],true)) { continue; }
             $label=$family['label'];$fact=$own[$label]??null;
-            $hosting=$this->sheet()->action($family['kind'])!=='hosting'?[]:[Sheet::link('open_hosting','Open hosting',Facts::serviceUrl($family['hosting']))];
-            $rows[$label]=$this->familyRow($family,$fact,[...($fact!==null&&$label!=='DS records'?$this->side($label,$fact,$edits,null):[]),...$hosting]);
+            $rows[$label]=$this->familyRow($family,$fact,$fact!==null&&$label!=='DS records'?$this->side($label,$fact,$edits,null):[]);
         }
         foreach (array_diff_key($own,$rows) as $label=>$fact) { $rows[$label]=$this->row($label,$fact,$label==='DS records'?[]:$this->side($label,$fact,$edits,null)); }
         return array_replace(array_intersect_key(array_flip(DomainDecisions::SECTIONS[self::HELD_SECTION]),$rows),$rows);
@@ -598,11 +598,16 @@ class ViewDomain extends RecordDetailPage
     {
         // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step, and a change that failed keeps its text.
         $checking=in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&!in_array($fact['sub']??null,[DomainDecisions::CHECK_KEY,DomainDecisions::LATER],true)&&empty($fact['stopped'])&&DomainRows::family($family)->waits();
-        // Other nameservers answer: the row names who, and under it counts what the registrar still keeps, while that count is current. A domain we are checking keeps its own words.
+        // DNS records have a line per place (RecordFamilies::lines), as the customer's row has. The registrar's line counts what it keeps unused while that count is current, and its Edit says where. A fact without a count says why under its name. A domain we are checking keeps its own words.
         $unused=in_array($family['host']??null,['ours','hosting','other'],true)&&!$this->departureSuspected();
-        if ($fact===null||$checking||$family['read_failed']||$unused||($family['state']==='unsupported'&&!isset($fact['progress'])&&!isset($fact['saved']))) {
-            $kept=$unused&&($fact['saved']??0)&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ&&!$this->familyState()['read_overdue']?$fact['value']:null;
-            return $this->row($family['label'],['value'=>DomainRows::family([...$family,'unused'=>$kept],$this->shownReads()),'progress'=>$fact['progress']??null,'unused'=>$unused],$side);
+        $under=$unused?(isset($fact['saved'])&&!$this->familyState()['read_overdue']?$fact['total']:null):($fact['total']??$fact['sub']??null);
+        $lines=$this->departureSuspected()?[]:RecordFamilies::lines($family,$under);
+        if ($fact===null||$checking||$family['read_failed']||$unused||$lines||($family['state']==='unsupported'&&!isset($fact['progress'])&&!isset($fact['saved']))) {
+            foreach ($lines as &$line) {
+                if ($line['key']==='ours') { $line['control']=$this->hostingLink(); }
+                if ($line['key']==='registrar'&&$unused) { foreach ($side as $action) { if ($action->getLabel()==='Edit') { $action->label((($fact['saved']??null)===0?'Add':'Edit').' at '.$line['name']); } } }
+            }
+            return $this->row($family['label'],['value'=>DomainRows::family($family,$this->shownReads()),'progress'=>$fact['progress']??null,'unused'=>$unused,'lines'=>$lines],$side);
         }
         if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }
         if ($family['kind']==='dns'&&$family['state']==='complete') { $fact['asOf']=$family['at']; }
@@ -666,6 +671,14 @@ class ViewDomain extends RecordDetailPage
             if ($this->heldNotice!==null) { $row->blockedBy($this->heldNotice); } else { $row->blocked((string)$this->edits()['held']); }
         }
         return $row;
+    }
+    /** Staff's way to the hosting that keeps the domain's DNS, for those who may open its service: the control panel the customer gets, or the service itself when it has none or is suspended. */
+    private function hostingLink(): ?\Illuminate\Contracts\Support\Htmlable
+    {
+        $hosting=$this->familyState()['hosting']??null;
+        if ($hosting===null||($service=Facts::serviceUrl($hosting->id))===null) { return null; }
+        $panel=RecordFamilies::panel($hosting);
+        return Sheet::button(($panel['external']??false)?Sheet::link('control_panel',$panel['label'],$panel['url'],true):Sheet::link('view_hosting','View hosting',$service));
     }
     private static function complimentaryTerms(Domain $d): array
     {
