@@ -8,7 +8,7 @@ require_once __DIR__.'/Support/management-attempts.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementRequest;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementProgress, ManagementRequest};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeCandidates;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
@@ -67,10 +67,14 @@ $cases['shared-profile']=static function()use($holding,$submit,$management,$ms,$
     $expected=[$a->id=>$original->payload['contacts'],$b->id=>$original->payload['contacts']];
     foreach ([[$a,'tech','technical'],[$b,'auxbilling','billing']] as [$d,$role,$wireRole]) {
         $ms->next=900000; $ms->calls=[]; // Both adds return the same edited profile.
+        $asked=['required'=>true,'email'=>'owner@example.com','due'=>'2027-01-04','suspension'=>null];
+        $seen=$d->fresh()->observation; $seen['facts']['verification']=$asked; $d->fresh()->update(['observation'=>$seen]);
         $op=$submit($d,$driver,'contacts',['role'=>$role,'contact'=>$edited]);
+        same(1,ManagementProgress::for($d->fresh())['contacts']['queued']??null,'No worker has taken the change yet');
         same('queued',$management->run($op->id,$driver)->state,'The edit first verifies its own contact');
         Cache::flush();
         same('succeeded',$management->run($op->id,$driver)->state,$role.' now uses the verified profile');
+        same($asked,$d->fresh()->observation['facts']['verification'],'Another role leaves the registrant check as it was');
         same(['contactAdd','contactDomainAssociate'],array_column($writes(),0),'No shared profile update or replay');
         same(['domain'=>$d->domain,$wireRole=>'900001'],$writes()[1][1],'Only the selected role on this domain changes');
         $expected[$d->id][$role]=$edited;

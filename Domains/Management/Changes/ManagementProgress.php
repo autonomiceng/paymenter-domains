@@ -220,6 +220,7 @@ final class ManagementProgress
         if (!ManagementEvidence::idle($op) || $verified && $op->state==='rejected') { return $row; }
         if ($verified) { return [...$row,'text'=>'Contact details saved. Applying them to the domain.']; }
         $row=[...self::row($step,$d),'id'=>(int)$op->id];
+        if ($row['pending'] && !$row['slow'] && !$row['sent'] && $step->state==='queued' && Operations::unclaimed($step)) { $row['queued']=1; }
         if ($step->state==='uncertain' && $step->managementAttempt()?->sealed()
             && !isset($step->managementAttempt()?->ack['profile_id'])) {
             $row['text']="We couldn't confirm the new contact details. Nothing else was changed. Contact support and we'll sort it out.";
