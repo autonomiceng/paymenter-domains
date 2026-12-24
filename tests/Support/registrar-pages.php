@@ -463,10 +463,11 @@ $shown=static fn(array $page)=>[$page['head'],$page['switch'],$page['open'],$pag
 $savedOn(true);$on=$switchPage();same([$tone('Active'),'true',true,true],$shown($on),'Live on: the head is Active, the switch is on and the count links to the requests');
 expect(in_array('Transfers',$on['checks'],true),'An answer that says nothing about transfers is a failing System check, and requests stay on');
 same([false,true,false],[$on['notice'],$on['choose'],$switchPage(staffUser([Staff::VIEW]))['choose']],'With no TLD selected the Sales section has no notice, and the TLDs row links to the list for staff who can set up sales');
-$charge=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id));$plain=$charge();
 $history=['timezone'=>'America/Los_Angeles','lag'=>60,'retention'=>86400];config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.history.transfer'=>$history]);
 expect(!in_array('Transfers',$switchPage()['checks'],true),'With the transfer answer the check goes');
-expect($plain!==null&&$charge()!==$plain,'The charge line changes once this account may send transfers');
+$entry='domains.enom_live.accounts.'.$enom->stable_identity;$saved=config($entry);config(['domains.enom_live.transfer'=>true,$entry.'.daily_spend_limit_usd'=>'25.00']);
+$money=static fn(bool $answered)=>$activationClass::charges(Account::findOrFail($enom->id),$answered);
+expect($money(true)!==$money(false),'The charge line names transfers only when the recorded reply covers them');config(['domains.enom_live.transfer'=>null,$entry=>$saved]);
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);
 $savedOn(false);same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Live off: the head says requests are off and the count still links');
 $savedOn(true);$approve('https://elsewhere.example.invalid');$reads=$switchPage();
