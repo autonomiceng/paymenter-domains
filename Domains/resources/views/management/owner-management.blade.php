@@ -34,6 +34,9 @@
     // The one thing this row opens now (DomainSheet). While its first read runs the button shows, turned off.
     $action = $sheet->action($cap);
     $checking = !empty($section['actions']) && \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::checking($domain, $cap);
+    $privacySupport = $cap === 'privacy' ? \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() : null;
+    $privacyUnknown = $cap === 'privacy' && ($section['progress']['unknown'] ?? false);
+    $privacyRefused = $cap === 'privacy' && ($section['progress']['refused'] ?? false);
     if ($cap === 'privacy' && $section !== null) {
         $toggle = $state ? 'privacy_disable' : 'privacy_enable';
     }
@@ -45,10 +48,17 @@
     $met = !$display && !$paused && isset($glue[$section['progress']['host'] ?? '']) ? [$section['progress']['host'] => $section['progress']['text']] : [];
 @endphp
 @continue($section === null && !($cap === 'nameservers' && $domain->syncPaused))
-<x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::SECTIONS)" :pending="$section['progress']['pending'] ?? false" :opens="$action">
+<x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::SECTIONS)" :pending="!$privacyUnknown && ($section['progress']['pending'] ?? false)" :opens="$action">
 <x-slot:status>@if (!$display && $familyLabel && !$departurePaused)@include('domains::management.record-family-status',['family'=>$section['family']])@endif
-@if (!$departurePaused && !$met && ($section['progress'] ?? null) && !$section['progress']['pending'] && !($section['progress']['accepted'] ?? false))<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
-@if ($section['unavailable'] ?? false)
+@if (!$privacyUnknown && !$privacyRefused && !$departurePaused && !$met && ($section['progress'] ?? null) && !$section['progress']['pending'] && !($section['progress']['accepted'] ?? false))<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
+@if (isset($section['excluded']))
+<span class="domains-row__v">Not available for .{{ $section['excluded'] }}</span>
+@elseif ($privacyUnknown)
+<span class="domains-row__v" role="status" data-management-pending="privacy" data-operation="{{ $section['progress']['id'] }}" data-privacy-unknown><span class="domains-panel-st" data-domains-tone="warn">Privacy status unknown</span></span>
+@if ($privacySupport)<span class="domains-row__a"><a class="domains-a domains-a--alone" href="{{ $privacySupport }}">Open a ticket</a></span>@endif
+@elseif ($cap === 'privacy' && ($section['progress']['pending'] ?? false))
+<span class="domains-row__v"><span class="domains-panel-st" data-domains-tone="prog" role="status" data-management-pending="privacy" data-operation="{{ $section['progress']['id'] }}">{{ $section['progress']['text'] }}</span></span>
+@elseif ($section['unavailable'] ?? false)
 <span class="domains-row__v">
 <span id="departure-dns-stopped">DNS hosting ended at transfer<span class="domains-sub">{{ $domain->dnsNotice }}</span></span>
 </span>
@@ -76,7 +86,9 @@
 <span @class(['domains-checking' => ($section['progress']['tone'] ?? null) !== 'warning', 'domains-tone-text-warn' => ($section['progress']['tone'] ?? null) === 'warning', 'domains-sub' => $cap === 'auth_code_email' || ($section['progress']['tone'] ?? null) === 'warning' && !$paused && $cap === 'nameservers' && ($section['current'] ?? [])]) role="status" data-management-pending="{{ $cap }}" data-operation="{{ $section['progress']['id'] }}">{{ $section['progress']['text'] }}</span>
 </span>
 @else
-@if ($display)
+@if ($privacyRefused)
+<span class="domains-row__v">{{ $value::plain($state ? $plain::On : $plain::Off) }}<span class="domains-sub" role="status"><span class="domains-tone-text-err">The registrar refused the change.</span>@if ($privacySupport) <a class="domains-a domains-nowrap" href="{{ $privacySupport }}">Open a ticket</a>.@endif</span></span>
+@elseif ($display)
 <span class="domains-row__v">@include('domains::management.record-family-status',['family'=>$display])</span>
 @elseif ($paused)
 <span class="domains-row__v">{{ $value::state($st::NotReadYet, $customer) }}</span>
@@ -152,8 +164,12 @@
     'risk' => $lockRisk])@endif
 </form>
 @endif
-@elseif ($action === 'privacy')
-<span class="domains-row__a">@if (is_bool($state) && isset($section['actions'][$toggle]))<form method="POST" action="{{ $section['actions'][$toggle] }}" class="domains-owner-form domains-inline">@include('domains::partials.form-key')<button class="domains-a domains-linkbtn" type="submit">{{ $state ? 'Turn off' : 'Turn on' }}</button></form>@endif</span>
+@elseif ($action === 'privacy' && is_bool($state) && isset($section['actions'][$toggle]))
+<span class="domains-row__a"><button type="submit" form="form-privacy" class="domains-a domains-linkbtn">{{ $state ? 'Turn off' : 'Turn on' }}</button></span>
+<form id="form-privacy" method="POST" action="{{ $section['actions'][$toggle] }}" class="domains-owner-form" @if ($state) data-confirm @endif>
+@include('domains::partials.form-key', ['action' => $toggle])
+@if ($state)@include('domains::management.owner-confirm', ['id' => 'privacy', 'open' => $confirmStep === $toggle, 'cancel' => $show, 'title' => 'Turn off WHOIS privacy?', 'button' => 'Turn off', 'risk' => 'Your contact details may become public.'])@endif
+</form>
 @elseif ($action === 'contacts')
 <span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="{{ $domain->owner ? 'Edit' : 'Add' }} contacts">{{ $domain->owner ? 'Edit' : 'Add' }}</a></span>
 @component('domains::management.owner-edit', ['id' => $cap, 'title' => $label, 'open' => $editOpen, 'cancel' => $show, 'buttons' => true])

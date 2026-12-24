@@ -24,7 +24,6 @@ same(1,substr_count($md,'(also called EPP code or transfer code)'),'The auth cod
 expect(!preg_match('/\b(Enom|NameSilo)\b/i',$md),'Help names no registrar: customers never see one');
 $none($md,['does not','Activity','Domain privacy','domain privacy','administrative contact','EPP code)','auth code or EPP','could not','cannot','do not'],'Help page');
 $help=$plain((new OwnerHelpController)->show()->render());
-expect(!str_contains($help,'WHOIS privacy'),'Rendered help hides privacy');
 foreach(['Auth code','History'] as $term){expect(str_contains($help,$term),'Rendered help says '.$term);}
 
 // Emails: definitions use the glossary terms, said once.
@@ -139,7 +138,6 @@ expect(str_contains($cutoff,'The time to enter or change this auth code has pass
 // Controllers and services: renamed terms, "can't / couldn't" voice.
 same('Auth code saved.',OwnerActionController::CODE_SAVED,'One saved string for page and flash');
 $owner=$source(OwnerActionController::class);
-expect(str_contains($owner,"'Enter a valid auth code.'")&&str_contains($owner,"'WHOIS privacy isn’t available for this domain.'"),'Owner action messages');
 $none($owner,['transfer code','Check Activity','Domain privacy','is not available',"get('confirmed')!=='1'"],'Owner action controller');
 $renewal=$source(OwnerRenewalController::class);
 expect(str_contains($renewal,"'You can’t renew online right now. Contact support to renew this domain.'")&&str_contains($renewal,"'Auto-renew is off for this domain. Contact support if you want to renew it.'"),'Renewal refusals');

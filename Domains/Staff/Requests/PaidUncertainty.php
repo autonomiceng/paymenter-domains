@@ -31,7 +31,7 @@ final class PaidUncertainty
         if ($stand==='checking') {
             $check=$op->policy['status_check'];
             return ['next_check'=>$check['next_at'],'last_check'=>$check['read_at']??null,
-                'title'=>isset($facts['auto_renew'])?'We couldn’t confirm that '.$facts['auto_renew'].'.':self::holdSummary($op),'tone'=>'info','action'=>RequestOffers::statusAction($op)];
+                'title'=>isset($facts['auto_renew'])?'We couldn’t confirm that '.$facts['auto_renew'].'.':null,'tone'=>'info','action'=>RequestOffers::statusAction($op)];
         }
         if (isset($facts['auto_renew']) && (!isset($facts['outcome']) || RegistrarCheck::stopped($op))) {
             $sent=isset($facts['outcome']); $off=$facts['auto_renew'];
@@ -54,13 +54,8 @@ final class PaidUncertainty
             return $notice+['management'=>true,'title'=>$check['detail'],'last_check'=>$check['at'],
                 'fallback'=>$check['detail']===ManagementCheck::EMAIL?null:'Ask domain staff to check this change with the registrar.'];
         }
-        return $notice+['title'=>self::holdSummary($op)??$facts['outcome'],'unconfirmed'=>true,
+        return $notice+['title'=>$facts['outcome'],'unconfirmed'=>true,
             'fallback'=>'Ask staff to check status with '.self::registrar($op).' for this unconfirmed request.'];
-    }
-    public static function holdSummary(Operation $op, ?StaffGrants $grants = null): ?string
-    {
-        $grants ??= Staff::requireView();
-        return null;
     }
     /** The account-wide hold, said where staff look first: the Domains list and the registrar account page. Only a hold staff must clear shows:
      * a request still with the registrar clears by itself. One line per account: the job first, as on a held domain's head, then what it holds.

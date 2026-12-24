@@ -46,7 +46,7 @@ $wire = new class implements DeadlineTransport {
                     'order_details' => [['description' => $this->others[$r->parameters()['order_number']][1].' - registration', 'years_qty' => '1', 'status' => 'Processed', 'subtotal' => '8.95']]]
                 : ['order_number' => $this->historyId, 'order_date' => $this->historyDate, 'total' => $this->historyTotal,
                 'order_details' => [['description' => 'native-history-placeholder.com - '.$this->historyAction, 'years_qty' => $this->historyYears, 'status' => 'Processed', 'subtotal' => $this->historyTotal] + $this->orderCredit]],
-            'getDomainInfo' => ['created' => '2026-10-18', 'expires' => $this->expiry, 'status' => $this->status, 'locked' => 'Yes', 'private' => 'No', 'auto_renew' => $this->auto],
+            'getDomainInfo' => ['created' => '2026-10-18', 'expires' => $this->expiry, 'status' => $this->status, 'locked' => 'Yes', 'private' => 'Yes', 'auto_renew' => $this->auto],
             'getPrices' => [$this->quote ? 'com' : 'net' => ['registration' => '8.95', 'renew' => $this->price, 'transfer' => '8.95']],
             'getAccountBalance' => ['balance' => $this->balance],
             default => throw new LogicException('Only named reads permitted'),

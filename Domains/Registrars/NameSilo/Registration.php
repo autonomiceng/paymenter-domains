@@ -60,7 +60,7 @@ final class Registration extends RegistrationProtocol
         $corrections = $purchase->code === 301 ? ['nameservers'] : ($purchase->code === 302 ? ['contacts'] : []);
         $snapshot = null; $confirmed = []; $nameservers = null;
         try {
-            $infoRequest = RegistrarRequest::domainInfo($op->query->name);
+            $infoRequest = RegistrarRequest::domainInfo($op->query->name, allowMissingPrivacy: true);
             $info = $parser->parse($this->request($op, $ctx, $origin, 'getDomainInfo', $infoRequest->parameters()), $infoRequest, '');
             if ($info->outcome === Outcome::Success) {
                 $nameservers = Driver::readNameservers($info->value('nameservers'), $ctx);
@@ -75,9 +75,9 @@ final class Registration extends RegistrationProtocol
                 }
                 $expiry = new DateEvidence($info->value('expires'), ExpiryPrecision::Date, 'namesilo_domain_info');
                 $snapshot = new DomainSnapshot($op->binding, $op->query->name, true, $expiry,
-                    $info->value('auto_renew') === 'Yes', $info->value('private') === 'Yes', nameservers: $nameservers);
+                    $info->value('auto_renew') === 'Yes', Driver::privacy($info), nameservers: $nameservers);
                 if ($snapshot->providerAutoRenew === false) { $confirmed[] = 'auto_renew'; }
-                if ($snapshot->privacy === $privacy) { $confirmed[] = 'privacy'; }
+                if (!$privacy || $snapshot->privacy === true) { $confirmed[] = 'privacy'; }
                 $actualContacts = $info->value('contact_ids'); $expectedContacts = $roles;
                 if (is_array($actualContacts)) {
                     ksort($actualContacts); ksort($expectedContacts);

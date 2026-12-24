@@ -15,8 +15,15 @@ nativeFixtureCases([
         $unresolved([
             'owner', 'nocharge', 'duplicate',
             'late', 'credited', 'unknowncharge', 'paged', 'nohistory', 'lag',
-            'inactive', 'auto', 'privacy', 'short',
+            'inactive', 'auto', 'short',
         ]);
+    },
+    'privacy' => static function () use ($pin, $prepare, $reconcile, $observe): void {
+        $pin();
+        $op=$prepare('privacy');$observe->fault='privacy';
+        same('succeeded',$reconcile->run($op->id)->state,'Extra protection never blocks completion');
+        $calls=$observe->calls;$reconcile->run($op->id);
+        same([$calls,[]],[$observe->calls,$op->fresh()->policy['reconciliation']['observed_corrections']],'No replay or automatic removal');
     },
     'revoked' => static function () use ($pin, $prepare, $reconcile, $observe, &$binding): void {
         $pin();

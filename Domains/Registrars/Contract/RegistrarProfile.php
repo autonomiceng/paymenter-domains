@@ -20,7 +20,7 @@ final readonly class RegistrarProfile
         public int $maxNameservers, public array $nameservers, public ?string $dnsSuffix,
         public bool $implicitNameservers, public bool $resetToDefault, public bool $transferCustomNameservers,
         public bool $externalPurchaseHosts, public bool $letterEnding,
-        public string $nameserverSource, public PrivacyMode $privacy, public array $privacyClosed,
+        public string $nameserverSource, public PrivacyMode $privacy, public bool $privacyIncluded, public array $privacyClosed,
         public array $dnsTypes, public array $dsTypes, public bool $separateSrv,
         public array $basicFamilies, public bool $glueByHost, public bool $ipv4GlueOnly,
     ) {}

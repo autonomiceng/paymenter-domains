@@ -3,7 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Settings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness;
-use Paymenter\Extensions\Servers\Domains\Models\Tld;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain,Tld};
+use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
@@ -12,14 +14,41 @@ use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 final class SiteRules
 {
     public const CHOICES=['price_freshness'=>SettingsInventory::PRICE_AGE,'unpaid_hold'=>SettingsInventory::UNPAID_MINUTES,'renewal_billing'=>SettingsInventory::INVOICE_DAYS,
-        'early_renewal'=>SettingsInventory::EARLY_RENEWAL,'late_renewal'=>SettingsInventory::LATE_RENEWAL,'reminders'=>SettingsInventory::REMINDERS];
+        'early_renewal'=>SettingsInventory::EARLY_RENEWAL,'late_renewal'=>SettingsInventory::LATE_RENEWAL,'reminders'=>SettingsInventory::REMINDERS,'registrar_privacy'=>SettingsInventory::PRIVACY];
     public const LABELS=['price_freshness'=>'Maximum price age','unpaid_hold'=>'Unpaid orders','renewal_billing'=>'Renewal invoices',
-        'early_renewal'=>'Early renewal','late_renewal'=>'Late renewal','reminders'=>'Reminder emails'];
+        'early_renewal'=>'Early renewal','late_renewal'=>'Late renewal','reminders'=>'Reminder emails','registrar_privacy'=>'WHOIS privacy'];
+    public const INCLUDED='included', NOT_OFFERED='not_offered';
+    public const PRIVACY=[self::NOT_OFFERED=>'Not offered',self::INCLUDED=>'Included'];
+
+    public static function privacy(string $registrar): string
+    { return self::privacyChoice($registrar,BusinessSetting::value(SettingsInventory::PRIVACY)); }
+    private static function privacyChoice(string $registrar,mixed $choices): string
+    {
+        $profile=Profiles::of($registrar);
+        if ($profile?->privacy!==PrivacyMode::Free || !is_array($choices)) { return self::NOT_OFFERED; }
+        $included=array_key_exists($registrar,$choices)?$choices[$registrar]===self::INCLUDED:$profile->privacyIncluded;
+        return $included?self::INCLUDED:self::NOT_OFFERED;
+    }
+    private static function privacyChoices(): array
+    {
+        $saved=BusinessSetting::value(SettingsInventory::PRIVACY);
+        $choices=[];
+        foreach (array_keys(Profiles::all()) as $key) { $choices[$key]=self::privacyChoice($key,$saved); }
+        return $choices;
+    }
+    public static function allowsPrivacy(string $registrar,string $tld): bool
+    {
+        $profile=Profiles::of($registrar);
+        return $profile && !in_array(last(explode('.',$tld)),$profile->privacyClosed,true);
+    }
+    public static function included(string $registrar,string $tld): bool
+    { return self::allowsPrivacy($registrar,$tld) && self::privacy($registrar)===self::INCLUDED; }
+
     public const UNCHANGED='This is already saved. Nothing changed.';
     /** The saved value, or null when it can't be read. */
     public static function read(string $rule): mixed
     {
-        return match($rule){'price_freshness'=>CatalogueFreshness::readable()?->hours,'unpaid_hold'=>UnpaidHoldSetting::minutes(),
+        return match($rule){'registrar_privacy'=>self::privacyChoices(),'price_freshness'=>CatalogueFreshness::readable()?->hours,'unpaid_hold'=>UnpaidHoldSetting::minutes(),
             'renewal_billing'=>rescue(BillingCalendar::timing(...),null,false),'reminders'=>ReminderSchedules::read(),default=>BusinessSetting::value(self::CHOICES[$rule])===true};
     }
     /** Whether a rule with a switch is on. */
@@ -28,7 +57,12 @@ final class SiteRules
     /** The value as staff read it, on Settings and in History. */
     public static function describe(string $rule,mixed $value): ?string
     {
-        return match(true){$value===null=>null,is_bool($value)=>$value?'On':'Off',$rule==='price_freshness'=>$value.' hours',$rule==='unpaid_hold'=>'Close after '.$value.' minutes',
+        if ($rule==='registrar_privacy' && is_array($value)) {
+            $rows=[];
+            foreach ($value as $key=>$choice) { $rows[]=Profiles::of($key)->name.' '.self::PRIVACY[$choice]; }
+            return implode(', ',$rows);
+        }
+        return match(true){$value===null=>null,$rule==='registrar_privacy'=>self::PRIVACY[$value]??null,is_bool($value)=>$value?'On':'Off',$rule==='price_freshness'=>$value.' hours',$rule==='unpaid_hold'=>'Close after '.$value.' minutes',
             $rule==='renewal_billing'=>'Issued '.$value['issue'].' days before expiry, due '.$value['due'].' days before',
             default=>preg_replace('/ (before|after)/',' $1 expiry',ReminderSchedules::describe($value['before'],$value['after'])??'No days set',1)};
     }
@@ -36,8 +70,11 @@ final class SiteRules
     public static function save(StaffSettingsReview $r,array $data): void
     {
         $value=self::value($r->action,$data);$choice=self::CHOICES[$r->action];
-        $r->local(static function()use($r,$value,$choice):void {
-            if(BusinessSetting::value($choice,true)===$value){throw new \DomainException(self::UNCHANGED);}
+        $r->local(static function()use($r,$value,$choice,$data):void {
+            $current=BusinessSetting::value($choice,true);
+            $saved=$choice===SettingsInventory::PRIVACY?self::privacyChoice($data['registrar'],$current):$current;
+            if ($saved===$value) { throw new \DomainException(self::UNCHANGED); }
+            if ($choice===SettingsInventory::PRIVACY) { $value=[$data['registrar']=>$value]+(is_array($current)?$current:[]); }
             BusinessSetting::saveLocked($choice,$value);
             // Saved costs age differently now, so every account's offers publish again.
             if($r->action==='price_freshness'){Tld::query()->increment('catalogue_revision');StorefrontCatalogueCache::invalidateAfterCommit();}
@@ -45,6 +82,11 @@ final class SiteRules
     }
     private static function value(string $rule,array $data): mixed
     {
+        if($rule==='registrar_privacy'){
+            $choice=$data['privacy']??null;
+            $key=$data['registrar']??null;
+            return is_string($key)&&Profiles::of($key)?->privacy===PrivacyMode::Free&&is_string($choice)&&isset(self::PRIVACY[$choice])?$choice:throw new \DomainException('Choose a privacy setting.');
+        }
         $number=static function(string $field,int $min,int $max,string $refusal)use($data):int {
             $n=filter_var($data[$field]??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>$min,'max_range'=>$max]]);
             return $n===false?throw new \DomainException($refusal):$n;
@@ -67,6 +109,12 @@ final class SiteRules
         $rule=array_search($entry['action'],array_intersect_key(StaffSettingsReview::ACTIONS,self::CHOICES),true);
         if($rule===false){return null;}
         [$old,$new]=[$entry['before'][$rule]??null,$entry['after'][$rule]??null];$label=self::LABELS[$rule];
+        if ($rule==='registrar_privacy') {
+            $key=array_key_first(array_diff_assoc($new,$old));
+            if ($key===null) { return null; }
+            $label=Profiles::of($key)->name.' '.$label;
+            [$old,$new]=[$old[$key],$new[$key]];
+        }
         $on=$rule==='reminders'&&($old['enabled']??null)!==($new['enabled']??null)?$new['enabled']??null:$new;
         return is_bool($on)?[$label.' turned '.($on?'on':'off'),null]
             :[$label.' changed',(self::describe($rule,$old)??'Couldn’t read').' → '.(self::describe($rule,$new)??'Couldn’t read')];

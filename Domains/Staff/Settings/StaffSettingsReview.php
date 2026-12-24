@@ -27,7 +27,7 @@ final class StaffSettingsReview
     public const STAFF_REQUIRED='Current staff permissions required.';
     public const REGISTRAR_OFF='Registrar unavailable.';
     public const KEY_USED='Review key used.';
-    public const ACTIONS=['new_account_limits'=>'Edit order review','price_freshness'=>'Edit maximum price age','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Activate live sales','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_management'=>'Change live DNS, nameservers and contacts','live_renewal'=>'Change live renewals','test_management'=>'Change test DNS, nameservers and contacts','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit renewal invoices','early_renewal'=>'Change early renewal','reminders'=>'Edit reminder emails','unpaid_hold'=>'Edit unpaid orders','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
+    public const ACTIONS=['registrar_privacy'=>'Edit WHOIS privacy','new_account_limits'=>'Edit order review','price_freshness'=>'Edit maximum price age','call_limits'=>'Edit call limits','restore_cost'=>'Edit restore cost','late_renewal'=>'Change late renewal','activate'=>'Activate live sales','enom_answer'=>'Enter Enom’s answer','live_transfer'=>'Change live transfers','live_management'=>'Change live DNS, nameservers and contacts','live_renewal'=>'Change live renewals','test_management'=>'Change test DNS, nameservers and contacts','test_renewal'=>'Change test renewals','test_transfer'=>'Change test transfers','renewal_billing'=>'Edit renewal invoices','early_renewal'=>'Change early renewal','reminders'=>'Edit reminder emails','unpaid_hold'=>'Edit unpaid orders','default_pricing'=>'Edit default pricing','card_fee'=>'Edit card fee','default_rule'=>'Edit default rule','override'=>'Save TLD override','remove_override'=>'Use default rule',
 
         'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit TLDs for sale','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Turn Orders on or off','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
     private array $verified=[];
@@ -46,13 +46,13 @@ final class StaffSettingsReview
     public function __construct(public readonly int $actorId,public readonly int $serverId,public readonly ?int $tldId,
         public readonly string $action,private readonly string $ticket,public readonly string $reason,private readonly ?\Closure $current=null) {}
     /** Syncing prices, saving the TLDs for sale, DNS template selection and testing the connection ask no reason; the audit still records who, when and what. */
-    public const NO_REASON=['import','acceptance','probe'];
+    public const NO_REASON=['registrar_privacy','import','acceptance','probe'];
     /** Saving these publishes prices, so they also need the publish permission. */
     public const PUBLISHES=['override','remove_override','default_pricing'];
     /** Rights an action needs instead of its own. Staff who could edit the rule and the fee keep Default pricing, with no role changes. */
     public const NEEDS=['sales_setup'=>['seller'],'default_pricing'=>['default_rule','card_fee'],'early_renewal'=>['renewal_billing'],'reminders'=>[]];
     public static function permission(string $action): string
-    {if(!isset(self::ACTIONS[$action])){throw new \DomainException('Unknown settings action.');}return in_array($action,['call_limits','price_freshness','restore_cost'],true)?'admin.domains.settings.configure':'admin.domains.settings.'.$action;}
+    {if(!isset(self::ACTIONS[$action])){throw new \DomainException('Unknown settings action.');}return in_array($action,['call_limits','price_freshness','restore_cost','registrar_privacy'],true)?'admin.domains.settings.configure':'admin.domains.settings.'.$action;}
     public static function rights(string $action): array
     {return array_map(self::permission(...),self::NEEDS[$action]??[$action]);}
     /** Every Domains server, on or off. */

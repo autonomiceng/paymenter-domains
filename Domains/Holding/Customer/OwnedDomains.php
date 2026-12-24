@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryP
 use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,Support};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\ReturnOutcome, Presentation\OwnedDomain, Presentation\RecordFamilies, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Contract\RegistrarProfile, Dispatch\Accounts, Dispatch\Profiles};
@@ -307,6 +308,13 @@ final readonly class OwnedDomains
                     $management[$cap]=['label'=>$label,'unavailable'=>true];
                     continue;
                 }
+                if ($cap==='privacy') {
+                    if (!self::offersPrivacy($d)) { continue; }
+                    if (!SiteRules::allowsPrivacy($d->registrar_key,$d->tld)) {
+                        $management[$cap]=['label'=>$label,'excluded'=>$d->tld,'unavailable'=>true];
+                        continue;
+                    }
+                }
                 $supported=self::supported($d,$caps,$cap);
                 if ($policy!==null && ($cap!=='contacts'||$contacts!==null) && $supported && !RenewalStop::blocksExisting($renewalState) && !($policy['automatic_spend_paused']??false)) { $management[$cap]=['label'=>$label]; }
             }
@@ -327,7 +335,7 @@ final readonly class OwnedDomains
                         }
                     }
                 }
-                // Lock and privacy as last read from the registrar (a confirmed change first, then the sync); null until read.
+                // Lock and privacy as last read from the registrar, null until read.
                 foreach (['lock'=>'locked','privacy'=>'privacy'] as $cap=>$fact) { if (isset($management[$cap])) { $management[$cap]['state']=self::storedFlag($d,$cap,$fact); } }
             }
             // The registrar keeps a list whatever the nameservers. While others answer it is only saved, and our hosting has its own place to edit.
@@ -493,7 +501,20 @@ final readonly class OwnedDomains
         $evidence=ObservationProjection::nameservers($d);
         return $evidence?->state==='observed'?$evidence->nameservers:null;
     }
-    /** Confirmed changes take precedence over the last domain observation. Registration supplies no flags. */
+    private static function importedPrivacy(Domain $d): ?bool
+    {
+        if ($d->provenance!=='adopted') { return null; }
+        try { $value=$d->snapshot['holding']['settings']['privacy']??null; }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { return null; }
+        return is_bool($value)?$value:null;
+    }
+    public static function offersPrivacy(Domain $d, ?string $registrar=null): bool
+    {
+        return SiteRules::privacy($registrar??$d->registrar_key)===SiteRules::INCLUDED
+            || $d->provenance==='adopted' && (self::importedPrivacy($d)===true || self::storedFlag($d,'privacy','privacy')===true)
+            || ($d->observation['sections']['privacy']['facts']['exists']??false);
+    }
+    /** Privacy includes sync and refusal readbacks. Registration supplies no flags. */
     public static function storedFlag(Domain $d, string $section, string $fact): ?bool
     {
         $read=$d->observation['sections'][$section]??null;
@@ -506,6 +527,7 @@ final readonly class OwnedDomains
         }
         $snapshot=$d->observation['facts']??null;
         if ($value===null && is_array($snapshot) && ObservationProjection::matches($d,$snapshot)) { $value=$snapshot[$fact]??null; }
+        if ($value===null && $section==='privacy') { $value=self::importedPrivacy($d); }
         return is_bool($value)?$value:null;
     }
     /** This cycle as billing sees it: null while a new request is possible, else its pending invoice or an owner status.

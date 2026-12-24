@@ -30,10 +30,19 @@ foreach (['matched'=>null,'name'=>'other.example.com','generation'=>2,'account_f
     elseif ($field!=='matched') { $saved['sections']['privacy'][$field]=$value; }
     $requested->fresh()->update(['observation'=>$saved]);
     for ($cycle=0;$cycle<2;$cycle++) {
-        $overflowFlag($requested,'privacy','privacy',$cycle>0||$field==='matched','Overflow privacy '.$field.' cycle '.$cycle);
+        $overflowFlag($requested,'privacy','privacy',$cycle===0 && $field==='matched','Overflow privacy '.$field.' cycle '.$cycle);
         $clock->instant=$clock->now()->modify('+61 seconds');
         same('refreshed',$observer->run($requested->id),'Repeated overflow privacy sync '.$field);
-        $overflowFlag($requested,'privacy','privacy',true,'The newest confirmed change restores privacy after a sync '.$field.' cycle '.$cycle);
+        $overflowFlag($requested,'privacy','privacy',false,'A newer registrar read supersedes the toggle after a sync '.$field.' cycle '.$cycle);
     }
 }
+// The registrar changes the setting outside the panel and refuses our request to turn it back on.
+Cache::flush();$state->fault='';$state->enabled=false;
+same('succeeded',$management->run($submit($requested,$driver,'privacy_enable')->id,$driver)->state,'A later local change takes effect');
+$overflowFlag($requested,'privacy','privacy',true,'A local change supersedes an older sync');
+Cache::flush();$state->enabled=false;$state->fault='refused';
+$op=$management->run($submit($requested,$driver,'privacy_enable')->id,$driver);
+same('rejected',$op->state,'The registrar refuses to restore protection');
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection::save($requested->fresh(),null,\Paymenter\Extensions\Servers\Domains\Data\TransferStatus::Unknown,$clock->now());
+$overflowFlag($requested,'privacy','privacy',false,'A sync without privacy keeps the refusal readback');
 $nativeSuccessful=true;echo "Privacy history overflow passed\n";

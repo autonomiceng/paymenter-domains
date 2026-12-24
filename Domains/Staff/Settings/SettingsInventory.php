@@ -18,6 +18,7 @@ final class SettingsInventory
     public const CARD_FEE = 'card_fee';
     public const SITE_DNS_TEMPLATE = 'site_dns_template';
     public const DNS_TEMPLATE_REVISION = 'dns_template_revision';
+    public const PRIVACY = 'registrar_privacy';
     public const PRICE_AGE = 'price_age_hours';
     public const UNPAID_MINUTES = 'unpaid_minutes';
     public const INVOICE_DAYS = 'invoice_days';
@@ -65,6 +66,7 @@ final class SettingsInventory
         self::CARD_FEE => ['owner'=>'CardFee', 'type'=>'json', 'default'=>['percent'=>'2.90', 'fixed'=>'0.30']],
         self::SITE_DNS_TEMPLATE => ['owner'=>'SiteDnsDefault', 'type'=>'id-string', 'default'=>null],
         self::DNS_TEMPLATE_REVISION => ['owner'=>'DnsTemplateWrites', 'type'=>'integer-string', 'default'=>0],
+        self::PRIVACY => ['owner'=>'SiteRules', 'type'=>'json', 'default'=>[]],
         self::PRICE_AGE => ['owner'=>'CatalogueFreshness', 'type'=>'json', 'default'=>48],
         self::UNPAID_MINUTES => ['owner'=>'UnpaidHoldSetting', 'type'=>'json', 'default'=>60],
         self::INVOICE_DAYS => ['owner'=>'BillingCalendar', 'type'=>'json', 'default'=>['issue'=>21, 'due'=>7]],

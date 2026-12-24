@@ -35,7 +35,8 @@ same('uncertain',$reconcile->run($original->id)->state,'Flags mismatch prevents 
 $original=$original->fresh(); $snapshot=$original->getAttributes(); $originalWire=$state->calls;
 commerceReject(fn()=>$submit($d,$driver,'auto_renew_off'));
 commerceReject(fn()=>$management->request($user,$d->id,'nameservers',['nameservers'=>['ns3.example.com','ns4.example.com']],$key(),$driver,correction:$original->operation_key));
-foreach (['nameservers','privacy_disable','auto_renew_off','contact_profile','contacts'] as $action) {
+commerceReject(fn()=>$management->request($user,$d->id,'privacy_disable',[],$key(),$driver,correction:$original->operation_key));
+foreach (['nameservers','auto_renew_off','contact_profile','contacts'] as $action) {
     Cache::flush(); $input=match($action) {'nameservers'=>['nameservers'=>$original->payload['nameservers']],
         'contact_profile','contacts'=>['role'=>'all','contact'=>$original->payload['contacts']['registrant']],default=>[]};
     $op=$management->request($user,$d->id,$action,$input,$key(),$driver,correction:$original->operation_key);
@@ -43,7 +44,7 @@ foreach (['nameservers','privacy_disable','auto_renew_off','contact_profile','co
     same($snapshot,$original->fresh()->getAttributes(),'Correction never changes original acquisition or financial evidence');
     same(null,$d->fresh()->renewal_policy['billing_anchor']??null,'Correction never sets financial anchor');
 }
-same(['changeNameServers','removePrivacy','removeAutoRenewal','contactAdd','contactDomainAssociate'],array_column($writes(),0),'No purchase/transfer replay');
+same(['changeNameServers','removeAutoRenewal','contactAdd','contactDomainAssociate'],array_column($writes(),0),'No purchase/transfer replay');
 foreach ([null,'different-acquisition-key'] as $link) {
     $peer=$op->fresh()->replicate(); $policy=$peer->policy; unset($policy['management']['correction']);
     if ($link!==null) { $policy['management']['correction']=$link; } $peer->policy=$policy;

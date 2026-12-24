@@ -34,6 +34,11 @@ a monotonic recovery number and latest result retain bounded recovery evidence. 
 and failed reads spend the interval without reopening dispatch. Expired sealed workers become uncertain; expired unsealed workers become held and definitely unsent, even with writes disabled.
 
 Privacy changes use the existing domain and have no separate invoice. Enom requires an existing service.
+The `registrar_privacy` setting stores each registrar’s choice by key. NameSilo defaults to `included` and Enom to `not_offered`.
+Eligibility comes from the registrar profile. Checkout saves the choice on the domain and the order.
+A completed transfer missing requested protection can get a free correction. Extra protection stays on.
+Only a confirmed customer change updates the saved preference. Unlock and auth code requests can proceed
+while a privacy change awaits confirmation.
 
 ## Source scenario inventory
 

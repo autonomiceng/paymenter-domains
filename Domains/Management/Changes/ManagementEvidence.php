@@ -31,8 +31,7 @@ final class ManagementEvidence
             &&($r['operation_key']??null)===$op->operation_key&&($r['generation']??null)===$op->authority_generation&&($r['action']??null)===$op->action
             &&(($r['confirmed']??null)===true||$op->action==='auth_code_email'&&($r['email_accepted']??null)===true)
             &&($op->action!=='auth_code_email'||($m->ack['email_accepted']??null)===true)
-            &&($op->action!=='contact_profile'||isset($m->ack['profile_id']))
-            &&(!in_array($op->action,['privacy_purchase','privacy_renew'],true)||isset($m->ack['order_id']));
+            &&($op->action!=='contact_profile'||isset($m->ack['profile_id']));
     }
     /** No dispatch authority: unsent management debt never blocks the domain's renewal. */
     public static function idle(Operation $op): bool

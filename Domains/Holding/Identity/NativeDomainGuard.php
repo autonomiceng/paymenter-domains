@@ -271,6 +271,9 @@ final class NativeDomainGuard
             || ($e['native_identity'] ?? null) !== $lock->nativeIdentity($domain) || $s->isDirty()) {
             throw new \DomainException('Unadmitted adoption projection.');
         }
+        if (is_bool($privacy=$e['settings']['privacy']??null)) {
+            $domain->update(['renewal_policy'=>[...$domain->renewal_policy,'privacy'=>$privacy]]);
+        }
         self::persist($s, ['status' => Service::STATUS_ACTIVE, 'price' => $e['retail']['annual_gross'], 'expires_at' => null]);
     }
 

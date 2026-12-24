@@ -99,7 +99,7 @@ trait ManagementReadback
             $facts = $result->facts(); $ack = $op->managementAttempt()?->ack ?? [];
             if ($op->action === 'contact_profile' && $ack === [] && $result->confirmed) { $this->attempts->acknowledge($op, $read, $ack = ['profile_id'=>$facts['profile_id']]); }
             $email=$op->action==='auth_code_email'&&($ack['email_accepted']??null)===true&&($result->confirmed||$result->emailAccepted); $confirmed=$result->confirmed&&$op->action!=='auth_code_email';
-            $ok = ($confirmed || $email) && ($op->action!=='contact_profile'||isset($ack['profile_id'])) && (!in_array($op->action,['privacy_purchase','privacy_renew'],true) || isset($ack['order_id']));
+            $ok = ($confirmed || $email) && ($op->action!=='contact_profile'||isset($ack['profile_id']));
             if ($ok && $op->action === 'contact_profile') {
                 if (($facts['profile_id'] ?? null) !== $ack['profile_id']) { throw new \DomainException('Profile readback identity changed.'); }
                 ProfileContactOperations::retainId($op, AccountBindings::binding($l['account']), $ack['profile_id']);
@@ -108,7 +108,11 @@ trait ManagementReadback
             $projection=$l['domain']->observation??[]; $sequence=($projection['management_sequence']??0)+1;
             $entry = ['sequence'=>$sequence,'operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'action' => $op->action,
                 'at' => $this->clock->now()->format(DATE_ATOM), 'correction_link' => $op->policy['management']['correction_link'] ?? null, 'confirmed' => $confirmed, 'email_accepted' => $email, 'facts' => $facts];
-            $refused=$result->refused&&!$confirmed&&!$email;$terminal=$refused&&$op->funding_basis==='non_billable_management';
+            $privacy=in_array($op->action,['privacy_enable','privacy_disable'],true);
+            $refused=!$confirmed&&!$email&&($privacy
+                ? ($result->refused||($ack['refused']??false)) && ($facts['enabled']??null)===($op->action==='privacy_disable')
+                : $result->refused);
+            $terminal=$refused&&$op->funding_basis==='non_billable_management';
             // A refused DNS or DS step comes with the complete list, still as it was, so no saved list is out of date.
             $same=$refused&&isset($facts['sequence_preimage']);
             // A newer saved inventory stays the record source: this older confirmed read keeps its history but ranks no higher than it.
@@ -122,9 +126,12 @@ trait ManagementReadback
                 'completed_at' => ($ok||$terminal) ? $this->clock->now() : null], $ok ? 'succeeded' : ($terminal ? 'rejected' : 'uncertain'));
             if ($terminal) { ManagementSequence::end($op, $l['operations'], $this->clock->now()); }
             $known = $ok && $confirmed && ManagementEvidence::resolved($op,$l['domain']);
-            if ($known) {
+            if ($known && $privacy) {
+                $l['domain']->renewal_policy=[...($l['domain']->renewal_policy??[]),'privacy'=>$op->action==='privacy_enable'];
+            }
+            if ($known || $privacy && $terminal) {
                 // The change may have met the requirement, but only a fresh registrar check can lift a suspension.
-                if (isset($projection['facts']['verification']) && in_array($op->action,self::MOVES_VERIFICATION,true)) {
+                if ($known && isset($projection['facts']['verification']) && in_array($op->action,self::MOVES_VERIFICATION,true)) {
                     $projection['facts']['verification']=['required'=>null,'suspension'=>$projection['facts']['verification']['suspension']??null];
                 }
                 $section = ManagementProgress::setting($op->action);

@@ -91,6 +91,7 @@ final class FoundationSchema extends TableSchema
                 $t->text('late_renewal')->nullable();
                 $t->text('reminders')->nullable();
                 $t->text('transfer_lock_days')->nullable();
+                $t->text('registrar_privacy')->nullable();
             },
         ];
     }

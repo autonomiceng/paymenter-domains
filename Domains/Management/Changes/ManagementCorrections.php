@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Explicit nonfinancial correction authority; never acquisition completion, refund or replay. */
@@ -28,7 +29,11 @@ final class ManagementCorrections
                 return false;
             }
         }
-        try { RefundPayment::requireCurrent($op, $l); return true; } catch (\Exception) { return false; }
+        try {
+            if ($op->funding_basis==='complimentary') { ComplimentaryInvoices::require($op,$l); }
+            else { RefundPayment::requireCurrent($op,$l); }
+            return true;
+        } catch (\Exception) { return false; }
     }
     public static function require(array $l, string $action, #[\SensitiveParameter] array $input, string $key): void
     {

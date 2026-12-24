@@ -54,7 +54,7 @@ Treat the auth code like a password.
 
 WHOIS privacy hides the owner's name, address, phone and email from public WHOIS lookups. The registrar shows its privacy service details instead.
 
-- Some domains include privacy at no charge. Otherwise it renews separately from the domain, one year at a time, and we send an invoice for it, plus tax where applicable.
+- If your domain includes privacy, you can turn it on or off on the domain page. Turning it off may make your contact details public.
 - Some registries don't allow privacy, or require the owner's details to stay public.
 
 ## Contacts

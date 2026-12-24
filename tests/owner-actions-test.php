@@ -39,13 +39,13 @@ foreach([0,1]as$i){
     expect(!$r->request->has('transfer_code'),'Foreign secret scrubbed before ownership refusal');
     // The existing native fixture covers the controller, frozen operation and real Blade notice together.
     $before=$op->fresh();$session->forget(['domains_status','errors']);
-    $r=$req($d,'setup',['nameservers'=>$i?"ns1.example.com\nns2.example.com":'','confirmed'=>'1']);
+    $r=$req($d,'setup',['nameservers'=>$i?"ns1.example.com\nns2.example.com":'','confirmed'=>'1','privacy'=>'1']);
     storefrontViews();app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
     $page=$i?'setup':'show';
     $html=(new OwnedDomainController($owners))->$page($r,$d->id)->render();
     same(0,storefrontDom($html)->query('//input[@name="privacy"]')->length,'Privacy is not a setup input');
     $action->setup($r,$d->id);$after=$op->fresh();expect(isset($after->policy['owner_setup']),'Setup without a privacy choice saves');
-    same(false,$after->payload['privacy'],'Setup without privacy preserves the stored choice');
+    same(false,$after->payload['privacy'],'A stray form value cannot override the stored choice');
     same($exact,$after->payload['epp'],'Setup preserves code');same($before->policy['paid_at'],$after->policy['paid_at'],'Setup preserves paid clock');
     same($before->payload['contacts'],$after->payload['contacts'],'Setup preserves contacts');same(MoneyFacts::evidence($before),MoneyFacts::evidence($after),'Setup grants no funding');
     commerceReject(fn()=>operationWrite($after->fresh(),['payload'=>[...$after->payload,'privacy'=>!$after->payload['privacy']]]));

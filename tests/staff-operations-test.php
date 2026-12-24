@@ -48,7 +48,7 @@ $accountHolds=PaidUncertainty::holds((int)$ops[0]->server_id);
 expect($paidNotice!==null&&str_contains((string)(fn()=>$this->rowValue->sub)->call($paidNotice),PaidUncertainty::line($accountHolds[0])),'Registrar account notice names the paid changes hold');
 same($accountHolds[0]['label'],(fn()=>$this->controls[0]->getLabel())->call($paidNotice),'The notice links the held request');
 expect(!str_contains($holdText($accountHead),$accountHolds[0]['label']),'Registrar account head shows only the account state');
-same(null,PaidUncertainty::holdSummary($ops[0]),'No orders-paused line while WHOIS privacy is not sold');
+same(true,RequestFacts::notice($ops[0])['unconfirmed']??false,'The pending paid order still needs confirmation');
 same(null,RequestFacts::for($ops[1])['reason'],'Absent reason remains absent');
 $completed=clone $ops[0];$completed->state='succeeded';
 same([null,null],[RequestFacts::for($completed)['outcome'],RequestFacts::notice($completed)],'Confirmed completion takes precedence over sealed send history');

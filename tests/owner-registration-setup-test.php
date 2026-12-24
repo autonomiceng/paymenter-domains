@@ -18,6 +18,14 @@ foreach([0,1]as$i){
     $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[$i],'register'),$registerName);
     checkedAttempt([1],fn()=>commerceCheckout($user,$cart)->assertHasNoErrors(),fn()=>[Domain::where('domain',$registerName)->count()],'Checkout reserves the owner registration');
     $registration=Domain::where('domain',$registerName)->sole()->operations()->sole();
+    same([(bool)$i,(bool)$i,1],[$registration->payload['privacy']??null,$registration->domain->renewal_policy['privacy']??null,
+        App\Models\Invoice::findOrFail($registration->invoice_id)->items()->count()],'One domain line with the registrar default frozen');
+    foreach ($i?['us','in','tickets','ca','nl','eu','uk','at']:['us'] as $ending) {
+        $restricted=clone $registration->domain;$restricted->tld=$ending;
+        same(false,\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::included($restricted->registrar_key,$ending),'No intent for excluded endings');
+        try{\Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionSetup::validate($restricted,$registration,['ns1.example.com','ns2.example.com'],true);expect(false,'Restricted privacy refused');}
+        catch(\Paymenter\Extensions\Servers\Domains\Registration\Execution\SetupValidation $e){same(['privacy'],$e->fields,'Restricted privacy has a safe field error');}
+    }
     StoredWait::unpaid($registration,'pending')->check('Owner registration waits for payment');
     if (!$i) {
         $legacyName=placeholderComFixtureName('owner-register-required-legacy-placeholder.com');
@@ -51,9 +59,6 @@ foreach([0,1]as$i){
             same(['nameservers'=>implode("\n",$invalid)],$session->get('_old_input'),'Setup retains only submitted nonsecret fields');
             expect(!isset($registration->fresh()->policy['owner_setup']),'Invalid settings never freeze');
         }
-        $us=clone $registration->domain;$us->domain=reservedFixtureName('synthetic.example.com');$us->tld='us';
-        try{\Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionSetup::validate($us,$registration,['ns1.example.com','ns2.example.com'],true);expect(false,'Restricted privacy refused');}
-        catch(\Paymenter\Extensions\Servers\Domains\Registration\Execution\SetupValidation $e){same(['privacy'],$e->fields,'Restricted privacy has a safe field error');}
         storefrontViews();app('view')->share('errors',$session->get('errors'));
         $html=(new OwnedDomainController($owners))->setup($r,$registration->domain_id)->render();
         same(1,storefrontDom($html)->query('//textarea[@name="nameservers"][@aria-invalid="true"]')->length,'Real Blade identifies setup error');
@@ -72,7 +77,7 @@ foreach([0,1]as$i){
     same($template->nameservers,$registration->fresh()->payload['nameservers'],'HTTP capture fills the selected template before dispatch');
     siteDnsFixture(null);
     expect(isset($registration->fresh()->policy['owner_setup']),'Registration desired settings captured before dispatch');
-    same(false,$registration->fresh()->payload['privacy'],'Setup without privacy keeps the stored choice');
+    same((bool)$i,$registration->fresh()->payload['privacy'],'Setup without privacy keeps the stored choice');
     StoredWait::unpaid($registration,'pending')->check('Setup creates no financial or processing authority');
 }
 $nativeSuccessful=true;echo "Native owner action matrix passed.\n";

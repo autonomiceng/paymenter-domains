@@ -73,7 +73,7 @@ foreach(['for','reviews'] as $method){
 DB::table('roles')->where('id',$viewer->role_id)->update(['permissions'=>'[]']);
 same([Staff::VIEW,Staff::COSTS,Staff::METADATA],$viewer->role->permissions,'Acting user retains a deliberately stale loaded role');
 $queue->call('$refresh')->assertForbidden();$activity->call('$refresh')->assertForbidden();
-foreach([fn()=>RequestFacts::for($op),fn()=>RequestFacts::notice($op),fn()=>PaidUncertainty::summary($op),fn()=>PaidUncertainty::holdSummary($op)] as $read){
+foreach([fn()=>RequestFacts::for($op),fn()=>RequestFacts::notice($op),fn()=>PaidUncertainty::summary($op)] as $read){
     try{$read();expect(false,'Default support caller requires fresh view');}
     catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(403,$e->getStatusCode(),'Revoked default support read denied');}
 }

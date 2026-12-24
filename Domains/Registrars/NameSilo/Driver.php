@@ -126,9 +126,9 @@ final class Driver implements RegistrarDriver, AvailabilityList
                 ($query->years === 1 ? PriceSource::NameSiloAnnual : PriceSource::NameSiloTerm)->value, $now, $now->modify('+'.$this->freshSeconds.' seconds'))));
         } catch (\InvalidArgumentException) { return $this->unverified(); }
     }
-    public function readDomain(string $name, #[\SensitiveParameter] RequestContext $context): DriverResult
+    public function readDomain(string $name, #[\SensitiveParameter] RequestContext $context, bool $allowMissingPrivacy = false): DriverResult
     {
-        Query::requireName($name); $reply = $this->read(Request::domainInfo($name, allowMissingExpiry: $context->observingPurchase()), $context);
+        Query::requireName($name); $reply = $this->read(Request::domainInfo($name, allowMissingExpiry: $context->observingPurchase(), allowMissingPrivacy: $allowMissingPrivacy), $context);
         if ($reply->outcome !== Outcome::Success) { return $this->neutral($reply); }
         $domain = $this->snapshot($name, $reply, $context->now()); $context->sawDomain($domain);
         // An ownership-only reply carries no domain projection for the existing settlement path.
@@ -136,6 +136,9 @@ final class Driver implements RegistrarDriver, AvailabilityList
         $context->retainObservationReplies($name, ['getDomainInfo' => $reply]);
         return $this->neutral($reply, new Evidence(domain: $domain));
     }
+    /** Only registration reads can lack the flag. An omitted value never confirms public registration. */
+    public static function privacy(RegistrarResult $reply): ?bool
+    { return match ($reply->value('private')) { 'Yes' => true, 'No' => false, default => null }; }
     private function snapshot(string $name, RegistrarResult $reply, \DateTimeImmutable $observedAt): DomainSnapshot
     {
         $expiry = null;
@@ -143,9 +146,9 @@ final class Driver implements RegistrarDriver, AvailabilityList
         catch (\InvalidArgumentException) {}
         // Successful account-scoped getDomainInfo observes ownership, not this attempt's execution.
         return new DomainSnapshot($this->binding(), $name, true, $expiry,
-            $reply->value('auto_renew') === 'Yes', $reply->value('private') === 'Yes', $reply->value('locked') === 'Yes',
+            $reply->value('auto_renew') === 'Yes', self::privacy($reply), $reply->value('locked') === 'Yes',
             active: $reply->value('status') === 'Active', nameservers: self::readNameservers($reply->value('nameservers'), $observedAt),
-            verification: Profile::verification($reply));
+            verification: $reply->value('private') === null ? null : Profile::verification($reply));
     }
     /** The getDomainInfo rows as evidence, or null when any row is unusable. A context's clock is read only for usable rows. */
     public static function readNameservers(mixed $rows, \DateTimeImmutable|RequestContext $observed): ?NameserverEvidence
@@ -216,7 +219,7 @@ final class Driver implements RegistrarDriver, AvailabilityList
                 ResultReason::Unresolved,new Evidence(transfer:$transfer)));
         }
         $history = (new Correlation($this->client))->inspect($attempt, $context);
-        $domain = $this->readDomain($attempt->query->name, $context)->evidence()->domain;
+        $domain = $this->readDomain($attempt->query->name, $context, allowMissingPrivacy: $attempt->query->action === Action::Register)->evidence()->domain;
         if ($transfer === TransferStatus::Completed
             && array_key_exists('expiration', $status->catalogueRows())) {
             try {

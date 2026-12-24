@@ -25,7 +25,7 @@ $make=static function(bool $free=false,bool $setup=false,bool $held=false):Owned
     foreach(['privacy_enable','privacy_disable']as$a){$management['privacy']['actions'][$a]='/domains/1/manage/'.$a;}
     return new OwnedDomain(placeholderComFixtureName((str_repeat('a',51).'-placeholder').'.com'),$setup?'Action required':'Active',$setup?'warn':'ok','2027-10-18','On','$14.00',$actions,
         [['label'=>'Contacts','state'=>'Under review'],['label'=>'Nameservers','state'=>'Under review']],
-        ['contacts'=>$held,'required'=>$setup,'nameservers'=>true,'privacy'=>$free,'defaults'=>!$free,'maxNameservers'=>$free?13:12],
+        ['contacts'=>$held,'required'=>$setup,'nameservers'=>true,'defaults'=>!$free,'maxNameservers'=>$free?13:12],
         ['open'=>!$held,'received'=>false,'paid'=>true,'deadline'=>'Nov 17, 2026, 12:00 UTC','held'=>$held,'unchecked'=>false,'phase'=>$held?'held':'editing'],$setup?[]:$management,false,statusReason:$setup?'Finish setup':null);
 };
 $enom=$make();$ns=$make(true);$setup=$make(true,true);$held=$make(false,true,true);

@@ -18,7 +18,7 @@ $management=static fn(?array $current)=>[
     'lock'=>$section('Transfer lock',['url'=>'/domains/1/manage/lock','actions'=>['lock'=>'/domains/1/manage/lock']]),
     'auth_code_email'=>$section('Transfer code',['url'=>'/domains/1/manage/auth_code_email','actions'=>['auth_code_email'=>'/domains/1/manage/auth_code_email'],'route'=>'Enom emails the auth code to the domain owner’s email address.','recipient'=>'The domain owner’s email address']),
     'glue'=>$section('Glue records',['records'=>[['host'=>'ns1.example.com','ip'=>'192.0.2.53']],'actions'=>['glue_add'=>'/a','glue_update'=>'/u','glue_delete'=>'/d']]),
-    'privacy'=>$section('Domain privacy',['free'=>true,'price'=>null,'actions'=>['privacy_enable'=>'/e','privacy_disable'=>'/x']]),
+    'privacy'=>$section('WHOIS privacy',['state'=>true,'actions'=>['privacy_enable'=>'/e','privacy_disable'=>'/x']]),
 ];
 $dto=static fn(array $m)=>new OwnedDomain('example.com','Active','ok','2027-01-15','On','$14.00',['show'=>'/domains/1'],[],
     ['contacts'=>false,'required'=>false,'nameservers'=>true,'privacy'=>false,'defaults'=>true,'maxNameservers'=>12],[],$m,false);
@@ -42,10 +42,10 @@ same(0,$dom->query('//input[@name="use_default"]')->length,'No registrar-reset f
 
 // No acknowledgement checkboxes; risky actions get one closed confirm dialog, plain actions none.
 same(0,$dom->query('//input[@type="checkbox"]')->length,'No checkbox inputs in owner management views');
-foreach(['nameservers','lock','glue-0'] as $cap){same(1,$dom->query('//form[@data-confirm]//dialog[@id="confirm-'.$cap.'"][not(@open)]//button[@type="submit"][@name="confirmed"][@value="1"]')->length,'Risky action confirms in a dialog: '.$cap);}
+foreach(['nameservers','lock','privacy','glue-0'] as $cap){same(1,$dom->query('//form[@data-confirm]//dialog[@id="confirm-'.$cap.'"][not(@open)]//button[@type="submit"][@name="confirmed"][@value="1"]')->length,'Risky action confirms in a dialog: '.$cap);}
 same(1,$dom->query('//*[@data-domains-key="auth_code_email"]//form[@data-confirm]//dialog[@data-confirm-dialog]')->length,'Auth code email confirms in a dialog');
-same(0,$dom->query('//*[@data-domains-key="privacy"]')->length,'Privacy controls are hidden for free privacy too');
-same(0,$dom->query('//form[@action="/e" or @action="/x"]')->length,'Hidden privacy has no owner forms');
+same(1,$dom->query('//form[@action="/x"]')->length,'An enabled service only offers disable');
+same(0,$dom->query('//form[@action="/e"]')->length,'No redundant enable');
 same(0,$dom->query('//form[@action="/a"]//dialog')->length,'Adding a glue record has no confirm step');
 same(['ns1.example.com','192.0.2.53'],array_values(array_filter(array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('//dialog[@id="confirm-glue-0"]//dl/div/dd'))))),'Glue delete names the concrete record');
 

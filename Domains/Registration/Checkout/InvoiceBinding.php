@@ -156,10 +156,11 @@ final class InvoiceBinding
             'annual_plan_id' => (int) $line['annual_plan_id'], 'annual_price' => $line['annual_price'],
             'invoice_id' => (int) $invoice->id, 'invoice_item_id' => (int) $item->id, 'term' => $s->term, 'action' => $s->action, 'currency' => 'USD',
             'catalogue' => get_object_vars($line['selection'])];
+        $privacy = \Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::included($s->registrar, $s->tld);
         $domain = DomainReservations::reserve(['service_id' => $service->id, 'user_id' => $service->user_id,
             'domain' => $line['name'], 'server_id' => $s->serverId, 'registrar_key' => $s->registrar,
             'account_fingerprint' => $s->fingerprint, 'authority_generation' => 1, 'status' => $s->action === 'register' ? 'registration_pending' : 'transfer_pending',
-            'snapshot' => ['checkout' => $checkout], 'renewal_policy' => $line['renewal'], 'price_mode'=>$line['complimentary']?'complimentary':'standard'], [$s->tld]);
+            'snapshot' => ['checkout' => $checkout], 'renewal_policy' => [...$line['renewal'], 'privacy'=>$privacy], 'price_mode'=>$line['complimentary']?'complimentary':'standard'], [$s->tld]);
         $defaults=$line['default_dns'];
         $operation = Operations::issue(['domain_id' => $domain->id, 'service_id' => $service->id, 'server_id' => $s->serverId,
             'registrar_key' => $s->registrar, 'account_fingerprint' => $s->fingerprint, 'authority_generation' => 1,
@@ -168,7 +169,7 @@ final class InvoiceBinding
             'policy' => [
                 CheckoutEvidence::DIGEST => CheckoutEvidence::digest($domain, $checkout), 'price' => self::price($s),
                 ...($line['complimentary']?['account_complimentary'=>$line['complimentary']]:[])],
-            'cost' => ['estimated' => $s->wholesale, 'currency' => 'USD', 'unit' => 'term_total'], 'payload' => OrderContact::capture($service->user()->firstOrFail(), $line['contact_tld'], $s->action, $line['item_id']) + $defaults]);
+            'cost' => ['estimated' => $s->wholesale, 'currency' => 'USD', 'unit' => 'term_total'], 'payload' => ['privacy'=>$privacy] + OrderContact::capture($service->user()->firstOrFail(), $line['contact_tld'], $s->action, $line['item_id']) + $defaults]);
         $service->forceFill(['plan_id' => $line['annual_plan_id'], 'price' => $line['annual_price'], 'label' => $line['name'], 'expires_at' => null]);
         NativeDomainGuard::initial($service, $domain);
         self::requireIdentity($operation, $domain, $service->fresh(), $invoice, $item);

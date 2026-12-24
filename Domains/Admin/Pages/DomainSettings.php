@@ -18,7 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites,S
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderDelivery;
@@ -56,6 +57,7 @@ class DomainSettings extends SettingsPage
                     ->actions(Sheet::edit(SiteRuleActions::searchSuggestions(),'Search suggestions'))->help('After the requested name, we check these TLDs in order.'),
                 self::orderReview(),
                 self::rule('unpaid_hold',SiteRuleActions::unpaidOrders(),'Orders stay open while payment is in progress.')->help('Once an order closes, another customer can order the same name here.')]),
+            Section::make('WHOIS privacy',self::privacyRows()),
             Section::make('Renewals',[
                 self::rule('renewal_billing',SiteRuleActions::renewalInvoices())->help('For domains with Auto-renew on.'),
                 self::reminders(),
@@ -64,6 +66,16 @@ class DomainSettings extends SettingsPage
             Section::make('DNS',$this->dns()),
             self::paidOrders(),
         ];
+    }
+    private static function privacyRows(): array
+    {
+        $rows=[];
+        foreach (Profiles::all() as $key=>$profile) {
+            $row=SettingsRow::make($profile->name,Value::fact(Fact::words(SiteRules::PRIVACY[SiteRules::privacy($key)])));
+            if ($profile->privacy===PrivacyMode::Free) { $row->actions(Sheet::edit(SiteRuleActions::privacy($key,$profile->name),'WHOIS privacy')); }
+            $rows[]=$row;
+        }
+        return $rows;
     }
     /** One rule's saved value with its form. */
     private static function rule(string $rule,Action $edit,?string $sub=null): SettingsRow

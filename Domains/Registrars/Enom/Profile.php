@@ -21,7 +21,7 @@ final class Profile
             maxNameservers: Registration::MAX_NAMESERVERS, nameservers: array_map(static fn(int $i) => 'dns'.$i.self::DNS_SUFFIX, range(1,5)),
             dnsSuffix: self::DNS_SUFFIX, implicitNameservers: true, resetToDefault: true, transferCustomNameservers: false,
             externalPurchaseHosts: false, letterEnding: false,
-            nameserverSource: 'enom_getdns', privacy: self::PRIVACY, privacyClosed: ['us'],
+            nameserverSource: 'enom_getdns', privacy: self::PRIVACY, privacyIncluded: false, privacyClosed: ['us'],
             dnsTypes: [...DnsRecord::SHARED, 'URL', 'FRAME', 'MXE'], dsTypes: RegistrarProfile::COMMON_DS, separateSrv: true,
             basicFamilies: ['dns','srv','ds','glue'], glueByHost: true, ipv4GlueOnly: false,
         );

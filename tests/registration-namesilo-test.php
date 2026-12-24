@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, S
 Carbon\Carbon::setTestNow($clock->now()); Carbon\CarbonImmutable::setTestNow($clock->now());
 $pinned = [$clock->now(), Carbon\Carbon::getTestNow(), Carbon\CarbonImmutable::getTestNow()];
 $pin = static function () use ($clock, $pinned): void { [$clock->instant, $native, $immutable] = $pinned; Carbon\Carbon::setTestNow($native); Carbon\CarbonImmutable::setTestNow($immutable); };
-$nameSiloModes = ['300', '301', '302', 'amount', 'badns', 'mismatch',
+$nameSiloModes = ['300', '301', '302', 'public', 'missingprivacy', 'amount', 'badns', 'mismatch',
     'remove', 'stillon', 'badexpiry', 'rereadfail', 'lost', 'unknown',
     'default', 'wrongcontact', 'authoritydrift', 'hyphenphone', 'wrongphone', 'missingphone'];
 $paid = $nsNew(placeholderComFixtureName('ns-registration-placeholder.com'));
@@ -165,7 +165,7 @@ foreach ($nameSiloModes as $mode) {
             same('uncertain', $result->state, 'Unknown purchase stays unresolved');
             same(['contactAdd', 'contactList', 'registerDomain'], $registration->calls, 'No follow-up/retry after unknown');
         } else {
-            $corrections = match ($mode) { '301' => ['nameservers'], '302' => ['contacts'], 'badns', 'mismatch' => ['nameservers'], 'stillon' => ['auto_renew'],
+            $corrections = match ($mode) { 'public', 'missingprivacy' => ['privacy'], '301' => ['nameservers'], '302' => ['contacts'], 'badns', 'mismatch' => ['nameservers'], 'stillon' => ['auto_renew'],
                 'lost' => ['auto_renew', 'nameservers', 'contacts', 'privacy'], default => [] };
             if (in_array($mode, ['badexpiry', 'rereadfail'], true)) { $corrections = ['auto_renew', 'nameservers', 'contacts', 'privacy']; }
             $assertRetained($result, $corrections);

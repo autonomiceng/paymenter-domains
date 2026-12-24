@@ -16,9 +16,11 @@ HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 
 for ($i = 0; $i < 6; $i++) { $result = $reconcile->run($op->id); }
 same(0, $result->policy['reconciliation']['polls'], 'History lag cannot exhaust recovery'); same(0, $wire->calls, 'Uncovered history does no provider work');
 $clock->instant = $clock->now()->modify('+301 seconds');
+$wire->omit=['private'];
 $result = $reconcile->run($op->id); same('succeeded', $result->state, 'Accepted unique history completes no-ID native operation');
 same('901', $result->provider_order_id, 'Read-confirmed order persisted'); same('active', $result->domain->status, 'Final ownership');
 same(null, ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['order_reference'], 'Original missing order ID remains immutable');
+same(['privacy'], $result->policy['reconciliation']['observed_corrections'], 'Omitted protection leaves only the free privacy correction from this read');
 same('registration_correction_required', $result->safe_code, 'Correction work retained after financial completion');
 $before = $wire->calls; $reconcile->run($op->id); same($before, $wire->calls, 'No replay or repeated provider read after completion');
 echo "Native NameSilo no-ID accepted-history unique completion passed\n"; $nativeSuccessful = true;

@@ -28,6 +28,11 @@ final class SiteRuleActions
     /** Shown once in a form whose rule covers every registrar account. */
     public static function scope(): TextEntry
     { return TextEntry::make('applies_to')->label('Applies to')->state('All registrar accounts'); }
+    public static function privacy(string $key,string $name): Action
+    {
+        return self::form('registrar_privacy',[\Filament\Forms\Components\Radio::make('privacy')->label('Eligible '.$name.' domains')
+            ->options(SiteRules::PRIVACY)->required()->default(fn()=>SiteRules::privacy($key))],registrar:$key);
+    }
     public static function priceAge(): Action
     {
         return self::form('price_freshness',[self::number('hours','Hours',CatalogueFreshness::MIN,CatalogueFreshness::MAX,fn()=>SiteRules::read('price_freshness'))
@@ -105,11 +110,12 @@ final class SiteRuleActions
             });
     }
     /** @param ?\Closure(Review,array):void $write a writer of its own; the site rules share theirs */
-    private static function form(string $name,array $fields,string|\Closure|null $note=null,?\Closure $write=null): Action
+    private static function form(string $name,array $fields,string|\Closure|null $note=null,?\Closure $write=null,?string $registrar=null): Action
     {
-        return Action::make($name)->visible(fn()=>self::can($name))->modalHeading(Review::ACTIONS[$name])->modalDescription($note)->modalSubmitActionLabel('Save')->modalWidth('lg')
-            ->schema([self::ticket($name),...$fields,FieldRules::reason()])
-            ->action(static fn(array $data)=>self::save($name,$data,$write));
+        $action=$registrar===null?$name:$registrar.'_privacy';
+        return Action::make($action)->visible(fn()=>self::can($name))->modalHeading(Review::ACTIONS[$name])->modalDescription($note)->modalSubmitActionLabel('Save')->modalWidth('lg')
+            ->schema([self::ticket($name),...$fields,...(in_array($name,Review::NO_REASON,true)?[]:[FieldRules::reason()])])
+            ->action(static fn(array $data)=>self::save($name,$registrar===null?$data:['registrar'=>$registrar]+$data,$write));
     }
     private static function save(string $name,array $data,?\Closure $write=null): void
     {
