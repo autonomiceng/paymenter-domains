@@ -65,12 +65,12 @@ $checkProgress("We couldn't confirm the new contact details. Nothing else was ch
 // Staff turn WHOIS privacy on and off with the customer's own change. While it is queued the row shows it and offers no second one.
 [$d,$driver]=$holding('staff-privacy');Cache::flush();same('succeeded',$management->run($submit($d,$driver,'privacy_enable')->id,$driver)->state,'The customer turned privacy on, so its state is read');Auth::setUser($staff);
 $rows=static fn()=>array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions::for($d->fresh())['rows']);
-$queued=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::withProgress(['WHOIS privacy'=>['value'=>'Off']],\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh()))['WHOIS privacy']['progress']['waiting']??null;
+$queued=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::withProgress(['WHOIS privacy'=>['value'=>'Off']],\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($d->fresh()))['WHOIS privacy']['progress']['state']??null;
 foreach(['privacy_disable'=>false,'privacy_enable'=>true] as $action=>$private){
     expect(in_array('WHOIS privacy',$rows(),true),'Staff can start '.$action);
     Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id])->callAction(TestAction::make('edit_'.$action)->schemaComponent('relationManagerTabs.sheet','content'))->assertNotified(ManagementForms::REQUESTED);$op=$d->operations()->where('action',$action)->orderByDesc('id')->first();
-    same([(int)$staff->id,'queued',true,false],[(int)$op->authorized_by,$op->state,$queued(),in_array('WHOIS privacy',$rows(),true)],'The queued '.$action.' shows on the row and takes its button');
-    Cache::flush();same(['succeeded',$private,false],[$management->run($op->id,$driver)->state,$ms->privacy,$queued()],'The registrar has '.$action.' and the row stops waiting');
+    same([(int)$staff->id,\Paymenter\Extensions\Servers\Domains\Presentation\State::Queued,false],[(int)$op->authorized_by,$queued(),in_array('WHOIS privacy',$rows(),true)],'The queued '.$action.' shows on the row and takes its button');
+    Cache::flush();same(['succeeded',$private,null],[$management->run($op->id,$driver)->state,$ms->privacy,$queued()],'The registrar has '.$action.' and the row is no longer queued');
 }
 Auth::setUser(staffUser([Staff::VIEW]));same([],$rows(),'Staff without the right to manage domains get no change');
 echo "Staff automatic contacts passed.\n";$nativeSuccessful=true;
