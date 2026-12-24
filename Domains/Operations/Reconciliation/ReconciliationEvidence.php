@@ -70,7 +70,7 @@ final class ReconciliationEvidence
             $dispatch, $end, expectedCharge: $cost,
             seal: DispatchSeal::Sealed, providerReference: $ref, expectedExpiry: $op->expected_expires_at ? new DateEvidence($op->expected_expires_at->format('Y-m-d'), ExpiryPrecision::Date, 'original_expected') : null,
             beforeExpiry: in_array($op->action, ['renew', 'transfer'], true) && ($op->base_expires_at || ($admission['base_expiry'] ?? null)) ? new DateEvidence($op->action === 'transfer' ? $admission['base_expiry'] : $op->base_expires_at->format('Y-m-d'), ExpiryPrecision::Date, 'acquisition_base') : null, executionFacts: $execution, historyAcceptance: $execution && $ref !== null ? null : HistoryAcceptances::load($binding, $query->action, $server), transferReference: $op->action === 'transfer' ? ($a['evidence']['transferReference'] ?? null) : null,
-            expectedPrivacy: $op->action === 'transfer' && is_bool($admission['privacy'] ?? null) ? $admission['privacy'] : null,
+            expectedPrivacy: $op->action === 'transfer' ? ($admission['privacy'] ?? null) : ($op->action === 'register' ? ($op->payload['privacy'] ?? null) : null),
             supportedOrderDate: $binding->registrarKey==='namesilo'&&($answer['outcome']??null)==='accepted'
                 ?RegistrarAnswers::processedAt($answer['processed_at']):null,
             historyScan: \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryScan::load($op->policy['history_scan'] ?? null),
@@ -86,7 +86,7 @@ final class ReconciliationEvidence
                 || ($attempt->binding->registrarKey === 'enom' && (!$attempt->transferReference || $facts->transferReference !== $attempt->transferReference)))) { return null; }
         if ($attempt->query->action === \Paymenter\Extensions\Servers\Domains\Data\Action::Transfer && $attempt->binding->registrarKey === 'namesilo'
             && ($facts->domain?->active !== true || $facts->domain->providerAutoRenew !== false
-                || $attempt->expectedPrivacy === null || $facts->domain->privacy !== $attempt->expectedPrivacy)) { return null; }
+                || $attempt->expectedPrivacy === null || $facts->domain->privacy === null)) { return null; }
         if (count($facts->candidates) !== 1) { return null; }
         try { $attempt->executionFacts?->requireAttempt($attempt); } catch (\InvalidArgumentException) { return null; }
         $history = $facts->historyComplete && ($attempt->historyAcceptance?->covers($attempt, $now) ?? false);
@@ -125,7 +125,10 @@ final class ReconciliationEvidence
             'operation_key' => $attempt->operationKey, 'generation' => $attempt->authorityGeneration,
             'fingerprint' => $attempt->binding->fingerprint, 'query' => ['name' => $attempt->query->name, 'action' => $attempt->query->action->value, 'years' => $attempt->query->years],
             'source' => $attempt->execution===ExecutionRecord::StaffAnswer?'staff_answer':($attempt->executionFacts && $attempt->providerReference !== null ? 'captured_order' : 'accepted_history'),
-            'expiry_precision' => $domain->expiry->precision->value, 'observed_corrections' => $domain->providerAutoRenew === false ? [] : ['auto_renew'], 'window_start' => $attempt->windowStart->format(DATE_ATOM),
+            'expiry_precision' => $domain->expiry->precision->value, 'observed_corrections' => [
+                ...($domain->providerAutoRenew === false ? [] : ['auto_renew']),
+                ...($attempt->expectedPrivacy === true && $domain->privacy !== true ? ['privacy'] : []),
+            ], 'window_start' => $attempt->windowStart->format(DATE_ATOM),
             'window_end' => $attempt->windowEnd->format(DATE_ATOM)];
     }
     /**

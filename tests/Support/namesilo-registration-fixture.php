@@ -36,7 +36,8 @@ $exchange = static function ($origin, $command, $parameters, $timeout) use ($reg
         }
     } elseif ($command === 'registerDomain') {
         same((string) $registration->id, $parameters['contact_id'], 'Fresh proven profile only');
-        same(0, $parameters['auto_renew'], 'Purchase disables auto-renew'); same(0, $parameters['private'], 'Frozen privacy policy');
+        same(0, $parameters['auto_renew'], 'Purchase disables auto-renew'); $registration->private = !str_ends_with($parameters['domain'], '.us');
+        same((int) $registration->private, $parameters['private'], 'Included privacy except on .us');
         if ($registration->mode === 'unknown') { return '{}'; }
         $reply += ['domain' => $parameters['domain'], 'order_amount' => $registration->mode === 'amount' ? '1000000000000000000.00' : '99.00'];
         $reply['code'] = in_array($registration->mode, ['301', '302'], true) ? (int) $registration->mode : 300;
@@ -44,10 +45,11 @@ $exchange = static function ($origin, $command, $parameters, $timeout) use ($reg
         if ($registration->mode === 'lost') { throw new RuntimeException('Synthetic readback loss'); }
         if ($registration->mode === 'rereadfail' && in_array('removeAutoRenewal', $registration->calls, true)) { throw new RuntimeException('Synthetic follow-up readback loss'); }
         $removed = in_array('removeAutoRenewal', $registration->calls, true);
-        $reply += ['created' => '2026-10-18', 'expires' => '2027-10-18', 'status' => 'Active', 'locked' => 'Yes', 'private' => 'No',
+        $reply += ['created' => '2026-10-18', 'expires' => '2027-10-18', 'status' => 'Active', 'locked' => 'Yes', 'private' => $registration->private && $registration->mode !== 'public' ? 'Yes' : 'No',
             'auto_renew' => in_array($registration->mode, ['stillon', 'rereadfail'], true) || ($registration->mode === 'remove' && !$removed) ? 'Yes' : 'No',
             'nameservers' => [['nameserver' => 'ns2.provider.example'], ['nameserver' => 'ns1.provider.example']],
             'contact_ids' => array_fill_keys(['billing', 'technical', 'registrant', 'administrative'], (string) $registration->id)];
+        if ($registration->mode === 'missingprivacy') { unset($reply['private']); }
         if ($registration->mode === 'badexpiry') { $reply['expires'] = 'not-a-date'; }
         if ($registration->mode === 'mismatch') { $reply['nameservers'][0]['nameserver'] = 'ns3.provider.example'; }
         if ($registration->mode === 'badns') { $reply['nameservers'] = ['nameserver' => 'invalid']; }

@@ -64,6 +64,17 @@ const script = require('node:fs').readFileSync(0, 'utf8');
         world.tick = async () => { const callback = world.timer; world.timer = null; await callback(); };
         return world;
     };
+    const privacy = (pending, unknown) => ({status: 200, body: {privacy: {id: 42, pending, unknown}}});
+    const checking = page([privacy(true, true)], {managementPending: 'privacy'});
+    await checking.tick();
+    assert.equal(checking.reloaded, 1, 'A lost reply replaces progress with support');
+    for (const pending of [true, false]) {
+        const unknown = page([privacy(pending, true), privacy(false, false)], {managementPending: 'privacy', privacyUnknown: ''});
+        await unknown.tick();
+        assert.equal(unknown.reloaded, 0, 'An unresolved request keeps polling');
+        await unknown.tick();
+        assert.equal(unknown.reloaded, 1, 'A confirmed result restores the controls');
+    }
     // A stalled read is given up at its deadline, so the next one still runs.
     {
         let timer = null, giveUp = null;

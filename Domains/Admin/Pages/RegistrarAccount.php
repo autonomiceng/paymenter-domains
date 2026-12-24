@@ -2,8 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
-use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
+
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules;
 use App\Models\Server;
 use Filament\Actions\Action;
 use Filament\Pages\Enums\SubNavigationPosition;
@@ -206,13 +206,10 @@ class RegistrarAccount extends DetailPage
     { return ['label' => $label, 'value' => $value, 'tone' => null, 'cause' => $cause, 'action' => null, 'help' => $help]; }
     /** Where the rules every account shares are kept. */
     private function sharedSettings(): array
-    { return [...self::fact('Shared settings', 'Prices, orders, renewals and DNS'), 'buttons' => [Sheet::link('shared_settings', 'View settings', DomainSettings::canAccess() ? DomainSettings::getUrl() : null)]]; }
-    /** Enom charges for WHOIS privacy and this site does not sell it. */
+    { return [...self::fact('Shared settings', 'Prices, orders, privacy, renewals and DNS'), 'buttons' => [Sheet::link('shared_settings', 'View settings', DomainSettings::canAccess() ? DomainSettings::getUrl() : null)]]; }
     private static function whois(Account $a): array
     {
-        return Profiles::of($a->registrar_key)?->privacy === PrivacyMode::Paid
-            ? self::fact('WHOIS privacy', State::NotForSale->label())
-            : self::fact('WHOIS privacy', 'Free for supported TLDs');
+        return self::fact('WHOIS privacy',SiteRules::PRIVACY[SiteRules::privacy($a->registrar_key)]);
     }
     private function accountRows(Account $a): array
     {

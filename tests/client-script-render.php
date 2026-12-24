@@ -66,6 +66,8 @@ $recordManagement=['nameservers'=>['label'=>'Nameservers','max'=>12,'letterEndin
     'registrar'=>'Enom','url'=>'/domains/1/manage/nameservers','actions'=>['nameservers'=>'/domains/1/manage/nameservers']]];
 $pendingDomain=new OwnedDomain(...[...get_object_vars($domain),'management'=>['lock'=>['label'=>'Transfer lock','progress'=>['id'=>42,'pending'=>true,'slow'=>false,'text'=>'Turning off…']]]]);
 writeRenderArtifact($out.'/show-management-pending.html',view('domains::show',['domain'=>$pendingDomain,'keys'=>[]])->render());
+$unknownDomain=new OwnedDomain(...[...get_object_vars($domain),'management'=>['privacy'=>['label'=>'WHOIS privacy','progress'=>['id'=>42,'pending'=>false,'unknown'=>true]]]]);
+writeRenderArtifact($out.'/show-privacy-unknown.html',view('domains::show',['domain'=>$unknownDomain,'keys'=>[]])->render());
 $orderDomain=new OwnedDomain(...[...get_object_vars($domain),'status'=>'Pending registration']);
 writeRenderArtifact($out.'/show-order-pending.html',view('domains::show',['domain'=>$orderDomain,'keys'=>[]])->render());
 $recordDomain=new OwnedDomain(...[...get_object_vars($domain),'management'=>$recordManagement]);

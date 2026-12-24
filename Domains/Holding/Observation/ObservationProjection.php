@@ -110,6 +110,16 @@ final class ObservationProjection
         $p['transfer_status']=$transfer->value;
         $p['corrections']=self::corrections($d);
         $p['sections']=self::sections($d);
+        // A refusal also reads the actual setting. Replaying successful changes alone would lose it.
+        $privacy=$d->observation['sections']['privacy']??null;
+        if (is_array($privacy) && self::matches($d,$privacy) && is_bool($privacy['facts']['enabled']??null)) {
+            $p['sections']['privacy']=$privacy;
+        }
+        if ($facts?->privacy!==null && self::matches($d,$p['facts'])) {
+            $known=$p['sections']['privacy']['facts']??[];
+            $p['sections']['privacy']=self::section($d,['operation_key'=>'observation','at'=>$p['facts']['at'],
+                'facts'=>['enabled'=>$facts->privacy]+array_intersect_key($known,['exists'=>true])]);
+        }
         if ($facts?->nameservers) { $p['sections']['nameservers']=self::section($d,['operation_key'=>'observation','at'=>$now->format(DATE_ATOM),'facts'=>['nameservers'=>$facts->nameservers->nameservers]])+['sequence'=>$p['management_sequence']??0]; }
         $d->update(['observation'=>$p,'last_synced_at'=>$now]);
     }
@@ -138,7 +148,7 @@ final class ObservationProjection
         }
         foreach ($reads as $item) {
                 $op=$item['op']; $read=$item['read'];
-                $kind=match($op->action) {'privacy_purchase','privacy_renew','privacy_enable','privacy_disable'=>'privacy',
+                $kind=match($op->action) {'privacy_enable','privacy_disable'=>'privacy',
                     'ds_add','ds_delete'=>'ds','glue_add','glue_update','glue_delete'=>'glue',default=>$op->action};
                 if ($kind==='nameservers' && $snapshot && ($read['sequence']??0)<=($snapshot['sequence']??$d->observation['management_sequence']??0)) { continue; }
                 if ($kind==='glue') {

@@ -10,7 +10,7 @@ final class RegistrarRequest implements \JsonSerializable
     private readonly \SensitiveParameterValue $payload;
 
     private function __construct(public readonly string $command, #[\SensitiveParameter] array $parameters,
-        public readonly bool $allowMissingExpiry = false)
+        public readonly bool $allowMissingExpiry = false, public readonly bool $allowMissingPrivacy = false)
     {
         // Opaque PHP storage keeps contact/auth values out of ordinary dumpers and casts.
         $this->payload = new \SensitiveParameterValue($parameters);
@@ -38,9 +38,9 @@ final class RegistrarRequest implements \JsonSerializable
         return new self('getPrices', $registrationDomains === null ? [] : ['registration_domains' => $registrationDomains]);
     }
 
-    public static function domainInfo(string $domain, bool $allowMissingExpiry = false): self
+    public static function domainInfo(string $domain, bool $allowMissingExpiry = false, bool $allowMissingPrivacy = false): self
     {
-        return new self('getDomainInfo', ['domain' => CanonicalName::normalize($domain)], $allowMissingExpiry);
+        return new self('getDomainInfo', ['domain' => CanonicalName::normalize($domain)], $allowMissingExpiry, $allowMissingPrivacy);
     }
 
     public static function transferStatus(string $domain): self

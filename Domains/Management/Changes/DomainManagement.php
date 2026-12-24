@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles, Registra
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, Support};
+use Paymenter\Extensions\Servers\Domains\Data\{PrivacyMode, RequestBudget, RequestContext, RequestOrigin, Support};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
@@ -205,11 +205,12 @@ final class DomainManagement
         if (!$g?->read || !$g->matches($r, $ctx, $driver)){throw new \DomainException('No live acknowledgement grant.');}
         $this->locked($g->seed, $g->operationId, $driver,function($l,$op)use($facts,$g):void{
             if((!self::holds($op,$g->read->attempt,true)&&$op->state!=='uncertain')||!$op->managementAttempt()?->sealed()||$op->managementAttempt()->ack!==[]){throw new \DomainException('Acknowledgement unavailable.');}
-            $valid=$op->action==='auth_code_email' ? $facts===['email_accepted'=>true] : in_array($op->action,['privacy_purchase','privacy_renew'],true)&&count($facts)===1&&is_string($facts['order_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['order_id']);
+            $valid=$op->action==='auth_code_email' && $facts===['email_accepted'=>true];
             // NameSilo is the only accepted durable profile creator; no generic inventory acknowledgement.
             if($op->action==='contact_profile'&&$op->registrar_key==='namesilo'){$valid=count($facts)===1&&is_string($facts['profile_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['profile_id']);}
             if($op->action==='dns' && ManagementSequence::index($op->policy['management'] ?? null)!==null) { $valid=count($facts)===1 && is_string($facts['record_id']??null) && preg_match('/^[a-zA-Z0-9]{1,128}$/D',$facts['record_id']); }
             if(in_array($op->action,['dns','ds_add','ds_delete'],true) && ManagementSequence::index($op->policy['management'] ?? null)!==null && $facts===['refused'=>true]) { $valid=true; }
+            if (in_array($op->action,['privacy_enable','privacy_disable'],true) && Profiles::of($op->registrar_key)?->privacy===PrivacyMode::Free && $facts===['refused'=>true]) { $valid=true; }
             if(!$valid){throw new \DomainException('Invalid management acknowledgement.');}
             $this->attempts->acknowledge($op, $g->read, $facts);
         }, authorize: false);
@@ -243,6 +244,11 @@ final class DomainManagement
         if ($actor !== (int) $l['service']->user_id && (!$l['staff'] || !$l['staff']->hasPermission('admin.domains.manage'))) { throw new \DomainException(self::PERMISSION_REQUIRED); }
         if (!$driver->bindsTo($b) || !$driver->capabilities()->binding->matches($b)
             || $driver->capabilities()->get(self::capability($action))->support !== Support::Supported) { throw new \DomainException(self::UNSUPPORTED); }
+        if (self::capability($action)==='privacy' && (!\Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::allowsPrivacy($b->registrarKey,$d->tld??'')
+            || $correction!==null && $action==='privacy_disable'
+            || $correction===null && Profiles::of($b->registrarKey)?->privacy===PrivacyMode::Free && !\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::offersPrivacy($d,$b->registrarKey))) {
+            throw new \DomainException(self::UNSUPPORTED);
+        }
         // Nobody signs the registrar's own DNS, so a DS record would take the domain offline there. Removing one stays possible.
         if ($action === 'ds_add' && RegistrationDns::registrarDns($d) === true) { throw new \DomainException(DsState::UNSIGNED); }
         if($advisory){AccountPageReads::get(__METHOD__,$b->fingerprint,function()use($b):bool{$this->bindings->requireProcessing($b);return true;});}
@@ -267,6 +273,7 @@ final class DomainManagement
         foreach ($l['operations'] as $op) {
             if ($correction !== null && $op->operation_key === $correction && ManagementCorrections::pending($l, $action ?? '', $correction)) { continue; }
             if($op->id!==$except&&$op->action==='renew'&&in_array($op->state,['waiting','queued','held'],true)&&self::renewalUntouched($op)){continue;}
+            if (in_array($action,['lock','auth_code_email'],true) && in_array($op->action,['privacy_enable','privacy_disable'],true)) { continue; }
             if(in_array($action,self::BESIDE_EMAIL,true)&&self::unconfirmedEmail($op)){continue;}
             if ($op->id !== $except && !ManagementEvidence::resolved($op, $l['domain']) && !RenewalAuthority::resolved($op, $l['domain'], $b)) { return $op; }
         }

@@ -20,16 +20,15 @@ final class OwnerHelp
     {
         return dirname(__DIR__).'/resources/help/owner-help.md';
     }
-    /** Keep the stored help section and anchor for future use, without advertising an unavailable feature. */
     public static function anchors(): array
     {
-        return array_diff_key(self::ANCHORS,['privacy'=>true]);
+        return self::ANCHORS;
     }
     /** The help page body: raw HTML escaped, unsafe links dropped, a stable id on each ## heading. */
     public static function html(?string $markdown=null): string
     {
         $markdown??=(string)file_get_contents(self::path());
-        $markdown=preg_replace('~^## WHOIS privacy\R.*?(?=^## |\z)~ms','',$markdown);
+
         // Customers never see a registrar's name; the button's own label stands in for {nameservers}.
         $markdown=str_replace('{nameservers}',\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::nameservers(),$markdown);
         $html=(string)Str::markdown($markdown,['html_input'=>'escape','allow_unsafe_links'=>false]);

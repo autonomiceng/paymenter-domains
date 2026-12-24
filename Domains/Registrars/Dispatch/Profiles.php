@@ -13,10 +13,13 @@ final class Profiles
     public const FALLBACK_HOSTS = NameSilo\Dns::DEFAULT_NAMESERVERS;
     public const FALLBACK_SOURCE = NameSilo\Profile::SOURCE;
 
-    public static function of(?string $key): ?RegistrarProfile
+    /** @return array<string,RegistrarProfile> */
+    public static function all(): array
     {
         static $profiles;
-        $profiles ??= ['enom' => Enom\Profile::facts(), 'namesilo' => NameSilo\Profile::facts()];
-        return $profiles[$key] ?? null;
+        return $profiles ??= ['enom' => Enom\Profile::facts(), 'namesilo' => NameSilo\Profile::facts()];
     }
+
+    public static function of(?string $key): ?RegistrarProfile
+    { return self::all()[$key] ?? null; }
 }

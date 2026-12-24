@@ -57,7 +57,7 @@ $history = new class implements DeadlineTransport {
             'orderDetails' => $order + ['order_details' => [['description' => $this->name.' - Registration',
                 'years_qty' => '1', 'price' => '6.00', 'status' => 'Processed', 'subtotal' => '6.00']]],
             'getDomainInfo' => ['created' => substr($this->date, 0, 10), 'expires' => $this->expiry,
-                'status' => 'Active', 'locked' => 'Yes', 'private' => 'No', 'auto_renew' => 'No'],
+                'status' => 'Active', 'locked' => 'Yes', 'private' => 'Yes', 'auto_renew' => 'No'],
             default => throw new LogicException('Only order and ownership reads permitted'),
         };
         return new TransportResponse(200, json_encode(['request' => ['operation' => $r->command], 'reply' => ['code' => 300, 'detail' => 'success'] + $reply]));

@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, O
 class Management extends ManagementProtocol
 {
     /** NameSilo's "already set, no update made" reply per command (recorded 2026-12-22). */
-    private const ALREADY=['removeAutoRenewal'=>'reply_code:251','domainLock'=>'reply_code:252','removePrivacy'=>'reply_code:256'];
+    private const ALREADY=['removeAutoRenewal'=>'reply_code:251','domainLock'=>'reply_code:252'];
     /** Codes that say a record command was not done: the documented refusals, and the two NameSilo gives a refused record (measured 2026-12-23). */
     private const NOT_DONE=[...ResponseParser::REFUSALS,200,210,280];
     private readonly \SensitiveParameterValue $wire;
@@ -192,6 +192,11 @@ class Management extends ManagementProtocol
         $cmd = $this->requestCommand($r);
         $body = $this->write($r, $c, $cmd, $args);
         try { $ack = self::reply($body, $cmd); } catch (\Throwable $e) {
+            if (in_array($cmd,['addPrivacy','removePrivacy'],true)
+                && Dns::refused($body,$cmd,[...ResponseParser::REFUSALS,200,210,$cmd==='addPrivacy'?255:256])) {
+                $this->acknowledge($r,$c,['refused'=>true]);
+                return $this->observe($r,$c);
+            }
             // The setting was already as asked and nothing was changed, so the read after it settles this like any other reply.
             if ($e instanceof ReadFailed && $e->cause === (self::ALREADY[$cmd] ?? false)) { return $this->observe($r, $c); }
             if (!Glue::settled($body)) { return new ManagementResult; }

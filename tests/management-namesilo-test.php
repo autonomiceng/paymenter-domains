@@ -48,6 +48,65 @@ same($before,Invoice::count(),'Unsupported paid actions never invoice'); same($c
 foreach (['127.0.0.1','ns1.123','-bad.example.net'] as $host) {
     try { $driver->validate('nameservers',['nameservers'=>[$host,'ns2.example.net']],$d->domain); throw new LogicException('Bad host accepted'); } catch (DomainException) {}
 }
+[$d,$driver]=$holding('privacy');$before=Invoice::count();
+foreach (['privacy_enable'=>true,'privacy_disable'=>false] as $action=>$choice) {
+    Cache::flush();
+    if (!$choice) {
+        $form=new \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms($management,$ports);
+        try { $form->submit($user,$d->fresh(),$action,[],$key()); throw new LogicException('A disable requires confirmation'); }
+        catch (\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerConfirmRequired) {}
+    }
+    $op=$management->run($submit($d,$driver,$action)->id,$driver);
+    same(['succeeded',$choice,$choice,null,$before],[$op->state,$ms->privacy,$d->fresh()->renewal_policy['privacy'],$op->invoice_id,Invoice::count()],'Free protection and policy agree');
+}
+foreach ([255,210] as $code) {
+    Cache::flush();
+    $refusal=new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management($binding,static function($o,$cmd,$p,$timeout)use($managementExchange,$code) {
+        return $cmd==='addPrivacy'?json_encode(['request'=>['operation'=>$cmd],'reply'=>['code'=>$code,'detail'=>'Synthetic refusal']]):$managementExchange($o,$cmd,$p,$timeout);
+    });
+    $op=$management->run($submit($d,$refusal,'privacy_enable')->id,$refusal);
+    $section=$owners->present($d->fresh())->management['privacy'];
+    same([true,false],[$section['progress']['refused']??null,$section['state']],'The refused row keeps its confirmed value');
+    same(['rejected','management_provider_refused',false],[$op->state,$op->safe_code,$d->fresh()->renewal_policy['privacy']],'Unchanged readback ends refusal');
+}
+Cache::flush();$ms->apply=false;
+same('uncertain',$management->run($submit($d,$driver,'privacy_enable')->id,$driver)->state,'An unconfirmed send stays unknown');
+$section=$owners->present($d->fresh())->management['privacy'];
+same([true,[]],[$section['progress']['unknown']??null,$section['actions']],'No second toggle before a confirmed read');
+$ms->apply=true;
+foreach (['lock'=>['locked'=>false],'auth_code_email'=>[]] as $action=>$input) {
+    Cache::flush();
+    same('succeeded',$management->run($submit($d,$driver,$action,$input)->id,$driver)->state,'Unconfirmed protection does not prevent transfer out');
+}
+// Use the sealed transfer and registrar read path, with the included privacy requested at checkout.
+foreach ([true,false] as $paid) {
+    $clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);Cache::flush();
+    \Illuminate\Support\Facades\DB::table('domains_read_budgets')->delete();
+    if (!$paid) {
+        $staff=staffUser([Staff::VIEW,'admin.domains.manage','admin.domains.fund','admin.domains.costs']);
+        \Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::set($user->id,$staff,true,'Complimentary transfer',$clock);
+    }
+    $ms->privacy=false;
+    $op=$newTransfer(placeholderComFixtureName('ns-transfer-protected-'.(int)$paid.'-placeholder.com'),1,$paid);
+    same($paid?'paid_invoice':'complimentary',$op->funding_basis,'Correction uses the original acquisition receipt');
+    $op->update(['payload'=>[...$op->payload,'privacy'=>true]]);
+    $standard=$exchange;
+    $exchange=static function($origin,$command,$params,$timeout)use($standard) {
+        if ($command!=='transferDomain') { return $standard($origin,$command,$params,$timeout); }
+        same(1,$params['private'],'Included protection goes to the registrar with the transfer');
+        return json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>$params['domain'],'order_amount'=>'7.00']]);
+    };
+    $makeTransfer(1);$op=$engine->execute($op->id);$exchange=$standard;
+    same(true,$op->acquisitionAttempt()?->transferAdmission()['privacy']??null,'Privacy frozen at send');
+    $observe->name=$op->domain->domain;$observe->fault='';$clock->instant=$now->modify('+6 minutes');
+    $done=$reconcile->run($op->id);Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
+    same(['succeeded','active',['privacy']],[$done->state,$done->domain->status,$done->policy['reconciliation']['observed_corrections']??null],'Transfer finishes before correction');
+    Cache::flush();
+    $correction=\Paymenter\Extensions\Servers\Domains\Management\Changes\CorrectionWork::produce($done->domain,$management,$driver);
+    same(['privacy_enable',null],[$correction?->action,$correction?->invoice_id],'The only correction adds protection for free');
+    same('succeeded',$management->run($correction->id,$driver)->state,'Free correction confirmed');
+    same(null,\Paymenter\Extensions\Servers\Domains\Management\Changes\CorrectionWork::produce($done->domain,$management,$driver),'No replay after correction');
+}
 // A real encrypted ledger and engine grant are required to prove unknown DS sends never replay.
 require __DIR__.'/Support/demo-c-ds-durable.php';
 $nativeSuccessful=true; echo "NameSilo management baseline passed\n";

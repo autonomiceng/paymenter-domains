@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings as
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, SiteRules, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{AccountChecklist, BusinessSetting, SettingsInventory, SiteRules, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);
 [$enom,$silo]=[App\Models\Server::findOrFail($tlds[0]->server_id),App\Models\Server::findOrFail($tlds[1]->server_id)];
@@ -28,7 +28,7 @@ $history=static fn(App\Models\Server $server):array=>array_values(array_filter(R
 $state=static fn():array=>[$rules(),$history($enom),$history($silo)];
 
 // A new site has every rule set, and nothing an account still stores changes one.
-$fresh=['price_freshness'=>48,'unpaid_hold'=>60,'renewal_billing'=>['issue'=>21,'due'=>7],'early_renewal'=>false,'late_renewal'=>false,'reminders'=>['enabled'=>true,'before'=>[1,3,7,30,60],'after'=>[3]]];
+$fresh=['price_freshness'=>48,'unpaid_hold'=>60,'renewal_billing'=>['issue'=>21,'due'=>7],'early_renewal'=>false,'late_renewal'=>false,'reminders'=>['enabled'=>true,'before'=>[1,3,7,30,60],'after'=>[3]],'registrar_privacy'=>['enom'=>'not_offered','namesilo'=>'included']];
 same($fresh,$rules(),'A new site starts with every rule set');
 foreach([$enom,$silo] as $server){
     foreach(['domains_issue_days'=>'90','domains_due_days'=>'45','domains_manual_renewals_enabled'=>'1','domains_unpaid_hold_minutes'=>'5','domains_price_freshness_hours'=>'24',
@@ -60,10 +60,30 @@ foreach([['issue_days'=>10],['issue_days'=>9],['issue_days'=>366],['due_days'=>B
     commerceReject(fn()=>$writer->run($review(),['issue_days'=>40,'due_days'=>10,...$change]));
 }
 $editor=staffUser(array_keys(Staff::permissions()));
+commerceReject(fn()=>fixtureSaveRule($editor,'registrar_privacy',['registrar'=>'namesilo','privacy'=>'other']));
 foreach([['price_freshness',['hours'=>CatalogueFreshness::MAX+1]],['unpaid_hold',['minutes'=>UnpaidHoldSetting::MIN-1]],['reminders',['before'=>'366']],['early_renewal',['on'=>'1']],['late_renewal',[]]] as [$rule,$data]){
     commerceReject(fn()=>fixtureSaveRule($editor,$rule,$data));
 }
 same($saved,$state(),'Refused values write nothing');
+\Illuminate\Support\Facades\DB::transaction(fn()=>BusinessSetting::saveLocked(SettingsInventory::PRIVACY,['other'=>'included']));
+$privacy=siteAction('namesilo_privacy');
+$edit=static fn()=>Livewire::actingAs($editor)->test(DomainSettings::class)->mountAction($privacy)->assertActionMounted($privacy);
+same('included',$edit()->get('mountedActions.0.data.privacy'),'Included by default');
+$edit()->setActionData(['privacy'=>'not_offered'])->callMountedAction()->assertHasNoActionErrors()->assertNotified();
+same('included',BusinessSetting::value(SettingsInventory::PRIVACY)['other']??null,'Editing NameSilo preserves another registrar’s choice');
+same('not_offered',last($history($silo))['after']['registrar_privacy']['namesilo']??null,'History records the choice for the edited registrar');
+same('not_offered',$edit()->get('mountedActions.0.data.privacy'),'A fresh form reads the saved choice');
+foreach (['enom','namesilo'] as $key) {
+    same(false,SiteRules::included($key,'com'),'A new order gets no protection when not offered');
+    $imported=new Domain(['registrar_key'=>$key,'tld'=>'com','provenance'=>'adopted']);
+    foreach ([true,false] as $kept) {
+        $imported->snapshot=['holding'=>['settings'=>['privacy'=>$kept]]];
+        same($kept,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::offersPrivacy($imported),'Imported entitlement controls the switch');
+        same($kept,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::storedFlag($imported,'privacy','privacy'),'Import keeps the observed value');
+    }
+}
+$edit()->setActionData(['privacy'=>'included'])->callMountedAction()->assertHasNoActionErrors();
+Auth::setUser($u);
 foreach([[365,364],[BillingCalendar::MIN_DUE+1,BillingCalendar::MIN_DUE]] as [$issue,$due]){$writer->run($review(),['issue_days'=>$issue,'due_days'=>$due]);same(['issue'=>$issue,'due'=>$due],BillingCalendar::timing(),'Calendar edge '.$issue.'/'.$due.' saves');}
 
 // A form left open while someone else saves is refused. A save of another rule does not expire it.

@@ -149,12 +149,12 @@ ObservationProjection::save($active->fresh(),new DomainSnapshot($binding,$active
 ObservationProjection::save($active->fresh(),new DomainSnapshot($binding,$active->domain,owned:true,providerAutoRenew:false),TransferStatus::Unknown,$snapshotAt->modify('+1 minute'));
 same($snapshotNs,$value($active,'Nameservers'),'Later save preserves the latest snapshot nameservers');
 $active->fresh()->update(['observation'=>$beforeDns,'last_synced_at'=>null]);
-// Privacy is presentation-only: both registrars hide it without changing stored facts.
+// The staff page shows NameSilo privacy even when off. Enom has no subscription here.
 foreach (['enom','namesilo'] as $registrar) {
     DB::table('domains_domains')->where('id',$active->id)->update(['registrar_key'=>$registrar]);
-    same(false,isset(domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html())['privacy']),'No privacy row at '.$registrar);
+    same($registrar==='namesilo',isset(domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->html())['privacy']),'Registrar privacy facts at '.$registrar);
 }
-same('Off',DomainDecisions::for($active->fresh())['WHOIS privacy']['value'],'Hidden privacy remains in local facts');
+same(false,$active->fresh()->observation['facts']['privacy'],'Observation retains the confirmed flag');
 DB::table('domains_domains')->where('id',$active->id)->update(['registrar_key'=>'enom']);
 // Registrar facts and ownership holds belong to the current assignment only.
 $factObservation=$active->fresh()->observation;

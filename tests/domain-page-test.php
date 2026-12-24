@@ -40,6 +40,17 @@ $summary=static fn(OwnedDomain $d,array $more=[])=>new DomainSummary($d->name,nu
     'urls'=>['detail'=>'/domains/1','support'=>'/tickets/create'],...$more]);
 $render=static fn(OwnedDomain $d,?DomainSummary $s=null)=>view('domains::show',['domain'=>$d,'summary'=>$s])->render();
 $norm=static fn(?DOMNode $n)=>$n?trim(preg_replace('/\s+/',' ',$n->textContent)):null;
+foreach ([true,false] as $enabled) {
+    $privacy=$domain(['management'=>$management(['privacy'=>['state'=>$enabled]])]);
+    $form=storefrontDom($render($privacy,$summary($privacy)));
+    $action=$enabled?'privacy_disable':'privacy_enable';
+    same(1,$form->query('//form[@action="/domains/1/manage/'.$action.'"]//input[@name="_request_key"]')->length,'One toggle uses its own request key');
+    same((int)$enabled,$form->query('//form[@action="/domains/1/manage/'.$action.'"][@data-confirm]')->length,'Only disabling needs confirmation');
+}
+foreach (['unknown','refused'] as $outcome) {
+    $privacy=$domain(['management'=>$management(['privacy'=>['progress'=>[$outcome=>true,'pending'=>$outcome==='unknown','id'=>123,'text'=>'synthetic']]])]);
+    same((int)($outcome==='refused'),storefrontDom($render($privacy,$summary($privacy)))->query('//form[@action="/domains/1/manage/privacy_enable"]')->length,'Only a confirmed refusal can retry');
+}
 // The page as data (domainPage), with the summary the page gets.
 $read=static fn(OwnedDomain $d,array $more=[])=>domainPage($render($d,$summary($d,$more)));
 
@@ -103,8 +114,6 @@ foreach([
 same(null,$unreadRow('nameservers'),'An unread setting without values or actions remains hidden');
 same(false,isset($page['ds']),'No DNSSEC row where nobody signs');
 same(['on','lock'],$shown($page,'lock'),'Transfer lock row');
-same(false,isset($page['privacy']),'Privacy stays hidden until it comes with the domain');
-expect(!str_contains($html,'/manage/privacy_'),'No privacy action leaks onto the customer page');
 expect(str_contains($page['contacts']['text'],'Jane Doe')&&str_contains($page['contacts']['text'],'jane@example.com'),'Owner row: registrant name and email');
 same('contacts',$page['contacts']['opens'],'Contacts open their editor');
 // Filled button text: stock Paymenter dark sets the inverted text colour to grey (1.46:1 on primary), so buttons use their own tokens.

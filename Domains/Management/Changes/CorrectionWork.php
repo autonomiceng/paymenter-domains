@@ -14,10 +14,12 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 /** Deterministic, nonfinancial corrections to frozen details. Sealed requests are only observed. */
 final class CorrectionWork
 {
-    private static function privacy(\Paymenter\Extensions\Servers\Domains\Models\Operation $op,ManagementProtocol $driver): array
+    private static function privacy(\Paymenter\Extensions\Servers\Domains\Models\Operation $op,Domain $domain,ManagementProtocol $driver): array
     {
         $desired=$op->action==='transfer'?($op->acquisitionAttempt()?->transferAdmission()['privacy']??null):($op->payload['privacy']??false);
-        return $desired===false?[['privacy_disable',[]]]:($desired===true&&$driver->capabilities()->privacy===PrivacyMode::Free?[['privacy_enable',[]]]:[]);
+        return $desired===true && $driver->capabilities()->privacy===PrivacyMode::Free
+            && \Paymenter\Extensions\Servers\Domains\Staff\Settings\SiteRules::allowsPrivacy($domain->registrar_key,$domain->tld)
+            ? [['privacy_enable',[]]] : [];
     }
     public static function produce(Domain $seed,DomainManagement $engine,ManagementProtocol $driver): ?\Paymenter\Extensions\Servers\Domains\Models\Operation
     {
@@ -37,8 +39,8 @@ final class CorrectionWork
                         'auto_renew'=>[['auto_renew_off',[]]],
                         'nameservers'=>[['nameservers',['nameservers'=>$original->payload['nameservers']??[]]]],
                         'contacts'=>array_merge(...array_map(fn($role)=>array_map(fn($action)=>[$action,['role'=>$role,'contact'=>$original->payload['contacts'][$role]??[]]],$driver->contactCorrectionActions()),ContactDetails::ROLES)),
-                        // A paid privacy purchase needs its own invoice; never buy it as an ancillary correction.
-                        'privacy'=>self::privacy($original,$driver),
+                        // Never turn off protection on the customer's behalf.
+                        'privacy'=>self::privacy($original,$d,$driver),
                         default=>[],
                     };
                     foreach($inputs as $index=>[$action,$input]){

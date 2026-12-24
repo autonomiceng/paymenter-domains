@@ -49,7 +49,7 @@ def main():
         consumers = {str(path.relative_to(ROOT/'Domains/resources/views'))[:-10]
                      for path in (ROOT/'Domains/resources/views').rglob('*.blade.php')
                      if re.search(r"@include\s*\(\s*['\"]domains::partials\.client-script['\"]", path.read_text())}
-        expected = consumers | {'partials.client-script', 'replace', 'replace-retry', 'label-company', 'label-app', 'label-neutral', 'label-quoted', 'show-records', 'show-management-pending', 'show-order-pending'}
+        expected = consumers | {'partials.client-script', 'replace', 'replace-retry', 'label-company', 'label-app', 'label-neutral', 'label-quoted', 'show-records', 'show-management-pending', 'show-privacy-unknown', 'show-order-pending'}
         assert {path.stem for path in paths} == expected, 'Render cases must cover every client-script consumer'
         labels = {
             'label-company': 'Example Hosting nameservers filled in. Save to apply them.',
@@ -70,6 +70,10 @@ def main():
                 assert parser.live.get('data-nameservers-filled') == labels[path.stem], f'{path.name}: unchanged label'
         pending = InlineScripts()
         pending.feed((Path(temporary)/'show-management-pending.html').read_text())
+        unknown = InlineScripts()
+        rendered = (Path(temporary)/'show-privacy-unknown.html').read_text()
+        unknown.feed(rendered)
+        assert 'data-privacy-unknown' in rendered and pending.scripts[-1] == unknown.scripts[-1], 'Unknown privacy keeps polling'
         checked = subprocess.run([node, str(ROOT/'tests/Support/management-poll.js')],
                                  input=pending.scripts[-1], capture_output=True, text=True, timeout=10)
         assert checked.returncode == 0, checked.stdout + checked.stderr

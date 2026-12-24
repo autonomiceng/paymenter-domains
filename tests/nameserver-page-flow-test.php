@@ -55,7 +55,8 @@ $confirmedLock=$observed['sections']['lock'];
 $flags=static function(?bool $expected, string $why)use($d,$owners):void {
     same($expected,$owners->present($d->fresh())->management['lock']['state'],$why.' customer lock');
     same($expected===null?null:($expected?'On':'Off'),DomainDecisions::for($d->fresh())['Transfer lock']['value'],$why.' staff lock');
-    same($expected===null?null:false,$owners->present($d->fresh())->management['privacy']['state'],$why.' customer privacy');
+    same($expected===null?null:false,\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::storedFlag($d->fresh(),'privacy','privacy'),$why.' privacy observation');
+    expect(!isset($owners->present($d->fresh())->management['privacy']),$why.' no control without existing protection');
 };
 $flags(false,'Matching lock section takes precedence over snapshot');
 foreach (['name'=>'other.example.com','generation'=>2,'account_fingerprint'=>str_repeat('f',64),'legacy'=>null] as $field=>$value) {

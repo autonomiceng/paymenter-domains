@@ -99,7 +99,9 @@ final class ManagementProgress
         $refused=!$pending && $op->action==='nameservers' && $op->safe_code==='management_provider_refused';
         // A read can't confirm an email the registrar's send reply never confirmed, so the customer gets a step, not a wait.
         $unconfirmedEmail=$op->action==='auth_code_email'&&$pending&&$sent&&$op->state==='uncertain'&&($op->managementAttempt()?->ack['email_accepted']??null)!==true;
+        $privacy=self::setting($op->action)==='privacy';
         $text=match(true){
+            $pending && $privacy=>$sent?'Checking':($op->action==='privacy_enable'?'Turning on…':'Turning off…'),
             $slow&&$unconfirmedEmail=>"We couldn't confirm ".OwnedDomains::authCodeSender($d).' sent the auth code email to '.OwnedDomains::authCodeRecipient($d).". If it hasn't arrived, contact support.",
             $slow=>'Taking longer than usual.',
             $pending && $sent && $op->action==='auth_code_email'=>'Checking whether '.OwnedDomains::authCodeSender($d).' accepted the request.',
@@ -127,6 +129,10 @@ final class ManagementProgress
             ...($op->action==='auth_code_email'&&$op->state==='succeeded'?['accepted'=>true]:[]),
             ...($refused?['tone'=>'err','support'=>true]:[]),...($op->safe_code==='glue_host_exists'?['host'=>$op->policy['management']['input']['host']]:[]),...($slow&&$unconfirmedEmail?['tone'=>'warning']:[])];
         if ($pending && !$slow && !$sent && $op->state==='queued' && Operations::unclaimed($op) && !ManagementSequence::linked($op->policy['management'])) { $row['queued']=1; }
+        if ($privacy) {
+            $row['unknown']=$op->state==='uncertain'||$op->safe_code==='management_unconfirmed'||ManagementEvidence::staffFailed($op);
+            $row['refused']=$op->safe_code==='management_provider_refused' && !$pending;
+        }
         return $row;
     }
 

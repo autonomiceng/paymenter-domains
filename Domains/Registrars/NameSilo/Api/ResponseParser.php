@@ -183,7 +183,7 @@ final class ResponseParser
             'getPrices' => $this->prices($reply),
             'getDomainInfo' => is_string($reply['created'] ?? null) && is_string($reply['status'] ?? null)
                 && (is_string($reply['expires'] ?? null) || ($request instanceof RegistrarRequest && $request->allowMissingExpiry))
-                && $this->flags($reply),
+                && $this->flags($reply, $request->allowMissingPrivacy),
             'checkTransferStatus' => is_string($reply['date'] ?? null) && is_string($reply['status'] ?? null) && is_string($reply['message'] ?? null),
             'getAccountBalance' => $this->amount($reply['balance'] ?? null),
             'listOrders' => isset($reply['order']) && is_array($reply['order']),
@@ -226,9 +226,10 @@ final class ResponseParser
         return true;
     }
 
-    private function flags(array $reply): bool
+    private function flags(array $reply, bool $allowMissingPrivacy): bool
     {
         foreach (['locked', 'private', 'auto_renew'] as $flag) {
+            if ($flag === 'private' && $allowMissingPrivacy && !array_key_exists($flag, $reply)) { continue; }
             if (!in_array($reply[$flag] ?? null, ['Yes', 'No'], true)) { return false; }
         }
         return true;

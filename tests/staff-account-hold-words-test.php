@@ -31,8 +31,6 @@ foreach ([[$heldOp, 223], [$longOp, 152]] as [$order, $hours]) {
 }
 same(\Paymenter\Extensions\Servers\Domains\Presentation\State::Delayed, PaidUncertainty::waitState($heldOp->fresh()), 'An overdue transfer asks staff to check it');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking, PaidUncertainty::waitState($longOp->fresh()), 'A transfer inside its normal window waits on the registrar');
-$line=fn(Operation $op)=>(string)PaidUncertainty::holdSummary($op->fresh());
-same(['',''],[$line($heldOp),$line($longOp)],'While WHOIS privacy is not sold the request has no hold line');
 // The Registrars list shows the held account's step in amber, not a clear row.
 $list=Livewire::test(RegistrarSetup::class)->instance();
 $server=$list->getTableRecords()->firstWhere('id',$heldOp->server_id);

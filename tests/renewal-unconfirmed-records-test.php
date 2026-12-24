@@ -22,13 +22,13 @@ $unknown = static function ($d, string $action, string $basis = 'non_billable_ma
     ]));
 };
 $failures = [];
-foreach (['dns', 'srv', 'ds_add', 'ds_delete', 'glue_add', 'glue_update', 'glue_delete'] as $action) {
+foreach (['privacy_enable', 'privacy_disable', 'dns', 'srv', 'ds_add', 'ds_delete', 'glue_add', 'glue_update', 'glue_delete'] as $action) {
     $peer = null;
     try {
         [$op, $d, $b] = $makeRenewal(placeholderComFixtureName('renew-unknown-'.str_replace('_', '-', $action).'-placeholder.com'), beforeBill:
             static function ($d) use ($action, $unknown, &$peer): void {
                 $peer = $unknown($d, $action);
-                expect(!ManagementEvidence::resolved($peer, $d), 'Record request has no confirmed outcome');
+                expect(!ManagementEvidence::resolved($peer, $d), 'Management request has no confirmed outcome');
             });
         $before = $peer->fresh()->getRawOriginal();
         DB::transaction(static fn () => RenewalFunding::requireCurrent($op, HoldingLocks::take($d)));
@@ -37,7 +37,7 @@ foreach (['dns', 'srv', 'ds_add', 'ds_delete', 'glue_add', 'glue_update', 'glue_
         same($writes + 1, $state->writes, 'Exactly one renewal write');
         $state->expiry = '2028-10-18'; $state->charge = '8.00';
         same('succeeded', $completion->run($op->id)->state, 'Exact renewal charge and expiry complete beside '.$action);
-        same($before, $peer->fresh()->getRawOriginal(), 'Record outcome and evidence stay unchanged');
+        same($before, $peer->fresh()->getRawOriginal(), 'Management outcome and evidence stay unchanged');
         echo 'PASS renewal beside unconfirmed '.$action."\n";
     } catch (Throwable $error) {
         $failures[] = $action.': '.$error->getMessage();
