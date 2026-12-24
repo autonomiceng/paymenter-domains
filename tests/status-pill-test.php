@@ -46,7 +46,7 @@ foreach ($cases as $state=>[$states,$extra,$resolved,$expected,$reason]) {
     $list=storefrontDom(view('domains::index',['domains'=>new LengthAwarePaginator([$s],1,25)])->render());
     same([$expected],$pills($list,$list->query('//tbody/tr')->item(0)),'List row shows exactly one status pill: '.$state);
     same($reason===null?[]:[$reason],$reasons($list,$list->query('//tbody/tr')->item(0)),'List row shows the reason under the pill: '.$state);
-    $owned=new OwnedDomain($state.'.example',$pill['label'],$pill['tone'],$s->expiry,$s->renewalOff?'Off':'On','$14.00',['show'=>'/domains/1'],[],['contacts'=>false,'required'=>false],[],[],true,statusReason:$pill['reason']);
+    $owned=new OwnedDomain($state.'.example',$pill['label'],$pill['tone'],$s->expiry,$s->renewalOff?'Off':'On','$14.00',['show'=>'/domains/1'],['contacts'=>false,'required'=>false],[],[],true,statusReason:$pill['reason']);
     $detail=storefrontDom(view('domains::show',['domain'=>$owned,'summary'=>$s])->render());
     same([$expected],$pills($detail),'Detail page shows exactly one status pill: '.$state);
     same([\Paymenter\Extensions\Servers\Domains\Presentation\CustomerValues::labelled($expected)?->tone?->value],array_map(fn($n)=>$n->value,iterator_to_array($detail->query('//*[@data-domains-key="status"]//@data-domains-tone'))),'Detail state keeps its customer tone: '.$state);
@@ -57,6 +57,6 @@ same(array_column($cases,3),$pills($list),'List pills follow the resolved states
 // Detail pages carry no other pills: management sections, notices and check details are plain text.
 $m=['nameservers'=>['label'=>'Nameservers','url'=>'/n','actions'=>['nameservers'=>'/n'],'max'=>12,'defaults'=>true,'current'=>['ns1.example.net','ns2.example.net'],'registrar'=>'Enom','defaultServers'=>['ns1.site.example.org','ns2.site.example.org']],
     'lock'=>['label'=>'Transfer lock','url'=>'/l','actions'=>['lock'=>'/l']],'privacy'=>['label'=>'Domain privacy','url'=>'/p','free'=>true,'price'=>null,'actions'=>['privacy_enable'=>'/e','privacy_disable'=>'/x']]];
-$full=new OwnedDomain('full.example','Active','ok',$later,'On','$14.00',['show'=>'/domains/1'],[],['contacts'=>false,'required'=>false],[],$m,true,autoRenew:['url'=>'/a','enabled'=>true]);
+$full=new OwnedDomain('full.example','Active','ok',$later,'On','$14.00',['show'=>'/domains/1'],['contacts'=>false,'required'=>false],[],$m,true,autoRenew:['url'=>'/a','enabled'=>true]);
 same(['Active'],$pills(storefrontDom(view('domains::show',['domain'=>$full,'summary'=>$summary('full.example',['domain.active','adopt.provenance','adopt.renewal_off'])])->render())),'Managed detail with every section still shows one pill');
 $nativeSuccessful=true;

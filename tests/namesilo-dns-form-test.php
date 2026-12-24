@@ -27,6 +27,7 @@ use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 // The NameSilo glue form takes IPv4 addresses only.
 $setup('dns-form-glue',[$a]);storefrontViews();
 $glue = Request::create('/domains/'.$d->id.'/manage/glue_add', 'POST', ['host'=>'ns1.'.$d->domain, 'ip'=>'2606:4700:4700::1111']);
@@ -125,8 +126,7 @@ $steps=$d->operations()->where('action','dns')->orderByDesc('id')->limit(4)->get
 same([['succeeded','rejected','rejected','rejected'],[false,true,false,false],['dnsAddRecord','dnsAddRecord'],['@','shop','one']],
     [$steps->pluck('state')->all(),$steps->map($told)->all(),$wire->writes,array_column($wire->records,'name')],'One refusal ends the four steps');
 same(['readback_confirmed','management_provider_refused','management_definitely_unsent','management_definitely_unsent'],$steps->pluck('safe_code')->all(),'Only the refused step is the registrar\'s refusal');
-$told=fn()=>array_map(fn($row)=>[$row['state'],$row['note']],array_values(array_filter($owners->present($d->fresh())->progress,fn($row)=>$row['label']==='DNS records')));
-same([['Failed',RequestStatus::REFUSED],['Completed',null]],$told(),'The customer reads one outcome for each request');
+same(['err','ok'],array_column(domainHistory($d,Reader::Customer,'dns'),'tone'),'The customer reads one outcome for each request');
 $dnsSend($new);same(['succeeded','rejected'],[$drive()->state,$steps[3]->fresh()->state],'The next save goes through beside the ended one');
 // The registrar refuses the account's login while staff save: they read which account to fix, and nothing is queued.
 $panel=Filament\Facades\Filament::getCurrentPanel();Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::registerRoutes($panel));

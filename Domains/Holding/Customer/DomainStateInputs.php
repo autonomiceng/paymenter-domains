@@ -180,7 +180,12 @@ final class DomainStateInputs
     { return ($this->timing ??= [SiteRules::read('renewal_billing')])[0]; }
     /** The customer's registrar check line for this renewal request, from the batch. */
     public function check(Operation $cycle): array
-    { return RegistrarCheck::forCustomer($cycle, ['accounts' => $this->accounts->get($cycle->server_id, collect()), 'server' => $this->servers->get($cycle->server_id)], $this->renewals[$cycle->id] ?? null); }
+    { return RegistrarCheck::forCustomer($cycle, $this->known($cycle), $this->renewals[$cycle->id] ?? null); }
+    /** Whether an automatic check of this request is still to come, from the batch. */
+    public function scheduled(Operation $op, ?RenewalAttempt $renewal): bool
+    { return RegistrarCheck::scheduled($op, $this->known($op), $renewal); }
+    private function known(Operation $op): array
+    { return ['accounts' => $this->accounts->get($op->server_id, collect()), 'server' => $this->servers->get($op->server_id)]; }
     /** The billing ledger for these renewal requests, from the batch. */
     public function ledger(Domain $d, Collection $ops): array
     { return self::slice($d, $this->service($d), $ops, ['invoices' => $this->invoices, 'items' => $this->items, 'transactions' => $this->transactions]); }

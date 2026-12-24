@@ -25,10 +25,10 @@ $m['lock']['state']=true;
 $m['privacy']+=['free'=>true,'price'=>null,'state'=>true];$m['privacy']['actions']=['privacy_enable'=>'/domains/1/manage/privacy_enable','privacy_disable'=>'/domains/1/manage/privacy_disable'];
 $m['contacts']+=['staged'=>false,'limits'=>ContactDetails::limits('enom'),'saved'=>[],'approved'=>null];
 $m['auth_code_email']['route']='Enom emails the auth code to jane@example.com, the domain owner’s address.';$m['auth_code_email']['recipient']='jane@example.com';
-$history=[['number'=>'INV-1042','status'=>'Paid','url'=>'/invoices/1042','date'=>'2027-01-04']];
-$progress=[['label'=>'Nameservers','state'=>'Done','date'=>'2026-10-20'],['label'=>'Registration','state'=>'Done','date'=>'2026-03-01']];
+$entry=static fn(string $kind,string $title,string $at,array $lines=[],?array $invoice=null)=>['kind'=>$kind,'tone'=>'ok','title'=>$title,'lines'=>$lines,'who'=>'You','found'=>false,'at'=>new DateTimeImmutable($at),'request'=>null,'invoice'=>$invoice];
+$history=[$entry('renew','Domain renewed','2027-01-04',['1 year, until Mar 1, 2028'],['INV-1042','/invoices/1042']),$entry('nameservers','Nameservers changed','2026-10-20',['To ns1.example.net, ns2.example.net']),$entry('register','Domain registered','2026-03-01')];
 $domain=static fn(string $name,array $more=[])=>new OwnedDomain(...[...['name'=>$name,'status'=>'Active','tone'=>'ok','expiry'=>'2027-03-01','renewal'=>'On','renewalPrice'=>'$14.99',
-    'actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods'],'registrar'=>'Example Registrar','progress'=>$progress,'setup'=>[],'transfer'=>[],'management'=>$m,'testEnvironment'=>false,'history'=>$history,'owner'=>['name'=>'Jane Doe','email'=>'jane@example.com'],
+    'actions'=>['show'=>'/domains/1','autoPay'=>'/account/payment-methods'],'registrar'=>'Example Registrar','setup'=>[],'transfer'=>[],'management'=>$m,'testEnvironment'=>false,'history'=>$history,'owner'=>['name'=>'Jane Doe','email'=>'jane@example.com'],
     'renewNow'=>['url'=>'/domains/1/renew','terms'=>[1,2,3],'order_by'=>'2027-02-28'],'autoRenew'=>['url'=>'/domains/1/auto-renew','enabled'=>true]],...$more]);
 $summary=static fn(OwnedDomain $d,array $more=[])=>new DomainSummary($d->name,null,'managed','domain.registration.platform',[],DomainSummaryStrings::all(),...[
     'expiry'=>$d->expiry,'expiryPrecision'=>'date','expirySource'=>null,'renewalPrice'=>$d->renewalPrice,
@@ -40,7 +40,7 @@ $cases=[
     'demo-sync-paused'=>[$domain('demo-paused.example',['demo'=>true,'syncPaused'=>true,'management'=>$paused]),['daysLeft'=>129,'demo'=>true]],
     'test-mode'=>[$domain('test-expiring.example',['testEnvironment'=>true,'expiry'=>'2026-11-02']),['daysLeft'=>10,'testEnvironment'=>true,'renewalInvoiceMissing'=>true]],
     'missing-expiry'=>[$domain('missing-expiry.example',['expiry'=>null,'renewNow'=>[],'owner'=>null]),[]],
-    'pending'=>[$domain('pending-transfer.example',['status'=>'Pending transfer','tone'=>'prog','renewal'=>'','expiry'=>null,'management'=>[],'renewNow'=>[],'autoRenew'=>[],'progress'=>[['label'=>'Transfer','state'=>'In progress']],'history'=>[],
+    'pending'=>[$domain('pending-transfer.example',['status'=>'Pending transfer','tone'=>'prog','renewal'=>'','expiry'=>null,'management'=>[],'renewNow'=>[],'autoRenew'=>[],'history'=>[],
         'actions'=>['show'=>'/domains/1','code'=>'/domains/1/transfer-code'],'transfer'=>['open'=>true,'received'=>false,'phase'=>'editing']]),['expiryWaits'=>'transfer']],
 ];
 $cases['invoice-due']=[$domain('invoice-due.example',['expiry'=>'2028-10-25','renewalDue'=>'2028-10-18','renewNow'=>['invoice'=>'/invoices/1043'],'invoiceLink'=>['name'=>'INV-1043','url'=>'/invoices/1043','paid'=>false,'status'=>'pending','action'=>'pay']]),['daysLeft'=>733]];
@@ -52,7 +52,7 @@ $panel=['url'=>'https://panel.example/dns/example.com','label'=>'Control panel',
 // $row: who answers (host), hosted for active hosting, suspended, and panel for the hosting's own button.
 $dns=static fn(array $row)=>[...array_diff_key($m,['dns'=>1,'ds'=>1,'privacy'=>1]),'dns'=>['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'idle'=>['url'=>'/domains/1/dns','edit'=>true,'count'=>1],'panel'=>$row['panel']??null,
     'family'=>$family('dns',['state'=>'unsupported','places'=>$places($row['host'],$row['hosted']??false),...array_diff_key($row,['panel'=>1,'hosted'=>1])])],'ds'=>$m['ds']];
-$sheet=static fn(array $management,array $more=[])=>$domain('example.com',['management'=>$management,'progress'=>[],'history'=>[],'expiry'=>'2027-12-21','autoPay'=>true,'autoPayMethod'=>'Visa **** 4242',...$more]);
+$sheet=static fn(array $management,array $more=[])=>$domain('example.com',['management'=>$management,'history'=>[],'expiry'=>'2027-12-21','autoPay'=>true,'autoPayMethod'=>'Visa **** 4242',...$more]);
 $ours=$dns(['host'=>'ours']);$at=['daysLeft'=>424];
 $registrar=$m;$registrar['dns']['family']=$family('dns',['host'=>'registrar','count'=>5,'places'=>$places('registrar')]);
 $beside=$registrar;$beside['dns']['family']['places']=$places('registrar',true);$beside['dns']['family']['switch']=true;$beside['dns']['panel']=$panel;$beside['nameservers']=[...$beside['nameservers'],'inUse'=>'registrar','current'=>$beside['nameservers']['own']];$unread=$m;$unread['dns']['family']=$family('dns',['host'=>null,'places'=>[]]);$registrar['srv']=['label'=>'SRV records','url'=>null,'actions'=>[],'records'=>[['service'=>'sip','protocol'=>'tcp','priority'=>1,'weight'=>1,'port'=>5060,'target'=>'sip.example.com']]];

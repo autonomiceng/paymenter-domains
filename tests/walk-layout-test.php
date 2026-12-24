@@ -15,14 +15,13 @@ foreach(['annual'=>[1],'terms'=>[1,3]] as $case=>$terms){
     $dom=storefrontDom($pages['pricing-'.$case]);
     same(1,$dom->query('//td[@data-label="Transfer"]//*[@data-not-for-sale]')->length,'Missing transfer offer remains explicit');
 }
-$domain=new OwnedDomain('example.com','Active','ok','2027-03-01','On','$14.00',[],
-    [['label'=>'Nameservers','state'=>'Completed','date'=>'2026-10-20']],[],[],[],false,
-    history:[['number'=>'INV-1042','status'=>'Paid','url'=>'/invoices/1042','date'=>'2026-10-21']]);
+$entry=['tone'=>'ok','lines'=>[],'who'=>'You','found'=>false,'request'=>null,'invoice'=>null];
+$domain=new OwnedDomain('example.com','Active','ok','2027-03-01','On','$14.00',[],[],[],[],false,
+    history:[['kind'=>'renew','title'=>'Domain renewed','at'=>new DateTimeImmutable('2026-10-21'),'lines'=>['1 year, until Mar 1, 2027'],'invoice'=>['INV-1042','/invoices/1042']]+$entry,['kind'=>'nameservers','title'=>'Nameservers changed','at'=>new DateTimeImmutable('2026-10-20')]+$entry]);
 $pages['history']='<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div class="domains">'.view('domains::partials.styles')->render().view('domains::partials.activity',['domain'=>$domain])->render().'</div></body></html>';
 // History is a trace, as in the approved customer domain mock: one step per row, newest first.
 $steps=domainPage($pages['history'])['history'];
-same([['paid',['2026-10-21'],['/invoices/1042']],['completed',['2026-10-20T00:00:00+00:00'],[]]],array_map(fn($step)=>[$step['state'],$step['dates'],$step['links']],$steps),'Progress and renewal history both render, each with how it ended and its date');
-expect(str_contains($steps[1]['text'],$domain->progress[0]['label'])&&str_contains($steps[0]['text'],$domain->history[0]['number']),'Each history step names its change');
+same([['renew',['2026-10-21T00:00:00+00:00'],['/invoices/1042']],['nameservers',['2026-10-20T00:00:00+00:00'],[]]],array_map(fn($step)=>[$step['state'],$step['dates'],$step['links']],$steps),'Each entry has its date and its invoice');
 if(isset($argv[1])){
     expect(is_dir($argv[1]),'Existing output directory required');
     $css='*{box-sizing:border-box}body{margin:0;padding:24px;background:#14141b;color:#eee;font:15px/1.5 system-ui}h1,h2,p{margin:0}.domains{--color-base:0 0% 95%;--color-muted:0 0% 60%;--color-neutral:0 0% 22%;--color-background:240 18% 9%;--color-background-secondary:240 13% 11%;--color-primary:229 100% 64%}';

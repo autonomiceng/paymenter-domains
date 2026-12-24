@@ -34,7 +34,7 @@ same([],$cycles->complimentaryOptions($d->id,staffUser(['admin.domains.manage','
 $foreign=new AccountBinding($b->registrarKey,$b->serverId,$b->environment,str_repeat('f',64));expect(!EnomLateRenewal::accepted($foreign),'Switch cannot authorize a foreign account fingerprint');
 $live=new AccountBinding($b->registrarKey,$b->serverId,Environment::Live,$b->fingerprint);expect(!EnomLateRenewal::available($live),'Missing Live evidence refuses even with TEST switch on');
 require __DIR__.'/Support/storefront.php';require __DIR__.'/../Domains/routes/owned.php';storefrontViews();
-$preview=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain($d->domain,'Expired','warning','2027-10-18','On','$10.00',['show'=>'/domains/1'],[],[],[],[],true,renewNow:['url'=>'/domains/1/renew','terms'=>[1],'late'=>true]);
+$preview=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain($d->domain,'Expired','warning','2027-10-18','On','$10.00',['show'=>'/domains/1'],[],[],[],true,renewNow:['url'=>'/domains/1/renew','terms'=>[1],'late'=>true]);
 $html=view('domains::management.owner-renew',['domain'=>$preview,'support'=>'/support','keys'=>['renew'=>str_repeat('a',64)]])->render();
 expect(str_contains($html,'aria-controls="help-late-renewal"')&&str_contains($html,'id="help-late-renewal"'),'Customer can open late renewal help');expect(!str_contains($html,'$10.00 / year'),'Late quote does not promise regular price');
 $state->price='12.00';

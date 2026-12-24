@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 $free=isset($ms);[$d,$driver]=$holding($free?'owner-management':'owner-management-placeholder.com');
 // These input checks use an existing domain whose first registrar read has finished.
 $readAt=$clock->now()->format(DATE_ATOM);
@@ -55,8 +56,8 @@ $op=$d->operations()->where('action','nameservers')->sole();same(['ns1.example.c
 $session->put('domains.form_keys',$stale);
 try{$controller->manage($again,$d->id,'nameservers');expect(false,'Stale session replay refused');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(419,$e->getStatusCode(),'Atomic replay guard');}
 same($count+1,Operation::count(),'Replay creates no operation');$session->forget('domains.form_keys');
-$dto=$owners->present($d->fresh());expect(in_array('In progress',array_column($dto->progress,'state'),true)&&!in_array('Completed',array_column($dto->progress,'state'),true),'Queued operation appears without claiming dispatch');
+same(['prog'],array_column(domainHistory($d,Reader::Customer,'nameservers'),'tone'),'A queued change is under way');
 $result=$management->run($op->id,$driver);same('succeeded',$result->state,'Existing engine grants one synthetic write with readback');
-$beforeRead=count($free?$ms->calls:$state->calls);$dto=$owners->present($d->fresh());same($beforeRead,count($free?$ms->calls:$state->calls),'Presentation has no transport');expect(in_array('Completed',array_column($dto->progress,'state'),true),'Confirmed engine evidence shown');
+$beforeRead=count($free?$ms->calls:$state->calls);$dto=$owners->present($d->fresh());same($beforeRead,count($free?$ms->calls:$state->calls),'Presentation has no transport');same(['ok'],array_column(domainHistory($d,Reader::Customer,'nameservers'),'tone'),'Confirmed engine evidence shown');
 $registrant=$owners->operation($d)->payload['contacts']['registrant']??null;expect(is_array($registrant)&&filled($registrant['email_address']??null),'The registration stores its registrant');
 same(['name'=>trim($registrant['first_name'].' '.$registrant['last_name']),'email'=>$registrant['email_address']],$dto->owner,'Owner row reads the stored registrant');

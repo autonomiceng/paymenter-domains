@@ -66,9 +66,8 @@ final readonly class OwnedDomainController
         $in=DomainStateInputs::one($holding);
         $summary=$page==='show'?(new DomainSummaries())->one($request->user(),$id,now('UTC')->getTimestamp(),$in):null;
         $domain=$this->owners->present($holding,in:$in);
-        // A confirmed departure shows its saved record read-only (mocks 02, 02b, 02c); its outcomes lead History.
+        // A confirmed departure shows its saved record read-only (mocks 02, 02b, 02c).
         $departed=$page==='show'?\Paymenter\Extensions\Servers\Domains\Presentation\DepartedOwnerPage::of($holding,$summary):null;
-        if($departed){$domain=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($domain),'progress'=>[...$departed['history'],...$domain->progress]]);}
         $recordFamilies=$holding->status==='active'&&!$domain->setupPending?\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($holding,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()):null;
         if($recordFamilies){$domain=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($domain,$recordFamilies);}
         $renewalChoices=isset($domain->renewNow['url'])?$in->choices[$id]:[];

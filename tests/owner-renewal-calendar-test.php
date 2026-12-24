@@ -29,7 +29,7 @@ foreach ([true,false] as $autoRenew) {
     same(['status'=>'review'],$owners->present($lastDay->fresh())->renewNow,'Expiry hides the payment link and shows review until the debt closes');
     storefrontViews();app('view')->getFinder()->flush();
     $expired=domainPage($page($lastDay));
-    same([false,[],[route('invoices.show',$lastInvoice)]],[isset($expired['pay']),$expired['invoice']['links'],collect($expired['history'])->firstWhere('state','invoiced')['links']??[]],'Expiry keeps the issued invoice in History with no payment action');
+    same([false,[]],[isset($expired['pay']),$expired['invoice']['links']],'Expiry leaves no payment action');
     same('pending',$lastInvoice->fresh()->status,'Owner page leaves pending debt unchanged');
     $refused($lastDay,['years'=>'2'],'This domain is too close to its expiry date to renew online. Contact support to renew it.');
     same($before,$ledger(),'Expired duplicate and page are read-only');

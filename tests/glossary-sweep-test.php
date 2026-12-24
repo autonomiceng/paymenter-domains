@@ -104,7 +104,7 @@ same('Domain names can’t contain spaces.', $transferPage('bad name.com')->getD
 $none(file_get_contents(dirname(__DIR__).'/Domains/resources/views/cart-edit.blade.php'),['ending'],'Cart edit');
 
 // Setup and auth code pages.
-$owned=static fn(array $setup,array $transfer,array $actions=[])=>new OwnedDomain('example.com','In progress','info',null,'',null,['show'=>'/domains/1','setupSave'=>'/domains/1/setup','codeSave'=>'/domains/1/code','contactsSave'=>'/domains/1/contacts',...$actions],[],
+$owned=static fn(array $setup,array $transfer,array $actions=[])=>new OwnedDomain('example.com','In progress','info',null,'',null,['show'=>'/domains/1','setupSave'=>'/domains/1/setup','codeSave'=>'/domains/1/code','contactsSave'=>'/domains/1/contacts',...$actions],
     ['contacts'=>false,'required'=>true,'nameservers'=>true,'privacy'=>true,'defaults'=>true,'defaultNameservers'=>'our nameservers','maxNameservers'=>12,...$setup],$transfer,[],false);
 $setup=view('domains::setup',['domain'=>$owned([],[])])->render();$dom=storefrontDom($setup);
 same(['Finish setup'],array_map(fn($n)=>$n->textContent,iterator_to_array($dom->query('//h1'))),'Setup title');

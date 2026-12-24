@@ -14,7 +14,7 @@ $same=static function($expected,$actual,string $message)use($check):void{$check(
 (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 storefrontViews();require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
 $d=new Domain(['id'=>1,'domain'=>'orbit-placeholder.com','status'=>'active','registrar_key'=>'namesilo','authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64),'observation'=>[]]);
-$base=new OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-20',renewal:'On',renewalPrice:'$14.00',actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false);
+$base=new OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-20',renewal:'On',renewalPrice:'$14.00',actions:['show'=>'/domains/1'],setup:[],transfer:[],management:[],testEnvironment:false);
 $page=new OwnedDomain(...[...get_object_vars($base),'management'=>['ds'=>['label'=>'DNSSEC','actions'=>[],'url'=>null,'progress'=>null,'records'=>null]]]);
 // A blocked action does not determine the DS read state.
 $unreadDs=new OwnedDomain(...[...get_object_vars($page),'management'=>['ds'=>[...$page->management['ds'],'family'=>['kind'=>'ds','state'=>'unknown','at'=>null,'last_good_at'=>null]]]]);
@@ -59,31 +59,14 @@ $tuple=['key_tag'=>12345,'algorithm'=>13,'digest_type'=>2,'digest'=>str_repeat('
 $inventory=clone $held;$inventory->registrar_key='namesilo';$inventory->user_id=10;
 $inventory->observation=['records'=>['identity'=>Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::identity($inventory),'at'=>now()->toIso8601String(),'sequence'=>0,'format'=>1,'capability_revision'=>'namesilo-records-1','expected_families'=>['dns'=>'supported','srv'=>'unsupported','ds'=>'supported','glue'=>'supported'],'families'=>['ds'=>['state'=>'complete','records'=>[$tuple]]]]];
 $staffFact=DsState::staff($inventory);$check(str_contains($staffFact['sub'],'12345'),'Staff reads the observed DS tuple');
-$by=DsState::owner($base,$active,true)->progress;
-$same('Staff',$by[0]['by']??null,'DS history preserves staff attribution');
-$row=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($held->operations()->where('action','ds_add')->sole(),$held,true);
-$check(str_contains($row['sub'],'Turn them on in Registrars.'),'Queued DS history preserves account pause guidance');
-// Stored unreadable evidence must reach the DS-specific review state on both staff surfaces. A DS change reads no
-// funding, so unreadable funding leaves its row as it was and breaks neither surface.
+// Unreadable stored evidence leaves one entry for its request.
 $queued=$held->operations()->where('action','ds_add')->sole();
-$readable=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($queued,$held,true)['status']['label'];
 $table=static fn()=>Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$queued->id);
 $faults=['policy'=>[static fn()=>$queued->getRawOriginal('policy'),static fn()=>$table()->update(['policy'=>'unreadable-synthetic-evidence']),static fn($raw)=>$table()->update(['policy'=>$raw])],
     'funding'=>[static fn()=>MoneyFacts::stored($queued),static fn()=>MoneyFacts::forge($queued,'unreadable'),static fn($raw)=>MoneyFacts::restore($queued,$raw)]];
 foreach($faults as $field=>[$save,$break,$put]){
     $raw=$save();$break();
-    try{
-        $unreadable=$queued->fresh();
-        $row=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($unreadable,$held,true);
-        if($field==='policy'){
-            $same('Under review',$row['status']['label'],'Unreadable policy retains the staff DS review state');
-            $check(str_contains($row['sub'],'DS evidence cannot be read'),'Unreadable policy has the staff DS explanation');
-        }else{$same($readable,$row['status']['label'],'Unreadable funding leaves the DS row as it was');}
-        $activity=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::trace($held,[$unreadable])->toEmbeddedHtml();
-        // The reason can name the request too, so the attribution is read from its own element.
-        $dom=new DOMDocument();@$dom->loadHTML($activity);$about=(new DOMXPath($dom))->query('//li//span[contains(@class,"domains-panel-step-r")]');
-        $check(substr_count($activity,'<li')===1&&$about->length===1&&str_contains($about->item(0)->textContent,'Request #'.$unreadable->id.' '),'Unreadable '.$field.' still produces an Activity step for its request');
-    }catch(Illuminate\Contracts\Encryption\DecryptException){$check(false,'Unreadable '.$field.' broke staff History and Activity');}
+    $same([$field==='policy'?'unreadable':'ds'],array_column(array_filter(domainHistory($held),static fn($e)=>$e['request']===(int)$queued->id),'kind'),'Unreadable '.$field.' keeps the entry');
     $put($raw);
 }
 // A confirmed independent readback completes a DS change; an empty one names the final deletion.

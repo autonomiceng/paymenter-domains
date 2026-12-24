@@ -22,9 +22,6 @@ same(120,ReturnOutcome::of($renewal->fresh())->pending(),'The departed renewal r
 same($before,$cash($owner),'An in-flight card return adds no duplicate account credit');
 $note=RenewalCycles::lateNote($renewal->fresh());
 same(true,$note!==null,'The in-flight return has a customer status');
-// Customer History still tells the owner where that money is, though the departure closed the renewal.
-$progress=$owners->present($d->fresh())->progress;
-same(1,count(array_filter($progress,fn($row)=>($row['note']??null)===$note)),'Customer History keeps the late return status');
 MoneyReceiptGateway::complete($invoice->fresh(),'departed-staff-receipt:excess');
 $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.credit','admin.invoices.update']);
 $ticket=static fn($actor)=>StaffOperationReview::ticket((int)$actor->id,(int)$d->id,(int)$renewal->id,'credit',StaffOperationReview::stamp($renewal->fresh(),$d->fresh()),$clock);

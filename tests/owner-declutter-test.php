@@ -20,7 +20,7 @@ $management=static fn(?array $current)=>[
     'glue'=>$section('Glue records',['records'=>[['host'=>'ns1.example.com','ip'=>'192.0.2.53']],'actions'=>['glue_add'=>'/a','glue_update'=>'/u','glue_delete'=>'/d']]),
     'privacy'=>$section('WHOIS privacy',['state'=>true,'actions'=>['privacy_enable'=>'/e','privacy_disable'=>'/x']]),
 ];
-$dto=static fn(array $m)=>new OwnedDomain('example.com','Active','ok','2027-01-15','On','$14.00',['show'=>'/domains/1'],[],
+$dto=static fn(array $m)=>new OwnedDomain('example.com','Active','ok','2027-01-15','On','$14.00',['show'=>'/domains/1'],
     ['contacts'=>false,'required'=>false,'nameservers'=>true,'privacy'=>false,'defaults'=>true,'maxNameservers'=>12],[],$m,false);
 $render=static fn(OwnedDomain $d)=>storefrontDom(view('domains::show',['domain'=>$d])->render());
 

@@ -6,7 +6,7 @@ require __DIR__.'/Support/storefront.php';
 require dirname(__DIR__).'/Domains/routes/web.php';
 require dirname(__DIR__).'/Domains/routes/owned.php';
 storefrontViews();
-$domain=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Active',tone:'ok',expiry:'2027-11-20',renewal:'On',renewalPrice:'$14.00',actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false,renewNow:['url'=>'/domains/1/renew','terms'=>[1]]);
+$domain=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Active',tone:'ok',expiry:'2027-11-20',renewal:'On',renewalPrice:'$14.00',actions:['show'=>'/domains/1'],setup:[],transfer:[],management:[],testEnvironment:false,renewNow:['url'=>'/domains/1/renew','terms'=>[1]]);
 foreach([true,false] as $renewOpen){
     request()->query->set('edit',$renewOpen?'renew':'');
     $html=view('domains::management.owner-renew',['domain'=>$domain,'renewOpen'=>$renewOpen,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>[]])->render();

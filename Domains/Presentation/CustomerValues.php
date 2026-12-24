@@ -14,6 +14,9 @@ final class CustomerValues
     /** A bare number needs a label. Named invoices keep their own prefix unless a sentence introduces them. */
     public static function invoice(string $number, string $prefix = ''): string
     { return ctype_digit($number) ? 'Invoice #'.$number : $prefix.$number; }
+    /** The owner's own invoice as [name, link]. */
+    public static function invoiceLink(?\App\Models\Invoice $invoice): ?array
+    { return $invoice === null ? null : [$invoice->number ?: 'Proforma #'.$invoice->id, route('invoices.show', $invoice)]; }
     /** Unpaid already says the invoice needs payment. Keep any more specific reason. */
     private static function statusReason(?string $reason): ?string
     { return $reason === DomainStatus::STATES['awaiting_payment'][1] ? null : self::sentence($reason); }
@@ -44,16 +47,6 @@ final class CustomerValues
     {
         $rest = $cause === null ? '' : trim(preg_replace('/^Not issued yet\.?/', '', $cause));
         return Value::state(State::NotIssuedYet, Reader::Customer, self::sentence($rest));
-    }
-
-    /** A History word as a State. In progress names a tone, not a state: a change waiting on the registrar reads Checking.
-     * Done reads Completed and Unreadable reads Couldn't read (DESIGN.md Panels, merged words). Null for a word with no state. */
-    public static function step(string $word): ?State
-    {
-        $merged = ['In progress' => State::Checking, 'Done' => State::Completed, 'Unreadable' => State::CouldntRead];
-        if (isset($merged[$word])) { return $merged[$word]; }
-        foreach (State::cases() as $state) { if ($state->label() === $word) { return $state; } }
-        return null;
     }
 
     /** A reason line is a sentence; one that is empty or reads as a word is left out. */

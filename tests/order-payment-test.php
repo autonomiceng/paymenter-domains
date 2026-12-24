@@ -90,7 +90,7 @@ storefrontViews();app('view')->getFinder()->flush();
 // One word and one treatment on the list and the page.
 $summary=static fn(array $order)=>new DomainSummary('order.example',null,'managed','domain.registration.unknown',[],DomainSummaryStrings::all(),...[
     'expiry'=>null,'expiryPrecision'=>null,'expirySource'=>null,'renewalPrice'=>null,'urls'=>['detail'=>'/domains/1','support'=>'/tickets/create'],'order'=>$order,'expiryWaits'=>'registration']);
-$owned=static fn(array $order)=>new OwnedDomain('order.example','Pending registration','warn',null,'',null,['show'=>'/domains/1'],[],[],[],[],false,order:$order);
+$owned=static fn(array $order)=>new OwnedDomain('order.example','Pending registration','warn',null,'',null,['show'=>'/domains/1'],[],[],[],false,order:$order);
 $paid=['state'=>'paid','kind'=>'registration'];
 $detail=static function(Operation $op)use($owners):array{
     storefrontViews();app('view')->getFinder()->flush();
@@ -120,11 +120,10 @@ foreach ([$new('payment-processing-placeholder.com',false),$new('payment-transfe
     same(['under_review',true,[]],[$held['status']['state'],isset($held['notice']),array_intersect(['pay','cancel_order','due'],array_keys($held))],'A held order shows the check without requesting payment');
 }
 $renewalBill=$invoice('pending');$url=route('invoices.show',$renewalBill);
-$renewal=new OwnedDomain('renew.example','Active','ok','2027-10-20','On',null,['show'=>'/domains/1'],[],[],[],[],false,
-    invoiceLink:['name'=>'INV-11','url'=>$url,'status'=>'pending','action'=>'pay'],renewNow:['invoice'=>$url],
-    history:[['number'=>'INV-11','status'=>'Unpaid','url'=>$url,'date'=>'2027-09-25']]);
+$renewal=new OwnedDomain('renew.example','Active','ok','2027-10-20','On',null,['show'=>'/domains/1'],[],[],[],false,
+    invoiceLink:['name'=>'INV-11','url'=>$url,'status'=>'pending','action'=>'pay'],renewNow:['invoice'=>$url]);
 $page=domainPage(view('domains::show',['domain'=>$renewal])->render());
-same([[route('invoices.show',['invoice'=>$renewalBill,'pay'=>1])],[$url],[$url]],[$page['pay']['links'],$page['invoice']['links'],$page['history'][0]['links']],'Only Pay opens the payment dialog for a renewal');
+same([[route('invoices.show',['invoice'=>$renewalBill,'pay'=>1])],[$url]],[$page['pay']['links'],$page['invoice']['links']],'Only Pay opens the payment dialog for a renewal');
 $list=DomainListRow::expires($summary($paid));
 same($list,DomainPage::expires($owned($paid),$summary($paid),'/tickets/create'),'List and page share Expires');
 same($list,DomainPage::expires($owned($paid),null,'/tickets/create'),'The page says the same with no summary');
@@ -167,7 +166,7 @@ same(['Complimentary','Complimentary'],[\Paymenter\Extensions\Servers\Domains\Mo
 same('$10.99 / year',DomainListRow::renewal($priced(['state'=>'active'],'$10.99'))['note'],'The paid renewal shows its annual rate');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create'),$notice['action'],'Paid notice says how to reach us');
 // Work that is ours reads blue; amber is for a step the customer owns. The Off switch is the reason we give first.
-$held=static fn(int|string|null $refused,?string $line=DomainPage::READ_BLOCKS,bool $team=true)=>new OwnedDomain('held.example','Active','good',null,'',null,['show'=>'/domains/1'],[],[],[],['contacts'=>['recordCheckHeld'=>$team]],false,changesUnavailable:$refused!==null,changesRefused:$refused,recordNotice:$line);
+$held=static fn(int|string|null $refused,?string $line=DomainPage::READ_BLOCKS,bool $team=true)=>new OwnedDomain('held.example','Active','good',null,'',null,['show'=>'/domains/1'],[],[],['contacts'=>['recordCheckHeld'=>$team]],false,changesUnavailable:$refused!==null,changesRefused:$refused,recordNotice:$line);
 // A failed read has a line only while it stops a change, and the ticket only when our team must restart it.
 same(null,DomainPage::notice($held(null,null),'/tickets/create'),'A failed read that blocks no change has no line, even when it needs our team');
 same(['tone'=>'prog','text'=>DomainPage::READ_BLOCKS,'action'=>null],DomainPage::notice($held(null,team:false),'/tickets/create'),'A read that retries by itself offers no ticket');
@@ -199,27 +198,7 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
 $transferCredit=$credited('payment-credit-fee-placeholder.com','transfer','transfer_fee_absorbed','transfer_rejected');
 same(['credited',0,1200,0],$transferCredit['money'],'The rejected transfer page shows the recorded credit amount');
 
-// History: a Failed row has a reason and a next step, and every row can show its date.
-$failure=new ReflectionMethod(OwnedDomains::class,'failure');
-same('The registrar did not take this change.',$failure->invoke(null,$op(['safe_code'=>'management_provider_refused'])),'Refused change');
-same('The registrar did not take this change. The customer can try again.',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('management_provider_refused'),'Staff read the same sentence');
-same('Not sent. Nothing changed at the registrar.',$failure->invoke(null,$op(['state'=>'rejected','safe_code'=>'management_unconfirmed','policy'=>['management'=>['action'=>'nameservers']]])),'Customers read the staff line for a change that never went out');
-same('We couldn’t make this change.',$failure->invoke(null,$op(['safe_code'=>'anything_else'])),'Any other failure still gets a reason');
-$domain=new OwnedDomain('order.example','Active','ok',null,'',null,['show'=>'/domains/1'],[['label'=>'Nameservers','state'=>'Failed','date'=>'2026-10-27','note'=>'The registrar refused this change.','retry'=>true],['label'=>'Contacts','state'=>'Under review','date'=>'2026-10-20']],[],[],[],false);
-$table=storefrontDom(view('domains::partials.activity',['domain'=>$domain])->render());
-$steps=$table->query('//ol[@class="domains-trace"]/li');
-$word=fn($li)=>trim($table->query('./span[last()]',$li)->item(0)->textContent);
-expect(str_contains($norm($steps->item(0)->textContent),'The registrar refused this change. Try again. Still stuck? Contact support')&&$word($steps->item(0))==='Failed','Failed step shows reason and next step');
-same('Under review',$word($steps->item(1)),'Other steps end in their word');
-// Without Edit, the customer is told to ask us, never to try again.
-$noEdit=storefrontDom(view('domains::partials.activity',['domain'=>new OwnedDomain('order.example','Active','ok',null,'',null,['show'=>'/domains/1'],[['label'=>'Contacts','state'=>'Failed','date'=>'2026-10-27','note'=>'Not sent. Nothing changed at the registrar.','retry'=>false]],[],[],[],false)])->render());
-$step=$norm($noEdit->query('//ol[@class="domains-trace"]/li')->item(0)->textContent);
-expect(str_contains($step,'Not sent. Nothing changed at the registrar.')&&!str_contains($step,'Contact support')&&!str_contains($step,'Try again'),'History only says what happened to a failed change the customer can\'t send again');
 $row=['id'=>75,'pending'=>false,'text'=>'Not sent. Nothing changed at the registrar.'.Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::TRY_AGAIN];
 same('Not sent. Nothing changed at the registrar. Contact support to make this change.',OwnedDomains::askUs($row,false)['text'],'The row under a setting without Edit asks them to contact us');
 same($row,OwnedDomains::askUs($row,true),'With Edit, the row keeps Try again');
-$done=storefrontDom(view('domains::partials.activity',['domain'=>new OwnedDomain('order.example','Active','ok',null,'',null,['show'=>'/domains/1'],[['label'=>'Renewal','state'=>'Cancelled','date'=>'2026-10-27','note'=>'We added $1.00 to account credit.']],[],[],[],false)])->render());
-$step=$norm($done->query('//ol[@class="domains-trace"]/li')->item(0)->textContent);
-expect(str_contains($step,'We added $1.00 to account credit.')&&!str_contains($step,'Contact support')&&!str_contains($step,'Try again'),'A settled note asks for nothing more');
-same(2,$table->query('//ol[@class="domains-trace"]/li[.//time]')->length,'Both steps show a date');
 $nativeSuccessful=true;echo "Order payment checks passed.\n";

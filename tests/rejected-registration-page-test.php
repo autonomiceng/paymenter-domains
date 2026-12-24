@@ -5,7 +5,7 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainPage, Missing, OwnedDomain};
 
 storefrontViews();
-$owned=static fn(string $reason,string $renewal)=>new OwnedDomain(...['rejected.example','Failed','bad',null,$renewal,null,['show'=>'/domains/1'],[],[],[],[],false,'statusReasonKey'=>$reason]);
+$owned=static fn(string $reason,string $renewal)=>new OwnedDomain(...['rejected.example','Failed','bad',null,$renewal,null,['show'=>'/domains/1'],[],[],[],false,'statusReasonKey'=>$reason]);
 foreach(['registration_rejected'=>false,'transfer_stays'=>true] as $reason=>$stays){
     $slots=domainPage(view('domains::management.owner-slots',['domain'=>$owned($reason,'On'),'support'=>'/tickets/create'])->render());
     same([],array_keys($slots),$reason.': no expiry, no invoice and nothing to fill in');
@@ -13,7 +13,7 @@ foreach(['registration_rejected'=>false,'transfer_stays'=>true] as $reason=>$sta
     same(['failed','/tickets/create',$stays],[$notice['state']->value,$notice['action']['url'],DomainPage::stays($owned($reason,''))!==null],$reason.': the way on, and a transfer says what it leaves');
 }
 // A domain still waiting for its first expiry keeps the existing Missing line.
-same(true,DomainPage::expires(new OwnedDomain('waiting.example','Active','ok',null,'',null,['show'=>'/domains/1'],[],[],[],[],false),null,'/tickets/create')['missing'],'Other missing expiries are unchanged');
+same(true,DomainPage::expires(new OwnedDomain('waiting.example','Active','ok',null,'',null,['show'=>'/domains/1'],[],[],[],false),null,'/tickets/create')['missing'],'Other missing expiries are unchanged');
 
 \Paymenter\Extensions\Servers\Domains\Installation\FoundationSchema::install();\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema::install();
 class RejectedPageGateway extends \App\Classes\Extension\Gateway {

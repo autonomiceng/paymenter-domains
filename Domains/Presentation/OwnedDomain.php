@@ -25,7 +25,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * redemption: only a restore is possible, so the page shows that fee instead of the renewal rows.
  * invoiceLink: the pending order invoice or this expiry's renewal invoice in any status, redemption included: its name, url, payment status, the customer's action (DomainStates::renewalInvoice) and what is left to pay.
  * complimentary: we fund this domain's renewals, whatever renewalPrice says; false while setup is pending.
- * events: what happened to the domain, for History (OwnerEvents).
+ * history: what happened to the domain (Holding\History\DomainHistory).
  * renewNow: eligible owner renewal request: url, terms and last request date
  * (order_by, Y-m-d), or only invoice for this cycle's issued pending invoice, or only status
  * (cancelled, paid or review) when this cycle can be neither requested nor paid, independent of new-request switches; otherwise empty.
@@ -35,12 +35,6 @@ final readonly class OwnedDomain
 {
     public function __construct(public string $name, public string $status, public string $tone,
         public ?string $expiry, public string $renewal, public ?string $renewalPrice,
-        public array $actions, public array $progress, public array $setup, public array $transfer,
-        public array $management, public bool $testEnvironment, public bool $changesUnavailable = false, public ?string $renewalDue = null, public bool $setupPending = false, public array $history = [], public array $events = [], public array $renewalInvoice = [], public array $renewNow = [], public ?string $renewalOff = null, public array $autoRenew = [], public ?string $statusReason = null, public bool $demo = false, public bool $syncPaused = false, public ?int $daysLeft = null, public ?array $owner = null, public array $order = [], public bool $autoPay = false, public bool $dnsCorrection = false, public int|string|null $changesRefused = null, public ?string $serviceStatus = null, public ?string $rejectedAcquisition = null, public bool $invoicesScheduled = true, public ?bool $autoPayCovers = null, public ?string $autoPayMethod = null, public bool $autoPayAccount = false, public bool $departureSuspected = false, public ?string $dnsNotice = null, public ?string $recordNotice = null, public bool $renewalPastDue = false, public ?string $restoreFee = null, public bool $redemption = false, public array $invoiceLink = [], public bool $complimentary = false, public ?string $registrar = null, public ?string $renewBy = null, public ?string $statusReasonKey = null, public array $verification = []) {}
-    public function historySteps(): array
-    {
-        $rows = array_map(fn ($row) => [...$row, 'moment' => true], [...$this->events, ...$this->progress]);
-        $named = array_column(array_column($rows, 'invoice'), 1);
-        return collect($rows)->concat(array_filter($this->history, fn ($bill) => !in_array($bill['url'], $named, true)))->sortByDesc(fn ($row) => strtotime($row['date'] ?? '') ?: PHP_INT_MIN)->values()->all();
-    }
+        public array $actions, public array $setup, public array $transfer,
+        public array $management, public bool $testEnvironment, public bool $changesUnavailable = false, public ?string $renewalDue = null, public bool $setupPending = false, public array $history = [], public array $renewalInvoice = [], public array $renewNow = [], public ?string $renewalOff = null, public array $autoRenew = [], public ?string $statusReason = null, public bool $demo = false, public bool $syncPaused = false, public ?int $daysLeft = null, public ?array $owner = null, public array $order = [], public bool $autoPay = false, public bool $dnsCorrection = false, public int|string|null $changesRefused = null, public ?string $serviceStatus = null, public ?string $rejectedAcquisition = null, public bool $invoicesScheduled = true, public ?bool $autoPayCovers = null, public ?string $autoPayMethod = null, public bool $autoPayAccount = false, public bool $departureSuspected = false, public ?string $dnsNotice = null, public ?string $recordNotice = null, public bool $renewalPastDue = false, public ?string $restoreFee = null, public bool $redemption = false, public array $invoiceLink = [], public bool $complimentary = false, public ?string $registrar = null, public ?string $renewBy = null, public ?string $statusReasonKey = null, public array $verification = []) {}
 }

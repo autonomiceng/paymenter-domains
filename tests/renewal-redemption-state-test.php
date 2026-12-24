@@ -129,7 +129,7 @@ foreach(['refund','replacement'] as $action){
     expect(str_contains($row,DomainPage::INVOICE['returned'])&&str_contains($row,$amount),'After '.$action.' the page shows the renewal cancelled and the amount returned: '.$row);
     $note=Labels::requestStatus($op->fresh())['reason'];
     expect(str_contains($row,$note)&&str_contains($note,$amount),'Staff read the same words');
-    same(1,count(array_filter($owners->present($d->fresh())->progress,static fn($entry)=>($entry['note']??null)===$note)),'So does History');
+    same(1,count(domainHistory($d,kind:'refund')),'History has the refund');
     same(false,$listed(),'The Domains list no longer says under review');
 }
 // The refund alone closes the old renewal for a restore, so take the decision for another renewal away again.

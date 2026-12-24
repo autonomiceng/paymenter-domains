@@ -51,7 +51,7 @@ DB::table('domains_operations')->where('id',$renewal->id)->delete();
 
 // History names the staff member, and the customer sees Staff.
 Livewire::actingAs($actor)->test(RequestsRelationManager::class,['ownerRecord'=>$d->fresh(),'pageClass'=>ViewDomain::class])->assertSee('Sam Support');
-$row=collect($owners->present($d->fresh())->progress)->firstWhere('label','Nameservers');same('Staff',$row['by']??null,'Customer history says Staff');
+same(['Support'],array_unique(array_column(domainHistory($d,\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer,'nameservers'),'who')),'Customer history says Support');
 
 // Lock: the owner's warning and the same request.
 $lock = $open('Transfer lock','lock')->assertMountedActionModalSee(ManagementForms::lockRisk($d->domain));

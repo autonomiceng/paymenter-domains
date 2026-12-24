@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 storefrontViews();
 $now=new DateTimeImmutable('2026-11-07T12:00:00+00:00');
 $d=new Domain(['id'=>73,'domain'=>'new-placeholder.com','status'=>'active','registrar_key'=>'enom','server_id'=>1,'authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64),'observation'=>[]]);
-$page=new OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-07',renewal:'On',renewalPrice:'$10.99',actions:['show'=>'/domains/73'],progress:[],setup:[],transfer:[],management:['lock'=>['label'=>'Transfer lock','state'=>null,'actions'=>[]]],testEnvironment:true);
+$page=new OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-07',renewal:'On',renewalPrice:'$10.99',actions:['show'=>'/domains/73'],setup:[],transfer:[],management:['lock'=>['label'=>'Transfer lock','state'=>null,'actions'=>[]]],testEnvironment:true);
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 // The first registrar read is real queued work for this holding.
@@ -40,7 +40,7 @@ $html=view('domains::show',['domain'=>$initial,'summary'=>null])->render();
 expect(storefrontDom($html)->query('//*[contains(concat(" ",normalize-space(@class)," ")," domains-missing ")]')->length===0,'Initial domain page has no Missing marks, including transfer lock');
 expect(!str_contains(strip_tags($html),'No registrar read is queued.'),'Customers do not see staff queue instructions');
 // A row that says Checking has nothing current to change: its action is shown turned off until the read finishes.
-$lockPage=new OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-07',renewal:'On',renewalPrice:'$10.99',actions:['show'=>'/domains/73'],progress:[],setup:[],transfer:[],
+$lockPage=new OwnedDomain(name:$d->domain,status:'Active',tone:'ok',expiry:'2027-11-07',renewal:'On',renewalPrice:'$10.99',actions:['show'=>'/domains/73'],setup:[],transfer:[],
     management:['lock'=>['label'=>'Transfer lock','state'=>null,'url'=>'/domains/73/lock','actions'=>['lock'=>'/domains/73/lock']],
         'nameservers'=>['label'=>'Nameservers','current'=>['ns1.example.net','ns2.example.net'],'url'=>'/domains/73/nameservers','actions'=>['nameservers'=>'/domains/73/nameservers']]],testEnvironment:true);
 $checkingPage=domainPage(view('domains::show',['domain'=>RecordFamilies::owner($lockPage,$facts),'summary'=>null,'keys'=>['lock'=>'fixture-key','nameservers'=>'fixture-key']])->render());

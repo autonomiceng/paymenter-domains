@@ -24,6 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, OwnerFormValidation, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 // A middle change that used its five unsent tries keeps the editor after a settings change, and a fresh save finishes the rest.
 $caa['address']='1:future:ca.example.com';
 $setup('dns-form',[$a,$txt,$caa,$srv]);
@@ -111,7 +112,10 @@ same('succeeded',$drive()->state,'Staff can edit CAA');
 expect(in_array('128:iodef:mailto:staff@example.com',array_column($wire->records,'address'),true),'Staff preserve flags and tag');
 $dnsSend(['key'=>$dnsKey('CAA','mailto:staff@example.com'),'do'=>'delete']);same('succeeded',$drive()->state,'CAA deleted');
 same([['dnsAddRecord','dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],[$caa]],[$wire->writes,array_values(array_filter($wire->records,fn($r)=>$r['type']==='CAA'))],'Only the chosen CAA changed');
-same([[['deleted','CAA','']],[['edited','CAA','']],[['edited','CAA','']],[['added','CAA','']]],array_column(array_slice($owners->present($d->fresh())->progress,0,4),'changed'),'History keeps what each request changed, newest first');
+$told=array_slice(domainHistory($d,Reader::Customer,'dns'),0,4);
+$change=static fn($e)=>array_map(static fn($r)=>$r===null?null:[$r['type'],$r['flags'],$r['tag'],$r['value']],$e['facts']['records'][0]);$caaRow=static fn($to)=>['CAA','128','iodef',$to];
+same([[$caaRow('mailto:staff@example.com'),null],[$caaRow('mailto:admin@example.com'),$caaRow('mailto:staff@example.com')]],array_map(fn($e)=>array_map(fn($r)=>$r===null?null:array_map('strval',$r),$change($e)),array_slice($told,0,2)),'History has each record before and after, newest first');
+same([false,true],array_map(fn($e)=>$e['facts']['records'][0][0]===null,array_slice($told,2)),'The first save added a record');
 // A valid save that changes a saved row's type sends that row as new, with the registrar default TTL; other rows stay.
 $rows=$form();$i=array_search('TXT',array_column($rows,'type'),true);expect($i!==false,'A saved TXT row is on the form');
 $others=array_values(array_filter($wire->records,fn($r)=>$r['type']!=='TXT'));$sent=count($wire->writes);$count=$d->operations()->count();
@@ -139,7 +143,7 @@ same([['CNAME'],$words(),null],$seen(['sent'=>$op->id]),'The new record waits in
 Cache::flush();$management->run($op->id,$driver);same([['CNAME'],$words(),null],$seen(),'The old record went and the new one still waits');
 $stop=function()use(&$op,$wire,$clock,$management,&$driver):void{$wire->fault='missing';for($round=0;$round<8&&$op->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}$wire->fault='';};$stop();
 same(['management_preparation_failed',['dnsDeleteRecord']],[$op->fresh()->safe_code,$wire->writes],'The second change was never sent');
-same([['deleted','A','shop']],$owners->present($d->fresh())->progress[0]['changed'],'History names only the change that was made');
+same('err',domainHistory($d,Reader::Customer,'dns')[0]['tone'],'A save that stopped half way is not done');
 same([[],'',[null,['type'=>'CNAME','name'=>'shop','value'=>'example.net'],'save left']],$seen(['sent'=>$op->id]),'The list is the registrar’s, and the form adds what is missing');
 // Another type that can stand beside the old one goes in first. When only the delete is left, the old record is the one that comes back.
 $dnsSend(['record'=>['type'=>'A','name'=>'shop','value'=>'192.0.2.8']]);Cache::flush();$management->run($latest()->id,$driver);

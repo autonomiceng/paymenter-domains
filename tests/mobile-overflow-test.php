@@ -19,7 +19,7 @@ expect(preg_match('/-placeholder(?:-[0-9]+)?\\.com\\z/', $name) === 1, 'Mobile l
 $summary = new DomainSummary($name, null, 'managed', 'domain.registration.platform',
     ['domain.active'], DomainSummaryStrings::all(), '2027-01-15', 'date', null, null, ['detail'=>'/domains/1', 'support'=>'/tickets/create']);
 $domain = new OwnedDomain($name, 'Active', 'ok', '2027-01-15', 'On', '$14.00',
-    ['show'=>'/domains/1', 'setupSave'=>'/domains/1/setup', 'codeSave'=>'/domains/1/code'], [],
+    ['show'=>'/domains/1', 'setupSave'=>'/domains/1/setup', 'codeSave'=>'/domains/1/code'],
     ['required'=>false, 'contacts'=>false, 'nameservers'=>true, 'privacy'=>false, 'defaults'=>false, 'maxNameservers'=>12],
     ['open'=>true, 'received'=>false, 'paid'=>false, 'phase'=>'editing', 'deadline'=>null, 'unchecked'=>false], [], false);
 $search = storefrontData();

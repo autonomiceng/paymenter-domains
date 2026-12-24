@@ -82,12 +82,12 @@ final class OwnerRecords
         $asked=array_map(DnsRecord::row(...),$management['input']['records']);$without=fn($rows,$others)=>array_values(array_filter($rows,fn($row)=>!in_array($row,$others,true)));
         return [$without($saved,$asked),$without($asked,$saved),false];
     }
-    /** What a DNS request made of steps changed: each confirmed record as added, edited or deleted, with its type and the name in front of the domain. */
+    /** What a DNS request made of steps changed: each confirmed record as it was and as it is, null where it was added or deleted. */
     public static function changes(Operation $op,Domain $d,$operations): array
     {
         return ManagementSequence::steps($op,$operations)->filter(fn(Operation $step)=>$step->state==='succeeded'&&ManagementEvidence::resolved($step,$d))->map(function(Operation $step): array {
-            ['before'=>$old,'after'=>$new]=$step->policy['management']['input']['delta']+['before'=>null,'after'=>null];$row=DnsRecord::row(RegistrarRegistry::dnsFields($new??$old));
-            return [$old?($new?'edited':'deleted'):'added',$row['type'],DnsRecord::owner($row)];
+            ['before'=>$old,'after'=>$new]=$step->policy['management']['input']['delta']+['before'=>null,'after'=>null];
+            return array_map(static fn($r)=>$r?DnsRecord::row(RegistrarRegistry::dnsFields($r)):null,[$old,$new]);
         })->values()->all();
     }
     /** The lists and a form's source indexes use the same order; evidence digests keep their canonical order. */

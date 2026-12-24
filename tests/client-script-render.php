@@ -14,7 +14,7 @@ storefrontViews();
 $out = $argv[1];
 expect(is_dir($out), 'Output directory required');
 $domain = new OwnedDomain('example.com', 'Active', 'ok', '2027-10-01', 'On', '$14.00',
-    ['show' => '/domains/1'], [], ['contacts' => false, 'required' => false], [], [], false);
+    ['show' => '/domains/1'], ['contacts' => false, 'required' => false], [], [], false);
 $registration = storefrontData();
 $registration['endings'][] = [...$registration['endings'][0], 'tld' => 'test'];
 // The typed name fails once, then offers 1 to 3 years; one suggestion is available, one taken and one never answers.

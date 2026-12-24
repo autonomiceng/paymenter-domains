@@ -350,6 +350,7 @@ $excluded=[
     'RequestOffers.php'=>['payment','code'], // What the customer still owes, not request safe_code.
     'DomainSheet.php'=>['glue','glue_add','hosting','support'], // Row actions, not request safe_code.
     'RecordFamilies.php'=>['hosting','other','ours'], // Whose nameservers answer (dnsHost), read by the rows and never shown.
+    'DomainHistory.php'=>['done','held','queued','refused','review','sent','unconfirmed'],'HistoryWords.php'=>['added','deleted','edited','held'], // How a request stands and what it did to a record, worded by HistoryWords.
     'DnsFacts.php'=>['unconfirmed'], // How a save ended, worded by the DNS form.
     'RegistrarCheck.php'=>['scheduled'], // Booked status check reason, worded by RegistrarCheck::words.
     'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by TLDs for sale.
