@@ -6,7 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{CapturedChar
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationWork;
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerPorts};
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
@@ -20,6 +21,8 @@ final readonly class StaffOperations
     public function __construct(private Clock $clock) {}
     public function run(User $actor,int $domain,int $operation,string $action,string $ticket,string $reason): void
     {
+        // No check is sent while the registrar refuses the login, so this one spends neither its ticket nor a counted read.
+        if(in_array($action,['recheck','resume_reads'],true)&&AccountReadBudget::loginRefused((int)\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($operation)->server_id)!==null){throw new LoginRefused;}
         $r=new StaffOperationReview((int)$actor->id,$domain,$operation,$action,$ticket,$reason,$this->clock);
         switch($action){
             case 'approve_charge': $r->local(fn($op,$l)=>CapturedChargeReview::approve($op,$l,app(AccountBindings::class),$this->clock));break;

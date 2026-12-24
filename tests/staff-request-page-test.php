@@ -9,6 +9,8 @@ require_once __DIR__.'/Support/management-attempts.php';
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations, ViewOperation};
+use Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -106,6 +108,12 @@ $page->assertSee('Open account')->assertSeeHtml(e(Paymenter\Extensions\Servers\D
     ->assertDontSee('Domain not found')->assertDontSee('No time recorded')->assertDontSee('Review actions')->assertDontSee('Saved evidence')->assertDontSee('Request type')->assertDontSee('Customer credit');
 $page->assertActionHidden('release')->assertActionHidden('refund')->assertActionHidden('hold');
 same(['recheck'],array_values(array_filter(['recheck','resume_reads'],fn($a)=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers::relevant($a,$heldOp->fresh()))),'One Check status at a time');
+// Check status while the registrar refuses the account's login names the account to fix, with a link.
+$login=['server_id'=>$heldOp->server_id,'account_fingerprint'=>$heldOp->account_fingerprint];DB::table('domains_read_budgets')->insert([...$login,'window_at'=>0,'leases'=>'[]','login_refused'=>LoginRefused::KEY]);
+$check=collect(OperationActions::make($heldOp->fresh(),'synthetic-stamp'))->first(static fn($action)=>$action->getName()==='recheck');fixtureNotifications();($check->getActionFunction())([]);
+$said=collect(fixtureNotifications())->sole()['body'];
+expect($said===RegistrarFacts::refusedLoginHelp((int)$heldOp->server_id)&&str_contains($said,e((string)RegistrarFacts::accountUrl($heldOp->server_id))),'Check status links the account to fix: '.$said);
+DB::table('domains_read_budgets')->where($login)->delete();
 // Each account cause names its own fix; provider evidence keeps release hidden.
 $links=[];
 same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$active->server_id]),Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::for($active)['Registrar']['url'],'Registrar row opens that account');

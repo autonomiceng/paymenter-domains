@@ -11,7 +11,8 @@ final class RegistrarResult implements \JsonSerializable
 
     public function __construct(public readonly Outcome $outcome, public readonly ?int $code = null,
         #[\SensitiveParameter] array $data = [], public readonly ?RejectionScope $scope = null,
-        public readonly ReplyState $replyState = ReplyState::Interrupted, public readonly ?string $cause = null)
+        public readonly ReplyState $replyState = ReplyState::Interrupted, public readonly ?string $cause = null,
+        public readonly ?string $loginRefused = null)
     {
         $this->payload = new \SensitiveParameterValue($data);
     }

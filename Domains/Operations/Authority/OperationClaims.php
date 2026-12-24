@@ -486,14 +486,14 @@ final class OperationClaims
         return $facts;
     }
 
-    /** Retry only an exact live, unsealed local-capacity refusal; retain the original claim identity. */
-    public function defer(Operation $claimed): Operation
+    /** Retry only an exact live, unsealed local-capacity refusal; retain the original claim identity. A refused login uses no try. */
+    public function defer(Operation $claimed, bool $counted = true): Operation
     {
         if(BalanceRetries::active($claimed)){return $this->finish($claimed,holdReason:'write_rate_limited');}
-        return $this->locked((int)$claimed->id,function($op, $domain)use($claimed):Operation {
+        return $this->locked((int)$claimed->id,function($op, $domain)use($claimed,$counted):Operation {
             $worker = AcquisitionAttempt::lockedClaim($op, $claimed);
             if (!$worker || !AcquisitionRetryProof::unsealed($op)) { return $op; }
-            $deferrals = count($op->acquisitionAttempt()?->history()['capacity_deferrals'] ?? []);
+            $deferrals = $counted ? count($op->acquisitionAttempt()?->history()['capacity_deferrals'] ?? []) : 0;
             $op->setRelation('domain', $domain);
             $savedContact = ContactProfileHold::savedForRecovery($op, true) !== null;
             $continuation = AcquisitionResult::continuation($op, true);
@@ -502,13 +502,13 @@ final class OperationClaims
                 || !Operations::claimLive($op, $now)) { return $op; }
             $release = $deferrals >= 6
                 ? $this->attempts->releasePreSeal($claimed->acquisitionWorker)
-                : $this->attempts->deferClaim($claimed->acquisitionWorker);
+                : $this->attempts->deferClaim($claimed->acquisitionWorker, $counted);
             if ($release !== Transition::Applied) { return $op; }
             $op->reloadAcquisitionAttempt();
             $window = $continuation->window;
             $fits = $window?->fits($now) === true;
             Operations::apply($op, OperationEvent::Defer,
-                ['safe_code' => $window === null ? 'claim_authority_invalid' : ($fits ? 'write_rate_limited' : $window->blockedReason($now))],
+                ['safe_code' => $window === null ? 'claim_authority_invalid' : ($fits ? ($counted ? 'write_rate_limited' : null) : $window->blockedReason($now))],
                 $fits && $deferrals < 5 ? 'queued' : 'held');
             if ($op->state === 'held') {
                 if ($window && !$fits && BalanceRetries::active($op)) {

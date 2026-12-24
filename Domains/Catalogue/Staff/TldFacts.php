@@ -192,9 +192,11 @@ final class TldFacts
     /** Change registrar needs both rights, so registrar hints name it only to staff who can use it. */
     public static function canChangeSeller(): bool
     {return Staff::can(Staff::POLICY)&&Staff::can(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::permission('seller'));}
-    public static function fixText(string $reason,?bool $changeSeller=null):string
+    /** With $tld, Change registrar is the fix only where another account can sell it. */
+    public static function fixText(string $reason,?bool $changeSeller=null,?Tld $tld=null):string
     {
         if(self::needsNameservers($reason)){return \Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::fix(Staff::canEditDefaultDns());}
+        if($tld!==null&&self::unsupported($reason)&&!TldRegistrar::alternative($tld,$seller=self::sellerId($tld->tld))){return TldRegistrar::none($seller!==null);}
         if(self::unsupported($reason)){return ($changeSeller??self::canChangeSeller())?self::SELL_ELSEWHERE:self::ASK_SELLER;}
         return $reason===self::NO_SELLER&&!($changeSeller??self::canChangeSeller())?self::ASK_SELLER:(self::FIXES[$reason]??'');
     }
@@ -356,10 +358,9 @@ final class TldFacts
         'catalogue_evidence_invalid'=>'Registrar returned prices for terms this account does not support',
         'catalogue_call_capacity'=>"Our call limit cannot cover the price sync",
         'catalogue_import_failed'=>"Couldn't save the new prices",'catalogue_interrupted'=>'Sync stopped before it finished'];
-    /** Price-read failures staff must fix, each with its next step. We retry every other failure automatically. */
+    /** Price-read failures staff must fix, each with its next step, or none where the account page's own notice has it. We retry every other failure automatically. */
     public const SYNC_STEPS=['account_unavailable'=>'Check this registrar account on Registrars.',
-        'binding_mismatch'=>'Use More, then Edit API credentials.','configuration_unverified'=>'Use More, then Edit API credentials.',
-        'catalogue_reader_unavailable'=>'Use More, then Edit API credentials.',
+        'binding_mismatch'=>'','configuration_unverified'=>'','catalogue_reader_unavailable'=>'',
         'encryption_unavailable'=>'Ask your site admin to check the encryption key.',
         'catalogue_acceptance_unavailable'=>'Open What you sell and save it for this account.',
         'catalogue_evidence_invalid'=>'Open What you sell and check the terms for this account.',

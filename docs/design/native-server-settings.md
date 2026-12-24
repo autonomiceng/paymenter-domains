@@ -3,7 +3,7 @@
 Registrar credentials and their verification digest stay in Paymenter's native encrypted
 server settings. The Registrars page verifies the supplied account identity before saving;
 rotations must match the retained registrar, environment and account fingerprint. A
-successful save pauses processing until staff deliberately resume it. No migration or
+successful save leaves Orders as staff left them; a new account starts with Orders off. No migration or
 second credential store is introduced.
 
 ## Accepted native access
@@ -34,7 +34,7 @@ account before resuming. Disabled-server health instead directs staff to re-enab
 server. A fresh live account has no staff action to bind its site in this release, so
 processing stays off. A mismatched live site requires the installation administrator to
 restore the original site configuration. Positively verifying a different account
-cannot repurpose the retained binding. Same-account recovery preserves that fingerprint and pauses processing.
+cannot repurpose the retained binding. Same-account recovery preserves that fingerprint and leaves Orders as staff left them.
 
 The Balance facts validate the current configuration locally before showing a cached
 amount. An unavailable configuration hides the amount, names the cause and

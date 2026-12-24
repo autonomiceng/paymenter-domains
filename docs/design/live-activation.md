@@ -43,7 +43,8 @@ Transfer history is required when selected; neither registrar requires a pilot r
 
 NameSilo checks the current [local enrollment](local-account-binding.md) and credential revision without
 reading a default contact or asserting provider account identity. Its receipts
-also bind the credential revision and deployment configuration/runtime revision;
-key rotation and relevant configuration changes stale receipts and displayed
-reviews. Saved choices remain readable so withdrawal works with missing evidence.
+also bind the deployment configuration/runtime revision; relevant configuration
+changes stale receipts and displayed reviews. A new key for the account keeps its
+receipt, as it keeps Orders, and only stales a displayed review. Work that began
+with the old key still stops before it sends. Saved choices remain readable so withdrawal works with missing evidence.
 A synthetic receipt test proves local policy only.

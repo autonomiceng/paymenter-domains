@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\StaffAlert;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -29,8 +29,8 @@ final readonly class RegistrarBalances
     {
         OperationClaims::outside();
         $binding=AccountBindings::binding($account);
-        // TEST remains manual-only. Live reads need the reviewed account/site deployment, not a write opt-in.
-        if(TestCatalogue::testDeployment($binding)||($account->registrar_key==='enom'&&$account->environment==='live'&&!EnomLive::enabled($binding,'catalogue'))){return;}
+        // TEST remains manual-only, except after a refused login: once a day until a read passes. Live reads need the reviewed account/site deployment, not a write opt-in.
+        if(TestCatalogue::testDeployment($binding)&&!AccountReadBudget::balanceUnseen($account)||($account->registrar_key==='enom'&&$account->environment==='live'&&!EnomLive::enabled($binding,'catalogue'))){return;}
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(25)){return;}
         $claimedUntil=AccountReadBudget::claimBalance($account,'daily_due_at',$this->clock,86400);
         if($claimedUntil!==null&&$this->read($account,'daily',RequestOrigin::Background)==='rate_limited'){
@@ -44,13 +44,14 @@ final readonly class RegistrarBalances
         try{$reader=RegistrarRegistry::settings($binding)->balanceReader($this->bindings,$account);}
         catch(\Throwable){BalanceReads::record($binding,null,$this->clock->now(),$source,'configuration_unavailable');return 'configuration_unavailable';}
         if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(25)){return 'rate_limited';}
-        $c=new RequestContext($binding,$origin,$this->clock->now()->modify('+25 seconds'),new RequestBudget(1),$this->clock,$this->limiter);
+        $c=new RequestContext($binding,$origin,$this->clock->now()->modify('+25 seconds'),new RequestBudget(1),$this->clock,$source==='daily'?AccountReadBudget::loginCheck($this->limiter):$this->limiter);
         $remaining=$c->budget->remaining();
         try{
             // Reserve the same per-login wire limiter used by the existing driver reads.
             $r=$c->withReservedWire(fn () => LiveReservations::forConsumer($source === 'manual' ? \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Staff : \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer::Balance, fn () => BalanceReads::read($reader,$c,$source)));
-            return $r->evidence()->balance&&$r->disposition===Disposition::Accepted?'refreshed':'read_failed';
-        }catch(\Throwable $e){if($e instanceof EnomTestCallLimit){return 'test_call_refused';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
+            if(!$r->evidence()->balance||$r->disposition!==Disposition::Accepted){return 'read_failed';}
+            AccountReadBudget::saveLoginRefused($binding,null);return 'refreshed';
+        }catch(\Throwable $e){if($e instanceof EnomTestCallLimit){return 'test_call_refused';}if($e instanceof LoginRefused){return 'read_failed';}if($e instanceof ReadDeferred){return 'rate_limited';}BalanceReads::recordRead($binding,$c,$remaining,$source,error:$e);return 'read_failed';}
     }
     public static function fundsUrl(string $registrar,string $environment): string
     {
@@ -58,21 +59,22 @@ final readonly class RegistrarBalances
         $namesilo=$environment==='live'?\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Live:\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox;
         return match($registrar){'enom'=>'https://cp.enom.com/','namesilo'=>$namesilo->origin().'/cart/add-funds',default=>throw new \DomainException('Unknown registrar.')};
     }
-    public static function facts(Account $a,\DateTimeImmutable $now): array
+    /** $paused: one connection problem stops every call, and the page says so once, so the last amount stays and no cause shows. */
+    public static function facts(Account $a,\DateTimeImmutable $now,bool $paused=false): array
     {
         $saved=Account::whereKey($a->id)->value('balance_observation');$row=$saved===null?null:(object)$saved;
         // A native credential edit is not account verification. Retain the cache, but never
         // display its amount while the current server configuration cannot prove this binding.
         $available=app(AccountBindings::class)->configurationAvailable((int)$a->server_id);
         $forecast=BalanceForecast::for($a,$now);
-        $unknown=!$available||!$row?->read_at||$row->last_error_code!==null||$row->amount===null||$row->currency!==$forecast['currency'];
+        $code=$paused?null:$row?->last_error_code;
+        $unknown=!$available||!$row?->read_at||$code!==null||$row->amount===null||$row->currency!==$forecast['currency'];
         $low=!$unknown&&WriteMoney::compare($row->amount,$forecast['total'])<0;
-        $code=$row?->last_error_code;
-        // Missing always carries its cause; a failed check hides the retained amount.
-        $cause=match(true){!$available=>"Couldn't load the account's settings. Use Edit API credentials.",
+        // A balance never read says so in its word alone; a failed check hides the retained amount and names its cause.
+        $cause=match(true){$paused=>null,!$available=>"Couldn't load the account's settings. Use Edit API credentials.",
             $code==='configuration_unavailable'=>"The last check couldn’t load the account settings. Use Check balance.",
             $code==='rate_limited'=>'Check delayed. Try again in a minute.',
-            $code!==null=>'Last check failed. Use Check balance.',!$row?->read_at||$row->amount===null=>'Not checked yet. Use Check balance.',$unknown=>'Balance is not in USD. Ask the registrar to switch this account to USD.',default=>null};
+            $code!==null=>'Last check failed. Use Check balance.',!$row?->read_at||$row->amount===null=>null,$unknown=>'Balance is not in USD. Ask the registrar to switch this account to USD.',default=>null};
         return ['status'=>$unknown?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL:($low?'Low balance':'OK'),'low'=>$low,'missing'=>$unknown?self::missing($row):null,
             'balance'=>$unknown?null:MoneyDisplay::exact($row->amount,$row->currency),'checked'=>$unknown?null:(int)$row->read_at,'attempted'=>$row->attempted_at??null,
             'cause'=>$cause,'total'=>MoneyDisplay::exact($forecast['total'],$forecast['currency']),'unknown'=>$forecast['unknown'],'unreadable'=>$forecast['unreadable'],'unpriced'=>$forecast['unpriced'],'unobserved'=>$forecast['unobserved']];

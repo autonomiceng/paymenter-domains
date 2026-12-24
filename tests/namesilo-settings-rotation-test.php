@@ -18,14 +18,14 @@ foreach([false,true] as $on){
     }
     $bindings=app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class);
     $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account->fresh());
-    $revision=$bindings->credentialRevision($binding);
+    $revision=$bindings->credentialRevision($binding);$orders=(bool)$account->fresh()->processing_enabled;
     $writes->run($review('configure'),['registrar'=>'namesilo','environment'=>'test',
         'credentials'=>['api_key'=>$on?'synthetic-rotation-on-key':'synthetic-rotation-off-key']]);
     same($binding->fingerprint,$account->fresh()->account_fingerprint,'Rotation retains the account identity');
     expect($revision!==$bindings->credentialRevision($binding),'Rotation actually changes the credential revision');
-    expect(!$account->fresh()->processing_enabled,'Rotation pauses Orders before Activate');
+    same($orders,(bool)$account->fresh()->processing_enabled,'Rotation leaves Orders as staff left them');
     $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id]);
-    $page->assertActionVisible('activate_test')->callAction('activate_test')->assertNotified();
+    if(!$orders){$page->assertActionVisible('activate_test')->callAction('activate_test')->assertNotified();}
     expect($account->fresh()->processing_enabled,'Activate resumes Orders after key rotation');
     $rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account->fresh(),['label'=>'Active','reason'=>null]),null,'label');
     foreach(['transfer'=>'Transfers (Experimental)','renewal'=>'Renewals','management'=>'DNS, nameservers and contacts'] as $feature=>$label){

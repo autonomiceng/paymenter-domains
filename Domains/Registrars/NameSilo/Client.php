@@ -6,16 +6,18 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport, DeadlineTransport, Environment as WireEnvironment,
     RegistrarClient, RegistrarRequest, RegistrarResult, ReplyState, RequestContext as WireContext};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, ProviderSendGuard};
 
 /** @internal Only an accepted AccountBindings reader factory may bind credentials. No identity probe exists here. */
 final class Client
 {
     private readonly \SensitiveParameterValue $client;
+    private readonly \SensitiveParameterValue $credentials;
     public function __construct(#[\SensitiveParameter] public readonly AccountBinding $binding,
         #[\SensitiveParameter] string $apiKey, #[\SensitiveParameter] ?DeadlineTransport $transport = null)
     {
         if ($binding->registrarKey !== 'namesilo') { throw new \InvalidArgumentException('NameSilo binding required.'); }
+        $this->credentials = new \SensitiveParameterValue(['api_key' => $apiKey]);
         $this->client = new \SensitiveParameterValue(new RegistrarClient($apiKey,
             $binding->environment === Environment::Live ? WireEnvironment::Live : WireEnvironment::Sandbox, $transport ?? self::readTransport()));
     }
@@ -41,6 +43,7 @@ final class Client
             };
             return $result;
         });
+        if ($context->limited()) { app(AccountBindings::class)->loginRefused($this->binding, $this->credentials->getValue(), $result->loginRefused); }
         $context->requireReadSuccess($result->failure());
         return $result;
     }

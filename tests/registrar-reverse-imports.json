@@ -179,8 +179,7 @@
  "Staff/Settings/RegistrarFacts.php": [
   "Registrars\\Enom\\Accounts\\ApiCallLimits",
   "Registrars\\Enom\\Accounts\\EnomLive",
-  "Registrars\\Enom\\Accounts\\EnomTestSendLimit",
-  "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"
+  "Registrars\\Enom\\Accounts\\EnomTestSendLimit"
  ],
  "Staff/Settings/StaffSettingsReview.php": [
   "Registrars\\Accounts\\EnomLiveActivation",

@@ -48,7 +48,7 @@ final readonly class AcquisitionAttempt
         foreach ($rows as $id => $attempt) {
             $evidence = $id === $facts->token->attemptId ? $attempt : array_intersect_key($attempt, self::HISTORY_KINDS);
             if (in_array(OperationAttempts::UNREADABLE, $evidence, true)) { throw new DecryptException('Acquisition attempt evidence is unreadable.'); }
-            if (isset($attempt['capacity']['recorded_at'])) { $history['capacity_deferrals'][] = $attempt['capacity']['recorded_at']; }
+            if (isset($attempt['capacity']['recorded_at']) && ($attempt['capacity']['evidence']['counted'] ?? true)) { $history['capacity_deferrals'][] = $attempt['capacity']['recorded_at']; }
             if (($attempt['test_capacity']['outcome'] ?? null) === 'fresh') {
                 $history['test_call_refusals'][] = $attempt['test_capacity']['evidence'];
             }

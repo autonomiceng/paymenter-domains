@@ -45,6 +45,8 @@ final class Fact
         $kind = count(array_filter($names, static fn (string $name): bool => self::host($name) !== null)) === count($names) ? 'host' : 'text';
         return new self($kind, implode(', ', array_slice($names, 0, 3)).(count($names) > 3 ? ' and '.(count($names) - 3).' more' : ''));
     }
+    /** Our own words as written, so their no-break spaces stay. names() evens out the spaces in a typed or pasted name. */
+    public static function words(string $text): self { return new self('text', $text); }
     /** One line a person typed, such as a reason, shown back as typed. It is never a state word: a reason that reads
      * "Failed" is still the reason. Null when nothing was typed. */
     public static function entered(?string $text): ?self

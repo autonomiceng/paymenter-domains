@@ -2,7 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Allocations;
+use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use App\Enums\InvoiceTransactionStatus;
 use Illuminate\Support\Facades\{DB,Schema};
@@ -59,6 +62,18 @@ final class FundsWaits
     public static function startRenewalWait(Operation $op, \DateTimeImmutable $until): void
     {
         if (self::renewalDeadline($op) === null) { Operations::schedule($op, ['deadline_at' => $until->getTimestamp()]); }
+    }
+
+    /** A refused login hides a top-up. A new order whose wait it cut into is decided by the first balance read after it: enough money lets the order go on. */
+    private static function staysOpen(Operation $op, Account $account): bool
+    {
+        $wait = AcquisitionResult::continuation($op, true);
+        if ((AccountReadBudget::lastRefused((int) $account->server_id) ?? 0) <= $wait->deadlineAt - self::WAIT_DAYS * 86400) { return false; }
+        if (AccountReadBudget::balanceUnseen($account)) { return true; }
+        $cost = BalanceRetry::from($op)?->cost; $seen = $account->balance_observation;
+        if ($cost === null || !WriteMoney::sufficient(new Money($seen['amount'], $seen['currency']), $cost)) { return false; }
+        AcquisitionResult::clearShortfall($op, $wait);
+        return true;
     }
 
     private static function due(Operation $op, \DateTimeImmutable $now, bool $lock = false): bool
@@ -147,6 +162,7 @@ final class FundsWaits
                     self::closeRenewal($current,$l,$now);
                     return true;
                 }
+                if(self::staysOpen($current,$l['account'])){return null;}
                 $prior = OperationTerminalProof::requireClosable($current, $l['domain'], $l['operations'], $now);
                 if($current->funding_basis==='complimentary'){ComplimentaryInvoices::require($current,$l);}else{RefundPayment::requireCurrent($current,$l);}
                 OperationTerminalProof::recordUnsent($current, $prior, $now);

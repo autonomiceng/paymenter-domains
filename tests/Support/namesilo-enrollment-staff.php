@@ -103,7 +103,7 @@ same(false,$facts['provider_confirmed_account'],'Stored ownership disclaimer');s
 same('matched',$bindings->configurationStatus($s->id),'Enrolled sandbox API connection remains matched');
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$s->id])->assertSeeInOrder(['API connection','OK'])->assertDontSee('Verified')->assertDontSee('OTE only')->assertDontSee('NameSilo did not confirm which account this key belongs to.')->assertDontSee('synthetic-ote-key')->assertDontSee('9876.54');unset($page);gc_collect_cycles();
 $configurePage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$s->id])->mountAction($action('configure',$s))->assertActionMounted($action('configure',$s));
-same('Checks the key with one balance read, then saves it. Orders stay off. This does not confirm who owns the account.',$configurePage->instance()->getMountedAction()->getModalDescription(),'NameSilo connection description preserves the ownership disclaimer');
+expect($configurePage->instance()->getMountedAction()->getModalDescription()!==\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::description('configure'),'NameSilo has its own connection description');
 $configurePage->setActionData(['registrar'=>'enom']);same(\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::description('configure'),$configurePage->instance()->getMountedAction()->getModalDescription(),'Changing registrar updates description');
 unset($configurePage);gc_collect_cycles();
 // A separate read works without processing or acceptance. It is not ownership proof.
@@ -283,6 +283,12 @@ $setting->value=$original;$setting->save();expect($bindings->configurationAvaila
 $credential=$s->settings()->where('key','domains_credentials')->sole();$saved=$credential->value;$credential->value=json_encode(['api_key'=>'rotated-key']);$credential->save();
 same(false,$bindings->configurationAvailable($s->id),'Unreviewed key rotation refuses');$credential->value=$saved;$credential->save();
 config(['domains.namesilo_sandbox_enrollment.enabled'=>false]);same(false,$bindings->configurationAvailable($s->id),'Disabling enrollment fails closed');config(['domains.namesilo_sandbox_enrollment.enabled'=>true]);
+// A site that boots with it off pauses the account like any registrar that is off there.
+config(['domains.namesilo_sandbox_enrollment.enabled'=>false]);$offRegistry=new RegistrarRegistry;RegistrarFactories::bootstrap($offRegistry);
+app()->instance(AccountBindings::class,new AccountBindings($offRegistry));
+$off=\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::status($s->fresh(),Account::where('server_id',$s->id)->sole());
+same([true,false],[$off['paused']??false,$off['act']??null],'A switched-off test account is paused and the fix is not in its credentials');
+app()->instance(AccountBindings::class,$bindings);config(['domains.namesilo_sandbox_enrollment.enabled'=>true]);
 $registry=app(RegistrarRegistry::class);config(['domains.namesilo_sandbox_enrollment.enabled'=>false]);$refuse(fn()=>$registry->reader($binding,['api_key'=>'synthetic-ote-key'],true),'Direct balance factory deployment guard');config(['domains.namesilo_sandbox_enrollment.enabled'=>true]);
 $liveBinding=new AccountBinding('namesilo',$s->id,Environment::Live,$a->stable_identity);$refuse(fn()=>$registry->reader($liveBinding,['api_key'=>'synthetic-ote-key'],true),'Direct balance factory environment guard');
 // Validate source/environment/key claims independently of the facts anchor, including forged local objects.

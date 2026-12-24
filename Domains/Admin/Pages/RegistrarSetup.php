@@ -80,7 +80,7 @@ class RegistrarSetup extends QueryListPage
     {
         $row=fn(Server $s)=>$this->row($s);
         // The account link stays in view when the balance and note scroll off a phone.
-        $review=fn(Server $s): bool=>($row($s)['balance']['missing']??null)===State::CouldntRead;
+        $review=fn(Server $s): bool=>!($row($s)['status']['paused']??false)&&($row($s)['balance']['missing']??null)===State::CouldntRead;
         return [
             Column::value('name','Account',fn(Server $s): Value=>Value::fact(Fact::names([(string)$s->name]),$review($s)?'Review balance':null))
                 ->link(fn(Server $s): ?string=>$review($s)?RegistrarAccount::getUrl(['account'=>$s->id,'review'=>'balance']).'#balance':null)
@@ -88,8 +88,8 @@ class RegistrarSetup extends QueryListPage
             Column::text('registrar','Registrar',fn(Server $s): ?string=>$row($s)['account']?TldFacts::registrar($row($s)['account']->registrar_key):null),
             Column::text('mode','Mode',fn(Server $s): ?string=>$row($s)['connected']?RegistrarFacts::mode($row($s)['account']):null),
             Column::value('status','Account status',fn(Server $s): Value=>Value::state(RegistrarFacts::state($row($s)['status']),Reader::Staff,null,'registrar-'.$s->id)),
-            Column::note('note','Note',fn(Server $s): ?string=>$row($s)['note']['text'])->actWhen(fn(Server $s): bool=>$row($s)['note']['act']),
-            Column::value('balance','Balance',fn(Server $s): ?Value=>($b=$row($s)['balance'])===null?null:($b['value']===null?Value::state($b['missing']??State::CouldntRead,Reader::Staff,null,'balance-'.$s->id):Value::fact(Fact::moneyText($b['value']))))->end(),
+            Column::note('note','Note',fn(Server $s): ?string=>$row($s)['note']['text'])->actWhen(fn(Server $s): bool=>$row($s)['note']['act'])->phone(fn(Server $s): ?string=>$row($s)['status']['short']??null),
+            Column::value('balance','Balance',fn(Server $s): ?Value=>self::balance($row($s),(int)$s->id))->end(),
             Column::value('due','Due in 30 days',fn(Server $s): ?Value=>($due=$row($s)['balance']['due']??null)===null?null:Value::fact(Fact::moneyText($due)))->end(),
             Column::value('checked','Balance checked',fn(Server $s): ?Value=>($at=$row($s)['balance']['checked']??null)===null?null:Value::fact(Fact::date($at,Reader::Staff)))->optional(),
             Column::value('domains','Domains',fn(Server $s): Value=>Value::fact(Fact::count((int)$row($s)['domains'])))->end()->optional(),
@@ -118,18 +118,27 @@ class RegistrarSetup extends QueryListPage
                 ->url(fn(Server $record)=>RegistrarAccount::getUrl(['account'=>$record->id])),
         ];
     }
+    /** A missing balance has no mark of its own while the account's connection problem already shows in the row. */
+    private static function balance(array $row,int $server): ?Value
+    {
+        $b=$row['balance'];
+        if($b===null||$b['value']!==null){return $b===null?null:Value::fact(Fact::moneyText($b['value']));}
+        $missing=Value::state($b['missing']??State::CouldntRead,Reader::Staff,null,'balance-'.$server);
+        return ($row['status']['paused']??false)?$missing->quiet():$missing;
+    }
     /** @return array{account:?Account,status:array,connected:bool,domains:int,demo:bool,balance:?array,note:array{text:?string,act:bool}} */
     private function row(Server $s): array
     {
         if (isset($this->rows[$s->id])) { return $this->rows[$s->id]; }
-        $a=Account::where('server_id',$s->id)->first();$status=RegistrarFacts::status($s,$a);$connected=RegistrarFacts::connected($a,$status);
-        $balance=$connected?RegistrarFacts::balance($a):null;
+        $a=RegistrarFacts::account((int)$s->id);$status=RegistrarFacts::status($s,$a);$connected=RegistrarFacts::connected($a,$status);
+        $balance=$connected?RegistrarFacts::balance($a,$status):null;
         return $this->rows[$s->id]=['account'=>$a,'status'=>$status,'connected'=>$connected,'domains'=>Domain::where('server_id',$s->id)->count(),
-            'demo'=>$a!==null&&DemoData::is($a),'balance'=>$balance,'note'=>self::note($status['reason'],$balance,$a,\Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty::accountStep((int)$s->id),$status['act']??false)];
+            'demo'=>$a!==null&&DemoData::is($a),'balance'=>$balance,'note'=>self::note($status['reason'],$balance,$a,\Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty::accountStep((int)$s->id),$status['act']??false,$status['label']===AccountStatus::SET['connection_failed'][0])];
     }
     /** The account's Note: any job (a held request, then its money), each with its step, then why it is in this state, which
-     * the Status column already names. The list shows the first clause, so a job such as Low balance leads. @return array{text:?string,act:bool} */
-    private static function note(?string $reason,?array $b,?Account $account,?string $held=null,bool $act=false): array
+     * the Status column already names. The list shows the first clause, so a job such as Low balance leads. A failed connection leads
+     * instead, and money can't fix it. @return array{text:?string,act:bool} */
+    private static function note(?string $reason,?array $b,?Account $account,?string $held=null,bool $act=false,bool $failed=false): array
     {
         // Suppress the repeated reason only when the saved settings cannot load. A stale worker turn can cause the same
         // status while the balance is missing for a separate reason, so staff still need both causes then.
@@ -138,12 +147,12 @@ class RegistrarSetup extends QueryListPage
         // Requests under review hold the account, so the row says so first, in amber, as its banner does.
         $jobs=$b===null?($held?[$held]:[]):array_filter([$held,
             $b['value']===null?$b['cause']:null,
-            $b['value']!==null&&$b['low']?'Low balance. Add funds.':null,
+            $b['value']!==null&&$b['low']&&!$failed?'Low balance. Add funds.':null,
         ]);
         // A renewal waiting on our price read is told, not a job: it fills in by itself.
         $gap=$b===null?null:RegistrarFacts::dueGap($account,$b);
         if ($gap!==null&&$gap['act']) { $jobs[]=$gap['text']; }
-        $parts=array_map(StaffDomainStatus::sentence(...),array_filter([...$jobs,$reason,$gap!==null&&!$gap['act']?$gap['text']:null]));
+        $parts=array_map(StaffDomainStatus::sentence(...),array_filter([$failed?$reason:null,...$jobs,$failed?null:$reason,$gap!==null&&!$gap['act']?$gap['text']:null]));
         // A reason staff must act on (an account that sells nothing) is a job too.
         return ['text'=>$parts===[]?null:implode(' ',$parts),'act'=>$act||$jobs!==[]];
     }

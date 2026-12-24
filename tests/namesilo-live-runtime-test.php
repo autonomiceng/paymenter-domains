@@ -28,7 +28,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
 };
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, ProfileAttempt};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, LoginRefused};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestHoldReasons, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
@@ -46,14 +46,16 @@ function curl_exec($h): bool {
     same('www.namesilo.com',$url['host'],'Live composition uses the fixed Live origin');
     same('/apibatch/',substr($url['path'],0,10),'Daily reads declare background routing');
     $GLOBALS['finishFinalCheck']?->__invoke();
+    if($code=$GLOBALS['liveRefused']??null){return ($o[CURLOPT_WRITEFUNCTION])($h,json_encode(['request'=>['operation'=>$command,'ip'=>'192.0.2.10'],'reply'=>['code'=>$code,'detail'=>'Synthetic refusal']]))>0;}
     if($GLOBALS['liveFail']??false){throw new \RuntimeException('Synthetic lost reply');}
     if(in_array($command,['contactAdd','contactList'],true)&&isset($GLOBALS['liveProfileReply'])){
         unset($p['key'],$p['version'],$p['type']);
         $body=($GLOBALS['liveProfileReply'])('https://ote.namesilo.com/apibatch',$command,$p,25000);
         return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
     }
-    $reply=match($command){
+    $reply=isset($GLOBALS['liveReplies'][$command])?$GLOBALS['liveReplies'][$command]():match($command){
         'registerDomain','transferDomain','contactAdd'=>[],
+        'renewDomain'=>['domain'=>$p['domain'],'order_amount'=>'8.00'],
         'checkRegisterAvailability','checkTransferAvailability'=>['available'=>[['domain'=>$p['domains'],'price'=>$command==='checkRegisterAvailability'?'6.00':'7.00','premium'=>0]]],
         'getPrices'=>['com'=>['registration'=>'6.00','renew'=>'8.00','transfer'=>'7.00']],
         'getAccountBalance'=>['balance'=>'123.45'],
@@ -108,7 +110,7 @@ $evidence=['fingerprint'=>$binding->fingerprint,'site'=>'https://billing.example
     'portal_controls'=>['reject_invalid_contacts'=>true,'restore_disabled'=>true,'auto_replenishment_disabled'=>true]];
 config(['domains.namesilo_live'=>['site'=>'https://billing.example.com','catalogue'=>true,'registration'=>true,'transfer'=>true,'renewal'=>true,'management'=>true,
     'runtime_revision'=>'OFFLINE-v1','accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>true,
-        'daily_call_cap'=>100,'daily_spend_limit_usd'=>'20.00','evidence'=>$evidence]]]]);
+        'daily_call_cap'=>100,'daily_spend_limit_usd'=>'40.00','evidence'=>$evidence]]]]);
 $GLOBALS['liveCalls']=[];$GLOBALS['finishFinalCheck']=null;$ports=new RuntimePorts;app()->instance(RuntimePorts::class,$ports);
 // Report both missing installation seams on the base, before testing their retained guards.
 $missing=[];
@@ -295,6 +297,51 @@ foreach(['register receipt'=>[['LiveActivation','WriteAcceptance'],null],'regist
     $restore();
 }
 
+// NameSilo refuses this server's address on a write. The pause starts and names the address.
+$op=Operation::findOrFail($orders['register']['allowed']);DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
+$op->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
+$GLOBALS['liveCalls']=[];$GLOBALS['liveRefused']=113;
+for($i=0;$i<2;$i++){$forward(361);(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id))->handle(app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class));}
+same([['contactAdd'],LoginRefused::ADDRESS.' 192.0.2.10'],[$GLOBALS['liveCalls'],AccountReadBudget::loginRefused($server->id)],'A refused write pauses the account after one call');
+$GLOBALS['liveRefused']=null;$restore();
+// A refused key stops a paid registration and a paid renewal. A new key for the account sends each once, and staff approve nothing again.
+$run=static function(string $name)use(&$waiting,$forward):void {$forward(361);(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($waiting[$name]))->handle(app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork::class));};
+$expires=null;$ordered=null;
+$GLOBALS['liveReplies']=[
+    'getDomainInfo'=>static function()use($clock,$registration,&$expires):array {return ['created'=>$clock->now()->format('Y-m-d'),'expires'=>$expires,'status'=>'Active','locked'=>'Yes','private'=>'No','auto_renew'=>'No',
+        'nameservers'=>[['nameserver'=>'ns1.provider.example','position'=>1],['nameserver'=>'ns2.provider.example','position'=>2]],
+        'contact_ids'=>array_fill_keys(['billing','technical','registrant','administrative'],(string)$registration->id)];},
+    'listOrders'=>static function()use(&$ordered):array {return ['order'=>[['order_number'=>'901','order_date'=>$ordered[0]]]];},
+    'orderDetails'=>static function()use(&$ordered):array {return ['order_number'=>'901','order_date'=>$ordered[0],'total'=>'6.00','order_details'=>[['description'=>$ordered[1].' - registration','years_qty'=>'1','status'=>'Processed','subtotal'=>'6.00']]];},
+];
+foreach(['allowed','lost'] as $scenario){$op=Operation::findOrFail($orders['register'][$scenario]);$op->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);}
+DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
+\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding,'UTC',60,86400,'namesilo_registration_v1'));
+require_once __DIR__.'/Support/staff-panel.php';
+$review=static function()use($server):\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview {
+    $class=\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::class;$actor=staffUser(['admin.domains.view','admin.domains.manage-policy',$class::permission('configure')]);
+    return new $class($actor->id,$server->id,null,'configure',$class::ticket($actor->id,$server->id,null,'configure',$class::stamp($server->id,null)),'Replace the refused key');
+};
+$waiting=['first'=>$orders['register']['allowed'],'registration'=>$orders['register']['lost']];
+$GLOBALS['liveCalls']=[];$run('first');$op=Operation::findOrFail($waiting['first']);$held=$op->domain;
+$expires=$clock->now()->modify('+1 year')->format('Y-m-d');$ordered=[$clock->now()->modify('+1 second')->format('Y-m-d H:i:s'),$held->domain];
+$run('first');same('succeeded',$op->fresh()->state,'The Live domain to renew is registered');
+foreach(['domains_billing_enabled','domains_manual_renewals_enabled'] as $key){$server->settings()->updateOrCreate(['key'=>$key],['value'=>true,'type'=>'boolean']);}
+$bill=(new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($bindings,app(\Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard::class),$clock,catalogue:$GLOBALS['caps']??null))->invoice($held->id,$user);
+$waiting['renewal']=Operation::where('invoice_id',$bill->id)->sole()->id;\App\Helpers\ExtensionHelper::addPayment($bill->id,null,$bill->fresh()->total);
+$approved=$server->settings()->where('key',LiveActivation::KEY)->sole()->value;
+$GLOBALS['liveCalls']=[];$GLOBALS['liveRefused']=110;$run('renewal');$run('registration');
+same(1,count($GLOBALS['liveCalls']),'After one refused read nothing more is sent');
+$GLOBALS['liveRefused']=null;$GLOBALS['liveExpectedKey']='placeholder-repaired-key';$GLOBALS['liveCalls']=[];
+$repair=new RegistrarRegistry;$repair->register('namesilo',['api_key'],new AccountVerifier,static fn()=>throw new \LogicException('Saving a key reads no domain'),
+    authenticator:new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {public function authenticate(Environment $environment,#[\SensitiveParameter] array $credentials): void {}});
+(new AccountBindings($repair))->configure($server->id,'namesilo',Environment::Live,['api_key'=>'placeholder-repaired-key'],$review());
+for($i=0;$i<4;$i++){$run('registration');$run('renewal');}
+$count=array_count_values($GLOBALS['liveCalls']);
+same([1,1],[$count['registerDomain']??0,$count['renewDomain']??0],'The paid registration and renewal are each sent once: '.json_encode([$GLOBALS['liveCalls'],Operation::whereIn('id',$waiting)->get(['state','safe_code'])]));
+same($approved,$server->settings()->where('key',LiveActivation::KEY)->sole()->value,'Nobody approved Live again');
+$GLOBALS['liveExpectedKey']='placeholder-live-key';unset($GLOBALS['liveReplies']);$restore();
+
 $creditMinor=static fn():int=>PricingRule::minor((string)(Credit::where('user_id',$user->id)
     ->where('currency_code','USD')->value('amount')??'0.00'));
 $refundTicket=static fn(Operation $op):string=>StaffOperationReview::ticket(
@@ -431,7 +478,7 @@ $deny(fn()=>$exchange('https://www.namesilo.com/apibatch','domainLock',['domain'
 $before=$usage();$GLOBALS['liveExpectedKey']='placeholder-rotated-key';$store(['api_key'=>'placeholder-rotated-key']);
 $deny(fn()=>$reader->balance($context()));$deny(fn()=>$accepted->requireCurrent($binding));$deny(fn()=>$factory($binding));
 expect($ports->accepted($account),'Newly authenticated revision can compose read-only recovery');
-same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'Rotation cannot reuse prior write receipt');
+same(['register'=>true,'transfer'=>true],$ports->acquisitionGates($account),'A new key keeps the Live approval');
 $fresh=$bindings->reader($server->id);$fresh->balance($context());
 same($before['used']+1,$usage()['used'],'Credential rotation preserves daily ledger lineage');
 // A lost read is counted and remains unresolved; no retry or write fallback is installed.

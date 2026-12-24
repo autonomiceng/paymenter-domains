@@ -27,6 +27,7 @@ final class Column
     private ?\Closure $demoOf = null;
     private ?\Closure $visibleWhen = null;
     private ?\Closure $act = null;
+    private ?\Closure $phone = null;
     private bool $tag = true;
     private bool $fill = false;
     private bool $whole = false;
@@ -66,6 +67,8 @@ final class Column
     public function visibleWhen(\Closure $show): self { $this->visibleWhen = $show; return $this; }
     /** A note that says what staff must do, marked amber on the rows where $act returns true. */
     public function actWhen(\Closure $act): self { $this->act = $act; return $this; }
+    /** The few words a phone shows for a note there, where the pinned first column leaves it half the screen; null keeps the note. @param \Closure(array|Model):?string $words */
+    public function phone(\Closure $words): self { $this->phone = $words; return $this; }
     public function optional(): self { $this->optional = true; return $this; }
     /** This column takes the table's spare width and the others size to their content, so a list with few
      * columns doesn't spread them across a wide page. */
@@ -110,7 +113,10 @@ final class Column
             'domain' => $this->nameCell($column),
             // The state stays the full note; the cell shows it as one short clause. A note that opens a link draws as one (P-ACT-1).
             'note' => $this->noted(OneLine::apply($column->color(fn (array|Model $record): ?string => $this->link !== null && ($this->link)($record) !== null ? null : 'gray')->state(fn (array|Model $record): ?string => ($this->text)($record))
-                ->formatStateUsing(fn (?string $state, array|Model $record): ?string => ListNote::clause($state, $this->names === null ? null : ($this->names)($record))), OneLine::NOTE)),
+                ->formatStateUsing(function (?string $state, array|Model $record): string|HtmlString|null {
+                    $clause = ListNote::clause($state, $this->names === null ? null : ($this->names)($record)); $words = $this->phone === null ? null : ($this->phone)($record);
+                    return $words === null ? $clause : new HtmlString('<span data-domains-wide>'.e($clause).'</span><span data-domains-phone>'.e($words).'</span>');
+                }), OneLine::NOTE)),
             'value' => $column->state(fn (array|Model $record): ?string => $this->valueOf($record)?->word)
                 // Our own escaped piece markup, passed as Htmlable: Filament's sanitizer would drop its data-* markers.
                 ->formatStateUsing(fn (array|Model $record): HtmlString => new HtmlString((string) $this->valueOf($record)?->toHtml())),

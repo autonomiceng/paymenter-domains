@@ -44,14 +44,13 @@ final class ActivationEvidence implements LiveActivationEvidence
             ||($row['currency']??null)!=='USD'||($row['balance_funding']??null)!==true){throw new \DomainException('Live NameSilo account unavailable.');}
         return [$account,$row];
     }
-    public function account(AccountBinding $binding): array {return $this->verified($binding)[0];}
-    /** @return array{array,string} The account row and the credential revision this check verified. */
-    private function verified(AccountBinding $binding): array
+    public function account(AccountBinding $binding): array
     {
         if(!$this->deployment($binding)){throw new \DomainException('Live NameSilo account required.');}
         [$account,$row]=$this->siteAccount($binding);
         if(!LocalAccountEnrollment::enrolled($account)){throw new \DomainException('Live NameSilo account unavailable.');}
-        return [$row,app(AccountBindings::class)->credentialRevision($binding)];
+        app(AccountBindings::class)->credentialRevision($binding); // Refuses a key that is not the verified one.
+        return $row;
     }
     public function enabled(AccountBinding $binding,string $feature): bool
     {
@@ -67,8 +66,9 @@ final class ActivationEvidence implements LiveActivationEvidence
     {
         try{$revision=app(AccountBindings::class)->credentialRevision(AccountBindings::binding($account));}
         catch(\PDOException $error){throw $error;}catch(\Throwable){$revision=null;} // A broken key must still permit local review/withdrawal.
-        return [config('domains.namesilo_live'),config('domains.namesilo_account.environment'),$revision];
+        return [...self::settings(),$revision];
     }
+    private static function settings(): array {return [config('domains.namesilo_live'),config('domains.namesilo_account.environment')];}
     public function requireControls(array $evidence): void
     {
         foreach(['reject_invalid_contacts','restore_disabled','auto_replenishment_disabled'] as $control){
@@ -78,13 +78,13 @@ final class ActivationEvidence implements LiveActivationEvidence
         }
     }
     public function transferProofRequired(): bool {return false;}
+    /** A new key for the account keeps its Live approval, so the receipt does not name the key. */
     public function receiptContext(AccountBinding $binding): array
     {
-        [,$credentialRevision]=$this->verified($binding);$revision=config('domains.namesilo_live.runtime_revision');
+        $this->account($binding);$revision=config('domains.namesilo_live.runtime_revision');
         if(!is_string($revision)||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/D',$revision)){
             throw new \DomainException('NameSilo runtime revision Missing. Ask your site admin to install the admitted runtime.');
         }
-        return ['credential_revision'=>$credentialRevision,
-            'deployment'=>hash('sha256',json_encode($this->configuration(Account::where('server_id',$binding->serverId)->sole()),JSON_THROW_ON_ERROR))];
+        return ['deployment'=>hash('sha256',json_encode(self::settings(),JSON_THROW_ON_ERROR))];
     }
 }

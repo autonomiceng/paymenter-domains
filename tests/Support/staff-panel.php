@@ -127,7 +127,9 @@ function staffData(bool $ordinaryCompleted = false): array
 /** A registrar account setup action: header actions by name, the rest inside the account's sections. */
 function setupAction(string $action,int $server): string|\Filament\Actions\Testing\TestAction
 {
-    return in_array($action,['configure','enroll_sandbox'],true)?$action.'_'.$server
+    // A connected Enom account edits its credentials on its API user row. Every other account does it from the page head.
+    $head=$action==='enroll_sandbox'||$action==='configure'&&\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->value('registrar_key')!=='enom';
+    return $head?$action.'_'.$server
         :\Filament\Actions\Testing\TestAction::make($action.'_'.$server)->schemaComponent('sheet','content');
 }
 

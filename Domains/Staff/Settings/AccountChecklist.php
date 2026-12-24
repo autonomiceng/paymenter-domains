@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, E
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
-use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Missing};
+use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Missing,Reader,StaffTime};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalBillingSettings};
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
@@ -55,25 +55,28 @@ final class AccountChecklist
     public static function setup(Account $a,array $status,?StaffCatalogue $offers=null, ?\Closure $sales=null): array
     {
         $check='Checks this site can log in to the registrar with the saved API details.';
-        $connection=match($status['label']){AccountStatus::SET['connection_failed'][0]=>self::row('API connection','Connection failed','danger',$status['reason'],'probe',$check),
+        // One connection problem stops every request. The page's notice says it once, so no row repeats it.
+        $paused=$status['paused']??false;
+        $connection=$paused?[...self::row('API connection','Last worked '.StaffTime::at($at=RegistrarFacts::lastWorked($a)),null,null,$status['act']?'probe':null,$check),'fact'=>Fact::date($at,Reader::Staff,'Last worked')]:match($status['label']){AccountStatus::SET['connection_failed'][0]=>self::row('API connection','Connection failed','danger',$status['reason'],'probe',$check),
             AccountStatus::SET['not_connected'][0]=>self::row('API connection','Not connected','gray',$status['reason'],'configure',$check),
             default=>self::row('API connection','OK','success',null,'probe',$check)};
         try { $binding=AccountBindings::binding($a); } catch (\Throwable) { $binding=null; }
-        $tlds=self::tlds($a,$binding,$offers,$sales);
-        $rows=[$connection,$tlds,...self::pricing($a,$offers,$tlds['using_default']),self::prices($a,$binding),self::orders($a)];
+        $tlds=self::tlds($a,$binding,$offers,$sales,$paused);
+        $rows=[$connection,$tlds,...self::pricing($a,$offers,$tlds['using_default']),self::prices($a,$binding),self::orders($a,$paused)];
         $gates=app(RuntimePorts::class)->acquisitionGates($a);
         $off=fn(?bool $gate)=>match(true){$gate===null=>'Not set up on this site yet. See System checks.',default=>self::siteOff($a)};
-        $rows[]=$gates['register']===true?self::row('Registrations',$a->processing_enabled?'On':'Off',null,null,null,
-            'Lets customers register new domains with this registrar. The site manages this setting.'):self::row('Registrations',self::NOT_YET,null,$gates['register']===false?self::REGISTRATIONS_OFF:null,null,$off($gates['register']));
-        $rows[]=self::transfers($a,$binding,$gates['transfer'],$off);
+        $rows[]=$gates['register']===true||$paused&&$gates['register']===null?[...self::row('Registrations',match(true){$paused=>'Paused',(bool)$a->processing_enabled=>'On',default=>'Off'},null,null,null,
+            'Lets customers register new domains with this registrar. The site manages this setting.'),'quiet'=>$paused]:self::row('Registrations',self::NOT_YET,null,$gates['register']===false?self::REGISTRATIONS_OFF:null,null,$off($gates['register']));
+        // Off on this site stops transfers too, and the notice already says who can turn it on. A refused login leaves the switch and its own step.
+        $rows[]=$paused&&!$status['act']?[...self::row(self::TRANSFER_LABEL,'Paused',null,null,null,self::TRANSFERS),'quiet'=>true]:self::transfers($a,$binding,$gates['transfer'],$off);
         $settings=$binding?RegistrarRegistry::settings($binding):null;
         foreach(['renewal'=>['Renewals',self::RENEWALS],'management'=>['DNS, nameservers and contacts',self::MANAGEMENT]] as $key=>[$label,$help]){
-            $switch=$settings?->switch($key);
+            $switch=$switches[$key]=$settings?->switch($key);
             $row=match(true){
                 $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
                 !$switch['available']=>self::unavailable($label,self::siteOff($a)),
                 default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
-            $rows[]=$key==='management'&&$switch!==null?[...$row,'cause'=>($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':null,'help'=>$help]:$row;
+            $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>!$paused&&($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':null,'help'=>$help]:$row;
         }
         if ($a->registrar_key === 'enom') {
             $on=Accounts::dnsToolsOn((int)$a->server_id);
@@ -85,7 +88,8 @@ final class AccountChecklist
         if ($binding !== null && $a->registrar_key === 'enom') {
             $on=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored($binding);
             $ready=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::available($binding);
-            $cause=$ready?null:($settings->purchaseAccepted('renewal')?'Ask your site admin to record Enom’s late renewal evidence.':'Turn on Renewals first.');
+            $cause=match(true){$ready=>null,$settings->purchaseAccepted('renewal')=>'Ask your site admin to record Enom’s late renewal evidence.',
+                $switches['renewal']['on']=>null,default=>'Turn on Renewals first.'};
             $rows[]=self::paused($a,self::row('Late renewal',$on?'On':'Off',$on?'success':null,$on?null:$cause,$ready||$on?'late_renewal':null,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::HELP));
         }
         if($a->registrar_key==='namesilo'){$rows[]=self::row('Late renewal','Not supported',null,null,null,'Renew expired domains only through a registrar-supported late renewal process. NameSilo late renewal is not available here.');}
@@ -138,10 +142,10 @@ final class AccountChecklist
     /** Orders stop or start every registrar request on this account. Saved credentials must match before they can start.
      * Off already says they are paused, as the page head does, so the cause gives only the next step. On has no next step,
      * so it skips the setup checks, which can build the order runtime. */
-    private static function orders(Account $a): array
+    private static function orders(Account $a,bool $paused): array
     {
         $on=(bool)$a->processing_enabled;
-        return self::paused($a,self::row('Orders',$on?'On':'Off',$on?'success':null,$on?null:self::ordersStep($a),'processing','Lets this account send requests to the registrar. Off stops everything: new orders, renewals and changes. They wait and go out when it is back on.'));
+        return self::paused($a,self::row('Orders',$on?'On':'Off',$on?'success':null,$on||$paused?null:self::ordersStep($a),'processing','Lets this account send requests to the registrar. Off stops everything: new orders, renewals and changes. They wait and go out when it is back on.'));
     }
     private static function ordersStep(Account $a): string
     {
@@ -191,7 +195,7 @@ final class AccountChecklist
         if($blocked!==null&&!$on){return self::row('Customer can renew early',$blocked,null,null,null,$help);}
         return self::row('Customer can renew early',$on?'On':'Off',$on?'success':null,$blocked,$blocked===null?'renew_early':null,$help);
     }
-    private static function tlds(Account $a,?object $binding,?StaffCatalogue $offers,?\Closure $sales): array
+    private static function tlds(Account $a,?object $binding,?StaffCatalogue $offers,?\Closure $sales,bool $connectionPaused): array
     {
         $failed=null;
         try {
@@ -207,20 +211,20 @@ final class AccountChecklist
         } catch (\Throwable $error) { $endings=[];$chosen=[];$defaults=0;$failed=DomainDecisions::unreadable($error,(int)$a->server_id); }
         sort($endings);sort($chosen);
         try { $url=WhatYouSell::salesUrl(['account'=>$a->server_id]); } catch (\Throwable) { $url=null; }
-        // Orders off pauses sales but keeps the saved choices, so the row shows them as paused, not missing.
-        $paused=!$endings&&$chosen&&!$a->processing_enabled;$shown=$paused?$chosen:$endings;$count=count($shown);
-        $cause=match(true){$failed!==null=>$failed,$paused=>$count.' '.($count===1?'TLD is':'TLDs are').' chosen. Sales are paused while Orders is off.',(bool)$endings=>null,default=>'Choose the TLDs you sell.'};
+        // Orders off or a connection problem pauses sales but keeps the saved choices, so the row shows them, not missing.
+        $paused=!$endings&&$chosen&&(!$a->processing_enabled||$connectionPaused);$shown=$paused?$chosen:$endings;$count=count($shown);
+        $cause=match(true){$failed!==null=>$failed,$paused&&$connectionPaused=>null,$paused=>$count.' '.($count===1?'TLD is':'TLDs are').' chosen. Sales are paused while Orders is off.',(bool)$endings=>null,default=>'Choose the TLDs you sell.'};
         return [...self::row('What you sell',$shown?self::sample($shown):null,null,$cause,null,'The TLDs customers can buy from this account.'),
-            'using_default'=>$defaults,'buttons'=>[Action::make('what_you_sell_'.$a->server_id)->label($shown||$failed!==null?'Change':'Choose what you sell')->link()->size('sm')->url($url)->visible($url!==null)]];
+            'using_default'=>$paused?null:$defaults,'buttons'=>[Action::make('what_you_sell_'.$a->server_id)->label($shown||$failed!==null?'Change':'Choose what you sell')->link()->size('sm')->url($url)->visible($url!==null)]];
     }
-    /** Use the installed catalogue's pricing reader and its TLD override decisions. */
-    private static function pricing(Account $a,?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue $offers,int $defaults): array
+    /** Use the installed catalogue's pricing reader and its TLD override decisions. $defaults counts TLDs on sale, so it is null while sales are paused. */
+    private static function pricing(Account $a,?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue $offers,?int $defaults): array
     {
         $offers??=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed();
         try{$rule=$offers?->pricing((int)$a->server_id)??(new PricingRules)->defaultRule();$value=ucfirst(PricingRule::describe($rule));}catch(\Throwable){$value=null;}
         try{$fee=CardFee::describe($offers?->fee((int)$a->server_id)??CardFee::read()).' per payment';}catch(\Throwable){$fee=null;}
         return [
-            [...self::row('Customer pays',$value,null,$value===null?'Default pricing could not be read.':'Used by '.$defaults.' '.($defaults===1?'TLD':'TLDs'),null,'The default pricing rule. A TLD can use its own rule instead.'),
+            [...self::row('Customer pays',$value,null,match(true){$value===null=>'Default pricing could not be read.',$defaults===null=>null,default=>'Used by '.$defaults.' '.($defaults===1?'TLD':'TLDs')},null,'The default pricing rule. A TLD can use its own rule instead.'),
                 'edit'=>true,'buttons'=>[SettingsActions::defaultPricing()->name('default_pricing_customer_pays')]],
             [...self::row('Card fee',$fee,null,$fee===null?'The card fee could not be read.':null,null,'The estimated fee per payment used by pricing rules that include the card fee.'),
                 'edit'=>true,'buttons'=>[SettingsActions::defaultPricing()->name('default_pricing_card_fee')]],
@@ -241,9 +245,9 @@ final class AccountChecklist
             if(!empty($status['tlds'])){
                 // Only these TLDs failed, and their next try is due by itself. A cause shows when staff must act on it.
                 return [...self::row('TLD prices','Sync failed','danger','Couldn’t save prices for '.self::sample($status['tlds']).'. We’ll try again automatically.'
-                    .(TldFacts::syncStep($status['failure'])===null?'':' '.TldFacts::syncCause($status['failure']).'.').' Last attempt '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$status['failed_at']).'.',null,self::PRICES),'buttons'=>self::priceButtons($a)];
+                    .(TldFacts::syncStep($status['failure'])===null?'':' '.TldFacts::syncCause($status['failure']).'.').' Last attempt '.StaffTime::at((int)$status['failed_at']).'.',null,self::PRICES),'buttons'=>self::priceButtons($a)];
             }
-            if(!empty($status['failure'])){return [...self::row('TLD prices','Sync failed','danger',TldFacts::syncCause($status['failure']).(isset($status['failed_at'])?', '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$status['failed_at']):'').'. Fix this cause first. Sync prices is an optional retry.',null,self::PRICES),'buttons'=>self::priceButtons($a)];}
+            if(!empty($status['failure'])){return [...self::row('TLD prices','Sync failed','danger',TldFacts::syncCause($status['failure']).(isset($status['failed_at'])?', '.StaffTime::at((int)$status['failed_at']):'').'. Fix this cause first. Sync prices is an optional retry.',null,self::PRICES),'buttons'=>self::priceButtons($a)];}
             $updated=isset($status['succeeded_at']);
             // The read is done; the worker saves its prices over several turns.
             if($updated&&!empty($status['remaining'])){return [...self::row('TLD prices','Running',null,'Saving the latest prices.',null,self::PRICES),'buttons'=>self::priceButtons($a)];}
@@ -394,9 +398,9 @@ final class AccountChecklist
     private static function worker(): array
     {
         $last=\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::finished();
-        if (!$last) { return self::row('Background worker','Not running','danger','No run recorded yet. Start the scheduler and the queue worker.',null,self::WORKER); }
+        if (!$last) { return self::row('Background worker',null,'danger','No run recorded yet. Start the scheduler and the queue worker.',null,self::WORKER); }
         $stale=app(Clock::class)->now()->getTimestamp()-(int)$last>self::WORKER_STALE_SECONDS;
-        return $stale?self::row('Background worker','Not running','danger','Last run '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$last).'. Check the scheduler and the queue worker.',null,self::WORKER):self::row('Background worker','OK',null,Sheet::moment((int)$last,'Last run'),null,self::WORKER);
+        return $stale?self::row('Background worker',null,'danger','Last run '.StaffTime::at((int)$last).'. Check the scheduler and the queue worker.',null,self::WORKER):self::row('Background worker','OK',null,Sheet::moment((int)$last,'Last run'),null,self::WORKER);
     }
     public static function termReadiness(?\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding,string $ending): array
     {
@@ -432,7 +436,7 @@ final class AccountChecklist
     private static function missingTermRows(string $ending,mixed $due): array
     {
         return [['Supported terms','Missing',"We haven't read the registrar's terms for .".$ending.', so terms longer than 1 year stay off.'
-            .($due?' Next terms check '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$due).'.':'')]];
+            .($due?' Next terms check '.StaffTime::at((int)$due).'.':'')]];
     }
     public static function termYears(array $years): string
     { sort($years);return $years===[]?'Off':(count($years)>1&&$years===range(min($years),max($years))?min($years).' to '.max($years):implode(', ',$years)).' '.($years===[1]?'year':'years'); }

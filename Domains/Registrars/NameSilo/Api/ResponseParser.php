@@ -53,7 +53,7 @@ final class ResponseParser
             // An unclassified list reply provides no usable history, even without order fields.
             $interrupted = ($financialRead && $evidence) || ($request->command === 'listOrders' && !$rejected);
             return new RegistrarResult($rejected ? Outcome::Rejected : Outcome::Unknown, $code, [],
-                $rejected ? $this->scope($code) : null, $interrupted ? ReplyState::Interrupted : ReplyState::Decoded);
+                $rejected ? $this->scope($code) : null, $interrupted ? ReplyState::Interrupted : ReplyState::Decoded, loginRefused: self::loginRefused($request->command, $data));
         }
         if (in_array($request->command, ['checkRegisterAvailability', 'checkTransferAvailability'], true)) {
             $reply = $this->availability($request, $reply);
@@ -68,6 +68,17 @@ final class ResponseParser
         unset($reply['code'], $reply['detail'], $reply['message']);
         return new RegistrarResult(Outcome::Success, 300, $this->sanitize($this->project($request->command, $reply), $key),
             replyState: ReplyState::Decoded);
+    }
+
+    /** What this reply refused about the login, whatever was asked: no key, wrong key, wrong user, sub-account or wrong sandbox account ('key'); or this server's address ('address' and the one it names). */
+    public static function loginRefused(string $command, #[\SensitiveParameter] mixed $data): ?string
+    {
+        if (!is_array($data) || ($data['request']['operation'] ?? null) !== $command) { return null; }
+        return match ((string) (is_array($code = $data['reply']['code'] ?? null) ? null : $code)) {
+            '109', '110', '111', '112', '116' => 'key',
+            '113' => rtrim('address '.filter_var($data['request']['ip'] ?? '', FILTER_VALIDATE_IP)),
+            default => null,
+        };
     }
 
     /** Preserve numeric lexemes before JSON's float conversion; amounts remain exact decimal strings. */

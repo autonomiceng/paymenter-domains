@@ -64,7 +64,7 @@ $bindings->setProcessing(1, true, syntheticActivation()); $bindings->requireProc
 $rotated = $bindings->configure(1, 'enom', Environment::Test, ['uid' => 'synthetic', 'token' => 'A2']);
 same($b->fingerprint, $rotated->fingerprint, 'Token rotation preserves identity');
 same($b->fingerprint, $bindings->configure(1, 'enom', Environment::Test, ['uid' => 'synthetic', 'token' => 'A3'])->fingerprint, 'Enom UID case normalizes to the same account');
-$reject(static fn () => $bindings->requireProcessing($b));
+$bindings->requireProcessing($b);
 foreach ([['enom', Environment::Live, $credentials], ['enom', Environment::Test, ['uid' => 'synthetic', 'token' => 'B1']],
     ['namesilo', Environment::Test, ['api_key' => 'A1']]] as [$key, $env, $values]) {
     $reject(static fn () => $bindings->configure(1, $key, $env, $values));
@@ -90,6 +90,7 @@ $reject(static fn () => $bindings->configure(2, 'enom', Environment::Test, $cred
 same(0, Server::findOrFail(2)->settings()->count(), 'Duplicate account transaction rolls back');
 $setting = Server::findOrFail(1)->settings()->where('key', 'domains_credentials')->firstOrFail();
 $setting->value = json_encode(['uid' => 'synthetic', 'token' => 'B1']); $setting->save();
+$reject(static fn () => $bindings->requireProcessing($b)); // Orders are on, but this key is for another account.
 $reject(static fn () => $bindings->reader(1));
 $bindings->setProcessing(1, false); // pause remains possible with invalid credentials
 $setting->value = '{"token":"private-stored-setting",'; $setting->save();

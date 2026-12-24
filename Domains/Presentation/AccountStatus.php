@@ -6,8 +6,6 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 final class AccountStatus
 {
     public const DEMO_PAUSED = 'Demo registrar off while Enom Test mode is on';
-    /** A NameSilo test account while test enrollment is off on this site. */
-    public const TEST_MODE_OFF = 'Test mode turned off on this site';
     /** key => [label, tone] */
     public const SET = [
         'active' => ['Active', 'success'], 'orders_paused' => ['Orders off', 'warning'], 'not_selling' => ['Not for sale', 'warning'],
@@ -28,6 +26,14 @@ final class AccountStatus
         if ($key === 'active' && !$processing) { [$key, $default] = ['orders_paused', 'Turned off by staff']; }
         [$label, $tone] = self::SET[$key];
         return ['label' => $label, 'tone' => $tone, 'reason' => $reason ?? $default];
+    }
+    /** One connection problem stops every registrar request. The account page says $reason and $step once, in its notice, and the list on a phone
+     * says $short. $act when staff can fix it: without a $step, by editing the API credentials.
+     * @return array{label:string,tone:string,reason:string,step:?string,short:string,act:bool,paused:true} */
+    public static function paused(string $reason, ?string $step, string $short, bool $act = true): array
+    {
+        [$label, $tone] = self::SET['connection_failed'];
+        return ['label' => $label, 'tone' => $tone, 'reason' => $reason, 'step' => $step, 'short' => $short, 'act' => $act, 'paused' => true];
     }
     /** A connected account with Orders on that sells no TLD. $reason names the cause and its fix, so staff must act.
      * @return array{label:string,tone:string,reason:string,act:true} */

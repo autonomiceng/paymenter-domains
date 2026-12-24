@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
 /** Local 60-wire/minute ceiling, shared across origins. Vendor limits are additional, never inferred. */
 final class AccountReadBudget implements ReadLimiter
 {
@@ -15,11 +15,29 @@ final class AccountReadBudget implements ReadLimiter
     public const SEARCH_AND_BACKGROUND_LIMIT = 48;
     public const BINDING_CHANGED='Read budget binding changed.';
     public const UNAVAILABLE='Account read budget unavailable.';
-    public function __construct(private readonly Clock $clock, private readonly int $backgroundLimit=60, private readonly int $interactiveLimit=60) {if($backgroundLimit<1||$backgroundLimit>60||$interactiveLimit<1||$interactiveLimit>60){throw new \InvalidArgumentException;}}
+    public function __construct(private readonly Clock $clock, private readonly int $backgroundLimit=60, private readonly int $interactiveLimit=60, private readonly bool $loginCheck=false) {if($backgroundLimit<1||$backgroundLimit>60||$interactiveLimit<1||$interactiveLimit>60){throw new \InvalidArgumentException;}}
     /** A narrower background consumer shares usage and leases without double counting. */
     public function restricted(int $limit): self { return new self($this->clock,min($limit,$this->backgroundLimit),$this->interactiveLimit); }
     public function forSearch(): self
     { return new self($this->clock, $this->backgroundLimit, min(self::SEARCH_AND_BACKGROUND_LIMIT, $this->interactiveLimit)); }
+    /** Test connection and the daily balance read: the only calls sent while the saved login is refused. */
+    public static function loginCheck(?ReadLimiter $limiter): ?ReadLimiter
+    { return $limiter instanceof self ? new self($limiter->clock, $limiter->backgroundLimit, $limiter->interactiveLimit, true) : $limiter; }
+    /** The one saved fact: what the registrar refused about this account's saved login (LoginRefused), and no key was saved or read passed since. */
+    public static function loginRefused(int $server): ?string
+    { return DB::table('domains_read_budgets')->where('server_id', $server)->value('login_refused'); }
+    /** When the saved login was last refused, also after it works again. */
+    public static function lastRefused(int $server): ?int
+    { return DB::table('domains_read_budgets')->where('server_id', $server)->value('login_refused_at'); }
+    /** A refused login hides a top-up until a balance read passes after it. */
+    public static function balanceUnseen(Account $account): bool
+    { return ($at = self::lastRefused((int) $account->server_id)) !== null && $at >= (int) ($account->balance_observation['read_at'] ?? 0); }
+    /** Null ends the pause, after a saved key or a passed login check. The time of the last refusal stays. */
+    public static function saveLoginRefused(AccountBinding $binding, ?string $refusal): void
+    {
+        DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)
+            ->update(['login_refused' => $refusal] + ($refusal === null ? [] : ['login_refused_at' => app(Clock::class)->now()->getTimestamp()]));
+    }
     public function acquire(AccountBinding $binding, RequestOrigin $origin): string
     { return $this->reserve($binding,$origin,1); }
     /**
@@ -37,6 +55,7 @@ final class AccountReadBudget implements ReadLimiter
             $row=(clone $q)->where('server_id',$binding->serverId)->lockForUpdate()->first();
             $leases=$row?json_decode($row->leases,true,8,JSON_THROW_ON_ERROR):[];
             if ($row && $row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException(self::BINDING_CHANGED); }
+            if ($row?->login_refused !== null && !$this->loginCheck) { throw new LoginRefused; }
             // Lease outlives the adapter's fixed25s timeout. Crashed senders cannot free a live slot early.
             $leases=array_filter($leases,static fn($l)=>$l['until']>$now);
             $shared = $binding->registrarKey !== 'namesilo';
@@ -121,6 +140,7 @@ final class AccountReadBudget implements ReadLimiter
             $a=Account::where('server_id',$binding->serverId)->lockForUpdate()->firstOrFail(); $binding->requireMatch(AccountBindings::binding($a));
             $q=DB::table('domains_read_budgets')->where('server_id',$binding->serverId); $row=(clone $q)->lockForUpdate()->firstOrFail();
             if ($row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException(self::BINDING_CHANGED); }
+            if ($row->login_refused !== null) { throw new LoginRefused; }
             $now=self::micros($this->clock->now()); $window=(int)$row->window_at; $used=(int)$row->used;
             if ($now-$window>=60000000) { $window=$now; $used=0; }
             $lease=json_decode($row->leases,true,8,JSON_THROW_ON_ERROR)[$token]??null;

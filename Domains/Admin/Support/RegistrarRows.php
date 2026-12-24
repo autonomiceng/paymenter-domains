@@ -15,14 +15,15 @@ final class RegistrarRows
     private const SETTINGS = ['Registrar', 'API user', 'What you sell', 'New domains use', 'Customer pays', 'Card fee'];
     private const NOT_YET = 'Not available yet';
 
-    /** A checklist row's value. @param array{label:string,value:?string,tone:?string,cause:mixed,help?:?string,mono?:bool,money?:bool} $r */
+    /** A checklist row's value. 'quiet' drops a state's mark; 'fact' is a value with its own format. @param array{label:string,value:?string,tone:?string,cause:mixed,help?:?string,mono?:bool,money?:bool,quiet?:bool} $r */
     public static function value(array $r): Value
     {
         [$sub] = self::line($r['cause'] ?? null);
+        if (($r['fact'] ?? null) instanceof Fact) { return Value::fact($r['fact'], $sub); }
         $value = $r['value'];
         if ($value === null) {
             if (($r['state'] ?? null) instanceof State) { return Value::state($r['state'], Reader::Staff, $sub); }
-            $word = match (true) { $sub !== null && (Missing::needsNothing($sub) || str_starts_with($sub, 'Not checked yet')) => State::NotReadYet, in_array($r['label'], self::SETTINGS, true) => State::NotSet, default => State::CouldntRead };
+            $word = match (true) { $sub !== null && Missing::needsNothing($sub) => State::NotReadYet, in_array($r['label'], self::SETTINGS, true) => State::NotSet, default => State::CouldntRead };
             return Value::state($word, Reader::Staff, $sub);
         }
         if (($r['state'] ?? null) instanceof State) { return Value::state($r['state'], Reader::Staff, self::sentence(implode(' ', array_filter([$value.'.', $sub])))); }
@@ -33,7 +34,8 @@ final class RegistrarRows
         if (in_array($r['tone'] ?? null, ['danger', 'warning'], true)) {
             return Value::state($r['tone'] === 'danger' ? State::Failed : State::NeedsReview, Reader::Staff, self::sentence(implode(' ', array_filter([$value.'.', $sub]))));
         }
-        $fact = ($r['mono'] ?? false) ? (Fact::code($value) ?? Fact::names([$value])) : Fact::names([$value]);
+        $line = self::together($value);
+        $fact = ($r['mono'] ?? false) ? (Fact::code($value) ?? Fact::names([$value])) : ($line === $value ? Fact::names([$value]) : Fact::words($line));
         return $fact === null ? Value::state(State::CouldntRead, Reader::Staff, $sub) : Value::fact($fact, $sub);
     }
     /** A word from the closed list, when the value already is one ("OK", "Connection failed", "Queued"). */
@@ -63,7 +65,7 @@ final class RegistrarRows
             $extra = array_values(array_filter($actions))[0] ?? null;
             if ($extra !== null) { $row->also($extra); }
         } else {
-            $row = Row::make($r['label'], self::value($r));
+            $row = Row::make($r['label'], empty($r['quiet']) ? self::value($r) : self::value($r)->quiet());
             $actions = array_slice(array_values(array_filter($actions)), 0, Row::MAX_ACTIONS);
             if ($actions !== []) { $row->actions(...$actions); }
         }
@@ -89,5 +91,8 @@ final class RegistrarRows
         }
         return $trace;
     }
-    public static function sentence(mixed $text): ?string { return RequestRows::sentence($text); }
+    public static function sentence(mixed $text): ?string { return ($line = RequestRows::sentence($text)) === null ? null : self::together($line); }
+    /** No-break spaces keep a time with its AM or PM and its zone, and "3 days after" whole, when a phone wraps the line. */
+    private static function together(string $line): string
+    { return (string) preg_replace(['/(\d) ([AP]M) (?=[A-Z]{3})/', '/(\d) (days?) (?=before|after)/'], "$1\u{a0}$2\u{a0}", $line); }
 }

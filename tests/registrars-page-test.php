@@ -30,7 +30,7 @@ same(1,(new DOMXPath($dom))->query('//a[@href="'.$url.'" and contains(.,"Review 
 $matched=RegistrarFacts::balance($enom);
 same(null,$matched['value'],'The previous balance stays hidden after a failed check');
 $detail=Livewire::actingAs($staff)->withQueryParams(['review'=>'balance'])->test(RegistrarAccount::class,['account'=>$server->id])->assertSuccessful();
-$detail->assertSeeHtml('id="balance"')->assertSee(StaffTime::at($attempt))->assertActionVisible('checkBalance');
+$detail->assertSeeHtml('id="balance"')->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarRows::sentence(StaffTime::at($attempt)))->assertActionVisible('checkBalance');
 // When the saved settings themselves cannot load, the balance cause already explains that failure.
 $server->settings()->where('key','domains_credentials')->delete();
 expect(!$bindings->configurationAvailable((int)$server->id),'Missing saved credentials make the configuration unavailable');

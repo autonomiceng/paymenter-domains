@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeDiagnostics, RuntimeIneligible, RuntimeReason};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
 
 // Binding policy adapted from Enom d2c55e2 Services/RuntimeGuard.php.
 final class AccountBindings
@@ -71,9 +71,8 @@ final class AccountBindings
                             'environment' => $binding->environment->value, 'stable_identity' => $identity,
                             'account_fingerprint' => $binding->fingerprint]));
                     }
+                    // A new key for the same account leaves Orders as staff left it. A new account starts with Orders off.
                     $this->saveVerifiedCredentials($binding, $credentials);
-                    // Rotation pauses processing until deliberately resumed, preserving binding and live site.
-                    $account->processing_enabled = false; Account::withVerifiedBindingWrite(static fn () => $account->save());
                     $review?->record('verified_and_saved');
                     return $binding;
                 });
@@ -130,8 +129,6 @@ final class AccountBindings
                     }
                     $this->saveSecret($serverId, LocalAccountEnrollment::KEY, json_encode($facts, JSON_THROW_ON_ERROR));
                     $this->saveVerifiedCredentials($binding, $credentials);
-                    $account->processing_enabled = false;
-                    Account::withVerifiedBindingWrite(static fn () => $account->save());
                     $review->record('authenticated_and_saved');
                 });
             } catch (\Throwable) { throw new \DomainException('Local account configuration could not be saved.'); }
@@ -567,6 +564,24 @@ final class AccountBindings
     {
         $this->saveSecret($binding->serverId, self::CREDENTIALS, json_encode($credentials, JSON_THROW_ON_ERROR));
         $this->saveSecret($binding->serverId, self::VERIFIED, $this->digest($binding, $credentials));
+        if (Schema::hasTable('domains_read_budgets')) { AccountReadBudget::saveLoginRefused($binding, null); }
+    }
+
+    /**
+     * Pauses the account when a reply refused the login ($refusal, from the registrar's parser). Only the saved key counts:
+     * a late reply to a replaced one just waits its turn. A read stops here. A write goes on with its own reply, which its request
+     * needs even when the pause can't be saved: the next read sets it.
+     */
+    public function loginRefused(AccountBinding $binding, #[\SensitiveParameter] array $credentials, ?string $refusal, bool $read = true): void
+    {
+        if ($refusal === null) { return; }
+        try {
+            DB::transaction(function () use ($binding, $credentials, $refusal): void {
+                $binding->requireMatch(self::binding(Account::where('server_id', $binding->serverId)->lockForUpdate()->firstOrFail()));
+                if (hash_equals($this->secret($binding->serverId, self::VERIFIED), $this->digest($binding, $credentials))) { AccountReadBudget::saveLoginRefused($binding, $refusal); }
+            });
+        } catch (\Throwable $error) { if ($read) { throw $error; } }
+        if ($read) { throw new LoginRefused; }
     }
 
     private function saveSecret(int $serverId, string $key, #[\SensitiveParameter] string $value): void

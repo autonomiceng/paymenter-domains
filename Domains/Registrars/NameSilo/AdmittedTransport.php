@@ -6,9 +6,9 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{LiveReservations, ProviderSendGuard};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations, ProviderSendGuard};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, LiveReservationLimit, ReadDeferred};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport,DeadlineTransport,Environment,ReadNotSent,RegistrarRequest,RequestContext,TransportResponse};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport,DeadlineTransport,Environment,ReadNotSent,RegistrarRequest,RequestContext,ResponseParser,TransportResponse};
 /** Account-bound port. The installed binding factory supplies fresh, verified credentials on every call. */
 final class AdmittedTransport implements DeadlineTransport
 {
@@ -122,6 +122,7 @@ final class AdmittedTransport implements DeadlineTransport
                 if(in_array($command,['registerDomain','transferDomain','renewDomain'],true)){throw SendFailure::curl($sent===false?curl_errno($handle):0,$status,$timeoutMs);}
                 throw new \RuntimeException;
             }
+            app(AccountBindings::class)->loginRefused($this->binding,$credentials,ResponseParser::loginRefused($command,json_decode($body,true,24)),!$write);
             return new TransportResponse(200,$body);
         }catch(LiveReservationLimit $limit){throw new LiveReservationLimit($limit->dailyCap);}
         catch(ReadDeferred|\PDOException $error){throw $error;}

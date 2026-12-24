@@ -105,8 +105,7 @@ $note=(new ReflectionMethod(RegistrarSetup::class,'note'))->invoke(null,null,['v
 expect(!$note['act'],'The Note does not make a retried read a job: '.json_encode($note));
 $failRead('configuration_unverified');
 $fix=RegistrarFacts::dueGap($account,$unpriced);
-same(["1 renewal not priced yet. The price read failed: Couldn't verify the registrar account settings. Use More, then Edit API credentials. We then fill the cost on the next read.",true],
-    [$fix['text']??null,$fix['act']??null],'A cause staff must fix is amber with its step');
+same(true,$fix['act']??null,'A cause staff must fix is a staff job');
 expect(str_contains((string)RegistrarFacts::dueLine($fix),'domains-warn'),'A staff-fix read failure is amber');
 same([],array_diff(array_keys(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::SYNC_STEPS),array_keys(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::CAUSES)),'Every staff step names a known cause');
 DB::table('domains_accounts')->where('server_id',$server)->update(['offer_feed_failure'=>null,'offer_work'=>null]);

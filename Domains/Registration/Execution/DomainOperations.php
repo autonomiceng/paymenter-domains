@@ -2,7 +2,7 @@
 // Adapted from Enom 444f31c Services/DomainOperations.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Execution;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LiveReservationLimit, LoginRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\{AdmittedOperation, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{BalanceRetries, RuntimeIneligible, RuntimeReason};
@@ -184,9 +184,9 @@ final class DomainOperations
             return $this->interrupted($op,$binding,$result,'write_rate_limited');
         } catch (EnomTestCallLimit $limit) {
             return $this->claims->holdTestCallCap($op, $limit->reason) ?? $this->interrupted($op, $binding, $result);
-        } catch (ReadDeferred) {
+        } catch (ReadDeferred $wait) {
             if ($op->acquisitionAttemptFacts()?->sealed()) { return $this->interrupted($op, $binding, $result); }
-            return $this->claims->defer($op);
+            return $this->claims->defer($op, counted: !$wait instanceof LoginRefused);
         } catch (WriteHeld $held) {
             if ($held->read) {
                 try {

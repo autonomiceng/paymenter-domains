@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{
 };
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{FieldRules, HelpHint};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PriceCatalogue, PricingRule, PricingRules};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, IdentityRefused};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, AccountReadBudget, IdentityRefused};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{
     CatalogueImportFailure, SalesSetupReview, SettingsCatalogue, TldFacts, TldRegistrar,
 };
@@ -27,12 +27,12 @@ use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry,RegistrarFactories};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\SandboxEnrollment;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, SandboxEnrollment};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
@@ -97,7 +97,6 @@ final class SettingsActions
             'seller'=>'Existing domains stay with their registrar.',
             'import'=>'Gets current costs from the registrar for the TLDs this account sells.',
             'enroll_sandbox'=>'Checks the key with one balance read, then saves it. A key can only be used once, and you can’t change it later.',
-            'configure'=>'Saving turns Orders off.',
             'call_limits'=>'Shared by every connection using this login. A limit below current usage stops calls until usage drops.',
             default=>null,
         };
@@ -167,7 +166,6 @@ final class SettingsActions
             'renewal_billing'=>'Invoices go out from the issue day until the due day for domains with auto-renew on. They need orders on and a confirmed expiry date.',
             'tld_settings'=>'More years or turning sales back on must match this account’s setup. Renewals stay on while customers own this TLD.',
             'seller'=>'Renewals stay with the registrar that holds the domain. If this one can’t sell, no other takes over. On some test accounts, this TLD’s cart items from the old registrar are removed.',
-            'enroll_sandbox'=>'Orders stay off.',
             'configure'=>'Credentials are saved encrypted. The registrar and Test or Live mode stay fixed. You can rotate the key on this account.',
             'probe'=>'For NameSilo, a successful balance read confirms the key works. It does not confirm who owns the account. Orders and sales stay unchanged.',
             default=>null,
@@ -404,7 +402,7 @@ final class SettingsActions
             $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()?'danger':'gray')->modalWidth($name==='call_limits'?null:'lg')
                 ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override'))))&&self::featureSwitch($server,$name,visibility:true))
                 ->requiresConfirmation($confirm)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
-                ->modalDescription($popup?fn()=>self::switchWarning($id,$server):($switch?null:($name==='probe'?fn()=>$registrar()==='namesilo'?self::details($name):null:($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. Orders stay off. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name))))))
+                ->modalDescription($popup?fn()=>self::switchWarning($id,$server):($switch?null:($name==='probe'?fn()=>$registrar()==='namesilo'?self::details($name):null:($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name))))))
                 ->modalSubmitActionLabel($setup?fn()=>$popup?$turn():self::submitLabel($name,$registrar()!==null):($name==='override'?'Save and publish':$submitLabel))->modalCancelActionLabel($cancelLabel)
                 ->modalSubmitAction($submitAction)->schema($switch?[]:$fields)
                 ->action(function(#[\SensitiveParameter] array $data,$livewire)use($id,$name,$server,$tld,$setup,$stamp,$switch){
@@ -466,12 +464,16 @@ final class SettingsActions
     /** Manual sync keeps the account's retry delay. Report the saved result after the reviewed request. */
     public static function syncPrices(int $server,string $key): void
     {
+        if(($refusal=AccountReadBudget::loginRefused($server))!==null){
+            [$reason,$step]=RegistrarFacts::refusedLogin((string)Account::where('server_id',$server)->value('registrar_key'),$refusal);
+            Notification::make()->danger()->title("Couldn't sync prices")->body(RegistrarFacts::linked($reason.' '.($step??'Edit API credentials.'),'Edit API credentials',$server))->send();return;
+        }
         SettingsCatalogue::queueSync((int)Auth::id(),$server,$key);
         $progress=StaffCatalogue::routed()?->progress($server);
         $failure=$progress['failure']??null;
         $due=$progress['due_at']??null;
         if($failure!==null&&($due===null||$due>app(Clock::class)->now()->getTimestamp())){
-            $next=$due===null?(TldFacts::syncStep($failure)??'Check this registrar account on Registrars.'):'Next update '.StaffTime::at((int)$due).'.';
+            $next=$due===null?(TldFacts::syncStep($failure)?:'Check this registrar account on Registrars.'):'Next update '.StaffTime::at((int)$due).'.';
             $cause=strtok(TldFacts::currentCause($server,$failure),'.');
             Notification::make()->warning()->title('Price sync delayed')->body($cause.'. '.$next)->send();
             return;
@@ -539,11 +541,7 @@ final class SettingsActions
     private static function previewRegistrarRequirement(Tld $t): string
     {
         $reason=TldFacts::unmet(OfferTerms::unsupportedCause(OfferState::facts($t->catalogue_facts),(string)$t->registrar_key,(string)$t->tld));
-        $seller=TldFacts::sellerId($t->tld);
-        if(!TldFacts::needsNameservers($reason)&&!TldRegistrar::selectable(TldRegistrar::choices((int)$t->id),$seller)){
-            return $reason.'. '.TldRegistrar::none($seller!==null);
-        }
-        return $reason.'. '.TldFacts::fixText($reason);
+        return $reason.'. '.TldFacts::fixText($reason,tld: $t);
     }
     /** What saving Default pricing publishes: TLDs on enabled accounts, and who waits for a price sync. */
     private static function reach(): array
@@ -717,6 +715,7 @@ final class SettingsActions
                     .($error instanceof \Paymenter\Extensions\Servers\Domains\Catalogue\Staff\CatalogueImportFailure?' '.TldFacts::syncCause($error->failureCode).'.':''),
                 StaffSettingsWrites::CHECKS_OFF=>'Connection checks are off on this site. '.self::NOT_SENT,
                 IdentityRefused::CREDENTIALS_REFUSED=>'Enom refused the user ID or API token. Check both for this account type.',
+                LoginRefused::MESSAGE=>trim(implode(' ',array_slice(RegistrarFacts::refusedLogin((string)Account::where('server_id',$server)->value('registrar_key'),AccountReadBudget::loginRefused($server)),0,2))),
                 IdentityRefused::UNAVAILABLE=>'Enom did not confirm this account. Nothing was saved. Try again later.',
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNCONFIRMED=>'Registrar key could not be confirmed. Nothing was saved. Check the API details and try again.',
                 \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator::UNANSWERED=>self::registrarName($data)." didn't answer. Nothing was saved. Try again in a few minutes.",

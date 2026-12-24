@@ -18,7 +18,7 @@ final class Head
     private bool|string $store = false;
     private ?State $state = null;
     private ?string $record = null;
-    /** @var list<list<array{label?:string,fact?:Fact|Plain,url?:string,action?:Action,named?:array,date?:?string}>> Facts and the link, in the order the page adds them; a group stays on one line. */
+    /** @var list<list<array{label?:string,fact?:Fact|Plain,url?:string,phone?:bool,action?:Action,named?:array,date?:?string}>> Facts and the link, in the order the page adds them; a group stays on one line. */
     private array $items = [];
     private ?string $note = null;
     private ?string $detail = null;
@@ -35,8 +35,8 @@ final class Head
     { $item = ['label' => $label, 'fact' => $fact]; if ($beside && $this->items) { $this->items[array_key_last($this->items)][] = $item; } else { $this->items[] = [$item]; } return $this; }
     /** A page action beside the last fact, where that fact is what it changes. */
     public function action(Action $action): self { $this->items[array_key_last($this->items)][] = ['action' => $action]; return $this; }
-    /** The one link on the line, such as the registrar account. */
-    public function link(string $label, string $url): self { $this->items[] = [['label' => $label, 'url' => $url]]; return $this; }
+    /** The one link on the line, such as the registrar account. $phone: only on a phone, where what it opens sits far down the page. */
+    public function link(string $label, string $url, bool $phone = false): self { $this->items[] = [['label' => $label, 'url' => $url, 'phone' => $phone]]; return $this; }
     /** Names the last fact or link as the customer page does (DomainSheet::SLOTS), with its state and its calendar date. */
     public function named(string $key, ?string $state = null, ?string $date = null): self
     { $group = array_key_last($this->items); $item = array_key_last($this->items[$group]); $this->items[$group][$item] += ['named' => ['data-domains-key' => $key, 'data-domains-state' => $state], 'date' => $date]; return $this; }

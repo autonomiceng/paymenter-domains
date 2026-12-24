@@ -16,7 +16,7 @@ from metrics import (code_only, json_key_sites, money_write_sites, operation_wri
                      wait_sites, without_strings)
 
 # The tables every store starts from. Current schemas follow this code, so no other check sees it change.
-BASELINE_SHA256 = '16bfb95bac51a407fa9a9f75ab4c02ec010f21607f774316ddfe00043a2add14'
+BASELINE_SHA256 = '9e80f3d42766c8521942e8bc1d17d5b2386c40cbbffd3d55a8bd98ed5cab3923'
 
 # Operation state, reason and revision writes, issue and lease decisions. Operations::apply
 # owns them all; a new site anywhere else must call the owner instead. Counts may only decrease.

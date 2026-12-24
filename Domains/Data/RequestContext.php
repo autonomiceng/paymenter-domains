@@ -41,6 +41,8 @@ final class RequestContext
         return $remaining;
     }
 
+    /** Sent under the account's shared call budget, where a refused login is saved. */
+    public function limited(): bool { return $this->limiter !== null; }
     private int $completedReads = 0;
     public function completedReads(): int { return $this->completedReads; }
     private int $exchanges = 0;
@@ -126,6 +128,7 @@ final class RequestContext
             // A refusal or database error inside the wire comes before sending, so it is not an exchange; any other failure may have reached the registrar.
             $this->exchanges++;
             try { return $wire($remaining); }
+            catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused $answered) { throw $answered; }
             catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal|\PDOException $refused) { $this->exchanges--; throw $refused; }
         }
         finally { $this->wireUntil=null; if ($token !== null) { $this->limiter->release($driver, $this->origin, $token); } }

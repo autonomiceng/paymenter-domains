@@ -132,6 +132,7 @@ final class RuntimeFactory
                     throw SendFailure::curl(0, $reply['status'], $timeoutMs);
                 }
                 $body = $reply['body'];
+                app(AccountBindings::class)->loginRefused($this->binding, $credentials, (new ResponseParser)->parse($named, $body)->loginRefused, $named instanceof ReadCommand);
                 // Classify malformed Purchase replies here, where the actual cURL limit is known.
                 if ($named===RegistrationCommand::Purchase && in_array((new ResponseParser)->parse($named,$body)->code,['invalid_response','invalid_envelope'],true)) {
                     throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure('parse',$timeoutMs);
@@ -141,7 +142,7 @@ final class RuntimeFactory
                 throw new EnomTestCallLimit($error->reason);
             } catch (\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error) {
                 throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure($error->category,$error->timeoutMs);
-            } catch (\PDOException $error) { throw $error; } catch (\Throwable) {
+            } catch (\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused|\PDOException $error) { throw $error; } catch (\Throwable) {
                 // Discard cURL/raw-response/credential-bearing exceptions, including their causes.
                 throw new \Paymenter\Extensions\Servers\Domains\Registrars\SendFailure('other',max(1,min(25000,$timeoutMs)));
             } finally {

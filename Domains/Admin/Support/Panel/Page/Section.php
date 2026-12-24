@@ -32,7 +32,7 @@ final class Section
     public static function notice(Row $notice): self
     {
         if (!self::isNotice($notice)) { throw new \InvalidArgumentException('A notice section holds a notice row.'); }
-        return new self('', [$notice], null, 'leading-notice', null);
+        return new self('', [$notice], null, 'leading-'.$notice->getKey(false), null);
     }
     public function hasTrace(): bool { return ($this->rows[0] ?? null) instanceof Trace; }
     public function hasPartial(): bool { return array_filter($this->rows, static fn ($row): bool => $row instanceof Partial) !== []; }

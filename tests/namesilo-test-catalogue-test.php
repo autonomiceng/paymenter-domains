@@ -255,7 +255,6 @@ $before=count($GLOBALS['nsCatalogueCalls']);
 $writes->run($review('configure'),['registrar'=>'namesilo','environment'=>'test','credentials'=>['api_key'=>'synthetic-next-key']]);
 $refuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']])));
 same($before,count($GLOBALS['nsCatalogueCalls']),'Rotated-key sale refusal performs no provider work');
-$writes->run($review('processing'),['enabled'=>true,'confirmed'=>true]);
 foreach($saleFailures as $failure){fwrite(STDERR,$failure.PHP_EOL);}
 same([],$saleFailures,'Unusable prices close public and locked sales');
 $nativeSuccessful=true;

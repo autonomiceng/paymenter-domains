@@ -21,7 +21,9 @@ use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LoginRefused;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 // The NameSilo glue form takes IPv4 addresses only.
 $setup('dns-form-glue',[$a]);storefrontViews();
 $glue = Request::create('/domains/'.$d->id.'/manage/glue_add', 'POST', ['host'=>'ns1.'.$d->domain, 'ip'=>'2606:4700:4700::1111']);
@@ -98,4 +100,10 @@ same(['readback_confirmed','management_provider_refused','management_definitely_
 $told=fn()=>array_map(fn($row)=>[$row['state'],$row['note']],array_values(array_filter($owners->present($d->fresh())->progress,fn($row)=>$row['label']==='DNS records')));
 same([['Failed',RequestStatus::REFUSED],['Completed',null]],$told(),'The customer reads one outcome for each request');
 $dnsSend($new);same(['succeeded','rejected'],[$drive()->state,$steps[3]->fresh()->state],'The next save goes through beside the ended one');
+// The registrar refuses the account's login while staff save: they read which account to fix, and nothing is queued.
+$panel=Filament\Facades\Filament::getCurrentPanel();Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(fn()=>Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::registerRoutes($panel));
+app('router')->getRoutes()->refreshNameLookups();
+$count=$d->operations()->count();$rows=$form();$rows[0]['value']='192.0.2.7';$ms->during=static fn()=>throw new LoginRefused;
+$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('relationManagerTabs.sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']]);
+same([null,true,$count],[$ms->during,collect(fixtureNotifications())->contains('body',RegistrarFacts::refusedLoginHelp((int)$d->server_id)),$d->operations()->count()],'A refused login names the account to fix');
 $nativeSuccessful=true;echo "namesilo-dns-form-test.php passed\n";

@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, Re
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\EntryDeadline;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveReservations};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ProfileContactOperations;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\RequestAlerts;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -38,7 +38,7 @@ trait ManagementReadback
         return EntryDeadline::run($this->clock, fn($deadline)=>$review->read(
             function()use($id,$driver,$deadline){
                 try{return $this->reconcileEntered($id,$driver instanceof \Closure ? $driver() : $driver,$deadline,true);}
-                catch(StaffReviewRefused $error){throw $error;}
+                catch(StaffReviewRefused|LoginRefused $error){throw $error;}
                 catch(ReadDeferred $error){throw new StaffReviewRefused('Status checks for this account are busy. Try Check status again in 15 minutes. Automatic checks continue.');}
                 catch(\Throwable $error){throw new StaffReviewRefused('The registrar did not return a usable status. Try Check status again in 15 minutes. Automatic checks continue.');}
             }),EntryDeadline::INTERACTIVE_SECONDS);

@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\DomainNotInAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Client, CurlTransport, Environment as WireEnvironment, ProtocolResult, ReadCommand, Transport};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\ProviderSendGuard;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, ProviderSendGuard};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls, EnomTestCallLimit, EnomTestCalls};
 
@@ -14,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLiveCalls
 final class ReadAdapter
 {
     private readonly Client $client;
+    private readonly \SensitiveParameterValue $credentials;
 
     public function __construct(#[\SensitiveParameter] public readonly AccountBinding $binding, #[\SensitiveParameter] string $uid,
         #[\SensitiveParameter] string $token, #[\SensitiveParameter] ?Transport $transport = null)
@@ -22,6 +23,7 @@ final class ReadAdapter
             throw new \InvalidArgumentException('Invalid Enom credentials.');
         }
         $binding->requireMatch(new AccountBinding('enom', $binding->serverId, $binding->environment, $uid));
+        $this->credentials = new \SensitiveParameterValue(['uid' => $uid, 'token' => $token]);
         $this->client = new Client(WireEnvironment::from($binding->environment->value), $uid, $token, $transport ?? self::transport());
     }
 
@@ -38,6 +40,7 @@ final class ReadAdapter
                 return new ProtocolResult('unknown', 'transport');
             }
         });
+        if ($context->limited()) { app(AccountBindings::class)->loginRefused($this->binding, $this->credentials->getValue(), $result->loginRefused); }
         $context->requireReadSuccess($result->code === 'domain_not_in_account' ? new DomainNotInAccount() : $result->failure());
         return $result;
     }

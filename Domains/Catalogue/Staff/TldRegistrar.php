@@ -62,6 +62,10 @@ final class TldRegistrar
         return false;
     }
 
+    /** Can an account other than the one that takes new orders sell this TLD? An account without a row for it has no prices. */
+    public static function alternative(Tld $tld, ?int $seller): bool
+    { return Tld::where('tld',$tld->tld)->where('server_id','!=',$seller??$tld->server_id)->exists()&&self::selectable(self::choices((int)$tld->id),$seller); }
+
     public static function none(bool $other=false): string
     {return $other?'No other eligible registrar.':'No eligible registrar.';}
 
