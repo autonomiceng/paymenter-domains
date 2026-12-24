@@ -37,8 +37,18 @@ final class Reads
         $d=Domain::where('reservation_name',$name)->first(['id','status','provenance','provider_domain_id','provider_expires_at']);
         if($d===null||$d->status==='active'||str_starts_with((string)$d->status,'transfer_')||in_array('adoption_pending',[$d->status,$d->provenance],true)
             ||$d->provider_domain_id!==null||$d->provider_expires_at!==null||!DomainReservations::held($name)){return null;}
-        return $user!==null&&Domain::whereKey($d->id)->nativeOwner($user->id)->exists()?'pending':'reserved';
+        return self::owner($d,$user)?'pending':'reserved';
     }
+    /** 'mine' when this user's account holds the name here, 'other' when another account does, else null. Held is registered, in transfer or
+     * in import through this site, so it cannot be transferred in; a name an unfinished registration keeps is reservationStatus's. */
+    public static function heldHere(string $name, ?User $user): ?string
+    {
+        $d=Domain::where('reservation_name',$name)->first(['id','status','provenance','provider_domain_id','provider_expires_at']);
+        if($d===null||!(in_array($d->status,['active','transfer_pending'],true)||$d->adoptionPending()
+            ||$d->provider_domain_id!==null||$d->provider_expires_at!==null)){return null;}
+        return self::owner($d,$user)?'mine':'other';
+    }
+    private static function owner(Domain $d, ?User $user): bool { return $user!==null&&Domain::whereKey($d->id)->nativeOwner($user->id)->exists(); }
     /** Active domain names in this account, lower case and sorted. */
     public static function activeNames(User $user): array
     {

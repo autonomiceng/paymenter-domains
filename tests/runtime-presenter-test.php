@@ -27,6 +27,7 @@ same([[(int)$op->invoice_item_id=>(int)$d->service_id],[]],[$lineServices($user)
 DB::table('invoice_items')->where('id',$op->invoice_item_id)->update(['reference_id'=>$d->service_id+999]);same([],$lineServices($user),'Mismatched line names no service');DB::table('invoice_items')->where('id',$op->invoice_item_id)->update(['reference_id'=>$d->service_id]);
 expect(Reads::hasHoldingForServices([0,$d->service_id])&&!Reads::hasHoldingForServices([0]),'Holding found by native service');
 same(['pending','reserved',null],[Reads::reservationStatus($d->domain,$user),Reads::reservationStatus($d->domain,$foreign),Reads::reservationStatus('free-'.$d->domain,$user)],'Unfinished order reserves its name');
+same([null,null],[Reads::heldHere($d->domain,$user),Reads::heldHere($d->domain,$foreign)],'A name an unfinished registration keeps is not held yet');
 same([null,null],[Reads::effectiveExpiry($service),Service::whereKey($service->id)->selectRaw(Reads::effectiveExpirySql().' as e')->value('e')],'No expiry before the registrar confirms one');
 DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'active','provider_expires_at'=>'2027-03-04']);
 same(['2027-03-04','2027-03-04'],[Reads::effectiveExpiry($service),substr((string)Service::whereKey($service->id)->selectRaw(Reads::effectiveExpirySql().' as e')->value('e'),0,10)],'Registrar expiry replaces the service date');
@@ -36,6 +37,13 @@ $move=fn(int $to)=>[DB::table('services')->where('id',$service->id)->update(['us
 $move((int)$foreign->id);
 same([[strtolower($d->domain)],[],false,false],[Reads::activeNames($foreign),Reads::activeNames($user),Reads::ownsHolding($foreign,$d->id),Reads::ownsHolding($user,$d->id)],'Live names follow the native owner; the holding page and its history stay closed to both');
 $move((int)$user->id);
+// Held here: registered, in transfer or in import. The owner reads 'mine'; another account and a guest read 'other' and learn nothing else.
+$held=function(string $status,?string $expiry=null)use($d,$user,$foreign):array{
+    DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$status,'provider_expires_at'=>$expiry]);
+    return [Reads::heldHere($d->domain,$user),Reads::heldHere($d->domain,$foreign),Reads::heldHere($d->domain,null)];
+};
+same(array_fill(0,4,['mine','other','other']),[$held('active','2027-03-04'),$held('expired','2026-03-04'),$held('transfer_pending'),$held('adoption_pending')],'A registered, transferring or imported name is held by its account');
+same([[null,null,null],null],[$held('transfer_rejected'),Reads::heldHere('free-'.$d->domain,$user)],'A transfer that did not finish, or a name with no order, is held by nobody');
 DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$d->status,'provider_expires_at'=>null]);
 $account=DB::table('domains_accounts')->where('server_id',$d->server_id)->first();same(false,Reads::hasLiveAccount(),'Test accounts are not live');
 DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>'live','processing_enabled'=>false]);same(true,Reads::hasLiveAccount(),'A disabled live account still counts');
