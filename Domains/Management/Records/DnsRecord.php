@@ -52,11 +52,12 @@ final class DnsRecord
     public static function owner(array $row): string
     { return $row['type'] === 'SRV' ? rtrim('_'.$row['service'].'._'.$row['protocol'].'.'.$row['name'], '.') : $row['name']; }
     /** What someone typed, as a row. Fixed without a word: spaces and capitals, the domain inside a name, a root dot, a target without its domain, a service's whole name, quotes around a text and its
-     * line breaks, a whole MX or CAA value in one field, and a target pasted as a web address. */
+     * line breaks, a whole MX or CAA value in one field, and a target pasted as a web address. Numbers and an IPv6 address come out as they are sent,
+     * so the same record typed another way is the same row. */
     public static function typed(#[\SensitiveParameter] array $in, string $domain): array
     {
         $type = is_string($in['type'] ?? null) && isset(self::TYPES[$in['type']]) ? $in['type'] : 'A'; $r = ['type' => $type];
-        foreach (self::fields($type) as $field => $_) { $v = $in[$field] ?? ''; $r[$field] = is_string($v) && preg_match('//u', $v) ? trim($v) : ''; }
+        foreach (self::fields($type) as $field => $_) { $v = $in[$field] ?? ''; $r[$field] = is_string($v) ? (string) preg_replace('/^\s+|\s+$/u', '', $v) : ''; }
         $short = static function (string $name) use ($domain): string {
             // A root dot ends a whole name. One outside the domain keeps it, and is no name here.
             $whole = strtolower($name); $name = rtrim($whole, '.');
@@ -74,8 +75,10 @@ final class DnsRecord
         if (self::TYPES[$type][2] === 'host') { $value = preg_replace('~^https?://|/$~i', '', $value); }
         $r['value'] = match (self::TYPES[$type][2]) {
             'host' => match (true) { $value === '@' => $domain, $value === '' || strpbrk($value, '.:') !== false => strtolower(rtrim($value, '.')), default => strtolower($value).'.'.$domain },
-            'text', 'caa' => preg_replace('/^"([^"]*)"$/D', '$1', str_replace(["\r", "\n"], '', $value)), default => $value,
+            'text', 'caa' => preg_replace('/^"([^"]*)"$/D', '$1', str_replace(["\r", "\n"], '', $value)),
+            'ipv4', 'ipv6' => rescue(fn () => self::value($type, $value), $value, false), default => $value,
         };
+        foreach (array_intersect_key($r, ['port' => 1, 'priority' => 1, 'weight' => 1]) as $field => $v) { $r[$field] = preg_replace('/^0+(?=\d)/', '', $v); }
         return $r;
     }
     /** @return array<string,string> what is wrong with a typed row, by field. $others are the list's other rows. */

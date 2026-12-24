@@ -126,6 +126,11 @@ foreach([[['type'=>'MX','name'=>' @ ','value'=>'Mail.Example.COM.','priority'=>'
     [['type'=>'CNAME','name'=>'shop','value'=>'HTTP://shops.example.net/'],['type'=>'CNAME','name'=>'shop','value'=>'shops.example.net']],
     [['type'=>'CAA','name'=>'@','flags'=>'128','tag'=>'iodef','value'=>'0 IssueWild "ca.example.net"'],['type'=>'CAA','name'=>'','flags'=>'0','tag'=>'issuewild','value'=>'ca.example.net']],
     [['type'=>'TXT','name'=>'key._domainkey','value'=>"\"k=rsa; p=AB\r\nCD\nEF\""],['type'=>'TXT','name'=>'key._domainkey','value'=>'k=rsa; p=ABCDEF']],
+    // Numbers and an IPv6 address come out as they are sent, so the same record typed another way is the same record. A pasted nonbreaking space goes like any other.
+    [['type'=>'MX','name'=>"\u{A0}@\u{A0}",'value'=>'mail.example.com','priority'=>'010'],['type'=>'MX','name'=>'','value'=>'mail.example.com','priority'=>'10']],
+    [['type'=>'AAAA','name'=>'www','value'=>'2001:0DB8:0000:0000:0000:0000:0000:0010'],['type'=>'AAAA','name'=>'www','value'=>'2001:db8::10']],
+    [['type'=>'SRV','service'=>'_sip._tcp.office','protocol'=>'udp','name'=>'','value'=>'sip','port'=>'05060','priority'=>'10','weight'=>'000'],
+        ['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'office','value'=>'sip.example.org','port'=>'5060','priority'=>'10','weight'=>'0']],
     [['type'=>'SRV','service'=>'_sip._tcp.office','protocol'=>'udp','name'=>'','value'=>'sip','port'=>'5060','priority'=>'10','weight'=>'5'],
         ['type'=>'SRV','service'=>'sip','protocol'=>'tcp','name'=>'office','value'=>'sip.example.org','port'=>'5060','priority'=>'10','weight'=>'5']]] as [$typed,$want]){
     same($want,DnsRecord::typed($typed,'example.org'),'Typed '.$typed['type'].' record is fixed');same([],DnsRecord::errors($want,'example.org',[]),'A fixed '.$typed['type'].' record has no mistakes');
