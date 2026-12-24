@@ -455,9 +455,9 @@ final class SettingsActions
         $html.='</tr></thead><tbody>';
         $notices=$steps=[];
         foreach($rows as $row){
-            $note=self::previewNote($row,$registrarRequirement,$steps);
+            $note=self::previewNote($row,$t,$registrarRequirement,$steps);
             if($note!==null){$notices[$note][$row['action']][]=$row['term'];}
-            $html.='<tr><th scope="row">'.e(ucfirst($row['action']).', '.self::years([$row['term']])).'</th>'
+            $html.='<tr data-price="'.e($row['action'].':'.$row['term']).'"><th scope="row">'.e(self::PRICES[$row['action']].', '.self::years([$row['term']])).'</th>'
                 .($costs?$cell(e(MoneyDisplay::exact($row['cost'])??'None')):'').$cell(e($charge($row['current'])))
                 .$cell(e($charge($row['new']))).'</tr>';
         }
@@ -466,14 +466,15 @@ final class SettingsActions
         foreach($notices as $note=>$actions){
             $affected=[];
             foreach($actions as $action=>$terms){
-                $label=match($action){'register'=>'Registration','renew'=>'Renewal','transfer'=>'Transfer'};
-                $affected[]=$label.' ('.self::years($terms).')';
+                $affected[]=self::PRICES[$action].' ('.self::years($terms).')';
             }
             $summary.='<li><strong>'.e(implode(', ',$affected)).'</strong><br>'.e($note).'</li>';
         }
         return new \Illuminate\Support\HtmlString(($summary===''?'':'<ul class="domains-price-notices domains-warn">'.$summary.'</ul>').$html);
     }
-    private static function previewNote(array $row,\Closure $registrarRequirement,array &$steps): ?string
+    /** A price's name in the preview, the same in a table row and in the warning above it. */
+    private const PRICES=['register'=>'Registration','renew'=>'Renewal','transfer'=>'Transfer'];
+    private static function previewNote(array $row,Tld $t,\Closure $registrarRequirement,array &$steps): ?string
     {
         if($row['hold']===null&&$row['synced']&&$row['cost']===null){return TldFacts::NOT_OFFERED.' by this registrar for this term.';}
         if($row['hold']==='stale_price'||(!$row['synced']&&$row['action']==='renew')){
@@ -486,7 +487,7 @@ final class SettingsActions
             'staff_term_stopped'=>$steps['terms']??=State::NotForSale->label().'. '.WhatYouSell::editStep('Select the TLD in TLDs & pricing and use Edit selected.'),
             'renewal_stopped'=>'Renewals are off for this TLD. Check its sales settings.',
             'seller_changed'=>'This account is not set to sell this action.',
-            'account_unavailable'=>'Check setup on Registrar account.',
+            'account_unavailable'=>$steps['account']??=TldFacts::setupStep((int)$t->server_id),
             'unknown_facts'=>'Registrar terms are missing. Check them on the TLD page.',
             'stale_facts'=>'Registrar terms are out of date. Check them on the TLD page.',
             'unsupported_facts'=>$registrarRequirement(),
@@ -534,7 +535,7 @@ final class SettingsActions
         return self::usedBy($reach['default']).' Issued invoices keep their prices.'.($reach['waiting']===[]?'':' Prices stay unchanged for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($reach['waiting']).' until costs are available.');
     }
     /** One count of the TLDs on Default pricing, in the Settings row and its form. */
-    public static function usedBy(int $count): string { return 'Used by '.number_format($count).' '.($count===1?'TLD':'TLDs').'.'; }
+    public static function usedBy(int $count): string { return 'Used by '.number_format($count).' '.($count===1?'TLD':'TLDs').' for sale.'; }
     /** Notification text after changing price freshness: the TLDs whose prices are not published yet. Publishing a
      * price does not take orders while Orders are paused, so the text speaks of prices, not sales. */
     public static function republished(?array $summary): ?string

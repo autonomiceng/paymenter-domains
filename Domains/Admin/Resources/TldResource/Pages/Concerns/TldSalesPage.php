@@ -116,12 +116,12 @@ trait TldSalesPage
             ->state($this->saleState(),'tld-'.$t->id);
         if($a!==null&&!$selling){$head->fact('Registrar account',\Paymenter\Extensions\Servers\Domains\Presentation\Fact::entered($a));}
         if($s['label']==='For sale'||$this->staffStop()){return $head;}
-        $url=match(true){
-            in_array($reason,['Check registrar account',TldFacts::RENEWALS_OFF],true)=>RegistrarFacts::accountUrl((int)$t->server_id),
-            $reason==='Over the cost limit'=>\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::salesUrl(['account'=>$t->server_id]),
-            default=>null};
-        return $url===null?$head:$head->link($reason==='Over the cost limit'?'Change it in TLDs & pricing':'Open the registrar account',$url);
+        if($url=$this->accountFix()){return $head->link(RegistrarFacts::OPEN,$url);}
+        return $reason==='Over the cost limit'?$head->link('Change it in TLDs & pricing',\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::salesUrl(['account'=>$t->server_id])):$head;
     }
+    /** The account page, when the reason it isn't for sale is fixed there. The head links it once: no sentence under Sales and no second link on the account's own section. */
+    protected function accountFix(): ?string
+    { $s=$this->sales();return $s['label']!=='For sale'&&!$this->staffStop()&&in_array($s['reason'],[TldFacts::CHECK_ACCOUNT,TldFacts::RENEWALS_OFF],true)?RegistrarFacts::accountUrl((int)$this->getRecord()->server_id):null; }
     private function saleState(): State
     {
         $sales = $this->sales();
@@ -148,11 +148,14 @@ trait TldSalesPage
         if(TldFacts::needsNameservers($reason)){
             return 'This registrar requires nameservers for new domains.'.(Staff::canEditDefaultDns()?'':' '.\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::ASK);
         }
+        // The head's link to the account is that step. Staff who can't open the account still read it here.
+        if($reason===TldFacts::CHECK_ACCOUNT&&$this->accountFix()!==null){$reason='';}
         if(($this->snap()['selected']??false)&&!\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldTerms::read($this->getRecord())&&!str_contains($reason,'registrar terms')){
             return ($reason===''?'':rtrim($reason,'.').'. ').(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldTerms::stale($this->getRecord())
                 ?'Registrar terms are out of date.':"Registrar terms couldn't be read.");
         }
         return match($reason){
+            ''=>null,
             // The Registrar for new orders row below gives the next step, so the notice only says why.
             TldFacts::NO_SELLER=>TldFacts::NO_SELLER.'.',
             default=>str_starts_with($reason,TldFacts::OTHER_SELLER.' ')?$reason.'. This account keeps its existing domains.':rtrim($reason,'.').'.'};

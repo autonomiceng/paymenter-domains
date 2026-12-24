@@ -17,7 +17,7 @@ $controller=new OwnedDomainController($owners);
 $request=Request::create('/domains');$request->setUserResolver(fn()=>$user);$request->setLaravelSession(app('request')->session());
 $norm=static fn(?DOMNode $n)=>$n?preg_replace('/\s+/',' ',trim($n->textContent)):null;
 $check=static function(DOMXPath $dom,DOMNode $row,string $case,string|State $expiry,Plain $renewal,bool $second,?State $invoice=null)use($norm):void{
-    $end=$dom->query('td[@data-label="Expires"]',$row)->item(0);
+    $end=$dom->query('td[@data-domains-key="expiry"]',$row)->item(0);
     $auto=$dom->query('td[@data-label="Auto-renew"]',$row)->item(0);
     $state=static fn($cell)=>$norm($dom->query('.//*[@data-domains-tone]',$cell)->item(0));
     $day=$dom->query('.//time/@datetime',$end)->item(0)?->value;
@@ -40,7 +40,8 @@ $cases=[
     'expired-off'=>[['status'=>'active','provider_expires_at'=>$day(-1),'renewal_policy'=>$off],['state'=>'succeeded'],null,Plain::Off,false],
     'redemption-off'=>[['status'=>'redemption','provider_expires_at'=>$day(-40),'renewal_policy'=>$off],['state'=>'succeeded'],null,Plain::Off,false],
     'no-expiry'=>[['status'=>'active'],['state'=>'succeeded'],State::CouldntRead,Plain::On,true],
-    'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],null,Plain::On,true],
+    // Past its date a row keeps Auto-renew On without the yearly price.
+    'past-expiry'=>[['status'=>'active','provider_expires_at'=>$day(-1)],['state'=>'succeeded'],null,Plain::On,false],
     'adoption'=>[['status'=>'adoption_pending'],['state'=>'succeeded'],State::NotReadYet,Plain::On,false],
 ];
 $base=['status'=>'transfer_pending','provider_expires_at'=>null,'renewal_policy'=>null];

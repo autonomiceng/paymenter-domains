@@ -23,6 +23,8 @@ final class TldFacts
     /** The step when an account's own setup stops its TLDs. It ends with the account's name, as its list names it. */
     public const SETUP='Check registrar setup for ';
     public static function setupStep(int $server): string { return self::SETUP.(\App\Models\Server::whereKey($server)->value('name')??'Registrar account #'.$server).'.'; }
+    /** Why a TLD isn't for sale when its account can't take new orders. */
+    public const CHECK_ACCOUNT='Check registrar account';
     /** Registrations here need annual renewals on the same account, and its Renewals switch is off. */
     public const RENEWALS_OFF='Renewals are off for this account';
     /** Why a TLD is not for sale when no term has current prices. */
@@ -102,7 +104,7 @@ final class TldFacts
     {
         $r=$fact['refresh']??[];
         if(self::feedConfirmed($r)){return "Not in the registrar's price feed; not for sale";}
-        $cause=isset($r['failure'])?self::syncCause($r['failure']):(($fact['sales']['reason']??null)==='Check registrar account'?'Check registrar account.':
+        $cause=isset($r['failure'])?self::syncCause($r['failure']):(($fact['sales']['reason']??null)===self::CHECK_ACCOUNT?self::CHECK_ACCOUNT.'.':
             (($r['succeeded_at']??null)?'No successful refresh after this TLD was selected is recorded.':'No successful refresh recorded for this account.'));
         return 'Price feed not read yet: '.$cause;
     }

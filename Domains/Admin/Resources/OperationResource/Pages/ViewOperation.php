@@ -227,7 +227,7 @@ class ViewOperation extends RecordDetailPage
                         :RequestRows::text($words,($hold['state']??null)==='released'?'Account hold released '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($hold['at']).($hold['by']?', by '.$hold['by']:'').'.':null)));
                 $payment[]=self::linked($paymentRow,'Go to account hold',$holdUrl);
             }
-            if (array_key_exists('cost',$facts)) { $payment[]=Row::make('Cost',RequestRows::text($facts['cost'],$facts['cost_sub'])); }
+            if (array_key_exists('cost',$facts)) { $payment[]=Row::make('Registrar cost',RequestRows::text($facts['cost'],$facts['cost_sub'])); }
             if (array_key_exists('auth_code',$facts)) {
                 $row=Row::make('Auth code',RequestRows::text($facts['auth_code']??$facts['auth_code_sub']));
                 $request[]=is_string($email)&&filter_var($email,FILTER_VALIDATE_EMAIL)

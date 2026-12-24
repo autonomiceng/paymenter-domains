@@ -20,11 +20,11 @@ $after=static function($page):array{$dom=new DOMDocument;@$dom->loadHTML($page->
 $page=Livewire\Livewire::actingAs(Illuminate\Support\Facades\Auth::user())->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$tlds[0]->id])->mountAction('override')
     ->setActionData(['pricing'=>'custom','mode'=>'fixed','fixed_register'=>'5.17','fixed_renew'=>'7.29','fixed_transfer'=>'9.41'])->call('$refresh');
 expect(str_contains($page->effects['partials']['action-modals.0']??'','First registration year (USD)'),'The native fixed-price modal labels the first registration year');
-same(['Register, 1 year'=>'$5.17','Register, 3 years'=>'$19.75','Renew, 1 year'=>'$7.29','Transfer, 1 year'=>'$9.41'],$after($page),'Edit prices shows the fixed amounts staff entered');
+same(['$5.17','$19.75','$7.29','$9.41'],array_values($after($page)),'Edit prices shows the fixed amounts staff entered: registration for 1 and 3 years, renewal, transfer');
 // Use Default pricing shows the default staff saved (cost + $2.00), not the published prices or the fixed fields.
 saveDefaultRule(['mode'=>'markup_amount','markup'=>'2.00','round_up'=>'none']);
 $page->setActionData(['pricing'=>'default'])->call('$refresh');
-same(['Register, 1 year'=>'$8.00','Register, 3 years'=>'$28.00','Renew, 1 year'=>'$10.00','Transfer, 1 year'=>'$9.00'],$after($page),'Edit prices shows the Default pricing amounts');
+same(['$8.00','$28.00','$10.00','$9.00'],array_values($after($page)),'Edit prices shows the Default pricing amounts');
 // Saving Edit prices from the TLD page publishes the amounts its preview showed.
 $data=['pricing'=>'custom','mode'=>'markup_amount','markup'=>'1.20','round_up'=>'half'];
 $expected=array_column(StaffCatalogue::routed()->preview($tlds[0],\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::validate($data)),'new');

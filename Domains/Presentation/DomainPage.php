@@ -41,7 +41,7 @@ final class DomainPage
     {
         if($d->departureSuspected){return null;}
         $setup = $d->actions['setup'] ?? null; $phase = $d->transfer['phase'] ?? null;
-        $contact = $support ? ['label' => 'Contact support', 'url' => $support] : null;
+        $contact = Missing::ticket($support);
         $order = $d->order['state'] ?? null; $word = self::transfers($d) ? 'transfer' : 'registration'; $money = $d->order['money'][0] ?? null;
         $renewalCheck=$d->renewNow['check']??$d->renewalInvoice['check']??null;
         $nameservers = self::nameserverNotice($d, $contact);
@@ -113,7 +113,7 @@ final class DomainPage
     public const LATE = 'check whether you can still renew this domain.', RESTORE = 'check whether this domain can still be restored.';
     /** The ticket link stands beside the line. With nowhere to link, the line itself says to contact support. */
     private static function supportCheck(string $check, ?string $support): array
-    { return ['tone' => 'err', 'text' => ($support === null ? 'Contact support to ' : 'We can ').$check, 'action' => Missing::ticket($support)]; }
+    { return ['tone' => 'prog', 'text' => ($support === null ? 'Contact support to ' : 'We can ').$check, 'action' => Missing::ticket($support)]; }
     /** An expired domain with no button to renew or pay, and no payment on its way or under review. */
     private static function late(OwnedDomain $d, DomainSheet $sheet): bool
     { return $d->status === State::Expired->label() && $sheet->head === null && !in_array(self::invoiceState($d), ['processing', 'paid', 'review'], true); }
@@ -229,8 +229,7 @@ final class DomainPage
         $suspension = $check['suspension'] ?? null; $email = $check['email'] ?? null; $steps = [];
         if ($suspension === 'contacts') { $steps[] = 'update the domain’s contact details.'; }
         if (($check['required'] ?? null) === true || $suspension === 'email') {
-            $steps[] = isset($check['due']) ? 'use the verification link '.($email ? "sent to $email." : 'in the registrar’s email.')
-                : 'verify the contact email using '.($email ? "the link sent to $email." : 'the registrar’s link.');
+            $steps[] = 'use the verification link '.($email ? "sent to $email." : 'in the registrar’s email.');
         }
         return $steps ? implode(' ', array_map(static fn (string $step) => $reader === Reader::Staff ? 'Ask the domain owner to '.$step : ucfirst($step), $steps)) : null;
     }
@@ -256,8 +255,10 @@ final class DomainPage
         if ($due=$d->verification['due']??null) { $shown['verify_by']=['label'=>self::VERIFY_BY,'date'=>$due,'value'=>StaffTime::day($due)]; }
         return $shown;
     }
+    /** Past its date: the one answer for the expiry slot's name and for a list row that stops promising a yearly price. */
+    public static function past(?int $daysLeft): bool { return $daysLeft !== null && $daysLeft < 0; }
     /** The expiry slot's name for both readers, by the days left. */
-    public static function expiryLabel(?int $daysLeft): string { return $daysLeft < 0 ? 'Expired on' : 'Expires'; }
+    public static function expiryLabel(?int $daysLeft): string { return self::past($daysLeft) ? 'Expired on' : 'Expires'; }
     /** Whether Auto Pay covers the open invoice, in the invoice page's own words. */
     public static function autoPayWord(?bool $covers): string { return match ($covers) { true => 'On', false => 'Not for this invoice', null => 'Off' }; }
     /** The invoice by its number with where it stands. Its action (DomainStates::renewalInvoice): pay and open link it, support asks for help unless the notice already does. */

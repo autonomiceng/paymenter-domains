@@ -183,7 +183,7 @@
 .domains .domains-head--slots > .domains-head-main { flex: 1 1 auto; }
 .domains .domains-head-detail { flex: 1 0 100%; margin: .5rem 0 0; font-size: .875rem; line-height: 1.375rem; overflow-wrap: anywhere; }
 .domains .domains-slots-actions { display: flex; align-items: center; gap: 1rem; font-size: .875rem; }
-.domains .domains-slots { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: .75rem 3rem; margin: .375rem 0 0; clip-path: inset(-4px -100vmax -100vmax -4px); position: relative; z-index: 1; font-size: .875rem; } /* Hides the first slot's rule, not a help text that opens under a slot and over the notice. */
+.domains .domains-slots { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: .75rem 3rem; margin: .375rem 0 0; clip-path: inset(-4px); font-size: .875rem; }
 .domains .domains-slots > div { position: relative; }
 .domains .domains-slots > div::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: -1.5rem; border-inline-start: 1px solid var(--e-line); }
 .domains .domains-slots dt { color: var(--e-muted); font-size: .8125rem; line-height: 1.25rem; }
@@ -595,7 +595,8 @@
   .domains .domains-help-btn:hover, .domains .domains-help-btn[aria-expanded="true"] { border-color: transparent; background: radial-gradient(circle, transparent 11px, var(--e-accent) 11px, var(--e-accent) 12px, transparent 12.5px); } }
 .domains .domains-help-pop { white-space: normal; display: none; box-sizing: border-box; position: absolute; z-index: 20; top: 100%; left: 0; margin-top: .375rem; inline-size: max-content; max-inline-size: min(22rem, 100%); padding: .625rem .75rem; border: 1px solid var(--e-line); border-radius: .5rem; background: var(--e-panel); color: var(--e-fg); box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / .25); font-size: .875rem; font-weight: 400; line-height: 1.375rem; }
 .domains .domains-row__a .domains-help-pop { top: calc(100% - .25rem); left: auto; right: 1.5rem; max-inline-size: min(20rem, 100% - 2rem); }
-.domains .domains-slots .domains-help-pop { max-inline-size: min(22rem, 100vw - 2rem); }
+/* Under a slot the help opens in the page flow and moves what follows down. Its negative margin keeps the slot as wide as its value. */
+.domains .domains-slots .domains-help-pop { position: relative; top: auto; inline-size: min(22rem, 100vw - 2rem); max-inline-size: none; margin: .375rem calc(-1 * min(22rem, 100vw - 2rem)) .25rem 0; box-shadow: none; }
 .domains .domains-help[data-open] .domains-help-pop, .domains .domains-help:not([data-ready]):is(:hover, :focus-within) .domains-help-pop { display: block; }
 @media (prefers-reduced-motion: no-preference) { .domains .domains-help[data-open] .domains-help-pop { animation: domains-confirm-in .12s ease-out; } }
 .domains .domains-help-toc { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-top: .5rem; }

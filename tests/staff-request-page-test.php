@@ -233,8 +233,12 @@ foreach([['review','synthetic-sent','Refund needs review'],['pending',null,'Refu
         'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_staff_return']],[$returnPayment=>100]))])->saveQuietly();
     MoneyReceiptGateway::$returns[$staffKey]=['state'=>$result,...['key'=>'synthetic_staff_reversal','amount_minor'=>100,'refund_id'=>$refund,'receipt'=>'synthetic_staff_return','invoice_id'=>(int)$returnInvoice->id]];
     if($result==='refunded'){MoneyReceiptGateway::complete($returnInvoice,$staffKey);}
-    $facts=RequestFacts::for($row);same($title,$facts['refund'],'Staff keeps the gateway return title');
-    expect(!str_contains($facts['refund_sub'],'Contact support')&&!str_contains($facts['refund_sub'],'We are returning'),'Staff guidance does not address the customer');
+    $facts=RequestFacts::for($row);$words=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::words(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($row));
+    same($title,$words[0],'The gateway return state: '.$result);
+    // A finished card refund says the amount and where it went, without the state word again. Every other state keeps its title.
+    same($result==='refunded'?[true,false,null]:[false,true,true],[str_contains($facts['refund'],\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(100)),$facts['refund']===$words[0],
+        $result==='refunded'?($facts['refund_sub']??null):($facts['refund_sub']??'')!==$words[1]||$result!=='review'],'The refund row for '.$result);
+    expect(($facts['refund_sub']??'')!==\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],'Staff guidance does not address the customer');
     same('Refund',$facts['refund_label'],'A gateway return is named Refund, not Credit');
 }
 same(0,StaffPageReceiptGateway::$locks,'Staff request return facts never enter the locked ledger read');

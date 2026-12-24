@@ -162,6 +162,16 @@ foreach([false,true]as$unread){
     $dnsRow=$read($domain(['management'=>$have]))['dns'];
     same(['support','Who ours',[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()]],[$dnsRow['opens'],$dnsRow['value'],$dnsRow['links']],'Records on our own nameservers');
 }
+// That link is named for where it goes, as the page notice names it: the ticket form, or the host's own contact when tickets are off.
+$missing=\Paymenter\Extensions\Servers\Domains\Presentation\Missing::class;$labels=[];
+foreach([false,true] as $ticketsOff){
+    config(['settings.tickets_disabled'=>$ticketsOff,'domains.support_url'=>'mailto:help@example.test']);$to=$missing::supportUrl();
+    $have=$management();$have['dns']=$elsewhere('ours');$d=$domain(['management'=>$have,'changesUnavailable'=>true]);
+    $links=storefrontDom($render($d,$summary($d,['urls'=>['detail'=>'/domains/1','support'=>$to]])));
+    $said=static fn(string $where)=>$norm($links->query($where.'//a[@href="'.$to.'"]')->item(0));
+    same([$labels[]=$missing::ticket($to)['label'],end($labels)],[$said('//*[@data-domains-key="dns"]'),$said('//*[@data-piece="notice"]')],'The DNS row and the notice name the support link the same way, tickets '.($ticketsOff?'off':'on'));
+}
+config(['settings.tickets_disabled'=>false,'domains.support_url'=>null]);expect($labels[0]!==$labels[1],'A mail link is not called a ticket');
 $have=$management();$have['dns']=$elsewhere('other');$have['ds']['actions']=[];$dnsRow=$read($domain(['management'=>$have]))['dns'];same([null,'Who other',[]],[$dnsRow['opens'],$dnsRow['value'],$dnsRow['links']],'Records at another provider');
 $dnsRow=$read($domain(['registrar'=>'Enom']))['dns'];same(['dns','Enom',[2]],[$dnsRow['opens'],$dnsRow['value'],$dnsRow['counts']],'Records at the registrar: its name, their count and the editor');
 // A nameserver change on its way: nobody knows yet who answers, whoever answered before.

@@ -29,13 +29,14 @@
 @else<a class="domains-a" href="{{ $url(['status'=>null]) }}">Show current domains</a>@endif
 </x-domains::customer.list-empty>
 @else
-<div class="domains-tablewrap"><table class="domains-tbl domains-stackable domains-list"><thead><tr><th scope="col" aria-sort="{{ $order('name') }}"><a href="{{ $sorted('name') }}">Domain</a></th><th scope="col">Status</th><th scope="col" aria-sort="{{ $order('expiry') }}"><a href="{{ $sorted('expiry') }}">Expires</a></th><th scope="col">Auto-renew</th></tr></thead><tbody>
-@foreach ($domains as $domain)
-@php $c=$row::cells($domain); @endphp
+@php $cells=array_map($row::cells(...),$domains->items()); @endphp
+<div class="domains-tablewrap"><table class="domains-tbl domains-stackable domains-list"><thead><tr><th scope="col" aria-sort="{{ $order('name') }}"><a href="{{ $sorted('name') }}">Domain</a></th><th scope="col">Status</th><th scope="col" aria-sort="{{ $order('expiry') }}"><a href="{{ $sorted('expiry') }}">{{ $row::expiresHead($cells) }}</a></th><th scope="col">Auto-renew</th></tr></thead><tbody>
+@foreach ($domains as $i => $domain)
+@php $c=$cells[$i]; @endphp
 <tr class="domains-linkrow"><td class="domains-name-cell"><a class="domains-domain domains-row-link domains-wrap" href="{{ $domain->urls['detail'] }}">{{ $domain->name }}</a>{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label($domain->demo, $domain->testEnvironment, store: $storeMode ?? false) }}</td>
 <td class="domains-cell-wide" data-label="Status">{{ $c['status'] }}
 @if ($c['payment'])<a class="domains-btn domains-btn--primary domains-btn--sm" href="{{ $c['payment']['url'] }}">{{ $c['payment']['label'] }}</a>@endif</td>
-<td class="domains-cell-wide" data-label="Expires">@if ($c['expires']){{ $c['expires'] }}@elseif ($c['expiresText'] !== null)<span class="domains-cell-main">{{ $c['expiresText'] }}</span>@endif @if (is_array($c['fix']) && ($c['fix']['url'] ?? null)) <a class="{{ ($c['fix']['button'] ?? false) ? 'domains-btn domains-btn--primary domains-btn--sm' : 'domains-a' }}" href="{{ $c['fix']['url'] }}">{{ $c['fix']['label'] }}</a>@elseif (is_array($c['fix']) && ($c['fix']['label'] ?? null)) <span class="domains-cell-sub">{{ $c['fix']['label'] }}</span>@endif</td>
+<td class="domains-cell-wide" data-label="{{ $c['expiresLabel'] }}" data-domains-key="expiry">@if ($c['expires']){{ $c['expires'] }}@elseif ($c['expiresText'] !== null)<span class="domains-cell-main">{{ $c['expiresText'] }}</span>@endif @if (is_array($c['fix']) && ($c['fix']['url'] ?? null)) <a class="{{ ($c['fix']['button'] ?? false) ? 'domains-btn domains-btn--primary domains-btn--sm' : 'domains-a' }}" href="{{ $c['fix']['url'] }}">{{ $c['fix']['label'] }}</a>@elseif (is_array($c['fix']) && ($c['fix']['label'] ?? null)) <span class="domains-cell-sub">{{ $c['fix']['label'] }}</span>@endif</td>
 <td class="domains-cell-wide" data-label="Auto-renew">@if ($c['renew']){{ $c['renew'] }}@endif
 @if ($c['invoice']) <span class="domains-cell-sub">Next invoice:</span>{{ $c['invoice'] }}@if ($c['invoiceFix']) <a class="domains-a" href="{{ $c['invoiceFix']['url'] }}">{{ $c['invoiceFix']['label'] }}</a>@endif
 @elseif ($c['renewAt']) <span class="domains-cell-sub">{{ $c['renewAt']['note'] }} @include('domains::partials.moment', ['at' => $c['renewAt']['at']]).</span>@endif</td></tr>

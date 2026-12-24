@@ -109,7 +109,7 @@ class DomainSettings extends SettingsPage
     {
         $saved=SiteRules::read('reminders');$label=SiteRules::LABELS['reminders'];$on=$saved['enabled']??false;
         $edit=Sheet::edit(SiteRuleActions::reminders(),'schedule for '.lcfirst($label))->label('Edit schedule');
-        $sub=($on?'':'Saved schedule: ').SiteRules::describe('reminders',$saved).($on&&ReminderDelivery::mailOff()?'. Mail is not set up. Set up and enable email in Settings → Mail.':'');
+        $sub=($on?'':'Saved schedule: ').SiteRules::describe('reminders',$saved).($on&&ReminderDelivery::mailOff()?'. Reminders can’t go out. Check Settings → Mail.':'');
         $row=$saved===null?SettingsRow::make($label,Value::state(State::CouldntRead,Reader::Staff,'No reminders go out until you save new days.'))->actions($edit)
             :SettingsRow::toggle($label,$on,SiteRuleActions::toggle('reminders'),$sub)->also($edit);
         return $row->help('We skip reminders while payment is in progress.');

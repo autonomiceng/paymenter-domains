@@ -7,12 +7,9 @@
         $word = $step['state'] ?? $step['status'];
         $note = $step['note'] ?? null;
         $what = implode(' ', array_map(fn ($c) => ucfirst($c[0]).' the '.$c[1].' record for '.ltrim($c[2].'.'.$domain->name, '.').'.', $step['changed'] ?? []));
-        // A failed change the customer cannot finish alone says how to get it done.
-        if ($note !== null && $word === 'Failed' && !($step['noteComplete'] ?? false)) {
-            $help = ($step['retry'] ?? false)
-                ? ' Try again. '.view('domains::partials.contact-support', ['before' => 'Still stuck? '])->render()
-                : ' '.view('domains::partials.contact-support', ['after' => ' to make this change.'])->render();
-            $note = new \Illuminate\Support\HtmlString(e($note).$help);
+        // History says what happened. A failed change the customer can send again says so; any other next step is on the setting's own row.
+        if ($note !== null && $word === 'Failed' && ($step['retry'] ?? false) && !($step['noteComplete'] ?? false)) {
+            $note = new \Illuminate\Support\HtmlString(e($note).' Try again. '.view('domains::partials.contact-support', ['before' => 'Still stuck? '])->render());
         }
         return [
             'label' => ($step['url'] ?? null) ? $values::invoice($step['number']) : $step['label'],

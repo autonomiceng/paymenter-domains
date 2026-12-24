@@ -165,7 +165,7 @@ $priced=static fn(array $order,string $price)=>new DomainSummary(...[...get_obje
 same(null,DomainListRow::renewal($priced($comp,\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note'],'A pending complimentary row says Complimentary once');
 same(['Complimentary','Complimentary'],[\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL,DomainListRow::renewal($priced(['state'=>'active'],\Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryAccounts::LABEL))['note']],'Complimentary has no billing period');
 same('$10.99 / year',DomainListRow::renewal($priced(['state'=>'active'],'$10.99'))['note'],'The paid renewal shows its annual rate');
-same(['label'=>'Contact support','url'=>'/tickets/create'],$notice['action'],'Paid notice says how to reach us');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create'),$notice['action'],'Paid notice says how to reach us');
 // Work that is ours reads blue; amber is for a step the customer owns. The Off switch is the reason we give first.
 $held=static fn(int|string|null $refused,?string $line=DomainPage::READ_BLOCKS,bool $team=true)=>new OwnedDomain('held.example','Active','good',null,'',null,['show'=>'/domains/1'],[],[],[],['contacts'=>['recordCheckHeld'=>$team]],false,changesUnavailable:$refused!==null,changesRefused:$refused,recordNotice:$line);
 // A failed read has a line only while it stops a change, and the ticket only when our team must restart it.
@@ -214,7 +214,7 @@ same('Under review',$word($steps->item(1)),'Other steps end in their word');
 // Without Edit, the customer is told to ask us, never to try again.
 $noEdit=storefrontDom(view('domains::partials.activity',['domain'=>new OwnedDomain('order.example','Active','ok',null,'',null,['show'=>'/domains/1'],[['label'=>'Contacts','state'=>'Failed','date'=>'2026-10-27','note'=>'Not sent. Nothing changed at the registrar.','retry'=>false]],[],[],[],false)])->render());
 $step=$norm($noEdit->query('//ol[@class="domains-trace"]/li')->item(0)->textContent);
-expect(str_contains($step,'Not sent. Nothing changed at the registrar. Contact support to make this change.')&&!str_contains($step,'Try again'),'A failed change the customer can\'t make asks them to contact us');
+expect(str_contains($step,'Not sent. Nothing changed at the registrar.')&&!str_contains($step,'Contact support')&&!str_contains($step,'Try again'),'History only says what happened to a failed change the customer can\'t send again');
 $row=['id'=>75,'pending'=>false,'text'=>'Not sent. Nothing changed at the registrar.'.Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::TRY_AGAIN];
 same('Not sent. Nothing changed at the registrar. Contact support to make this change.',OwnedDomains::askUs($row,false)['text'],'The row under a setting without Edit asks them to contact us');
 same($row,OwnedDomains::askUs($row,true),'With Edit, the row keeps Try again');

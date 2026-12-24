@@ -241,7 +241,7 @@
 @endif
 @endif
 @endif
-@if ($action === 'support')<span class="domains-row__a">@include('domains::partials.contact-support', ['supportLabel' => 'Open a ticket'])</span>@endif
+@if ($action === 'support')<span class="domains-row__a">@include('domains::partials.contact-support', ['supportLabel' => \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('#')['label']])</span>@endif
 @if ($action === 'hosting')
 <span class="domains-row__a">
 @if ($panel = $section['panel'] ?? null)
