@@ -19,6 +19,9 @@ funding, lifecycle, configuration and all original desired inputs are checked ag
 single seal. The exact live request/context/driver grant is consumed once immediately before
 one write. A descriptor cannot authorize itself. The account slot is shared with acquisition
 and renewal.
+A paid order keeps the slot for the whole account interval. A free change gives it back once its answer is
+recorded; without a clear answer it keeps the interval. A job that meets a taken slot comes back once when the slot
+ends, and each scheduler pass first wakes queued changes that were never sent.
 
 Every write obtains fresh owned readback for its named section. Email acceptance means only
 that the provider accepted an email request, never delivery or a displayed code. A ten-minute

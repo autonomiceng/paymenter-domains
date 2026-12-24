@@ -92,7 +92,7 @@ Carbon\Carbon::setTestNow(now()->addSeconds(24));$back=(new RunOperation($third-
 $back->handle($work);$scan->handle($work);same(['succeeded',3],[$third->fresh()->state,$sends()],'The change is sent once, right when the slot frees');
 same([false,false],[$back->job->isReleased(),$scan->job->isReleased()],'Neither job comes back again');
 // The ring is full of old rows nobody can move and its cursor has passed a change that was never sent. That change goes out in the next pass; the old rows keep their turn.
-Cache::flush();$fresh=$submit($d->fresh(),$driver,'lock',['locked'=>true]);$row=(array)DB::table('domains_operations')->where('id',$second->id)->first();unset($row['id']);$old=[];
+Cache::flush();$fresh=$submit($d->fresh(),$driver,'lock',['locked'=>false]);$row=(array)DB::table('domains_operations')->where('id',$second->id)->first();unset($row['id']);$old=[];
 for($i=0;$i<30;$i++){$old[]=DB::table('domains_operations')->insertGetId([...$row,'operation_key'=>'ring-old-'.$i,'state'=>'held','safe_code'=>'management_unconfirmed']);}
 \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',(int)$d->server_id,['after_id'=>$fresh->id,'pending'=>null]);
 Queue::fake();$woken=static fn()=>Queue::pushed(RunOperation::class)->pluck('operationId')->unique()->values()->all();
