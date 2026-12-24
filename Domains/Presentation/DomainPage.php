@@ -17,8 +17,6 @@ final class DomainPage
     { return isset($d->actions['setup']) && ($d->setup['defaults'] ?? false) && !($d->setup['contacts'] ?? false); }
     public static function initialRead(OwnedDomain $d): bool
     { return collect($d->management)->contains(fn ($section) => $section['family']['initial_read_pending'] ?? false); }
-    /** The cause on each value while reads are stopped. The page notice carries the one fix, so the rows stay calm. */
-    public const TEAM_CHECK = 'Our team needs to check this domain.';
     /** Why changes wait while registrar orders are off. */
     public const PAUSED = 'We’ve paused requests to the registrar.';
     /** How long a transfer takes, said wherever the customer waits for one. */
@@ -26,8 +24,10 @@ final class DomainPage
     /** The work under way on a paid order, with the time frame for a transfer. */
     public static function finishing(string $word): string
     { return 'We’re finishing the '.$word.'.'.($word === 'transfer' ? ' '.self::TRANSFER_TIME : ''); }
-    /** The page notice while reads are stopped. When it shows, the rows need not repeat it. */
-    public const READ_HELD = 'We couldn’t refresh this domain’s details.';
+    /** The one line about a failed registrar read, and only while that read is what stops a change (RecordFamilies::owner).
+     * Each row keeps its value and date, so a read that blocks nothing has no line. */
+    public const READ_BLOCKS = 'You can make changes once we confirm the domain records with the registrar.';
+    /** Reads that stopped after their last try (ObservationRecords::stopped): staff are alerted, and beside a closed change the ticket is the customer's step. A read still on its quick tries is not one. */
     public static function checkHeld(OwnedDomain $d): bool
     { return collect($d->management)->contains(fn ($section) => $section['recordCheckHeld'] ?? false); }
     /** Held or unconfirmed work without a scheduled status check needs review instead of a completion estimate. */
@@ -79,10 +79,10 @@ final class DomainPage
             // In redemption nothing else can be done, so this step comes before anything about records or changes.
             $d->redemption => ['state' => State::Redemption, 'covers' => ['redemption'], 'tone' => 'err', 'action' => Missing::ticket($support),
                 'text' => 'This domain will be deleted unless we restore it.'.($d->restoreFee === null ? '' : ' '.AfterExpiry::RESTORES)],
-            ($d->recordNotice || self::checkHeld($d)) && !($d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF) => [
-                'tone' => 'prog',
-                'text' => ($d->recordNotice ?? self::READ_HELD).($d->changesUnavailable && $changeReason ? ' '.$changeReason : ''),
-                'action' => $contact, 'readHeld' => true],
+            // A nameserver correction the customer can make now comes before a read that waits on us.
+            isset($nameservers['action']) && $nameservers['action'] !== $contact => $nameservers,
+            // Another cause that closes every change is named by its own notice below. The ticket shows once the read has stopped after its last try.
+            $d->recordNotice !== null && !$d->changesUnavailable => ['tone' => 'prog', 'text' => $d->recordNotice, 'action' => self::checkHeld($d) ? Missing::ticket($support) : null],
             $d->dnsCorrection => $nameservers,
             self::initialRead($d) => ['tone'=>'prog','text'=>self::INITIAL_READ,'action'=>null],
             $d->changesUnavailable && $d->changesRefused === DomainManagement::SWITCH_OFF => ['tone' => 'prog', 'text' => 'Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.', 'action' => $contact],
@@ -106,7 +106,7 @@ final class DomainPage
     /** Why changes wait, in the customer's words, by the refusal reason DomainManagement gives. */
     public const HELD = [
         DomainManagement::PRIOR_UNRESOLVED => 'Changes open once an earlier change finishes.',
-        ManagementForms::RECORDS_REQUIRED => 'Changes open once we’ve read this domain’s records from the registrar.',
+        ManagementForms::RECORDS_REQUIRED => self::READ_BLOCKS,
         DomainManagement::LIFECYCLE_HELD => 'Changes are on hold for this domain right now.',
         RuntimeIneligible::PROCESSING_DISABLED => self::PAUSED,
     ];
@@ -120,7 +120,7 @@ final class DomainPage
             if ($s?->abandoned) { return ['missing' => false, 'tone' => null, 'note' => null]; }
             $said = str_starts_with(self::notice($d, $support, $s)['text'] ?? '', 'Complimentary. ');
             if ($order = DomainListRow::orderExpires($d->order, funding: !$said)) { return $order; }
-            if (self::checkHeld($d)) { return ['missing' => true, 'cause' => self::TEAM_CHECK, 'fix' => null]; }
+            if (self::checkHeld($d)) { return ['missing' => true, 'cause' => null, 'fix' => null]; }
             $list = $s ? DomainListRow::expires($s) : null;
             if (isset($list['value'])) { return $list; }
             return ['missing' => true, 'cause' => $list['cause'] ?? Missing::fills('after the next sync'), 'fix' => isset($list['cause']) ? $list['fix'] : null];

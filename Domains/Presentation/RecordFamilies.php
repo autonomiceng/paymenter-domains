@@ -22,7 +22,7 @@ final class RecordFamilies
     public static function srvUnread(string $registrar,?array $srv): bool { return $srv===null&&(Profiles::of($registrar)?->separateSrv??true); }
     public static function owner(OwnedDomain $page,array $facts): OwnedDomain
     {
-        $management=$page->management;
+        $management=$page->management;$had=[];
         // The Nameservers editor counts what the registrar keeps and leads to that page. An unread SRV list leaves no count.
         if (isset($management['dns']['records'],$management['nameservers'])) {
             $management['nameservers']['kept']=['url'=>$management['dns']['url'],'count'=>self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)?null
@@ -32,7 +32,7 @@ final class RecordFamilies
         if ($management['dns']['saved']??false) { unset($management['dns'],$management['srv']); }
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
-            $section['family']=$family;
+            $section['family']=$family;$had[$key]=$section['actions'];
             if ($key==='dns'&&isset($section['records'])&&self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)) { $section['partial']=true; }
             // A failed recheck can leave only the last confirmed DNS list for the owner to copy.
             if ($key === 'dns' && !empty($section['unavailable']) && !$facts['current_read'] && isset($family['confirmed'])) {
@@ -59,7 +59,11 @@ final class RecordFamilies
         } elseif (!$page->redemption && !$page->departureSuspected && view()->exists('components.domain-actions')) {
             $management['hosting']=['actions'=>['hosting'=>true]];
         }
-        return new OwnedDomain(...[...get_object_vars($page),'management'=>$management,'recordNotice'=>$facts['notice']?DomainPage::READ_HELD.($facts['last_complete_at']?' Last updated '.Fact::date(strtotime($facts['last_complete_at']),Reader::Customer)->text.'.':''):null]);
+        // Something the customer could normally change is closed for want of a confirmed read: a granted action was taken away above, or the DNS editor has no list to open (DomainSheet::opens).
+        // A registrar that doesn't keep these records closes them whatever was read.
+        $blocked=collect($had)->contains(static fn(array $actions,string $key):bool=>$management[$key]['family']['state']!=='unsupported'
+            &&(array_diff_key($actions,$management[$key]['actions'])!==[]||$key==='dns'&&$actions!==[]&&!isset($management[$key]['records'])));
+        return new OwnedDomain(...[...get_object_vars($page),'management'=>$management,'recordNotice'=>$facts['notice']&&$blocked?DomainPage::READ_BLOCKS:null]);
     }
     /** Every saved DNS record as one list. SRV records are saved apart at some registrars and read here with the rest. */
     public static function dnsInventory(array $section, array $srv = []): array

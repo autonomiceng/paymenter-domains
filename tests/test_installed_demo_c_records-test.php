@@ -73,7 +73,7 @@ foreach(['never_read','wrong_identity','failed_read'] as $case){
     $same(1,$ownerDom->query('//form[contains(@action,"/manage/nameservers")]')->length,$case.' keeps the supplied nameserver editor on the owner page');
     $same(1,$ownerDom->query('//li[@id="dns"]//a[@href="/domains/1/dns"]')->length,$case.' keeps the way to the DNS records');
 }
-$partial=RecordFamilies::owner($editable,RecordFamilies::read($d,$now));$same([],$partial->management['contacts']['actions'],'A current partial contact read still holds whole-list editing');
+$partial=RecordFamilies::owner($editable,RecordFamilies::read($d,$now));$same([[],\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::READ_BLOCKS],[$partial->management['contacts']['actions'],$partial->recordNotice],'A current partial contact read still holds whole-list editing, and the page says so once');
 // A complete family shows its count once and retains the independent check time.
 // A later DNS readback has its own time, different from the whole read and from every other family.
 $dnsAt='2026-11-05T11:15:00+00:00';$glueAt='2026-11-03T10:20:00+00:00';
@@ -86,11 +86,10 @@ $older='2026-11-02T08:00:00+00:00';$dated=clone $d;$o=['records'=>[...$record,'l
 $o['record_failure']=['identity'=>ObservationRecords::identity($dated),'at'=>$now->format(DATE_ATOM),'code'=>'read_failed'];$dated->observation=$o;
 $datedDom=storefrontDom(view('domains::management.record-families',['recordFamilies'=>RecordFamilies::read($dated,$now),'staff'=>true])->render());$familyTimes=fn(string $kind)=>array_map(fn($n)=>strtotime($n->getAttribute('datetime')),iterator_to_array($datedDom->query('//*[@data-record-family="'.$kind.'"]//time')));
 $same([[],[strtotime($older)]],[$familyTimes('nameservers'),$familyTimes('contacts')],'Only the family older than the last complete read shows its own date');
-// The customer page says the last complete read only in the read notice. When a Changes Off notice takes its place, the section says a later
-// partial read as Checked, so a row from the last complete read keeps its date.
+// No notice on the customer page gives a read date, so a row from the last complete read keeps its own, whichever notice shows.
 $o['records']=[...$o['records'],'at'=>'2026-11-05T08:00:00+00:00'];$o['records']['settings']['nameservers']=['state'=>'unknown','facts'=>[],'last_good'=>['at'=>$record['at'],'facts'=>$record['settings']['nameservers']['facts']]];
 $dated->observation=$o;$datedFacts=RecordFamilies::read($dated,$now);$customerTimes=fn(array $extra)=>count(domainPage(view('domains::show',['domain'=>RecordFamilies::owner(new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(...[...get_object_vars($owned),...$extra]),$datedFacts),'recordFamilies'=>$datedFacts,'summary'=>null])->render())['nameservers']['dates']);
-$same([0,1],[$customerTimes([]),$customerTimes(['changesUnavailable'=>true,'changesRefused'=>Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF])],'Rows leave out only a date the page shows');
+$same([1,1],[$customerTimes([]),$customerTimes(['changesUnavailable'=>true,'changesRefused'=>Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF])],'A row keeps its date under either notice');
 // r16: a domain that ended without a registration has no expiry to show, so Renewal says nothing rather than Expires None.
 $ended=new Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain(name:'example.com',status:'Cancelled',tone:'off',expiry:null,renewal:'',renewalPrice:null,actions:['show'=>'/domains/1'],progress:[],setup:[],transfer:[],management:[],testEnvironment:false,order:['state'=>'cancelled','credit'=>'10.99']);
 $endedPage=domainPage(view('domains::management.owner-slots',['domain'=>$ended,'summary'=>null,'support'=>null])->render());
@@ -239,10 +238,10 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
     $customer=domainPage($html['customer']);$staff=domainPage($html['staff']);
     $ds=$staff['ds'];
     $same($case==='held'?1:0,count($ds['dates']),'Only the previously confirmed DS inventory has a date');
+    // The failed read closed no change the customer had, so only staff get a notice.
+    $same([1,[],null],[count($staff['notices']),$customer['notices']??[],$owner->recordNotice],$case.' one staff notice and no customer line');
+    $check(str_contains($staff['notices'][0]['text'],$causeExpected)&&!str_contains($staff['notices'][0]['text'],'DNSSEC'),$case.' staff see the current primary failure');
     foreach(['staff'=>$staff,'customer'=>$customer] as $reader=>$read){
-        $same(1,count($read['notices']),$case.' one '.$reader.' notice');
-        $cause=$read['notices'][0]['text'];
-        $check(str_contains($cause,$reader==='staff'?$causeExpected:\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::READ_HELD)&&!str_contains($cause,'DNSSEC'),$case.' '.$reader.' sees the current primary failure');
         foreach(['nameservers'=>[$servers[0],$dnsAt],'contacts'=>['Confirmed Registrant',$glueAt],'glue'=>['ns.orbit-placeholder.com',$glueAt]] as $kind=>[$value,$at]){
             $row=$read[$kind];
             $check(str_contains($row['text'],$value)&&!str_contains($row['text'],'Requested Owner')&&!str_contains($row['text'],'ns1.example.net'),$case.' '.$reader.' confirmed '.$kind);
@@ -256,7 +255,7 @@ foreach(['edit'=>'read_failed','held'=>'read_deadline'] as $case=>$code){
             $same([strtotime($reader==='staff'?$at:substr($at,0,10))],array_map('strtotime',$row['dates']),$case.' '.$reader.' confirmation time for '.$kind);
         }
     }
-    $same([1,['sync_now']],[count($customer['notice']['links']),$staff['notices'][0]['actions']],'One customer recovery link, and Sync now on the staff notice');
+    $same(['sync_now'],$staff['notices'][0]['actions'],'Sync now on the staff notice');
 }
 // Enom had budget for two checks. It rotated the unchecked host to the front and retained its old IP.
 $saved=$known->observation;

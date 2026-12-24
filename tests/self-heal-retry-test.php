@@ -26,7 +26,7 @@ $assertFamily=static function(?State $expected,?int $queued=null)use($staffPage,
   if($expected!==null){same($expected->value,$row['state'],$surface.' DNS state');}
   else{expect(str_starts_with($row['value'],'0 ')&&count($row['dates'])<=1,$surface.' keeps the complete count, dated at most once');}
   if($surface==='staff'&&$queued){expect(str_contains($html,'datetime="'.gmdate(DATE_ATOM,$queued).'"'),'Staff see when the first read is due');}
-  if($surface==='customer'){expect(str_starts_with($read['notice']['text'],$queued===null?DomainPage::READ_HELD:DomainPage::INITIAL_READ),'One cause above the rows');}
+  if($surface==='customer'){$said=$read['notice']['text']??null;expect($queued===null?$said===null||str_starts_with($said,DomainPage::READ_BLOCKS):$said===DomainPage::INITIAL_READ,'A queued first read is said once above the rows; a late or failed one never promises it');} // A stopped read has its ticket link beside the line.
  }
 };
 // Discover creates a due-now row. Yield at the existing catalogue seam before claiming any work.

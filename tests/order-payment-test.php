@@ -167,9 +167,13 @@ same(['Complimentary','Complimentary'],[\Paymenter\Extensions\Servers\Domains\Mo
 same('$10.99 / year',DomainListRow::renewal($priced(['state'=>'active'],'$10.99'))['note'],'The paid renewal shows its annual rate');
 same(['label'=>'Contact support','url'=>'/tickets/create'],$notice['action'],'Paid notice says how to reach us');
 // Work that is ours reads blue; amber is for a step the customer owns. The Off switch is the reason we give first.
-$held=static fn(int|string|null $refused)=>new OwnedDomain('held.example','Active','good',null,'',null,['show'=>'/domains/1'],[],[],[],['contacts'=>['recordCheckHeld'=>true]],false,changesUnavailable:$refused!==null,changesRefused:$refused);
-same(['prog',DomainPage::READ_HELD],array_values(array_intersect_key(DomainPage::notice($held(null),'/tickets/create'),['tone'=>1,'text'=>1])),'A held read is our job, so it is blue');
-same(['prog','Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.'],array_values(array_intersect_key(DomainPage::notice($held(DomainManagement::SWITCH_OFF),'/tickets/create'),['tone'=>1,'text'=>1])),'The Off switch is named before a held read');
+$held=static fn(int|string|null $refused,?string $line=DomainPage::READ_BLOCKS,bool $team=true)=>new OwnedDomain('held.example','Active','good',null,'',null,['show'=>'/domains/1'],[],[],[],['contacts'=>['recordCheckHeld'=>$team]],false,changesUnavailable:$refused!==null,changesRefused:$refused,recordNotice:$line);
+// A failed read has a line only while it stops a change, and the ticket only when our team must restart it.
+same(null,DomainPage::notice($held(null,null),'/tickets/create'),'A failed read that blocks no change has no line, even when it needs our team');
+same(['tone'=>'prog','text'=>DomainPage::READ_BLOCKS,'action'=>null],DomainPage::notice($held(null,team:false),'/tickets/create'),'A read that retries by itself offers no ticket');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create'),DomainPage::notice($held(null),'/tickets/create')['action'],'A read our team must restart offers the ticket');
+$off=DomainPage::notice($held(DomainManagement::SWITCH_OFF),'/tickets/create');
+same(['prog',false],[$off['tone'],in_array($off['text'],[null,'',DomainPage::READ_BLOCKS],true)],'The Off switch is named instead of a held read');
 // Automatic retries keep paid customers reassured; only a stopped check needs the shared support notice.
 foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
     foreach(['checked','deferred','scheduled','unavailable'] as $outcome){

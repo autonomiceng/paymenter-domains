@@ -5,10 +5,10 @@
     $support = ($summary ?? null)?->urls['support'] ?? \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl();
     // A departed page has no notice: its head says the departure with its saved reason.
     $notice = ($departed ?? null) ? null : \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($domain, $support, $summary ?? null);
-    $readHeld = $notice['readHeld'] ?? false;
+    // A failed read: each row keeps its own date, and no note about a first or queued read stands in for it.
+    $readFailed = (bool) ($recordFamilies['notice'] ?? false);
     $readAt = $recordFamilies['at'] ?? null;
-    // While reads fail the notice gives the last good one. Rows leave out a date it already says.
-    $shownReads = [$readHeld ? ($recordFamilies['last_complete_at'] ?? null) : $readAt];
+    $shownReads = [$readFailed ? null : $readAt];
     $unpaid = ($domain->order['state'] ?? null) === 'unpaid';
     $authCode = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::authCode($domain, $support);
     $sheet = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::sheet($domain, $support);
@@ -66,7 +66,7 @@
     $records = array_diff($caps, ['registrar', 'auto_renew', 'hosting']);
     $unreadRows = ($recordFamilies ?? null) && collect($recordFamilies['rows'] ?? [])->contains('state', 'unknown');
     // If every record is waiting on its first read, the first section's note gives that state once.
-    $allUnread = !$readHeld && ($recordFamilies ?? null) && $records && collect($records)->every(function ($cap) use ($domain) {
+    $allUnread = !$readFailed && ($recordFamilies ?? null) && $records && collect($records)->every(function ($cap) use ($domain) {
         $section = $domain->management[$cap] ?? [];
         return ($section['family']['state'] ?? null) === 'unknown'
             && empty($section['family']['read_failed']) && empty($section['actions']) && empty($section['current'])
@@ -80,8 +80,8 @@
 <x-domains::customer.section :id="'section-'.strtolower($title)" :title="$title">
 <x-slot:head>
 @if ($loop->first)
-@if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readHeld && !$unreadRows)<p class="domains-hint">Waiting for a registrar update.</p>@endif
-@if (($recordFamilies ?? null) && !$readHeld)@include('domains::management.record-read-note', ['recordFamilies' => $recordFamilies])@endif
+@if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readFailed && !$unreadRows)<p class="domains-hint">Waiting for a registrar update.</p>@endif
+@if (($recordFamilies ?? null) && !$readFailed)@include('domains::management.record-read-note', ['recordFamilies' => $recordFamilies])@endif
 @endif
 </x-slot:head>
 @if ($title === 'Registration' && $authCode)
