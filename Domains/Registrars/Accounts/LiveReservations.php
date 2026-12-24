@@ -76,6 +76,18 @@ final class LiveReservations
         return $this->allocate($binding, $cost)[0];
     }
 
+    /** A login no account holds yet. Its first check takes one call of the daily limit the site set for it, on the counter
+     * its account will use. No limit, or zero, sends nothing. */
+    public static function reserveUnheld(string $provider, #[\SensitiveParameter] string $identity, ?int $limit): string
+    {
+        OperationClaims::outside();
+        if ($limit === null || $limit < 1) { throw new LiveReservationLimit; }
+        $day = self::day(); $row = ['account'=>self::key($provider, $identity), 'day'=>$day];
+        DB::table(EnomLiveCallSchema::TABLE)->insertOrIgnore([...$row, 'used'=>0, 'spend_micros'=>0]);
+        if (DB::table(EnomLiveCallSchema::TABLE)->where($row)->where('used', '<', $limit)->update(['used'=>DB::raw('used + 1')]) !== 1) { throw new LiveReservationLimit($limit); }
+        return $day;
+    }
+
     /** The return callback owns only this unsent call's usage, including its original day's spend and share. */
     public function reserveCall(AccountBinding $binding, string $command, ?Money $cost = null, CallConsumer $consumer = CallConsumer::Other): array
     {
