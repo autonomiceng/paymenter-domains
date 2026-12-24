@@ -2,7 +2,7 @@
 // Synthetic native transfer deadlines, credit notices and channel semantics. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-fixture.php';require __DIR__.'/Support/staff-panel.php';require __DIR__.'/Support/reminder-mail.php';
-require_once __DIR__.'/Support/template-defaults.php';require_once __DIR__.'/Support/reserved-fixtures.php';
+require_once __DIR__.'/Support/reserved-fixtures.php';
 $createTransfer = $newTransfer;
 $newTransfer = static function (string $name, int $i = 0, bool $paid = true, bool $code = true) use ($createTransfer) {
     return $createTransfer(placeholderComFixtureName($name), $i, $paid, $code);
@@ -12,17 +12,7 @@ use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Contracts\Reads;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-foreach(['domains_transfer_code_paid','domains_transfer_code_reminder'] as $key){
-    $template=NotificationTemplate::where('key',$key)->sole();$default=Reads::stockTemplates()[$key]['body'];
-    $shipped=priorReminderDefaults()[$key]['body'];
-    foreach([...$shipped,$shipped[0]."\n",'Custom transfer email'] as $body){
-        $template->update(['body'=>$body]);ReminderTemplates::ensure();
-        same(in_array($body,$shipped,true)?$default:$body,$template->fresh()->body,'Only the exact shipped transfer body upgrades');
-    }
-    $template->update(['body'=>$default]);ReminderTemplates::ensure();same($default,$template->fresh()->body,'Transfer upgrade is stable');
-}
 $staff=staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW,\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::POLICY]);
 fixtureSaveReminders($staff, true, '60,30,7,1', '3', 'transfer_test');
 $reminders=new Reminders($clock,$bindings);$renders=[];

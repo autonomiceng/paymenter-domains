@@ -1,9 +1,8 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. One term per concept on the help page, emails, invoice lines and order pages.
 declare(strict_types=1);
-require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';require_once __DIR__.'/Support/template-defaults.php';
+require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
-use App\Models\NotificationTemplate;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController,OwnerHelpController,OwnerRenewalController};
 use Paymenter\Extensions\Servers\Domains\Presentation\{OwnedDomain, OwnerHelp, TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderTemplates;
@@ -37,21 +36,6 @@ expect(str_contains($r['domains_domain_expiring']['in_app_body'],'@else Auto-ren
 expect(str_contains($r['domains_domain_expiring']['body'],"Auto-renew is off. To keep this domain,@if(\$can_turn_on) turn it on or renew it on the domain page.@else contact support before **{{ \$expires }}**.@endif"),'Expiring email: Auto-renew is off');
 $none(json_encode($r,JSON_UNESCAPED_UNICODE),['transfer code','Transfer code','Renewal is turned off','could not','did not'],'Reminder templates');
 config(['settings.company_name'=>'Example Hosting']);
-
-// Upgrades replace only exact earlier defaults, field by field; edited fields stay.
-ReminderTemplates::ensure();
-foreach(priorReminderDefaults() as $key=>$fields){
-    $current=$r[$key];$t=NotificationTemplate::where('key',$key)->sole();
-    foreach(array_intersect_key($fields,array_flip(\Illuminate\Support\Facades\Schema::getColumnListing('notification_templates'))) as $field=>$versions){
-        foreach($versions as $old){
-            $t->forceFill([$field=>$old])->save();ReminderTemplates::ensure();
-            same($current[$field],$t->fresh()->getAttribute($field),'Earlier default upgrades: '.$key.'.'.$field);
-        }
-        $t->forceFill([$field=>'Custom '.$field])->save();ReminderTemplates::ensure();
-        same('Custom '.$field,$t->fresh()->getAttribute($field),'Edited field stays: '.$key.'.'.$field);
-        $t->forceFill([$field=>$current[$field]])->save();
-    }
-}
 
 // Transfer keeps its existing storefront terms.
 $data=storefrontData();

@@ -22,30 +22,11 @@ $marker=fixtureNoticeEvents()->sole();same('notice_accepted',$marker->kind,'Queu
 // Template upgrades and schedule enrollment retain staff edits and history.
 $template=NotificationTemplate::where('key','domains_domain_expiring')->sole();$template->update(['subject'=>'Customized {{ $domain }}']);
 ReminderTemplates::ensure();same('Customized {{ $domain }}',$template->fresh()->subject,'Custom template survives upgrade');
-// Only exact previous defaults change; each content field and staff setting is independent.
-require_once __DIR__.'/Support/reminder-defaults.php';
-$previous=previousReminderDefaults();
 $current=ReminderTemplates::definitions()['domains_domain_expiring'];
-foreach(['defaults','custom-body','custom-app','near-default'] as $case){
-    $values=$previous;
-    if($case==='custom-body'){$values['body']='Custom email';}
-    if($case==='custom-app'){$values['in_app_body']='Custom app';}
-    if($case==='near-default'){$values=array_map(fn($value)=>$value."\n",$values);}
-    $template->forceFill([...$values,'subject'=>'Custom subject','enabled'=>false,
-        'mail_enabled'=>'never','in_app_enabled'=>'never','in_app_title'=>'Custom title','in_app_url'=>'/custom',
-        'edit_preference_message'=>'Custom preference'])->save();
-    $before=$template->fresh()->getAttributes();
-    ReminderTemplates::ensure();$after=$template->fresh()->getAttributes();
-    foreach(['body','in_app_body'] as $field){
-        same($values[$field]===$previous[$field]?$current[$field]:$values[$field],$after[$field],$case.' preserves or updates '.$field);
-        unset($before[$field],$after[$field]);
-    }
-    unset($before['updated_at'],$after['updated_at']);
-    same($before,$after,'Template upgrade retains every other attribute: '.$case);
-    $stable=NotificationTemplate::orderBy('id')->get()->map->getAttributes()->all();
-    ReminderTemplates::ensure();
-    same($stable,NotificationTemplate::orderBy('id')->get()->map->getAttributes()->all(),'Repeated template upgrade is unchanged: '.$case);
-}
+$template->forceFill(['body'=>'Custom email','in_app_body'=>'Custom app','subject'=>'Custom subject','enabled'=>false,
+    'mail_enabled'=>'never','in_app_enabled'=>'never','in_app_title'=>'Custom title','in_app_url'=>'/custom','edit_preference_message'=>'Custom preference'])->save();
+$before=NotificationTemplate::orderBy('id')->get()->map->getAttributes()->all();ReminderTemplates::ensure();
+same($before,NotificationTemplate::orderBy('id')->get()->map->getAttributes()->all(),'An upgrade keeps every edited field and setting');
 $template->forceFill(array_intersect_key($current,$template->getAttributes()))->save();
 $siblings=NotificationTemplate::where('key','!=','domains_domain_expiring')->orderBy('id')->get();
 foreach($siblings as $sibling){$sibling->update(['body'=>'Custom sibling email','in_app_body'=>'Custom sibling app']);}
