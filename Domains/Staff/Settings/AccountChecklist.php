@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Missing,Reader,StaffTime};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalBillingSettings};
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -77,13 +77,6 @@ final class AccountChecklist
                 !$switch['available']=>self::unavailable($label,self::siteOff($a)),
                 default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
             $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>!$paused&&($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':null,'help'=>$help]:$row;
-        }
-        if ($a->registrar_key === 'enom') {
-            $on=Accounts::dnsToolsOn((int)$a->server_id);
-            $canChange=Staff::can(Staff::POLICY)&&Staff::can(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::permission('dns_tools'));
-            $cause=!$canChange?'Ask staff who manage registrar settings to change DNS tools on this account.':($binding===null?'Restore the API connection first.':null);
-            $rows[]=self::row('DNS tools',$on?'On':'Off',null,$cause,$binding!==null?'dns_tools':null,
-                'Allows DNS records (including SRV) and DNSSEC changes when management is on.');
         }
         if ($binding !== null && $a->registrar_key === 'enom') {
             $on=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored($binding);

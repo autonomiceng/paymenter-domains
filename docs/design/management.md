@@ -8,7 +8,7 @@ Source: Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`, accepted fixes through
 `admin.domains.manage` staff. It freezes actor/reason/input/account/generation and an idempotency
 key in a separate operation. Unsupported/unknown capabilities refuse. Holder processing and
 native service/annual route/reservation/cancellation checks do not depend on today's seller.
-DNS/SRV/DS require `domains_dns_tools` (default false); management writes require the independent
+Management writes, DNS/SRV/DS included, require the independent
 `WriteFeatures.management` and account acceptance (both default false).
 The staff domain page edits nameservers, lock, contacts and DNS/SRV through `ManagementForms`, the
 owner forms' path, so staff hit the same checks and `authorized_by` credits them: History names

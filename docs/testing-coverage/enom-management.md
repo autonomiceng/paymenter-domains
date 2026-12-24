@@ -8,8 +8,7 @@ processing and an audited, encrypted fingerprint/protocol-bound management revie
 Revoking that review stops new changes; retained attempts can still reconcile while
 the deployment opt-in remains on.
 
-Only nameservers, registrar lock, DNS, SRV, DS and glue are composed. DNS/SRV/DS also
-require the existing `domains_dns_tools` server setting, default false. Complete,
+Only nameservers, registrar lock, DNS, SRV, DS and glue are composed. Complete,
 current initial inventory authorizes whole-list editors; dispatch independently
 checks ownership, provider ID and preimage. Unknown or partial readback cannot
 claim success or expose destructive forms. With management accepted for

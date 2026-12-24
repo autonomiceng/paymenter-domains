@@ -2,8 +2,7 @@
 // Adapted from Enom 444f31c DomainOperations/DomainManager; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
@@ -41,7 +40,6 @@ final class DomainManagement
     public const PRIOR_UNRESOLVED='Prior operation unresolved.';
     public const LIFECYCLE_HELD='Management lifecycle held.';
     public const PERMISSION_REQUIRED='Management permission required.';
-    public const DNS_TOOLS_OFF='DNS tools disabled.';
     public const UNSUPPORTED='Management capability unsupported.';
     private readonly ManagementAuthority $attempts;
     private ?ManagementGrant $grant = null;
@@ -257,8 +255,6 @@ final class DomainManagement
         else { $this->bindings->requireProcessingLocked($l['server'], $l['account']); }
         if ((($d->status !== 'active' || $l['service']->status !== 'active') && !ManagementCorrections::pending($l, $action, $correction)) || RenewalStop::blocksExisting($l)
             || ($d->renewal_policy['automatic_spend_paused'] ?? false)) { throw new \DomainException(self::LIFECYCLE_HELD); }
-        if (in_array($action, ['dns', 'srv', 'ds_add', 'ds_delete'], true)
-            && !Accounts::dnsToolsEnabled($l['settings']->firstWhere('key', SettingsInventory::DNS_TOOLS)?->value)) { throw new \DomainException(self::DNS_TOOLS_OFF); }
     }
     private function noInflight(Operation $op): void
     {

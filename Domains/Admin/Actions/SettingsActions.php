@@ -41,8 +41,8 @@ final class SettingsActions
     private const NO_KEY_CHECK='No key check was sent and nothing was saved.';
     private const NOT_SENT='Nothing was sent to the registrar.';
     /** Each switch clicks straight through; the audit keeps who, when, before and after. Popups: spends money or stops sales. */
-    private const SWITCHES=['late_renewal','processing','test_renewal','test_management','dns_tools','test_transfer','live_renewal','live_management','live_transfer','renew_early'];
-    private const POPUPS=['late_renewal'=>'late renewal','processing'=>'orders','test_renewal'=>'renewals','live_renewal'=>'renewals','test_transfer'=>'transfers','live_transfer'=>'transfers','test_management'=>'DNS, nameservers and contacts','live_management'=>'DNS, nameservers and contacts','dns_tools'=>'DNS tools'];
+    private const SWITCHES=['late_renewal','processing','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','renew_early'];
+    private const POPUPS=['late_renewal'=>'late renewal','processing'=>'orders','test_renewal'=>'renewals','live_renewal'=>'renewals','test_transfer'=>'transfers','live_transfer'=>'transfers','test_management'=>'DNS, nameservers and contacts','live_management'=>'DNS, nameservers and contacts'];
     /** The largest margin the pricing dialogs take, as a percentage or a USD amount per year. Larger is almost always a typo. */
     private const MARGIN_MAX=500;
     private const SHARED=['renew_early'=>'renewal_billing'];
@@ -235,7 +235,7 @@ final class SettingsActions
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
     public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null): array
     {
-        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','test_renewal','test_management','dns_tools','test_transfer','live_renewal','live_management','live_transfer','late_renewal','processing','renew_early','renewal_billing','unpaid_hold','default_pricing']:['override','tld_settings','seller'];
+        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','late_renewal','processing','renew_early','renewal_billing','unpaid_hold','default_pricing']:['override','tld_settings','seller'];
         if($only!==null){$names=array_values(array_intersect($names,$only));}
         $target=fn()=>\App\Models\Server::find($server)?->name ?? 'Server #'.$server;
         foreach($names as $id){
@@ -607,7 +607,6 @@ final class SettingsActions
     private static function switchOn(string $id,int $server): bool
     {
         return match($id){'processing'=>(bool)Account::where('server_id',$server)->value('processing_enabled'),
-            'dns_tools'=>Accounts::dnsToolsOn($server),
             'late_renewal'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::stored(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$server)->sole())),
             'renew_early'=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::read($server)['manual'],
             default=>self::featureSwitch($server,$id)};
@@ -618,7 +617,6 @@ final class SettingsActions
     {
         $billing=isset(self::SHARED[$id])||$id==='renewal_billing'?\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::read($server):[];
         return match(true){$id==='processing'=>['enabled'=>!self::switchOn($id,$server),'confirmed'=>true],
-            $id==='dns_tools'=>['enabled'=>!self::switchOn($id,$server)],
             $id==='renewal_billing'=>['scheduled'=>$billing['scheduled'],'manual'=>$billing['manual'],'confirmed'=>true],
             $id==='unpaid_hold'=>['confirmed'=>true],
             $id==='renew_early'=>[...$billing,'manual'=>!$billing['manual'],'confirmed'=>true],
@@ -630,7 +628,6 @@ final class SettingsActions
         $on=self::switchOn($id,$server);
         return match($id){'late_renewal'=>$on?'Late renewal pauses until you turn this back on; unsent paid renewals return their payment at the deadline.':'Expired domains can renew for one year after fresh registrar checks.', 'processing'=>$on?'This account’s TLDs go off sale. Orders and renewals wait until Orders is on again. Some TLDs may take about an hour to return.':'New orders and renewals start going to the registrar.',
             'test_transfer','live_transfer'=>$on?'New transfers stop. Transfers already sent keep going.':'Customers can order transfers. Paid transfers go to the registrar, which takes the cost from this account’s balance.',
-            'dns_tools'=>$on?'DNS records and DNSSEC changes stop on this account.':'DNS records and DNSSEC changes are allowed when management is on.',
             'test_management','live_management'=>$on?'Customers can’t change DNS records, nameservers or contacts on this account’s domains until you turn this back on. Changes already sent keep going.':'Customers can change DNS records, nameservers and contacts. Their changes go to the registrar.',
             default=>$on?'New renewal invoices stop. Issued invoices stay payable. Paid renewals wait until you turn this back on.':'Customers start getting renewal invoices. Paid renewals go to the registrar, which takes the cost from this account’s balance.'};
     }

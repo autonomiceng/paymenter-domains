@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, M
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations};
 [$d,$driver]=$holding(placeholderComFixtureName('record-confirmation-placeholder.com'));storefrontViews();$name=$d->domain;
-App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $state->dns=[['name'=>'@','type'=>'A','address'=>'192.0.2.1','mx_pref'=>10],['name'=>'@','type'=>'TXT','address'=>'  <spaces> & more  ','mx_pref'=>10],['name'=>'@','type'=>'MX','address'=>'mail.example.com.','mx_pref'=>10]];
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>10,'weight'=>5,'port'=>5060,'target'=>'sip.example.com.']];
 ObservationSchema::install();$observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports);

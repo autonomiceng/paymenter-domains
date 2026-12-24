@@ -22,7 +22,6 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
 $observation->years=1;
 [$d,$driver]=$holding('history-placeholder.com');
 // Retain the original independent DNS-editor gate when arranging this history-only fixture.
-App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 // The domain is signed, so it answers at a host that can sign and keeps those nameservers.
 $state->ns=$observation->nameservers=['ns3.example.net','ns4.example.net'];
 $state->dns=[['name'=>'@','type'=>'TXT','address'=>'old','mx_pref'=>10]];

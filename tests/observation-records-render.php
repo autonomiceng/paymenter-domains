@@ -8,7 +8,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain;
 $out=$argv[1];$shell=file_get_contents($argv[2]);storefrontViews();ObservationSchema::install();
 [$d,$driver]=$holding(placeholderComFixtureName((str_repeat('a',51).'-placeholder').'.com'));
-App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $clearRecords=static function()use(&$d):void{$fresh=$d->fresh();$p=$fresh->observation??[];unset($p['record_hold']);$fresh->update(['observation'=>$p]);};
 $observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports);
 $state->dns=[['name'=>'@','type'=>'TXT','address'=>str_repeat('exact TXT value ',6),'mx_pref'=>10],['name'=>'mail','type'=>'MX','address'=>str_repeat('m',63).'.example.com.','mx_pref'=>10]];

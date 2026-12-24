@@ -16,7 +16,7 @@ config(['domains.time_zone'=>'America/Los_Angeles']);
 $clock->instant=$clock->now()->modify('+61 seconds');$observation->fault='absent';$observer->run($d->id,readRecords:true);
 DB::transaction(function()use($d,$clock):void{$fresh=$d->fresh();$p=$fresh->observation;$p['departure_check']['registry']=['registrar'=>'Example Registrar','status'=>['ok'],'result'=>'facts','at'=>$clock->now()->getTimestamp()];$fresh->update(['observation'=>$p]);});
 app()->instance(OwnedDomains::class,$owners);
-App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($d->server_id, ['scheduled_invoices'=>true]);
 $domain=$owners->present($d->fresh());
 session()->forget(['domains_failed_form','_old_input']);
 app('view')->share('keys',array_fill_keys(['setup','recovery','code','renew','auto-renew',...\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController::ACTIONS],str_repeat('a',64)));

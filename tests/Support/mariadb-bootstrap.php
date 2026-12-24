@@ -2,6 +2,7 @@
 // Disposable socket-only native fixture. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/business-choices.php';
 $nativeSuccessful=false;
 register_shutdown_function(static function()use(&$nativeSuccessful):void{if(!$nativeSuccessful){exit(1);}});
 // Monotonic seconds for fixture deadlines: a wall-clock step can neither cut a wait short nor stretch it.

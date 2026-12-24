@@ -45,14 +45,15 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
         public function verify(Environment $env, #[SensitiveParameter] array $credentials): string { return $credentials['token']; }
     };
     foreach (['enom', 'namesilo'] as $key) {
-        $registry->register($key, ['token'], $verifier, static function (AccountBinding $b, array $c) use ($eligible, $reads): FakeRegistrar {
+        $factory = static function (AccountBinding $b, array $c) use ($eligible, $reads): FakeRegistrar {
             expect(Illuminate\Support\Facades\DB::transactionLevel() === 0, 'No provider reads under locks'); $reads->calls++;
             $driver = new FakeRegistrar($b, new Capabilities($b, []), $eligible
                 ? new DriverResult($b, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, new Evidence(premium: $reads->premium, available: $reads->available))
                 : new DriverResult($b, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unverified));
             if ($reads->transferable) { $driver->transferable = new DriverResult($b, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, new Evidence(premium: false, available: true)); }
             return $driver;
-        },authenticator:$key==='namesilo'&&$nameSiloLocal?new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {
+        };
+        $registry->register($key, ['token'], $verifier, $factory, registrationPreflightFactory:$key==='enom'?$factory:null,authenticator:$key==='namesilo'&&$nameSiloLocal?new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {
             public function authenticate(Environment $environment,array $credentials):void { /* Synthetic connectivity only. */ }
         }:null);
     }
@@ -122,6 +123,24 @@ function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions
     return $tlds;
 }
 
+/** The checkout and its payment worker run on the same test deployment. */
+function fixtureTransferSite(): void
+{
+    config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.transfer'=>true]);
+}
+
+/** Approve the synthetic Enom Test account for transfers using its own binding and protocol. */
+function fixtureTestTransfers(int|\App\Models\Server $server): void
+{
+    $server = is_int($server) ? \App\Models\Server::findOrFail($server) : $server;
+    $binding = AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $server->id)->sole());
+    if ($binding->registrarKey !== 'enom' || $binding->environment !== Environment::Test) { return; }
+    fixtureTransferSite();
+    $type = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class;
+    $server->settings()->updateOrCreate(['key'=>$type::KEY],
+        ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$type::protocol($binding)])]);
+}
+
 /** An operation write through its one writer, as production makes it. */
 function operationWrite(Paymenter\Extensions\Servers\Domains\Models\Operation $op, array $changes = []): bool
 { return Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($op, Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note, $changes); }
@@ -172,13 +191,6 @@ function activeCommerceCostObservations(DateTimeImmutable $now,DateTimeImmutable
     }
 }
 
-function fixtureReminderPolicy(int $server,?array $changes=null): ?object
-{
-    $columns=['enabled'=>'reminders_enabled','revision'=>'reminder_revision','before_days'=>'reminder_before_days','after_days'=>'reminder_after_days'];
-    if($changes!==null){\Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$server)
-        ->update(array_combine(array_map(static fn($key)=>$columns[$key],array_keys($changes)),$changes));}
-    return \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::read($server);
-}
 function fixtureNoticeEvents(?int $domain=null,?string $template=null): \Illuminate\Support\Collection
 {
     $rows=\Illuminate\Support\Facades\DB::table(\Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->where('subject_type','domain')->where('kind','like','notice_%')->when($domain!==null,fn($q)=>$q->where('subject_id',$domain))->orderBy('id')->get();

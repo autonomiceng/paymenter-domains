@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
 };
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainStates, OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, SettingsInventory};
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
@@ -139,8 +139,8 @@ final class DomainDecisions
             $f['Nameservers']=Facts::row($nameservers,sub:$nameservers?null:$unread,demo:$nameservers&&$account&&DemoData::is($account));
             try { $sections=ObservationProjection::sections($d); $records=OwnerRecords::forDomain($d,$sections); }
             catch (\Illuminate\Contracts\Encryption\DecryptException) { $sections=$records=[]; }
-            $enomDns=$d->registrar_key==='enom'&&Accounts::dnsToolsEnabled($d->server?->settings()->where('key',SettingsInventory::DNS_TOOLS)->value('value'));
-            if (($enomDns||$d->registrar_key==='namesilo')&&isset($records['dns'])) {
+            $enomDns=$d->registrar_key==='enom';
+            if (isset($records['dns'])) {
                 $count=count($records['dns'])+($enomDns?0:count($records['dns_fixed']));
                 $srv=$enomDns?count($records['srv']??[]):0;
                 $partial=RecordFamilies::srvUnread($d->registrar_key,$records['srv']??null);$services=$srv?$srv.' SRV '.($srv===1?'record':'records').'.':null;$saved=RegistrationDns::registrarDns($d)===false?$count+$srv:null;

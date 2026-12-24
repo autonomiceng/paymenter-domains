@@ -29,10 +29,9 @@ try{$write('test_renewal',['accept'=>true]);throw new LogicException('Independen
 $write('test_renewal',['accept'=>true,'verified'=>true]);expect(EnomTestRenewal::accepted($binding),'Audited account-bound TEST renewal review accepted');
 $saved=App\Models\Server::find($server->id)->settings()->where('key',EnomTestRenewal::KEY)->sole();expect($saved->encrypted,'Renewal review stored encrypted');
 expect(!EnomTestRenewal::accepted(new Paymenter\Extensions\Servers\Domains\Data\AccountBinding('enom',$binding->serverId,Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'foreign-uid')),'Accepted fingerprint cannot cross accounts');
-$server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>false,'type'=>'boolean']);
+fixtureRules($server, ['early_renewal'=>false]);
 try{$billing->invoice($holders['success']->id,$user);throw new LogicException('Manual gate stays off');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible){}
-$server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
-$server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($server, ['early_renewal'=>true, 'scheduled_invoices'=>true]);
 $calendar=BillingCalendar::dates($holders['calendar']->provider_expires_at);same(['expiry'=>'2027-10-21','issue'=>'2027-09-30','due'=>'2027-10-14'],$calendar,'Installed billing calendar uses day boundaries');
 foreach(['2027-09-29','2027-10-14'] as $day){$clock->at=new DateTimeImmutable($day.'T00:00:00Z');try{$billing->invoice($holders['calendar']->id);throw new LogicException('Calendar boundary must refuse');}catch(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible){}}
 $clock->at=new DateTimeImmutable('2027-09-30T00:00:00Z');$calendarInvoice=$billing->invoice($holders['calendar']->id);same('2027-10-14',$calendarInvoice->due_at->format('Y-m-d'),'Issue day creates due-day debt');

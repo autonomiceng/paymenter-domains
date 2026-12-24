@@ -16,7 +16,6 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new
 // persisted work and actual staff renderers are needed to reproduce the affected rows.
 $d->update(['observation'=>['record_failure'=>['identity'=>ObservationRecords::identity($d),'at'=>$now->format(DATE_ATOM)],'read_retry'=>['at'=>$now->format(DATE_ATOM)]],'last_synced_at'=>null]);
 DB::table('domains_observation_work')->insert(['domain_id'=>$d->id,'server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'generation'=>$d->authority_generation,'phase'=>'holding','due_at'=>$now->getTimestamp()+60,'tries'=>2,'safe_code'=>'read_failed']);
-$d->server->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['type'=>'boolean','value'=>true]);
 $recordFamilies=RecordFamilies::read($d->fresh(),$now);
 $panel=Livewire\Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id]);
 $nativePage=$panel->instance();

@@ -36,10 +36,10 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\NativeActivationInformation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 require_once __DIR__.'/operation-row.php';
+require_once __DIR__.'/business-choices.php';
 require_once __DIR__.'/consumer-checkout.php';
 require_once __DIR__.'/consumer-service.php';
 require_once __DIR__.'/consumer-scheduled-lock.php';
@@ -190,15 +190,7 @@ final class ConsumerFixtures
             throw new \DomainException('Existing account is outside this offline demo. Use another server.');
         }
         // Synthetic costs never confer billing: both renewal invoice switches stay off.
-        $server = Server::findOrFail($serverId);
-        foreach ([RenewalBillingSettings::SCHEDULED, RenewalBillingSettings::MANUAL] as $gate) {
-            $setting = $server->settings()->firstOrNew(['key' => $gate]);
-            if (!$setting->exists || $setting->value !== false) {
-                $setting->type = 'boolean';
-                $setting->value = false;
-                $setting->save();
-            }
-        }
+        fixtureRules($serverId, ['scheduled_invoices' => false, 'early_renewal' => false]);
         if ($account->balance_observation === null) {
             BalanceReads::record(AccountBindings::binding($account), new Money($balance, 'USD'), app(Clock::class)->now(), 'manual');
         }

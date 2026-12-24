@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 [$d,$driver,$original]=$holding(placeholderComFixtureName('renew-preview-lock-placeholder.com'));
-$product->server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($product->server, ['early_renewal'=>true]);
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue:$caps);
 $before=nativeFinancialSnapshot($original);
 $connection=DB::connection();$grammar=$connection->getQueryGrammar();

@@ -23,7 +23,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, B
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchedules, ReminderSchema};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
 // The feature-readiness matrix deliberately retains the pre-enrollment NameSilo account.
 extract(commerceFixture(true,nameSiloLocal:$registrarsPart!=='features'));$clock=new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now);
 app()->instance(AccountBindings::class,$bindings);app()->instance(Clock::class,$clock);app()->instance(RegistrarBalances::class,new RegistrarBalances($bindings,$clock,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget($clock)));
@@ -89,7 +89,7 @@ same(null,$credits(),'Warning clears when customers can see account credit');
 
 
 if ($registrarsPart !== 'list') {
-ReminderSchedules::enroll((int)$enom->server_id);
+fixtureReminders((int)$enom->server_id,[]);
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 // Setup buttons show only when they can run: bind a writer that can reach the registrar.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class),true));
@@ -167,27 +167,11 @@ $html=$page->html();
 foreach(['https://cp.enom.com/','Registrars'] as $needle){expect(str_contains($html,$needle),'Account page: '.$needle);}
 foreach(['Server #','Unknown','Enom TEST daily calls','Verified user ID','Retained domains','Environment',"\u{2014}"] as $needle){expect(!str_contains($html,$needle),'Account page never shows: '.$needle);}
 // System checks, renewal section and header actions for staff who can change settings.
-ReminderSchedules::enroll((int)$enom->server_id);
+fixtureReminders((int)$enom->server_id,[]);
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 // Setup buttons show only when they can run: bind a writer that can reach the registrar.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class),true));
 $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful();
-// DNS tools are a separate account setting, even when management is not approved yet.
-$dnsSwitch=setupAction('dns_tools',(int)$enom->server_id);
-$dnsTools=static fn(): bool=>filter_var(App\Models\Server::findOrFail($enom->server_id)->settings()->where('key','domains_dns_tools')->value('value'),FILTER_VALIDATE_BOOLEAN);
-$page->assertActionVisible($dnsSwitch);
-same('Off',panelRowValue($page->html(),'DNS tools'),'DNS tools default to Off');
-foreach([true,false] as $enabled){
-    $page->callAction($dnsSwitch);
-    same($enabled,$dnsTools(),'The account switch saves the requested DNS tools state');
-    same($enabled?'On':'Off',panelRowValue($page->html(),'DNS tools'),'The account shows the saved DNS tools state');
-}
-$dnsHistory=array_values(array_filter(StaffSettingsReview::historyRows(App\Models\Server::findOrFail($enom->server_id)),fn($r)=>$r['action']===StaffSettingsReview::ACTIONS['dns_tools']));
-same([[true,$admin->id],[false,$admin->id]],array_map(fn($r)=>[$r['input']['enabled'],$r['actor_id']],$dnsHistory),'Both changes go through the actor-bound DNS tools review');
-$withoutDns=staffUser([Staff::VIEW,Staff::POLICY,StaffSettingsReview::permission('test_management')]);
-$readOnly=Livewire::actingAs($withoutDns)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertActionDoesNotExist($dnsSwitch);
-same('Off',panelRowValue($readOnly->html(),'DNS tools'),'Staff without the DNS tools right still see the saved state');
-unset($readOnly);Auth::setUser($admin);
 // The History tab must present rows, not JSON-serialized objects.
 $review=new StaffSettingsReview($admin->id,(int)$enom->server_id,null,'acceptance',
     StaffSettingsReview::ticket($admin->id,(int)$enom->server_id,null,'acceptance',StaffSettingsReview::stamp((int)$enom->server_id,null)),
@@ -215,12 +199,12 @@ expect(!$help->hasAttribute('wire:click'),'Help button runs nothing');
 unset($dialog,$html,$help);gc_collect_cycles();gc_mem_caches();
 
 $reminderAction=TestAction::make('reminders_'.$enom->server_id)->schemaComponent('sheet','content');
-$beforeInvalidReason=(array)ReminderSchedules::read($enom->server_id);
+$beforeInvalidReason=(array)fixtureReminders($enom->server_id);
 $page->callAction($reminderAction,['reason'=>"Reviewed\u{2029}reminders"])->assertHasActionErrors(['reason'=>'regex']);
-same($beforeInvalidReason,(array)ReminderSchedules::read($enom->server_id),'Reminder reason field error changes no schedule');
+same($beforeInvalidReason,(array)fixtureReminders($enom->server_id),'Reminder reason field error changes no schedule');
 $page->unmountAction();
 // The switch keeps the reminder revision check: a page left open can't undo a newer change.
-$schedule=static fn()=>ReminderSchedules::read($enom->server_id);$saved=$schedule();
+$schedule=static fn()=>fixtureReminders($enom->server_id);$saved=$schedule();
 $switch=TestAction::make('reminders_switch_'.$enom->server_id)->schemaComponent('sheet','content')->arguments(['revision'=>(int)$saved->revision]);
 $stale=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSeeHtml('role="switch"')->assertSeeHtml('aria-label="Reminder emails"');
 // The switch reaches customers, so it asks first and says who it reaches; opening the question changes nothing.
@@ -231,7 +215,7 @@ same((bool)$saved->enabled,(bool)$schedule()->enabled,'Opening the question chan
 $asked->callMountedAction()->assertNotified('Reminders saved');unset($asked);
 same(!(bool)$saved->enabled,(bool)$schedule()->enabled,'Confirming flips reminders');
 $stale->callAction($switch)->assertNotified("Couldn't save reminders");same(!(bool)$saved->enabled,(bool)$schedule()->enabled,'A stale switch changes nothing');
-fixtureReminderPolicy($enom->server_id,(array)$saved);
+fixtureReminders($enom->server_id,(array)$saved);
 unset($stale);gc_collect_cycles();gc_mem_caches();
 foreach(['Account','API connection','OK','Test connection','Sales','What you sell','.com','TLD prices','Registrations','Transfers (Experimental)','Renewals','Domain settings','DNS, nameservers and contacts',
     'Orders','Invoice issued','Invoice due','Reminder emails','Reminder schedule',
@@ -258,7 +242,7 @@ foreach(['test','live'] as $mode){
 }
 DB::table('domains_accounts')->where('id',$siloAccount->id)->update(['environment'=>'test','account_fingerprint'=>$silo->account_fingerprint,'identity_fingerprint'=>$silo->identity_fingerprint]);
 
-$reminderQuery=static fn(?array $changes=null)=>fixtureReminderPolicy($enom->server_id,$changes);$savedReminder=(array)$reminderQuery();$reminderQuery(['enabled'=>true]);
+$reminderQuery=static fn(?array $changes=null)=>fixtureReminders($enom->server_id,$changes);$savedReminder=(array)$reminderQuery();$reminderQuery(['enabled'=>true]);
 foreach([[[1],'1 day before, 1 day after'],[[0],'0 days before, 0 days after'],[[2],'2 days before, 2 days after'],[[1,2],'2 and 1 day before, 1 and 2 days after'],[[],null]] as [$days,$expected]){
     $reminderQuery(['before_days'=>json_encode($days),'after_days'=>json_encode($days)]);
     same($expected??'No days set',\Paymenter\Extensions\Servers\Domains\Staff\Settings\ReminderFacts::scheduleRow((int)$enom->server_id)['value'],'Reminder day grammar: '.json_encode($days));

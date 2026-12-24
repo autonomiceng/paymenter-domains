@@ -24,7 +24,6 @@ $observation->nameservers=$state->ns; // The native domain reader has its own in
 $add=['name'=>'www','type'=>'A','value'=>'8.8.4.4'];
 $state->dns=[['name'=>'www','type'=>'A','address'=>'8.8.4.4','mx_pref'=>10]];
 $state->srv=[['service'=>'sip','protocol'=>'tcp','priority'=>'1','weight'=>'2','port'=>'5060','target'=>'sip.example.com.']];
-App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 Illuminate\Support\Facades\Cache::flush();
 same('refreshed',(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock),$ports))->run($d->id),'Observe the independent record fixture');
 // A modal keeps what it opened on, though the action rebuilds from current state at save.

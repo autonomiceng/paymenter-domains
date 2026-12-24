@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\SettingsInventory;
 
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
@@ -140,28 +139,6 @@ final readonly class Accounts
                 ['encrypted' => true, 'type' => 'string', 'value' => json_encode($value, JSON_THROW_ON_ERROR)]);
             if ($feature === 'renewal') { RenewalBillingSettings::setSwitch($b->serverId, $on); }
             elseif ($live) { StorefrontCatalogueCache::invalidateAfterCommit(); }
-        });
-    }
-
-    /** Local choice, independent of the management acceptance and deployment. */
-    public static function dnsToolsOn(int $serverId): bool
-    {
-        return self::dnsToolsEnabled(Server::findOrFail($serverId)->settings()->where('key', SettingsInventory::DNS_TOOLS)->value('value'));
-    }
-
-    public static function dnsToolsEnabled(mixed $value): bool
-    {
-        return filter_var($value ?? SettingsInventory::SERVER[SettingsInventory::DNS_TOOLS]['default'], FILTER_VALIDATE_BOOLEAN);
-    }
-
-    /** The per-server DNS tools setting DNS, SRV and DS changes need, saved under its own staff review. */
-    public function reviewDnsTools(StaffSettingsReview $review, array $data): void
-    {
-        if (!is_bool($data['enabled'] ?? null)) { throw new \DomainException('Choose whether DNS tools are on.'); }
-        $review->local(function () use ($review, $data): void {
-            $this->binding->requireMatch(AccountBindings::binding(Account::where('server_id', $review->serverId)->sole()));
-            Server::findOrFail($review->serverId)->settings()->updateOrCreate(['key' => SettingsInventory::DNS_TOOLS],
-                ['value' => $data['enabled'], 'type' => 'boolean', 'encrypted' => false]);
         });
     }
 

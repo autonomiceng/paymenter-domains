@@ -77,7 +77,7 @@ $heldBindings->setProcessing($binding->serverId,true,static fn()=>null);$s->rene
 $clock->at=new DateTimeImmutable('2027-09-27T12:00:00Z');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 config(['domains.enom_writes.renewal'=>true]);
 App\Models\Server::find($binding->serverId)->settings()->updateOrCreate(['key'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::KEY],['value'=>json_encode(['fingerprint'=>$binding->fingerprint,...\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::protocol($binding)],JSON_THROW_ON_ERROR),'type'=>'string','encrypted'=>true]);
-App\Models\Server::find($binding->serverId)->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($binding->serverId, ['early_renewal'=>true]);
 config(['settings.credits_auto_use'=>false]);$billing=new DomainBilling($heldBindings,app(NativeDomainGuard::class),$clock,catalogue: $GLOBALS['caps']??null);$invoice=$billing->invoice($d->id,$user);
 $renew=Operation::where('invoice_id',$invoice->id)->sole();DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);
 App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>$renew->amount,'fee'=>'0.00','status'=>'succeeded']);

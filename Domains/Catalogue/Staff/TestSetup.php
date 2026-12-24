@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AvailabilityList, Clock, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, RequestBudget, RequestContext, RequestOrigin, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
@@ -75,7 +75,7 @@ final class TestSetup
     }
 
     /**
-     * Staff choices for a TEST demo: the account feed, then facts for each given ending, DNS tools, the TEST renewal
+     * Staff choices for a TEST demo: the account feed, then facts for each given ending, the TEST renewal
      * and management reviews, owner renewal requests without scheduled invoices, processing, and this seller with
      * registration for each given ending that has no seller yet. $endings maps ending => longest registration term.
      */
@@ -90,7 +90,6 @@ final class TestSetup
         $this->drain(null, $previous !== null && ($feed['state'] === 'ready' || !empty($feed['remaining'])), $previous);
         $this->readFacts(array_keys($endings));
         $settings = RegistrarRegistry::settings($this->binding);
-        if (!Accounts::dnsToolsOn($this->server)) { $this->write('dns_tools', ['enabled' => true]); }
         if (!$settings->purchaseAccepted('renewal')) { $this->write('test_renewal', ['accept' => true, 'verified' => true]); }
         if (!$settings->managementAccepted()) { $this->write('test_management', ['accept' => true, 'verified' => true]); }
         $billing = RenewalBillingSettings::read($this->server);
@@ -317,7 +316,7 @@ final class TestSetup
     }
 
     /** Every review prepare may save. Checked before the feed and facts reads, so a missing right costs no TEST reads; each save rechecks under its lock. */
-    private const PREPARE_ACTIONS = ['import', 'dns_tools', 'test_renewal', 'test_management', 'renewal_billing', 'processing', 'seller', 'acceptance'];
+    private const PREPARE_ACTIONS = ['import', 'test_renewal', 'test_management', 'renewal_billing', 'processing', 'seller', 'acceptance'];
     private const SELL_ACTIONS = ['test_transfer', 'sales_setup', 'acceptance'];
     public const LIVE_OFFER = 'A live registrar account also offers this TLD, so its prices were left as they are.';
     public const UNANSWERED = 'NameSilo\'s TEST server did not answer an availability check for this TLD, so it is not sold. Run domains:test-catalogue again to recheck it.';

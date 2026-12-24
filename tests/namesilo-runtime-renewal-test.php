@@ -31,7 +31,7 @@ $engine=new RenewalExecution($rb,$authority,new RenewalAdmission($authority,$rb,
 $transport=nsWriteTransport($binding,$clock);
 $writer=new RenewalWriter($binding,$features,$accepted,fn()=>$engine,$transport->exchange());$writer->useReservation($transport->reservation);
 commerceReject(fn()=>$writer->useReservation($transport->reservation));
-$holding->service->product->server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($holding->service->product->server, ['early_renewal'=>true]);
 $observeTerms=static function()use($clock,$binding,$ports):void {
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);
     $q=new Query($binding,['com'],'renew');

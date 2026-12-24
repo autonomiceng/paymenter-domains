@@ -11,11 +11,9 @@ foreach(['custom','unconfirmed'] as $delegation){
     $ns=['ns1.customer.example','ns2.customer.example'];
     $proof=$delegation==='custom'?\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::observed($ns,'enom_getdns',$clock->now()):\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::requested($ns,'registration_request',$clock->now());
     [$d,$driver]=$holding(placeholderComFixtureName('record-'.$delegation.'-placeholder.com'),$proof);
-    App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
     $dto=$owners->present($d);same($delegation==='custom'?true:null,$dto->management['dns']['saved']??null,'The registrar list is only saved on '.$delegation.' nameservers, never the one in use');
 }
 [$d,$driver]=$holding(placeholderComFixtureName('record-owner-placeholder.com'));storefrontViews();
-$server=App\Models\Server::findOrFail($d->server_id);$server->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>'1']);
 $dto=$owners->present($d->fresh());same(null,$dto->management['dns']['records'],'Unknown DNS is held, never an empty authoritative list');
 expect(!$dto->changesUnavailable,'Available DS/child-host additions suppress the settings-unavailable notice');
 $html=$page();$dom=storefrontDom($html);$rows=domainPage($html);
@@ -115,9 +113,8 @@ expect(str_contains($rowText(),$saved)&&!str_contains($rowText(),$dnsFailed),'Th
 same($saved,$staffRow()['text']??null,'Staff read the same');
 same('rejected',$save('srv',$srv(8445),true),'The registrar refuses the SRV change');
 expect(!in_array($newest(),[$saved,$dnsFailed],true)&&str_contains($rowText(),$newest()),'The SRV failure names SRV records, not DNS records');
-$server->settings()->where('key','domains_dns_tools')->update(['value'=>'0']);$dto=$owners->present($d->fresh());
-foreach(['dns','srv','ds']as$kind){same([],$dto->management[$kind]['actions']??[],'Tools off removes each action');}
-same('The registrar confirmed the last DS record was deleted. DNSSEC is Off.',$dto->management['ds']['progress']['text']??null,'DNSSEC keeps its confirmed final-deletion status when tools are off');expect(isset($dto->management['glue']),'Glue follows its own engine authority');
+$dto=$owners->present($d->fresh());
+same('The registrar confirmed the last DS record was deleted. DNSSEC is Off.',$dto->management['ds']['progress']['text']??null,'DNSSEC keeps its confirmed final-deletion status');expect(isset($dto->management['glue']),'Glue follows its own engine authority');
 // The day after the last DS record: saving the nameservers in use is no switch, and any other ones wait.
 $passes=static function(string $host,string $when)use($controller,$post,&$d,&$driver,$management):void{
     Cache::flush();$before=Operation::count();$controller->manage($post('nameservers',['nameservers'=>$host]),$d->id,'nameservers');same($before+1,Operation::count(),$when);

@@ -12,9 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 same('succeeded', $reconcile->run($original->id)->state, 'Real completed holding anchors billing');
 $d = $original->domain()->firstOrFail();
 $server = $product->server;
-foreach (['domains_billing_enabled', 'domains_manual_renewals_enabled'] as $key) {
-    $server->settings()->updateOrCreate(['key'=>$key], ['value'=>true, 'type'=>'boolean']);
-}
+fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
 $guard = new NativeDomainGuard(new HolderPricing(), $clock); $guard->boot();
 $billing = new DomainBilling($bindings, $guard, $clock, catalogue: $GLOBALS['caps']??null);

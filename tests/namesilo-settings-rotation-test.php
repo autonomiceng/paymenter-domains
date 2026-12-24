@@ -7,9 +7,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement;
-foreach(['domains_billing_enabled','domains_manual_renewals_enabled'] as $key){
-    $server->settings()->updateOrCreate(['key'=>$key],['value'=>'1','type'=>'boolean','encrypted'=>false]);
-}
+fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 // A real staff action, encrypted key rotation and fresh installed composition exercise the public send gates.
 $rotationFailures=[];
 foreach([false,true] as $on){

@@ -68,7 +68,7 @@ $section=function()use(&$d,$owners){return $owners->present($d->fresh())->manage
 $form=fn()=>array_map(fn($row,$i)=>DnsRecord::row($row)+['_source'=>(string)$i],$section()['records'],array_keys($section()['records']));
 $post=function(array $rows)use(&$d,$management,$ports,$user,$section){return (new ManagementForms($management,$ports))->submit($user,$d->fresh(),'dns',['confirmed'=>'1','records'=>$rows,'preimage_digest'=>$section()['digest']],bin2hex(random_bytes(32)));};
 $setup=function(string $label,array $rows,array $nameservers=['NS1.DNSOWL.COM.','ns2.dnsowl.com','ns3.dnsowl.com'])use($holding,&$binding,$wire,$dnsExchange,&$driver,&$d,$ms,$clock) {
-    [$d]=$holding($label);\App\Models\Server::findOrFail($d->server_id)->settings()->updateOrCreate(['key'=>'domains_dns_tools'],['value'=>true]);
+    [$d]=$holding($label);
     $ms->ns=$nameservers;$d->observation=ObservationProjection::recordNameservers($d,NameserverEvidence::observed($nameservers,'namesilo_domain_info',$clock->now()));$d->save();
     $wire->records=$rows;$wire->writes=[];$wire->fault='';$wire->answer=null;$driver=new Management($binding,$dnsExchange);
 };

@@ -29,7 +29,7 @@ $clock->time=new DateTimeImmutable('2027-09-29T12:00:00Z');
 $bindings->setProcessing($binding->serverId,true,syntheticActivation());
 activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'));
 $billing=new DomainBilling($bindings,new NativeDomainGuard(new HolderPricing(),$clock),$clock);
-App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($binding->serverId, ['early_renewal'=>true]);
 $invoice=$billing->invoice($d->id,$owner);$op=Operation::where('invoice_id',$invoice->id)->sole();
 same(['complimentary','paid',0.0,0],[$op->funding_basis,$invoice->status,(float)$invoice->total,$invoice->transactions()->count()],'First imported renewal gets a paid zero receipt');
 ComplimentaryAccounts::set($owner->id,$staff,false,'Future terms return to retail',$clock);

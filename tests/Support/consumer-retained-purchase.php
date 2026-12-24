@@ -35,7 +35,7 @@ trait ConsumerRetainedPurchase
         $clock->instant = new \DateTimeImmutable('2027-09-27T12:00:00Z');
         \activeCommerceFacts($clock->now(), $clock->now()->modify('+30 days'), $ports);
         $observeRenewalCost($binding);
-        $product->server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'], ['value'=>true, 'type'=>'boolean']);
+        fixtureRules($product->server, ['early_renewal'=>true]);
         $issue = static function () use ($billing, $domain, $user): Operation {
             $invoice = \checkedAttempt(['pending', 1], fn()=>$billing->invoice($domain->id, $user, 1),
                 fn($invoice)=>[$invoice->status, $invoice->items()->count()], 'Issue one renewal line');

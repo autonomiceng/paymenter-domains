@@ -29,7 +29,7 @@ $writer = new RenewalWriter($binding,$features,$accepted,fn ()=>$engine,static f
 });
 $completion = new RenewalCompletion($renewBindings,$clock);
 $server = $holding->service->product->server;
-foreach(['domains_billing_enabled','domains_manual_renewals_enabled'] as $key){$server->settings()->updateOrCreate(['key'=>$key],['value'=>true,'type'=>'boolean']);}
+fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
 $observeRenewal = static function () use ($clock,$ports,$binding): void {
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);
     $q=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');
