@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Disposition, Query, SendState};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts, Profiles};
 
 /** Retained reply or support answer identity; never a spending grant. */
 final readonly class PersistedExecution
@@ -19,7 +19,7 @@ final readonly class PersistedExecution
     /** A captured ID authorizes exact reads, never acceptance, replay or a refund. */
     public function capturedUnknown(): bool
     {
-        return $this->binding->registrarKey === 'enom' && $this->query->action === Action::Register
+        return Profiles::of($this->binding->registrarKey)?->orderOnUnknownReply && $this->query->action === Action::Register
             && $this->disposition === Disposition::Unknown && $this->sendState === SendState::Sent && $this->orderReference !== null;
     }
     public function requireAttempt(AttemptEvidence $attempt): void

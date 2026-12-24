@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
@@ -113,7 +113,7 @@ final class RegistrarAnswers
 
     public static function capturedReference(Operation $op): ?string
     {
-        if ($op->registrar_key !== 'enom' || $op->action !== 'register' || !self::readable($op)) { return null; }
+        if (!Profiles::of($op->registrar_key)?->orderOnUnknownReply || $op->action !== 'register' || !self::readable($op)) { return null; }
         $attempt = $op->acquisitionAttempt();
         $reply = $attempt?->reply()['evidence'] ?? [];
         $id = $reply['evidence']['registration']['orderReference'] ?? null;
@@ -226,7 +226,7 @@ final class RegistrarAnswers
                 || self::renewalProof($op, $op->domain, $renewal)) { return $results; }
         } elseif (PurchaseFinalAnswer::contradictsFinality($op, $op->domain, $facts, DB::transactionLevel() > 0)
             || (!$transfer && (isset($op->cost['actual']) || ($op->acquisitionAttempt()?->reply()['evidence']['execution']['send_state'] ?? null) === 'sent'))) { return $results; }
-        $fields = $transfer ? [...TransferRejections::REFERENCES[$op->registrar_key], ...TransferRejections::AMOUNTS,
+        $fields = $transfer ? [...TransferRejections::references($op->registrar_key), ...TransferRejections::AMOUNTS,
             TransferRejections::FINAL=>'the rejection is final and this transfer cannot complete later'] : [];
         if ($transfer && ($match = TransferRejections::reference($op, $facts->purchaseEvidence)) !== null) { $fields['match'] = $match; }
         if ($results) { $results['accepted']['confirmed'] = 'whether '.$results['accepted']['confirmed']; }

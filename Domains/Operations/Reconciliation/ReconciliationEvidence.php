@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{
     AccountBinding, AttemptEvidence, DateEvidence, Disposition, Evidence, ExpiryPrecision, Money, SendState,
 };
 use Paymenter\Extensions\Servers\Domains\Operations\{DispatchSeal, ExecutionRecord, PersistedExecution};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{HistoryAcceptances, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\HistoryAcceptances, Accounts\WriteMoney, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionWindow, OperationClaims};
 use Paymenter\Extensions\Servers\Domains\{Renewal\Execution\RenewalAttempt, Catalogue\TermSupport};
@@ -55,7 +55,7 @@ final class ReconciliationEvidence
         if ($record === ExecutionRecord::Recorded && $raw !== null) {
             $disposition = Disposition::from($reply['disposition']); $send = SendState::from($reply['send_state']);
             if ($send === SendState::Sent && (in_array($disposition, [Disposition::Accepted, Disposition::AcceptedWithDiscrepancy], true)
-                || ($disposition === Disposition::Unknown && $binding->registrarKey === 'enom' && $op->action === 'register' && $ref !== null && ($raw['query']['action'] ?? null) === 'register'))) {
+                || ($disposition === Disposition::Unknown && Profiles::of($binding->registrarKey)?->orderOnUnknownReply && $op->action === 'register' && $ref !== null && ($raw['query']['action'] ?? null) === 'register'))) {
                 $execution = new PersistedExecution($binding, $query, $op->operation_key, $disposition, $send, $ref, $mode);
             }
         }
@@ -84,7 +84,7 @@ final class ReconciliationEvidence
         $matchedCharge = null;
         if ($attempt->query->action === \Paymenter\Extensions\Servers\Domains\Data\Action::Transfer
             && ($facts->transfer !== \Paymenter\Extensions\Servers\Domains\Data\TransferStatus::Completed
-                || ($attempt->binding->registrarKey === 'enom' && (!$attempt->transferReference || $facts->transferReference !== $attempt->transferReference)))) { return null; }
+                || (Profiles::of($attempt->binding->registrarKey)?->transferNumber && (!$attempt->transferReference || $facts->transferReference !== $attempt->transferReference)))) { return null; }
         if ($attempt->query->action === \Paymenter\Extensions\Servers\Domains\Data\Action::Transfer && $attempt->binding->registrarKey === 'namesilo'
             && ($facts->domain?->active !== true || $facts->domain->providerAutoRenew !== false
                 || $attempt->expectedPrivacy === null || $facts->domain->privacy === null)) { return null; }

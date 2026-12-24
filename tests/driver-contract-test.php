@@ -79,6 +79,10 @@ foreach (RegistrarRegistry::CREDENTIAL_KEYS as $key => $_) {
     same($profile->letterEnding, !$profile->acceptsSuffix('ns.123'), $key.' nameserver ending');
     same($profile->renewalRepeatHours !== null, \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::applies($key), $key.' repeat wait follows its hours');
     expect(($profile->renewalRepeatHours ?? 1) > 0 && is_bool($profile->settlesWithAutoRenewOff), $key.' renewal evidence');
+    same($profile->transferNumber, !isset(\Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections::references($key)['transfer_status']), $key.' cites a transfer by its number or by its final status');
+    same($profile->transferNumber, !Accounts::transferStatusAddressable($key, null), $key.' reads a transfer by its number or by its domain');
+    same($profile->orderOnUnknownReply, (new \Paymenter\Extensions\Servers\Domains\Operations\PersistedExecution(new AccountBinding($key, 11, Environment::Test, 'synthetic-account'),
+        $query, 'synthetic-operation', Disposition::Unknown, SendState::Sent, '1001'))->capturedUnknown(), $key.' unknown registration reply and its order number');
 }
 
 foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $registrar => $privacy) {

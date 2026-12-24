@@ -555,7 +555,7 @@ final class RequestFacts
             return ['primary'=>'enom_answer','title'=>'Ask '.$who.' to confirm its reported rejection is final and give the '.($correction?'updated ':'').'charge and refund.','tone'=>'warning','link'=>'registrars',
                 'fallback'=>TransferRejections::eligible($op)
                     ? 'Ask staff to resolve the reported rejection with '.$who.' support'.($correction?' using the latest details':'').'.'
-                    : 'Without starting another transfer, ask '.$who.' to confirm final rejection, the '.implode(' and ',TransferRejections::REFERENCES[$op->registrar_key])
+                    : 'Without starting another transfer, ask '.$who.' to confirm final rejection, the '.implode(' and ',TransferRejections::references($op->registrar_key))
                         .', and the '.implode(' and ',TransferRejections::AMOUNTS).' in USD, including zeros.'];
         }
         if ($correction) {

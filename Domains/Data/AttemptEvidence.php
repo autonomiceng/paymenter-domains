@@ -10,9 +10,10 @@ final readonly class AttemptEvidence
 {
     /** No usable original order identity was retained, so only accepted history can place the order. */
     public function replyLost(): bool { return !$this->executionFacts || $this->providerReference === null; }
-    /** An Enom transfer that was let out and whose order number never came back. One that never left has no order to find. */
+    /** A transfer that was let out and whose own number never came back. One that never left has none to find, and only
+     * a registrar that numbers its transfers reads one back. */
     public function transferNumberLost(): bool
-    { return $this->query->action === Action::Transfer && $this->binding->registrarKey === 'enom' && $this->transferReference === null && $this->grantConsumedAt !== null; }
+    { return $this->query->action === Action::Transfer && $this->transferReference === null && $this->grantConsumedAt !== null; }
     public function withTransferReference(string $reference): self { return new self(...[...get_object_vars($this), 'transferReference' => $reference]); }
     /** Allow a delayed NameSilo renewal only within the accepted listing lag and at most two minutes. */
     public function latestOrder(?\DateTimeImmutable $observed, int $settledLag = 0): \DateTimeImmutable
