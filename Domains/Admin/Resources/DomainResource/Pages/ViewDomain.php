@@ -598,10 +598,10 @@ class ViewDomain extends RecordDetailPage
     {
         // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step, and a change that failed keeps its text.
         $checking=in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&!in_array($fact['sub']??null,[DomainDecisions::CHECK_KEY,DomainDecisions::LATER],true)&&empty($fact['stopped'])&&DomainRows::family($family)->waits();
-        // Other nameservers answer: the row names who, and under it counts what the registrar still keeps. A domain we are checking keeps its own words.
-        $unused=isset($fact['saved'])&&!$this->departureSuspected();
+        // Other nameservers answer: the row names who, and under it counts what the registrar still keeps, while that count is current. A domain we are checking keeps its own words.
+        $unused=in_array($family['host']??null,['ours','hosting','other'],true)&&!$this->departureSuspected();
         if ($fact===null||$checking||$family['read_failed']||$unused||($family['state']==='unsupported'&&!isset($fact['progress'])&&!isset($fact['saved']))) {
-            $kept=$unused&&$fact['saved']&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ?$fact['value']:null;
+            $kept=$unused&&($fact['saved']??0)&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ&&!$this->familyState()['read_overdue']?$fact['value']:null;
             return $this->row($family['label'],['value'=>DomainRows::family([...$family,'unused'=>$kept],$this->shownReads()),'progress'=>$fact['progress']??null,'unused'=>$unused],$side);
         }
         if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationRecords, ObservationSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, HoldingObservationWork, ObservationRecords, ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 ObservationSchema::install();
 [$d,$driver,$original]=$holding('offered');$ms->route='apibatch';
@@ -146,4 +146,11 @@ same([1,false,false],[count(Paymenter\Extensions\Servers\Domains\Management\Reco
 same(['ds','reply_code:280'],[$d->fresh()->observation['record_hold']['family']??null,$d->fresh()->observation['record_hold']['detail']??null],'The refusal is not hidden');
 $unused=$staffDns();$kept=Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::saved(1,Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::displayName($d->registrar_key));
 same([$external,[1],['view_dns'],true],[$unused['value'],$unused['counts'],$unused['actions'],str_ends_with($unused['text'],$kept.' View saved record')],'A record nobody uses at the registrar is counted under who answers, and its button says it opens the saved copy');
+$savedCopy=static function(string $case)use($staffDns,$external):void {
+    $row=$staffDns();same([$external,[],['view_dns'],true],[$row['value'],$row['counts'],$row['actions'],str_ends_with($row['text'],$external.' View saved record')],$case);
+};
+$work=HoldingObservationWork::current($d->fresh());$due=$work->value('due_at');$work->update(['due_at'=>$clock->now()->getTimestamp()-172800]);
+$savedCopy('An overdue read shows no count of its own, and the button still opens the saved copy');$work->update(['due_at'=>$due]);
+$failed=$d->fresh()->observation;$failed['record_failure']=['identity'=>ObservationRecords::identity($d->fresh()),'at'=>$clock->now()->format(DATE_ATOM),'code'=>'read_failed'];
+$d->fresh()->update(['observation'=>$failed]);$savedCopy('A failed read keeps who answers, and the button still says it opens the saved copy');
 $nativeSuccessful=true; echo "NameSilo refresh on outside nameservers passed.\n";

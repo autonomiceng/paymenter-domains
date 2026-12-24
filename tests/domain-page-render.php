@@ -46,7 +46,7 @@ $cases=[
 $cases['invoice-due']=[$domain('invoice-due.example',['expiry'=>'2028-10-25','renewalDue'=>'2028-10-18','renewNow'=>['invoice'=>'/invoices/1043'],'invoiceLink'=>['name'=>'INV-1043','url'=>'/invoices/1043','paid'=>false,'status'=>'pending','action'=>'pay']]),['daysLeft'=>733]];
 $cases['saved-auth-code']=[new OwnedDomain(...[...get_object_vars($cases['pending'][0]),'name'=>'saved-code.example','transfer'=>['open'=>true,'received'=>true,'phase'=>'editing']]),$cases['pending'][1]];
 // Each state of the page as drawn: where DNS lives, glue, a failed read, redemption and the renewal invoice.
-$family=static fn(string $kind,array $more=[])=>['kind'=>$kind,'label'=>$kind,'state'=>'complete','value'=>'Complete','count'=>0,'counted'=>'0 records','at'=>'2026-10-22T12:00:00Z','last_good_at'=>null,'confirmed'=>null,'customer'=>'','staff'=>'',...$more];
+$family=static fn(string $kind,array $more=[])=>['kind'=>$kind,'label'=>$kind,'state'=>'complete','value'=>'Complete','count'=>0,'counted'=>'0 records','at'=>'2026-10-22T12:00:00Z','last_good_at'=>null,'confirmed'=>null,...$more];
 $dns=static fn(array $row)=>[...array_diff_key($m,['dns'=>1,'ds'=>1,'privacy'=>1]),'dns'=>['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'family'=>$family('dns',['state'=>'unsupported','note'=>$row['host']==='other'?'Another provider':'Example Site',...$row])],'ds'=>$m['ds']];
 $sheet=static fn(array $management,array $more=[])=>$domain('example.com',['management'=>$management,'progress'=>[],'history'=>[],'expiry'=>'2027-12-21','autoPay'=>true,'autoPayMethod'=>'Visa **** 4242',...$more]);
 $ours=$dns(['host'=>'ours']);$at=['daysLeft'=>424];
