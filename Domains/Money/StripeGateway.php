@@ -42,7 +42,7 @@ final readonly class StripeGateway
         return $gateway instanceof ReceiptOwner ? new self($gateway)
             : throw new \RuntimeException('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before retrying.');
     }
-    public function generation($user,bool $lock): int { return $this->gateway->autoPayGeneration($user,$lock); }
+    public function generation($user): int { return $this->gateway->autoPayGeneration($user); }
     public function dispatch($invoice): void { $this->gateway->chargeDomainsRenewal($invoice); }
     /** Outside transactions: true only when no payment remains open on the invoice. False defers, even after a success. */
     public function cancel($invoice): bool { return $this->gateway->cancelInvoicePayments($invoice); }

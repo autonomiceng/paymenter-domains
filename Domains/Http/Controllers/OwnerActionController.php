@@ -65,7 +65,7 @@ final readonly class OwnerActionController
             if (!in_array($p['save_account']??'0',['0','1'],true)) { throw new \DomainException('Invalid account choice.'); }
             $saved=ContactRecovery::replaceDetails($request->user(),$op?->id??0,$p['contact'],($p['save_account']??'0')==='1');
             if ($saved->action==='register') {
-                try { app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class)->enqueue((int)$saved->id,true); }
+                try { app(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch::class)->enqueue((int)$saved->id); }
                 catch (\Throwable) { \Illuminate\Support\Facades\Log::warning('Registration dispatch deferred after contact correction.'); }
             }
         },'Contact details saved.');
