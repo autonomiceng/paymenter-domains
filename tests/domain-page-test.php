@@ -367,6 +367,10 @@ foreach([
 same([['/invoices/9'],['/tickets/create'],[]],[$page['invoice']['links'],$page['keep_support']['links'],$page['auto_renew']['links']],'An ending domain keeps its invoice link and one request for help');
 same(['paused','ending',true],[$read($domain($pays+['invoicesScheduled'=>false]))['auto_renew']['state'],$page['status']['state'],$read($domain($pays+['invoicesScheduled'=>false]+$auto(false)))['auto_renew']['blocked']],'Paused and Ending say so, and Turn on waits while renewal invoices are paused');
 same([['/account/payment-methods'],['2027-02-28']],[$read($domain($open))['auto_pay']['links'],$read($domain($pays+['daysLeft'=>16,'renewBy'=>'2027-02-28']))['renew_by']['dates']],'Auto Pay opens the payment methods, and the last day online is a date');
+// Renewal invoices are paused and Turn on waits. Its help points to a manual renewal only where one is offered.
+$help=static function(array $facts)use($render,$domain,$pays,$auto):string{$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$render($domain($facts+$pays+['invoicesScheduled'=>false]+$auto(false))));return trim($dom->getElementById('auto-renew-paused')?->textContent??'');};
+[$offered,$none]=[$help([]),$help(['renewNow'=>[]])];
+expect($none!==''&&$none!==$offered&&str_starts_with($offered,$none),'Paused invoices point to a manual renewal only when one is offered');
 // The auth code row says where the code goes, whatever else it says.
 foreach(['redemption'=>['redemption'=>true,'management'=>$management(['auth_code_email'=>['actions'=>[]]])],'a request under way'=>['management'=>$management(['auth_code_email'=>['progress'=>['id'=>7,'pending'=>true,'text'=>'Synthetic progress.']]])],
     'a request accepted'=>['management'=>$management(['auth_code_email'=>['progress'=>['id'=>7,'pending'=>false,'accepted'=>true,'text'=>'Synthetic progress.']]])]]as$state=>$facts){
