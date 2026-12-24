@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\{RestoreCostAction, Setti
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RestoreCost;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, RegistrarBalances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, LiveActivation, RegistrarBalances};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
@@ -183,8 +183,12 @@ class RegistrarAccount extends DetailPage
     /** Rows with their action column. A value of On or Off with a control is a switch; a switch a link can name is its target. @return list<Row> */
     private function rows(array $rows): array
     {
-        $out = [];
+        $out = [];$copy = ($a = $this->record()) !== null && LiveActivation::copyOf($a) !== null;
         foreach ($rows as $r) {
+            // On a copy of another site the switch row says whose copy it is and Site setup where to go. A row the copy stops keeps its word and its time, with nothing to press.
+            if ($copy && in_array(RegistrarRows::value($r)->state, [State::CouldntRead, State::Failed, State::Paused, State::ConnectionFailed], true)) {
+                $r = [...$r, 'cause' => $r['when'] ?? null, 'help' => null, 'action' => null, 'buttons' => []];
+            }
             $isSwitch = in_array($r['value'], ['On', 'Off'], true) && (!empty($r['buttons']) || $r['action'] || $r['cause']);
             $control = $isSwitch ? ($r['buttons'][0] ?? ($r['action'] ? $this->setup($r['action']) : null)) : null;
             [, $link] = RegistrarRows::line($r['cause'] ?? null, 'row');
@@ -223,7 +227,7 @@ class RegistrarAccount extends DetailPage
             $user = RegistrarFacts::apiUser($a);
             // A user we can't read keeps Edit beside it, unless this site is off.
             $rows[] = [...self::fact('API user', $user, $user === null && $this->pause === null ? 'Identity not verified yet.' : null), 'mono' => true, 'edit' => true,
-                'action' => $this->editsLogin() || $user === null && $this->status()['act'] ? 'configure' : null,
+                'action' => $this->editsLogin() || $user === null && ($this->status()['act'] ?? false) ? 'configure' : null,
                 ...($this->pause === null ? [] : ['state' => $user === null ? State::CouldntRead : null, 'quiet' => true])];
         }
         if ($a->environment === 'live') {
@@ -239,10 +243,10 @@ class RegistrarAccount extends DetailPage
     private function balanceRows(Account $a): array
     {
         $b = $this->balance($a);
-        $checked = $b['value'] === null ? $b['cause'] : 'Checked '.StaffTime::at($b['checked']).'.';
-        if ($b['value'] === null && $b['attempted'] && $this->pause === null) { $checked = trim($checked.' Last attempt '.StaffTime::at($b['attempted']).'.'); }
+        $attempt = $b['value'] === null && $b['attempted'] && $this->pause === null ? 'Last attempt '.StaffTime::at($b['attempted']).'.' : null;
+        $checked = $b['value'] === null ? (trim($b['cause'].' '.$attempt) ?: null) : 'Checked '.StaffTime::at($b['checked']).'.';
         return [
-            [...self::fact('Balance', $b['value'], $checked), 'state' => $b['low'] ? State::LowBalance : $b['missing'], 'quiet' => $this->pause !== null && !$b['low'], 'buttons' => [$this->checkBalanceAction()]],
+            [...self::fact('Balance', $b['value'], $checked), 'when' => $attempt, 'state' => $b['low'] ? State::LowBalance : $b['missing'], 'quiet' => $this->pause !== null && !$b['low'], 'buttons' => [$this->checkBalanceAction()]],
             self::fact('Renewal costs', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)) ?? 'Next 30 days and all unsent renewal requests'),
         ];
     }

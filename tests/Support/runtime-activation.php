@@ -97,7 +97,7 @@ $account=['account'=>$server->id];
 $test=Livewire\Livewire::actingAs($staff)->test(RegistrarAccount::class,$account)->assertSuccessful();
 // Administrative term intent cannot replace unknown independent provider facts.
 $html=$test->html();
-expect(str_contains($html,'Choose the TLDs you sell.'),'Unknown active facts remain visible as missing setup');
+expect((bool)preg_match('/id="domains-panel-content-sheet-sales-row-tlds-for-sale".{0,1500}?data-domains-kind="state"/s',$html),'Unknown active facts remain visible as missing setup');
 foreach(['switch-orders','content.sheet.sales','content.system_checks'] as $key){expect(str_contains($html,'id="'.$key.'"'),'Account page shows go-live part '.$key);}
 expect(Domain::where('domain','queued-held.test')->exists(),'The excluded queued-held.test fixture exists');
 foreach(['synthetic-held-account','synthetic-password','PRIVATE-','queued-held.test','held-package-operation','domains_credentials','account_fingerprint'] as $secret){expect(!str_contains($html,$secret),'Account page excludes secrets and ledger payloads');}

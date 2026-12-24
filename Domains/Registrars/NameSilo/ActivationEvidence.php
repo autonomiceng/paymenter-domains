@@ -67,7 +67,7 @@ final class ActivationEvidence implements LiveActivationEvidence
     {
         foreach(['reject_invalid_contacts','restore_disabled','auto_replenishment_disabled'] as $control){
             if(($evidence['portal_controls'][$control]??null)!==true){
-                throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::replyMissing($this->label()));
+                throw new \DomainException(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::replyMissing($this->label(),'account settings'));
             }
         }
     }

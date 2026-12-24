@@ -215,7 +215,7 @@ final class AccountChecklist
         // With nothing for sale the For sale list is empty, so Choose opens every TLD of the account, for staff who can set up sales.
         $choose=!$endings&&!$paused&&$failed===null;
         try { $url=match(true){!$choose=>WhatYouSell::salesUrl(['account'=>$a->server_id]),SetUpSales::canAccess()=>TldResource::getUrl('index',['account'=>$a->server_id]),default=>null}; } catch (\Throwable) { $url=null; }
-        $cause=match(true){$failed!==null=>$failed,$paused=>number_format(count($chosen)).' selected',(bool)$endings=>null,default=>'Choose the TLDs you sell.'};
+        $cause=match(true){$failed!==null=>$failed,$paused=>number_format(count($chosen)).' selected',(bool)$endings=>null,default=>$url===null?'Choose the TLDs you sell.':null};
         return [...self::row('TLDs for sale',$endings?number_format(count($endings)):($paused?'None':null),null,$cause),
             'selected'=>(bool)$chosen,'buttons'=>[Sheet::link('what_you_sell_'.$a->server_id,$choose?'Choose':'Change',$url)]];
     }
@@ -309,7 +309,7 @@ final class AccountChecklist
     private static function supportContact(): array
     {
         if(Missing::supportUrl()!==null){return self::row('Support contact','OK',null,null,null,'Where customers go when they need help: the ticket form, or a link your site admin sets.');}
-        $cause=config('settings.tickets_disabled',false)?"Tickets are off and no working contact is set, so customers can't reach you. Turn tickets on, or ask your site admin to set a support link."
+        $cause=config('settings.tickets_disabled',false)?'Your site admin can also set a support link.'
             :"The ticket form is missing on this site and no working contact is set, so customers can't reach you. Ask your site admin to set a support link.";
         return self::row('Support contact',null,'danger',$cause,null,'It takes an http:, https:, mailto: or tel: link.');
     }
@@ -317,6 +317,7 @@ final class AccountChecklist
     public static function runtime(Account $a): array
     {
         $help='Checks the registrar runtime is registered on this site. API connection checks the saved credentials separately.';
+        if(($host=LiveActivation::copyOf($a))!==null){return self::row('Site setup',null,'danger','Manage registrar requests at '.$host.'.',null,$help);}
         if(app(RuntimePorts::class)->registered($a)){return self::row('Site setup','OK',null,null,null,$help);}
         $cause=match(true){self::unlisted($a)=>'This Live account isn’t listed.',
             \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Accounts\NameSiloSandbox::enrolled($a)=>'This account uses the old balance-only TEST connection. Connect an authenticated TEST account.',

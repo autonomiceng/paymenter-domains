@@ -476,7 +476,7 @@ same([$tone('OrdersPaused'),'false',true,true],$shown($reads),'Saved on but read
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertActionExists(TestAction::make('processing_'.$enom->server_id)->schemaComponent('sheet','content'));
 $activation->delete();same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Never turned on: off, with the Live account ID to copy');
 $stops=$activationClass::problems(Account::findOrFail($enom->id),$activationClass::features($liveBinding));
-expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::SETUP,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
+expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::LIMITS,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
 same($stops[0],\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id)),'A stopped turn-on dialog gives the first reason alone, with no money line');
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
 same(['false',true,['Site setup']],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers','Site setup'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID, fails Site setup and has no answer check');
@@ -490,6 +490,25 @@ $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom
 \Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::setup((int)$enom->server_id,$page->instance()->reviewStamp,'live_renewal')->getActionFunction()([],$page->instance());
 same(0,App\Models\Server::findOrFail($enom->server_id)->settings()->where('key','domains_enom_live_renewal')->count(),'A Live switch with empty form data creates no acceptance');
 unset($page);gc_collect_cycles();gc_mem_caches();
+// A copy of another site. The switch row and Site setup name the first site. A row the copy stops keeps its word alone, and Balance its time, with nothing to press.
+$attempted=json_encode(['source'=>'manual','attempted_at'=>$clock->now()->getTimestamp(),'last_error_code'=>'read_failed','amount'=>null,'currency'=>null,'read_at'=>null],JSON_THROW_ON_ERROR);
+DB::table('domains_accounts')->where('id',$enom->id)->update(['balance_observation'=>$attempted]);
+$rowParts=static function()use($admin,$enom):array {
+    \Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads::end();$page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id]);$parts=[];
+    foreach(explode('wire:partial="schema-component::content.',$page->html()) as $part){$parts[(string)strtok($part,'"')]=$part;}
+    $setup=collect($page->instance()->checks()['failing'])->firstWhere('label','Site setup');
+    return [$parts,(string)($setup['cause']??'')];
+};
+$line=static fn(array $parts,string $key)=>preg_match('/data-piece="sub">([^<]*)</',$parts[$key]??'',$m)?trim($m[1]):null;
+[$own]=$rowParts();
+DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>'https://first.example.invalid']);[$copy,$setup]=$rowParts();
+expect(str_contains($copy['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($setup,'first.example.invalid'),'On a copy the switch row and Site setup name the first site');
+same([],array_values(array_filter(['sheet.account.row-api-connection','sheet.account.row-api-calls','sheet.sales.row-transfers-experimental','sheet.renewal.row-renewals','sheet.renewal.switch-dns','sheet.usage.balance'],
+    static fn(string $key)=>!isset($copy[$key])||str_contains($copy[$key],'<button')||($key!=='sheet.usage.balance'&&$line($copy,$key)!==null))),'On a copy each stopped row shows its word alone, with nothing to press');
+expect($line($copy,'sheet.usage.balance')!==null&&$line($copy,'sheet.usage.balance')!==$line($own,'sheet.usage.balance')&&str_ends_with((string)$line($own,'sheet.usage.balance'),(string)$line($copy,'sheet.usage.balance')),
+    'On a copy Balance keeps the time of its last attempt and drops the step');
+expect(!str_contains($copy['sheet.account.row-api-user']??'<button','<button'),'On a copy the API user has no Edit');
+DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'balance_observation'=>null]);unset($own,$copy);gc_collect_cycles();gc_mem_caches();
 DB::table('domains_accounts')->where('id',$enom->id)->update(['environment'=>'test','live_site'=>null,'account_fingerprint'=>(new AccountBinding('enom',(int)$enom->server_id,Environment::Test,$enom->stable_identity))->fingerprint,
     'identity_fingerprint'=>hash('sha256',json_encode(['enom','test',$enom->stable_identity],JSON_THROW_ON_ERROR))]);
 $bindings->configure((int)$enom->server_id,'enom',Environment::Test,['token'=>$enom->stable_identity]);
