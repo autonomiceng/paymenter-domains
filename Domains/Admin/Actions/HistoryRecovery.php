@@ -44,9 +44,9 @@ final class HistoryRecovery
     { return Staff::can(Staff::POLICY)&&Staff::can(Review::permission('history'))&&self::available($op); }
     public static function available(Operation $op): bool
     {
-        $attempt=self::lost($op);
+        $attempt=self::lost($op);$values=self::values($op);
         return $attempt!==null&&$attempt->historyAcceptance===null
-            &&(new HistoryAcceptance($attempt->binding,...[...array_values(self::values($op)),$attempt->binding->registrarKey.'_renewal_v1']))->covers($attempt,app(Clock::class)->now());
+            &&(new HistoryAcceptance($attempt->binding,$values['timezone'],$values['lag'],$values['retention'],$attempt->binding->registrarKey.'_renewal_v1'))->covers($attempt,app(Clock::class)->now());
     }
     /** Past the read window, with or without saved history, no read can settle this hold, so Check status has nothing to do. */
     public static function tooOld(Operation $op): bool
