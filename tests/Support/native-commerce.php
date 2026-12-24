@@ -78,7 +78,7 @@ function commerceHosting(): Product
     return $product;
 }
 /** Hosting the customer already has for the name, paid for or not, on a server of its own. */
-function commerceHostedName(App\Models\User $owner, string $name, string $status = 'pending'): string
+function commerceHostedName(App\Models\User $owner, string $name, string $status = 'active'): string
 {
     $hosting = Product::firstWhere('slug', 'hosting') ?? commerceHosting();
     if ($hosting->server_id === null) { $hosting->update(['server_id' => App\Models\Server::create(['name' => 'Hosting', 'extension' => 'HostingFixture', 'type' => 'server', 'enabled' => true])->id]); }

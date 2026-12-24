@@ -145,9 +145,9 @@ final class RecordFamilies
             ->whereIn('status',[Service::STATUS_ACTIVE,Service::STATUS_SUSPENDED])->orderBy('status')
             ->withExists(['product as has_server'=>fn($q)=>$q->whereNotNull('server_id')])->orderByDesc('has_server')->first());
     }
-    /** Whether the customer has hosting on a server for this name that has not ended, so new DNS starts with us (NewDomainDns). */
+    /** Whether the customer has active hosting on a server for this name, so new DNS starts with us (NewDomainDns). An unpaid order has no DNS zone yet and may never get one. */
     public static function hosted(int $user,string $domain): bool
-    { return self::services($user,$domain)->where('status','!=',Service::STATUS_CANCELLED)->whereHas('product',fn($q)=>$q->whereNotNull('server_id'))->exists(); }
+    { return self::services($user,$domain)->where('status',Service::STATUS_ACTIVE)->whereHas('product',fn($q)=>$q->whereNotNull('server_id'))->exists(); }
     private static function services(?int $user,string $domain): Builder
     {
         return Service::where('user_id',$user)->whereHas('product',fn($q)=>$q->whereNull('server_id')->orWhereNotIn('server_id',Account::select('server_id')))
