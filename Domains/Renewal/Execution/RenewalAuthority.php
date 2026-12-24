@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, ExpiryPrecision, Money};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -106,7 +106,7 @@ final readonly class RenewalAuthority
     private static function expected(Operation $op, RenewalRequest $r): bool
     {
         return $r->obligationKey !== null && $op->operation_key === $r->obligationKey && $op->action === 'renew'
-            && in_array($op->state, ['waiting', 'queued'], true) && RenewalCycles::registrarVirgin($op) && $op->provider_order_id === null
+            && in_array($op->state, OperationEvent::CLAIMABLE, true) && RenewalCycles::registrarVirgin($op) && $op->provider_order_id === null
             && $op->confirmed_expires_at === null && $op->authority_generation === $r->generation
             && $op->base_expires_at?->format('Y-m-d') === $r->expiry && (int) $op->term === $r->years;
     }

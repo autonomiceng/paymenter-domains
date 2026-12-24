@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Transfer\Execution;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeDispatch;
 
@@ -59,7 +59,7 @@ final class TransferFollowup
         if (!$attempt?->sealed()) { return false; }
         $reply = $attempt->reply()['evidence'] ?? [];
         $reference = $reply['evidence']['transferReference'] ?? null;
-        return Accounts::transferStatusAddressable($op->registrar_key, $reference) && in_array($op->state, ['pending', 'uncertain'], true)
+        return Accounts::transferStatusAddressable($op->registrar_key, $reference) && in_array($op->state, OperationEvent::UNCONFIRMED, true)
             && preg_match('/^[0-9a-f]{32}$/D', $attempt->claimKey() ?? '') && in_array($attempt->facts->sendState, [SendState::PossiblySent, SendState::Sent], true)
             && ($reply['execution']['send_state'] ?? null) === 'sent' && ($reply['execution']['disposition'] ?? null) === 'pending'
             && ($reply['evidence']['transfer'] ?? null) === 'pending'

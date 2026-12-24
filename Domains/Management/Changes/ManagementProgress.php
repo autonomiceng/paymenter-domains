@@ -7,7 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RequestStatus};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationEvent, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
@@ -51,7 +51,7 @@ final class ManagementProgress
     }
     public static function pending(Operation $op, Domain $d): bool
     { return $op->managementAttempt()?->terminal===null && (!ManagementEvidence::resolved($op,$d)
-        || in_array($op->state,['queued','waiting','pending','uncertain'],true) || ManagementEvidence::recoverable($op)); }
+        || in_array($op->state,[...OperationEvent::CLAIMABLE, ...OperationEvent::UNCONFIRMED],true) || ManagementEvidence::recoverable($op)); }
     public static function for(Domain $d): array
     { return AccountPageReads::get(__METHOD__,$d->id.'|'.$d->authority_generation.'|'.$d->account_fingerprint,static fn()=>self::read($d)); }
     /** The same rows as a customer reads them: what happened, never our request number or step counts. */
@@ -69,7 +69,7 @@ final class ManagementProgress
         $deferrals = DB::table(OperationSchema::EVIDENCE)->selectRaw('COUNT(*)')->whereColumn('operation_id', 'domains_operations.id')
             ->where('kind', ManagementEvidenceKind::Deferral->value);
         // An exhausted unsent hold is resolved debt, so it never hides an older recoverable hold for the same setting.
-        $pending = (clone $scope)->where(fn ($q) => $q->whereIn('state', ['queued','waiting','pending','uncertain'])
+        $pending = (clone $scope)->where(fn ($q) => $q->whereIn('state', [...OperationEvent::CLAIMABLE, ...OperationEvent::UNCONFIRMED])
             ->orWhere(fn ($held) => $held->where('state', 'held')->where('safe_code', 'management_unconfirmed')->whereExists($step)
                 ->where($deferrals, '<', ManagementEvidence::DEFERRAL_LIMIT)))
             ->selectRaw('MAX(id)')->groupBy('action');

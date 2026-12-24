@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{CallConsumer,Profi
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalOwnership, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -35,7 +35,7 @@ final class DomainObservation
             if (ObservationRecords::identity($seed)!==ObservationRecords::identity($l['domain'])) { throw new ReadDeferred('Stale observation work.'); }
             $binding=AccountBindings::binding($l['account']); $attempt=null;
             if ($l['domain']->status==='transfer_pending') {
-                $op=$l['operations']->first(fn($o)=>$o->action==='transfer'&&$o->authority_generation===$l['domain']->authority_generation&&in_array($o->state,['pending','uncertain','held'],true)&&$o->acquisitionAttempt()?->sealed());
+                $op=$l['operations']->first(fn($o)=>$o->action==='transfer'&&$o->authority_generation===$l['domain']->authority_generation&&in_array($o->state,OperationEvent::SENT,true)&&$o->acquisitionAttempt()?->sealed());
                 if ($op) { $attempt=ReconciliationEvidence::attempt($op,$l['domain'],$binding); }
             }
             $recordProtected=$this->readsRecords() && (!$this->recordGate || ($this->recordGate)($l));

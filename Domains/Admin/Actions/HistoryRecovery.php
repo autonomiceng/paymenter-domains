@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AttemptEvidence;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
@@ -57,7 +57,7 @@ final class HistoryRecovery
     private static function lost(Operation $op): ?AttemptEvidence
     {
         // A sealed renewal its worker still holds has no reply yet; that is not a lost one.
-        if($op->action!=='renew'||self::values($op)===null||!in_array($op->state,['pending','uncertain'],true)||Operations::worker($op)!==null){return null;}
+        if($op->action!=='renew'||self::values($op)===null||!in_array($op->state,OperationEvent::UNCONFIRMED,true)||Operations::worker($op)!==null){return null;}
         try{
             $a=Account::where('server_id',$op->server_id)->sole();
             if($a->environment!=='test'){return null;}

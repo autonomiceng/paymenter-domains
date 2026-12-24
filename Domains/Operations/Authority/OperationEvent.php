@@ -40,24 +40,31 @@ enum OperationEvent: string
     /** A reason, evidence or revision change that keeps the state. */
     case Note = 'note';
 
-    private const OPEN = ['waiting', 'queued', 'pending', 'held', 'uncertain'];
-    private const WAITING = ['waiting', 'queued'];
-    private const SENT = ['pending', 'uncertain', 'held'];
+    /** A worker may claim it. */
+    public const CLAIMABLE = ['waiting', 'queued'];
+    /** Not sent, going by the state. A held request may have been sent before it was held, so its attempt decides. */
+    public const UNSENT = [...self::CLAIMABLE, 'held'];
+    /** Sent or possibly sent, with no final answer from the registrar yet. */
+    public const UNCONFIRMED = ['pending', 'uncertain'];
+    /** The same, held ones included. */
+    public const SENT = [...self::UNCONFIRMED, 'held'];
+    /** Every state that is not finished. */
+    public const OPEN = [...self::UNSENT, ...self::UNCONFIRMED];
 
     /** The live transition table: [states it may leave, states it may enter]. Every event may also keep a state it may leave. */
     public function table(): array
     {
         return match ($this) {
-            self::Issue => [[], ['waiting', 'queued', 'held']],
-            self::Wait => [self::WAITING, ['waiting']],
-            self::EditInputs => [[...self::WAITING, 'held'], [...self::WAITING, 'held']],
-            self::Release => [[...self::WAITING, 'held'], ['queued']],
-            self::Claim => [[...self::WAITING, 'held', 'uncertain'], ['queued']],
-            self::Seal => [self::WAITING, ['pending']],
+            self::Issue => [[], self::UNSENT],
+            self::Wait => [self::CLAIMABLE, ['waiting']],
+            self::EditInputs => [self::UNSENT, self::UNSENT],
+            self::Release => [self::UNSENT, ['queued']],
+            self::Claim => [[...self::UNSENT, 'uncertain'], ['queued']],
+            self::Seal => [self::CLAIMABLE, ['pending']],
             self::Hold => [self::OPEN, ['held']],
-            self::Defer => [[...self::WAITING, 'held'], ['queued', 'held']],
-            self::Check => [self::SENT, ['pending', 'uncertain']],
-            self::Reply => [self::SENT, ['queued', 'held', 'pending', 'uncertain', 'succeeded', 'rejected']],
+            self::Defer => [self::UNSENT, ['queued', 'held']],
+            self::Check => [self::SENT, self::UNCONFIRMED],
+            self::Reply => [self::SENT, ['queued', ...self::SENT, 'succeeded', 'rejected']],
             self::Expire => [['queued', 'pending'], ['uncertain', 'held']],
             self::Review => [self::OPEN, ['uncertain']],
             self::Done => [self::SENT, ['succeeded']],

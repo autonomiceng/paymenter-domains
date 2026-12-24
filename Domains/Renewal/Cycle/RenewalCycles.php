@@ -215,7 +215,7 @@ final readonly class RenewalCycles
     {
         OperationClaims::outside(); $seed = Domain::findOrFail($domainId);
         // Every domain passes here each day; take row locks only when an unpaid renewal may remain.
-        if (!$seed->operations()->where('action', 'renew')->whereIn('state', ['waiting', 'queued', 'held'])->exists() || !self::offSince($seed)) { return; }
+        if (!$seed->operations()->where('action', 'renew')->whereIn('state', OperationEvent::UNSENT)->exists() || !self::offSince($seed)) { return; }
         self::turnOff($seed, $this->clock);
     }
     /** Local expiry cleanup, independent of renewal preferences and billing switches. */
@@ -224,7 +224,7 @@ final readonly class RenewalCycles
         OperationClaims::outside(); $seed = Domain::findOrFail($domainId); $now = $this->clock->now();
         if (!DomainBilling::expired($seed, $now)) { return; }
         // Expired holdings stay in the cursor; take row locks only when an unpaid renewal may remain.
-        if (!$seed->operations()->where('action', 'renew')->whereIn('state', ['waiting', 'queued', 'held'])->exists()) { return; }
+        if (!$seed->operations()->where('action', 'renew')->whereIn('state', OperationEvent::UNSENT)->exists()) { return; }
         self::retirePicked($seed, static fn ($op, $l) => DomainBilling::expired($l['domain'], $now) && self::expiredInvoice($op, $now), 'Domain expired', $this->clock);
     }
     /** Late invoices keep their own precise deadline, rather than immediately closing at the old expiry. */
@@ -280,7 +280,7 @@ final readonly class RenewalCycles
                 || !in_array($invoice->status, ['pending', 'cancelled'], true) || self::moneyMoved($l, (int) $invoice->id)
                 || $l['items']->where('invoice_id', $invoice->id)->count() !== 1 || $item->reference_type !== null || $item->reference_id !== null
                 || !DomainBilling::issuedLine($op, $item) || (string) $item->quantity !== '1'
-                || !in_array($op->state, ['waiting', 'queued', 'held'], true) || !self::virgin($op));
+                || !in_array($op->state, OperationEvent::UNSENT, true) || !self::virgin($op));
     }
     /** Departure confirmation only: the caller's money decision already holds the full locks. */
     public static function retireDeparted(Operation $op, array $l, string $reason, Clock $clock): Operation

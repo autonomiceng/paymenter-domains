@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 final class OperationQueries
 {
     public static function bound(Builder $q): Builder
@@ -44,7 +44,7 @@ final class OperationQueries
     {
         $automatic=[];$delayed=[];$staff=[];
         (clone $q)->reorder()->withAcquisitionStep()->withCloseAuthority()->where(fn($q)=>$q
-            ->where(fn($q)=>$q->where('action','transfer')->whereIn('state',['pending','uncertain','held']))
+            ->where(fn($q)=>$q->where('action','transfer')->whereIn('state',OperationEvent::SENT))
             ->orWhere(fn($q)=>$q->whereIn('action',['register','renew'])->where('state','uncertain'))
             ->orWhere(fn($q)=>$q->where('action','register')->where('state','held')->where('safe_code',ContactProfileHold::CODE))
             ->orWhere(RefundCandidates::staffCandidates(...)))
@@ -152,7 +152,7 @@ final class OperationQueries
     public static function paidUncertainty(Builder $q): Builder
     {
         return $q->where('funding_basis','paid_invoice')->where(function($q) {
-            $q->whereIn('state',['pending','uncertain'])->orWhere(fn($q)=>Operations::whereClaimed($q))->orWhere('safe_code','transfer_provider_rejected')
+            $q->whereIn('state',OperationEvent::UNCONFIRMED)->orWhere(fn($q)=>Operations::whereClaimed($q))->orWhere('safe_code','transfer_provider_rejected')
                 ->orWhereIn('safe_code',['transfer_needs_action','management_provider_refused']);
         });
     }

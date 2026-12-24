@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt,RenewalAuthority,RenewalReplacements};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\RetailLine;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings,LiveReservations};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\CallConsumer;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -105,7 +105,7 @@ final class StaffHoldingReview
     /** The later date to confirm once staff restored this holding at the registrar. An unsettled renewal we sent there owns that date itself. */
     public static function restorable(array $l,\DateTimeImmutable $now): ?string
     {
-        return $l['operations']->contains(fn($op)=>$op->action==='renew'&&in_array($op->state,['pending','uncertain','held'],true)&&RenewalAttempt::of($op)->sealed())?null:ObservationProjection::restored($l['domain'],$now);
+        return $l['operations']->contains(fn($op)=>$op->action==='renew'&&in_array($op->state,OperationEvent::SENT,true)&&RenewalAttempt::of($op)->sealed())?null:ObservationProjection::restored($l['domain'],$now);
     }
     private function read(Domain $d): ?DomainSnapshot
     {

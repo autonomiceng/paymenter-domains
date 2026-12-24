@@ -196,7 +196,7 @@ final readonly class RenewalCompletion
     }
     private static function eligible(Operation $op, Clock $clock): bool
     {
-        return $op->action === 'renew' && in_array($op->state, ['pending', 'uncertain'], true)
+        return $op->action === 'renew' && in_array($op->state, OperationEvent::UNCONFIRMED, true)
             && !Operations::claimLive($op, $clock->now()) && RenewalAttempt::of($op)->sealed();
     }
 }

@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\InvoiceBalance;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDecisions, StripeGateway};
 use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyRequest};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationWriter, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationEvent, Operations, OperationWriter, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{OwnerAutoRenew, RenewalCycles, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{Staff, StaffFinancialRights};
@@ -266,7 +266,7 @@ final class StaffRefund
 
     private static function unsent(Operation $op,array $l): bool
     {
-        if (!in_array($op->state,Refunds::OPEN,true) || Operations::worker($op)) { return false; }
+        if (!in_array($op->state,OperationEvent::UNSENT,true) || Operations::worker($op)) { return false; }
         $attempt = match ($op->action) {
             'renew'=>OperationAttempts::current($op->id,StepKey::renew(),!$l['advisory']),
             'register','transfer'=>$op->acquisitionAttemptFacts(),

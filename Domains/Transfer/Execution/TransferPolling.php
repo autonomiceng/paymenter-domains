@@ -11,7 +11,7 @@ final class TransferPolling
     public static function applies(Operation $op): bool
     {
         return $op->action==='transfer' && $op->acquisitionAttempt()?->sealed()
-            && in_array($op->state,['pending','uncertain'],true);
+            && in_array($op->state,OperationEvent::UNCONFIRMED,true);
     }
     /** $operations: the domain's requests when a page read them, else they are read now. */
     public static function ownsObservation(Domain $domain, ?\Illuminate\Support\Collection $operations=null): bool
@@ -32,7 +32,7 @@ final class TransferPolling
     public static function firstPoll(Operation $op): bool
     {
         $r=$op->policy['reconciliation']??[];
-        return self::applies($op)&&in_array($op->state,['pending','uncertain'],true)&&$op->safe_code==='reconciliation_required'&&empty($r['read_failed'])
+        return self::applies($op)&&in_array($op->state,OperationEvent::UNCONFIRMED,true)&&$op->safe_code==='reconciliation_required'&&empty($r['read_failed'])
             &&($r['polls']??0)===0&&!isset($r['transfer_status'])&&in_array($r['reason']??null,['original_attempt_unresolved','transfer_read_deferred'],true)
             &&in_array($op->acquisitionAttempt()?->reply()['evidence']['execution']['disposition']??null,['accepted','pending'],true);
     }

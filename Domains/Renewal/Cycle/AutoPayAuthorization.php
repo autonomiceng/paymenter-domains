@@ -105,7 +105,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
 
     /** The renewal's own part of the check, before its ledger is read: a customer's own invoice never had permission. */
     private static function granted(Operation $op): bool
-    { return isset($op->policy['renewal_auto_pay'])&&$op->action==='renew'&&in_array($op->state,['waiting','queued'],true)&&RenewalCycles::registrarVirgin($op); }
+    { return isset($op->policy['renewal_auto_pay'])&&$op->action==='renew'&&in_array($op->state,OperationEvent::CLAIMABLE,true)&&RenewalCycles::registrarVirgin($op); }
 
     private function context(Operation $op,array $l,bool $lock): ?array
     {

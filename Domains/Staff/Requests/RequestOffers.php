@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementEvidence};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundProof};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -61,7 +61,7 @@ final class RequestOffers
     }
     /** Sent or held without a final answer, or still with its worker. */
     private static function unanswered(Operation $op): bool
-    { return in_array($op->state,['pending','uncertain','held'],true)||Operations::worker($op)!==null; }
+    { return in_array($op->state,OperationEvent::SENT,true)||Operations::worker($op)!==null; }
     private static function refundOffered(Operation $op): bool
     {
         try {

@@ -30,7 +30,6 @@ final readonly class Refunds
 
     private const REJECTED='refund_rejected', CLOSED='refund_closed';
     /** Renewal states that could still be sent. */
-    public const OPEN = ['waiting', 'queued', 'held'];
     public function __construct(private Clock $clock) {}
     /** Departure confirmation only: the caller's money decision holds the full locks and has just closed this paid renewal
      * unsent. In the same decision its card shares are reserved for their cards and the rest becomes account credit.
@@ -152,12 +151,12 @@ final readonly class Refunds
         // Complimentary registrations, transfers and renewals all take payments on their zero paid receipt.
         if ($seen->funding_basis === 'complimentary') { return $this->creditComplimentary($seen); }
         if ($seen->action !== 'renew') { return null; }
-        if (in_array($seen->state, self::OPEN, true)) {
+        if (in_array($seen->state, OperationEvent::UNSENT, true)) {
             $seed = $seen->domain()->firstOrFail();
             try { PaymentClearance::run((int) $seed->user_id, function () use ($seed, $id): void {
                 $l = HoldingLocks::take($seed); $op = $l['operations']->firstWhere('id', $id);
                 $receipts = $l['transactions']->where('invoice_id', $op?->invoice_id)->filter(static fn ($row) => $row->status !== InvoiceTransactionStatus::Failed);
-                if (!$op || !in_array($op->state, self::OPEN, true) || $l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled' || $receipts->isEmpty()) { return; }
+                if (!$op || !in_array($op->state, OperationEvent::UNSENT, true) || $l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled' || $receipts->isEmpty()) { return; }
                 $now = $this->clock->now();
                 $early = RenewalCycles::early($op, $now) !== null && !isset($op->policy['renewal']['late']);
                 try { FundsWaits::closeRenewal($op, $l, $now, $receipts->pluck('id')->values()->all()); }

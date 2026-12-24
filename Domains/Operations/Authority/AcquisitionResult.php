@@ -176,7 +176,7 @@ final class AcquisitionResult
         $proof = ['operation_revision' => $operation->transition_revision, 'state' => $operation->state, 'reason' => $hold, 'prior_attempt_id' => $latest?->token->attemptId];
         if ($admission === AcquisitionAdmission::FirstClaim) {
             if (!self::neverAttempted($operation)
-                || !in_array($operation->state, ['queued', 'waiting'], true)) {
+                || !in_array($operation->state, OperationEvent::CLAIMABLE, true)) {
                 throw new \DomainException('Acquisition has already claimed a worker.');
             }
         } elseif ($admission->startsWorker()) {

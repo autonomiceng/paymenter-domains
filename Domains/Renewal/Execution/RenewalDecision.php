@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, DomainSnapshot, OrderEvidence, SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteMoney;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 
 /** Decisions for a worker holding the current operation facts. */
 final class RenewalDecision
@@ -14,7 +14,7 @@ final class RenewalDecision
     public const INVOICE_UNPAID='The full invoice must remain paid.';
     public static function awaitsAdmission(string $state): bool
     {
-        return in_array($state, ['waiting', 'queued'], true);
+        return in_array($state, OperationEvent::CLAIMABLE, true);
     }
 
     /** The caller reads registrar evidence only for work that can enter admission. $sentUntil is the lease of the sealed

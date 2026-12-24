@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
@@ -57,7 +57,7 @@ final class DomainStateInputs
             ->whereColumn('d.account_fingerprint', 'domains_operations.account_fingerprint')->whereIn('action', ['register', 'transfer'])->groupBy('domain_id'))
             ->limit(250)->get()->keyBy('domain_id') : collect();
         Operation::loadAcquisitionAttempts($in->acquisitions->each(fn ($op) => $op->setRelation('domain', $domains[$op->domain_id])),
-            sends: $in->acquisitions->contains(fn ($op) => in_array($op->state, ['waiting', 'queued', 'held'], true)));
+            sends: $in->acquisitions->contains(fn ($op) => in_array($op->state, OperationEvent::UNSENT, true)));
         // The current cycle: the newest request under this expiry's renewal key or one of its replacements.
         $keys = array_map(fn ($d) => RenewalCycles::key($d), array_filter($domains, fn ($d) => $d->provider_expires_at !== null));
         // Groups of 25 domains keep the condition shallow: SQLite refuses one flat chain of 500 terms.
@@ -85,7 +85,7 @@ final class DomainStateInputs
         $serviceIds = array_map(fn ($d) => (int) $d->service_id, array_values($domains));
         $in->cancel = NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id', $serviceIds)->get(), $serviceIds, true);
         // A renewal still being confirmed reads its account, domain and server for the registrar check.
-        $waiting = $in->cycles->whereIn('state', ['pending', 'uncertain'])->each(fn ($op) => $op->setRelation('domain', $domains[$op->domain_id]));
+        $waiting = $in->cycles->whereIn('state', OperationEvent::UNCONFIRMED)->each(fn ($op) => $op->setRelation('domain', $domains[$op->domain_id]));
         $in->servers = Server::with('settings')->whereIn('id', [...array_map(fn ($d) => $d->server_id, $domains), ...$waiting->pluck('server_id')->all()])->get()->keyBy('id');
         // One read of the current cycles' attempt facts serves every registrar check line on the page.
         $in->renewals = RenewalAttempt::loaded($in->cycles);

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountReadBudget,
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use App\Enums\InvoiceTransactionStatus;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationAttempts, OperationWriter, StepKey, Transition, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationAttempts, OperationEvent, OperationWriter, StepKey, Transition, Operations};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundPayment, RefundProof, Refunds};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDecisions;
@@ -78,7 +78,7 @@ final class FundsWaits
 
     private static function due(Operation $op, \DateTimeImmutable $now, bool $lock = false): bool
     {
-        $waiting = $op->action === 'renew' ? in_array($op->state, ['held', 'queued', 'waiting'], true)
+        $waiting = $op->action === 'renew' ? in_array($op->state, OperationEvent::UNSENT, true)
             : in_array($op->state, ['held', 'queued'], true) && $op->completed_at === null && Operations::worker($op) === null;
         return $waiting && (self::elapsed($op, $now, $lock) || RenewalRetries::refusedTooLate($op, $now));
     }
@@ -122,7 +122,7 @@ final class FundsWaits
     {
         ObligationAlerts::resolveRenewalFunds((int)$a->server_id,$now->getTimestamp());
         $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
-            ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',['held','queued','waiting']))
+            ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',OperationEvent::UNSENT))
                 ->orWhere(fn($purchase)=>$purchase->whereIn('action',['register','transfer'])->whereIn('state',['held','queued'])
                     ->whereNotNull('deadline_at')));
         $failure=null;
@@ -131,7 +131,7 @@ final class FundsWaits
                 if($op->safe_code==='registrar_balance_insufficient_or_unknown'){
                     DB::transaction(function()use($op,$now):void {
                         $d=$op->domain()->lockForUpdate()->firstOrFail();$current=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();
-                        if(!in_array($current->state,['held','queued','waiting'],true)||$current->safe_code!=='registrar_balance_insufficient_or_unknown'){return;}
+                        if(!in_array($current->state,OperationEvent::UNSENT,true)||$current->safe_code!=='registrar_balance_insufficient_or_unknown'){return;}
                         ObligationAlerts::record($d,'renewal_funds',$now->getTimestamp(),(int)$current->id);
                         if(self::renewalDeadline($current)===null&&DomainBilling::expired($d,$now)){ObligationAlerts::record($d,'funds_wait_review',$now->getTimestamp(),(int)$current->id);}
                     });

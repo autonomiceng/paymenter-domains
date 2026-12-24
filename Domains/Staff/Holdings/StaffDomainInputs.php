@@ -13,12 +13,12 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 /** What the staff status and the Registration card read beyond the domain row, in one batch per page.
  * Hides nothing from history: the alert rows stay until an inspection closes them. */
 final class StaffDomainInputs
 {
     /** Renewal request states that still have a next step. */
-    private const OPEN_RENEWAL=['waiting','queued','pending','held','uncertain'];
     /** @param iterable<Domain> $domains
      * @param ?array $ordersOff an OperationQueries::ordersOffAccounts() snapshot, shared with the list's Status filter. Null reads it when a row needs it.
      * @return array<int,array{alerts:list<array{code:string,request:?int,failed:bool}>,late:bool,renewal:?Operation,off:?bool,invoice:?Invoice,closed:bool,waiting:?Operation,orders_off:bool,accounts:?array,reads:ReadStates}> by domain id.
@@ -73,7 +73,7 @@ final class StaffDomainInputs
                         'money'=>$a->code==='operation_review'&&$op!==null&&ObligationAlerts::moneyReview($op)];
                 })->values()->all(),
                 'late'=>$rows->contains('code','acquisition_late_money'),
-                'renewal'=>$current&&in_array($current->state,self::OPEN_RENEWAL,true)?$current:null,'off'=>$off,
+                'renewal'=>$current&&in_array($current->state,OperationEvent::OPEN,true)?$current:null,'off'=>$off,
                 'invoice'=>(int)$invoice?->user_id===(int)$d->user_id?$invoice:null,'closed'=>OwnedDomains::closed($statuses->get($d->service_id),$stops->isNotEmpty()),'waiting'=>$waiting->get($d->id),
                 'orders_off'=>$queued->has($d->getKey())&&OperationQueries::ordersOff($d->latestAcquisition,$ordersOff),'accounts'=>$ordersOff,'reads'=>$reads,
                 'order_money'=>$moneyFor,...($accounts?['release'=>$accounts]:[])];

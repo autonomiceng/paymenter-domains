@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegist
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomTestManagement, TestCatalogue};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{ReadDeferred, ReadFailure};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -362,7 +362,7 @@ final class HoldingObservationWork
             unset($p['read_retry']['since'],$p['read_retry']['failures']);$d->update(['observation'=>$p]);
         }
         if(DepartureChecks::suspected($d)){$work->update([...DepartureChecks::schedule($d,$now),'claim'=>null,'lease_until'=>0,'tries'=>0]);return;}
-        $pending=$code==='healthy_pending'; $start=$pending?$d->operations()->where('action','transfer')->where('authority_generation',$d->authority_generation)->orderBy('id')->get()->first(fn($o)=>$o->acquisitionAttempt()?->sealed()&&in_array($o->state,['pending','uncertain','held'],true))?->acquisitionStart()?->getTimestamp():null;
+        $pending=$code==='healthy_pending'; $start=$pending?$d->operations()->where('action','transfer')->where('authority_generation',$d->authority_generation)->orderBy('id')->get()->first(fn($o)=>$o->acquisitionAttempt()?->sealed()&&in_array($o->state,OperationEvent::SENT,true))?->acquisitionStart()?->getTimestamp():null;
         $within=$start!==null&&$now<$start+7*86400;
         // A closed record gate still completed the ordinary core read. Keep its own code so stale-family discovery cannot wake it early.
         $coreRead=in_array($code,['refreshed','records_disabled'],true);

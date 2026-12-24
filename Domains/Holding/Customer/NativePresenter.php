@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Customer;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Presentation\{CustomerValues, DomainListRow, Fact};
 use App\Models\{CartItem,Invoice,Service,User};
@@ -124,7 +124,7 @@ final readonly class NativePresenter
     /** An unfinished native cancellation counts only while a retained lifecycle fence prevents the unsent purchase. */
     private function nativeAcquisitionClosed(Operation $op,Domain $d): bool
     {
-        if(!in_array($op->action,['register','transfer'],true)||!in_array($op->state,['waiting','queued','held'],true)
+        if(!in_array($op->action,['register','transfer'],true)||!in_array($op->state,OperationEvent::UNSENT,true)
             ||$op->funding_basis!=='paid_invoice'||$op->domain_id!==$d->id||$op->service_id!==$d->service_id
             ||$op->authority_generation!==$d->authority_generation||$op->account_fingerprint!==$d->account_fingerprint
             ||!in_array($d->status,[...Domain::PENDING,'cancelled'],true)

@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Work;
 
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema, Operations, StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationEvent, OperationSchema, Operations, StepKey};
 
 /**
  * Whether a site can pause: holdings, requests and producer ledgers of the named Domains servers plus the global
@@ -44,7 +44,7 @@ final class LifecycleProof
         foreach ($open as $row) {
             if ($status === 'refused') { break; }
             if ($siteWide && ($row['state'] === 'held' && $row['retry_lane'] !== null
-                || !$observe && !self::paymentWait($row) && in_array($row['state'], ['waiting', 'queued', 'pending', 'uncertain'], true))) {
+                || !$observe && !self::paymentWait($row) && in_array($row['state'], [...OperationEvent::CLAIMABLE, ...OperationEvent::UNCONFIRMED], true))) {
                 $status = 'scheduler_work';
                 continue;
             }

@@ -28,6 +28,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Support\{DemoData, UnexpectedError};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 /** Staff domain page rows and the status, sync and alert decisions behind them. Request-local allowlisted projection. Never cache across actors, call providers or serialize models.
  * Each fact is ['value'=>string|list<string>|null,'sub'=>?string,'url'=>?string,'tone'=>?string,'help'=>?string,'demo'=>bool], and 'at' (a timestamp) on a time the page shows in the viewer's zone.
  * A null value is Missing; a row that does not apply is absent. */
@@ -370,7 +371,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
     }
     /** The acquisition request owns recovery until this registration has been confirmed. */
     public static function unconfirmedRegistration(Domain $d): bool
-    { return $d->status==='registration_pending'&&$d->latestAcquisition?->action==='register'&&in_array($d->latestAcquisition->state,['pending','uncertain'],true); }
+    { return $d->status==='registration_pending'&&$d->latestAcquisition?->action==='register'&&in_array($d->latestAcquisition->state,OperationEvent::UNCONFIRMED,true); }
     public static function recordHold(Domain $d): ?string { return self::hold($d)['text']??null; }
     public static function hold(Domain $d, ?array $read=null): ?array
     {
