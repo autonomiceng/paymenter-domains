@@ -131,6 +131,7 @@
 .domains .domains-sheet .domains-card dd { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; text-align: left; font-weight: 400; }
 .domains .domains-sheet .domains-card dd > * { grid-column: 1; }
 .domains .domains-sheet .domains-card dd > .domains-card__a { grid-column: 2; grid-row: 1 / span 3; margin-top: 0; }
+.domains .domains-sheet .domains-card dd > .domains-card__v + .domains-card__a { grid-row: 1; }
 .domains .domains-missing__line { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .25rem .375rem; }
 .domains .domains-missing__line .domains-missing__fix { margin-inline-start: 0; }
 .domains .domains-card .domains-missing__fix { font-size: .8125rem; }

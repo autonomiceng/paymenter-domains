@@ -103,11 +103,17 @@ $state->during=static function(int $read)use($state,$now2):void{$state->nameserv
 same([$now2,$now2,null],$sendRound($op,$old),'A list that changed before the send goes as it is now');$state->during=null;
 // No list, too short a list or a host this registrar can't take: nothing is sent, and the customer is asked with the reason. An answer later sends it without them.
 // While we ask the registry again by ourselves the customer has no step.
-foreach(['unread'=>null,'none'=>[],'one'=>['ns1.old.example'],'inside'=>['ns1.%s','ns2.old.example']]as$case=>$listed){
+foreach(['unread'=>null,'none'=>[],'one'=>['ns1.old.example'],'inside'=>['ns1.%s','ns2.old.example'],'many'=>array_map(fn($n)=>"ns$n.old.example",range(1,14))]as$case=>$listed){
     $op=$newTransfer('owner-ns-'.$case.'-placeholder.com',1);$listed=$listed===null?null:array_map(fn($host)=>sprintf($host,$op->domain->domain),$listed);
     $waits=$case==='unread';same([null,null,$waits?null:'setup_required'],$sendRound($op,$listed),'Nothing is guessed or left out: '.$case);
     expect(($asked=$owners->present($op->domain->fresh()))->setup['reason']!==null&&isset($asked->actions['setup']),'The setup page gives the reason: '.$case);
+    same($case==='inside',$asked->setup['asksHost'],'Only a host under the domain asks for others: '.$case);
     same([$waits?'prog':'warn',$waits?'Pending transfer':'Action required',$waits],[DomainPage::notice($asked)['tone'],$asked->status,DomainPage::optionalSetup($asked)],'Only a list we can\'t read again is the customer\'s step: '.$case);
+    // Requests off change no word, and the cutoff ends the customer's step before a worker comes by.
+    $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id);$account->update(['processing_enabled'=>false]);
+    $off=$owners->present($op->domain->fresh());same([$asked->status,DomainPage::notice($asked),$asked->setup],[$off->status,DomainPage::notice($off),$off->setup],'Requests off read the same: '.$case);
+    $at=$clock->instant;$clock->instant=$at->modify('+31 days');$cut=$owners->present($op->domain->fresh());$clock->instant=$at;$account->update(['processing_enabled'=>true]);
+    same([false,null,'Pending transfer','prog'],[isset($cut->actions['setup']),$cut->order['next'],$cut->status,DomainPage::notice($cut)['tone']??null],'Nothing is asked after the cutoff: '.$case);
     $reads=$state->rdap;$sendRound($op,$old);same($reads,$state->rdap,'The registry is not asked at every pass');
     if($case==='inside'){$setup->save($user,$op->domain_id,['nameservers'=>['ns1.chosen.example','ns2.chosen.example']]);$expected=['ns1.chosen.example','ns2.chosen.example'];}
     else{$clock->instant=$clock->instant->modify('+16 minutes');$expected=$old;}

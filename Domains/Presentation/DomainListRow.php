@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\{Admin\Support\Panel\Value, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferNameservers;
 /** Cells of the client Domains list, derived from the registration summary. */
 final class DomainListRow
 {
@@ -26,10 +25,12 @@ final class DomainListRow
         return match ($order['state'] ?? null) {
             'unpaid' => ['missing' => false, 'tone' => null, 'note' => null],
             'paid' => match (true) {
-                ($order['next'] ?? null) === 'setup_required' => ['missing' => true, 'calm' => true, 'cause' => $basis.(($order['nameservers'] ?? false) ? TransferNameservers::ENTER : 'Finish setup to start the '.$word.'.'), 'fix' => null] + $named,
-                ($order['next'] ?? null) === 'setup_optional' => ['missing' => true, 'calm' => true, 'cause' => $basis.'We’re starting the '.$word.'. You can choose nameservers before it’s sent.', 'fix' => null] + $named,
+                // One line for every transfer still running: the notice names the step, if there is one.
+                $word === 'transfer' => self::after($word),
+                ($order['next'] ?? null) === 'setup_required' => ['missing' => true, 'calm' => true, 'cause' => $basis.'Finish setup to start the registration.', 'fix' => null] + $named,
+                ($order['next'] ?? null) === 'setup_optional' => ['missing' => true, 'calm' => true, 'cause' => $basis.'We’re starting the registration. You can choose nameservers before it’s sent.', 'fix' => null] + $named,
                 // With no notice above it, a complimentary row says what the page notice says.
-                $complimentary && !isset($order['next']) && !DomainPage::orderHeld($order) => ['missing' => true, 'calm' => true, 'cause' => $basis.DomainPage::finishing($word), 'fix' => null] + $named,
+                $complimentary && !isset($order['next']) && !DomainPage::orderHeld($order) => ['missing' => true, 'calm' => true, 'cause' => $basis.DomainPage::finishing('registration'), 'fix' => null] + $named,
                 default => self::after($word),
             },
             default => null,

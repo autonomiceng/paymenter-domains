@@ -132,9 +132,9 @@ same([DomainListRow::AFTER['registration'],false,null],[$list['value'],$list['su
 // The page notice.
 $required=DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required']);
 same([true,null],[isset($required['cause']),$required['fix']],'Expires names the owner\'s step');
-same(DomainListRow::after('transfer'),DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code']),'Expires stays calm while the notice asks for the code');
+foreach(['awaiting_code','setup_required',null]as$step){foreach([false,true]as$free){same(DomainListRow::after('transfer'),DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>$step,'nameservers'=>$step==='setup_required','complimentary'=>$free]),'Expires says the same for every transfer still running: '.json_encode([$step,$free]));}}
 // slop-sweep: a complimentary order says so, as its page notice does.
-same([true,DomainListRow::AFTER['transfer']],[DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required','complimentary'=>true])['funding'],DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code','complimentary'=>true])['value']],'Complimentary Expires names no payment');
+same(true,DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required','complimentary'=>true])['funding'],'Complimentary Expires names no payment');
 same(null,DomainPage::notice($owned(['state'=>'paid','kind'=>'registration','next'=>'setup_required']),'/tickets/create'),'Never says nothing to do while a step is left');
 // A paid NameSilo registration with default nameservers goes ahead by itself: choosing nameservers is optional, never Action required.
 $ownerSetup->state='queued';
@@ -183,9 +183,7 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
             $notice=DomainPage::notice($owned($order),'/tickets/create');
             if($retry!==null){
                 expect(!isset($order['check']),'Scheduled retry keeps check details out of the customer order');
-                $cell=DomainListRow::orderExpires([...$order,'complimentary'=>true]);
-                expect(str_contains($cell['cause']??'',DomainPage::finishing($kind)),'Scheduled complimentary acquisition check leaves no customer action in the list');
-                if($kind==='transfer'){expect(str_contains($cell['cause']??'',DomainPage::TRANSFER_TIME),'Scheduled complimentary transfer check keeps its completion estimate');}
+                if($kind==='registration'){expect(str_contains(DomainListRow::orderExpires([...$order,'complimentary'=>true])['cause']??'',DomainPage::finishing($kind)),'Scheduled complimentary acquisition check leaves no customer action in the list');}
                 same(['prog','Paid. We’re finishing the '.$kind.'.'.($kind==='transfer'?' Most transfers finish within 5 to 7 days.':'')],[$notice['tone'],$notice['text']],'Automatic retry needs no customer action; a transfer says how long it takes');
             }else{
                 same(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::for($pending),$order['check'],'Stopped customer check uses the same words as staff');

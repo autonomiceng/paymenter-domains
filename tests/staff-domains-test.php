@@ -331,6 +331,7 @@ $excluded=[
     'HoldingReadRetry.php'=>['records_incomplete'], // Read stop code, shown by its own read_cause.
     'AccountComplimentaryRenewals.php'=>['account_complimentary'], // Funding authorization reason, not request safe_code.
     'RegistrarAnswers.php'=>['registrar_not_processed'], // Refund authorization audit reason, not request safe_code.
+    'TransferNameservers.php'=>['checking','required'], // What setup asks of the customer, not request safe_code.
     'RequestOffers.php'=>['payment','code'], // What the customer still owes, not request safe_code.
     'DomainSheet.php'=>['glue','glue_add','hosting','support'], // Row actions, not request safe_code.
     'RecordFamilies.php'=>['hosting','other','ours'], // Whose nameservers answer (dnsHost), read by the rows and never shown.

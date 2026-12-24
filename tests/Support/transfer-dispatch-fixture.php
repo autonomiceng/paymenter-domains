@@ -26,13 +26,13 @@ $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$mak
             new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+25 seconds'),new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock)));
     }
     // The registry's date from either fresh read is kept: the read right before the send can fail.
-    $state->mode='ok';$state->reads=0;$op=$newTransfer(placeholderComFixtureName('second-read-lost-'.$i.'-placeholder.com'),$i);$makeTransfer($i);
+    $state->mode='ok';$state->reads=0;$state->calls=[];$op=$newTransfer(placeholderComFixtureName('second-read-lost-'.$i.'-placeholder.com'),$i);$makeTransfer($i);
     $state->during=static function(int $read)use($state):void{$state->rdapUnknown=$read===2;};
     // So are the nameservers saved before the claim: a claimed order never waits for them.
     checkedAttempt(['pending',2,'2027-01-01',$i===1?['ns1.provider.example','ns2.provider.example']:null],static fn()=>$engine->execute($op->id),
         static fn($r)=>[$r->state,$state->reads,...array_map(static fn($fact)=>$r->acquisitionAttempt()?->transferAdmission()[$fact]??null,['base_expiry','nameservers'])],'What only the earlier read saw is sealed');
     $state->during=null;$state->rdapUnknown=false;
-    $calls=$state->calls;$engine->execute($op->id);same($calls,$state->calls,'It is sent once');
+    same(1,count(array_intersect($state->calls,['TP_CreateOrder','transferDomain'])),'It is sent once');
 };
 
 // Only a registrar that refused our account or balance proves it took no transfer. Staff Release then sends it once more.

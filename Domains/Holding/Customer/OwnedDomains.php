@@ -60,7 +60,7 @@ final readonly class OwnedDomains
     }
     /** Where a pending order stands for its owner: unpaid with the invoice link, paid, cancelled (money: where the payment went, as ReceiptReturns::status, and what is still on its way), or failed. Empty otherwise. Paid says what's still the owner's in next: setup_required, awaiting_code, or null for nothing.
      * $closed: the service is cancelled, so payment can no longer start an order that hasn't been sent (InvoiceFunding::requireInitialFacts). */
-    public static function order(Domain $d, ?Operation $op, ?Invoice $invoice, bool $closed=false, ?array $paying=null, ?\Closure $moneyFor=null): array
+    public static function order(Domain $d, ?Operation $op, ?Invoice $invoice, bool $closed=false, ?array $paying=null, ?\Closure $moneyFor=null, ?\DateTimeImmutable $now=null): array
     {
         if (!$op) { return []; }
         $kind=$op->action==='transfer'?'transfer':'registration';
@@ -96,7 +96,7 @@ final readonly class OwnedDomains
         $next=match (true) {
             $op->state==='held'&&in_array($op->safe_code,self::OWNER_HOLDS,true) => 'setup_required',
             $op->action==='transfer'&&!TransferInputs::validCode($op->payload['epp']??null) => 'awaiting_code',
-            $op->action==='transfer' => $op->state==='held'||TransferNameservers::reason($op)===null||TransferNameservers::checking($op) ? null : 'setup_required',
+            $op->action==='transfer' => TransferNameservers::setup($op,$now)==='required' ? 'setup_required' : null,
             // With default nameservers the registration goes ahead without the owner: choosing them is optional, never Action required.
             !Profiles::of($d->registrar_key)?->implicitNameservers&&!isset($op->policy['owner_setup'])&&in_array($op->state,OperationEvent::CLAIMABLE,true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
@@ -204,8 +204,9 @@ final readonly class OwnedDomains
             && in_array($d->status,Domain::PENDING,true)) {
             try { $defaults=NewDomainDns::forOperation($op);$setup['defaultNameservers']=NewDomainDns::label($op->payload??[]); } catch (\Throwable) { $defaults=[]; }
             $setup['defaults']=AcquisitionSetup::ownerDefaults($d,$op,$defaults);
-            $setup['reason']=TransferNameservers::reason($op);$setup['checking']=TransferNameservers::checking($op);$setup['asksHost']=$setup['reason']!==null&&count($op->policy['nameservers_read']['hosts']??[])>1;
-            $setup['required']=$op->action==='transfer' ? $setup['reason']!==null : !isset($op->policy['owner_setup']);
+            $names=TransferNameservers::setup($op,$this->clock->now());$setup['reason']=$names===null?null:TransferNameservers::reason($op);
+            $setup['checking']=$names==='checking';$setup['asksHost']=TransferNameservers::inside($op);
+            $setup['required']=$op->action==='transfer' ? $names!==null : !isset($op->policy['owner_setup']);
         }
         if ($caps && $op?->state==='held' && $op->safe_code==='contact_details_required' && ContactRecovery::provenUnsent($op)
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
