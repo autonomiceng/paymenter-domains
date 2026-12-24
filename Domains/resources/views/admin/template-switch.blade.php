@@ -1,4 +1,4 @@
-{{-- MIT, Copyright (c) 2026 Autonomic Engineering. DNS templates use the panel's shared switch. --}}
+{{-- MIT, Copyright (c) 2026 Autonomic Engineering. Nameserver templates use the panel's shared switch. --}}
 @php
     $arguments = $action->getArguments();
     $on = (bool) ($arguments['on'] ?? false);

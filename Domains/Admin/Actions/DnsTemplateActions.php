@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites a
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
-/** Staff actions bind the DNS template revision loaded by the page. */
+/** Staff actions bind the nameserver template revision loaded by the page. */
 final class DnsTemplateActions
 {
     public static function action(int $id,int $revision,string $action,string $label,array $fields=[],?int $defaultId=null): Action
@@ -22,7 +22,7 @@ final class DnsTemplateActions
         $a=Action::make($action)->label($label)->visible(fn()=>Staff::can(Writes::VIEW)&&Staff::can(Writes::MANAGE));
         if($fields){$a->schema($fields);}
         return $a->action(function(array $data,array $arguments,$livewire)use($id,$revision,$action,$defaultId):void {
-                $reason=match($action){'save'=>'DNS template saved','enable'=>'DNS template turned on','disable'=>'DNS template turned off','delete'=>'DNS template deleted'};
+                $reason=match($action){'save'=>'Nameserver template saved','enable'=>'Nameserver template turned on','disable'=>'Nameserver template turned off','delete'=>'Nameserver template deleted'};
                 try{(new Writes())->run(Auth::user(),$id,$action,$id?$revision:$livewire->createRevision,$reason,$data+$arguments,$defaultId);}
                 catch(\DomainException|\InvalidArgumentException|\Illuminate\Database\QueryException|\Illuminate\Database\Eloquent\ModelNotFoundException $e){
                     self::failed($e,$id,$action)->send();
@@ -30,7 +30,7 @@ final class DnsTemplateActions
                     if($action==='save'){throw new \Filament\Support\Exceptions\Halt();}
                     return;
                 }
-                $done=match($action){'save'=>$id?'DNS template saved':'DNS template added','enable'=>'DNS template turned on','disable'=>'DNS template turned off','delete'=>'DNS template deleted'};
+                $done=match($action){'save'=>$id?'Nameserver template saved':'Nameserver template added','enable'=>'Nameserver template turned on','disable'=>'Nameserver template turned off','delete'=>'Nameserver template deleted'};
                 Notification::make()->success()->title($done)->send();
                 if($action!=='delete'){
                     if($id){$livewire->refreshTemplate();}
@@ -43,7 +43,7 @@ final class DnsTemplateActions
     public static function failed(\Throwable $e,int $id,string $action): Notification
     {
         if($e instanceof \Illuminate\Database\QueryException){
-            return Notification::make()->danger()->title("Couldn't save")->body(UnexpectedError::explain($e,'DNS template '.$action,$id));
+            return Notification::make()->danger()->title("Couldn't save")->body(UnexpectedError::explain($e,'nameserver template '.$action,$id));
         }
         $changed='This template changed. Reload the page and try again.';
         return Notification::make()->warning()->title($e instanceof \Illuminate\Database\Eloquent\ModelNotFoundException?$changed:match($e->getMessage()){
@@ -54,7 +54,7 @@ final class DnsTemplateActions
     public static function enable(DnsTemplate $row,int $revision): Action
     {
         return self::templateGuard(self::action((int)$row->id,$revision,'enable','Turn on')->view('domains::admin.template-switch')
-            ->arguments(['on'=>false,'blocked'=>$row->readProfile()===null])->requiresConfirmation()->modalHeading('Turn on DNS template?')
+            ->arguments(['on'=>false,'blocked'=>$row->readProfile()===null])->requiresConfirmation()->modalHeading('Turn on nameserver template?')
             ->modalSubmitActionLabel('Turn on')
             ->visible(fn()=>!$row->enabled && Staff::can(Writes::VIEW)&&Staff::can(Writes::MANAGE)),$row->readProfile()===null?Writes::UNREADABLE:null);
     }
@@ -62,28 +62,28 @@ final class DnsTemplateActions
     private static function templateGuard(Action $action,?string $reason): Action
     {
         return $reason?$action->tooltip($reason)->livewireClickHandlerEnabled(false)
-            ->extraAttributes(['aria-disabled'=>'true','aria-label'=>'DNS template. '.$reason,'class'=>'domains-blocked']):$action;
+            ->extraAttributes(['aria-disabled'=>'true','aria-label'=>'Nameserver template. '.$reason,'class'=>'domains-blocked']):$action;
     }
     public static function disable(DnsTemplate $row,int $revision): Action
     {
         $reason=SiteDnsDefault::usesRefusal((int)$row->id)??($row->readProfile()===null?Writes::UNREADABLE:null);
         return self::templateGuard(self::action((int)$row->id,$revision,'disable','Turn off')->view('domains::admin.template-switch')
-            ->arguments(['on'=>true,'blocked'=>$reason!==null])->requiresConfirmation()->modalHeading('Turn off DNS template?')
+            ->arguments(['on'=>true,'blocked'=>$reason!==null])->requiresConfirmation()->modalHeading('Turn off nameserver template?')
             ->modalSubmitActionLabel('Turn off')->visible(fn()=>$row->enabled && Staff::can(Writes::VIEW)&&Staff::can(Writes::MANAGE)),$reason);
     }
     public static function deleteTemplate(DnsTemplate $row,int $revision): Action
     {
         $reason=SiteDnsDefault::usesRefusal((int)$row->id);
-        if($reason){return Sheet::blocked('delete','Delete','DNS template',$reason)->color('danger')
+        if($reason){return Sheet::blocked('delete','Delete','Nameserver template',$reason)->color('danger')
             ->action(fn()=>Notification::make()->warning()->title($reason)->send())
             ->visible(fn()=>Staff::can(Writes::VIEW)&&Staff::can(Writes::MANAGE));}
         return self::action((int)$row->id,$revision,'delete','Delete')->color('danger')->outlined()
-            ->requiresConfirmation()->modalHeading('Delete DNS template?')->modalDescription('The saved nameservers will be deleted. This cannot be undone.')
+            ->requiresConfirmation()->modalHeading('Delete nameserver template?')->modalDescription('The saved nameservers will be deleted. This cannot be undone.')
             ->modalSubmitActionLabel('Delete');
     }
     public static function addTemplate(): Action
     {
-        return self::action(0, 0, 'save', 'Add DNS template', self::templateFields())
+        return self::action(0, 0, 'save', 'Add nameserver template', self::templateFields())
             ->beforeFormFilled(fn($livewire)=>$livewire->createRevision=Writes::inventoryRevision())
             ->modalWidth(Width::Medium)->modalSubmitActionLabel('Save');
     }

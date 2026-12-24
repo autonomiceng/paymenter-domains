@@ -90,7 +90,7 @@ No claim-evidence comparison or append-only guarantee is relaxed.
 `staff-reason-test.php` checks four/500/501 Unicode characters, invalid UTF-8,
 control characters, actual Filament form/server behavior and safe refusal text.
 Arbitrary DomainException/runtime messages remain behind the generic notification.
-Settings, holdings, contact recovery, acquisition retirement, reminder schedules and DNS template edits apply the shared staff reason limits. Adoption validates its own 500-character limit.
+Settings, holdings, contact recovery, acquisition retirement, reminder schedules and nameserver template edits apply the shared staff reason limits. Adoption validates its own 500-character limit.
 
 Staff audit removal/empty replacement changes only `staff_actions`. Management
 policy removal changes only `management`; management read-history removal/empty

@@ -24,7 +24,8 @@ $connect=static function(string $registrar):void {
         'environment'=>'test','stable_identity'=>'synthetic-'.$registrar,'processing_enabled'=>false]));
 };
 $names=static fn(int $n)=>array_map(fn($i)=>sprintf('ns%02d.seed.test',$i),range(1,$n));
-$unset=static fn()=>fixtureClearBusinessChoice(SiteDnsDefault::KEY);
+// A name is used once, so the next seed needs the last one gone.
+$unset=static function():void { fixtureClearBusinessChoice(SiteDnsDefault::KEY);DnsTemplate::query()->delete(); };
 $reject=static function(int $n,string $rule)use($names,$staff):void {
     config(['domains.site_dns_default.nameservers'=>$names($n)]);
     $before=[DnsTemplate::count(),DB::table('domains_events')->count()];

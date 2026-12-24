@@ -41,7 +41,7 @@ if($phase==='seed'){
         $ids[$kind.'-'.$verb]=$template('Locked '.$kind.' '.$verb);
     }}
     file_put_contents($root.'/ids.json',json_encode($ids,JSON_THROW_ON_ERROR));
-    echo "Seeded DNS template lock fixtures.\n";$nativeSuccessful=true;return;
+    echo "Seeded nameserver template lock fixtures.\n";$nativeSuccessful=true;return;
 }
 expect(in_array($case,['late','timeout','deadlock'],true)&&in_array($action,['disable','delete'],true)||$name==='late-create','Known lock case');
 $ids=json_decode(file_get_contents($root.'/ids.json'),true,512,JSON_THROW_ON_ERROR);
@@ -92,7 +92,7 @@ $connection=(string)DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
 // With snapshot isolation on, a locking read of a row changed after the read view fails instead of reading it.
 same('OFF',DB::selectOne("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'")?->Value??'OFF','Pinned MariaDB keeps repeatable-read locking reads');
 if($action==='create'){
-    // Two staff open Create DNS template at one revision; the second save waits for the first and is refused.
+    // Two staff open Create nameserver template at one revision; the second save waits for the first and is refused.
     DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');DB::beginTransaction();
     $names=static fn():array=>DB::table('domains_dns_templates')->orderBy('id')->pluck('name')->all();
     $revision=Writes::inventoryRevision();$before=$names();$error=null;

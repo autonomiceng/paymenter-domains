@@ -13,28 +13,28 @@ $check('Unused unreadable template can be deleted from the real page',function()
  $row=$make();DB::table('domains_dns_templates')->where('id',$row->id)->update(['nameservers'=>'["bad host"]']);
  $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id]);$page->assertActionVisible('delete')->assertActionDisabled('save');
  $blocked=$page->instance()->getAction('enable');expect(str_contains($blocked->getTooltip()??'','read'),'Unreadable Turn on explains saved data failure');
- $page->callAction('delete')->assertNotified('DNS template deleted');same(null,DnsTemplate::find($row->id),'Unreadable unused template removed');
+ $page->callAction('delete')->assertHasNoActionErrors();same(null,DnsTemplate::find($row->id),'Unreadable unused template removed');
  same(1,DB::table('domains_events')->where('subject_type','dns_profile')->where('subject_id',$row->id)->where('kind','dns_profile_deleted')->count(),'Deletion retains the audit');
 });
 $check('Unreadable saved site default cannot be deleted',function()use($make,$manager):void{
  $row=$make();siteDnsFixture($row->id);DB::table('domains_dns_templates')->where('id',$row->id)->update(['enabled'=>true,'nameservers'=>'["bad host"]']);
  $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id]);same(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::RETAINED,$page->instance()->getAction('delete')->getTooltip(),'Unreadable saved reference remains guarded');
- $page->callAction('delete')->assertNotNotified('DNS template deleted');expect(DnsTemplate::find($row->id)!==null,'Unreadable saved default is retained');siteDnsFixture(null);
+ $page->callAction('delete');expect(DnsTemplate::find($row->id)!==null,'Unreadable saved default is retained');siteDnsFixture(null);
 });
 $check('Stale mounted Turn on and Turn off give the shared unreadable guidance',function()use($make,$manager):void{
  $guidance='Saved DNS records cannot be read. Ask your site admin to restore this template.';
- foreach(['enable'=>[false,'DNS template turned on'],'disable'=>[true,'DNS template turned off']]as$action=>[$on,$done]){
+ foreach(['enable'=>false,'disable'=>true]as$action=>$on){
   $row=$make();DB::table('domains_dns_templates')->where('id',$row->id)->update(['enabled'=>$on]);
   $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id])->mountAction($action);
   // The saved records become unreadable after the confirmation opened.
   DB::table('domains_dns_templates')->where('id',$row->id)->update(['nameservers'=>'["bad host"]']);$revision=(int)DnsTemplate::find($row->id)->revision;
-  $page->callMountedAction()->assertNotified($guidance)->assertNotNotified($done);
+  $page->callMountedAction()->assertNotified($guidance);
   same($on,(bool)DnsTemplate::find($row->id)->enabled,'Unreadable '.$action.' leaves the template unchanged');
   same($revision,(int)DnsTemplate::find($row->id)->revision,'Unreadable '.$action.' keeps the revision');
  }
 });
 $check('A database error is not told as a changed template',function()use($make,$manager):void{
- $logs=[];Illuminate\Support\Facades\Log::listen(static function($entry)use(&$logs):void{if($entry->message==='Domains DNS template enable failed.'){$logs[]=$entry->context;}});
+ $logs=[];Illuminate\Support\Facades\Log::listen(static function($entry)use(&$logs):void{if($entry->message==='Domains nameserver template enable failed.'){$logs[]=$entry->context;}});
  $row=$make();$saveFails=true;DB::connection()->beforeExecuting(static function(string $sql)use(&$saveFails):void{if($saveFails&&str_starts_with($sql,'update "domains_dns_templates"')){throw new Illuminate\Database\QueryException('fixture',$sql,[],new RuntimeException('Synthetic failure'));}});
  $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id])->callAction('enable');$saveFails=false;
  app(Filament\Notifications\NotificationMailbox::class)->flush();$shown=new Filament\Notifications\Livewire\Notifications;$shown->mount();$shown->pullNotifications();

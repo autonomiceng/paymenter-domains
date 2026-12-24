@@ -50,7 +50,7 @@ expect(str_contains($said($page),'Set to sell; checking registrar terms'),'The p
 $facts([1,3],0,true);
 $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionHidden('start_selling')->assertActionVisible('stop_selling');
 same(['label'=>'Not for sale','tone'=>'warning','reason'=>'Set to sell, but this registrar needs nameservers at registration'],TldFacts::snapshot($t->fresh())['sales'],'The TLD list names the requirement .com fails, with the amber mark');
-same(SiteDnsDefault::NONE,TldFacts::fixText(TldFacts::snapshot($t->fresh())['sales']['reason']),'The list Note directs staff to choose the DNS template');
+same(SiteDnsDefault::NONE,TldFacts::fixText(TldFacts::snapshot($t->fresh())['sales']['reason']),'The list Note directs staff to choose the nameserver template');
 $page->assertSeeHtml('href="'.e(DomainSettings::at(DomainSettings::NAMESERVERS)).'"');
 Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY,StaffSettingsReview::permission('seller')]));
 same(SiteDnsDefault::fix(false),TldFacts::fixText(TldFacts::snapshot($t->fresh())['sales']['reason']),'Staff with seller rights but without DNS rights are directed to DNS staff');

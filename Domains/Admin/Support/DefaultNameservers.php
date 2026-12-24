@@ -9,9 +9,9 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites, SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-/** The nameservers new domains get, chosen in Domains > Settings from the DNS templates.
+/** The nameservers new domains get, chosen in Domains > Settings from the nameserver templates.
  * Hosting-plan DNS zones are served by the hosting control panel (Plesk), provisioned by the hosting server
- * extension and never seen by this extension. DNS templates only name those nameservers.
+ * extension and never seen by this extension. Nameserver templates only name those nameservers.
  * Registrar DNS (Enom DNS, NameSilo DNSOwl) is used only while a domain points at the registrar's nameservers
  * and stops when the domain transfers out. */
 final class DefaultNameservers
@@ -55,11 +55,11 @@ final class DefaultNameservers
                         $hosts=$options[$component->getState()]['hosts']??[];
                         return $hosts===[]?null:new \Illuminate\Support\HtmlString(implode('<br>',array_map('e',[...$hosts,...(self::testNames($hosts)?['(test names, not for real domains)']:[])])));
                     },
-                    !Staff::can(DnsTemplateWrites::MANAGE)=>'Ask staff who manage DNS templates to add or enable a compatible template.',
-                    !DnsTemplate::query()->exists()=>new \Illuminate\Support\HtmlString('Add a template in '.\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestLink(\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource::getUrl('index'),'DNS templates').' first.'),
-                    default=>'Enable a DNS template with at least two nameservers or edit one to meet the registrar requirements.',
+                    !Staff::can(DnsTemplateWrites::MANAGE)=>'Ask staff who manage nameserver templates to add or enable a compatible template.',
+                    !DnsTemplate::query()->exists()=>new \Illuminate\Support\HtmlString('Add a template in '.\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestLink(\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource::getUrl('index'),'Nameserver templates').' first.'),
+                    default=>'Enable a nameserver template with at least two nameservers or edit one to meet the registrar requirements.',
                 };
-                return [Select::make('profile')->label('DNS template')->required()
+                return [Select::make('profile')->label('Nameserver template')->required()
                     ->default(fn()=>SiteDnsDefault::profile()?->id)->options(array_map(fn($option)=>$option['name'],$options))->live()->helperText($help)];
             })
             ->visible(fn()=>Staff::canEditDefaultDns())->action(function(array $data,Action $action):void {

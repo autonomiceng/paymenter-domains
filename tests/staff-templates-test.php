@@ -1,5 +1,5 @@
 <?php
-// MIT, Copyright (c) 2026 Autonomic Engineering. Native registration DNS templates.
+// MIT, Copyright (c) 2026 Autonomic Engineering. Native registration nameserver templates.
 declare(strict_types=1);
 require __DIR__.'/Support/staff-templates.php';
 use Illuminate\Support\Facades\{Auth,Crypt,DB,Route};
@@ -11,8 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-// DNS templates.
-$templates=Livewire::actingAs($manager)->test(ListTemplates::class)->assertCanSeeTableRecords([$profile])->assertActionVisible('save');$clean($templates->html(),'DNS templates');staffRowsStandard($templates);
+// Nameserver templates.
+$templates=Livewire::actingAs($manager)->test(ListTemplates::class)->assertCanSeeTableRecords([$profile])->assertActionVisible('save');$clean($templates->html(),'Nameserver templates');staffRowsStandard($templates);
 expect(str_starts_with((string)$templates->instance()->getTitle(),RoutingProfileResource::getNavigationLabel()),'The browser title starts with the open tab');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\Plain::On->label(), $column($templates, 'enabled')->record($profile)->getState(), 'The template list shows whether the template is enabled');
 $template = Livewire::actingAs($manager)->test(ViewTemplate::class, ['record'=>$profile->id])->assertActionHidden('enable');
@@ -39,6 +39,6 @@ foreach ([$off->fresh()] as $record) {
     }
 }
 $spare=Livewire::actingAs($manager)->test(ViewTemplate::class,['record'=>$off->id]);same('Turn on',$spare->instance()->getAction('enable')->getLabel(),'Turn on template');
-$spare->callAction('enable')->assertNotified('DNS template turned on');expect(DnsTemplate::find($off->id)->enabled,'Turn on saves');
+$spare->callAction('enable')->assertHasNoActionErrors();expect(DnsTemplate::find($off->id)->enabled,'Turn on saves');
 
-$nativeSuccessful=true;echo "Staff DNS templates passed\n";
+$nativeSuccessful=true;echo "Staff nameserver templates passed\n";

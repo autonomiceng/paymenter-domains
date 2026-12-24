@@ -17,10 +17,10 @@ $resources=[TldResource::class,RoutingProfileResource::class,\App\Admin\Resource
 Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($resources,$pages,$panel){foreach([...$resources,...$pages] as$r){$r::registerRoutes($panel);}});app('router')->getRoutes()->refreshNameLookups();
 
 // Three pages in one Domains group, in the planned order: Domains, TLDs & pricing, Settings. Registrar requests is a tab of
-// Domains; Registrars and DNS templates are tabs of Settings. Every other page leaves the menu but keeps its route.
+// Domains; Registrars and nameserver templates are tabs of Settings. Every other page leaves the menu but keeps its route.
 $all=[DomainResource::class,OperationResource::class,TldResource::class,RegistrarSetup::class,RoutingProfileResource::class,
     RegistrarAccount::class,RegistrarBalances::class,DomainSettings::class,DnsResolver::class];
-same([DomainResource::class,TldResource::class,DomainSettings::class],array_values(array_filter($all,fn($c)=>$c::shouldRegisterNavigation())),'Registrars, requests and DNS templates have no menu item of their own');
+same([DomainResource::class,TldResource::class,DomainSettings::class],array_values(array_filter($all,fn($c)=>$c::shouldRegisterNavigation())),'Registrars, requests and nameserver templates have no menu item of their own');
 $menu=array_values(array_filter($all,fn($c)=>$c::shouldRegisterNavigation()));usort($menu,fn($a,$b)=>[$a::getNavigationSort()??PHP_INT_MAX]<=>[$b::getNavigationSort()??PHP_INT_MAX]);
 same([DomainResource::class,TldResource::class,DomainSettings::class],$menu,'Three staff pages in order');
 foreach($menu as $c){same('Domains',$c::getNavigationGroup(),'One Domains group: '.$c);}
@@ -28,7 +28,7 @@ foreach($menu as $c){same('Domains',$c::getNavigationGroup(),'One Domains group:
 foreach(array_filter($all,fn($c)=>is_subclass_of($c,\Filament\Resources\Resource::class)) as $c){same($c::getNavigationLabel(),$c::getBreadcrumb(),'Sentence-case breadcrumb: '.$c);}
 same(count($menu),count(array_unique(array_map(fn($c)=>$c::getNavigationIcon(),$menu))),'Each staff page has its own icon');
 // Current staff page addresses.
-same(['domains','registrar-requests','tlds','registrars','dns-templates','domain-settings','dns-resolver'],
+same(['domains','registrar-requests','tlds','registrars','nameserver-templates','domain-settings','dns-resolver'],
     [DomainResource::getSlug(),OperationResource::getSlug(),TldResource::getSlug(),RegistrarSetup::getSlug(),RoutingProfileResource::getSlug(),DomainSettings::getSlug(),DnsResolver::getSlug()],'Slugs name their pages');
 Auth::setUser(staffUser([Staff::VIEW,Staff::COSTS]));
 same(2,count(\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffTabs::tldCatalogue('All TLDs',[])),'Pricing has two views');
@@ -43,7 +43,7 @@ Livewire::actingAs(staffUser([Staff::VIEW]))->test(DnsResolver::class)->assertRe
 // marks its own tab, so a reload or a bookmark lands on the same tab. Shared rules opens first under Settings.
 $tabs=fn($page)=>array_map(fn(NavigationItem $i)=>[$i->getUrl(),$i->isActive()],$page->instance()->getSubNavigation());
 $areas=['domains'=>[DomainResource::getUrl('index'),OperationResource::getUrl('index')],'settings'=>[DomainSettings::getUrl(),RegistrarSetup::getUrl(),RoutingProfileResource::getUrl('index')]];
-same(['/admin/domains','/admin/registrar-requests','/admin/domain-settings','/admin/registrars','/admin/dns-templates'],array_map(fn($u)=>parse_url($u,PHP_URL_PATH),array_merge(...array_values($areas))),'Tab URLs name their tabs');
+same(['/admin/domains','/admin/registrar-requests','/admin/domain-settings','/admin/registrars','/admin/nameserver-templates'],array_map(fn($u)=>parse_url($u,PHP_URL_PATH),array_merge(...array_values($areas))),'Tab URLs name their tabs');
 same($areas['settings'][0],DomainSettings::getNavigationUrl(),'The Settings menu item opens the shared rules');
 $open=[[\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains::class,'domains',0],[OperationResource\Pages\ListOperations::class,'domains',1],
     [DomainSettings::class,'settings',0],[RegistrarSetup::class,'settings',1],[RoutingProfileResource\Pages\ListConfiguration::class,'settings',2]];
@@ -64,7 +64,7 @@ expect($marked(DomainResource::class,OperationResource::getRouteBaseName().'.ind
 foreach([RegistrarSetup::getRouteName(),RegistrarAccount::getRouteName(),RoutingProfileResource::getRouteBaseName().'.view'] as $route){expect($marked(DomainSettings::class,$route)&&!$marked(DomainResource::class,$route),'Settings menu follows its tabs: '.$route);}
 // Permissions stay per tab: staff who can't read DNS settings see Shared rules and Registrars, and no resolver there.
 $plain=staffUser([Staff::VIEW]);
-same([[$areas['settings'][0],true],[$areas['settings'][1],false]],$tabs(Livewire::actingAs($plain)->test(DomainSettings::class)),'No DNS rights, no DNS templates tab');
+same([[$areas['settings'][0],true],[$areas['settings'][1],false]],$tabs(Livewire::actingAs($plain)->test(DomainSettings::class)),'No DNS rights, no nameserver templates tab');
 same(null,panelRowText(Livewire::actingAs($plain)->test(DomainSettings::class)->html(),'DNS resolver'),'No DNS rights, no resolver row');
 $settings=app(DnsResolverSettings::class);$edit=siteAction('resolver');
 $tab=Livewire::actingAs($manager)->test(DomainSettings::class)->assertSuccessful();

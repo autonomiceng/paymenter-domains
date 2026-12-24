@@ -22,7 +22,7 @@ trait BuildsList
     /** @return list<Filter> */
     protected function filters(): array { return []; }
     /** One short line for a list that never had rows, then what a search or filter that hid every row says:
-     * ['No DNS templates', 'No DNS templates match']. Without the second, the list type's own line shows. The next step
+     * ['No nameserver templates', 'No nameserver templates match']. Without the second, the list type's own line shows. The next step
      * is emptyAction(), never a line. @return array{0:string,1?:string} */
     abstract protected function emptyLine(): array;
     /** Native bulk actions on the rows staff tick. Each checks its own permission when it runs. @return list<BulkAction> */

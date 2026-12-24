@@ -44,7 +44,7 @@ final class StaffSettingsReview
     { $this->input['rows']=$rows; $this->input['changes']=array_fill_keys(array_keys($rows),true); $this->input['rule_changed']=$defaultsChanged; }
     public function __construct(public readonly int $actorId,public readonly int $serverId,public readonly ?int $tldId,
         public readonly string $action,private readonly string $ticket,public readonly string $reason,private readonly ?\Closure $current=null) {}
-    /** Syncing prices, saving the TLDs for sale, DNS template selection and testing the connection ask no reason; the audit still records who, when and what. */
+    /** Syncing prices, saving the TLDs for sale, nameserver template selection and testing the connection ask no reason; the audit still records who, when and what. */
     public const NO_REASON=['registrar_privacy','import','acceptance','probe'];
     /** Saving these publishes prices, so they also need the publish permission. */
     public const PUBLISHES=['override','remove_override','default_pricing'];

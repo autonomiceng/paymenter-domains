@@ -346,7 +346,7 @@ case 'registrar terms':
     $next='Ask the registrar to confirm terms for .com.';break;
 case 'registrar requirements':
     $facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;$facts['terms']['transfer']=[]; /* Transfers don't need nameservers; without them registration is the sale. */DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
-    // Without site default nameservers the step names the DNS template fix; the TLD page repeats it.
+    // Without site default nameservers the step names the nameserver template fix; the TLD page repeats it.
     $next=null;$open='tld';
     $url=$detailUrl;break;
 case 'price choice':

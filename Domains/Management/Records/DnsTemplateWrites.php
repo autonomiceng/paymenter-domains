@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
-/** Revision-checked DNS template edits and replay protection. */
+/** Revision-checked nameserver template edits and replay protection. */
 final class DnsTemplateWrites
 {
     public const VIEW='admin.domains.dns.view',MANAGE='admin.domains.dns.manage';
@@ -80,7 +80,7 @@ final class DnsTemplateWrites
     {
         $key=self::nameKey($name);
         foreach(DnsTemplate::when($except,fn($q)=>$q->whereKeyNot($except))->when($lock,fn($q)=>$q->lockForUpdate())->pluck('name') as $other){
-            if(self::nameKey((string)$other)===$key){throw new \DomainException('A DNS template named "'.trim($name).'" already exists. Choose another name.');}
+            if(self::nameKey((string)$other)===$key){throw new \DomainException('A nameserver template named "'.trim($name).'" already exists. Choose another name.');}
         }
     }
     private static function nameKey(string $name): string

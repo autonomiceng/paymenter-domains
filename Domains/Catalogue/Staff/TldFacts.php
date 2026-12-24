@@ -194,7 +194,7 @@ final class TldFacts
     {
         return $reason!==null&&collect(self::UNSUPPORTED)->contains(fn(string $cause)=>in_array($reason,[self::unmet($cause),self::unmet($cause,true)],true));
     }
-    /** A stated nameserver requirement blocks only while new domains have no nameservers to send: the fix is the DNS template. */
+    /** A stated nameserver requirement blocks only while new domains have no nameservers to send: the fix is the nameserver template. */
     public static function needsNameservers(?string $reason): bool
     {return self::unsupported($reason)&&str_ends_with((string)$reason,' '.self::UNSUPPORTED[1]);}
     /** Change registrar needs both rights, so registrar hints name it only to staff who can use it. */

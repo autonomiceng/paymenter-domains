@@ -17,8 +17,8 @@ final class Staff
     {
         $permissions = [\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::MANAGE=>'Change default nameservers',\Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionPaymentReviews::PERMISSION => 'Review late domain payments', self::ADOPT => 'Import domains', \Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement::PERMISSION => 'Retire unpaid domain orders', self::ADOPT_PREVIEW => 'Preview domain import', self::VIEW => 'View domains', self::COSTS => 'View domain costs',
             self::METADATA => 'View domain secret metadata', self::POLICY => 'Manage domain policy',
-            'admin.domains.dns.view' => 'View DNS templates and resolver settings',
-            'admin.domains.dns.manage' => 'Manage DNS templates and resolver settings',
+            'admin.domains.dns.view' => 'View nameserver templates and resolver settings',
+            'admin.domains.dns.manage' => 'Manage nameserver templates and resolver settings',
             'admin.domains.manage' => 'Manage domain operations', 'admin.domains.fund' => 'Fund domain renewals',
             \Paymenter\Extensions\Servers\Domains\Holding\Retention\HoldingDeparture::PERMISSION => 'Confirm domains transferred away'];
         foreach(\Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview::ACTIONS as $action=>$label){

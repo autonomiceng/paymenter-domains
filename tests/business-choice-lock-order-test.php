@@ -27,7 +27,7 @@ app()->forgetScopedInstances();
 $queries=[];$record=true;
 BusinessSetting::value(SettingsInventory::INVOICE_DAYS);
 BusinessSetting::value(SettingsInventory::PRICE_AGE);
-same((string)$profile->id,BusinessSetting::value(SiteDnsDefault::KEY),'The page reads the selected DNS template');
+same((string)$profile->id,BusinessSetting::value(SiteDnsDefault::KEY),'The page reads the selected nameserver template');
 BusinessSetting::stamp();
 $record=false;
 same(1,count(array_filter($queries,static fn($q)=>str_contains($q[0],'domains_business_choices'))),'A page reads all site rules and the pricing stamp together');
