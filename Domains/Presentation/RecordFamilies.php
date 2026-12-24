@@ -79,8 +79,8 @@ final class RecordFamilies
     {
         $state=$row['state']; $kind=$row['kind']??null; $day=static fn(string $at)=>Fact::date(strtotime($at),$reader); $own=static fn(?string $at)=>$at&&!in_array($day($at),array_map($day,array_filter($shown)));
         $note=($row[$reader===Reader::Staff?'staff':'customer']??'')?:null;
-        // Records kept elsewhere: the customer reads who runs the DNS, staff where to change them.
-        if ($state==='unsupported'&&(isset($row['hosting'])||$reader===Reader::Customer&&in_array($row['host']??null,['ours','other'],true))) { return Value::fact(Fact::lines([$note])); }
+        // Records kept elsewhere: the customer reads who runs the DNS, staff where to change them. A site without a name has no word for it.
+        if ($note!==null&&$state==='unsupported'&&(isset($row['hosting'])||$reader===Reader::Customer&&in_array($row['host']??null,['ours','other'],true))) { return Value::fact(Fact::lines([$note])); }
         if ($state==='unsupported') { return Value::state(State::NotSupported,$reader,$note); }
         if ($row['read_failed']??false) {
             $proof=$row['confirmed']??null;
