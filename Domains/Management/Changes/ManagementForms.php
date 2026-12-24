@@ -43,7 +43,7 @@ final readonly class ManagementForms
         }
         $payload=match($action) {
             'forwarding'=>['before'=>$row['state'],'target'=>($p['stop']??null)==='1'?false:($p['target']??null)],
-            'nameservers'=>OwnerNameservers::change($d,$p),
+            'nameservers'=>OwnerNameservers::change($d,$p,glue:(int)$actor->id===(int)$d->user_id),
             'lock'=>['locked'=>match($p['locked']??null){'1'=>true,'0'=>false,default=>throw new \DomainException}],
             'contacts','contact_profile'=>['role'=>$p['role']??'all','contact'=>$p['contact']??[]],
             'dns','srv'=>OwnerRecords::replacement($d,$action,$p),

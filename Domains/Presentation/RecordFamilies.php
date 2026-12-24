@@ -7,7 +7,7 @@ use App\Models\Service;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementNameservers,ManagementProgress};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles,RegistrarRegistry};
@@ -23,13 +23,15 @@ final class RecordFamilies
     public const SUSPENDED='Hosting suspended';
     /** Beside each place on the DNS records row: whether its records answer for the domain. */
     public const IN_USE='In use', NOT_IN_USE='Not in use';
+    /** Nameservers that are neither ours nor the registrar's, on that row and in the nameserver editor. */
+    public const OTHER='Another provider';
     /** The registrar keeps SRV records apart and that list is unread, so nobody knows how many DNS records there are. */
     public static function srvUnread(string $registrar,?array $srv): bool { return $srv===null&&(Profiles::of($registrar)?->separateSrv??true); }
     public static function owner(OwnedDomain $page,array $facts): OwnedDomain
     {
         $management=$page->management;$had=[];
-        // While others answer, the registrar's list is only saved. Its line on the DNS records row keeps the page and the count, which the nameserver editor repeats before a switch. An unread SRV list leaves no count.
-        $idle=($management['dns']['saved']??false)&&isset($management['dns']['records'])?['url'=>$management['dns']['url'],'count'=>self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)?null
+        // While others answer, the registrar's list is only saved. Its line on the DNS records row keeps the page, whether that page can edit, and the count, which the nameserver editor repeats before a switch. An unread SRV list leaves no count.
+        $idle=($management['dns']['saved']??false)&&isset($management['dns']['records'])?['url'=>$management['dns']['url'],'edit'=>empty($management['dns']['blocked'])&&isset($management['dns']['actions']['dns']),'count'=>self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)?null
             :count($management['dns']['records'])+count($management['dns']['fixed'])+count($management['srv']['records']??[])]:null;
         if ($management['dns']['saved']??false) { unset($management['dns'],$management['srv']); }
         foreach($facts['rows'] as $family){$key=$family['kind'];
@@ -111,7 +113,7 @@ final class RecordFamilies
             };
             return Value::fact(Fact::lines($items),$at?'Last confirmed':null,$at);
         }
-        if ($state==='complete') { return Value::fact(Fact::names([$row['counted']])); }
+        if ($state==='complete') { return Value::fact(isset($row['hosts'][0])&&$kind==='nameservers'?Fact::lines($row['hosts']):Fact::names([$row['counted']])); }
         if ($row['limited']??false) {
             $items=$dates=[];
             foreach ($row['known_glue'] as $host=>$ip) {
@@ -151,7 +153,7 @@ final class RecordFamilies
     {
         if ($host===null) { return []; }
         $ours=in_array($host,['ours','hosting'],true);
-        $names=array_filter(['other'=>$host==='other'?'Another provider':'','ours'=>$ours||$hosted?CompanyLabels::company():'','registrar'=>$registrar]);
+        $names=array_filter(['other'=>$host==='other'?self::OTHER:'','ours'=>$ours||$hosted?CompanyLabels::company():'','registrar'=>$registrar]);
         if ($host==='registrar') { $names=['registrar'=>$registrar]+$names; }
         return array_map(static fn(string $key,string $name):array=>['key'=>$key,'name'=>$name,'in_use'=>$key===($ours?'ours':$host)],array_keys($names),$names);
     }
@@ -227,6 +229,8 @@ final class RecordFamilies
             foreach(['dns','srv'] as $kind){$status['families'][$kind]=['expectation'=>'unsupported','state'=>'unknown','records'=>[],'last_good'=>null]+$status['families'][$kind];}
         }
         $outside=$status['families']['dns']['expectation']==='unsupported';
+        // While a nameserver change is on its way nobody knows who answers, so neither page names a place or opens one.
+        $moving=ManagementProgress::for($d)['nameservers']['pending']??false;
         $rows=[];
         foreach(['settings'=>['nameservers'=>'Nameservers','contacts'=>'Contacts','flags'=>'Domain settings'],'families'=>['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DS records','glue'=>'Glue records']] as $group=>$labels){
             foreach($labels as $kind=>$label){$f=$status[$group][$kind];$state=$f['expectation']==='unsupported'?'unsupported':$f['state'];
@@ -241,10 +245,11 @@ final class RecordFamilies
                 $note=$kind==='dns'&&$outside&&in_array($host,[null,'registrar'],true)?'Ask your DNS host for these records.':'';
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
-                    ...($kind==='dns'?['host'=>$host,'places'=>self::places($host,self::serves($hosting),ManagementNameservers::registrar($d)),'hosting'=>$hosting?->id,'suspended'=>$hosting?->status===Service::STATUS_SUSPENDED,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),'note'=>$note];
+                    ...($kind==='dns'?['host'=>$host,'moving'=>$moving,'places'=>$moving?[]:self::places($host,self::serves($hosting),ManagementNameservers::registrar($d)),'hosting'=>$hosting?->id,'suspended'=>$hosting?->status===Service::STATUS_SUSPENDED,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),'note'=>$note];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}
                 if($kind==='glue'){ $rows[$index]['hosts']=array_keys($f['records']??[]); }
+                if($kind==='nameservers'){ $rows[$index]['hosts']=$f['facts']['nameservers']??[]; }
                 if($limited){
                     $rows[$index]+=['limited'=>true,'known_glue'=>$f['records']];
                     if(!$failed){$rows[$index]['confirmed']=ReadProjection::confirmed($d,$now,$reads)['glue']??null;}

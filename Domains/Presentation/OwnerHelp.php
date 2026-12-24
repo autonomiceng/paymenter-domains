@@ -11,7 +11,7 @@ final class OwnerHelp
     public const SECTIONS=['nameservers'=>'nameservers','dns'=>'dns-records','glue'=>'glue-records','auto-renew'=>'auto-renew','contacts'=>'contacts','privacy'=>'privacy','ds'=>'dnssec','lock'=>'transfer-lock','auth_code_email'=>'transfer-code'];
     // One short line per popover: what the setting is, and when you would touch it. The help page has the full text.
     public const SUMMARIES=[
-        'nameservers'=>'Nameservers answer DNS queries for your domain. Change them when you switch DNS providers.',
+        'nameservers'=>'Nameservers determine which DNS records your domain uses. Change them when switching providers.',
         'dns-records'=>'DNS records connect your domain to your website, email and other services. Only the provider marked “In use” answers for your domain.',
         'glue-records'=>'Glue records give the IP addresses of nameservers under your domain, like ns1.example.com.',
         'auto-renew'=>'We send a renewal invoice before expiry and renew your domain after payment.',

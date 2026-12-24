@@ -157,7 +157,7 @@ foreach(['lock'=>'transfer-lock','auth_code_email'=>'transfer-code']as$id=>$anch
 }
 // The DNS records row lists each place that keeps records, the one in use first, with its own button: the registrar's editor, the hosting's control panel or the suspended service, and support for our own nameservers without hosting.
 $families=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::class;$to=\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl();
-$elsewhere=static fn(string $host,bool $hosted=false,array $more=[],array $family=[])=>$more+['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'idle'=>['url'=>'/domains/1/dns','count'=>1],
+$elsewhere=static fn(string $host,bool $hosted=false,array $more=[],array $family=[])=>$more+['label'=>'DNS records','url'=>null,'actions'=>[],'family_only'=>true,'idle'=>['url'=>'/domains/1/dns','edit'=>true,'count'=>1],
     'family'=>$family+['kind'=>'dns','state'=>'unsupported','host'=>$host,'places'=>$families::places($host,$hosted,'Enom'),'read_failed'=>false]];
 $panel=['panel'=>['url'=>'/panel','label'=>'Synthetic panel','external'=>true]];$unused=['registrar',false,['/domains/1/dns']];
 foreach([
@@ -192,7 +192,7 @@ config(['settings.tickets_disabled'=>false,'domains.support_url'=>null]);expect(
 $have=$management();$have['dns']=$elsewhere('other');$have['ds']['actions']=[];
 // A nameserver change on its way: nobody knows yet who answers, whoever answered before.
 foreach([$management(),$have,array_replace_recursive($have,['dns'=>['family_only'=>false]])] as $was){
-    $dnsRow=$read($domain(['registrar'=>'Enom','management'=>array_replace_recursive($was,['nameservers'=>['progress'=>['id'=>9,'pending'=>true,'text'=>'Sending']]])]))['dns'];
+    $dnsRow=$read($domain(['registrar'=>'Enom','management'=>array_replace_recursive([...$was,'dns'=>[...$was['dns'],'family'=>['places'=>[],'moving'=>true]+($was['dns']['family']??['kind'=>'dns','state'=>'complete'])]],['nameservers'=>['progress'=>['id'=>9,'pending'=>true,'text'=>'Sending']]])]))['dns'];
     same([null,\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->value,[],[]],[$dnsRow['opens'],$dnsRow['state'],$dnsRow['links'],$dnsRow['places']],'The DNS records row waits for a nameserver change');
 }
 // The nameserver editor offers the site's set, this registrar's own and Custom, with the one in use chosen and no link that leaves it. A set that would replace the records in use says what the switch costs: the registrar's counts the records it keeps.
@@ -201,6 +201,8 @@ foreach([0,1,5] as $kept){foreach([true,false] as $idle){
     $have=$management(['nameservers'=>['own'=>$own,'inUse'=>$idle?'site':'registrar'],'dns'=>['saved'=>$idle,'fixed'=>[]]]);$have['dns']['records']=array_fill(0,$kept,['name'=>'@','type'=>'A','address'=>'192.0.2.1']);
     $host=$idle?'ours':'registrar';$row=['kind'=>'dns','label'=>'DNS records','state'=>$idle?'unsupported':'complete','host'=>$host,'places'=>$families::places($host,false,'Enom')];
     $owned=$families::owner($domain(['registrar'=>'Enom','management'=>$have]),['rows'=>[$row],'registrar_key'=>'namesilo','notice'=>null,'last_complete_at'=>null,'current_read'=>false]);
+    if($idle){$held=$have;$held['dns']['actions']=[];$held=$families::owner($domain(['registrar'=>'Enom','management'=>$held]),['rows'=>[$row],'registrar_key'=>'namesilo','notice'=>null,'last_complete_at'=>null,'current_read'=>false]);
+        same([true,false],[$owned->management['dns']['idle']['edit'],$held->management['dns']['idle']['edit']],'A saved list opens for editing only while its page can save');}
     $html=$render($owned,$summary($owned));$nsEditor=storefrontDom($html);$choice=$nsEditor->query('//dialog[@id="edit-nameservers"]//form')->item(0);
     $cost=static fn(string $set):?string=>$nsEditor->query('.//*[@data-set-cost="'.$set.'"]',$choice)->item(0)?->textContent;
     same([$idle?$kept:null,$idle,0,$idle?'site':'registrar'],[$cost('registrar')===null?null:(int)preg_replace('/\D+/','',$cost('registrar')),$cost('site')===null,$nsEditor->query('.//fieldset//a',$choice)->length,$nsEditor->query('.//input[@name="set"][@checked]/@value',$choice)->item(0)->value],'The registrar choice counts '.$kept.' records, '.($idle?'saved':'in use'));

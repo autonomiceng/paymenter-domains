@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Contacts\{ContactDetails, Co
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{LoginRefused, ReadDeferred, RegistrarDown};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{
-    DomainManagement, ManagementForms, ManagementProgress, OwnerFormStale, OwnerFormValidation,
+    DomainManagement, ManagementForms, ManagementProgress, OwnerFormStale, OwnerFormValidation, OwnerNameservers,
 };
 use Paymenter\Extensions\Servers\Domains\Presentation\{DnsPage,DsState};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, DomainNotices};
@@ -99,8 +99,9 @@ final class DomainEditActions
     private static function nameservers(Domain $d, array $m): Action
     {
         return self::edit($d,'nameservers','Change','Change nameservers?',[
-            Textarea::make('nameservers')->label('Nameservers')->rows(4)
-                ->helperText('2 to '.$m['max'].', like ns1.example.com.'.($m['defaults']?'':' '.\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::MISSING))
+            Textarea::make('nameservers')->label('Nameservers')->rows(4)->live(debounce:500)
+                ->helperText(fn(Get $get)=>'2 to '.$m['max'].', like ns1.example.com.'.($m['defaults']?'':' '.\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::MISSING)
+                    .(($m['glueByHost']??false)&&OwnerNameservers::under($d->domain,$get('nameservers'))?' '.OwnerNameservers::GLUE_FIRST:''))
                 ->hintActions($m['defaults']?[Action::make('fill_site_default_nameservers')->label('Use site default nameservers')
                     ->action(fn(Set $set)=>$set('nameservers',implode("\n",$m['defaultServers'])))]:[])],
             fn(array $data)=>['nameservers'=>(string)($data['nameservers']??'')],

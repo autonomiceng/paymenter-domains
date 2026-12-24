@@ -57,8 +57,12 @@ final class OwnerNameservers
         $wait=DsState::nameserversWait($d);
         return $wait===null||$wait===false&&!Profiles::of($d->registrar_key)?->hostsDns($servers)?null:['kind'=>'ds','wait'=>$wait];
     }
-    /** The nameservers a form asks for: the typed ones, or the registrar's own. The set already in use is refused, so nothing is sent for it. */
-    public static function change(Domain $d,#[\SensitiveParameter] array $p): array
+    /** Whether a typed list names a host under the domain, which needs a glue record (GLUE_FIRST). */
+    public static function under(string $domain,?string $text): bool
+    { return array_filter(self::lines($text),static fn(string $host):bool=>str_ends_with(strtolower(rtrim($host,'.')),'.'.$domain))!==[]; }
+    /** The nameservers a form asks for: the typed ones, or the registrar's own. The set already in use is refused, so nothing is sent for it.
+     * $glue: whether to refuse a host without a glue record. Staff have no place to add one, so the registrar answers them. */
+    public static function change(Domain $d,#[\SensitiveParameter] array $p,bool $glue=true): array
     {
         $profile=Profiles::of($d->registrar_key); $own=($p['set']??null)==='registrar';
         $servers=$own?($profile?->nameservers??Profiles::FALLBACK_HOSTS):self::parse($p['nameservers']??null,false,$d->registrar_key);
@@ -67,7 +71,7 @@ final class OwnerNameservers
         if ($refusal=self::refusal($d,$servers)) { throw new OwnerFormValidation(['nameservers'],$refusal); }
         // A nameserver under this domain answers only once the registry has its glue record. A registrar whose full list we read refuses a host without one; elsewhere the confirm step says GLUE_FIRST.
         $inside=array_filter($servers,static fn(string $host):bool=>str_ends_with($host,'.'.$d->domain));
-        if ($inside&&!$profile?->glueByHost&&(ObservationRecords::current($d)['families']['glue']['state']??null)==='complete'
+        if ($glue&&$inside&&!$profile?->glueByHost&&(ObservationRecords::current($d)['families']['glue']['state']??null)==='complete'
             &&($bare=array_values(array_diff($inside,array_column(OwnerRecords::forDomain($d)['glue'],'host'))))) { throw new OwnerFormValidation(['nameservers'],['kind'=>'glue','hosts'=>$bare]); }
         return $own&&$profile?->resetToDefault?['nameservers'=>[],'use_default'=>true]:['nameservers'=>$servers];
     }

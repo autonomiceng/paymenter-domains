@@ -596,6 +596,7 @@ class ViewDomain extends RecordDetailPage
     /** A family row: the saved value with the family's read state under it when the read is not complete. */
     private function familyRow(array $family, ?array $fact, array $side): Row
     {
+        if ($family['moving']??false) { return DomainRows::row($family['label'],['value'=>Value::state(State::Checking,Reader::Staff)])->named('dns'); }
         // With nothing saved yet, a read on its way says Checking, as the customer's row does. Saved data that can't be read keeps its next step, and a change that failed keeps its text.
         $checking=in_array($fact['value']??null,[null,\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ],true)&&!in_array($fact['sub']??null,[DomainDecisions::CHECK_KEY,DomainDecisions::LATER],true)&&empty($fact['stopped'])&&DomainRows::family($family)->waits();
         // DNS records have a line per place (RecordFamilies::lines), as the customer's row has. The registrar's line counts what it keeps unused while that count is current, and its Edit says where. A fact without a count says why under its name. A domain we are checking keeps its own words.
@@ -609,7 +610,6 @@ class ViewDomain extends RecordDetailPage
             }
             return $this->row($family['label'],['value'=>DomainRows::family($family,$this->shownReads()),'progress'=>$fact['progress']??null,'unused'=>$unused,'lines'=>$lines],$side);
         }
-        if ($family['label']==='DS records'&&is_string($fact['value'])&&$fact['value']!==\Paymenter\Extensions\Servers\Domains\Presentation\Missing::NOT_READ) { $fact['value']='DNSSEC: '.$fact['value']; }
         if ($family['kind']==='dns'&&$family['state']==='complete') { $fact['asOf']=$family['at']; }
         if (($fact['asOf']??null)===$this->familyState()['at']) { unset($fact['asOf']); }
         if ($family['limited']??false) { return $this->row($family['label'],[...$fact,'value'=>DomainRows::family($family,$this->shownReads())],$side); }
@@ -637,7 +637,7 @@ class ViewDomain extends RecordDetailPage
     public static function blockedLabel(string $label, array $fact): string
     { return match ($label) { 'Transfer lock'=>DomainEditActions::lockLabel(['On'=>true,'Off'=>false][$fact['value']]??null),'Email auth code'=>'Email code',default=>'Edit' }; }
     /** Row keys whose words differ on the page: they read as the customer's rows do. */
-    private const SHOWN=['Renewal'=>'Auto-renew','Email auth code'=>'Auth code'];
+    private const SHOWN=['DS records'=>'DNSSEC','Renewal'=>'Auto-renew','Email auth code'=>'Auth code'];
     private function row(string $label, array $fact, array $side): Row
     {
         $waiting=$fact['progress']['waiting']??false;
@@ -653,12 +653,12 @@ class ViewDomain extends RecordDetailPage
             $inventory=RecordFamilies::dnsInventory($section,$proof['srv']['value']??[]);
             if ($inventory) {
                 $reason=$this->departureSuspected()?'No longer in this registrar account':null;
-                $count=count($inventory);$unused=$fact['unused']??false;
-                if ($reason!==null&&!$unused) {
+                $count=count($inventory);
+                if ($reason!==null&&!($fact['unused']??false)) {
                     $line=$count.($count===1?' record':' records').' · '.$reason;$old=$fact['value'];
                     $fact['value']=$old instanceof Value?Value::fact(Fact::words($line),$old->sub,$old->subAt):$line;
                 }
-                $view=Sheet::button(Action::make('view_dns')->label($unused?'View saved '.($count===1?'record':'records'):'View')->extraAttributes($unused?[]:['aria-label'=>'View '.$label])->modalHeading('Last confirmed DNS records')->modalDescription($stopped)->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                $view=Sheet::button(Action::make('view_dns')->label('View')->extraAttributes(['aria-label'=>'View '.$label])->modalHeading('Last confirmed DNS records')->modalDescription($stopped)->modalSubmitAction(false)->modalCancelActionLabel('Close')
                     ->modalContent(function()use($section,$inventory){ Staff::requireView(); return view('domains::management.dns-inventory',compact('section','inventory')); }));
                 return DomainRows::row($label,$fact,[$view],besideAction:true)->named($name,'view_dns');
             }

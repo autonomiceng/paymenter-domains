@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
 use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection,ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
@@ -101,10 +101,10 @@ trait ManagementRequests
             return ManagementSequence::create($data, $driver->prerequisite($action, $clean), $plan);
         });
     }
-    /** The nameservers in use when a nameserver change is made, so history can say what it replaced and support can put them back. */
+    /** The nameservers the registrar last confirmed when a nameserver change is made, so history can say what it replaced and support can put them back. */
     private static function from(Domain $d, string $action): array
     {
-        $now = $action === 'nameservers' ? ObservationProjection::nameservers($d)?->nameservers : null;
+        $now = $action === 'nameservers' ? OwnedDomains::storedNameservers($d) : null;
         return $now ? ['from' => $now] : [];
     }
     /** A DNS or SRV save is a whole list, made before the one under way changes it, so it waits for that one. It waits for a nameserver change too, which decides whether the list is in use. Both panels ask the same before they offer an edit. */

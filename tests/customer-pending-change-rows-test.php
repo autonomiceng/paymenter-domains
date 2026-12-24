@@ -26,6 +26,11 @@ same(['nameservers'],array_keys(array_filter($during,fn($section)=>isset($sectio
 $request=Illuminate\Http\Request::create('/domains/'.$d->id); $request->setUserResolver(fn()=>$user); $request->setLaravelSession(app('request')->session());
 $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($request,$d->id)->render();
 $page=domainPage($html);
+// Nobody knows who answers while nameservers change, so neither page names a place or opens one.
+require_once __DIR__.'/Support/staff-panel.php';staffPanel();$owner=Illuminate\Support\Facades\Auth::user();
+$staffRow=domainPage(Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])->html())['dns'];
+if($owner){Illuminate\Support\Facades\Auth::setUser($owner);}
+foreach(['customer'=>$page['dns'],'staff'=>$staffRow]as$who=>$row){same([Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->value,[],[]],[$row['state'],$row['places'],$row['actions']],'The DNS records row waits for the nameserver change: '.$who);}
 // Auto-renew has a row of its own. SRV, DS, glue and privacy show only in some states (DomainSheet).
 $shown=array_values(array_diff($waiting,['auto_renew_off','srv','ds','glue','privacy']));expect($shown!==[],'Blocked rows are on the page');
 foreach ($shown as $key) { same([null,false],[$page[$key]['opens'],str_contains($page[$key]['text'],$during['nameservers']['resumes'])],'A blocked row has no button, no ticket and no line of its own: '.$key); }

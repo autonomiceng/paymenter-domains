@@ -608,8 +608,10 @@
   .domains .domains-help-btn:hover, .domains .domains-help-btn[aria-expanded="true"] { border-color: transparent; background: radial-gradient(circle, transparent 11px, var(--e-accent) 11px, var(--e-accent) 12px, transparent 12.5px); } }
 .domains .domains-help-pop { white-space: normal; display: none; box-sizing: border-box; position: absolute; z-index: 20; top: 100%; left: 0; margin-top: .375rem; inline-size: max-content; max-inline-size: min(22rem, 100%); padding: .625rem .75rem; border: 1px solid var(--e-line); border-radius: .5rem; background: var(--e-panel); color: var(--e-fg); box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / .25); font-size: .875rem; font-weight: 400; line-height: 1.375rem; }
 .domains .domains-row__a .domains-help-pop { top: calc(100% - .25rem); left: auto; right: 1.5rem; max-inline-size: min(20rem, 100% - 2rem); }
+/* Above its mark where the screen has room (client-script), so it covers none of the lines it explains. */
+.domains .domains-help[data-above] .domains-help-pop { top: auto; bottom: 100%; margin: 0 0 .375rem; }
 /* Under a slot the help opens in the page flow and moves what follows down. Its negative margin keeps the slot as wide as its value. */
-.domains .domains-slots .domains-help-pop { position: relative; top: auto; inline-size: min(22rem, 100vw - 2rem); max-inline-size: none; margin: .375rem calc(-1 * min(22rem, 100vw - 2rem)) .25rem 0; box-shadow: none; }
+.domains .domains-slots .domains-help .domains-help-pop { position: relative; inset: auto; inline-size: min(22rem, 100vw - 2rem); max-inline-size: none; margin: .375rem calc(-1 * min(22rem, 100vw - 2rem)) .25rem 0; box-shadow: none; }
 .domains .domains-help[data-open] .domains-help-pop, .domains .domains-help:not([data-ready]):is(:hover, :focus-within) .domains-help-pop { display: block; }
 @media (prefers-reduced-motion: no-preference) { .domains .domains-help[data-open] .domains-help-pop { animation: domains-confirm-in .12s ease-out; } }
 .domains .domains-help-toc { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-top: .5rem; }
@@ -720,7 +722,7 @@
 .domains .domains-places { grid-column: 2 / -1; display: grid; margin: 0; padding: 0; list-style: none; }
 .domains .domains-places > li { display: grid; grid-template-columns: minmax(0, 12.5rem) minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; min-height: 2.75rem; padding-block: .375rem; }
 .domains .domains-places > li + li { border-top: 1px dashed var(--e-line); }
-/* The Nameservers choice: each set says where its records are edited. Only the chosen one shows what it needs and what the switch costs, and a refusal always shows. */
+/* The Nameservers choice: only the chosen set shows what it needs and what the switch costs, and a refusal always shows. */
 .domains .domains-choices { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; }
 .domains .domains-choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; min-height: 2.75rem; border-top: 1px solid var(--e-line); cursor: pointer; }
 .domains .domains-choices > .domains-choice:first-of-type { border-top: 0; }
@@ -732,7 +734,7 @@
 .domains .domains-choice__more { display: grid; gap: .5rem; margin: 0 0 .75rem 1.875rem; color: var(--e-muted); font-size: .875rem; }
 .domains .domains-choice__more > [data-set-cost] { color: var(--e-fg); }
 .domains .domains-choice__more a { font-weight: 500; }
-.domains .domains-choice:not(:has(:checked)) + .domains-choice__more > :not(.domains-error, .domains-choice__where),
+.domains .domains-choice:not(:has(:checked)) + .domains-choice__more:not(:has(> .domains-error)), .domains .domains-choice:not(:has(:checked)) + .domains-choice__more > :not(.domains-error),
 .domains .domains-owner-form:has([name="set"][value="registrar"]:checked) [data-set-risk="other"], .domains .domains-owner-form:not(:has([name="set"][value="registrar"]:checked)) [data-set-risk="registrar"] { display: none; }
 .domains .domains-sub { display: block; margin-top: .1875rem; font-size: .75rem; font-weight: 400; color: var(--e-muted); }
 .domains .domains-linkbtn { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }

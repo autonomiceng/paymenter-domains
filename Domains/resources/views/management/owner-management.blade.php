@@ -51,7 +51,7 @@
 @endphp
 @continue($section === null && !($cap === 'nameservers' && $domain->syncPaused))
 <x-domains::customer.settings-row :id="$cap" :label="$label" :help="array_key_exists($cap, \Paymenter\Extensions\Servers\Domains\Presentation\OwnerHelp::SECTIONS)" :pending="!($section['progress']['unknown'] ?? false) && ($section['progress']['pending'] ?? false)" :opens="$action">
-<x-slot:status>@if (!$display && $familyLabel && !$departurePaused && !($places && $familyState === 'unsupported'))@include('domains::management.record-family-status',['family'=>$section['family']])@endif
+<x-slot:status>@if (!$display && $familyLabel && !$departurePaused && !(($places || ($section['family']['moving'] ?? false)) && $familyState === 'unsupported'))@include('domains::management.record-family-status',['family'=>$section['family']])@endif
 @if ($cap !== 'forwarding' && !$privacyUnknown && !$privacyRefused && !$departurePaused && !$met && ($section['progress'] ?? null) && !$section['progress']['pending'] && !($section['progress']['accepted'] ?? false))<span @class(['domains-sub', 'domains-tone-text-err' => ($section['progress']['tone'] ?? null) === 'err']) role="status">{{ $section['progress']['text'] }}@if ($section['progress']['support'] ?? false)@include('domains::partials.contact-support', ['before' => ' '])@endif</span>@endif</x-slot:status>
 @if ($cap === 'forwarding')
 @php
@@ -107,7 +107,7 @@
 @elseif ($departurePaused)
 <span class="domains-row__v">@if ($cap === 'nameservers')@include('domains::management.nameserver-list', ['servers' => $section['current'] ?? []])@elseif ($cap === 'contacts'){{ $domain->owner['name'] ?? 'Not read yet' }}@if ($domain->owner)<span class="domains-sub">{{ $domain->owner['email'] }}</span>@endif @elseif ($cap === 'glue')@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue])@elseif ($cap === 'auth_code_email'){{ $section['recipient'] }}@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif</span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Email code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
-@elseif ($cap === 'dns' && ($domain->management['nameservers']['progress']['pending'] ?? false))
+@elseif ($cap === 'dns' && ($section['family']['moving'] ?? false))
 {{-- A nameserver change on its way: nobody knows yet who answers, and the row opens nothing (DomainPage::sheet). --}}
 <span class="domains-row__v">{{ $value::state($st::Checking, $customer) }}</span>
 @elseif ($places && !$paused && !($section['progress']['pending'] ?? false))
@@ -162,8 +162,6 @@
     $nsValue = $confirmStep === 'nameservers' ? $retry['values']['nameservers'] : implode("\n", $currentServers);
     // The ready sets beside Custom: the site's, and this registrar's own when it has any. The set whose hosts the form holds is chosen, else the one in use.
     $sets = array_filter(['site' => $section['defaultServers'] ?? [], 'registrar' => $section['own'] ?? []]); $inUse = $section['inUse'] ?? null; $dns = $domain->management['dns'] ?? []; $idle = $dns['idle'] ?? null;
-    // Each choice says where its records are edited. The site's line holds only with hosting, whose control panel edits them.
-    $where = ['site' => isset($dns['family']['hosting']) ? 'You edit records in the control panel.' : null, 'registrar' => 'You edit records on this page.', 'custom' => 'You edit records with your DNS provider.'];
     $typed = $failed === $section['url'] && is_string(old('nameservers')) ? old('nameservers') : $nsValue;
     $chosen = array_search(preg_split('/\R/', trim($typed), -1, PREG_SPLIT_NO_EMPTY), $sets) ?: ($typed === implode("\n", $currentServers) && isset($sets[$inUse]) ? $inUse : 'custom');
 @endphp
@@ -173,15 +171,14 @@
 @if (!($section['defaults'] ?? false))<p class="domains-hint">{{ $section['defaultError'] ?? \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::MISSING }}</p>@endif
 <fieldset class="domains-choices"><legend class="domains-sr">Nameservers</legend>
 @foreach ([...array_keys($sets), 'custom'] as $set)
-<label class="domains-choice"><input type="radio" name="set" value="{{ $set }}" @checked($set === $chosen)><span class="domains-choice__n">{{ ['site' => \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company(), 'registrar' => $section['registrar'], 'custom' => 'Custom'][$set] }}</span>@if ($set === $inUse)<span class="domains-muted">In use</span>@endif</label>
+<label class="domains-choice"><input type="radio" name="set" value="{{ $set }}" @checked($set === $chosen)><span class="domains-choice__n">{{ ['site' => \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company(), 'registrar' => $section['registrar'], 'custom' => \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::OTHER][$set] }}</span>@if ($set === $inUse)<span class="domains-muted">In use</span>@endif</label>
 {{-- What the switch costs shows once its set is chosen (styles): the records in use don't move, and the registrar's own list may be empty or old. --}}
 @php($cost = $set === 'registrar' && $idle || $set === 'site' && $inUse === 'registrar')
-@if ($where[$set] || $cost || $set === 'custom')
+@if ($cost || $set === 'custom')
 <div class="domains-choice__more">
-@if ($where[$set])<span class="domains-choice__where">{{ $where[$set] }}</span>@endif
-@if ($cost)<span data-set-cost="{{ $set }}">@if (isset($idle['count']) && $set === 'registrar'){{ $section['registrar'] }} has {{ $idle['count'] ?: 'no' }} saved {{ $idle['count'] === 1 ? 'record' : 'records' }}. @endif Your current DNS records won’t transfer. Check your website and email records before switching.</span>@endif
+@if ($cost)<span data-set-cost="{{ $set }}">@if ($set === 'registrar')@isset($idle['count']){{ $idle['count'] ?: 'No' }} saved {{ $idle['count'] === 1 ? 'record' : 'records' }}. @endisset DNS records won’t transfer. {{ ($idle['count'] ?? null) === 0 ? 'Add website and email records' : 'Check your website and email records' }} at {{ $section['registrar'] }} before switching.@else Your current DNS records won’t transfer. Check your website and email records before switching.@endif</span>@endif
 @if ($set === 'custom')
-@include('domains::partials.nameservers', ['id' => 'domains-ns', 'max' => $section['max'], 'required' => false, 'useOld' => $failed === $section['url'], 'value' => $nsValue, 'placeholder' => "ns1.example.com\nns2.example.com", 'fieldLabel' => 'Custom nameservers', 'autofocus' => $chosen === 'custom', 'hint' => 'One per line, 2 to '.$section['max'].', like ns1.example.com.', 'glue' => $show.'?edit=glue-add#edit-glue-add'])
+@include('domains::partials.nameservers', ['id' => 'domains-ns', 'max' => $section['max'], 'required' => false, 'useOld' => $failed === $section['url'], 'value' => $nsValue, 'placeholder' => "ns1.example.com\nns2.example.com", 'autofocus' => $chosen === 'custom', 'hint' => 'One per line, 2 to '.$section['max'].', like ns1.example.com.', 'glue' => $show.'?edit=glue-add#edit-glue-add'])
 @endif
 </div>
 @endif
@@ -190,7 +187,7 @@
 @include('domains::management.edit-buttons', ['open' => $editOpen, 'cancel' => $show, 'label' => 'Save'])
 @include('domains::management.owner-confirm', ['id' => 'nameservers', 'open' => $confirmStep === 'nameservers', 'cancel' => $show.'?edit=nameservers#edit-nameservers', 'title' => 'Change nameservers?', 'tone' => 'primary', 'button' => 'Change nameservers',
     'facts' => [['label' => 'Current', 'value' => $currentServers], ['label' => 'New', 'slot' => 'nameservers', 'value' => preg_split('/\R/', trim($nsValue), -1, PREG_SPLIT_NO_EMPTY)]],
-    'risk' => new \Illuminate\Support\HtmlString('<span data-set-risk="other">'.e($section['risk'] ?? \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::NAMESERVERS_RISK).'</span><span data-set-risk="registrar">'.e(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::ownRisk($idle['count'] ?? null)).'</span>'.($section['glueByHost'] ?? false ? '<span data-glue-under="'.e($domain->name).'"'.(preg_match('/\.'.preg_quote($domain->name, '/').'\.?\s*$/mi', $nsValue) ? '' : ' hidden').'> '.e(\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers::GLUE_FIRST).'</span>' : ''))])
+    'risk' => new \Illuminate\Support\HtmlString('<span data-set-risk="other">'.e($section['risk'] ?? \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::NAMESERVERS_RISK).'</span><span data-set-risk="registrar">'.e(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::ownRisk($idle['count'] ?? null)).'</span>'.($section['glueByHost'] ?? false ? '<span data-glue-under="'.e($domain->name).'"'.(\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers::under($domain->name, $nsValue) ? '' : ' hidden').'> '.e(\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers::GLUE_FIRST).'</span>' : ''))])
 </form>
 @endcomponent
 @elseif ($action === 'glue' || $action === 'glue_add')

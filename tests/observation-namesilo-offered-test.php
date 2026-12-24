@@ -34,6 +34,8 @@ same(['complete','complete'],[$record['families']['dns']['state'],$record['famil
 // With the whole glue list read, a nameserver under the domain that has no glue record is refused by name. No note is needed in the warning.
 try { Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers::change($d->fresh(),['nameservers'=>'ns1.'.$d->domain."\nns2.example.net"]); throw new LogicException('Expected the glue refusal'); }
 catch (Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormValidation $refused) { same(['kind'=>'glue','hosts'=>['ns1.'.$d->domain]],(new ReflectionProperty($refused,'nameservers'))->getValue($refused),'A nameserver under the domain without a glue record is refused'); }
+same(['nameservers'=>['ns1.'.$d->domain,'ns2.example.net']],Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers::change($d->fresh(),['nameservers'=>'ns1.'.$d->domain."\nns2.example.net"],glue:false),'Staff, who have no place to add a glue record, get the registrar\'s answer');
+same([true,false],array_map(static fn(string $host)=>Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers::under($d->domain,$host."\nns2.example.net"),['NS1.'.$d->domain.'.','ns1.example.net']),'Both nameserver forms warn about glue for a host under the domain only');
 $rows=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind');
 same([['other','registrar'],State::NotSupported],[array_column(RecordFamilies::lines($rows['dns'],null),'key'),DomainRows::family($rows['srv'])->state],'External DNS has no stale record warning: its row has a line for who answers and one for the registrar');
 // The places that keep the domain's records, the one in use first. On our nameservers only the owner of the hosting service gets its action.
@@ -151,9 +153,12 @@ $sections=Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationPr
 same([1,false,false],[count(Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::forDomain($d->fresh())['dns']??[]),isset($sections['ds']['facts']['records']),Paymenter\Extensions\Servers\Domains\Presentation\DsState::nameserversWait($d->fresh())],'The list can be edited and only the switch waits');
 same(['ds','reply_code:280'],[$d->fresh()->observation['record_hold']['family']??null,$d->fresh()->observation['record_hold']['detail']??null],'The refusal is not hidden');
 $unused=$staffDns();
-same([[['other',true,[]],['registrar',false,['view_dns']]],[1],true],[$unused['places'],$unused['counts'],str_ends_with($unused['text'],' View saved record')],'A record nobody uses at the registrar is counted under the registrar\'s place, and the button on that line says it opens the saved copy');
-$savedCopy=static function(string $case)use($staffDns):void {
-    $row=$staffDns();same([[['other',true,[]],['registrar',false,['view_dns']]],[],true],[$row['places'],$row['counts'],str_ends_with($row['text'],' View saved record')],$case);
+same([[['other',true,[]],['registrar',false,['view_dns']]],[1]],$named($unused),'A record nobody uses at the registrar is counted under the registrar\'s place, and that line opens the saved copy');
+$copy=Livewire\Livewire::actingAs(staffUser([Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]))->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$d->id])
+    ->mountAction(\Filament\Actions\Testing\TestAction::make('view_dns')->schemaComponent('relationManagerTabs.sheet','content'));
+same([1,null],[storefrontDom($copy->instance()->getMountedAction()->getModalContent()->render())->query('//tr[@data-read-only]')->length,$copy->instance()->getMountedAction()->getModalSubmitAction()],'The saved copy lists its record and saves nothing');Illuminate\Support\Facades\Auth::setUser($user);
+$savedCopy=static function(string $case)use($staffDns,$named):void {
+    same([[['other',true,[]],['registrar',false,['view_dns']]],[]],$named($staffDns()),$case);
 };
 $work=HoldingObservationWork::current($d->fresh());$due=$work->value('due_at');$work->update(['due_at'=>$clock->now()->getTimestamp()-172800]);
 $savedCopy('An overdue read shows no count of its own, and the button still opens the saved copy');$work->update(['due_at'=>$due]);
