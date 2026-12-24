@@ -4,6 +4,10 @@ Importing links a domain the customer already holds at your registrar account to
 service, so it renews through Paymenter. It never buys, transfers or renews a domain, and
 it never changes past invoices.
 
+For NameSilo, check the domain's renewal price in the registrar account. If it is the standard
+price, confirm it during import or later on the domain page. Until then, no renewal invoice
+goes out. The first renewal is for one year. Enom checks the price automatically.
+
 ## Turn on imports
 
 Importing is off by default. There is no panel setting: the server administrator turns it

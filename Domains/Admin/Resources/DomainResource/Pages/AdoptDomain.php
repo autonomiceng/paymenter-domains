@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages;
 use App\Models\{Server, Service, User};
 use Filament\Actions\Action;
-use Filament\Forms\Components\{Select, TextInput, Toggle};
+use Filament\Forms\Components\{Checkbox, Select, TextInput, Toggle};
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\{Schema, Components\Section, Components\Actions};
@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, StaffTime, State};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReason;
-use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, AdoptionRefused};
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, AdoptionRefused, AdoptionRenewalEligibility};
 /** Native staff wizard. Private review facts stay in an encrypted ticket. */
 class AdoptDomain extends Page
 {
@@ -119,16 +119,18 @@ class AdoptDomain extends Page
             ->disabled(fn () => !$this->confirmable())->modalHeading(fn () => 'Import '.($this->target['name'] ?? 'domain').' for '.$this->customerLabel())->modalSubmitActionLabel('Confirm import')
             ->modalDescription(function (): string {
                 $facts = $this->review['details'] ?? [];
-                return 'Customer #'.$this->target['customer'].', Service #'.$this->target['service'].', Account #'.$this->target['account']
+                return 'Service #'.$this->target['service'].', Account #'.$this->target['account']
                     .'. Expiry: '.self::when($facts['expiry'] ?? null, text: true).'. Annual charge: '.(($charge = Fact::money($facts['annual_charge'] ?? null)?->text) === null ? 'Unconfirmed' : $charge.' including tax').'. '
                     .Review::renewalNotice($facts).' '
                     .'Nothing is charged now. Reason: '.$this->reason;
             })
-            ->schema([Toggle::make('verified')->label('I checked the details above.')->required()->accepted()])
-            ->action(function (): void {
+            ->schema([Toggle::make('verified')->label('I checked the details above.')->required()->accepted(),
+                Checkbox::make('standard_price')->label(fn () => AdoptionRenewalEligibility::priceLabel($this->target['name']))
+                    ->visible(fn () => Review::renewalCase($this->review['details'] ?? []) === 'unproven')])
+            ->action(function (array $data): void {
                 self::permission(); abort_unless($this->confirmable(), 403);
                 try {
-                    $d = app(AdoptionCommit::class)->confirm($this->ticket, Auth::user());
+                    $d = app(AdoptionCommit::class)->confirm($this->ticket, Auth::user(), $data['standard_price'] ?? false);
                     $this->adoptedId = (int) $d->id; $this->refusal = null;
                 } catch (\Throwable $e) { $this->diagnostic($e, 'confirmation'); $this->refusal = self::refused($e); $this->ticket = null; $this->review = []; }
                 unset($this->cachedSchemas['content']);
@@ -206,7 +208,7 @@ class AdoptDomain extends Page
         }
         if ($this->adoptedId !== null) {
             $d = Domain::findOrFail($this->adoptedId);
-            $sections[] = Section::make('Imported')->description(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::adopted(['domain' => $d]) ? 'Renewal off. No renewal invoices or reminders are scheduled.' : 'Domain imported. Renewals follow the normal rules.')
+            $sections[] = Section::make('Imported')->description(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::adopted(['domain' => $d]) ? 'Renewal off. No renewal invoices or reminders are scheduled.' : (AdoptionRenewalEligibility::unproven($d) ? AdoptionRenewalEligibility::STAFF : 'Domain imported. Renewals follow the normal rules.'))
                 ->schema([TextEntry::make('adopted')->label('Domain')->state($d->domain.', Service #'.$d->service_id.', Expires '.StaffTime::day($d->provider_expires_at)),
                     Actions::make([Action::make('holding')->label('View imported domain')->url(DomainResource::getUrl('view', ['record' => $d->id]))])]);
         }

@@ -131,13 +131,18 @@ expect(count($seen['pill'])>=8,'The cases cover many statuses: '.implode(', ',ar
 $reset();$together=$presenter->services($user,$services($copies));
 foreach (array_combine(array_keys($copies),$services($copies)) as $case=>$id) { if ($together[$id]!=$presenter->service($user,$id)) { $apart[]=$case.', in the full list'; } }
 same([],$apart,'A domain read with others is the domain read alone: '.implode('; ',$apart));
-$queries=static function(array $ids)use($presenter,$user):int { DB::flushQueryLog();DB::enableQueryLog();$read=count($presenter->services($user,$ids));$count=count(DB::getQueryLog());DB::disableQueryLog();same(count($ids),$read,'Every domain is read');return $count; };
+// Compare separate requests so neither starts with the other list's settings.
+$queries=static function(array $ids)use($presenter,$user):int {
+    app()->forgetScopedInstances();
+    DB::flushQueryLog();DB::enableQueryLog();$read=count($presenter->services($user,$ids));$count=count(DB::getQueryLog());DB::disableQueryLog();same(count($ids),$read,'Every domain is read');return $count;
+};
 $three=array_values(array_intersect_key($copies,['renewal due'=>1,'order unpaid'=>1,'adopted, renewal due'=>1]));$thirty=$three;
 // The same current rows are available to a theme, including an order with no expiry yet.
 $clock->instant=(new DateTimeImmutable($expiry.'T12:00:00Z'))->modify('-10 days');
 $other=$copy($d->id);
 DB::table('domains_domains')->where('id',$other)->update(['user_id'=>$staff->id]);
 $listed=static function()use($user,$presenter):array {
+    app()->forgetScopedInstances();
     DB::flushQueryLog();DB::enableQueryLog();$rows=$presenter->listed($user);$count=count(DB::getQueryLog());DB::disableQueryLog();
     return [$rows,$count];
 };

@@ -50,7 +50,7 @@ final class RegistrarRegistry
     public static function namedGlue(string $registrar): bool { return $registrar === 'enom'; }
     /** Enom quotes a yearly rate only, so a multi-year renewal that cost more than its quote waits for review. */
     public static function yearlyRateOnly(string $registrar): bool { return $registrar === 'enom'; }
-    /** NameSilo has no proof of what an imported domain costs to renew, so we do not bill it. */
+    /** Whether the registrar quotes the renewal price for an owned name. */
     public static function pricesImports(string $registrar): bool { return $registrar === 'enom'; }
     /** The connected registrars whose expired domains can renew late, or every one we support before any is connected. Null when none can. */
     public static function lateRenewals(): ?string

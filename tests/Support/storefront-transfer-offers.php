@@ -20,6 +20,7 @@ $store = app(Storefront::class); $actor = commerceUser();
 $controller = new OwnedDomainController($owners);
 $request = Request::create('/domains', 'GET'); $request->setUserResolver(fn () => $actor);
 $measure = static function (Closure $read): array {
+    app()->forgetScopedInstances(); // Each measurement is its own request.
     DB::flushQueryLog(); DB::enableQueryLog();
     try {
         $value = $read(); $queries = DB::getQueryLog();

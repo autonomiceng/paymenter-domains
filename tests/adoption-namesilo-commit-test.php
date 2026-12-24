@@ -4,7 +4,16 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/adoption-confirm.php';
-use App\Models\{Order,Server,Service};
+use App\Models\{Invoice,Order,Server,Service};
+use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{AdoptDomain,ViewDomain};
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility as Eligibility;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAuthority,RenewalAdmission,RenewalExecution,RenewalCompletion};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalAcceptance,RenewalCycles,OwnerAutoRenew};
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CatalogueRate, HolderPricing};
@@ -25,8 +34,21 @@ function curl_close($h): void {}
 function curl_exec($h): bool {
     same(0,DB::transactionLevel(),'Import read outside native locks');
     $o=$GLOBALS['importOptions'];$url=parse_url($o[CURLOPT_URL]);parse_str($url['query'],$params);
+    if (isset($GLOBALS['renewReads'])) {
+        $command=basename($url['path']);
+        $reply=match($command){
+            'listOrders'=>['order'=>[['order_number'=>'902','order_date'=>$GLOBALS['orderDate']]]],
+            'orderDetails'=>['order_number'=>'902','order_date'=>$GLOBALS['orderDate'],'total'=>'8.00',
+                'order_details'=>[['description'=>'example-import.com - renewal','years_qty'=>'1','status'=>'Processed','subtotal'=>'8.00']]],
+            'getDomainInfo'=>$GLOBALS['importReply'],
+            'getAccountBalance'=>['balance'=>'100.00'],
+            'getPrices'=>['com'=>['registration'=>'8.00','renew'=>'8.00','transfer'=>'8.00']],
+        };
+        $body=json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'success']+$reply]);
+        return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
+    }
     same(['https','www.namesilo.com','/api/getDomainInfo'],[$url['scheme'],$url['host'],$url['path']],'Import can only use the exact interactive read');
-    same(['version'=>'1','type'=>'json','key'=>'placeholder-import-key','domain'=>'example-import.com'],$params,'Exact bound domain and current key');
+    same(['version'=>'1','type'=>'json','key'=>'placeholder-import-key','domain'=>$GLOBALS['importName']??'example-import.com'],$params,'Exact bound domain and current key');
     $GLOBALS['importCalls']++;
     if(isset($GLOBALS['importDuring'])){($GLOBALS['importDuring'])();}
     $body=json_encode(['request'=>['operation'=>'getDomainInfo'],'reply'=>$GLOBALS['importReply']]);
@@ -97,18 +119,84 @@ same($a->evidence['settings'],$d->snapshot['holding']['settings'],'Commit retain
 same($d->id,$commit->confirm($a->ticket(), $staff)->id,'Replay returns same adopted holding');same(2,$GLOBALS['importCalls'],'Confirm reads again; replay is local');
 // Even an enabled annual catalogue price is insufficient non-premium/domain renewal evidence.
 fixtureRules($server, ['early_renewal'=>true, 'scheduled_invoices'=>true]);
-$billing=new DomainBilling($bindings,new NativeDomainGuard(new HolderPricing(),$clock),$clock,catalogue: $GLOBALS['caps']??null);
+$billing=new DomainBilling($bindings,new NativeDomainGuard(new HolderPricing(),$clock),$clock,catalogue:$offerCaps);
 foreach([$owner,null] as $actor){
     $clock->time=new \DateTimeImmutable('2027-10-15T12:00:00Z');
-    $refused=false;try{$billing->invoice($d->id,$actor);}catch(\DomainException $e){$refused=true;same('Imported renewal eligibility is not proven.',$e->getMessage(),'Explicit imported renewal gate');}
+    $refused=false;try{$billing->invoice($d->id,$actor);}catch(\DomainException $e){$refused=true;expect(Eligibility::unproven($d),'Missing import price evidence');}
     expect($refused,'Imported renewal cannot create manual or scheduled debt');
 }
 same(['eligible'=>false,'reason'=>'imported_renewal_unproven'],$review->details['renewal_eligibility']??null,'Ready import does not promise a renewal');
 // Past the invoice date no renewal invoice appears, by design: the staff alert says why with the import words, not "Renewal invoice missing".
-$alerts=[];$locks=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d->fresh()));
-same(null,\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders::plan($locks,['before'=>[30],'after'=>[1]],$clock->now(),$alerts,$bindings),'No reminder for a renewal we do not bill');
+$notice=static function(int $days,\DateTimeImmutable $now)use($d,$bindings):?array {
+    return DB::transaction(function()use($days,$now,$d,$bindings){
+        $alerts=[];
+        return RenewalReminders::plan(HoldingLocks::take($d->fresh()),['before'=>[$days],'after'=>[1]],$now,$alerts,$bindings);
+    });
+};
+same(null,$notice(30,$clock->now()),'No reminder for a renewal we do not bill');
 $codes=DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->pluck('code')->all();
 same([true,false],[in_array('imported_renewal_unproven',$codes,true),in_array('missing_obligation',$codes,true)],'Unproven import alert replaces the missing invoice alert: '.implode(',',$codes));
-same(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility::STAFF,\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::LABELS['imported_renewal_unproven'],'The alert uses the import label staff see on the review');
 same($before,scenarioMoney(),'Ineligible renewals create no debt');same($ops,Operation::count(),'No renewal obligations');same(2,$GLOBALS['importCalls'],'Billing eligibility needs no provider request');
-$nativeSuccessful=true;echo "Admitted NameSilo import preview and confirmation read, retains evidence and refuses unproven renewal billing.\n";
+app()->instance(AdoptionCommit::class,$commit);
+staffPanel();app()->instance(AdoptionReader::class,$reader);
+$cycles=new RenewalCycles($bindings,$clock);
+same([], $cycles->complimentaryOptions($d->id,$staff)['terms'],'Staff cannot fund an unverified import');
+Livewire::actingAs(staffUser(['admin.domains.view']))->test(ViewDomain::class,['record'=>$d->id])->assertActionHidden('confirm_price');
+$view=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);
+$view->mountAction('confirm_price')->unmountAction();
+expect(Eligibility::unproven($d->fresh()),'Cancel leaves the import unconfirmed');
+$view->callAction('confirm_price',data:['standard_price'=>true])->assertHasNoActionErrors();
+$proof=$d->refresh()->renewal_policy['standard_price']??[];
+same([$staff->id,$staff->name,$clock->now()->getTimestamp()],[$proof['actor_id']??null,$proof['name']??null,$proof['at']??null],'Staff confirmation survives reload');
+foreach(['account_fingerprint'=>str_repeat('a',64),'domain'=>'other.com','authority_generation'=>$d->authority_generation+1] as $field=>$value){
+    $moved=clone $d;$moved->$field=$value;
+    expect(Eligibility::unproven($moved),'Confirmation does not follow a changed '.$field);
+}
+same(0,DB::table('domains_obligation_alerts')->where(['domain_id'=>$d->id,'code'=>'imported_renewal_unproven'])->whereNull('resolved_at')->count(),'Confirmation closes the import alert');
+$auto=new OwnerAutoRenew($clock);$auto->set($owner,$d->id,false);$auto->set($owner,$d->id,true);
+$until=$clock->now()->modify('+30 days');
+$offerPorts->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved($binding,'com',new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(['register'=>[1],'renew'=>[1,2],'transfer'=>[1]],[],true,false,false,'synthetic',$clock->now(),$until)),$offerRevision());
+$rates=[];
+foreach([1,2] as $years){$rates[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost('renew',$years,true,($years*8).'.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$until);}
+$offerPorts->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,'com',$rates),$offerRevision());
+same([1],$billing->renewalChoices($d)['terms'],'Only one year on the first renewal');
+same([1],array_keys($cycles->complimentaryOptions($d->id,$staff)['terms']),'Staff also see only one year');
+commerceReject(fn()=>$billing->invoice($d->id,$owner,2));
+$invoices=Invoice::count();$bill=$billing->invoice($d->id);
+same([$bill->id,$invoices+1],[$billing->invoice($d->id,$owner)->id,Invoice::count()],'One scheduled invoice reused by the owner');
+$op=$d->operations()->sole();
+same(1,(int)$op->term,'Annual obligation');
+same(true,$notice(7,new \DateTimeImmutable('2027-10-26T12:00:00Z'))['data']['invoice']??null,'The reminder includes the renewal invoice');
+\App\Helpers\ExtensionHelper::addPayment($bill,null,$op->amount);
+$clock->time=new \DateTimeImmutable('2027-10-30T12:00:00Z');
+$registry->registerBoundReader($binding,$bindings->nameSiloRuntimeReaderFactory($binding,$clock,$accept));
+$GLOBALS['renewReads']=true;
+$authority=new RenewalAuthority($bindings,$clock,$offerCaps);$accepted=new RenewalAcceptance($binding,true,true,25);$features=new WriteFeatures(renewal:true);
+$engine=new RenewalExecution($bindings,$authority,new RenewalAdmission($authority,$bindings,$accepted,$clock),$accepted,$features,$clock);
+$sends=[];
+$writer=new RenewalWriter($binding,$features,$accepted,fn()=>$engine,static function($origin,$command,$params)use(&$sends){
+    $sends[]=[$command,$params];
+    return json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'success','domain'=>$params['domain'],'order_amount'=>'8.00']]);
+});
+$result=$engine->run($op->id,$writer);$engine->run($op->id,$writer);
+same([['renewDomain',['domain'=>$d->domain,'years'=>1,'auto_renew'=>0]]],$sends,'Exactly one send: '.$result->state.' '.$result->safe_code);
+$GLOBALS['orderDate']=$clock->now()->setTimezone(new \DateTimeZone('America/Los_Angeles'))->modify('+1 second')->format('Y-m-d H:i:s');
+$GLOBALS['importReply']['expires']='2028-11-02';
+\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'namesilo_renewal_v1'));
+$clock->time=$clock->now()->modify('+301 seconds');
+same('succeeded',(new RenewalCompletion($bindings,$clock))->run($op->id)->state,'The annual renewal completes');
+same([1,2],$billing->renewalChoices($d->fresh())['terms'],'The next cycle offers the normal terms');
+unset($GLOBALS['renewReads']);
+$GLOBALS['importName']='another-import.com';
+$second=Service::withoutEvents(function()use($service){
+    $copy=$service->replicate();$copy->status='pending';$copy->save();
+    $copy->properties()->create(['key'=>'domain','value'=>$GLOBALS['importName']]);return $copy;
+});
+$page=Livewire::actingAs($staff)->test(AdoptDomain::class)
+    ->callAction('choose',data:['customer'=>$owner->id,'service'=>$second->id,'account'=>$server->id])
+    ->callAction('readback',data:['reason'=>'Verified service ownership'])
+    ->callAction('confirm',data:['verified'=>true,'standard_price'=>true])->assertHasNoActionErrors();
+$import=Domain::findOrFail($page->get('adoptedId'));
+expect(!Eligibility::unproven($import),'Staff can confirm during import');
+same($staff->id,$import->renewal_policy['standard_price']['actor_id'],'Import records the actor');
+$nativeSuccessful=true;echo "NameSilo import and annual renewal passed.\n";

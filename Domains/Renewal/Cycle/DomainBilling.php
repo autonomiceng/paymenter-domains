@@ -272,8 +272,10 @@ final class DomainBilling
         $d = $l['domain'];
         if (RenewalRedemption::current($d)) { throw new RenewalRefused(RenewalCode::Restore); }
         if (!TermSupport::annualBilling($d->tld) || BillingCalendar::passed(BillingCalendar::lastDay($d, $clock->now()->getTimezone()), $clock->now()) && !$late) { return []; }
-        return $l['catalogue']?->renewalTerms(AccountBindings::binding($l['account']), $l['tld'], $l['prices'], $d->provider_expires_at)
+        if (AdoptionRenewalEligibility::unproven($d)) { return []; }
+        $terms = $l['catalogue']?->renewalTerms(AccountBindings::binding($l['account']), $l['tld'], $l['prices'], $d->provider_expires_at)
             ?? TermSupport::renewal(null, null, $d->provider_expires_at, $clock->now());
+        return AdoptionRenewalEligibility::annualOnly($d) ? array_intersect_key($terms, [1=>true]) : $terms;
     }
 
     /** New-debt eligibility only. Existing invoices keep their own dates and terms. */

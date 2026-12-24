@@ -4,6 +4,9 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption;
 
 use App\Models\User;
+use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
+use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -33,7 +36,7 @@ final class AdoptionCommit
             ? null : RefusalCode::VerificationChanged;
     }
 
-    public function confirm(string $ticket, User $actor): Domain
+    public function confirm(string $ticket, User $actor, bool $standardPrice = false): Domain
     {
         OperationClaims::outside();
         try { $e = decrypt($ticket); } catch (\Throwable) { throw new AdoptionRefused(RefusalCode::RequestChanged); }
@@ -46,7 +49,7 @@ final class AdoptionCommit
         if ($why = self::admission(User::find($actor->id), $code, $e['environment'], $observed, $this->clock->now()->getTimestamp(), $seed !== null)) { throw new AdoptionRefused($why); }
         $fresh = $seed ? null : (new AdoptionReader($this->bindings, $this->mapping, $this->clock))->preview($target, $context);
         $name = CanonicalName::parse($target->name, Tld::where('server_id', $target->serverId)->pluck('tld')->all());
-        $result = DB::transaction(function () use ($e, $digest, $fresh, $target, $context, $name, $observed, $code, $actor): Domain {
+        $result = DB::transaction(function () use ($e, $digest, $fresh, $target, $context, $name, $observed, $code, $actor, $standardPrice): Domain {
             $lock = HoldingIdentityLock::lockForAdoption($e['native_identity']['order_id'], $target->serviceId, (int) $actor->id);
             $rows = $lock->nativeRows($target->customerId);
             if ($why = self::admission($rows['staff'], $code, $e['environment'], $observed, $this->clock->now()->getTimestamp(), true)) { throw new AdoptionRefused($why); }
@@ -84,6 +87,7 @@ final class AdoptionCommit
             if ($d->reservation_name !== $target->name || !($d->price_mode==='standard'||($d->price_mode==='complimentary'&&ComplimentaryAccounts::authorization($target->customerId,true)))) { throw new AdoptionRefused(RefusalCode::HoldingReview); }
             $d->attachAdoption($lock, $e, $digest, $cancellation);
             NativeDomainGuard::adopt($lock, $d, $e);
+            if ($standardPrice) { self::recordPrice($d, $rows['staff'], $now->getTimestamp()); }
             $insideIssueWindow = BillingCalendar::reached($e['calendar']['issue'], $now);
             if ($insideIssueWindow || $e['retail']['staff_alert'] !== null) {
                 $d->update(['observation' => [...($d->observation ?? []), 'adoption_review' => ['inside_issue_window' => $insideIssueWindow, 'near_due' => BillingCalendar::reached($e['calendar']['due'], $now), 'price' => $e['retail']['staff_alert']]]]);
@@ -91,6 +95,29 @@ final class AdoptionCommit
             return $d->fresh();
         }); // Every duplicate/deadlock/timeout aborts the complete transaction; never catch and continue.
         return $result;
+    }
+
+    public function confirmPrice(Domain $seed, User $actor, string $scope): void
+    {
+        FreshTransaction::run(function () use ($seed, $actor, $scope): void {
+            $l = HoldingLocks::take($seed, (int)$actor->id);
+            $staff = $l['staff']; $d = $l['domain'];
+            foreach (self::PERMISSIONS as $permission) {
+                if (!$staff?->hasPermission($permission)) { throw new AdoptionRefused(RefusalCode::Permission); }
+            }
+            if ($scope !== AdoptionMapping::stamp(AdoptionRenewalEligibility::scope($d))) { throw new AdoptionRefused(RefusalCode::VerificationChanged); }
+            self::recordPrice($d, $staff, $this->clock->now()->getTimestamp());
+        });
+    }
+    /** The caller holds the domain and staff locks, either at import or on the staff page. */
+    private static function recordPrice(Domain $d, User $staff, int $at): void
+    {
+        if (!AdoptionRenewalEligibility::unproven($d)) { return; }
+        $proof = ['scope'=>AdoptionRenewalEligibility::scope($d), 'actor_id'=>(int)$staff->id, 'name'=>$staff->name, 'at'=>$at];
+        if (!$d->update(['renewal_policy'=>[...$d->renewal_policy, 'standard_price'=>$proof]])) {
+            throw new AdoptionRefused(RefusalCode::ResultReview);
+        }
+        ObligationAlerts::resolveDomain($d->id, ['imported_renewal_unproven'], $at);
     }
 
     private function reserve(HoldingIdentityLock $lock, array $capture, Target $target, array $name): Domain

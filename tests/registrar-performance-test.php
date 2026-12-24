@@ -30,6 +30,7 @@ $add = static function (int $start, int $end) use ($domainSeed, $tldSeed, $polic
     });
 };
 $render = static function ($actor, int $server): array {
+    app()->forgetScopedInstances(); // Each measurement is its own request.
     DB::flushQueryLog();
     DB::enableQueryLog();
     try {
