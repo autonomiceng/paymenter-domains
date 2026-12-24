@@ -6,9 +6,11 @@ require __DIR__.'/Support/management.php';
 [$d,$driver]=$holding(placeholderComFixtureName('customer-waiting-placeholder.com'));
 require __DIR__.'/Support/owner-pages.php';
 app()->forgetInstance(\Paymenter\Extensions\Servers\Domains\Storefront\Storefront::class);
-// A lock change the registrar refused: its row has news of its own when the next change starts.
-Illuminate\Support\Facades\Cache::flush();$state->fault='refused';same('rejected',$management->run($submit($d,$driver,'lock',['locked'=>false])->id,$driver)->state,'A refused lock change');$state->fault='';Illuminate\Support\Facades\Cache::flush();
-$before=$owners->present($d->fresh(),true)->management;expect(isset($before['lock']['progress']['text']),'The lock row tells the refusal while nothing blocks it');
+// Two changes the registrar refused: their rows have news of their own when the next change starts.
+$refused=['lock'=>['locked'=>false],'ds_add'=>['ds'=>['key_tag'=>12345,'algorithm'=>13,'digest_type'=>2,'digest'=>str_repeat('AB',32)]]];
+foreach ($refused as $action=>$input) { Illuminate\Support\Facades\Cache::flush();$state->fault='refused';same('rejected',$management->run($submit($d,$driver,$action,$input)->id,$driver)->state,'Refused: '.$action);$state->fault=''; }
+Illuminate\Support\Facades\Cache::flush();$before=$owners->present($d->fresh(),true)->management;
+same([true,true],[isset($before['lock']['progress']['text']),isset($before['ds']['progress']['text'])],'Both rows tell the refusal while nothing blocks them');
 expect(count($before)>1,'The fixture shows more than one setting');
 $op=$submit($d,$driver,'nameservers',['nameservers'=>['ns1.example.net','ns2.example.net']]);
 // The registrar accepts the change but the readback does not show it yet, so the change stays unresolved and blocks every other change.
@@ -19,7 +21,7 @@ expect($during['nameservers']['progress']['pending']??false,'The nameserver chan
 same([],array_values(array_diff(array_keys($before),array_keys($during))),'No row disappears while the nameserver change runs');
 $waiting=array_keys(array_filter($during,fn($section)=>$section['waiting']??false));
 same([],array_values(array_diff(array_keys(array_filter($during,fn($section,$key)=>$key!=='nameservers'&&!$section['actions'],ARRAY_FILTER_USE_BOTH)),$waiting)),'Every other row without a button waits for the change');
-same([],array_filter(array_intersect_key($during,array_flip($waiting)),fn($section)=>isset($section['progress'])),'A blocked row has its value alone, also after a refusal of its own');expect(in_array('lock',$waiting,true),'The lock row waits too');
+same([],array_filter(array_intersect_key($during,array_flip($waiting)),fn($section)=>isset($section['progress'])),'A blocked row has its value alone, also after a refusal of its own');same([],array_diff(['lock','ds'],$waiting),'Both rows wait too');
 same(['nameservers'],array_keys(array_filter($during,fn($section)=>isset($section['resumes']))),'Only the running change says when the others open');
 $request=Illuminate\Http\Request::create('/domains/'.$d->id); $request->setUserResolver(fn()=>$user); $request->setLaravelSession(app('request')->session());
 $html=(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($request,$d->id)->render();
