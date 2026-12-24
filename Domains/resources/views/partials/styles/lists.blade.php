@@ -38,7 +38,7 @@
 .domains .domains-dns-state .domains-panel-st { font-weight: 600; vertical-align: bottom; }
 .domains .domains-dns-state p a { white-space: nowrap; } .domains .domains-dns-state:not(:has(*)) { display: none; }
 /* Previous and new nameservers, one name per line: side by side, one under the other on a phone. */
-.domains .domains-dns-servers { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, max-content); gap: .875rem 3.5rem; margin-top: .75rem; }
+.domains .domains-dns-servers { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: .875rem 3.5rem; margin-top: .75rem; }
 .domains .domains-dns-servers dt { margin-bottom: .25rem; font-size: .8125rem; color: var(--e-muted); }
 .domains .domains-dns-none { padding: .875rem 1.5rem 1.375rem; border-top: 1px solid var(--e-line); font-size: .875rem; color: var(--e-muted); }
 .domains .domains-dns-form { padding: 1.125rem 1.5rem 1.25rem; border-top: 1px solid var(--e-line); background: color-mix(in srgb, var(--e-accent) 4%, transparent); }

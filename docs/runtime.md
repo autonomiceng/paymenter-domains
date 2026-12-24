@@ -123,7 +123,7 @@ Registration retail uses the first registration year plus the annual renewal ret
 
 The TLD page starts and stops new sales while preserving the saved transfer choice and longest term. Existing holders keep renewal support. Registrar selection records intent; current facts, cost and native price checks still decide availability. Registration and transfer have separate public tabs, and each year choice shows its total. A storefront handoff never reuses a cart owned by a different current user.
 
-To turn off or delete the template used for new registrations, select a replacement under Domains → Nameserver templates first.
+To turn off or delete the template used for new registrations, select a replacement under Domains → Settings, "Default nameservers", first.
 
 ## TEST setup commands
 

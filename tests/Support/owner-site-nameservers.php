@@ -48,6 +48,10 @@ $nsSave(explode("\n",$shown),['set'=>'site']);
 // The set in use again sends nothing.
 $count=$d->operations()->count();$controller->manage($post('nameservers',['set'=>'site','nameservers'=>$shown]),$d->id,'nameservers');same($count,$d->operations()->count(),'An unchanged choice queues no change');
 $manualServers=['ns1.custom.example.net','ns2.custom.example.net'];$nsSave($manualServers,['use_default'=>'1']);
+// A refused list was never saved, so the form that shows it names no set in use, which would keep its Save off.
+$named=static fn()=>storefrontDom((new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($r,$d->id)->render())->query('//dialog[@id="edit-nameservers"]//form')->item(0)->getAttribute('data-in-use');
+$controller->manage($r=$post('nameservers',['set'=>'custom','nameservers'=>"ns1.custom.example.net\ninvalid"]),$d->id,'nameservers');$refusedSet=$named();
+$session->forget(['errors','_old_input','domains_failed_form']);same(['','custom'],[$refusedSet,$named()],'A refused list can be sent again');
 // Missing or disabled saved defaults cannot fall back to deployment or registrar DNS.
 foreach(['missing','disabled','invalid'] as $unavailable){
     if($unavailable==='missing'){fixtureClearBusinessChoice(SiteDnsDefault::KEY);}
