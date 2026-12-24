@@ -16,7 +16,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 // Start through the authentic current fresh initializer before exercising retained lifecycle.
 $entry=new Domains([]);$entry->installed(); // The native entry performs fresh initialization and verifies every schema.
@@ -71,7 +70,7 @@ commerceReject(fn()=>app(RuntimePorts::class)->registerInitialManagedRecordObser
 $installedRuntime=app(Runtime::class);$installedPorts=app(RuntimePorts::class);$f=commerceFixture(true,static fn()=>null);extract($f);app()->instance(AccountBindings::class,$bindings);app()->instance(NativeCatalogue::class,$native);
 $t=$tlds[0];app(NativeServerGuard::class)->pause($t->server_id);
 same(false,Account::where('server_id',$t->server_id)->sole()->processing_enabled,'Pause persists');
-ReminderSchedules::enroll($t->server_id);$row=ReminderSchedules::read($t->server_id);same(true,(bool)$row->enabled,'New connections default reminder schedules On');
+$row=fixtureReminders($t->server_id,[]);same(true,(bool)$row->enabled,'New connections default reminder schedules On');
 $u=staffUser(array_keys(\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));
 $review=fn()=>new Review($u->id,$t->server_id,null,'processing',Review::ticket($u->id,$t->server_id,null,'processing',Review::stamp($t->server_id,null)),'Review processing configuration');
 $writer=new StaffSettingsWrites($bindings);

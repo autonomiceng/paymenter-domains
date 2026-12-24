@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 $tx = $invoice->transactions()->sole(); commerceReject(fn () => $tx->update(['amount' => '999.00'])); commerceReject(fn () => $tx->delete());
 $oldId = $tx->id; $tx->id += 999; commerceReject(fn () => $tx->delete()); $tx->id = $oldId;
 $before = serialize(DB::table('invoices')->get()); $items = serialize(DB::table('invoice_items')->get());
-$settings = $product->server->settings(); $settings->updateOrCreate(['key' => 'domains_manual_renewals_enabled'], ['value' => false, 'type' => 'boolean']);
+fixtureRules($product->server, ['early_renewal' => false]);
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
 $tlds[0]->update(tldColumns(['enabled' => false, 'renew_enabled' => false],$tlds[0]));
 // A database error reading registrar settings reaches the caller as an error, never a renewal refusal or hold.
@@ -55,7 +55,7 @@ $completion->run($op->id); same(1, $state->writes, 'Completion idempotent');
 same($nativeBeforeReplay, nativeFinancialSnapshot($op), 'Replay preserves native/financial state');
 // Subsequent cycle accepts original registration plus completed renewal history.
 $clock->instant = new DateTimeImmutable('2028-09-27T12:00:00Z');
-$settings->updateOrCreate(['key' => 'domains_manual_renewals_enabled'], ['value' => true, 'type' => 'boolean']);
+fixtureRules($product->server, ['early_renewal' => true]);
 activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);$observeRenewalCost($b);
 $bill2 = $billing->invoice($d->id, $user); $op2 = Operation::where('invoice_id', $bill2->id)->sole();
 same('2028-10-18', $op2->base_expires_at->format('Y-m-d'), 'Next debt uses renewed anchor');

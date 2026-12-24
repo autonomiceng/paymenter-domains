@@ -101,7 +101,7 @@ App\Models\Setting::create(['key'=>'default_currency','value'=>'USD']);
 saveDefaultRule(['mode'=>'markup_percent','markup'=>'30.00','round_up'=>'none']);
 $write('tld_settings',['retained_annual_retail'=>'13.00'],$tld->id);
 $write('tld_settings',['enabled'=>true,'register'=>true,'transfer'=>$withTransfer,'renew'=>true,'min_years'=>1,'max_years'=>1,'verified'=>true],$tld->id);$write('publish',[],$tld->id);$write('seller',['seller'=>(string)$server->id,'register'=>true,'transfer'=>$withTransfer],$tld->id);
-if($transferEnvironment==='test'){$server->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']);}$transferProduct=null;
+$transferProduct=null;
 Illuminate\Support\Facades\Schema::create('cache',static function($t):void{$t->string('key')->primary();$t->mediumText('value');$t->integer('expiration')->index();});Illuminate\Support\Facades\Schema::create('cache_locks',static function($t):void{$t->string('key')->primary();$t->string('owner');$t->integer('expiration');});
 config(['cache.default'=>'database','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);Queue::fake();if($transferEnvironment==='test'){$write('processing',['enabled'=>true,'confirmed'=>true]);}
 $user=commerceUser();$user->update(['email'=>($withTransfer ? 'transfer' : 'purchase').'-owner@example.com']);foreach(['address'=>'1 Synthetic Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'US','phone'=>'(206) 555-0100'] as $key=>$value){$user->properties()->create(['key'=>$key,'name'=>$key,'value'=>$value]);}

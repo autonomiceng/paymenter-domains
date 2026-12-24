@@ -28,9 +28,8 @@ $registry->register('enom', ['token'], $verifier, static function ($binding, $cr
 $readBindings = new AccountBindings($registry);
 $reconcile = new OperationReconciliation($claims, $readBindings, $clock);
 $pending = function (string $label) use ($prepare, $reconcile, $observe, $clock, &$binding) {
-    config(['domains.enom_writes.transfer' => false]);
+    config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.transfer' => true]);
     $op = $prepare(placeholderComFixtureName($label.'-placeholder.com'));
-    config(['domains.enom_writes.transfer' => true, 'domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true]);
     $observe->charge = $op->acquisitionAttempt()->authorizedCost()['amount'];
     $observe->billDate = $op->acquisitionAttempt()->sentAt()->setTimezone(new DateTimeZone('America/Denver'))
         ->modify('+1 second')->format('m/d/Y g:i:s A');

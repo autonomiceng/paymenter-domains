@@ -54,7 +54,7 @@ foreach(['topup','return','unknown'] as $case){
     same($before+\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($op->amount),$credit(),'Repeated sweeps and return retries cannot duplicate money');same($writes,$state->writes,'Closed renewal never sends');
     commerceReject(fn()=>$billing->invoice($d->id,$d->service->user,1));
     commerceReject(fn()=>DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::next(\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d))));
-    \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::enroll($op->server_id);$notices=new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$renewBindings);
+    fixtureReminders($op->server_id,[]);$notices=new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$renewBindings);
     expect($notices->remind($d->id),'Customer receives the actual payment-return notice');same(false,$notices->remind($d->id),'Return notice keeps its one delivery identity');
     same('domains_domain_order_refunded',Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->emailTemplate->key,'Boundary uses the existing return notice');
     // A stale payment form can settle this cancelled invoice; reuse incremental returns after the first refund.

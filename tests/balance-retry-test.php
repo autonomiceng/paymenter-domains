@@ -107,7 +107,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
     activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$offerPorts);
     activeCommerceCostObservations($clock->now(),$clock->now()->modify('+30 days'),$offerPorts);
     $op=$new(placeholderComFixtureName('balance-'.str_replace('_','-',$case).'-placeholder.com'),true,true,$case==='transfer'?'transfer':'register');$state->query=OperationClaims::query($op,$op->domain);
-    config(['domains.enom_writes.registration'=>false,'domains.enom_writes.transfer'=>false]);
+    config(['domains.enom_writes.registration'=>false]);
     $worker->operation($op->id);$held=$op->fresh();
     same(['held','registrar_balance_insufficient','absent'],[$held->state,$held->safe_code,($held->acquisitionAttempt()?->attempt() ?? [])['seal']],$case.': initial shortfall is proven unsent');
     same($noticeBefore+1,$notices(),'First shortfall alerts staff once');
@@ -256,7 +256,7 @@ $cases['stored']=static function()use($fixed,$pin,$report):void {extract($fixed)
     foreach([['usd_balance_required',false],['enom_test_transfer_usd_balance_required',false],['usd_balance_required',true]] as [$oldCode,$claimed]){
         $advance(61);config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.transfer'=>true]);
         $op=$new(placeholderComFixtureName('old-balance-'.($oldCode==='usd_balance_required'?'register':'transfer').'-'.($claimed?'claimed':'unclaimed').'-placeholder.com'),true,true,$oldCode==='usd_balance_required'?'register':'transfer');
-        config(['domains.enom_writes.registration'=>false,'domains.enom_writes.transfer'=>false]);
+        config(['domains.enom_writes.registration'=>false]);
         $original=$claimed?$claims->claim($op->id)[0]:null;
         if($original){$claims->finish($original,null,$oldCode);$op=$op->fresh();}
         else{$op=$claims->holdUnclaimed($op->id,$oldCode);}$state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$before=$state->sends;$first=count($state->readers);

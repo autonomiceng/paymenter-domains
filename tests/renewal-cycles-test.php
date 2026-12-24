@@ -48,7 +48,7 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
     foreach (['manual_on','manual_off','scheduled_on','scheduled_off','transaction','sent','collecting','pending','uncertain'] as $case) {
         [$unpaid,$expiredDomain,,$unpaidInvoice]=$makeRenewal(placeholderComFixtureName('expiry-cancel-'.str_replace('_','-',$case).'-placeholder.com'),false,1,false,static function($domain)use($case,$product,$billing):void {
             if(str_starts_with($case,'scheduled_')){
-                $product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+                fixtureRules($product->server, ['scheduled_invoices'=>true]);
                 $billing->invoice($domain->id);
             }
         });
@@ -117,7 +117,7 @@ $cases['credit']=static function()use($fixed):void {extract($fixed);
     same(false, $product->server->settings()->where('key','credits_auto_use')->sole()->value, 'Stale server row is retained unchanged');
     config(['settings.credits_auto_use'=>false]); $creditBefore = $creditBalance();
     [$op, $d, $b, $scheduledBill] = $makeRenewal(placeholderComFixtureName('renew-credit-scheduled-placeholder.com'), false, 1, false, static function ($d) use ($billing, $product): void {
-        $product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'], ['value'=>true,'type'=>'boolean']);
+        fixtureRules($product->server, ['scheduled_invoices'=>true]);
         config(['settings.credits_auto_use'=>true]);
         same('paid', $billing->invoice($d->id)->status, 'Scheduled renewal follows global credit opt-in');
     });
@@ -179,7 +179,7 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
     $clock->instant=$at('2027-08-10T12:00:00Z');$again=$billing->invoice($earlyDomain->id,$user);$againOp=Operation::where('invoice_id',$again->id)->sole();
     expect(str_ends_with($againOp->operation_key,':replacement:1'),'Renew now after closing makes a new invoice');
     DB::table('domains_operations')->where('id',$againOp->id)->update(['created_at'=>'2027-08-10 12:00:00']);$clock->instant=$at('2027-08-17T12:00:00Z');$cycles->closeEarlyUnpaid($earlyDomain->id);same('cancelled',$again->fresh()->status,'A second unpaid early renewal closes too');
-    $product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+    fixtureRules($product->server, ['scheduled_invoices'=>true]);
     $clock->instant=$at('2027-09-27T12:00:00Z');$scheduled=$billing->invoice($earlyDomain->id);$scheduledOp=Operation::where('invoice_id',$scheduled->id)->sole();
     same(['2027-10-11','pending',true],[$scheduled->due_at->format('Y-m-d'),$scheduled->status,str_ends_with($scheduledOp->operation_key,':replacement:2')],'The scheduled invoice issues on its usual day');
     $clock->instant=$at('2027-10-05T12:00:00Z');$cycles->closeEarlyUnpaid($earlyDomain->id);same('pending',$scheduled->fresh()->status,'The scheduled invoice is never closed as early');
@@ -215,7 +215,7 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
 $cases['late']=static function()use($fixed):void {extract($fixed);
     $pin();
     // Scheduled replacement cases retain the original scheduled-billing setup.
-    $product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+    fixtureRules($product->server, ['scheduled_invoices'=>true]);
     // Money can land after the week: Stripe writes no local row until its first webhook, so a closed invoice can still be paid. It all becomes credit.
     config(['settings.credits_auto_use'=>true]);$refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);$cash=static fn()=>PricingRule::minor((string)($user->credits()->first()?->amount??'0.00'));$pay=App\Helpers\ExtensionHelper::class;
     $closed=static function(string $name)use($earlyRenewal,$cycles,$clock,$at,$user):array {

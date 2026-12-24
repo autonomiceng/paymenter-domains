@@ -24,9 +24,10 @@ $check('Unreadable saved site default cannot be deleted',function()use($make,$ma
 $check('New registrations reflect the current site choice',function()use($manager,$profile):void{
  siteDnsFixture(null);
  $page=Livewire::actingAs($manager)->test(ListConfiguration::class);
- $page->assertSee(SiteDnsDefault::ASK);
  siteDnsFixture($profile->id);
- Livewire::actingAs($manager)->test(ListConfiguration::class)->assertSee($profile->name);
+ $mark=SiteDnsDefault::marks()[$profile->id];
+ $page->assertDontSee($mark);
+ Livewire::actingAs($manager)->test(ListConfiguration::class)->assertSee($profile->name)->assertSee($mark);
 });
 $check('Stale mounted Turn on and Turn off give the shared unreadable guidance',function()use($make,$manager):void{
  $guidance='Saved DNS records cannot be read. Ask your site admin to restore this template.';

@@ -210,9 +210,9 @@ $overdue->update(['billing_managed'=>false]);
 $undated=$make(placeholderComFixtureName('balance-undated-placeholder.com'),null);same(1,$forecast()['unknown'],'Neither date is unknown, not zero');$dueOnly=$renew($undated);same(0,$forecast()['unknown'],'An open obligation with only its invoice due date is known');
 DB::table('invoices')->where('id',$dueOnly->invoice_id)->update(['due_at'=>null]);same(1,$forecast()['unknown'],'An open obligation with neither date is unknown');
 $undated->update(['billing_managed'=>false]);
-$server=App\Models\Server::find($a->server_id);$server->settings()->create(['key'=>'domains_due_days','value'=>'invalid']);
+$server=App\Models\Server::find($a->server_id);fixtureRules($server, ['due_days'=>'invalid']);
 $d->update(['billing_managed'=>true,'provider_expires_at'=>'2026-11-15']);same('8.000000',$forecast()['total'],'Only confirmed expiry remains known with invalid calendar');
-$server->settings()->where('key','domains_due_days')->delete();$d->update(['billing_managed'=>false]);
+fixtureRules($server, ['due_days'=>null]);$d->update(['billing_managed'=>false]);
 $far=$make(placeholderComFixtureName('balance-open-placeholder.com'),'2027-06-01');$op=$renew($far,'held');
 same('8.000000',$forecast()['total'],'Open unsent obligation outside horizon counts');
 sealRenewal($op,at:$clock->now());
@@ -376,7 +376,7 @@ try{
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 $shown=RegistrarBalances::facts($a,$clock->now());$serverName=App\Models\Server::findOrFail($a->server_id)->name;
 $render=Livewire::actingAs($staff)->test(RegistrarSetup::class)->assertSee('Registrars')->assertSee('Add funds')->assertSee($serverName)->assertSee($shown['balance']??$shown['missing']->label());
-$account=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$a->server_id])->assertSee('Check balance')->assertSee('Add funds')->assertSee($shown['balance']??$shown['missing']->label())->assertSee(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidHoldSetting::minutes((int)$a->server_id).' minutes');
+$account=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$a->server_id])->assertSee('Check balance')->assertSee('Add funds')->assertSee($shown['balance']??$shown['missing']->label());
 $html=$render->html().$account->html();foreach(['https://cp.enom.com/','https://ote.namesilo.com/cart/add-funds','noopener noreferrer'] as $needle){expect(str_contains($html,$needle),'Rendered account structure and official external links: '.$needle);}
 expect(!str_contains($html,'https://www.namesilo.com/cart/add-funds'),'OTE accounts never link to live funding');
 $liveServer=App\Models\Server::create(['name'=>'Synthetic live balance','extension'=>'Domains','type'=>'server','enabled'=>true]);

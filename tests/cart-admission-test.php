@@ -217,7 +217,7 @@ $cases['transfer']=static function()use($fixed,&$expireTransferAtOrder):void{ext
     // Locked admission must refuse and offer a working edit-or-remove path.
     $now=$now->modify('+1 second');$clock->instant = $now;activeCommerceFacts($now,$now->modify('+2 days'),$ports);
     activeCommerceCostObservations($now,$now->modify('+2 days'),$ports);
-    App\Models\Server::find($tlds[0]->server_id)->settings()->create(['key' => 'domains_transfer_endings', 'value' => 'com']);
+    fixtureTestTransfers($tlds[0]->server_id);
     $cart = commerceCart($user); $transfer = $native->product($tlds[0], 'transfer');
     $line = commerceAdd($cart, $transfer, placeholderComFixtureName('expired-transfer-placeholder.com'));
     $checkout = Livewire\Livewire::actingAs($user)->withCookies(['cart' => $cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits', false);

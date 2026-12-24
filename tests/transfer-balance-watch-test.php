@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchema,ReminderSchedules};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchema};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
@@ -42,13 +42,16 @@ $state->funds='1.00';$runtime->operation($op->id);$held=$op->fresh();
 same(['held','registrar_balance_insufficient','absent'],[$held->state,$held->safe_code,($held->acquisitionAttempt()?->attempt() ?? [])['seal']],'Shortfall retains a definitely-unsent transfer');
 $claim=[$held->acquisitionStart()->getTimestamp(),($held->acquisitionAttempt()?->attempt() ?? [])['claim_key'],$held->acquisitionAttempt()->claimFunding()];
 // Acquisitions now close after three days: exercise automatic recovery inside that window.
-$advance(2*86400);$runtime->operation($op->id);
+$advance(2*86400);
+// A balance-only retry still requires current registrar support before its claim.
+activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$cataloguePorts);
+$runtime->operation($op->id);
 same(['held',[]],[$op->fresh()->state,$state->calls],'Two days without registrar funds cannot send');
 $state->funds='100.00';$advance(1800);
 // Independent provider support is refreshed while the paid transfer waits for funds.
 activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$cataloguePorts);
 $runtime->operation($op->id);$sent=$op->fresh();
-same('sealed',($sent->acquisitionAttempt()?->attempt() ?? [])['seal'],'Restored funds seal the original claim automatically');
+same('sealed',($sent->acquisitionAttempt()?->attempt() ?? [])['seal'],'Restored funds seal the original claim automatically: '.$sent->safe_code);
 same(['TP_CreateOrder'],$state->calls,'Restored funds submit exactly one transfer');
 $window=TransferPolling::start($sent);$deadline=TransferPolling::deadline($sent);
 HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,9*86400,'enom_transfer_v1'));
@@ -81,7 +84,7 @@ $credit=static fn()=>PricingRule::minor((string)(App\Models\Credit::where('user_
 $advance(8*86400);$state->funds='100.00';$runtime->operation($expired->id);$runtime->tickOperations();
 same(['rejected','cancelled'],[$expired->fresh()->state,$expired->domain->service->fresh()->status],'Expired funds wait closes without staff intervention');
 same($before+PricingRule::minor($expired->amount),$credit(),'Expired paid transfer returns its payment');
-ReminderSchedules::enroll($expired->server_id);$notices=new Reminders($clock,$freshBindings);
+fixtureReminders($expired->server_id,[]);$notices=new Reminders($clock,$freshBindings);
 expect($notices->remind($expired->domain_id),'Customer receives the return notice');
 same('domains_domain_order_refunded',Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->emailTemplate->key,'Cutoff uses the payment return notice');
 $advance(61);$runtime->tickOperations();$runtime->operation($expired->id);

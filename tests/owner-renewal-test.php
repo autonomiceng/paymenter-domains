@@ -26,14 +26,14 @@ foreach ([true,false] as $autoRenew) {
 storefrontViews();
 $clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');
 // Off: no form, no key in use, and a direct POST refuses with plain copy and no debt.
-$setting('domains_manual_renewals_enabled',false);$setting('domains_billing_enabled',true);
+$setting('early_renewal',false);$setting('scheduled_invoices',true);
 same([],$owners->present($d->fresh())->renewNow,'Manual renewals off hide the request');
 $html=$page($d);$noRenewalForm($html,$d,'Off page shows no renewal form');
 $before=$ledger();$refused($d,['years'=>'1'],'You can’t renew online right now. Contact support to renew this domain.');
 same($before,$ledger(),'Off request creates no invoice');
 
 // No exact multi-year quotes: offer annual renewal while preserving the registry horizon checks.
-$setting('domains_manual_renewals_enabled',true);$dto=$owners->present($d->fresh());
+$setting('early_renewal',true);$dto=$owners->present($d->fresh());
 same(['url'=>route('domains.domains.renew',$d->id),'terms'=>[1],'order_by'=>'2027-10-17'],$dto->renewNow,'Request offers horizon-bounded terms until the day before expiry');
 $html=$page($d);
 $assertRenewalForm=static function(string $html)use($d):void {
@@ -109,10 +109,10 @@ same($issued,$ledger(),'Different term on an issued cycle creates no invoice');
 same(['invoice'=>route('invoices.show',$invoice)],$owners->present($d->fresh())->renewNow,'Issued cycle links its invoice instead of a form');
 $issuedPage=domainPage($page($d));$noRenewalForm($page($d),$d,'Issued page has no second request');
 same([[route('invoices.show',$invoice)],['2027-10-11']],[$issuedPage['invoice']['links'],$issuedPage['due']['dates']],'Issued page links the invoice, with its due date');
-$setting('domains_manual_renewals_enabled',false);
+$setting('early_renewal',false);
 same(['invoice'=>route('invoices.show',$invoice)],$owners->present($d->fresh())->renewNow,'Off retains the issued-invoice link');
 same(route('invoices.show',['invoice'=>$invoice,'pay'=>1]),$controller->renew($req($d,['years'=>'1']),$d->id)->getTargetUrl(),'Turning requests off still returns the issued invoice');
-same($issued,$ledger(),'Off duplicate creates nothing');$setting('domains_manual_renewals_enabled',true);
+same($issued,$ledger(),'Off duplicate creates nothing');$setting('early_renewal',true);
 
 // Auto-renew off: billing refuses manual requests for a stopped renewal, so the page offers none; turning it on restores the form.
 $policy=$late->fresh()->renewal_policy??[];$late->update(['renewal_policy'=>[...$policy,'renewals_stopped'=>true]]);$dto=$owners->present($late->fresh());
@@ -149,9 +149,9 @@ DB::table('invoice_transactions')->insert(['invoice_id'=>$invoice->id,'amount'=>
 same(['status'=>'review'],$cycle(),'Retired cycle with payment history shows review');DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();
 $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible after cutoff');
 $shows('cancelled',$support,'Retired cutoff page');
-$clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');$setting('domains_manual_renewals_enabled',false);
-same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with requests off');$setting('domains_manual_renewals_enabled',true);
-$server->settings()->updateOrCreate(['key'=>'domains_due_days'],['value'=>'invalid','type'=>'string']);same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with invalid calendar');$server->settings()->where('key','domains_due_days')->delete();
+$clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');$setting('early_renewal',false);
+same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with requests off');$setting('early_renewal',true);
+fixtureRules($server, ['due_days'=>'invalid']);same(['status'=>'cancelled'],$cycle(),'Retired unpaid cycle remains visible with invalid calendar');fixtureRules($server, ['due_days'=>null]);
 same([1],$cycle()['terms']??null,'Retired unpaid cycle offers a replacement request');
 $html=$page($d);same(false,isset(domainPage($html)['invoice']),'Retired page shows the form, not the status');$assertRenewalForm($html);
 // Replacement proof covers every debt, even beyond one page or under an unexpected key.
@@ -246,7 +246,7 @@ foreach([[null,'This domain already has a renewal invoice for a different term. 
     ['review','This renewal is under review. Contact support if you need an update on this renewal.']] as [$state,$copy]){same($copy,OwnerRenewalController::refusal(new DomainException('Existing renewal obligation requires review.'),$state),'Issued cycle copy for '.($state??'term'));}
 foreach([Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,App\Jobs\Server\CreateJob::class] as $job){Queue::assertNotPushed($job);}
 // Money that lands on a closed early invoice: the customer page says where it went.
-$setting('domains_manual_renewals_enabled',true);$retire=new RenewalCycles($bindings,$clock);$refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
+$setting('early_renewal',true);$retire=new RenewalCycles($bindings,$clock);$refunds=new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock);
 $domain=$creditedSource->domain()->firstOrFail();
 $clock->instant=new DateTimeImmutable('2027-08-01T12:00:00Z');$closed=$billing->invoice($domain->id,$user,1);$op=Operation::where('invoice_id',$closed->id)->sole();DB::table('domains_operations')->where('id',$op->id)->update(['created_at'=>'2027-08-01 12:00:00']);
 $clock->instant=new DateTimeImmutable('2027-08-09T12:00:00Z');$retire->closeEarlyUnpaid($domain->id);same('cancelled',$closed->fresh()->status,'The week closes the invoice');

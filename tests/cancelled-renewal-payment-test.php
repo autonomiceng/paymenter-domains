@@ -83,7 +83,7 @@ foreach(['succeeded','failed'] as $settles){
     (new Refunds($clock))->creditRejected($processing->id);
     same($beforeCredit+($settles==='succeeded'?PricingRule::minor($processing->amount):0),$cash(),'Only settled money returns, once');
     if($settles==='succeeded'){
-        \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules::enroll($processing->server_id);
+        fixtureReminders($processing->server_id,[]);
         $notices=new \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders($clock,$renewBindings);
         expect($notices->remind($xd->id),'A settled cancelled receipt sends the return notice');
         same(false,$notices->remind($xd->id),'The return notice sends once');
@@ -119,7 +119,7 @@ class ClearanceReceiptGateway extends MoneyReceiptGateway {
 }
 class_alias(ClearanceReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt ledger','type'=>'gateway','enabled'=>true]);
-$product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
+fixtureRules($product->server, ['scheduled_invoices'=>true]);
 require_once dirname(__DIR__).'/Domains/routes/owned.php';
 require_once dirname(__DIR__).'/Domains/routes/web.php';
 app('router')->getRoutes()->refreshNameLookups();

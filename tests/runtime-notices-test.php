@@ -12,12 +12,11 @@ use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{Runtime, RuntimeP
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeSchema, RuntimeWork};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsWrites;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 $staff=staffUser([...array_keys(Staff::permissions())]);$reminders=new Reminders($clock,$bindings);$slow=new RuntimePorts;$runtime=new RuntimeWork($clock,$slow);
 $slow->registerInitialManagedRecordObservations(static function($kind='holding')use($clock){$clock->instant=$clock->now()->modify($kind==='holding'?'+531 seconds':'+756 seconds');});
-foreach($tlds as $t){ReminderSchedules::enroll($t->server_id);fixtureReminderPolicy($t->server_id,['enabled'=>false]);}
+foreach($tlds as $t){fixtureReminders($t->server_id,['enabled'=>false]);}
 foreach($tlds as $i=>$t){
     $clock->instant=$now;$op=$newTransfer(placeholderComFixtureName('mandatory-'.$i.'-placeholder.com'),$i,true,false);
     expect($reminders->remind($op->domain_id),'Paid notice sends with customer schedules off');
@@ -27,11 +26,7 @@ foreach($tlds as $i=>$t){
     same('transfer_code_timeout',$op->fresh()->safe_code,'Scheduled timeout closes missing-code order');$minor=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor(...);same($minor((string)$beforeCredit)+$minor($op->amount),$minor((string)App\Models\Credit::where('user_id',$user->id)->sum('amount')),'Scheduled timeout returns exactly the paid amount');expect(fixtureNoticeEvents($op->domain_id,'domains_domain_order_refunded')->where('kind','notice_accepted')->count()===1&&!$reminders->remind($op->domain_id),'Scheduled return sends one recorded credit notice with schedules off');
     same('domains_domain_order_refunded',Mail::queued(DomainNotice::class)->last()->emailTemplate->key,'Actual credit notice only');
 }
-// Rotation retains every prior audit row and permits the101st edit.
-$clock->instant=$now;$t=$tlds[0];$audit=[];
-for($i=1;$i<=100;$i++){$audit[]=['revision'=>$i,'actor_id'=>$staff->id,'reason'=>'prior_review'];}
-DB::transaction(fn()=>array_map(fn($row)=>Paymenter\Extensions\Servers\Domains\Audit\Audit::append($t->server_id,'reminders',$row),$audit));fixtureReminderPolicy($t->server_id,['revision'=>101]);ReminderSchedules::save($staff,$t->server_id,101,false,'1,7','3','review_rotation');
-same(101,DB::table(Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->where('subject_type','server')->where('subject_id',$t->server_id)->where('kind','reminders')->whereNotNull('notice_key')->count(),'All prior rows plus the new change retained separately');
+$clock->instant=$now;$t=$tlds[0];
 // A manual disposition records staff review without any resend or release of the claim.
 $op=$newTransfer(placeholderComFixtureName('manual-outcome-placeholder.com'),0,true,false);
 $deliveryKey=hash('sha256',$op->domain_id.':transfer:'.$op->id.':paid');

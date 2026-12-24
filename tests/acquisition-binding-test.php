@@ -11,8 +11,14 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\AcquisitionPort;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Registration,Transfer};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sole());
-$writes=0;$exchange=static function()use(&$writes):string{$writes++;return 'malformed';};
+$writes=0;$exchange=static function()use(&$writes,$binding):string{
+    if(EnomTestCalls::purchaseUnconsumed($binding->fingerprint)){
+        EnomTestCalls::authorizeSend($binding,true,EnomTestCalls::prepareSend($binding,true));
+    }
+    $writes++;return 'malformed';
+};
 $features=new WriteFeatures(registration:true,transfer:true);$accepted=new WriteAcceptance($binding,true,true,25,catalogue: $GLOBALS['caps']??null);
 $ports=[
     'register'=>AcquisitionPort::registration($binding,$freshBindings,$clock,$features,$accepted,new Registration($binding,$exchange)),
@@ -40,6 +46,7 @@ same($identity,\Paymenter\Extensions\Servers\Domains\Holding\Observation\Observa
 $retained->server_id=(string)($binding->serverId+999);
 same(false,\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::held($retained),'Different legacy server never inherits a hold');
 same(null,\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::current($retained),'Different legacy server never inherits inventory');$numeric=false;
+fixtureTestTransfers($binding->serverId);
 foreach($ports as $action=>$port){
     $op=$new(reservedFixtureName($action.'-binding.example.com'),action:$action);
     $registration->query=OperationClaims::query($op,$op->domain);$before=$writes;$seen=['operation'=>0,'domain'=>0];

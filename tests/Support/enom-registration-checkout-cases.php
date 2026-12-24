@@ -46,7 +46,7 @@ Auth::setUser($staff);config(['domains.enom_writes.transfer'=>true]);$write('tes
 $clock->at=$clock->now()->modify('+1 second');$tld=installedOfferEvidence($binding,$clock,true);
 $write('tld_settings',['enabled'=>true,'register'=>true,'transfer'=>true,'renew'=>true,'min_years'=>1,'max_years'=>1,'verified'=>true],$tld->id);
 $write('seller',['seller'=>(string)$server->id,'register'=>true,'transfer'=>true],$tld->id);
-$server->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']);$write('publish',[],$tld->id);$transferProduct=app(NativeCatalogue::class)->product($tld,'transfer');
+$write('publish',[],$tld->id);$transferProduct=app(NativeCatalogue::class)->product($tld,'transfer');
 // Retired TEST-only mixed-cart prohibition: offer-commerce-test.php proves active mixed-account
 // success and whole-basket rollback; this fixture retains the independent transfer processing fence.
 $selection=CallerRouting::resolve(AcquisitionOffers::class)->selection('com','transfer',1);DB::table('domains_accounts')->where('id',$a->id)->update(['processing_enabled'=>false]);

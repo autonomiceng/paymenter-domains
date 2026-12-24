@@ -6,13 +6,12 @@ require __DIR__.'/Support/reminder-mail.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchedules;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 
 $op=$newTransfer(placeholderComFixtureName('retention-refund-placeholder.com'),0,true,false);
-ReminderSchedules::enroll($op->server_id);
+fixtureReminders($op->server_id,[]);
 $reminders=new Reminders($clock,$bindings);
 $clock->instant=$now->modify('+30 days');$inputs->expireMissingCode($op->id);
 expect($reminders->remind($op->domain_id),'Initial account credit notice is accepted');

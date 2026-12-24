@@ -25,7 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture(true,registrars:['enom'])); $clock ??= new FakeClock($now);
 Carbon\Carbon::setTestNow($now); Carbon\CarbonImmutable::setTestNow($now);
 $server = App\Models\Server::find($tlds[0]->server_id);
-$server->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']);
+fixtureTestTransfers($server);
 $rdap = new Rdap(fn () => throw new RuntimeException('Synthetic offline lookup'));
 $eligibility = activeFixtureEligibility($bindings,$clock, $offers,new TransferPrecheck($rdap));
 $adapter = activeFixtureAdmission($native,$offers,$eligibility); $adapter->boot();

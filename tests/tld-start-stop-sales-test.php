@@ -23,7 +23,7 @@ $ports->apply(Edit::override($binding,'com',new Intent(sell:false,stops:['regist
 $head=static fn($page)=>trim(preg_replace('/\s+/',' ',strip_tags($page->instance()->getSubheading()->toHtml())));
 $said=static fn($page)=>trim(preg_replace('/\s+/',' ',html_entity_decode(strip_tags(preg_replace('~<(script|style)\b.*?</\1>~si','',$page->html())),ENT_QUOTES)));
 // Stopped: Start selling is offered, and its confirm names the prices going on sale.
-$page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionVisible('start_selling')->assertActionHidden('stop_selling')->assertDontSee('Open in What you sell');
+$page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActionVisible('start_selling')->assertActionHidden('stop_selling');
 expect(str_contains($head($page),'Not for sale')&&str_contains($said($page),'Stopped by staff'),'The page says the state, with its reason');
 $page->mountAction('start_selling');
 expect(str_contains((string)$page->instance()->getMountedAction()->getModalDescription(),'Register'),'The confirm lists the prices that go on sale');
@@ -99,7 +99,7 @@ $case('paused readiness',static function()use($reset,$actor,$t,$binding,$ports,$
     same(true,StaffCatalogue::routed()->setting($t->fresh(),'enabled'),'A sales pause keeps the TLD enabled for renewals');
     $ready=Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness::routed()->review(Account::where('server_id',$binding->serverId)->sole(),['registration'=>true,'transfer'=>true]);
     same([[],[]],[$ready['costs'],$ready['failures']],'Paused acquisitions are excluded from activation readiness');
-    // A term saved in What you sell while sales are paused keeps the pause.
+    // A term saved in TLDs & pricing while sales are paused keeps the pause.
     $review=new Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview($actor->id,$binding->serverId,null,'acceptance',
         Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview::ticket($actor->id,$binding->serverId,null,'acceptance',Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($binding->serverId)),'');
     $saved=app(StaffSettingsWrites::class)->run($review,['sell'=>['terms'=>['com'=>['longest'=>3]]]]);

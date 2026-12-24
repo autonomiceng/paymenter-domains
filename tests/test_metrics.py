@@ -238,7 +238,7 @@ FROZEN_WAIT_CHECKPOINTS = {
 ORDINARY_WAITING = {
     'Support/demo-console.php': (1, 'the TEST purchase outcome for every unfinished registration without a staff stop'),
     'customer-pending-change-rows-test.php': (2, 'the pending-change section that opens later'),
-    'default-followers-preview-test.php': (3, 'the follower preview list of observations still to come'),
+    'default-followers-preview-test.php': (2, 'the follower preview list of observations still to come'),
     'missing-next-step-test.php': (1, 'a customer view key proved absent'),
     'staff-domain-page-test.php': (5, 'the row progress flag'),
     'staff-domains-test.php': (1, 'a SellRule row decision word'),

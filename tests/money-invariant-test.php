@@ -446,7 +446,7 @@ expect($projectionFailures === [], 'Projection checks failed: '.count($projectio
 
 // Recovery oracle: native Credit deltas and immutable peer shares, independently of the recovery calculation.
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchema,ReminderSchedules,ReminderTemplates};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{ReminderSchema,ReminderTemplates};
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{AccountMoneyHolds, DisputeRecoveries};
 require __DIR__.'/Support/reminder-mail.php';
@@ -472,7 +472,7 @@ foreach([0,70,300] as $unused){
     // The loss observation bills the $3 it took.
     $credit->refresh()->update(['amount'=>PricingRule::decimal($unused)]);MoneyReceiptGateway::$disputes=[];$entry=$loss($op,300,'synthetic_recovery_'.$unused);
     $billId=MoneyReceiptGateway::$disputes[$user->id][$entry['allocation_key']]['bill_invoice_id'];
-    ReminderSchedules::enroll((int)$op->server_id);
+    fixtureReminders((int)$op->server_id,[]);
     $before=$balance();$service=DB::table('services')->find($op->service_id);$recovery->recover($entry);
     same($before-min(300,$unused),$balance(),'Loss removes exactly the available returned credit');
     $removed=min(300,$unused);

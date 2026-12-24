@@ -407,7 +407,12 @@ same($before,$rows($r),'Unreadable evidence keeps the history');$restore();
 $renewalFacts=(new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null))->capture(new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($completed->domain_id,$completed->authority_generation,$completed->domain->confirmed_revision,'2028-01-01','456'));
 same($completed->domain->domain,$renewalFacts[1],'Transfer anchor admitted by execution consumer');
 // The renewal billing consumer creates one native annual renewal debt from the transfer anchor.
-App\Models\Server::find($completed->server_id)->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
+config(['domains.enom_live.renewal'=>true]);
+$renewals=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
+$renewalKey=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($binding,$renewals::KEY);
+App\Models\Server::findOrFail($completed->server_id)->settings()->updateOrCreate(['key'=>$renewalKey],['type'=>'string','encrypted'=>true,
+    'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$renewals::protocol($binding)],JSON_THROW_ON_ERROR)]);
+fixtureRules($completed->server_id, ['early_renewal'=>true]);
 $billing=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
 $invoice=$billing->invoice($completed->domain_id,$user); $renew=Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$invoice->id)->sole();
 same('2028-01-01',$renew->base_expires_at->format('Y-m-d'),'Transfer full-term anchor starts next billing cycle');
@@ -441,6 +446,7 @@ $first=$prepare(placeholderComFixtureName('first-read-down-placeholder.com'));$o
 // second-week follow-up.
 $op=$prepare(placeholderComFixtureName('follow-up-after-failed-read-placeholder.com'));
 same('pending',$op->fresh()->state,'Fixture: the registrar took the transfer as pending');
+$approveLiveHistory(16);
 HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,16*86400,'enom_transfer_v1'));
 $observe->charge=$op->acquisitionAttempt()->authorizedCost()['amount'];
 $observe->billDate=$op->acquisitionAttempt()->sentAt()->setTimezone(new DateTimeZone('America/Denver'))->modify('+1 second')->format('m/d/Y g:i:s A');
@@ -458,7 +464,7 @@ $liveAccount=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server
 config(['domains.enom_identity.environment'=>'live','domains.enom_live.catalogue'=>true,'domains.enom_live.site'=>config('app.url'),
     'domains.enom_live.accounts'=>[$uid=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'1000.00']]]);
 $day=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::day();
-DB::table(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE)->insert(['account'=>hash('sha256',$uid),'day'=>$day,'used'=>50,'spend_micros'=>0]);
+DB::table(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE)->updateOrInsert(['account'=>hash('sha256',$uid),'day'=>$day],['used'=>50,'spend_micros'=>0]);
 $pollBudget=new \Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferReadBudget($clock);
 try{$pollBudget->acquire($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);expect(false,'Transfer must leave daily headroom');}
 catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){}

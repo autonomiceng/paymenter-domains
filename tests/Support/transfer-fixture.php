@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance, WriteFeatures};
@@ -33,7 +34,30 @@ if(($fixtureTransferRegistrars??null)===['namesilo']){$tlds=[1=>$tlds[0]];}
 $guard=new Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard(new \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing(),$clock); $guard->boot();
 Carbon\Carbon::setTestNow($now); Carbon\CarbonImmutable::setTestNow($now); \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema::install();
 $state = (object) ['query'=>null,'calls'=>[],'reads'=>0,'readers'=>[],'premium'=>false,'available'=>true,'funds'=>'100.00','mode'=>'','profile'=>[], 'id'=>100,'during'=>null,'rdap'=>0,'rdapUnknown'=>false,'rdap404'=>false,'createShape'=>'nested','enomOrigin'=>($transferEnvironment??Environment::Test)===Environment::Live?'https://reseller.enom.com/interface.asp':'https://resellertest.enom.com/interface.asp'];
-foreach ($tlds as $tld) { App\Models\Server::find($tld->server_id)->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']); }
+if (isset($tlds[0]) && ($transferEnvironment??Environment::Test)===Environment::Live) {
+    // Synthetic Live reconciliation starts with a transfer approved for this site and login.
+    $account=Account::where('server_id',$tlds[0]->server_id)->sole();
+    $live=AccountBindings::binding($account);
+    $site=config('app.url');
+    $proof=['fingerprint'=>$live->fingerprint,'site'=>$site,'confirmed_on'=>$now->format('Y-m-d'),'reference'=>'Offline transfer history',
+        'sha256'=>hash('sha256','Synthetic transfer history'),'currency'=>'USD','complete_history'=>true,
+        'history'=>['transfer'=>['timezone'=>'America/Los_Angeles','lag'=>0,'retention'=>86400]]];
+    config(['domains.enom_identity.environment'=>'live','domains.enom_live.site'=>$site,'domains.enom_live.catalogue'=>true,
+        'domains.enom_live.transfer'=>true,'domains.enom_live.accounts'=>[$account->stable_identity=>['fingerprint'=>$live->fingerprint,
+            'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1000.00','evidence'=>$proof]]]);
+    \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();
+    $activation=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation(new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ActivationEvidence);
+    $transferClass=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class;
+    $key=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($live,$transferClass::KEY);
+    $approveLiveHistory=static function(int $days)use($account,$activation,$live,$tlds):void{
+        config(['domains.enom_live.accounts.'.$account->stable_identity.'.evidence.history.transfer.retention'=>$days*86400]);
+        $tlds[0]->server->settings()->updateOrCreate(['key'=>$activation::KEY],
+            ['type'=>'string','encrypted'=>true,'value'=>json_encode($activation->receiptFor($live),JSON_THROW_ON_ERROR)]);
+    };
+    $approveLiveHistory(1);
+    $tlds[0]->server->settings()->updateOrCreate(['key'=>$key],
+        ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$live->fingerprint,...$transferClass::protocol($live)],JSON_THROW_ON_ERROR)]);
+}
 $rdap = new Rdap(static function ($url) use ($state): array {
     same(0, DB::transactionLevel(), 'RDAP outside financial locks'); $state->rdap++;
     if ($state->rdapUnknown) { throw new RuntimeException('Synthetic offline failure'); }
@@ -97,6 +121,7 @@ $prepareTransfer = static function (Operation $op, bool $paid = true, bool $code
 $startsWithRetainedTransfer = $fixtureRetainedTransfer ?? false;
 $newTransfer = static function ($name, int $i=0, bool $paid=true, bool $code=true) use ($user,$native,$admission,$fixturePorts,$tlds,$prepareTransfer,$historicalTransfer,$startsWithRetainedTransfer): Operation {
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
+    if ($tlds[$i]->registrar_key === 'enom') { fixtureTestTransfers($tlds[$i]->server_id); }
     $policy = DB::table('domains_sales_policies')->where('tld','com')->first();
     if ((int) $policy->server_id !== $tlds[$i]->server_id) { activeFixtureSeller($fixturePorts,'com',$policy->revision,$tlds[$i]->server_id,true,true); }
     $complimentary=false;
@@ -117,17 +142,22 @@ $verifier = new class implements AccountVerifier, \Paymenter\Extensions\Servers\
     public function authenticate(Environment $e, array $c): void { /* Synthetic connectivity only, as in commerceFixture. */ }
 };
 foreach (['enom','namesilo'] as $key) {
-    $registry->register($key,['token'],$verifier,static function ($b,$c) use ($state,$clock) {
+    $factory = static function ($b,$c) use ($state,$clock) {
         same(0,DB::transactionLevel(),'Fresh reads outside locks'); $state->reads++;
         if ($state->during) { ($state->during)($state->reads); }
         $q = new QuoteEvidence($state->query,($state->missingCost??false)?null:new Money($state->quote??'7.00','USD'),CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+120 seconds'));
         $reader = new FakeRegistrar($b,new Capabilities($b,[]),new DriverResult($b,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,
             new Evidence(quote:$q,balance:new Money($state->funds,'USD'),available:$state->available,premium:$state->premium)));
         $state->readers[]=$reader;return $reader;
-    },authenticator:$key==='namesilo'?$verifier:null);
+    };
+    $registry->register($key,['token'],$verifier,$factory, registrationPreflightFactory:$key==='enom'?$factory:null,authenticator:$key==='namesilo'?$verifier:null);
 }
 $freshBindings = new AccountBindings($registry); $claims = new OperationClaims($bindings,$clock,$caps??null);
-$exchange = static function ($origin,$command,$p,$timeout) use ($state): string {
+$exchange = static function ($origin,$command,$p,$timeout) use ($state,&$binding): string {
+    // Even a lost response consumed the one purchase admitted at the wire boundary.
+    if ($command==='TP_CreateOrder' && EnomTestCalls::purchaseUnconsumed($binding->fingerprint)) {
+        EnomTestCalls::authorizeSend($binding,true,EnomTestCalls::prepareSend($binding,true));
+    }
     same(0,DB::transactionLevel(),'Wire outside locks'); expect($timeout > 0 && $timeout <= 25000,'Bounded wire'); $state->calls[] = $command;
     $reply = ['code'=>300,'detail'=>'synthetic'];
     if ($command === 'contactAdd') { $state->profile=$p; $reply['contact_id']=(string)++$state->id; }

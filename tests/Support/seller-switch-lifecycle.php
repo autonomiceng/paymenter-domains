@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 // Deterministic schedules; concurrent database locking needs separate InnoDB acceptance.
 $sellerLifecycle = static function (int $i, string $action) use ($fixturePorts, $tlds, $user, $native,
     $scenarioNew, $scenarioCompose, $state, $scenarioSends, $inputs, &$engine): void {
+    if ($tlds[$i]->registrar_key === 'enom') { fixtureTestTransfers($tlds[$i]->server_id); }
     scenarioSwitch($fixturePorts, $tlds[$i]->server_id);
     $cart = commerceCart($user); commerceAdd($cart, $native->product($tlds[$i], $action), placeholderComFixtureName('stale-'.$i.'-'.$action.'-placeholder.com'));
     $checkout = Livewire\Livewire::actingAs($user)->withCookies(['cart' => $cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits', false);

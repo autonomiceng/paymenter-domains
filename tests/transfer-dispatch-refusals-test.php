@@ -53,16 +53,16 @@ foreach (['premium','unknown','funds','reverse','rules','profile','rdap404','cha
         if ($read!==2) { return; }
         if ($fault==='changed') { $state->available=false; }
         if ($fault==='reverse') { App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-0.01','fee'=>'0.00','status'=>'succeeded']); }
-        if ($fault==='rules') { App\Models\Server::find($op->server_id)->settings()->where('key','domains_transfer_endings')->update(['value'=>'net']); }
+        if ($fault==='rules') { fixtureRules($op->server_id, ['creation_lock_days'=>366]); }
     };
-    $r=$engine->execute($op->id); same('held',$r->state,'Changed admission held before seal'); same('absent',($r->acquisitionAttempt()?->attempt() ?? [])['seal'],'No send seal');
+    $r=$engine->execute($op->id); same('held',$r->state,'Changed admission held before seal: '.$fault); same('absent',($r->acquisitionAttempt()?->attempt() ?? [])['seal'],'No send seal');
     $cause=['premium'=>'premium_name','unknown'=>'registrar_read_failed','funds'=>'registrar_balance_insufficient','changed'=>'name_unavailable'][$fault]??null;
     if($cause){same($cause,$r->safe_code,'Transfer refusal keeps its cause: '.$fault);}
     same([],array_values(array_intersect($state->calls,['TP_CreateOrder','transferDomain'])),'Refused admission sends nothing');
     if ($fault==='funds') { same('registrar_balance_insufficient',$r->safe_code,'A transfer shortfall has its own honest hold reason'); }
     if ($fault==='rdap404') { same('transfer_not_registered',$r->safe_code,'Fresh domain-endpoint404 retains distinct unsent hold'); commerceReject(fn()=>OperationTerminalProof::encode($claims,$r->id)); commerceReject(fn()=>$act($r,'refund')); same('held',$r->fresh()->state,'A registry 404 still needs its fresh disposition'); }
     $state->rdap404=false; $state->during=null; $state->premium=false; $state->funds='100.00'; $state->available=true; $state->mode='';
-    App\Models\Server::find($op->server_id)->settings()->where('key','domains_transfer_endings')->update(['value'=>'com']);
+    if ($fault==='rules') { fixtureRules($op->server_id, ['creation_lock_days'=>60]); }
     if ($fault==='changed') {
         Illuminate\Support\Facades\Auth::setUser($staff);same('refund',RequestFacts::notice($r)['action'],'A final refusal offers Cancel and refund');
         $invoiceBefore = App\Models\Invoice::findOrFail($op->invoice_id)->getRawOriginal();

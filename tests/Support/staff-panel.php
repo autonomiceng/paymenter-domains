@@ -86,9 +86,7 @@ function staffRowsStandard(mixed $page, array $hidden=[], array $money=[]): void
 function staffRenewalsOn(\Paymenter\Extensions\Servers\Domains\Models\Domain ...$domains): void
 {
     foreach (array_unique(array_map(fn($d) => (int) $d->server_id, $domains)) as $server) {
-        foreach ([\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::SCHEDULED, \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings::MANUAL] as $key) {
-            \App\Models\Server::findOrFail($server)->settings()->updateOrCreate(['key' => $key], ['value' => '1', 'type' => 'boolean', 'encrypted' => false]);
-        }
+        fixtureRules($server, ['scheduled_invoices'=>true, 'early_renewal'=>true]);
     }
 }
 function staffData(bool $ordinaryCompleted = false): array
@@ -194,4 +192,11 @@ function staffWordsAgree(App\Models\User $user, Domain ...$domains): void
         expect($head!==null,'The record page head shows a word for '.$d->domain);
         same($head,$word($list,'//table//*[@data-domains-record="'.$record.'"]'),'The list row shows the record page head word for '.$d->domain);
     }
+}
+
+/** The Default pricing form, open. */
+function openDefaultPricing(\App\Models\User $staff): \Livewire\Features\SupportTesting\Testable
+{
+    return \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::class)
+        ->assertSuccessful()->mountAction('default_pricing')->assertActionMounted('default_pricing');
 }

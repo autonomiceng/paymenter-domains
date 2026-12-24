@@ -16,8 +16,8 @@ $rdap=new Rdap(static function($url)use(&$calls,&$status){$calls++;same(0,Illumi
             ['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2027-01-01T00:00:00Z']]])];});
 $eligibility=activeFixtureEligibility($bindings,$clock, $offers,new TransferPrecheck($rdap));
 $s=$offers->selection('com','transfer',1);$server=App\Models\Server::find($s->serverId);
-commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));same(0,$calls,'No lookup without explicit allowlist');
-$server->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']);
+commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));same(0,$calls,'No lookup without transfer approval');
+fixtureTestTransfers($server);
 // Worker preflight builds an internal selection without a public cart receipt.
 // Retired registry columns cannot supply or veto its current typed provider facts.
 Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['registry_fields'=>null]);
@@ -35,11 +35,9 @@ $status=404;commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));
 $status=503;$unknown=$eligibility->observe('example.com',$s,[1]);expect(is_string($unknown),'Unknown RDAP stays advisory with registrar proof');$status=200;
 foreach([null,true]as$premium){$reads->premium=$premium;commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));}$reads->premium=false;
 $reads->available=false;commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));$reads->available=true;
-$setting=$server->settings()->create(['key'=>'domains_transfer_creation_lock_days','value'=>'366']);
-commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));$setting->update(['value'=>'30']);
-commerceReject(fn()=>$eligibility->require($token,'example.com',[1]));$setting->update(['value'=>'60']);
-$server->settings()->where('key','domains_transfer_endings')->update(['value'=>'net']);commerceReject(fn()=>$eligibility->require($token,'example.com',[1]));
-$server->settings()->where('key','domains_transfer_endings')->update(['value'=>'com']);
+fixtureRules($server, ['creation_lock_days'=>366]);
+commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));fixtureRules($server, ['creation_lock_days'=>30]);
+commerceReject(fn()=>$eligibility->require($token,'example.com',[1]));fixtureRules($server, ['creation_lock_days'=>60]);
 $registry=static function(?array $schema)use($ports,$tlds,$clock):void {
     $clock->instant=$clock->instant->modify("+1 second");
     $t=$tlds[0]->fresh();$b=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole());
@@ -52,9 +50,6 @@ foreach(['example.net','sub.example.com','xn--abc.com']as$name){commerceReject(f
 $ns=App\Models\Server::find($tlds[1]->server_id);
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'),$ns->id,true,true);$nsSelection=$offers->selection('com','transfer',1);
 same([60,60],TransferPrecheck::rules($nsSelection),'NameSilo seller offer needs no Enom-only fallback acceptance');
-$nsEndings=$ns->settings()->create(['key'=>'domains_transfer_endings','value'=>'net']);
-commerceReject(fn()=>TransferPrecheck::rules($nsSelection));
-$nsEndings->update(['value'=>'com']);
 $wire=new class implements Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DeadlineTransport {
     public function send($environment,$context,$request,#[SensitiveParameter] string $apiKey): Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse {throw new LogicException('Deadline required');}
     public function sendWithin($environment,$context,$request,#[SensitiveParameter] string $apiKey,int $timeoutMs): Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse {
@@ -74,4 +69,4 @@ $clock->instant=$now; $timeouts=[];
 $context=new RequestContext($context->binding,RequestOrigin::Interactive,$now->modify('+250 milliseconds'),new RequestBudget(2),$clock);
 $fresh=new Rdap(static function($url,$timeout)use(&$timeouts,$clock){$timeouts[]=$timeout;$clock->instant=$clock->instant->modify('+1 second');return ['status'=>200,'body'=>'{"services":[[["com"],["https://rdap.example.com/"]]]}'];});
 $r=$fresh->precheck('example.com',60,60,$now,$context);same([250],$timeouts,'Remaining deadline caps transport and prevents second lookup');expect($r['warning']!==null,'Expired lookup remains unknown');
-echo "Transfer precheck, allowlist, neutral eligibility, registry and budget refusals passed.\n";$nativeSuccessful=true;
+echo "Transfer precheck, registrar approval, neutral eligibility, registry and budget refusals passed.\n";$nativeSuccessful=true;

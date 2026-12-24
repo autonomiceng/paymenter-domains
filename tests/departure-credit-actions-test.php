@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyOutcome, MoneyReques
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\{DepartureProof, HoldingDeparture};
-use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{Reminders, ReminderSchedules};
+use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\{Reminders};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainHistory, StaffHoldingReview};
 use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, Returns\ReceiptReturns, Returns\RefundPayment, StripeGateway};
 // Every case starts from the same issued renewal followed by the registrar's definite absence. Each case adds its own
@@ -68,7 +68,7 @@ $cases['card-return']=static function()use($fixed,$fixture,$creditMails):void {e
     same([['operation_id'=>(int)$op->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','card_minor'=>$card,'credit_minor'=>$bank]],$held->renewal_policy['departure']['invoices'],'The record names both shares');
     $email=Mail::queued(DomainNotice::class)->sole()->data['renewals'][0];
     same(['$'.PricingRule::decimal($amount),'$'.PricingRule::decimal($card),'$2.00'],[$email['amount'],$email['card'],$email['credit']],'The email names what was paid and both shares');
-    ReminderSchedules::enroll($d->server_id);$reminders=new Reminders($clock,$bindings);
+    fixtureReminders($d->server_id,[]);$reminders=new Reminders($clock,$bindings);
     $reminders->remind((int)$d->id);same([],$creditMails(),'The credit the departure email named gets no second email');
     $refunds=new Refunds($clock);$refunds->creditRejected((int)$op->id);
     same([$before+$bank,1],[$cash($owner),MoneyReceiptGateway::$sends],'A pending card return adds no credit and no second return');
@@ -135,7 +135,7 @@ $cases[$case]=static function()use($fixed,$fixture,$creditMails,$case,$template)
     checkedWait(StoredWait::paidUnclaimed($renewal),fn()=>App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,$renewal->amount,'0.00','departure-'.$case),
         fn()=>$cash($owner),'The renewal is paid and never sent: '.$case);
     same(MoneyOutcome::Applied,$confirm()->outcome,'Confirmation credits the renewal without its email: '.$case);
-    ReminderSchedules::enroll($d->server_id);(new Reminders($clock,$bindings))->remind((int)$d->id);
+    fixtureReminders($d->server_id,[]);(new Reminders($clock,$bindings))->remind((int)$d->id);
     same([MoneyDisplay::notice($renewal->amount)],$creditMails(),'The refund email tells the customer about the credit: '.$case);
 };
 }

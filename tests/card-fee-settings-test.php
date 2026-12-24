@@ -3,8 +3,6 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
-use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing};
 use Paymenter\Extensions\Servers\Domains\Models\Price;
@@ -99,7 +97,7 @@ fixtureBusinessChoice(CardFee::KEY,'unreadable');
 $brokenFee=fixtureBusinessRaw(CardFee::KEY);$before=$rows();$historyBefore=Review::historyRows($server);
 $display=new \Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));
 $display->remember(static fn()=>['retained display']);
-$mountFee=static fn()=>Livewire::actingAs($u)->test(WhatYouSell::class)->assertSuccessful()->mountAction('default_pricing')->assertActionMounted('default_pricing');
+$mountFee=static fn()=>openDefaultPricing($u);
 $page=$mountFee();$defaults=$page->get('mountedActions.0.data');
 same([null,null],[$defaults['fee_percent'],$defaults['fee_fixed']],'An unreadable fee is left for staff to enter');
 // The default's 5% markup can cover 60%; the own rule's 100% markup cannot.

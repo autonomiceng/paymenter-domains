@@ -33,27 +33,24 @@ $assertWarning=static function($page)use($warning):void{
 // Pin each case to the prepared read and Carbon clocks explicitly, whatever a reset restores.
 $pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
 $pin=static function()use($clock,$pinned):void{[$clock->instant,$mutable,$immutable]=$pinned;Carbon\Carbon::setTestNow($mutable);Carbon\CarbonImmutable::setTestNow($immutable);};
-$fixed=compact('staff','tlds','prices','now','reads','broken','savedTld','savedPrices','before','assertWarning','pin');
+$list=static fn()=>Livewire::actingAs($staff)->withQueryParams(['account'=>WhatYouSell::ALL])->test(WhatYouSell::class)->filterTable('for_sale',false)->assertSuccessful()->assertSet('account',WhatYouSell::ALL);
+$fixed=compact('staff','tlds','prices','now','reads','broken','savedTld','savedPrices','before','assertWarning','list','pin');
 
 $cases['fixed']=static function()use($fixed):void{extract($fixed);$pin();
-    $page=Livewire::actingAs($staff)->withQueryParams(['account'=>WhatYouSell::ALL])->test(WhatYouSell::class)->filterTable('for_sale',false)->assertSuccessful()->assertSet('account',WhatYouSell::ALL);
-    $assertWarning($page);
-    $page->mountAction('default_pricing')->assertActionMounted('default_pricing');
-    $assertWarning($page);
-    $page->setActionData(['mode'=>'markup_amount','markup'=>'2.00','round_up'=>'none','reason'=>'Update the business default despite an unreadable own rule'])
+    $assertWarning($list());
+    openDefaultPricing($staff)->setActionData(['mode'=>'markup_amount','markup'=>'2.00','round_up'=>'none','reason'=>'Update the business default despite an unreadable own rule'])
         ->callMountedAction()->assertHasNoActionErrors()->assertNotified('Saved')->assertSet('mountedActions',[]);
     same('markup_amount',(new PricingRules)->defaultRule()['mode'],'Default rule saves');
     same('2.00',(new PricingRules)->defaultRule()['markup'],'Entered default markup saves');
     foreach($tlds as $tld){same('8.00',$prices->current($tld->server_id,$tld->account_fingerprint,'com','register',1,'USD',$now)->retail,'Healthy default followers publish');}
-    $assertWarning($page);
+    $assertWarning($list());
     same($savedTld,$broken->fresh()->getRawOriginal(),'Unreadable own rule is never replaced by a guessed rule');
     same($before,$savedPrices(),'Unreadable TLD keeps every saved price and revision');
     // A native dialog is required to prove field defaults and required validation protect saved pricing.
     fixtureBusinessChoice(PricingRules::KEY,['mode'=>'markup_percent','markup'=>'invalid','round_up'=>'none']);
     $beforeRule=fixtureBusinessRaw(PricingRules::KEY);
     $beforePrices=Price::orderBy('id')->get()->map(fn($price)=>$price->getRawOriginal())->all();
-    $page=Livewire::actingAs($staff)->withQueryParams(['account'=>WhatYouSell::ALL])->test(WhatYouSell::class)
-        ->mountAction('default_pricing')->assertActionMounted('default_pricing');
+    $page=openDefaultPricing($staff);
     $data=$page->instance()->mountedActions[0]['data'];
     foreach(['mode','markup','round_up','fixed_register','fixed_renew','fixed_transfer'] as $field){
         same(null,$data[$field]??null,'Unreadable saved pricing leaves '.$field.' for staff to enter');
@@ -67,7 +64,7 @@ $cases['fixed']=static function()use($fixed):void{extract($fixed);$pin();
 $cases['persistence']=static function()use($fixed):void{extract($fixed);$pin();
     // The reload is independent of the dialog renders; arrange the same committed native writer state.
     app(StaffSettingsWrites::class)->run(pricingReview($staff->id),pricingForm(['mode'=>'markup_amount','markup'=>'2.00','round_up'=>'none']),$now);
-    $assertWarning(Livewire::actingAs($staff)->withQueryParams(['account'=>WhatYouSell::ALL])->test(WhatYouSell::class)->filterTable('for_sale',false)->assertSuccessful()->assertSet('account',WhatYouSell::ALL));
+    $assertWarning($list());
     same('markup_amount',(new PricingRules)->defaultRule()['mode'],'Reload retains saved default mode');
     same('2.00',(new PricingRules)->defaultRule()['markup'],'Reload retains saved default markup');
     foreach($tlds as $tld){same('8.00',$prices->current($tld->server_id,$tld->account_fingerprint,'com','register',1,'USD',$now)->retail,'Reload retains healthy default followers on both accounts');}
@@ -81,12 +78,11 @@ $cases['fee']=static function()use($fixed):void{extract($fixed);$pin();
     // An unreadable fee-mode override must not block the shared save's own-rule fee preflight either.
     $intent=OfferState::decode($broken->fresh()->catalogue_intent);$intent['pricing_rule']=['mode'=>'markup_fee_percent','markup'=>'-1.00','round_up'=>'none'];
     $broken->fresh()->update(['catalogue_intent'=>OfferState::json($intent)]);$savedTld=$broken->fresh()->getRawOriginal();
-    $page=Livewire::actingAs($staff)->withQueryParams(['account'=>WhatYouSell::ALL])->test(WhatYouSell::class)->filterTable('for_sale',false)->assertSuccessful()->assertSet('account',WhatYouSell::ALL);
-    $page->mountAction('default_pricing')->assertActionMounted('default_pricing')
+    openDefaultPricing($staff)
         ->setActionData(['markup'=>'3.00','fee_percent'=>'3.10','reason'=>'Keep malformed own fee pricing on its repair path'])
         ->callMountedAction()->assertHasNoActionErrors()->assertNotified('Saved')->assertSet('mountedActions',[]);
     same('3.00',(new PricingRules)->defaultRule()['markup'],'Malformed own fee rule does not block saving');
-    $assertWarning($page);
+    $assertWarning($list());
     same($savedTld,$broken->fresh()->getRawOriginal(),'Malformed own fee rule is never guessed');
     same($before,$savedPrices(),'Malformed own fee rule retains saved prices and revisions');
     same(0,$reads->calls,'Opening and saving use no registrar I/O');
