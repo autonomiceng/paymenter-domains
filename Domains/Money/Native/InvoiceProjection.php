@@ -182,7 +182,7 @@ final class InvoiceProjection
     }
 
     /** A recovered share may be a real credit payment on another invoice. Verify its retained native row, never
-     * count it as a second payment on the original invoice. Older same-invoice recovery rows need no extra read. */
+     * count it as a second payment on the original invoice. A share recovered on the same invoice needs no extra read. */
     private static function externalRecovery(Invoice $invoice,array $decisions): array
     {
         $expected=array_filter($decisions,fn($d)=>isset($d['credit_key'],$d['bill_invoice_id'])&&(int)$d['bill_invoice_id']!==(int)$invoice->id);

@@ -67,7 +67,7 @@ final class StaffCatalogue
         $costs=[];foreach($offers as $offer){if($c=$offer->observation()){$costs[$c->key()]=$c;}}
         return $costs;
     }
-    /** Form preview uses the same Staff evidence, never legacy wholesale or acceptance. */
+    /** Form preview uses the same staff evidence as publishing. */
     public function preview(Tld $t,array $rule): array
     {
         $out=[];$offers=$this->snapshots(collect([$t]))[$t->id]['offers'];$costs=self::costs($offers);$now=$this->clock->now();$quotes=[];

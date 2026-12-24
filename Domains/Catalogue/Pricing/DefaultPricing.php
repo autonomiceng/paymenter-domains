@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 
-/** One global review saves once; each account then publishes independently, matching the legacy F51 result. */
+/** One global review saves once; each account then publishes independently. */
 final class DefaultPricing
 {
     public function __construct(private readonly Writer $writer, private readonly ?\Closure $current) {}

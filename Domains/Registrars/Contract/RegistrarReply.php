@@ -24,7 +24,7 @@ final readonly class RegistrarReply
         }
         return $code===null&&$text===null?null:new self($code,$text);
     }
-    /** Saved facts are revalidated before staff display, including older or malformed data. */
+    /** Saved facts are revalidated before staff display, so malformed data never shows. */
     public static function fromArray(mixed $facts): ?self
     {
         if(!is_array($facts)||array_diff(array_keys($facts),['code','text'])

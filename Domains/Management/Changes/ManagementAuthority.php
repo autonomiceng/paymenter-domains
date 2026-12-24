@@ -108,7 +108,7 @@ final readonly class ManagementAuthority
         $review = end($actions);
         if (($review['action'] ?? null) !== 'recheck' || ($review['phase'] ?? null) !== 'read_requested'
             || ($review['operation_key'] ?? null) !== $op->operation_key || ($review['generation'] ?? null) !== $op->authority_generation) {
-            throw new \DomainException('Reviewed legacy management recovery required.');
+            throw new \DomainException('Reviewed management recovery required.');
         }
     }
 

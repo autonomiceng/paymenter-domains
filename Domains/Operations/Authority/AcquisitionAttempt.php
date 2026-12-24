@@ -168,7 +168,7 @@ final readonly class AcquisitionAttempt
                 === array_intersect_key($saved->rows['settlement']['evidence'] ?? [], ['reconciliation' => true]);
     }
 
-    /** Retained serialization for saved registrar identities and existing fixture consumers. */
+    /** The attempt as an array, which registrar identities are computed from. */
     public function attempt(): array
     {
         if (!$this->hasOriginalClaim()) { return $this->history; }
