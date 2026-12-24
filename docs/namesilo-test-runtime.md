@@ -28,6 +28,6 @@ when the history cannot confirm the order. After the fifth, checks stop and staf
 record its answer. A saved history setting replaces these values, and the staff settings review marks the built-in
 values as built in. A failed call keeps only its fixed failure kind, such as `http 500`, for staff.
 
-No settings page or Live activation is added. Live deployment, site, controls, receipts and transport policy
+No settings page or Live approval is added. Live deployment, site, controls, receipts and transport policy
 retain their existing gates; TEST evidence cannot authorize Live. Offline fixtures do not prove OTE or Live
 provider acceptance.

@@ -42,7 +42,7 @@ Represent paid, custom-priced, and explicitly complimentary domains separately. 
 
 An unknown result remains unknown until authoritative evidence resolves it. Provider timeouts and malformed replies are not definite failures. Retrying a renewal can buy another year; queue retries must not repeat uncertain writes.
 
-Use native encrypted settings for credentials, explicit test/live account binding, and deliberate live activation. Default processing off. Copied databases must not accidentally activate live spending.
+Use native encrypted settings for credentials, explicit test/live account binding, and one deliberate switch for Live spending. Default processing off. A copied database must never turn Live spending on.
 
 ## Packaging and retained data
 
