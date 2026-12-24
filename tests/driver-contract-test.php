@@ -64,6 +64,12 @@ refuses(fn () => new Capability(Support::Supported, ['1']), 'String capability t
 // Every registered key must construct the full contract, including facts added after this test.
 same(null, Profiles::of('unknown'), 'An unknown key has no profile');
 same(null, Profiles::of(null), 'No registrar selected');
+$anyReservation = new class implements \Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation {
+    public function bindsTo(AccountBinding $binding): bool { return true; }
+    public function run(string $feature, int $operationId, Closure $work): mixed { return $work(); }
+    public function reserve(string $command, array $parameters, ?Money $cost = null): void {}
+    public function unconsumed(int $operationId): bool { return false; }
+};
 foreach (RegistrarRegistry::CREDENTIAL_KEYS as $key => $_) {
     $profile = Profiles::of($key);
     expect($profile !== null, $key.' has no registrar profile');
@@ -89,6 +95,9 @@ foreach (RegistrarRegistry::CREDENTIAL_KEYS as $key => $_) {
     $registry = \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs::class;
     same(['category', 'purpose'], array_slice(array_keys($profile->usFields), 0, 2), $key.' names the .us category and purpose');
     same([$profile->describesRegistryFields, !$profile->describesRegistryFields], [$registry::supported($key, 'us', $described), $registry::supported($key, 'us', $named)], $key.' takes its own kind of .us field list');
+    $management = new ('Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.['enom' => 'Enom', 'namesilo' => 'NameSilo'][$key].'\\Management')(new AccountBinding($key, 11, Environment::Test, 'synthetic-account'), static fn () => null);
+    $taken = true; try { $management->useReservation($anyReservation); } catch (LogicException) { $taken = false; }
+    same($profile->reservesSends, $taken, $key.' takes a send reservation only where its writes run inside one');
 }
 
 foreach (['enom' => PrivacyMode::Paid, 'namesilo' => PrivacyMode::Free] as $registrar => $privacy) {

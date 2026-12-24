@@ -25,7 +25,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     AttemptToken, OperationAttempts, OperationClaims, OperationEvent, Operations, OperationWriter, SealTerms,
     StepKey, Transition, WireOutcome,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RenewalUnsent, RenewalWriter};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RenewalUnsent, RenewalWriter};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\LateRenewal;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal;
@@ -48,7 +48,7 @@ final class RenewalExecution
         $work=fn()=>EntryDeadline::run($this->clock, fn ($finishCap) => $this->runEntered($id, $writer, $finishCap));
         $op=Operation::findOrFail($id);$a=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->first();
         try{$b=$a?AccountBindings::binding($a):null;}catch(\Throwable){$b=null;}
-        return $b&&$b->registrarKey==='enom'&&EnomTestRenewal::enabled($b)?EnomTestWriteReservation::run($b,'renewal',$id,$work):$work();
+        return RegistrarFactories::withinRenewalScope($b,$id,$work);
     }
     private function runEntered(int $id, RenewalWriter $writer, \DateTimeImmutable $finishCap): Operation
     {

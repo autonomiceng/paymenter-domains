@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\{
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{
     BalanceRetries, BalanceRetry, RuntimeIneligible, RuntimeReason,
 };
-use Paymenter\Extensions\Servers\Domains\Registrars\SendFailure;
+use Paymenter\Extensions\Servers\Domains\Registrars\{SendFailure, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, WriteAcceptance};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\{
     ContactProfileHold, ContactRecovery, ContactStepRetries, PriceHoldRetries, RegistrationCompletion,
@@ -414,7 +414,7 @@ final class OperationClaims
             }
             $hasReply = $op->acquisitionAttempt()?->reply() !== null;
             $unsent = $facts !== null && !$hasReply && $locallyUnsent
-                && ($op->registrar_key === 'namesilo' || $op->registrar_key === 'enom' && $facts->grantConsumedAt === null)
+                && (($reserves = Profiles::of($op->registrar_key)?->reservesSends) || $reserves === false && $facts->grantConsumedAt === null)
                 && $result?->disposition === Disposition::Rejected
                 && $result->sendState === SendState::DefinitelyUnsent
                 && $result->reason === ResultReason::Unsent;

@@ -5,8 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 final class ManagementEvidence
 {
@@ -40,7 +40,7 @@ final class ManagementEvidence
         if(count($m?->deferrals??[])>self::DEFERRAL_LIMIT){return false;}
         $closed=in_array($op->state,['held','rejected'],true)&&$op->provider_order_id===null;
         if ($m?->unsent) {
-            return $op->registrar_key === 'namesilo' && isset($op->policy['management']) && $op->funding_basis === 'non_billable_management'
+            return Profiles::of($op->registrar_key)?->reservesSends && isset($op->policy['management']) && $op->funding_basis === 'non_billable_management'
                 && $closed && $m->sealed() && $m->sendState() === SendState::DefinitelyUnsent && $m->reads === [] && $m->ack === [];
         }
         if($m?->testUnsent){return isset($op->policy['management'])&&$op->funding_basis==='non_billable_management'

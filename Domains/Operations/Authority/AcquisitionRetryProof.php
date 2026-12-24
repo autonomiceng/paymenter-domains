@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundProof;
 use Paymenter\Extensions\Servers\Domains\Operations\WriteHeld;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{BalanceRetries, BalanceRetry};
-use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\ExecutionWindow;
@@ -143,7 +143,7 @@ final class AcquisitionRetryProof
     /** A held NameSilo purchase can open a new window once its old worker is fenced. */
     public static function catalogueRetry(Operation $op): bool
     {
-        if ($op->registrar_key !== 'namesilo' || $op->state !== 'held' || $op->safe_code !== 'write_acceptance_required'
+        if (!Profiles::of($op->registrar_key)?->reservesSends || $op->state !== 'held' || $op->safe_code !== 'write_acceptance_required'
             || $op->completed_at !== null) { return false; }
         $prior = $op->acquisitionAttemptFacts();
         return $prior !== null && $prior->grantConsumedAt === null && self::releasedForReadmission($op) && self::unsealed($op);

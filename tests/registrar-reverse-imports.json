@@ -143,9 +143,6 @@
   "Registrars\\Enom\\Accounts\\EnomTestRenewal",
   "Registrars\\Enom\\Accounts\\EnomTestWriteReservation"
  ],
- "Staff/Requests/RequestFacts.php": [
-  "Registrars\\Enom\\Accounts\\EnomTestRegistration"
- ],
  "Staff/Settings/AccountChecklist.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\NameSilo\\Accounts\\NameSiloSandbox"

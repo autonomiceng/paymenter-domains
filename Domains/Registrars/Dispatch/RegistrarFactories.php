@@ -76,6 +76,14 @@ final class RegistrarFactories
         return $unsent;
     }
 
+    /** A renewal runs inside the registrar's worker-local send scope, where it keeps one. */
+    public static function withinRenewalScope(?AccountBinding $binding, int $id, \Closure $work): mixed
+    { return $binding?->registrarKey === 'enom' && Enom\Accounts\EnomTestRenewal::enabled($binding) ? EnomTestWriteReservation::run($binding, 'renewal', $id, $work) : $work(); }
+
+    /** Whether the registrar's own local check holds this order now. The binding is read only where such a check exists. */
+    public static function locallyHeld(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, \Closure $binding): bool
+    { return $op->registrar_key === 'enom' && EnomTestRegistration::localHoldReason($binding(), $op) !== null; }
+
     /** Deployment opt-in. No default environment and no spending or scheduler port registration. */
     public static function bootstrap(RegistrarRegistry $registry): bool
     {
