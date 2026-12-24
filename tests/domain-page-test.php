@@ -213,6 +213,14 @@ foreach([0,1,5] as $kept){foreach([true,false] as $idle){
 app('view')->share('errors',(new Illuminate\Support\ViewErrorBag)->put('default',new Illuminate\Support\MessageBag(['nameservers'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers::message(['kind'=>'glue','hosts'=>['ns1.'.$name]],'',$name)])));
 session(['domains_failed_form'=>$management()['nameservers']['url']]);$refused=storefrontDom($render($plain=$domain(),$summary($plain)));
 same(['/domains/1?edit=glue-add#edit-glue-add'],array_map(static fn($a)=>$a->value,iterator_to_array($refused->query('//dialog[@id="edit-nameservers"]//fieldset//a/@href'))),'The glue refusal links its fix');
+// The reason stands under the choice that was refused, and only a typed list is marked wrong.
+$owned=$domain(['management'=>$management(['nameservers'=>['own'=>$own,'inUse'=>'site']])]);if(!request()->hasSession()){request()->setLaravelSession(app('session.store'));}
+foreach(['registrar'=>$own,'custom'=>['ns1.typed.example','ns2.typed.example']] as $set=>$servers){
+    session(['_old_input'=>['nameservers'=>implode("\n",$servers)]]);$refused=storefrontDom($render($owned,$summary($owned)));
+    same([[$set],[$set],$set==='custom'?1:0],[array_map(static fn($node)=>$node->value,iterator_to_array($refused->query('//*[@id="domains-ns-error"]/preceding::input[@name="set"][1]/@value'))),array_map(static fn($node)=>$node->value,iterator_to_array($refused->query('//input[@name="set"][@checked]/@value'))),
+        $refused->query('//textarea[@id="domains-ns"][@aria-invalid]')->length],'The refusal stands with its choice: '.$set);
+}
+session(['_old_input'=>[]]);
 app('view')->share('errors',new Illuminate\Support\ViewErrorBag);session(['domains_failed_form'=>null]);
 $nsEditor=storefrontDom($render($plain=$domain(),$summary($plain)));same(['site','custom'],array_map(static fn($set)=>$set->value,iterator_to_array($nsEditor->query('//dialog[@id="edit-nameservers"]//input[@name="set"]/@value'))),'A registrar without nameservers of its own is no choice');
 // Editors open in a dialog; without script the link opens it on the server.

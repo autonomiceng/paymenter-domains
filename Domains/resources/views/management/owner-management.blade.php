@@ -171,14 +171,17 @@
 @if (!($section['defaults'] ?? false))<p class="domains-hint">{{ $section['defaultError'] ?? \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::MISSING }}</p>@endif
 <fieldset class="domains-choices"><legend class="domains-sr">Nameservers</legend>
 @foreach ([...array_keys($sets), 'custom'] as $set)
-<label class="domains-choice"><input type="radio" name="set" value="{{ $set }}" @checked($set === $chosen)><span class="domains-choice__n">{{ ['site' => \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company(), 'registrar' => $section['registrar'], 'custom' => \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::OTHER][$set] }}</span>@if ($set === $inUse)<span class="domains-muted">In use</span>@endif</label>
+{{-- A refused ready set says why under its own name; a refused typed list, under the list. --}}
+@php($refused = $set === $chosen && $set !== 'custom' && $errors->has('nameservers'))
+<label class="domains-choice"><input type="radio" name="set" value="{{ $set }}" @checked($set === $chosen) @if ($refused) aria-describedby="domains-ns-error" @endif><span class="domains-choice__n">{{ ['site' => \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company(), 'registrar' => $section['registrar'], 'custom' => \Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::OTHER][$set] }}</span>@if ($set === $inUse)<span class="domains-muted">In use</span>@endif</label>
 {{-- What the switch costs shows once its set is chosen (styles): the records in use don't move, and the registrar's own list may be empty or old. --}}
 @php($cost = $set === 'registrar' && $idle || $set === 'site' && $inUse === 'registrar')
-@if ($cost || $set === 'custom')
+@if ($cost || $refused || $set === 'custom')
 <div class="domains-choice__more">
 @if ($cost)<span data-set-cost="{{ $set }}">@if ($set === 'registrar')@isset($idle['count']){{ $idle['count'] ?: 'No' }} saved {{ $idle['count'] === 1 ? 'record' : 'records' }}. @endisset DNS records won’t transfer. {{ ($idle['count'] ?? null) === 0 ? 'Add website and email records' : 'Check your website and email records' }} at {{ $section['registrar'] }} before switching.@else Your current DNS records won’t transfer. Check your website and email records before switching.@endif</span>@endif
+@includeWhen($refused, 'domains::partials.nameservers-error', ['id' => 'domains-ns', 'glue' => $show.'?edit=glue-add#edit-glue-add'])
 @if ($set === 'custom')
-@include('domains::partials.nameservers', ['id' => 'domains-ns', 'max' => $section['max'], 'required' => false, 'useOld' => $failed === $section['url'], 'value' => $nsValue, 'placeholder' => "ns1.example.com\nns2.example.com", 'autofocus' => $chosen === 'custom', 'hint' => 'One per line, 2 to '.$section['max'].', like ns1.example.com.', 'glue' => $show.'?edit=glue-add#edit-glue-add'])
+@include('domains::partials.nameservers', ['id' => 'domains-ns', 'wrong' => $chosen === 'custom' && $errors->has('nameservers'), 'max' => $section['max'], 'required' => false, 'useOld' => $failed === $section['url'], 'value' => $nsValue, 'placeholder' => "ns1.example.com\nns2.example.com", 'autofocus' => $chosen === 'custom', 'hint' => 'One per line, 2 to '.$section['max'].', like ns1.example.com.', 'glue' => $show.'?edit=glue-add#edit-glue-add'])
 @endif
 </div>
 @endif
