@@ -99,4 +99,8 @@ $late=DB::table('domains_obligation_alerts')->where('domain_id',$first->domain_i
 same(['paid','active','cancelled','rejected',true,false],[$bill->fresh()->status,$peer->domain->service->fresh()->status,$first->domain->service->fresh()->status,
     $first->fresh()->state,UnpaidAcquisitionProof::neverPaid($first->fresh()),$late],'Paying the remaining order cannot fund or reactivate the waived line');
 same(null,$receipt,'A payment for the remaining charges is not a late payment for the waived order');
+// Staff changed the credit note later: the record can't be read, so the closed line stays and its money is under review.
+$bill->adjustmentNotes()->sole()->forceFill(['description'=>'Goodwill'])->saveQuietly();
+$edited=$invoicePresenter->invoiceOutcome($user,(int)$bill->id);
+same(['acquisition_cancelled_unpaid','pending',null,[$first->domain->domain]],[$edited?->kind,$edited?->money,$edited?->amount,$edited?->domains],'An unreadable shared invoice still names the closed order');
 echo "Unpaid acquisition retirement case passed.\n";$nativeSuccessful=true;

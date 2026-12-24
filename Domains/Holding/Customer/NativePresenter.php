@@ -100,7 +100,11 @@ final readonly class NativePresenter
             $d=$op->domain;$item=$items[$op->invoice_item_id]??null;
             if(!$d||(int)$d->user_id!==(int)$owner->id||(int)$d->service?->user_id!==(int)$owner->id
                 ||(int)$d->service?->order?->user_id!==(int)$owner->id||!$item||!$this->line($item,$op)){continue;}
-            if($op->waiver_note_id!==null && AcquisitionRetirement::paidOtherLines($op,$projection??=InvoiceMoney::project($invoice))){continue;}
+            if($op->waiver_note_id!==null){
+                // An unreadable record keeps the line; outcomeMoney then says pending.
+                try{$projection??=InvoiceMoney::project($invoice);}catch(\Exception){$projection=[];}
+                if(AcquisitionRetirement::paidOtherLines($op,$projection)){continue;}
+            }
             $terminal=$this->closedLine($op,$d,$renewals[$op->id]??null);$native=!$terminal&&$this->nativeAcquisitionClosed($op,$d);
             if(!$terminal&&!$native){continue;}
             $pending=$pending||$native;$closed[]=$op;$lines[]=['kind'=>$native?UnpaidAcquisitionProof::CODE:$op->safe_code,'domain'=>$d->domain];

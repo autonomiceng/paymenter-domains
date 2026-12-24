@@ -112,6 +112,13 @@ foreach([
     same([null,[]],[$retained['opens'],$retained['forms']],'Saved '.$cap.' values grant no edits');
 }
 same(null,$unreadRow('nameservers'),'An unread setting without values or actions remains hidden');
+mkdir($offer=storage_path('framework/testing/hosting-offer/components'),0775,true);
+file_put_contents($offer.'/domain-actions.blade.php','@props(["domain"])<a href="/plans/{{ $domain }}">Plans</a>');
+$paths=app('view')->getFinder()->getPaths();app('view')->addLocation(dirname($offer));app('view')->getFinder()->flush();
+$family=['kind'=>'dns','state'=>'unknown','value'=>'Unknown','at'=>null,'last_good_at'=>null,'customer'=>''];
+$first=$domain(['management'=>['dns'=>['label'=>'DNS records','actions'=>[],'url'=>null,'family'=>$family],'hosting'=>['actions'=>['hosting'=>true]]]]);
+expect(isset(domainPage(view('domains::show',['domain'=>$first,'recordFamilies'=>['rows'=>[$family],'stale'=>false]])->render())['hosting']),'The hosting offer shows while the first registrar read runs');
+app('view')->getFinder()->setPaths($paths);app('view')->getFinder()->flush();
 same(false,isset($page['ds']),'No DNSSEC row where nobody signs');
 same(['on','lock'],$shown($page,'lock'),'Transfer lock row');
 expect(str_contains($page['contacts']['text'],'Jane Doe')&&str_contains($page['contacts']['text'],'jane@example.com'),'Owner row: registrant name and email');

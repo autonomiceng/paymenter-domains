@@ -75,7 +75,7 @@
     });
 @endphp
 @foreach ($sections as $title => $caps)
-@php($caps = $allUnread ? array_intersect($caps, ['registrar', 'auto_renew']) : $caps)
+@php($caps = $allUnread ? array_intersect($caps, ['registrar', 'auto_renew', 'hosting']) : $caps)
 @continue($allUnread && !$loop->first && !$caps && !$authCode)
 <x-domains::customer.section :id="'section-'.strtolower($title)" :title="$title">
 <x-slot:head>
