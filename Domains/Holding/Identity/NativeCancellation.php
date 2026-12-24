@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAuthority;
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\HookRegistration;
+use Paymenter\Extensions\Servers\Domains\Installation\{Registry, Runtime\HookRegistration};
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionRetirement, UnpaidAcquisitionProof};
@@ -93,6 +93,7 @@ final class NativeCancellation
     private static function guard(int $id,string $kind,?ServiceCancellation $cancellation=null,bool $closing=false,?Service $reactivation=null): void
     {
         $seed=Service::find($id);if(!$seed||!NativeIdentity::routed($seed)){return;}
+        if(!Registry::installed()){self::refuse('Can’t cancel this domain right now. Contact support.',(int)$seed->id,$kind);}
         // Invoice prefix before all orders/services, then owned intents/domains/operations. We
         // never acquire a user lock after a native cron caller already locked its invoices.
         $write=static function()use($seed,$kind,$cancellation,$closing,$reactivation):void {

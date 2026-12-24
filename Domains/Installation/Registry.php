@@ -67,6 +67,15 @@ final class Registry
     public static function expectedTables(): array
     { return array_keys(self::current()); }
 
+    /** Whether every Domains table is there. Paymenter runs the extension's hooks while an install or update is unfinished,
+     * so what must work or explain itself then asks this. A yes is kept for the request; the install may finish within one. */
+    public static function installed(): bool
+    {
+        $request = request()->attributes;
+        if (!$request->has(__METHOD__) && !array_diff(self::expectedTables(), self::tables())) { $request->set(__METHOD__, true); }
+        return $request->has(__METHOD__);
+    }
+
     /** This package's Domains migrations in run order, baseline first: name => path. */
     public static function migrations(): array
     {

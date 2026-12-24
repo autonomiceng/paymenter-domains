@@ -31,7 +31,9 @@ final class AdoptionReader
         try { $read = $reader->read($target->name, $before['suffix']); }
         catch (\Throwable $e) { return self::refusal($e, 'read_failed'); }
         try {
-            if (!Staff::allows(User::find($staff->actorId), Staff::ADOPT_PREVIEW)) { return new Review('changed'); }
+            // The registrar read takes time, so the rights are read again rather than from this request's copy.
+            $actor = User::find($staff->actorId);
+            if (!$actor?->hasPermission(Staff::VIEW) || !$actor->hasPermission(Staff::ADOPT_PREVIEW)) { return new Review('changed'); }
             $after = $this->mapping->capture($target, $staff);
             if ($captureDigest !== AdoptionMapping::stamp($this->comparable($after))) { return new Review('changed'); }
             // Reapply current site/credential/environment guard after the unlocked read.

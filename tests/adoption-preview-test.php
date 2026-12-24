@@ -58,6 +58,7 @@ $wire->payloads['GetRenew'] = '<auto-renew>false</auto-renew>';
 $wire->payloads['GetDomainExp'] = '<ExpirationDate>10/20/2027 11:14:00 PM</ExpirationDate>';
 same('expiry_disagrees', $reader->preview($target, $context)->code, 'Expiry disagreement remains pending');
 $wire->payloads['GetDomainExp'] = '<ExpirationDate>10/19/2027 11:14:00 PM</ExpirationDate>';
+Illuminate\Support\Facades\Auth::setUser($staff);
 foreach (['owner', 'role', 'property', 'price', 'site'] as $change) {
     $armed = true;
     $originalPrice = Price::where('action', 'renew')->where('server_id', $tld->server_id)->sole()->getRawOriginal();

@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{NativeEditorNotice, PricingEditorNotice, Sheet};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldTerms};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
+use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\{NativeServerGuard, RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, EnomLiveActivation, LiveActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -356,7 +357,7 @@ final class AccountChecklist
     }
     private static function worker(): array
     {
-        $last=\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::finished();
+        $last=Registry::installed()?\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::finished():null;
         if (!$last) { return self::row('Background worker',null,'danger','No run recorded yet. Start the scheduler and the queue worker.',null,self::WORKER); }
         $stale=app(Clock::class)->now()->getTimestamp()-(int)$last>self::WORKER_STALE_SECONDS;
         return $stale?self::row('Background worker',null,'danger','Last run '.StaffTime::at((int)$last).'. Check the scheduler and the queue worker.',null,self::WORKER):self::row('Background worker','OK',null,Sheet::moment((int)$last,'Last run'),null,self::WORKER);

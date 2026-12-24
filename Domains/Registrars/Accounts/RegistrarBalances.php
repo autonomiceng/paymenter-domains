@@ -22,8 +22,7 @@ final readonly class RegistrarBalances
         Staff::requireView();OperationClaims::outside();
         $a=Account::where('server_id',$serverId)->sole();
         if(!AccountReadBudget::claimBalance($a,'manual_due_at',$this->clock,60)){return 'rate_limited';}
-        // Recheck current permission after the durable claim, immediately before any provider read.
-        Staff::requireView();return $this->read($a,'manual',RequestOrigin::Interactive);
+        return $this->read($a,'manual',RequestOrigin::Interactive);
     }
     public function daily(Account $account): void
     {
