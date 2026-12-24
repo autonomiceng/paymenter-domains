@@ -382,6 +382,13 @@ Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->serv
     ->tap(fn($t)=>same(['Turn on registrar requests?',''],[$t->instance()->getMountedAction()->getModalHeading(),trim(strip_tags((string)$t->instance()->getMountedAction()->getModalDescription()))],'A TEST account spends nothing, so its turn-on dialog has no body'))
     ->callMountedAction()->assertHasNoActionErrors()->assertNotified("Couldn't save");
 same(false,(bool)Account::findOrFail($enom->id)->processing_enabled,'A refused resume keeps orders paused');
+// The dialog says that waiting work returns to the queue only when some waits.
+$turnOn=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id));
+DB::beginTransaction();$requests=DB::table('domains_operations')->where('server_id',$enom->server_id);
+(clone $requests)->update(['state'=>'completed','safe_code'=>null]);same(null,$turnOn(),'With nothing waiting the TEST dialog stays empty');
+(clone $requests)->limit(1)->update(['state'=>'queued']);expect($turnOn()!==null,'A queued request adds the waiting line');
+(clone $requests)->update(['state'=>'held','safe_code'=>'processing']);expect($turnOn()!==null,'A paid order held while requests were off adds it too');
+DB::rollBack();
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>999999])->assertNotFound();
 Livewire::actingAs(staffUser([]))->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertForbidden();
 }
