@@ -84,11 +84,6 @@ final class DomainQueries
     {
         return self::alerting($q)->count();
     }
-    public static function registrarRejected(Builder $q): Builder
-    {
-        return self::related($q,fn($ops)=>$ops->where('attention.action','transfer')->where('attention.state','rejected')
-            ->where('attention.safe_code','transfer_provider_rejected'));
-    }
     private static function related(Builder $q, \Closure $conditions): Builder
     {
         // Correlated SQL keeps filters bounded and includes NameSilo's legitimate no-ID operations.

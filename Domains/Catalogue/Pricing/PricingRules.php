@@ -3,8 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Pricing;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
-use Paymenter\Extensions\Servers\Domains\Storefront\StorefrontCatalogueCache;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Pricing};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing;
 
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
@@ -41,15 +40,6 @@ final class PricingRules
     {
         $rule = $this->defaultRule();
         return $rule['mode'] === 'fixed' ? PricingRule::validate([...self::NEW_ACCOUNT_DEFAULT, 'card_fee' => CardFee::read()]) : $rule;
-    }
-
-    /** Staff review owns the outer transaction and publishes each TLD separately. */
-    public function saveDefaultRuleLocked(array $rule): void
-    {
-        if (DB::transactionLevel() !== 1) { throw new \LogicException('Outer rule transaction required.'); }
-        CatalogueActivation::active(CatalogueActivation::generation());
-        BusinessSetting::saveLocked(self::KEY, PricingRule::validate($rule));
-        StorefrontCatalogueCache::invalidateAfterCommit();
     }
 
     private function boundServer(int $id, bool $lock): void

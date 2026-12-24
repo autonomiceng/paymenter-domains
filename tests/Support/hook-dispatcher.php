@@ -36,12 +36,12 @@ $contexts=static function():void {
     $op=Paymenter\Extensions\Servers\Domains\Models\Operation::orderBy('id')->firstOrFail();$domain=$op->domain;
     foreach(['commit','rollBack']as$finish){
         DB::beginTransaction();
-        $funding=InvoiceFunding::lock((int)$op->invoice_id);$funding->requirePaid($op,$domain);
+        $funding=InvoiceFunding::lock((int)$op->invoice_id);$funding->requireInitial($op,$domain);
         $service=Service::findOrFail($op->service_id);
         $identity=HoldingIdentityLock::lockForAdoption((int)$service->order_id,(int)$service->id);
         $identity->owners((int)$service->user_id);DB::$finish();
         DB::transaction(static function()use($funding,$identity,$op,$domain,$service,$finish):void {
-            foreach(['funding'=>static fn()=>$funding->requirePaid($op,$domain),
+            foreach(['funding'=>static fn()=>$funding->requireInitial($op,$domain),
                 'identity'=>static fn()=>$identity->owners((int)$service->user_id)]as$kind=>$read){
                 try{$read();}catch(LogicException $error){
                     same($kind==='funding'?'Funding snapshot expired.':'Identity lock expired.',$error->getMessage(),$kind.' expires after '.$finish);continue;

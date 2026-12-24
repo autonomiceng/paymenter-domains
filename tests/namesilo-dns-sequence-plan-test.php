@@ -68,16 +68,16 @@ $full=array_map(static fn($i)=>array_replace($a,['name'=>'h'.$i,'record_id'=>'h'
 same(['delete','add'],$order($full,[...array_slice($full,1),$new('new','A','192.0.2.9')]),'A full list makes room first');
 same(['delete','add','delete','add'],$order([$a,$otherA,...array_slice($full,2)],[...array_slice($full,2),$new('www','CNAME','example.net.'),$new('@','AAAA','2001:db8::1')]),'The record in the way makes the room when the list is full');
 // A replaced identical request keeps only the exact row its earlier add confirmed.
-$kept=array_replace($txt,['name'=>'new','ttl'=>301,'record_id'=>'made']);$ids=fn($rows)=>array_map(fn($r)=>$r['record_id']??null,$rows);$current=['state'=>'complete','records'=>[$a,$kept]];
+$kept=array_replace($txt,['name'=>'new','ttl'=>301,'record_id'=>'made']);$ids=fn($rows)=>array_map(fn($r)=>$r['record_id']??null,$rows);$reused=fn(...$with)=>DnsSequence::reuse(...$with)[0];$current=['state'=>'complete','records'=>[$a,$kept]];
 $confirmed=[['input'=>['delta'=>$add],'before'=>['state'=>'complete','records'=>[$a]],'after'=>$current]];
-same(['oldA','made'],$ids(DnsSequence::correlate('example.com',$current,[$a,$added],$confirmed)),'The confirmed add gives its row back its ID');
-$reject(fn()=>DnsSequence::plan('example.com',$current,DnsSequence::correlate('example.com',$current,[$a,$added],$confirmed))); // nothing left to change
+same(['oldA','made'],$ids($reused('example.com',$current,[$a,$added],$confirmed)),'The confirmed add gives its row back its ID');
+$reject(fn()=>DnsSequence::plan('example.com',$current,$reused('example.com',$current,[$a,$added],$confirmed))); // nothing left to change
 $changed=['state'=>'complete','records'=>[$a,array_replace($kept,['ttl'=>1])]];
-same(['delete','add'],array_column(DnsSequence::plan('example.com',$changed,DnsSequence::correlate('example.com',$changed,[$a,$added],$confirmed)),'kind'),'A row changed since its add is not reused');
+same(['delete','add'],array_column(DnsSequence::plan('example.com',$changed,$reused('example.com',$changed,[$a,$added],$confirmed)),'kind'),'A row changed since its add is not reused');
 $other=array_replace($added,['address'=>'other']);
-same(['oldA',null],$ids(DnsSequence::correlate('example.com',$current,[$a,$other],$confirmed)),'A different desired row takes no confirmed ID');
-same(['oldA','made',null],$ids(DnsSequence::correlate('example.com',$current,[$a,$added,$added],$confirmed)),'One confirmed add names one row');
+same(['oldA',null],$ids($reused('example.com',$current,[$a,$other],$confirmed)),'A different desired row takes no confirmed ID');
+same(['oldA','made',null],$ids($reused('example.com',$current,[$a,$added,$added],$confirmed)),'One confirmed add names one row');
 $twice=['state'=>'complete','records'=>[$a,$kept,$added+['record_id'=>'also']]];
-same(['oldA',null],$ids(DnsSequence::correlate('example.com',$twice,[$a,$added],[['input'=>['delta'=>$add],'before'=>['state'=>'complete','records'=>[$a]],'after'=>$twice]])),'An add with two new rows is not attributable');
-same(['oldA',null],$ids(DnsSequence::correlate('example.com',$current,[$a,$added],[['input'=>['delta'=>$del],'before'=>['state'=>'complete','records'=>[$a]],'after'=>$current]])),'Only a confirmed add is reused');
+same(['oldA',null],$ids($reused('example.com',$twice,[$a,$added],[['input'=>['delta'=>$add],'before'=>['state'=>'complete','records'=>[$a]],'after'=>$twice]])),'An add with two new rows is not attributable');
+same(['oldA',null],$ids($reused('example.com',$current,[$a,$added],[['input'=>['delta'=>$del],'before'=>['state'=>'complete','records'=>[$a]],'after'=>$current]])),'Only a confirmed add is reused');
 echo "DNS sequence planning and unique readback passed\n";

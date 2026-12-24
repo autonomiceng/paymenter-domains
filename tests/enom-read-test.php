@@ -265,19 +265,14 @@ echo "Enom reads: catalogue, exact lexical price, ownership, expiry, nullable fl
 $wire->payloads['Expiry'] = '<RegistryExpDate>2027-04-03</RegistryExpDate>';
 same('2027-04-03', $driver->expiry('example.com', $context())->facts()['expiry']->value, 'Named GetDomainExp strict date read');
 $wire->payloads['Expiry'] = '<RegistryExpDate>bad</RegistryExpDate>'; same('unknown', $driver->expiry('example.com', $context())->status, 'Invalid GetDomainExp not acknowledged');
-$wire->payloads['RenewalInfo'] = '<Expiration>2027-04-03</Expiration><RegistrarHold>false</RegistrarHold><MaxExtension>9</MaxExtension>';
-$facts = $driver->renewalInfo('example.com', $context())->facts(); same(9, $facts['max_extension'], 'Bounded renewal maximum'); same(false, $facts['registrar_hold'], 'Known false hold'); same(null, $facts['grace_eligible'], 'Restorable/expiry never infer ordinary grace');
-$savedRenewal=$wire->payloads['RenewalInfo'];$savedExpiry=$wire->payloads['Expiry'];
+$savedExpiry=$wire->payloads['Expiry'];
 foreach (['','<Expiration>bad</Expiration>','<Expiration>2027-04-03</Expiration><Expiration>2028-04-03</Expiration>'] as $expiryPayload) {
-    $wire->payloads['RenewalInfo']=$expiryPayload.'<RegistrarHold>false</RegistrarHold><MaxExtension>9</MaxExtension>';
     $wire->payloads['Expiry']=$expiryPayload;
-    foreach(['renewalInfo','expiry'] as $read) {
-        $result=$driver->$read('example.com',$context());
-        same('unknown',$result->status,'Missing, invalid or ambiguous expiry cannot acknowledge '.$read);
-        same([],$result->facts(),'Unknown expiry exposes no successful facts');
-    }
+    $result=$driver->expiry('example.com',$context());
+    same('unknown',$result->status,'Missing, invalid or ambiguous expiry cannot acknowledge the read');
+    same([],$result->facts(),'Unknown expiry exposes no successful facts');
 }
-$wire->payloads['RenewalInfo']=$savedRenewal;$wire->payloads['Expiry']=$savedExpiry;
+$wire->payloads['Expiry']=$savedExpiry;
 $wire->payloads['Info'] = str_replace(['example.com', 'TLD="com"'], ['example.co.uk', 'TLD="co.uk"'], $info);
 $before = count($wire->calls); $driver->contacts('example.co.uk', $context());
 same(['SLD' => 'example', 'TLD' => 'co.uk'], end($wire->calls)[1], 'Explicit longest compound suffix reaches named command');
@@ -323,7 +318,7 @@ foreach (['<ResponseCount>1</ResponseCount>', '<ResponseCount>bad</ResponseCount
     same('unknown', $driver->registrySchema('com', $context())->status, 'Absent attributes without the known empty envelope stay unknown');
 }
 
-foreach (['expiry' => ReadCommand::Expiry, 'renewalInfo' => ReadCommand::RenewalInfo, 'contacts' => ReadCommand::Contacts] as $method => $command) {
+foreach (['expiry' => ReadCommand::Expiry, 'contacts' => ReadCommand::Contacts] as $method => $command) {
     foreach ([str_replace('SyNtHeTiC-uId', 'retail-subaccount', $info), str_replace('example.com', 'other-placeholder.com', $info),
         str_replace('DomainNameID="123"', 'DomainNameID="0"', $info), str_replace('<Belongs-To>SyNtHeTiC-uId</Belongs-To>', '', $info)] as $unowned) {
         $wire->payloads['Info'] = $unowned; $before = count($wire->calls);

@@ -7,6 +7,7 @@ require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/offer-commerce.php';
 require __DIR__.'/Support/storefront.php';
 require_once __DIR__.'/Support/staff-tlds.php';
+require_once __DIR__.'/Support/default-rule.php';
 use App\Models\{NotificationTemplate, Server};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth, DB};
@@ -110,7 +111,7 @@ same(['$20.00', '$21.00', '$22.00'], [$row['register'], $row['renew'], $row['tra
 $feed(null, 1);
 same($enomTotal('322.00', (new PricingRules)->defaultRule()), $fees()['com'], 'A price the registrar withdraws falls back to the account');
 $rules = new PricingRules; $markup = $rules->defaultRule();
-DB::transaction(static fn () => $rules->saveDefaultRuleLocked($fixed));
+saveDefaultRule($fixed);
 same($enomTotal('322.00', $markup), $fees()['com'], 'Fixed default prices leave the restore fee on the new account markup');
 fixtureClearBusinessChoice(PricingRules::KEY);
 $enter($first, '')->assertHasNoActionErrors();

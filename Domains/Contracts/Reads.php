@@ -44,12 +44,9 @@ final class Reads
         return Domain::nativeOwner($user->id)->where('status','active')->orderBy('domain')->pluck('domain')
             ->map(fn($name)=>rtrim(strtolower((string)$name),'.'))->filter()->unique()->values()->all();
     }
-    /** Staff status of a domain service, read under the current staff grant; null without view access or a holding.
-     * @return array{label:string,tone:string,tooltip:?string}|null */
-    public static function staffServiceStatus(Service $service): ?array
-    { return self::staffServiceStatuses([(int)$service->id])[(int)$service->id]??null; }
-    /** staffServiceStatus for many services, read as the Domains list reads its rows: 200 at a time. Services without a holding,
-     * or every service without view access, are left out. @param list<int> $serviceIds @return array<int,array{label:string,tone:string,tooltip:?string}> */
+    /** Staff status of domain services, read under the current staff grant as the Domains list reads its rows: 200 at a time.
+     * Services without a holding, or every service without view access, are left out.
+     * @param list<int> $serviceIds @return array<int,array{label:string,tone:string,tooltip:?string}> */
     public static function staffServiceStatuses(array $serviceIds): array
     {
         try{Staff::requireView();}catch(HttpException $error){if($error->getStatusCode()!==403){throw $error;}return [];}
@@ -61,7 +58,7 @@ final class Reads
         });
         return $statuses;
     }
-    /** Every word staffServiceStatus can give, so a filter keeps a word no row shows today. @return list<string> */
+    /** Every word staffServiceStatuses can give, so a filter keeps a word no row shows today. @return list<string> */
     public static function staffServiceWords(): array { return array_column(DomainStatus::SET,0); }
     /** The user owns this holding by both the native service and order and the Domains record. */
     public static function ownsHolding(User $user, int $id): bool
