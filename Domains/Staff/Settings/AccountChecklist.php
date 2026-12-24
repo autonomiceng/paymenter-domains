@@ -73,7 +73,7 @@ final class AccountChecklist
                 $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
                 !$switch['available']=>self::unavailable($label,self::siteOff($a)),
                 default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
-            $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>!$paused&&($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':null,'help'=>$help]:$row;
+            $rows[]=$key==='management'&&$switch!==null&&($switch['available']||!$paused)?[...$row,'cause'=>$row['cause']??(!$paused&&($pause=self::managementPause($a))?ucfirst($pause[0]).'. '.ucfirst($pause[1]).'.':null),'help'=>$help]:$row;
         }
         if($binding!==null&&($late=self::lateRenewal($a,$binding))!==null){$rows[]=$late;}
         if($binding!==null&&$a->environment==='live'&&!self::transfersAnswered($binding)){$rows[]=self::answer($a,'Transfers');}
@@ -137,12 +137,12 @@ final class AccountChecklist
             default=>self::row($label,'Off',null,$key==='transfer'?self::transferCause(false):null,$action,$help)});
         return $row;
     }
-    /** Why DNS, nameservers and contacts changes are paused, first closure first: site or account setup, Live approval, then consent. A saved On can outlive all three. Null only when approved; a failed read is never approval. */
+    /** Why DNS, nameservers and contacts changes are paused, first closure first: site or account setup, Registrar requests on a Live account, then the switch. A saved On can outlive all three. Null only when changes are sent; a failed read never is. */
     public static function managementPause(Account $a): ?array
     {
         try{$b=AccountBindings::binding($a);$settings=RegistrarRegistry::settings($b);
             return match(true){$settings->managementAccepted()=>null,!$settings->managementEnabled()=>['changes are paused by site or account setup','ask your site admin to check setup'],
-                $a->environment==='live'&&!EnomLiveActivation::current($b)=>['Live setup approval is not current','ask staff who approve Live spending to review setup'],
+                $a->environment==='live'&&!EnomLiveActivation::current($b)=>['Registrar requests are off','turn Registrar requests on first'],
                 default=>['changes are paused','ask staff who manage registrar settings to review management approval']};}catch(\Throwable){return ['management readiness could not be read','ask your site admin to check setup'];}
     }
     /** One switch stops or starts every registrar request on this account, and on a Live account turning it on is the approval.

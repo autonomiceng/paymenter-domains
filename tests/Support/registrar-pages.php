@@ -484,6 +484,7 @@ expect(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::tu
 config(['domains.enom_live.accounts'=>$listed]);$savedOn(false);$approve($site);
 $approve('https://elsewhere.example.invalid');$assertOff('Another site\'s');gc_collect_cycles();gc_mem_caches();$activation->delete();
 same(['Off',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'A Live feature has no switch before requests are approved');
+same($checklist()['Renewals']['cause'],$checklist()['DNS, nameservers and contacts']['cause'],'Before requests are on, the DNS row gives the same first step as the Renewals row');
 $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee($checklist()['Renewals']['cause'])
     ->assertSee('Managed domains waiting')->assertSee('Open domain')->assertDontSee('attention while this is off')->assertActionDoesNotExist(setupAction('live_renewal',(int)$enom->server_id));
 \Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::setup((int)$enom->server_id,$page->instance()->reviewStamp,'live_renewal')->getActionFunction()([],$page->instance());
