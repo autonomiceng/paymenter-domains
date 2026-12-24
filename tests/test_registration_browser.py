@@ -84,7 +84,8 @@ const localUrl = path => new URL(path, localOrigin).href;
         ]);
         const refusals = [];
         let retryCount = 0, suggestionFailures = 0, expired = false;
-        const failures = {};
+        const failures = {}, inCart = new Set(), adds = [];
+        let answerAdd = null;
         const dnsTypes = JSON.parse(readFileSync(join(fixture, 'dns-types.json'))), dnsPosts = [];
         const dnsForm = {...JSON.parse(readFileSync(join(fixture, 'dns-form.json'))), ...dnsTypes};
         let failDns = false, answerDns, dnsAnswer = new Promise(resolve => { answerDns = resolve; });
@@ -108,9 +109,17 @@ const localUrl = path => new URL(path, localOrigin).href;
                 }
                 if (url.pathname.startsWith('/dns-form/')) return route.fulfill({contentType: 'text/html; charset=utf-8', body: dnsForm[url.pathname.slice(10)]});
                 const result = pages.get(url.href);
+                if (url.href === localUrl('/cart')) return route.fulfill({contentType: 'text/html', body: 'Cart'});
                 if (result) return route.fulfill({contentType: 'text/html; charset=utf-8', body: readFileSync(join(fixture, result + '.html'))});
             }
-            if (method === 'POST' && url.href === orderUrl) return route.fulfill({status: 204});
+            if (method === 'POST' && url.href === orderUrl) {
+                if (request.headers().accept !== 'application/json') return route.fulfill({status: 204});
+                const domain = new URLSearchParams(request.postData()).get('domain'), refused = domain === 'retry.test';
+                adds.push(await fields(request));
+                if (answerAdd) await answerAdd;
+                if (!refused) inCart.add(domain);
+                return route.fulfill({json: {added: !refused, to: refused ? searchSubmission('example.invalid') : localUrl('/cart')}});
+            }
             if (method === 'POST' && url.href === localUrl('/domains/1/dns')) {
                 const posted = new URLSearchParams(request.postData());
                 dnsPosts.push([posted.get('shown'), posted.get('record[type]')]);
@@ -127,6 +136,7 @@ const localUrl = path => new URL(path, localOrigin).href;
                 if (failures[domain] > 0 && failures[domain]--) return {status: 'error', message: 'Couldn’t check this name.'};
                 if (domain === 'example.net' && !tile && retryCount++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
                 if (domain === 'retry.test' && suggestionFailures++ === 0) return {status: 'error', message: 'Couldn’t check this name.'};
+                if (inCart.has(domain)) return answers['cart:' + domain];
                 if (names.some(row => row.domain === 'taken.test')) return answers['taken:' + domain];
                 const answer = answers[(mode === 'transfer' ? 'transfer:' : replace === '41' ? 'replace:' : tile ? 'tile:' : '') + domain];
                 assert.ok(answer, 'Lookup asks for a rendered name: ' + domain);
@@ -163,6 +173,11 @@ const localUrl = path => new URL(path, localOrigin).href;
         let submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await typed.getByRole('button', {name: 'Add to cart, example.net'}).click();
         assert.deepEqual(await fields(submitted), ['example.net', '3', '4000'], 'The chosen term and its total are posted');
+        // The search stays open: the card has the focus, says it is in the cart, and keeps what three years cost.
+        const found = page.locator('[data-register-found]').getByRole('listitem');
+        await found.and(page.locator(':focus')).getByRole('link', {name: 'Go to cart'}).waitFor();
+        assert.deepEqual(await money(found), ['$14.00', '$40.00', '14%'], 'The name in the cart keeps its price');
+        assert.match(await page.locator('#domains-live').innerText(), /example\.net.*cart/, 'The change is announced');
 
         // A suggestion that is available can be added and a taken one says so. A failed check leaves the grid.
         const tiles = page.getByRole('list', {name: 'Other TLDs'});
@@ -178,6 +193,38 @@ const localUrl = path => new URL(path, localOrigin).href;
         submitted = page.waitForRequest(request => request.method() === 'POST' && request.url() === orderUrl);
         await tiles.getByRole('button', {name: 'Add to cart, example.org'}).click();
         assert.deepEqual(await fields(submitted), ['example.org', '1', '1200'], 'A suggestion adds its shortest term at its shown total');
+
+        await tiles.locator('[data-domain="example.org"][data-state="in_cart"]:focus').waitFor();
+        assert.deepEqual(await shownTiles(), ['example.org', 'example.example', 'retry.test'], 'An added suggestion keeps its place');
+        // A refused name opens the page that says why.
+        const refusedPage = page.waitForURL(searchSubmission('example.invalid'));
+        await tiles.getByRole('button', {name: 'Add to cart, retry.test'}).click();
+        await refusedPage;
+        inCart.clear();
+        await page.goto(localUrl('/'));
+        // Two names pressed at once go one after the other: a new guest has no cart to share before the first answer.
+        let release;
+        answerAdd = new Promise(resolve => { release = resolve; });
+        adds.length = 0;
+        await tiles.getByRole('button', {name: 'Add to cart, example.org'}).click();
+        await typed.getByRole('button', {name: 'Add to cart, example.net'}).click();
+        await typed.locator('[aria-disabled="true"]').waitFor();
+        await typed.getByRole('combobox').selectOption('3');
+        assert.deepEqual(adds, [['example.org', '1', '1200']], 'The second add waits for the first answer');
+        release(); answerAdd = null;
+        await found.and(page.locator('[data-state="in_cart"]')).waitFor();
+        assert.deepEqual(adds[1], ['example.net', '1', '1200'], 'A waiting add keeps the years and price it was pressed with');
+        assert.equal(await tiles.locator('[data-domain="example.org"]').getAttribute('data-state'), 'in_cart', 'Both names are in the cart');
+        // The name went in but its row can't be read: the cart says so, not the search.
+        inCart.clear();
+        await page.goto(localUrl('/'));
+        await tiles.getByRole('button', {name: 'Add to cart, example.org'}).waitFor();
+        failures['example.org'] = 1;
+        const cartPage = page.waitForURL(localUrl('/cart'));
+        await tiles.getByRole('button', {name: 'Add to cart, example.org'}).click();
+        await cartPage;
+        inCart.clear();
+        await page.goto(localUrl('/'));
 
         // One message under the field replaces both the browser's bubble and an error the server left there.
         const explained = async (field, text) => {

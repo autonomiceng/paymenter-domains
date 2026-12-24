@@ -13,8 +13,9 @@
     $current = $replace && $replace['name'] === $result['domain'];
     $orderable = !$asked && in_array($state, ['available', 'transferable'], true);
     $lines = match (true) {
-        $orderable && $state === 'available', $current && isset($result['facts']) => TermChoice::lines($result['facts']),
-        $orderable, $current && isset($result['price']) => [$result['term'] => ['total' => $result['price'], 'cents' => $result['cents'] ?? null, 'saving' => null, 'then' => null]],
+        isset($result['paid']) => [$result['term'] => ['total' => $result['paid'], 'cents' => null, 'saving' => null, 'then' => TermChoice::renewal($result['facts'])]],
+        $orderable && $state === 'available', $state === 'in_cart' && isset($result['facts']) => TermChoice::lines($result['facts']),
+        $orderable => [$result['term'] => ['total' => $result['price'], 'cents' => $result['cents'] ?? null, 'saving' => null, 'then' => null]],
         default => [],
     };
     $formId = 'domains-order-'.$result['domain'];
@@ -48,7 +49,7 @@
     </div>
     <div class="domains-result__buy">
         <div class="domains-result__price">@if ($lines)@include('domains::storefront.term-price', ['term' => (int) $result['term'], 'id' => 'domains-term-'.$result['domain'].'-total',
-            'lead' => $state === 'transferable' ? 'adds' : 'for', 'select' => $orderable ? ['id' => 'domains-term-'.$result['domain'], 'domain' => $result['domain'], 'form' => $formId] : null])@endif</div>
+            'lead' => $state === 'transferable' || ($result['action'] ?? null) === 'transfer' ? 'adds' : 'for', 'select' => $orderable ? ['id' => 'domains-term-'.$result['domain'], 'domain' => $result['domain'], 'form' => $formId] : null])@endif</div>
         <div class="domains-result__action">
             @if ($orderable)
                 <form id="{{ $formId }}" method="POST" action="{{ route('domains.domains.order') }}">

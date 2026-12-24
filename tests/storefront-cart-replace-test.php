@@ -78,7 +78,8 @@ same($calls, $reads->calls, 'A stale Add stops before checking the registrar');
 $refreshed = $refresh($stale);
 same(['3', '3300', '$33.00'], [$fields($refreshed)['term'], $fields($refreshed)['quoted_total'],
     $refreshed->evaluate('string(//*[@data-register-total])')], 'Retry shows and submits the updated total for the same three years');
-same(route('cart'), $controller->order($request('/domains/order', $fields($refreshed)))->getTargetUrl(), 'A refreshed 3-year line goes into the cart');
+$json = $request('/domains/order', $fields($refreshed)); $json->headers->set('Accept', 'application/json');
+same(['added' => true, 'to' => route('cart')], $controller->order($json)->getData(true), 'A refreshed 3-year line goes into the cart, and the search page hears so');
 $line = $cart->items()->sole();
 same(['33.00'], json_decode($line->checkout_config[CartAdmission::PRICE], true), 'Admission records the server amount');
 expect(!array_key_exists(CartAdmission::QUOTED_TOTAL, $line->checkout_config), 'The submitted comparison is discarded');
@@ -90,7 +91,7 @@ same('in_cart', $result['status'], 'A name in the cart has its own state');
 $dom = storefrontDom($result['html']);
 same('In your cart', trim($dom->query('//*[contains(@class,"domains-result__status")]')->item(0)->textContent), 'Badge says In your cart');
 same(1, $dom->query('//a[@href="'.route('cart').'"][normalize-space()="Go to cart"]')->length, 'Row links to the cart');
-same(0, $dom->query('//form')->length, 'No Register form for a name already in the cart');
+same([0, '$33.00'], [$dom->query('//form')->length, $dom->evaluate('string(//*[@data-register-total])')], 'A name in the cart shows what its line costs and sells nothing');
 same($calls, $reads->calls, 'In-cart state is decided before any registrar read');
 $result = $check($second)->getData(true);
 same('available', $result['status'], 'Other names still check normally');
@@ -203,6 +204,9 @@ foreach ([
 config($taxConfig);
 $rate->delete();
 Illuminate\Support\Once::flush();
+$cart->update(['coupon_id' => $coupon->id]);
+same('$29.70', storefrontDom($check($first)->getData(true)['html'])->evaluate('string(//*[@data-register-total])'), 'A name in the cart shows what its line costs with the coupon');
+$cart->update(['coupon_id' => null]);
 
 // Change keeps the original cart line identifiable even after searching for another name.
 foreach ([$first, $second] as $name) {

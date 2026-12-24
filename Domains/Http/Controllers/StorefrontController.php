@@ -37,9 +37,9 @@ final class StorefrontController extends Controller
         if ($total === null) { return $line; }
         // Both sides use catalogue prices. Show a change to today's charge only for an unadjusted cart.
         $price = MoneyDisplay::charge($total, $facts->currency);
-        $compare = !$cart->coupon_id && $facts->currency === $cart->currency_code
-            && $price === TermChoice::cartTotal($item, $item->plan);
-        return $line + ['facts' => $facts, 'price' => $price, 'compare' => $compare ? $total : null];
+        $paid = TermChoice::cartTotal($item, $item->plan);
+        $compare = !$cart->coupon_id && $facts->currency === $cart->currency_code && $price === $paid;
+        return $line + ['facts' => $facts, 'price' => $price, 'paid' => $paid, 'compare' => $compare ? $total : null];
     }
 
     public function search(Request $request)
@@ -120,7 +120,7 @@ final class StorefrontController extends Controller
             // Only the owner gets the domain link. Other customers get the usual reserved-name answer.
             if (($own = $this->owned($request, $name)) !== null) { $answers[$index] = [$this->inAccount($name, $own, $transfer, $mode), 200]; continue; }
             // A name already in the cart needs no registrar read: it is the customer's own line.
-            if ($this->lines()->contains($name)) { $answers[$index] = [$this->inCart($request, $name, $transfer, $replace, !empty($row['tile']), $mode), 200]; continue; }
+            if (($line = $this->lines()->named($name)) !== null) { $answers[$index] = [$this->inCart($name, $line, $transfer, $replace, !empty($row['tile']), $mode), 200]; continue; }
             $reads[$index] = [$input, !empty($row['tile'])];
         }
         // The order keys are issued together in this one request, so the session saves all of them.
@@ -145,12 +145,14 @@ final class StorefrontController extends Controller
         return in_array($typed, ['taken', 'premium', 'held', ...($replace ? [] : ['transferable'])], true) ? SuggestedEndings::instead($available) : null;
     }
 
-    private function inCart(Request $request, string $name, bool $transfer, ?array $replace, bool $tile, bool|string $mode): array
+    private function inCart(string $name, int $line, bool $transfer, ?array $replace, bool $tile, bool|string $mode): array
     {
         $result = self::row($name, 'in_cart', $transfer);
-        // On the replace page the line's own name shows what it costs now, so it reads beside the other names.
-        if (($replace['name'] ?? null) === $name && isset($replace['price'])) {
-            $result += ['facts' => $replace['facts'], 'price' => $replace['price'], 'term' => $replace['term'], 'action' => $replace['action']];
+        // The card shows what the line costs in the cart, tax and coupon included. The replace page compares list prices. A tile only says it is in the cart.
+        $current = ($replace['name'] ?? null) === $name;
+        $own = match (true) { $tile => null, $current => $replace, default => $this->replacement((string) $line) };
+        if (isset($own['price'])) {
+            $result += ['facts' => $own['facts'], 'term' => $own['term'], 'action' => $own['action'], 'paid' => $current || $own['paid'] === $own['price'] ? null : $own['paid']];
         }
         return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $mode])->render()];
     }
@@ -203,8 +205,15 @@ final class StorefrontController extends Controller
             'testEnvironment' => $mode, 'instead' => $offer || $request->boolean('instead'), 'asked' => $offer === false && !$tile, 'tile' => $tile && !$offer])->render()], 200];
     }
 
-    /** Native cart handoff through a neutral POST. No product/account ID in customer URLs or form values. */
+    /** Add to cart without leaving the search: the page's script asks for JSON and says where a refusal is explained. */
     public function order(Request $request)
+    {
+        $answer = $this->place($request);
+        return $request->expectsJson() ? response()->json(['added' => $answer->getTargetUrl() === route('cart'), 'to' => $answer->getTargetUrl()]) : $answer;
+    }
+
+    /** Native cart handoff through a neutral POST. No product/account ID in customer URLs or form values. */
+    private function place(Request $request): \Illuminate\Http\RedirectResponse
     {
         $input = $request->input('domain');
         abort_unless(is_string($input) && strlen($input) <= 253, 422);

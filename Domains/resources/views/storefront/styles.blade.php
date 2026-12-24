@@ -93,6 +93,8 @@
     border: 1px solid var(--e-line); border-radius: .75rem; background: var(--e-panel); color: var(--e-fg); font: inherit; text-align: left; }
 .domains button.domains-tile__box { cursor: pointer; transition: border-color .15s; }
 .domains button.domains-tile__box:hover { border-color: var(--e-accent); }
+.domains .domains-tile__box[aria-disabled="true"] { opacity: .5; }
+.domains .domains-results .domains-result:focus:not(:focus-visible), .domains .domains-tile:focus:not(:focus-visible) { outline: none; }
 .domains button.domains-tile__box:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
 .domains .domains-tile__name { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
 .domains .domains-tile__name .domains-tld { font-weight: 700; }

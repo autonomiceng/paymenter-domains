@@ -46,7 +46,7 @@
         // Until the new fields are here, typing would be lost and a second choice could save.
         box.inert = true;
         try {
-            const response = await fetch(form.action, {method: 'POST', credentials: 'same-origin', body});
+            const response = await fetch(form.getAttribute('action'), {method: 'POST', credentials: 'same-origin', body});
             const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-dns-record]');
             next.querySelector('[autofocus]')?.removeAttribute('autofocus');
             box.replaceWith(next); next.querySelector('select').focus(); next.querySelectorAll('[data-grow]').forEach(grow);
@@ -335,13 +335,13 @@
         };
         const tooMany = 'Too many searches. Wait a minute, then retry.';
         // One request checks every given row; each row then shows its own answer.
-        const check = async rows => {
+        const check = async (rows, quiet = false) => {
             rows = rows.filter(row => !row.dataset.busy);
             if (!rows.length) return;
             rows.forEach(row => {
                 row.dataset.busy = '1'; row.setAttribute('aria-busy', 'true');
                 row.dataset.state = 'idle';
-                if (row.dataset.registerTile !== undefined) return;
+                if (quiet || row.dataset.registerTile !== undefined) return;
                 row.querySelector('.domains-result__status').innerHTML = '<span class="domains-checking">Checking</span>';
                 row.querySelector('.domains-result__price').replaceChildren();
                 row.querySelector('.domains-result__note').textContent = '';
@@ -379,7 +379,41 @@
             failed.hidden = true;
             check(unchecked());
         });
+        // Add to cart keeps the search open: the same form goes to the same address, then the name's row is read again and
+        // says it is in the cart. A refusal opens the page that explains it; without an answer the page starts over.
+        const leave = to => {
+            addEventListener('pageshow', () => location.reload()); // Back starts over too, with every button free again.
+            if (to) location.assign(to); else location.reload();
+            return new Promise(() => {}); // The page is going, so no other add starts.
+        };
+        const add = async (form, body) => {
+            const row = form.closest('[data-domains-result]');
+            let answer = null;
+            try {
+                const response = await fetch(form.getAttribute('action'), {method: 'POST', credentials: 'same-origin', headers: {'Accept': 'application/json'}, body});
+                if (response.ok) answer = await response.json();
+            } catch {}
+            if (!answer?.added) return leave(answer?.to);
+            const domain = row.dataset.domain;
+            window.Livewire?.dispatch('cartUpdated'); // the cart count of a Paymenter theme
+            await check([row], true);
+            const next = list.querySelector('[data-domain="' + CSS.escape(domain) + '"]');
+            if (next.dataset.state !== 'in_cart') return leave(answer.to); // The cart itself says what the row can't.
+            next.tabIndex = -1; if ([document.body, null].includes(document.activeElement)) next.focus({preventScroll: true}); // Its button went with the old row.
+            if (live) live.textContent = domain + ' is in your cart.';
+        };
+        // One add at a time: a new guest's cart comes with the first answer, and two at once would start two carts.
+        let adding = Promise.resolve();
         if (registration) {
+            list.addEventListener('submit', event => {
+                if (list.dataset.replace || event.target.elements.namedItem('action')?.value !== 'register') return;
+                event.preventDefault();
+                const form = event.target, button = form.querySelector('[type="submit"]');
+                if (button.ariaDisabled) return;
+                button.ariaDisabled = 'true';
+                const body = new URLSearchParams(new FormData(form)); // What was chosen when it was pressed.
+                adding = adding.then(() => add(form, body));
+            });
             list.addEventListener('change', event => {
                 const select = event.target;
                 if (!select.matches('[data-register-term]')) return;

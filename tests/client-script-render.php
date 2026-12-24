@@ -31,6 +31,9 @@ foreach ([$typed, ...$suggested] as $offer) {
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
     $answers['tile:'.$offer['domain']] = ['status' => $offer['status'], 'html' => view('domains::partials.result', ['result' => $offer, 'tile' => true])->render()];
 }
+// Two of them once they are in the cart.
+$answers['cart:example.net'] = ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => [...$typed, 'status' => 'in_cart', 'term' => 3]])->render()];
+$answers['cart:example.org'] = ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => [...$suggested[0], 'status' => 'in_cart'], 'tile' => true])->render()];
 foreach (['com', 'test'] as $ending) {
     $offer = [...$typed, 'domain' => 'example.'.$ending, 'tld' => $ending];
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
