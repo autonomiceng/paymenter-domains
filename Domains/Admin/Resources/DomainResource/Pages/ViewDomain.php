@@ -647,7 +647,7 @@ class ViewDomain extends RecordDetailPage
             $section=['inventory'=>$proof['dns']['value']??[],'unavailable'=>true,'historical_at'=>$this->familyState()['read_failed']?($proof['dns']['at']??null):null];
             $inventory=RecordFamilies::dnsInventory($section,$proof['srv']['value']??[]);
             if ($inventory) {
-                $reason=$this->departureSuspected()?'No longer in this registrar account':(!Staff::can('admin.domains.manage')?'View-only access':null);
+                $reason=$this->departureSuspected()?'No longer in this registrar account':null;
                 $count=count($inventory);$unused=$fact['unused']??false;
                 if ($reason!==null&&!$unused) {
                     $line=$count.($count===1?' record':' records').' · '.$reason;$old=$fact['value'];
