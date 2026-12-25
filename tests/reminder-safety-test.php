@@ -12,6 +12,17 @@ $enable();
 [$d,$invoice,$op]=$make(placeholderComFixtureName('changed-invoice-placeholder.com'));DB::table('invoice_items')->where('id',$invoice->items()->sole()->id)->update(['price'=>'99.00']);
 expect($reminders->remind($d->id),'The required notice still goes out');same(null,Mail::queued(DomainNotice::class)->last()->data['invoice'],'Changed invoice is never a payment instruction');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','invalid_invoice')->exists(),'Invalid invoice staff alert');
+// Oct 14 sends no notice. The wrong invoice stays with staff, and a renewal we hold back on purpose opens nothing.
+$between=new DateTimeImmutable('2027-10-14T12:00:00Z');$openRenewal=static fn(int $domain):array=>DB::table('domains_obligation_alerts')->where('domain_id',$domain)
+    ->whereIn('code',['invalid_invoice','held_obligation'])->whereNull('resolved_at')->pluck('code')->all();
+$clock->instant=$between;same([false,['invalid_invoice']],[$reminders->remind($d->id),$openRenewal($d->id)],'A wrong invoice stays flagged between reminder days');
+foreach(['paused','requests-off'] as $case){
+    [$d]=$make(placeholderComFixtureName('between-'.$case.'-placeholder.com'));$clock->instant=$between;
+    if($case==='paused'){$d->update(['renewal_policy'=>[...$d->renewal_policy,'automatic_spend_paused'=>true]]);}
+    else{DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>false]);}
+    same([false,[]],[$reminders->remind($d->id),$openRenewal($d->id)],'No daily alert between reminder days: '.$case);
+}
+DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>true]);
 [$d,$invoice,$op]=$make(placeholderComFixtureName('paid-renewal-placeholder.com'));$op->update(['state'=>'queued']);
 same(false,$reminders->remind($d->id),'Paid queued renewal needs no reminder');
 [$d]=$make(placeholderComFixtureName('planned-invoice-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
