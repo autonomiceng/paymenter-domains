@@ -92,10 +92,6 @@ final class Offers
         return true;
     }
 
-    /** Whether a failed account read should be visible as a setup issue. */
-    public static function catalogueExpected(AccountBinding $binding): bool
-    { return $binding->registrarKey !== 'enom' || Enom\Catalogue::expected($binding); }
-
     /** A sandbox account enrolled for its balance only is distinct from both an off deployment and unreadable credentials. */
     public static function balanceOnly(int $server): bool
     {

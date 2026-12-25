@@ -95,7 +95,7 @@ final class AccountChecklist
     {
         if($a->environment!=='live'){return false;}
         $listed=config('domains.'.$a->registrar_key.'_live.accounts');
-        return !collect(is_array($listed)?$listed:[])->contains('fingerprint',$a->account_fingerprint);
+        return !collect(is_array($listed)?$listed:[])->contains('fingerprint','===',$a->account_fingerprint);
     }
     /** The site allows late renewal and this account can't do it yet, with why. Null when it can, or while the site rule is off. */
     private static function lateRenewal(Account $a,AccountBinding $binding): ?array

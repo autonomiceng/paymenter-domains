@@ -34,12 +34,6 @@ final class ContactProfileHold
     public static function releaseBlocked(Operation $op): ?string
     {
         $retry = self::unsent($op, retry: true);
-        if ($retry) {
-            $environment=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->value('environment');
-            if($environment!=='test'&&config('domains.namesilo_live.management')!==true){
-                return 'Contact creation is off on this site; the site administrator must enable NameSilo contact creation before this order can retry.';
-            }
-        }
         if (!$retry && self::unanswered($op)) { return self::unansweredCause($op); }
         if ($retry || !self::unsent($op)) { return null; }
         try{$matches=self::row($op,false)?->payloadDigest===OperationClaims::payloadDigest($op);}catch(\DomainException){$matches=false;}

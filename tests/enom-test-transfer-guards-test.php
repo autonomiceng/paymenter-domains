@@ -13,7 +13,7 @@ app()->instance(Clock::class,$clock);[$d,$driver]=$holding(placeholderComFixture
 enomTestSite();
 app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::register();
 expect(Policy::enabled($binding),'Independent TEST transfer policy');
-foreach(['live','',null] as $value){config(['domains.enom_identity.environment'=>$value]);expect(!Policy::deploymentEnabled(),'TEST deployment identity only');expect(!Policy::enabled($binding),'TEST identity only');}config(['domains.enom_identity.environment'=>'test']);
+foreach(['live','',null] as $value){config(['domains.enom_identity.environment'=>$value]);expect(!Policy::enabled($binding),'TEST identity only');}config(['domains.enom_identity.environment'=>'test']);
 foreach([new AccountBinding('enom',1,Environment::Live,'other'),new AccountBinding('namesilo',1,Environment::Test,'other')] as $wrong){expect(!Policy::enabled($wrong),'Registrar and environment binding');}
 $op=new Operation(['action'=>'transfer','registrar_key'=>'enom','state'=>'queued']);expect(EnomTestRegistration::applies($op),'Queued TEST transfer is scoped');
 foreach(['pending','uncertain','succeeded','held'] as $state){$op->state=$state;expect(!EnomTestRegistration::applies($op),'Retained attempts cannot enter a new send scope');}$op->state='queued';

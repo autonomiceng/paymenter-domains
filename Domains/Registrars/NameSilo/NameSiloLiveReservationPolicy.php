@@ -16,8 +16,7 @@ final class NameSiloLiveReservationPolicy implements LiveReservationPolicy
     public function requireFeature(AccountBinding $binding,string $feature): void
     {
         $this->limits($binding);
-        if(!in_array($feature,['catalogue','registration','transfer','renewal','management'],true)
-            ||config('domains.namesilo_live.catalogue')!==true||config('domains.namesilo_live.'.$feature)!==true){throw new \DomainException('Live NameSilo feature off.');}
+        if(!in_array($feature,['catalogue','registration','transfer','renewal','management'],true)){throw new \DomainException('Live NameSilo feature off.');}
         if($feature!=='catalogue'&&!Account::where('server_id',$binding->serverId)->sole()->processing_enabled){throw new \DomainException('NameSilo processing off.');}
     }
 }

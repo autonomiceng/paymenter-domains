@@ -57,9 +57,9 @@ config(['app.url'=>'https://billing.example.com']);
 require __DIR__.'/namesilo-registration-fixture.php';
 $profileReply=$exchange;$registration->mode='300';
 \Carbon\Carbon::setTestNow($clock->now());\Carbon\CarbonImmutable::setTestNow($clock->now());
-// The fixture's approved account gets this Live site's switches and limits before the paid requests.
-config(['domains.namesilo_account.environment'=>'live','domains.namesilo_live'=>['site'=>'https://billing.example.com','catalogue'=>true,'registration'=>true,'transfer'=>true,'management'=>true,
-    'runtime_revision'=>'OFFLINE-v1','accounts'=>[['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>true,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'40.00']]]]);
+// The fixture's approved account gets this Live site's entry and limits before the paid requests.
+config(['domains.namesilo_account.environment'=>'live','domains.namesilo_live'=>[
+    'accounts'=>[['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'40.00']]]]);
 Server::findOrFail($binding->serverId)->settings()->create(['key'=>'domains_namesilo_transfer','type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,'enabled'=>true])]);
 $orders=[];
 foreach(['register','transfer'] as $action){
@@ -102,8 +102,8 @@ $evidence=['fingerprint'=>$binding->fingerprint,'site'=>'https://billing.example
     'reference'=>'OFFLINE synthetic answer','sha256'=>hash('sha256','OFFLINE synthetic answer'),'currency'=>'USD','complete_history'=>true,
     'history'=>['registration'=>$history,'renewal'=>$history,'transfer'=>$history],
     'portal_controls'=>['reject_invalid_contacts'=>true,'restore_disabled'=>true,'auto_replenishment_disabled'=>true]];
-config(['domains.namesilo_live'=>['site'=>'https://billing.example.com','catalogue'=>true,'registration'=>true,'transfer'=>true,'renewal'=>true,'management'=>true,
-    'runtime_revision'=>'OFFLINE-v1','accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>true,
+config(['domains.namesilo_live'=>[
+    'accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,
         'daily_call_cap'=>100,'daily_spend_limit_usd'=>'40.00','evidence'=>$evidence]]]]);
 $GLOBALS['liveCalls']=[];$GLOBALS['finishFinalCheck']=null;$ports=new RuntimePorts;app()->instance(RuntimePorts::class,$ports);
 $context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(10),$clock,stopOnReadFailure:true);

@@ -41,14 +41,11 @@ final class EnomTestRegistration
         return false;
     }
     public static function deploymentEnabled(): bool
-    { return config('domains.enom_identity.environment')==='test' || config('domains.enom_identity.environment')==='live' && config('domains.enom_live.registration')===true; }
+    { return in_array(config('domains.enom_identity.environment'),['test','live'],true); }
     public static function applies(Operation $operation): bool
     {
-        return $operation->registrar_key === 'enom' && match ($operation->action) {
-            'register' => self::deploymentEnabled() && in_array($operation->state, OperationEvent::CLAIMABLE, true),
-            'transfer' => EnomTestTransfer::deploymentEnabled() && in_array($operation->state, OperationEvent::CLAIMABLE, true),
-            default => false,
-        };
+        return $operation->registrar_key === 'enom' && in_array($operation->action, ['register', 'transfer'], true)
+            && self::deploymentEnabled() && in_array($operation->state, OperationEvent::CLAIMABLE, true);
     }
     /** Local predicates are checked before the worker claim; provider availability still uses the normal preflight. */
     public static function localHoldReason(AccountBinding $binding, Operation $op): ?string

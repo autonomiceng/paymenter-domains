@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeCancellation, NativeIdentity};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{
     HolderPricing, NativeCatalogue, PriceCatalogue, PricingRules,
@@ -48,7 +48,7 @@ final class Runtime
             $app->bind(\Paymenter\Extensions\Servers\Domains\Contracts\DnsReader::class,
                 fn($a) => $a->make(DnsResolverSettings::class)->reader());
         }
-        if(EnomTestTransfer::deploymentEnabled()){$app->singletonIf(TransferPrecheck::class);}
+        if(EnomTestRegistration::deploymentEnabled()){$app->singletonIf(TransferPrecheck::class);}
         if(!$app->bound(Clock::class)){$app->singleton(Clock::class,SystemClock::class);}
         $app->bindIf(\Paymenter\Extensions\Servers\Domains\Contracts\RenewalAuthority::class,\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization::class);
         if(!$app->bound(ReadLimiter::class)){$app->singleton(ReadLimiter::class,fn($a)=>new AccountReadBudget($a->make(Clock::class),AccountReadBudget::SEARCH_AND_BACKGROUND_LIMIT));}

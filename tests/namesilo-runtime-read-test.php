@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{
     SendState, TransferStatus,
 };
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Operations\ExecutionRecord;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, LiveReservations, LocalAccountEnrollment,
@@ -43,7 +42,7 @@ ini_set('zend.exception_ignore_args','0');(new Installation)->install();
 $clock=new FakeClock(new \DateTimeImmutable('2026-11-02T12:00:00Z'));
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 config(['app.url'=>'https://billing.example.com','domains.namesilo_account.environment'=>'live',
-    'domains.namesilo_sandbox_enrollment.enabled'=>false,'domains.namesilo_live.site'=>'https://billing.example.com','domains.namesilo_live.catalogue'=>true]);
+    'domains.namesilo_sandbox_enrollment.enabled'=>false]);
 $registry=new RegistrarRegistry;expect(RegistrarFactories::bootstrap($registry),'Local enrollment composition available');
 $bindings=new AccountBindings($registry);app()->instance(AccountBindings::class,$bindings);
 $server=Server::create(['name'=>'Synthetic runtime','type'=>'server','extension'=>'Domains','enabled'=>true]);
@@ -61,7 +60,6 @@ $store=static function(array $credentials,array $facts)use($save,$binding):void 
     $save(LocalAccountEnrollment::KEY,json_encode($facts,JSON_THROW_ON_ERROR));
 };
 $store($credentials,$facts);
-config(['domains.namesilo_live.accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>true,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'20.00']]]);
 
 // Keep synthetic money as decimal strings, including while constructing the fake wire envelope.
 $GLOBALS['runtimeWire']=['calls'=>[],'options'=>[],'fail'=>false,'fixtures'=>[
@@ -77,8 +75,10 @@ $deny=static function(callable $work):void {
     try{$work();}catch(\Throwable $e){$refused=true;expect(!str_contains($e->getMessage().$e->getTraceAsString(),'placeholder-runtime-key'),'Refusal redacts key');same(null,$e->getPrevious(),'No unsafe chained error');}
     expect($refused,'Unadmitted runtime read refused');same($before,count($GLOBALS['runtimeWire']['calls']),'Refusal cannot send or fall back');
 };
+// An account the site list doesn't name has no reader.
 $deny(fn()=>$bindings->reader($server->id));
 $factory=$bindings->nameSiloRuntimeReaderFactory($binding,$clock);$deny(fn()=>$factory($binding));
+config(['domains.namesilo_live.accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'20.00']]]);
 $accepted=true;$revision=$facts['credential_revision'];
 // Capture controls by reference so revocation applies to already-created readers.
 $accept=static function(AccountBinding $b,string $r)use(&$accepted,&$revision,$binding):bool{return $accepted&&$b->matches($binding)&&$r===$revision;};
@@ -120,10 +120,9 @@ same($before+1,count($GLOBALS['runtimeWire']['calls']),'Existing daily worker us
 same('/apibatch/getAccountBalance',end($GLOBALS['runtimeWire']['calls'])[0],'Daily balance uses batch route');
 same($beforeUsage['used']+1,$usage()['used'],'Daily worker consumes one durable physical call');
 $balances->daily($account);same($before+1,count($GLOBALS['runtimeWire']['calls']),'Existing daily due claim prevents duplicate reads');
-$ports=new RuntimePorts;expect(!$ports->registered($account)&&!$ports->accepted($account),'Read installation installs no acquisition, renewal or management runtime');
 same(false,$account->fresh()->processing_enabled,'Read installation does not activate processing');
 $accepted=false;$deny(fn()=>$reader->balance($context()));$deny(fn()=>$bindings->reader($server->id));$accepted=true;
-config(['domains.namesilo_live.catalogue'=>false]);$deny(fn()=>$reader->balance($context()));config(['domains.namesilo_live.catalogue'=>true]);
+$listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);$deny(fn()=>$reader->balance($context()));config(['domains.namesilo_live.accounts'=>$listed]);
 config(['app.url'=>'https://copied.example.com']);$deny(fn()=>$reader->balance($context()));config(['app.url'=>'https://billing.example.com']);
 $server->update(['enabled'=>false]);$deny(fn()=>$reader->balance($context()));$server->update(['enabled'=>true]);
 $wrong=new AccountBinding('namesilo',$binding->serverId+1,Environment::Live,LocalAccountEnrollment::PREFIX.'other');

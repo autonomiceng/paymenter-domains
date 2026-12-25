@@ -24,10 +24,10 @@ final class EnomLiveCalls
     public static function read(string $uid): string
     {
         $uid=strtolower($uid);
-        // A login the site's list doesn't name keeps the identity-only read of a deployment with no Live action on.
-        if(!array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){if(EnomLive::requested()){EnomTestCalls::refuse();}return '';}
-        // A listed login is held to its entry whatever is turned on: through its account, or by itself before an account holds it.
-        $holder=Account::where('registrar_key','enom')->where('environment','live')->get()->first(static fn(Account $a):bool=>$a->stable_identity===$uid);
+        // A login the site's list doesn't name keeps the identity-only read: staff connect it first, then the site admin lists it.
+        if(!array_key_exists($uid,(array)config('domains.enom_live.accounts',[]))){return '';}
+        // A listed login is held to its entry: through its account, or by itself before an account holds it.
+        $holder=Account::where('identity_fingerprint',Account::identity('enom','live',$uid))->first();
         return self::refusing(static fn():string=>$holder!==null?self::reservations()->reserve(AccountBindings::binding($holder))
             :LiveReservations::reserveLogin('enom',$uid,EnomLive::entry($uid)));
     }

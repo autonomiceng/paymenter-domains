@@ -23,8 +23,7 @@ $account=static function(string $provider,string $identity,string $environment='
     return \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($a);
 };
 $enom=$account('enom','shared-local-account');$other=$account('namesilo','shared-local-account');
-config(['app.url'=>'https://billing.example.com','domains.enom_identity.environment'=>'live','domains.enom_live.site'=>'https://billing.example.com',
-    'domains.enom_live.accounts'=>['shared-local-account'=>['fingerprint'=>$enom->fingerprint,'daily_call_cap'=>4,'daily_spend_limit_usd'=>'1.00']]]);
+config(['app.url'=>'https://billing.example.com','domains.enom_identity.environment'=>'live','domains.enom_live.accounts'=>['shared-local-account'=>['fingerprint'=>$enom->fingerprint,'daily_call_cap'=>4,'daily_spend_limit_usd'=>'1.00']]]);
 Account::withVerifiedBindingWrite(fn()=>Account::where('server_id',$enom->serverId)->sole()->update(['live_site'=>'https://billing.example.com']));
 // Existing Enom rows must be consumed in place, including micro-dollar precision.
 DB::table(EnomLiveCallSchema::TABLE)->insert(['account'=>hash('sha256','shared-local-account'),'day'=>'2026-11-01','used'=>1,'spend_micros'=>500000]);
@@ -104,6 +103,13 @@ foreach(['enom','namesilo'] as $provider){
     $catalogueCalls->reserve($catalogueBinding);
     same(31,$catalogueCalls->usage($catalogueBinding)['used'],'Ordinary '.$provider.' checkout keeps its full allowance after catalogue refusal');
 }
+// A login finds its own account. Another Live account whose identity can't be read, here an older one, stops no check of it.
+$unreadable=$account('enom','unreadable-local-account');$second=$account('enom','second-local-account');
+DB::table('domains_accounts')->where('server_id',$unreadable->serverId)->update(['stable_identity'=>'unreadable']);
+config(['domains.enom_live.accounts.second-local-account'=>['fingerprint'=>$second->fingerprint,'daily_call_cap'=>1,'daily_spend_limit_usd'=>'1.00']]);
+Account::withVerifiedBindingWrite(fn()=>Account::where('server_id',$second->serverId)->sole()->update(['live_site'=>'https://billing.example.com']));
+same(LiveReservations::day(),EnomLiveCalls::read('Second-Local-Account'),'A listed login reads beside an account that can’t be read');
+same(1,(int)DB::table(EnomLiveCallSchema::TABLE)->where('account',hash('sha256','second-local-account'))->value('used'),'That read takes one call of its own daily limit');
 // A day change after the conditional update must refuse while retaining that reservation.
 DB::listen(static function($query)use($clock):void {
     if(str_starts_with($query->sql,'update')&&str_contains($query->sql,EnomLiveCallSchema::TABLE)){$clock->instant=$clock->instant->modify('+1 day');}

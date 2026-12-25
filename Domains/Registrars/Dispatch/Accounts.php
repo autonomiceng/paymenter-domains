@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Profile as EnomProfile, TransferState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment as WireEnvironment, RegistrationCommand};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Profile as NameSiloProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, EnomLiveActivation, EnomTestManagement, LocalAccountEnrollment, NameSiloFeatureSettings, TestCatalogue,
@@ -198,11 +198,6 @@ final readonly class Accounts
     public function guardPurchase(\Closure $context): void
     {
         if ($this->binding->registrarKey === 'namesilo') { self::checkNameSiloAccount($this->binding, $context()); }
-    }
-
-    public static function nameSiloLiveContactCreationDisabled(string $feature): bool
-    {
-        return ActivationEvidence::contactCreationDisabled($feature);
     }
 
     public static function checkNameSiloAccount(AccountBinding $binding, RequestContext $context): void

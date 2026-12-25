@@ -4,12 +4,10 @@
 acquisition, renewal, management and reads. `TestRuntime` and `LiveRuntime` compose it. The standalone API
 client in `Registrars/NameSilo/Api` stays read-only.
 
-Live authority is explicit in `domains.namesilo_live`:
+Live authority is one entry per account in `domains.namesilo_live.accounts`:
 
-- `site`: exact current HTTPS `app.url`, also matching the account's saved `live_site`.
-- `catalogue`, `registration`, `transfer`, `renewal`, `management`: booleans, absent means off.
-- `accounts[stable_identity]`: current `fingerprint`, `currency: USD`, `balance_funding: true`,
-  positive integer `daily_call_cap` and exact decimal string `daily_spend_limit_usd`.
+- current `fingerprint`, positive integer `daily_call_cap` and exact decimal string `daily_spend_limit_usd`.
+- The site is the current HTTPS `app.url`, also matching the account's saved `live_site`.
 
 [Live approval](live-activation.md) lists the evidence that goes with them. TEST settings are in
 [NameSilo TEST runtime](../namesilo-test-runtime.md). These are deployment controls, not provider evidence.

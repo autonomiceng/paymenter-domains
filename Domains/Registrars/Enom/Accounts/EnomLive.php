@@ -5,20 +5,13 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-/** Deployment authority for the built-in live composition. No implicit account or site. */
+/** The site's list is the authority for the built-in live composition: one entry per Live login. No implicit account. */
 final class EnomLive
 {
-    public static function requested(): bool
-    {foreach(['catalogue','registration','transfer','renewal','management'] as $action){if(config('domains.enom_live.'.$action)===true){return true;}}return false;}
     public static function site(): string
     {
-        $site=config('domains.enom_live.site');$parts=is_string($site)?parse_url($site):false;
-        if(!$parts||($parts['scheme']??null)!=='https'||empty($parts['host'])
-            ||isset($parts['user'])||isset($parts['pass'])||isset($parts['query'])||isset($parts['fragment'])
-            ||strlen($site)>255||rtrim($site,'/')!==$site||$site!==rtrim((string)config('app.url'),'/')){
-            throw new \DomainException('Live sales are not set up on this site yet. Ask your site admin.');
-        }
-        return $site;
+        try{return AccountBindings::site();}
+        catch(\DomainException){throw new \DomainException('Live sales are not set up on this site yet. Ask your site admin.');}
     }
     public static function deployment(AccountBinding $b): bool
     {return $b->registrarKey==='enom'&&$b->environment===Environment::Live&&config('domains.enom_identity.environment')==='live';}
@@ -46,8 +39,7 @@ final class EnomLive
     }
     public static function enabled(AccountBinding $b,string $action): bool
     {
-        if(!in_array($action,['catalogue','registration','transfer','renewal','management'],true)||config('domains.enom_live.'.$action)!==true
-            ||config('domains.enom_live.catalogue')!==true){return false;}
+        if(!in_array($action,['catalogue','registration','transfer','renewal','management'],true)){return false;}
         try{self::account($b);return true;}catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
     }
     public static function key(AccountBinding $b,string $testKey): string

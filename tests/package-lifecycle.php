@@ -321,7 +321,6 @@ if($phase==='server-delete'){
     foreach(glob(base_path('extensions/Servers/Domains/database/migrations/*.php')) as $migration){same(1,DB::table('migrations')->where('migration',basename($migration,'.php'))->count(),'Each installed migration ran once');}
     if(class_exists(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::class)){
         $oldLiveConfig=config('domains.enom_live');$oldIdentity=config('domains.enom_identity.environment');$oldUrl=config('app.url');
-        same(false,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::requested(),'Upgrade keeps every live opt-in off');
         same(0,DB::table(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE)->count(),'Upgrade creates no live call or spend authority');
         foreach(Account::all() as $account){foreach(['catalogue','registration','renewal','management'] as $action){
             expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::enabled(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account),$action),'Retained account gains no live action');

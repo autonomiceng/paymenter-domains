@@ -42,8 +42,7 @@ if (isset($tlds[0]) && ($transferEnvironment??Environment::Test)===Environment::
     $proof=['fingerprint'=>$live->fingerprint,'site'=>$site,'confirmed_on'=>$now->format('Y-m-d'),'reference'=>'Offline transfer history',
         'sha256'=>hash('sha256','Synthetic transfer history'),'currency'=>'USD','complete_history'=>true,
         'history'=>['transfer'=>['timezone'=>'America/Los_Angeles','lag'=>0,'retention'=>86400]]];
-    config(['domains.enom_identity.environment'=>'live','domains.enom_live.site'=>$site,'domains.enom_live.catalogue'=>true,
-        'domains.enom_live.transfer'=>true,'domains.enom_live.accounts'=>[$account->stable_identity=>['fingerprint'=>$live->fingerprint,
+    config(['domains.enom_identity.environment'=>'live','domains.enom_live.accounts'=>[$account->stable_identity=>['fingerprint'=>$live->fingerprint,
             'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1000.00','evidence'=>$proof]]]);
     \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();
     $activation=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation(new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ActivationEvidence);
@@ -60,7 +59,6 @@ if (isset($tlds[0]) && ($transferEnvironment??Environment::Test)===Environment::
     // A NameSilo seller sits inside the same Live site: listed, approved, with Transfers and DNS on.
     if (isset($tlds[1])) {
         approvedNameSiloLiveFixture($tlds[1]->server_id);
-        config(['domains.namesilo_live.catalogue'=>true,'domains.namesilo_live.transfer'=>true,'domains.namesilo_live.management'=>true]);
         $tlds[1]->server->settings()->updateOrCreate(['key'=>'domains_namesilo_transfer'],
             ['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>AccountBindings::binding(Account::where('server_id',$tlds[1]->server_id)->sole())->fingerprint,'enabled'=>true],JSON_THROW_ON_ERROR)]);
     }

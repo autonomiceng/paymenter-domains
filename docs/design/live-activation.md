@@ -37,8 +37,8 @@ off can be turned on again or off.
 Registration has no answer of its own at send time: the switch stops registrations. Renewals,
 transfers and management each need the approval and their own switch. Transfers and late
 renewal are also checked against their own dated answer every time, so a missing transfer
-answer stops transfers only. A new runtime revision stops executors built under the old one
-and needs no new approval.
+answer stops transfers only. A change to the site's Live settings stops executors built under
+the old ones and needs no new approval.
 
 ## A new NameSilo key
 
@@ -56,13 +56,12 @@ Work that began with the old key still stops before it sends.
 ## Site configuration
 
 The NameSilo adapter reads `domains.namesilo_account.environment` and
-`domains.namesilo_live`: explicit HTTPS `site`, boolean catalogue/features,
-`runtime_revision`, and `accounts[stable_local_identity]`. Each account requires
-its exact `fingerprint`, `currency: USD`, `balance_funding: true`, positive daily
-call/spend limits and `evidence`. This matches the [admitted transport](namesilo-admitted-transport.md)'s
+`domains.namesilo_live.accounts`: one entry per Live account, found by its exact
+`fingerprint`, with positive daily call/spend limits and `evidence`. Enom's list under
+`domains.enom_live.accounts` has the same shape, keyed by the lowercase login. The site is
+the canonical HTTPS app URL. This matches the [admitted transport](namesilo-admitted-transport.md)'s
 account configuration; the switch need not be on to read readiness.
-The runtime revision identifies the deployed admitted composition and must change
-when its semantics change. RuntimePorts independently checks actual composition.
+RuntimePorts independently checks actual composition.
 
 Evidence carries `fingerprint`, `site`, `confirmed_on` (YYYY-MM-DD, not future),
 redacted `reference`, `sha256`, `currency: USD`, `complete_history: true` and

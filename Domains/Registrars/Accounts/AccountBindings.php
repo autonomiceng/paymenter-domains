@@ -619,7 +619,8 @@ final class AccountBindings
         return hash_hmac('sha256', $binding->fingerprint.json_encode($credentials, JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
 
-    private static function site(): string
+    /** This site's address, the one a Live account is tied to. Live needs it canonical and HTTPS. */
+    public static function site(): string
     {
         $site = rtrim((string) config('app.url'), '/'); $parts = parse_url($site);
         if ($parts === false || ($parts['scheme'] ?? null) !== 'https' || empty($parts['host'])

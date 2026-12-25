@@ -23,6 +23,4 @@ final class EnomTestTransfer
         $b=AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$serverId)->sole());
         return self::accepted($b)?(Capabilities::routed()??throw new \DomainException(FreshInstallation::MESSAGE))->endings($b,'transfer'):[];
     }
-    public static function deploymentEnabled(): bool
-    { return config('domains.enom_identity.environment')==='test'||config('domains.enom_identity.environment')==='live'&&config('domains.enom_live.transfer')===true; }
 }

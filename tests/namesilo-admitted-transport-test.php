@@ -43,17 +43,15 @@ $account=Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$
     'stable_identity'=>LocalAccountEnrollment::PREFIX.'account-1']));
 Account::withVerifiedBindingWrite(fn()=>$account->update(['live_site'=>'https://billing.example.com','processing_enabled'=>true]));
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
-$settings=['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'20.00','currency'=>'USD','balance_funding'=>true];
-config(['app.url'=>'https://billing.example.com','domains.namesilo_live.site'=>'https://billing.example.com',
-    'domains.namesilo_live.accounts'=>['local-account-1'=>$settings]]);
-foreach(['catalogue','registration','transfer','renewal','management'] as $feature){config(['domains.namesilo_live.'.$feature=>true]);}
+$settings=['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'20.00'];
+config(['app.url'=>'https://billing.example.com','domains.namesilo_live.accounts'=>['local-account-1'=>$settings]]);
 $key='placeholder-api-key';$writeChecks=[];$saved=['api_key'=>$key];
 // The approval names the saved key, so the account is a real local enrollment.
 foreach(['domains_credentials'=>json_encode($saved),LocalAccountEnrollment::KEY=>json_encode(LocalAccountEnrollment::facts($binding,$account->stable_identity,$saved)),
     'domains_verified_credentials'=>hash_hmac('sha256',$binding->fingerprint.json_encode($saved),(string)config('app.key'))] as $name=>$value){
     $server->settings()->create(['key'=>$name,'type'=>'string','encrypted'=>true,'value'=>$value]);
 }
-config(['domains.namesilo_account.environment'=>'live','domains.namesilo_live.runtime_revision'=>'OFFLINE-v1']);
+config(['domains.namesilo_account.environment'=>'live']);
 $registry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories::bootstrap($registry);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry));syntheticApproval($account);
 $transport=new AdmittedTransport($binding,static function(bool $write)use(&$key,&$writeChecks):array {$writeChecks[]=$write;return ['api_key'=>$key];});
@@ -96,13 +94,11 @@ foreach([[...$params,'payment_id'=>'1'],[...$params,'auto_renew'=>1],[...$params
 }
 $deny(fn()=>$grant->run('renewal',42,fn()=>$grant->reserve('renewDomain',$params,new Money('1.00','EUR'))));
 $deny(fn()=>$grant->run('renewal',42,fn()=>$grant->reserve('renewDomain',$params)));
-// Fresh deployment/account/feature and credential checks apply to cached ports.
-foreach(['catalogue','renewal'] as $feature){config(['domains.namesilo_live.'.$feature=>false]);$deny(fn()=>$grant->run('renewal',42,fn()=>$renew($params)));config(['domains.namesilo_live.'.$feature=>true]);}
+// Fresh checks of the site list, the account and the saved key apply to cached ports.
+$listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);$deny(fn()=>$grant->run('renewal',42,fn()=>$renew($params)));config(['domains.namesilo_live.accounts'=>$listed]);
 Account::withVerifiedBindingWrite(fn()=>$account->update(['processing_enabled'=>false]));$deny(fn()=>$grant->run('renewal',42,fn()=>$renew($params)));$read();
 Account::withVerifiedBindingWrite(fn()=>$account->update(['processing_enabled'=>true]));
-foreach([['currency'=>'EUR'],['balance_funding'=>false],['fingerprint'=>'wrong']] as $bad){
-    config(['domains.namesilo_live.accounts.local-account-1'=>[...$settings,...$bad]]);$deny($read);
-}
+config(['domains.namesilo_live.accounts.local-account-1'=>[...$settings,'fingerprint'=>'wrong']]);$deny($read);
 config(['domains.namesilo_live.accounts.local-account-1'=>$settings]);
 config(['app.url'=>'https://copied.example.com']);$deny($read);config(['app.url'=>'https://billing.example.com']);
 $key='bad key';$deny($read);$key='placeholder-api-key';

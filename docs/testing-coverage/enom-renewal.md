@@ -17,7 +17,7 @@ a paid-renewal request refuses without acceptance, so a customer cannot pay for 
 renewal that can't go out. **Early renewal** in Domains > Settings is a rule for every account and
 adds no approval: it works only where Renewals is on. Off clears both halves, and either
 half left on reads On. `DomainBilling` refuses a new invoice for any Enom account unless send acceptance
-is current, once the site has an Enom identity. That includes the site flag off and an account from
+is current, once the site has an Enom identity. That includes a Live account the site list does not name and an account from
 the other environment (`renewal-billing-test.php`, `enom-live.php`).
 A manual owner request creates or retrieves the native invoice for the current
 cycle. Scheduled billing uses the saved issue/due calendar. Native payment funds

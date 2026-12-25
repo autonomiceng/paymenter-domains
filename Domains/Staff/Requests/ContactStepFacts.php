@@ -42,8 +42,7 @@ final class ContactStepFacts
         return ['contact_recovery'=>match($blocked){
             ContactProfileHold::RETRY_BLOCKED=>'The order details no longer match the saved contact.',
             ContactProfileHold::RETRY_ENDED=>'The contact request ended without a usable contact.',
-            ContactProfileHold::RETRIED_UNANSWERED=>$blocked,
-            default=>'Ask the site administrator to enable NameSilo contact creation.',
+            default=>$blocked,
         },'contact_refund'=>in_array($blocked,$refund,true)];
     }
     private static function waitCause(Operation $op): string

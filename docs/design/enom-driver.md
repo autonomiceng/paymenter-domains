@@ -121,16 +121,16 @@ expiry. Unknown mode/product/charge remains unresolved. Enom acceptance without 
 
 The built-in live path reuses the TEST catalogue, admission, account locks, verified native funding,
 one-attempt writes and captured-order reconciliation. The endpoint is
-`https://reseller.enom.com/interface.asp`. Independent deployment
-booleans under `domains.enom_live` enable catalogue, registration, inbound transfer, ordinary annual renewal and
-the same supported management actions as TEST. All default off. TEST opt-ins never enable live.
+`https://reseller.enom.com/interface.asp`. The site's entry for a live account under
+`domains.enom_live.accounts` allows catalogue, registration, inbound transfer, ordinary annual renewal and
+the same supported management actions as TEST. No entry allows none. TEST opt-ins never enable live.
 
 Each live account requires a deployment entry keyed by its lowercase UID, the exact account
 fingerprint, a canonical HTTPS site equal to the running app URL and the retained account site.
 An identity retained as TEST cannot supply live authority. Staff live catalogue, transfer, renewal and
 management acceptance remain separate from TEST, including their route and account fingerprint.
 Credential verification and acceptance do not enable processing or renewal billing.
-Live transfer requires strict boolean `domains.enom_live.transfer=true` and encrypted
+Live transfer requires encrypted
 `domains_enom_live_transfer` acceptance for TP_CreateOrder, the live route and 25-second interval.
 Live writes also need Registrar requests on for the account, which is its [approval](live-activation.md). No saved transfer-ending list uses TLDs for sale only
 after that exact Live acceptance.
@@ -142,8 +142,8 @@ wire consumes that same request reservation once. Free management reserves a cal
 paid privacy remains unavailable, as in TEST. Read calls use the same daily account counter.
 Failed, timed-out, uncertain and reserved-but-unsent requests retain usage. UTC rollover refuses
 an old reservation; it never creates a fresh send or frees an earlier reservation. A login the
-site's list names reads under its entry and daily limit from its first check, whatever live action
-is on. A login no list names keeps the identity/balance read while every live action is off.
+site's list names reads under its entry and daily limit from its first check.
+A login no list names keeps the identity/balance read.
 
 Upgrade adds only the retained counter schema. It creates no account, site binding, acceptance,
 opt-in or processing authority. Installed synthetic tests exercise funded live registration and
@@ -160,5 +160,5 @@ refusal retains that reservation, even though no mutation was sent, matching the
 call-counter policy.
 
 Catalogue authority can still compose read-only recovery for retained sealed attempts after every
-write opt-in is off. This applies to TEST and live. Renewal reconciliation requires the captured
+write switch is off. This applies to TEST and live. Renewal reconciliation requires the captured
 attempt, without requiring new-renewal authority. No unsent work gains permission to write.

@@ -54,12 +54,12 @@ for($cycle=0;$cycle<2;$cycle++){
         $foreign=clone $op;$foreign->$field=$field==='server_id'?$op->server_id+1:str_repeat('a',64);$entered=false;
         commerceReject(fn()=>$writer->withinReservation($foreign,static function()use(&$entered){$entered=true;}));same(false,$entered,'Foreign renewal '.$field.' cannot enter reservation');
     }
-    if($cycle===0){foreach(['cap','off'] as $refusal){
-        config([$GLOBALS['nsAccountKey'].'.daily_spend_limit_usd'=>$refusal==='cap'?'0.00':'1000.00','domains.namesilo_live.renewal'=>$refusal!=='off']);
-        $before=nsUsage($binding);$result=$engine->run($op->id,$writer);
+    if($cycle===0){$row=config($GLOBALS['nsAccountKey']);foreach(['cap','off'] as $refusal){ // Off: the site list no longer names the account.
+        config([$GLOBALS['nsAccountKey']=>['daily_spend_limit_usd'=>$refusal==='cap'?'0.00':'1000.00']+$row]);
+        $before=nsUsage($binding);if($refusal==='off'){config([$GLOBALS['nsAccountKey']=>null]);}$result=$engine->run($op->id,$writer);config([$GLOBALS['nsAccountKey']=>$row]);
         expect(renewalAttempt($result)===null,'Local cap/Off refuses before the renewal seal');same($before['spend_micros'],nsUsage($binding)['spend_micros'],'No refused purchase spend');
         expect(!in_array('renewDomain',$GLOBALS['nsPhysical'],true),'No refused physical purchase');Cache::flush();
-    }config([$GLOBALS['nsAccountKey'].'.daily_spend_limit_usd'=>'1000.00','domains.namesilo_live.renewal'=>true]);}
+    }config([$GLOBALS['nsAccountKey']=>['daily_spend_limit_usd'=>'1000.00']+$row]);}
     $mode=$cycle===0?'success':'unsent';
     config(['domains.provider_send_guard'=>static function()use(&$mode):void {
         if($mode==='unsent'&&renewalAttempt(Operation::findOrFail($GLOBALS['nsOperation']))!==null){throw new \RuntimeException('Synthetic local refusal');}

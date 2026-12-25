@@ -16,8 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimi
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 $clock=new FakeClock(new DateTimeImmutable('2026-11-11T12:00:00Z'));app()->instance(Clock::class,$clock);
-config(['domains.enom_identity.environment'=>'live','domains.enom_live.site'=>'https://live.example.com',
-    'domains.namesilo_live.site'=>'https://live.example.com']);
+config(['domains.enom_identity.environment'=>'live']);
 $refuses=static function(callable $work):void {
     try{$work();throw new LogicException('Expected exhausted reservation refusal.');}catch(LiveReservationLimit){}
 };
@@ -31,7 +30,7 @@ foreach(['enom','namesilo'] as $provider){
     $binding=$configure($provider==='enom'?'A1':'placeholder-lineage-key-one');
     $account=Account::where('server_id',$server->id)->sole();$identity=$account->stable_identity;
     config(['domains.'.$provider.'_live.accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,
-        'daily_call_cap'=>3,'daily_spend_limit_usd'=>'1.00','currency'=>'USD','balance_funding'=>true]]]);
+        'daily_call_cap'=>3,'daily_spend_limit_usd'=>'1.00']]]);
     $policy=$provider==='enom'?new EnomLiveReservationPolicy:new NameSiloLiveReservationPolicy;
     $ledger=new LiveReservations($policy);
     $ledger->reserve($binding,new Money('0.75','USD'));

@@ -401,7 +401,7 @@ $liveBinding=new AccountBinding('enom',(int)$enom->server_id,Environment::Live,$
 DB::table('domains_accounts')->where('id',$enom->id)->update(['stable_identity'=>'broken ciphertext']);
 foreach(['test','live'] as $mode){
     DB::table('domains_accounts')->where('id',$enom->id)->update(['environment'=>$mode]);
-    config(['domains.enom_identity.environment'=>$mode,'domains.enom_live.renewal'=>true,'domains.enom_live.management'=>true]);
+    config(['domains.enom_identity.environment'=>$mode]);
     $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful()
         ->assertActionVisible(setupAction('configure',(int)$enom->server_id));
     foreach(['live_renewal','live_management'] as $name){
@@ -421,9 +421,9 @@ Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->serv
 $checklist=fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup(Account::findOrFail($enom->id),['label'=>'Active','reason'=>null]),null,'label');
 $noKeys=function()use($checklist,$enom){foreach([...array_values($checklist()),...array_merge(...array_values(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system())),\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::runtime(Account::findOrFail($enom->id))] as $row){
     expect($row['label']==='Transfers (Experimental)'||!preg_match('/domains\.|_[a-z]+_|site config/',($row['cause']??'').' '.($row['help']??'')),'No setting name in '.$row['label'].': '.($row['cause']??'').' '.($row['help']??''));}};
-$site='https://billing.example.com';config(['app.url'=>$site,'domains.enom_live.site'=>$site,'domains.enom_live.catalogue'=>false,'domains.enom_live.accounts'=>[]]);
+$site='https://billing.example.com';config(['app.url'=>$site,'domains.enom_live.accounts'=>[]]);
 same(['Not available yet',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'Live with no opt-in shows no switch');same(['Not available yet',null],[$checklist()['Transfers (Experimental)']['value'],$checklist()['Transfers (Experimental)']['action']],'Live transfers with no deployment approval or saved opt-in show no switch');$noKeys();
-config(['domains.enom_live.catalogue'=>true]);$noKeys();
+$noKeys();
 config(['domains.enom_live.accounts'=>[$enom->stable_identity=>['fingerprint'=>$liveBinding->fingerprint]]]);DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'processing_enabled'=>false]);
 // Verified Live credentials and a saved site do not replace current activation.
 $bindings->configure((int)$enom->server_id,'enom',Environment::Live,['token'=>$enom->stable_identity]);
@@ -468,9 +468,9 @@ same([false,true,false],[$on['notice'],$on['choose'],$switchPage(staffUser([Staf
 expect(!str_contains(Livewire::actingAs($admin)->test(RegistrarHistory::class,['account'=>$enom->server_id])->html(),'registrar-status'),'With no TLD selected the History tab adds no notice either');
 $history=['timezone'=>'America/Los_Angeles','lag'=>60,'retention'=>86400];config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence.history.transfer'=>$history]);
 expect(!in_array('Transfers',$switchPage()['checks'],true),'With the transfer answer the check goes');
-$entry='domains.enom_live.accounts.'.$enom->stable_identity;$saved=config($entry);config(['domains.enom_live.transfer'=>true,$entry.'.daily_spend_limit_usd'=>'25.00']);
+$entry='domains.enom_live.accounts.'.$enom->stable_identity;$saved=config($entry);config([$entry.'.daily_spend_limit_usd'=>'25.00']);
 $money=static fn(bool $answered)=>$activationClass::charges(Account::findOrFail($enom->id),$answered);
-expect($money(true)!==$money(false),'The charge line names transfers only when the recorded reply covers them');config(['domains.enom_live.transfer'=>null,$entry=>$saved]);
+expect($money(true)!==$money(false),'The charge line names transfers only when the recorded reply covers them');config([$entry=>$saved]);
 config(['domains.enom_live.accounts.'.$enom->stable_identity.'.evidence'=>$liveEvidence]);
 $savedOn(false);same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Live off: the head says requests are off and the count still links');
 $savedOn(true);$approve('https://elsewhere.example.invalid');$reads=$switchPage();
@@ -479,8 +479,6 @@ Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->serv
 $activation->delete();same([$tone('OrdersPaused'),'false',true,true],$shown($switchPage()),'Never turned on: off, with the Live account ID to copy');
 $stops=$activationClass::problems(Account::findOrFail($enom->id),$activationClass::features($liveBinding));
 expect(in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::LIMITS,$stops,true),'Missing daily limits stop the switch with the site admin\'s step');
-$siteOff=array_map(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\LiveActivation::siteOff(...),['catalogue','registration','management','renewal','transfer']);
-same([1,3],[count(array_unique(array_slice($siteOff,0,3))),count(array_unique($siteOff))],'A Live feature the site has not turned on is asked for by name: sales, renewals or transfers');
 same($stops[0],\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::turnOn(Account::findOrFail($enom->id)),'A stopped turn-on dialog gives the first reason alone, with no money line');
 $listed=config('domains.enom_live.accounts');config(['domains.enom_live.accounts'=>[]]);$unlisted=$switchPage();
 same(['false',true,['Site setup']],[$unlisted['switch'],$unlisted['id'],array_values(array_intersect(['Transfers','Site setup'],$unlisted['checks']))],'An account outside the site\'s list stays off, shows its ID, fails Site setup and has no answer check');
@@ -522,6 +520,11 @@ config(['domains.enom_identity.environment'=>null]);$noKeys();
 same('Not available yet',$checklist()['Transfers (Experimental)']['value'],'A site outside Test mode shows no switch');
 config(['domains.enom_identity.environment'=>'test']);$noKeys();
 same(['Off','test_transfer'],[$checklist()['Transfers (Experimental)']['value'],$checklist()['Transfers (Experimental)']['action']],'TEST transfers get a real switch once the site allows them');
+// Registrations can't be off by site config: a site that still carries the old settings shows the same page and keeps the same gate.
+$plain=$checklist();config(['domains.enom_writes.registration'=>false,'domains.enom_catalogue.enabled'=>false]);
+same(json_encode($plain),json_encode($checklist()),'On a Test site the old site settings change nothing on the page');
+expect(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration::enabled(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Account::findOrFail($enom->id))),'On a Test site no site setting turns registrations off');
+config(['domains.enom_writes'=>null,'domains.enom_catalogue'=>null]);unset($plain);
 // Ready Off shapes explain the pause and retain the existing turn-on actions.
 $offRows=$checklist();
 // DNS, nameservers and contacts reaches customers, so its switch asks first, as Orders and Renewals do.

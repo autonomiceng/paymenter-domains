@@ -41,9 +41,10 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
     }]);}
     if($mode==='lost'){$ms->fault='lost';}
     if($mode==='cap'){config([$GLOBALS['nsAccountKey'].'.daily_call_cap'=>$before['used']+1]);}
-    if($mode==='off'){config(['domains.namesilo_live.management'=>false]);}
+    if($mode==='off'){$row=config($GLOBALS['nsAccountKey']);config([$GLOBALS['nsAccountKey']=>null]);} // The site list no longer names the account.
     if($mode==='drift'){$ms->during=static fn()=>DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']);}
     $result=$management->run($op->id,$driver,$mode==='interactive'?RequestOrigin::Interactive:RequestOrigin::Background);
+    if($mode==='off'){config([$GLOBALS['nsAccountKey']=>$row]);}
     same($financial,$money(),'Management preserves native finance and jobs');same($before['spend_micros'],nsUsage($binding)['spend_micros'],'Baseline management reserves zero spend');
     if(in_array($mode,['unlock','nameservers','email'],true)){
         same('succeeded',$result->state,'Exact fresh readback/ack completes admitted '.$mode.':'.$result->state.':'.$result->safe_code);
@@ -62,7 +63,9 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
         expect(!ManagementEvidence::idle($result),'Lost reply is not an unsent peer');
         $ms->fault='';Cache::flush();same('uncertain',$management->reconcile($result->id,$driver)->state,'Readback cannot invent an email acknowledgement');
     }else{same([],$physicalWrites(),'Cap/Off/current authority refuses mutation');expect(!$result->managementAttempt()?->sealed(),'Refusal precedes seal');}
+    if($mode==='off'){config([$GLOBALS['nsAccountKey']=>null]);}
     $physical=$physicalWrites();$management->run($result->id,$driver,RequestOrigin::Background);same($physical,$physicalWrites(),'No duplicate mutation on later run');
+    if($mode==='off'){config([$GLOBALS['nsAccountKey']=>$row]);}
     if($mode==='cap'){config([$GLOBALS['nsAccountKey'].'.daily_call_cap'=>1000]);} // The next transfer check needs its half of the day's calls.
 }
 // A funded acquisition correction receives its own durable operation and own grant.

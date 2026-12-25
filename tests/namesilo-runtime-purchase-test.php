@@ -35,10 +35,9 @@ function curl_exec($h): bool {
 function curl_getinfo($h,int $option): int {return 200;}
 function curl_close($h): void {}
 $account=Account::where('server_id',$binding->serverId)->sole();
-$settings=['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1000.00','currency'=>'USD','balance_funding'=>true];
+$settings=['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>1000,'daily_spend_limit_usd'=>'1000.00'];
 $accountKey='domains.namesilo_live.accounts.'.$account->stable_identity;
-config(['domains.namesilo_live.site'=>'https://billing.example.com',$accountKey=>$settings,
-    'domains.namesilo_live.catalogue'=>true,'domains.namesilo_live.registration'=>true]);
+config([$accountKey=>$settings]);
 $ledger=new LiveReservations(new NameSiloLiveReservationPolicy);
 $name = 'checkout-call-placeholder.com';
 $GLOBALS['purchaseReply'] = static fn ($command) => json_encode(['request'=>['operation'=>$command],
@@ -93,7 +92,7 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
     same(false,$entered,'Cross-account operation cannot enter the reservation scope');
     $before=$ledger->usage($binding);$money=$nativeMoney();
     if($mode==='cap'){config([$accountKey.'.daily_spend_limit_usd'=>'0.00']);}
-    if($mode==='off'){config(['domains.namesilo_live.registration'=>false]);}
+    if($mode==='off'){config([$accountKey=>null]);} // The site list no longer names the account.
     if($mode==='unsent'){
         $op->update(['payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]+$op->payload+['privacy'=>false]]);
         $claim=$claims->claim((int)$op->id);expect($claim!==null,'Funded acquisition can claim before capacity deferral');
@@ -102,6 +101,7 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         $deferrals=[$clock->now()->format(DATE_ATOM)];same($deferrals,($deferred->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals'],'Real deferral records timestamp history');
     }
     $result=$runRegistration($op);
+    if($mode==='off'){config([$accountKey=>$settings]);}
     $after=$ledger->usage($binding);$writes=count(array_filter($GLOBALS['physical'],static fn($c)=>$c==='registerDomain'));
     same($money,$nativeMoney(),'Execution preserves native invoices, payments, credits and jobs');
     if($mode==='success'){
@@ -143,14 +143,14 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
     $physical=$GLOBALS['physical'];$spent=$after['spend_micros'];
     $engine->execute($result->id);
     same($physical,$GLOBALS['physical'],'Retained operation cannot repeat a physical send');same($spent,$ledger->usage($binding)['spend_micros'],'Retry cannot reserve the purchase twice');
-    config(['domains.namesilo_live.registration'=>true,'domains.provider_send_guard'=>null]);
+    config(['domains.provider_send_guard'=>null]);
 }
 // A part payment never authorizes collecting the rest once selling is off, at any registrar.
 $cart=commerceCart($user);commerceAdd($cart,$nsProduct,$partName=placeholderComFixtureName('ns-part-paid-placeholder.com'));commerceCheckout($user,$cart);
 $part=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$partName)->sole()->operations()->sole();
 \App\Models\InvoiceTransaction::create(['invoice_id'=>$part->invoice_id,'amount'=>'0.01','fee'=>'0.00','status'=>'succeeded']);
 $pay=new class($freshBindings,$clock) extends \Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck {use \OfferCommerceRoute;};$pay->fixtureOffers=$offers;
-config(['domains.namesilo_live.registration'=>false]);
-same('unavailable',$pay->stop(\App\Models\Invoice::findOrFail($part->invoice_id))['why']??null,'Selling off stops the rest of a part payment');
+config([$accountKey=>null]);
+same('unavailable',$pay->stop(\App\Models\Invoice::findOrFail($part->invoice_id))['why']??null,'An account off the site list stops the rest of a part payment');
 echo "Dormant NameSilo acquisition reserves before seal; local unsent and lost responses retain distinct durable outcomes.\n";
 $nativeSuccessful=true;

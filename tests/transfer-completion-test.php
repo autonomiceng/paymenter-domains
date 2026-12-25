@@ -405,7 +405,7 @@ same(array_column($before,'kind'),array_column(domainHistory($r->domain),'kind')
 $renewalFacts=(new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null))->capture(new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($completed->domain_id,$completed->authority_generation,$completed->domain->confirmed_revision,'2028-01-01','456'));
 same($completed->domain->domain,$renewalFacts[1],'Transfer anchor admitted by execution consumer');
 // The renewal billing consumer creates one native annual renewal debt from the transfer anchor.
-config(['domains.enom_live.renewal'=>true]);
+
 $renewals=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
 $renewalKey=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($binding,$renewals::KEY);
 App\Models\Server::findOrFail($completed->server_id)->settings()->updateOrCreate(['key'=>$renewalKey],['type'=>'string','encrypted'=>true,
@@ -459,7 +459,7 @@ $observe->fault='';$observe->unowned=false;$observe->orders=1;$observe->calls=[]
 // Our transfer polling allowance yields before exhausting the live account's shared daily guard.
 \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install();
 $liveAccount=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$binding->serverId)->sole();$uid=$liveAccount->stable_identity;
-config(['domains.enom_identity.environment'=>'live','domains.enom_live.catalogue'=>true,'domains.enom_live.site'=>config('app.url'),
+config(['domains.enom_identity.environment'=>'live',
     'domains.enom_live.accounts'=>[$uid=>['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'1000.00']]]);
 $day=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::day();
 DB::table(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::TABLE)->updateOrInsert(['account'=>hash('sha256',$uid),'day'=>$day],['used'=>50,'spend_micros'=>0]);

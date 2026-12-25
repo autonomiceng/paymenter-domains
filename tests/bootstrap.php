@@ -43,8 +43,7 @@ function syntheticApproval(Paymenter\Extensions\Servers\Domains\Models\Account $
 function approvedEnomLiveFixture(int $serverId, bool $renewals = false): void
 {
     $account = Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $serverId)->sole();
-    config(['domains.enom_identity.environment' => 'live', 'domains.enom_live.site' => rtrim(config('app.url'), '/'), 'domains.enom_live.catalogue' => true,
-        'domains.enom_live.registration' => true, 'domains.enom_live.renewal' => true, 'domains.enom_live.accounts' => [...config('domains.enom_live.accounts', []),
+    config(['domains.enom_identity.environment' => 'live', 'domains.enom_live.accounts' => [...config('domains.enom_live.accounts', []),
             $account->stable_identity => ['fingerprint' => $account->account_fingerprint, 'daily_call_cap' => 1000, 'daily_spend_limit_usd' => '1000.00']]]);
     Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema::install(); syntheticApproval($account);
     if (!$renewals) { return; }
@@ -62,8 +61,7 @@ function approvedNameSiloLiveFixture(int $serverId): void
         'history' => ['registration' => ['timezone' => 'America/Los_Angeles', 'lag' => 600, 'retention' => 86400], 'renewal' => ['timezone' => 'America/Los_Angeles', 'lag' => 0, 'retention' => 86400],
             'transfer' => ['timezone' => 'America/Los_Angeles', 'lag' => 0, 'retention' => 86400]],
         'portal_controls' => ['reject_invalid_contacts' => true, 'restore_disabled' => true, 'auto_replenishment_disabled' => true]];
-    config(['domains.namesilo_account.environment' => 'live', 'domains.namesilo_live.site' => $site, 'domains.namesilo_live.runtime_revision' => 'OFFLINE-v1',
-        'domains.namesilo_live.accounts.'.$account->stable_identity => ['fingerprint' => $fingerprint, 'currency' => 'USD', 'balance_funding' => true, 'evidence' => $evidence]]);
+    config(['domains.namesilo_account.environment' => 'live', 'domains.namesilo_live.accounts.'.$account->stable_identity => ['fingerprint' => $fingerprint, 'evidence' => $evidence]]);
     syntheticApproval($account);
 }
 
