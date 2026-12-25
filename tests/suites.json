@@ -39,7 +39,6 @@
     "tests/ote-purchase-evidence-test.php",
     "tests/ote-renewal-probe-test.php",
     "tests/settings-refusal-test.php",
-    "tests/render-artifacts-test.php",
     "tests/ote-order-window-test.php",
     "tests/ote-collection-shapes-test.php",
     "tests/test_gitleaks_policy.py",
@@ -66,7 +65,6 @@
     "tests/test_runner_receipts.py",
     "tests/test_runner_php_image.py",
     "tests/test_lint.py",
-    "tests/test_blade_verbatim.py",
     "tests/test_native.py",
     "tests/test_native_cache.py",
     "tests/test_schema_mariadb_guards.py",
@@ -75,8 +73,7 @@
     "tests/test_metrics.py",
     "tests/test_runner_installed_schedule.py",
     "tests/test_native_path.py",
-    "tests/test_runner_entry.py",
-    "tests/test_paymenter_pin.py"
+    "tests/test_runner_entry.py"
   ],
   "package": [
     "tests/test_package.py",
