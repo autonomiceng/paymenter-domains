@@ -126,15 +126,12 @@ FROZEN_WAIT_SITES = {
     'customer-renewal-history-test.php': {'unchecked addPayment': 1},
     'departure-credit-actions-test.php': {'unchecked addPayment': 7, 'unchecked run': 1},
     'dns-summary-readback-test.php': {'ledger write': 1},
-    'domain-state-parity-test.php': {'seed': 2, 'unchecked retireUnpaid': 1},
     'domain-summary-managed-test.php': {'seed': 3},
-    'domains-list-rows-test.php': {'wait literal': 2},
     'enom-multiyear-native-test.php': {'ledger read': 1, 'ledger write': 2},
     'invoice-binding-test.php': {'unchecked commerceCheckout': 5},
     'late-renewal-deadline-test.php': {
         'unchecked addPayment': 3, 'unchecked invoice': 5, 'unchecked run': 7,
     },
-    'missing-next-step-test.php': {'wait literal': 2},
     'namesilo-profile-operations-test.php': {'ledger read': 1, 'ledger write': 1},
     'native-paid-runtime-ports-test.php': {'unchecked operation': 1},
     'observation-acquisition-work-test.php': {'wait literal': 2},
@@ -195,7 +192,6 @@ FROZEN_WAIT_SITES = {
     'staff-registration-pending-test.php': {'ledger read': 1},
     'staff-renewal-release-test.php': {'ledger read': 4, 'ledger write': 1},
     'staff-request-page-test.php': {'wait literal': 3},
-    'status-pages-test.php': {'seed': 2, 'unchecked submitCode': 1},
     'terminal-proof-test.php': {'ledger read': 1},
     'test_installed_comp_account_recovery-test.php': {
         'unchecked commerceCheckout': 1, 'unchecked paymentAccepted': 1, 'unchecked run': 2,
@@ -230,9 +226,7 @@ FROZEN_WAIT_CHECKPOINTS = {
 # listed here by file and count, with its meaning, and is added to that file's allowed wait literals.
 ORDINARY_WAITING = {
     'Support/demo-console.php': (1, 'the TEST purchase outcome for every unfinished registration without a staff stop'),
-    'customer-pending-change-rows-test.php': (2, 'the pending-change section that opens later'),
     'default-followers-preview-test.php': (2, 'the follower preview list of observations still to come'),
-    'missing-next-step-test.php': (1, 'a customer view key proved absent'),
     'staff-domain-page-test.php': (5, 'the row progress flag'),
     'staff-domains-test.php': (1, 'a SellRule row decision word'),
     'test-proof-sealed-renewal-test.php': (1, 'the TEST purchase receipt outcome word'),
