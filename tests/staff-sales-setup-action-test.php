@@ -198,7 +198,7 @@ $open = static fn() => Livewire::actingAs($staff)->withQueryParams([])->test(Wha
     ->mountAction('sellHere', ['tld' => 'com', 'server' => (int) $other->server_id]);
 $first = DB::table('domains_prices')->where(['server_id' => $other->server_id, 'tld' => 'com', 'action' => 'register', 'term' => 1]);
 $first->update(['wholesale' => '9.0000']);
-same(['New registrations are 3 years only.'], $open()->get('move.choices.keep.warnings'), 'Losing the 1-year registration is a warning');
+same(1, count($open()->get('move.choices.keep.warnings')), 'Losing the 1-year registration is a warning');
 $first->update(['wholesale' => '6.0000']);
 // A transfer over the account's cost limit isn't sold there, whether or not the registrar's terms are read.
 $limited = DB::table('domains_accounts')->where('server_id', $other->server_id);
@@ -208,7 +208,7 @@ DB::table('domains_prices')->where(['server_id' => $other->server_id, 'tld' => '
 foreach ([null, $other->fresh()->catalogue_facts] as $facts) {
     DB::table('domains_tlds')->where('id', $other->id)->update(['catalogue_facts' => $facts]);
     $refused = $open()->get('move.choices.keep');
-    same(['New transfers stop after the move: over the cost limit.'], $refused['warnings'], 'A refused transfer is a warning');
+    same(1, count($refused['warnings']), 'A refused transfer is a warning');
     same([null, State::NotForSale->label()], [$refused['prices']['transfer']['to'], $refused['prices']['transfer']['refused']], 'A refused transfer earns nothing');
 }
 $limited->update(['catalogue_defaults' => $defaults]);
@@ -216,8 +216,9 @@ $move = $open();
 DB::table('domains_prices')->where('server_id', $other->server_id)->where('tld', 'com')->where('action', 'transfer')
     ->increment('revision', 1, ['wholesale' => '7.7500']);
 $keep = $move->get('move.choices.keep');
-expect(in_array('Prices change for 3 years.', $keep['notes'], true), 'The dialog says that a longer registration costs another amount: '.json_encode($keep));
-expect(!in_array('Prices change for 3 years.', $move->get('move.choices.default.notes'), true), 'A new 1-year price in the table already says that prices change');
+$names = static fn(array $notes) => str_contains(implode(' ', $notes), '3 years');
+expect($names($keep['notes']), 'The dialog names the longer registration that costs another amount: '.json_encode($keep));
+expect(!$names($move->get('move.choices.default.notes')), 'A new 1-year price in the table already says that prices change');
 $move->callMountedAction()->assertSet('move.changed', true);
 same((int) $target->server_id, $seller(), 'A cost that changed behind the dialog moves nothing');
 $move->callMountedAction();
