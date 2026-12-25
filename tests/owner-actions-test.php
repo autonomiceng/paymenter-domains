@@ -59,6 +59,10 @@ same([null,false],[$nextStep($op),isset($owners->present($op->domain)->actions['
 // The registry changes the list between the lookup and the paid preflight: the list read last is sent and saved.
 $state->during=static function(int $read)use($state,$now2):void{$state->nameservers=$now2;};
 same([$now2,$now2,null],$sendRound($op,$old),'transfer.nameservers: A list that changed before the send goes as it is now');$state->during=null;
+// The last lookup before the send fails: the changed list from the lookup before it goes, not the older saved one.
+$op=$newTransfer('owner-ns-last-lookup-placeholder.com',1);$lookups=0;
+$state->during=static function()use($state,$now2,&$lookups):void{$state->nameservers=$now2;$state->rdapUnknown=++$lookups>1;};
+same([$now2,$now2,null],$sendRound($op,$old),'A failed last lookup keeps the newest list read');$state->during=null;$state->rdapUnknown=false;
 // No list or an empty one: nothing is sent, and the customer is asked with the reason. An answer later sends it without them.
 // While we ask the registry again by ourselves the customer has no step.
 foreach(['unread'=>null,'none'=>[]]as$case=>$listed){
