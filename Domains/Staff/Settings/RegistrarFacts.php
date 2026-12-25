@@ -21,6 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\OperationQueries;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomLive, EnomTestSendLimit};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 /** Facts shared by the Registrars list and the registrar account page. Values are null when Missing; 'cause' says why. */
 final class RegistrarFacts
@@ -36,7 +37,8 @@ final class RegistrarFacts
     public static function accountUrl(?int $server, ?string $switch=null): ?string
     {
         if (!RegistrarAccount::canAccess()) { return null; }
-        if (!Server::where('extension','Domains')->whereKey($server)->exists()) { return RegistrarSetup::getUrl(); }
+        $listed=AccountPageReads::get(__METHOD__,(int)$server,static fn()=>Server::where('extension','Domains')->whereKey($server)->exists());
+        if (!$listed) { return RegistrarSetup::getUrl(); }
         return $switch===null?RegistrarAccount::getUrl(['account'=>$server]):RegistrarAccount::getUrl(['account'=>$server,'switch'=>$switch]).'#switch-'.$switch;
     }
     /** $label linked to the account's page. Null without access. */
