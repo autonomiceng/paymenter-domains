@@ -172,4 +172,11 @@ $dsSend('ds_add',$key);$ms->ns=['NS1.DNSOWL.COM.','ns2.provider.example.net'];
 $stopped=$dsRun();
 same(['rejected',[]],[$stopped->state,$wire->writes],'No DS add reaches a host that does not sign the zone');
 expect(str_contains($dsRow(),DsState::UNSIGNED),'The DNSSEC row explains why the add was stopped');
+// Removing the last record is done only once an explicit empty inventory proves it.
+$route=$ms->route;$setup('dns-form-last',[]);$seed=$submit($d,$driver,'dns',['records'=>[array_diff_key($a,['record_id'=>true])]]);Cache::flush();$management->run($seed->id,$driver);$wire->writes=[];
+$rows=$form();same(1,count($rows),'One saved record');$post([]);$op=$latest();
+$wire->fault='lost';Cache::flush();same('uncertain',$management->run($op->id,$driver)->state,'A lost delete is not done');
+$ms->route='apibatch';$wire->fault='missing';Cache::flush();same('uncertain',$management->reconcile($op->id,$driver)->state,'A missing list does not prove the delete');
+$wire->fault='';Cache::flush();same('succeeded',$management->reconcile($op->id,$driver)->state,'An explicit empty list proves the delete');
+same([],$section()['records'],'The editor opens empty');same(['dnsDeleteRecord'],$wire->writes,'The delete is sent once');$ms->route=$route;
 $nativeSuccessful=true;echo "namesilo-dns-editor-test.php passed\n";
