@@ -167,9 +167,12 @@ final class DomainPage
     /** Under the status of a transfer that did not go through: what that leaves. Null for any other domain. */
     public static function stays(OwnedDomain $d): ?string
     { return $d->statusReasonKey === 'transfer_stays' ? 'The domain stays at your current registrar.' : null; }
-    /** A reason stays unless the visible notice or head button gives that same step. */
+    /** A reason stays unless the visible notice, head button or the owner's email step under the head gives that same step. */
     public static function statusReason(OwnedDomain $d, ?array $notice, DomainSheet $sheet): ?string
-    { return in_array($d->statusReasonKey, [...($notice['covers'] ?? []), ...$sheet->headReasons], true) ? null : (self::stays($d) ?? $d->statusReason); }
+    {
+        $email = self::verification($d->verification, Reader::Customer) === null ? [] : ['verify_email'];
+        return in_array($d->statusReasonKey, [...($notice['covers'] ?? []), ...$sheet->headReasons, ...$email], true) ? null : (self::stays($d) ?? $d->statusReason);
+    }
     /** Where an ended order's payment went, said once: what happened, how much and to where. Null when nothing was paid or our team is checking it.
      * @param ?array $money PendingOrder::order */
     private static function returned(?array $money): ?array

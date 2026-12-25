@@ -27,7 +27,7 @@ final class DomainStatus
         'registration_held' => ['pending_registration', null], 'registration_unconfirmed' => ['pending_registration', null],
         'awaiting_payment' => ['awaiting_payment', 'Invoice not paid'], 'awaiting_code' => ['action_required', 'Auth code needed'],
         'setup_required' => ['action_required', 'Finish setup'],
-        'verify_email' => ['action_required', null], 'suspended' => ['suspended', null],
+        'verify_email' => ['action_required', 'Verify contact email'], 'suspended' => ['suspended', null],
         'departure_suspected' => ['under_review', 'Not in our registrar account'],
         'needs_review' => ['under_review', null], 'adoption_pending' => ['under_review', 'Import not confirmed'],
         'held' => ['under_review', null], 'uncertain' => ['under_review', null], 'active_no_expiry' => ['under_review', 'Expiry missing'],
