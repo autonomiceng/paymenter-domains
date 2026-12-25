@@ -108,7 +108,7 @@ $allowanceRegistry->register('enom',['uid','token'],new class implements \Paymen
 $allowanceBindings=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($allowanceRegistry);
 $allowanceBindings->configure(1,'enom',Environment::Test,['uid'=>$uid,'token'=>'synthetic-allowance-token']);
 // Feed allowance needs the TEST catalogue on; without it every allowance reads 0.
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true]);
+enomTestSite();
 $offerPorts=new \Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferPorts($allowanceBindings,$clock);
 $allowance=fn()=>$offerPorts->allowance($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);
 $stale=$review();$changed=$review();$write($changed,2,2);

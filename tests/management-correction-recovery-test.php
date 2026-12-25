@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{EnomTestManagement
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, DomainManagement};
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true]);
+enomTestSite();
 $management=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
 // Frozen corrections have a deterministic producer and exact readback, including provider auto renew off.
 [$d,$driver,$original]=$holding(placeholderComFixtureName('manage-auto-correct-placeholder.com'));

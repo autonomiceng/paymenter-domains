@@ -100,8 +100,7 @@ function pinStaffClock(DateTimeImmutable $at): void
  */
 function staffSalesFixture(): void
 {
-    config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
-        'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_writes.transfer'=>true]);
+    enomTestSite();
     foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){
         $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
         foreach([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class] as $policy){

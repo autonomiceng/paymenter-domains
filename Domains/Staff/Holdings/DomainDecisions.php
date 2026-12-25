@@ -181,7 +181,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         $f['Service']=$service?Facts::row('#'.$service->id,
             url:Facts::url(fn()=>\App\Admin\Resources\ServiceResource::getUrl('edit',['record'=>$service->id]))):Facts::row(null,sub:'Service #'.$d->service_id.' not found. Check the Services page.');
         // The customer's page prints the same renewal invoice, due day and Auto Pay answer; staff get their own link. An open, paid or returned renewal stays the invoice shown; any other gives way to another open one. A pending order has no renewal yet.
-        $now=app(Clock::class)->now();$state=str_ends_with($d->status,'_pending')?null:DomainStates::project($d,$edits['reads']??DomainStateInputs::one($d),$now);$shared=$state?->invoiceLink;$open=$shared['open']??false;
+        $now=app(Clock::class)->now();$state=str_ends_with($d->status,'_pending')?null:DomainStates::project($d,$in=$edits['reads']??DomainStateInputs::one($d),$now);$shared=$state?->invoiceLink;$open=$shared['open']??false;
         $other=isset($shared['status'])&&($open||$shared['paid'])?null:DB::table('domains_operations as o')->join('invoices as i','i.id','=','o.invoice_id')->where('o.domain_id',$d->id)
             ->where('o.service_id',$d->service_id)->where('i.status','pending')->where(fn($q)=>$q->where('o.action','!=','renew')->when($pending,fn($q)=>$q->orWhereNotIn('o.state',RequestStatus::FINISHED)))->max('i.id');
         $invoice=$other===null?(isset($shared['status'])?$shared:null):['id'=>(int)$other,'status'=>'pending','action'=>'open'];
@@ -198,7 +198,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
             if ($renewal !== null) {
                 $autoPay = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAutoPay::ready($service);
                 // Off: the line gives the reason. On: the customer's words.
-                $f['Renewal']['sub'] = $off ?: (\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting(DomainStates::invoicesScheduled($d), $d->price_mode === 'complimentary', $autoPay ? (string) $service->billingAgreement->name : null) ?: null);
+                $f['Renewal']['sub'] = $off ?: (\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::setting(($in??DomainStateInputs::one($d))->invoicesScheduled($d), $d->price_mode === 'complimentary', $autoPay ? (string) $service->billingAgreement->name : null) ?: null);
                 $f['Renewal']['help'] = null;
             }
             $expired=BillingCalendar::reached($d->provider_expires_at?->format('Y-m-d'), app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')));

@@ -17,8 +17,6 @@ use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainSummaryStrings;
         same($test ? 1 : 0, $dom->query('//*[@class="domains-testbar"]')->length, 'D7 pricing banner presence: '.json_encode($test));
         // Only a mixed store tags its Test rows; an all-Test store's one notice covers them (Test mode ruling, Dec 17).
         same($test === 'some' ? 1 : 0, $dom->query('//tbody/tr/th/span[contains(concat(" ",@class," ")," domains-demo-tag--test ")]')->length, 'D7 pricing test tags match rows');
-        $transfer = storefrontDom(view('domains::transfer', [...$data, 'endings' => $rows, 'results' => [], 'testEnvironment' => $test])->render());
-        same($test === 'some' ? 1 : 0, $transfer->query('//output//*[@data-test-tag and not(@hidden) and normalize-space(.) != ""]')->length, 'D7 transfer price tags the selected Test offer only in a mixed store');
     }
     $rows = $data['endings']; $rows[0]['terms'] = [2]; $rows[1]['terms'] = []; $rows[1]['renew'] = null;
     $html = $render($rows, false); $dom = storefrontDom($html);

@@ -371,7 +371,7 @@ class Storefront
     {
         try {
             $this->eligibility->observe($name, $transfer['selection'], ['storefront'], consumer: CallConsumer::Storefront);
-            return [...$base, 'status' => 'transferable', 'price' => $transfer['price'], 'renew' => $transfer['renew'], 'term' => 1];
+            return [...$base, 'status' => 'transferable', 'price' => $transfer['price'], 'cents' => TermFacts::of([$transfer])->totals[1], 'renew' => $transfer['renew'], 'term' => 1];
         } catch (ReadDeferred) {
             return $registrationTaken ? $base : [...$base, 'status' => 'busy'];
         } catch (\Throwable $error) {
@@ -405,14 +405,15 @@ class Storefront
             'registrar_read_failed' => 'The registrar didn’t confirm whether this domain can transfer. Try again in a few minutes.',
             default => 'We couldn’t check this transfer right now. Try again in a few minutes.',
         };
-        if ($registrarLocked && in_array($reason, ['transfer_creation_lock', 'transfer_previous_lock'], true)) { $message .= ' Unlock this domain at your current registrar before transferring it.'; }
+        $dated = $registrarLocked && in_array($reason, ['transfer_creation_lock', 'transfer_previous_lock'], true);
+        if ($dated) { $message .= ' Unlock this domain at your current registrar before transferring it.'; }
         $known = in_array($reason, ['transfer_locked', 'transfer_creation_lock', 'transfer_previous_lock', 'transfer_not_registered',
             'local_unavailable', 'ending', TransferPrecheck::ENDING_REFUSED, 'transfer_pending', 'transfer_redemption', 'transfer_pending_delete',
             'transfer_maximum_term', 'premium', 'premium_name'], true);
         $wait = in_array($reason, ['transfer_creation_lock', 'transfer_previous_lock', 'transfer_pending'], true);
         $action = in_array($reason, ['transfer_locked', 'transfer_redemption', 'transfer_pending_delete'], true);
         return [...$base, 'status' => !$known ? 'transfer_unconfirmed' : ($wait ? 'transfer_wait' : 'transfer_refused'),
-            'refusalTone' => $reason === 'transfer_pending' ? 'prog' : (($action || $wait) ? 'warn' : 'off'), 'message' => $message, 'register' => $reason === 'transfer_not_registered',
+            'refusalTone' => $reason === 'transfer_pending' ? 'prog' : (($action || $wait) ? 'warn' : 'off'), 'message' => $message, 'locked' => $dated || $reason === 'transfer_locked', 'register' => $reason === 'transfer_not_registered',
             'support' => !$known || in_array($reason, ['local_unavailable', 'ending', TransferPrecheck::ENDING_REFUSED, 'transfer_maximum_term', 'premium', 'premium_name'], true)];
     }
 

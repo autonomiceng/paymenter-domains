@@ -28,7 +28,7 @@ $review = static function ($d) use ($ports, $clock, $state): void {
 [$op, $d, $b, $invoice] = $makeRenewal(placeholderComFixtureName('multiyear-test-placeholder.com'), true, 2, beforeBill: $review);
 same(['14.0000', '18.20'], [$op->policy['renewal']['cost_cap']['amount'], $op->amount], 'Freeze the bracket cost and owner total');
 same($op->amount, $invoice->items()->sole()->price, 'Native invoice matches frozen customer total');
-config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.renewal' => true]);
+enomTestSite();
 $accepted = new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($b, true, true, 25);
 $admission = new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority, $renewBindings, $accepted, $clock);
 $request = new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($d->id, $d->authority_generation,

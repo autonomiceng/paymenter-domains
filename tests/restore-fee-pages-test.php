@@ -62,7 +62,7 @@ $at = static function (string $now, bool $redemption) use (&$d, $clock): void {
 };
 
 // Late renewal on at Enom, so an expired domain there still offers Renew now.
-config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true, 'domains.enom_writes.renewal' => true]);
+enomTestSite();
 $enom = AccountBindings::binding(Account::where('registrar_key', 'enom')->firstOrFail());
 Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key' => EnomTestRenewal::KEY], ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $enom->fingerprint, ...EnomTestRenewal::protocol($enom)])]);
 fixtureRules($enom->serverId, ['late_renewal' => true]);

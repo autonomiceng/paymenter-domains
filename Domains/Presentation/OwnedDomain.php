@@ -7,7 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * status, tone, statusReason: the DomainStatus label, client tone and reason line. statusReasonKey identifies the detail page reason (DomainStates::reasonKey).
  * rejectedAcquisition: register or transfer when acquisition ended without the domain, independent of cancelled/payment-return wording.
  * expiry: registrar-reported registration expiry (Y-m-d), null when unconfirmed.
- * invoicesScheduled: renewal invoices go out by themselves (DomainStates::invoicesScheduled). autoPayCovers: Auto Pay covers the open renewal invoice (DomainStates::autoPay); null for list rows, which show none.
+ * invoicesScheduled: renewal invoices go out by themselves (DomainStateInputs::invoicesScheduled). autoPayCovers: Auto Pay covers the open renewal invoice (DomainStates::autoPay); null for list rows, which show none.
  * renewalDue: due date (Y-m-d) of the pending order or renewal invoice, not expiry
  * or a projected renewal date; null when no matching issued invoice is confirmed. renewalPastDue: that date has passed (service clock, StaffTime::zone()); false whenever renewalDue is null.
  * renewal: On or Off for an active domain's local renewal preference; otherwise empty. This does not describe the registrar's auto-renew setting.

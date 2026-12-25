@@ -24,9 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 // Frozen checkout/funding remains in offer-commerce-test.php and installed registration phases.
 $clock=new class implements \Paymenter\Extensions\Servers\Domains\Contracts\Clock { public DateTimeImmutable $at;public function __construct(){$this->at=new DateTimeImmutable('2026-11-02T12:00:00Z');}public function now():DateTimeImmutable{return $this->at;} };
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
-    'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,
-    'domains.enom_test_sends_per_day'=>500,'domains.enom_test_sends_per_minute'=>100000]);
+enomTestSite();config(['domains.enom_test_sends_per_day'=>500,'domains.enom_test_sends_per_minute'=>100000]);
 (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
 $entry=new \Paymenter\Extensions\Servers\Domains\Domains;$entry->installed();$entry->boot();
 tldPanel();$staff=staffUser(array_keys(Staff::permissions()));Auth::setUser($staff);

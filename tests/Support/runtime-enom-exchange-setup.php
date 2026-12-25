@@ -26,8 +26,7 @@ use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 // Exercise the TEST Purchase scope used by the deployment composition. The
 // direct fixture below supplies its own audited writer and acceptance.
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
-    'domains.enom_writes.registration'=>true,'domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
+enomTestSite();config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
 $account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding($account);
 $identityBytes=$account->getRawOriginal('stable_identity');$changed=clone $account;$changed->stable_identity='other-account';$otherIdentityBytes=$changed->getAttributes()['stable_identity'];
 $state=(object)['query'=>null,'reads'=>0];

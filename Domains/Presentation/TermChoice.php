@@ -53,6 +53,18 @@ final class TermChoice
         return $cents === null ? null : MoneyDisplay::perYear(MoneyDisplay::charge($cents, $facts->currency));
     }
 
+    /**
+     * What storefront.term-price shows for each term on sale: its total, the saving on it and what each later year costs.
+     *
+     * @return array<int, array{total: string, cents: int, saving: ?string, then: ?string}> by years, shortest first
+     */
+    public static function lines(TermFacts $facts): array
+    {
+        $then = self::renewal($facts);
+        return array_combine($facts->years(), array_map(static fn (int $years) => ['total' => MoneyDisplay::charge($facts->totals[$years], $facts->currency),
+            'cents' => $facts->totals[$years], 'saving' => $facts->savingPercent($years), 'then' => $then], $facts->years()));
+    }
+
     private static function cartCents(CartItem $item, Plan $plan): int
     {
         if (ComplimentaryAccounts::authorization((int) auth()->id())) { return 0; }

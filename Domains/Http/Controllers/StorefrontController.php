@@ -25,21 +25,16 @@ final class StorefrontController extends Controller
 
     private function lines(): CartLines { return $this->cartLines ?? app(CartLines::class); }
 
-    /** Only compare unadjusted, like-for-like quotes. Coupon eligibility can change with the product. */
+    /** The line to replace, with its catalogue price and what the cart asks for it. */
     private function replacement(mixed $id): ?array
     {
         $line = $this->lines()->find($id);
         if (!$line) { return null; }
-        $cart = Cart::get();
-        $item = $cart->items->firstWhere('id', $line['id']);
+        $item = Cart::get()->items->firstWhere('id', $line['id']);
         $facts = $this->storefront->termFacts($item->product)['facts'];
         $total = $facts?->totals[$line['term']] ?? null;
         if ($total === null) { return $line; }
-        // Both sides use catalogue prices. Show a change to today's charge only for an unadjusted cart.
-        $price = MoneyDisplay::charge($total, $facts->currency);
-        $compare = !$cart->coupon_id && $facts->currency === $cart->currency_code
-            && $price === TermChoice::cartTotal($item, $item->plan);
-        return $line + ['facts' => $facts, 'price' => $price, 'compare' => $compare ? $total : null];
+        return $line + ['facts' => $facts, 'price' => MoneyDisplay::charge($total, $facts->currency), 'paid' => TermChoice::cartTotal($item, $item->plan)];
     }
 
     public function search(Request $request)
@@ -58,9 +53,7 @@ final class StorefrontController extends Controller
         // With nothing to offer, or after a failed read, the page says only that and nothing about this TLD.
         if ($names && $parsed['ending'] !== null) {
             if (in_array($parsed['ending'], $names, true)) { $preferred = $parsed['ending']; }
-            elseif (self::endsWithAny($parsed['ending'], $names)) {
-                $parsed['error'] = 'Enter the name without a subdomain, for example '.$parsed['ending'].'.';
-            } else { $notice = '.'.$parsed['ending'].' isn’t available here. We offer '.self::listEndings($names).'.'; }
+            elseif (($parsed['error'] = self::subdomain($parsed['ending'], $names)) === null) { $notice = '.'.$parsed['ending'].' isn’t available here. We offer '.self::listEndings($names).'.'; }
         } elseif ($names && $chosen !== '' && !in_array($chosen, $names, true) && preg_match('/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})?$/D', $chosen)) {
             // A link that names an ending we do not sell says so above the other endings.
             $notice = '.'.$chosen.' isn’t available here. We offer '.self::listEndings($names).'.';
@@ -70,7 +63,7 @@ final class StorefrontController extends Controller
         if ($sld !== null && $error === null && $preferred !== null) {
             foreach (SuggestedEndings::checks($names, $preferred) as $ending) {
                 $results[] = ['domain' => $sld.'.'.$ending, 'sld' => $sld, 'tld' => $ending, 'status' => 'idle',
-                    'term' => $replace || $ending === $parsed['ending'] ? $term : null,
+                    'term' => $ending === $parsed['ending'] ? $term : null,
                     'testEnvironment' => collect($endings)->firstWhere('tld', $ending)['testEnvironment']];
             }
         }
@@ -78,7 +71,7 @@ final class StorefrontController extends Controller
         $query = $sld === null ? $raw : ($preferred === $first ? $sld : $sld.'.'.$preferred);
         return view('domains::search', ['endings' => $endings, 'transfersOffered' => $transfersOffered, 'name' => $raw, 'query' => $query, 'preferred' => $preferred,
             'sld' => $sld, 'error' => $error, 'notice' => $notice, 'results' => $results,
-            'replace' => $replace, 'replacementTerm' => $term ?? ($replace['term'] ?? null), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search')]);
+            'replace' => $replace, 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testMode(), 'checkKey' => FormKeys::issue($request, 'search')]);
     }
 
     public function searchAlias(Request $request)
@@ -120,25 +113,41 @@ final class StorefrontController extends Controller
             // Only the owner gets the domain link. Other customers get the usual reserved-name answer.
             if (($own = $this->owned($request, $name)) !== null) { $answers[$index] = [$this->inAccount($name, $own, $transfer, $mode), 200]; continue; }
             // A name already in the cart needs no registrar read: it is the customer's own line.
-            if ($this->lines()->contains($name)) { $answers[$index] = [$this->inCart($request, $name, $transfer, $replace, !empty($row['tile']), $mode), 200]; continue; }
+            if (($line = $this->lines()->named($name)) !== null) { $answers[$index] = [$this->inCart($name, $line, $transfer, $replace, !empty($row['tile']), $mode), 200]; continue; }
             $reads[$index] = [$input, !empty($row['tile'])];
         }
         // The order keys are issued together in this one request, so the session saves all of them.
-        foreach ($this->storefront->checkAll($reads, $transfer) as $index => $result) {
-            $answers[$index] = $this->answer($request, $result, $rows[$index], $replace, $mode);
+        $results = $this->storefront->checkAll($reads, $transfer);
+        $offer = $transfer ? null : self::offer($results, $rows, $replace !== null);
+        foreach ($results as $index => $result) {
+            $answers[$index] = $this->answer($request, $result, $rows[$index], $replace, $mode, $offer === null ? null : $offer === $index);
         }
         ksort($answers);
         return $list === null ? response()->json(...$answers[0]) : response()->json(['rows' => array_column($answers, 0)]);
     }
 
-    private function inCart(Request $request, string $name, bool $transfer, ?array $replace, bool $tile, bool|string $mode): array
+    /** The row to offer in place of a typed name that can't be registered. A replaced line can take a transfer, which keeps its own card. */
+    private static function offer(array $results, array $rows, bool $replace): ?int
+    {
+        $typed = null; $available = [];
+        foreach ($results as $index => $result) {
+            if (!is_array($result)) { continue; }
+            if (empty($rows[$index]['tile'])) { $typed = $result['status']; }
+            elseif ($result['status'] === 'available') { $available[$index] = $result['tld']; }
+        }
+        return in_array($typed, ['taken', 'premium', 'held', ...($replace ? [] : ['transferable'])], true) ? SuggestedEndings::instead($available) : null;
+    }
+
+    private function inCart(string $name, int $line, bool $transfer, ?array $replace, bool $tile, bool|string $mode): array
     {
         $result = self::row($name, 'in_cart', $transfer);
-        // On the replace page the line's own name shows what it costs now, so it reads beside the other names.
-        if (($replace['name'] ?? null) === $name && isset($replace['price'])) {
-            $result += ['facts' => $replace['facts'], 'price' => $replace['price'], 'term' => $replace['term'], 'action' => $replace['action']];
+        // The card shows what the line costs in the cart, tax and coupon included. The replace page compares list prices. A tile only says it is in the cart.
+        $current = ($replace['name'] ?? null) === $name;
+        $own = match (true) { $tile => null, $current => $replace, default => $this->replacement((string) $line) };
+        if (isset($own['price'])) {
+            $result += ['facts' => $own['facts'], 'term' => $own['term'], 'action' => $own['action'], 'paid' => $current || $own['paid'] === $own['price'] ? null : $own['paid']];
         }
-        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $mode])->render()];
+        return ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'replace' => $replace, 'tile' => $tile, 'testEnvironment' => $mode])->render()];
     }
 
     /** A result row the customer's own cart or account answers, without a registrar read. */
@@ -160,11 +169,14 @@ final class StorefrontController extends Controller
     private function inAccount(string $name, int $id, bool $transfer, bool|string $mode): array
     {
         $result = [...self::row($name, 'in_account', $transfer), 'url' => route('domains.domains.show', $id)];
-        return ['status' => 'in_account', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'testEnvironment' => $mode])->render()];
+        return ['status' => 'in_account', 'html' => view('domains::partials.result', ['result' => $result, 'testEnvironment' => $mode])->render()];
     }
 
-    /** One row's JSON body and status: its result, or the failure check() would have reported for it. */
-    private function answer(Request $request, array|\Throwable $result, array $row, ?array $replace, bool|string $mode): array
+    /**
+     * One row's JSON body and status: its result, or the failure check() would have reported for it.
+     * $offer: true for the name offered in place of the typed one, false for every other row beside such an offer.
+     */
+    private function answer(Request $request, array|\Throwable $result, array $row, ?array $replace, bool|string $mode, ?bool $offer): array
     {
         if ($result instanceof \InvalidArgumentException) { return [['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422]; }
         if ($result instanceof \Throwable) {
@@ -180,13 +192,21 @@ final class StorefrontController extends Controller
             $result['term'] = $result['facts']->pick($term);
             $result['price'] = $result['terms'][$result['term']];
         }
-        // The ending asked for is not sold: every row is another name, and its button says so.
-        return [['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace, 'testEnvironment' => $mode,
-            'instead' => $request->boolean('instead'), 'tile' => !empty($row['tile'])])->render()], 200];
+        $tile = !empty($row['tile']);
+        // The ending asked for is not sold, or the name is taken: the card holds another name, and its button names it.
+        return [['status' => $result['status'], ...($offer ? ['offer' => true] : []), 'html' => view('domains::partials.result', ['result' => $result, 'replace' => $replace,
+            'testEnvironment' => $mode, 'instead' => $offer || $request->boolean('instead'), 'asked' => $offer === false && !$tile, 'tile' => $tile && !$offer])->render()], 200];
+    }
+
+    /** Add to cart without leaving the search: the page's script asks for JSON and says where a refusal is explained. */
+    public function order(Request $request)
+    {
+        $answer = $this->place($request);
+        return $request->expectsJson() ? response()->json(['added' => $answer->getTargetUrl() === route('cart'), 'to' => $answer->getTargetUrl()]) : $answer;
     }
 
     /** Native cart handoff through a neutral POST. No product/account ID in customer URLs or form values. */
-    public function order(Request $request)
+    private function place(Request $request): \Illuminate\Http\RedirectResponse
     {
         $input = $request->input('domain');
         abort_unless(is_string($input) && strlen($input) <= 253, 422);
@@ -219,7 +239,9 @@ final class StorefrontController extends Controller
     {
         $replace = $this->lines()->find($request->input('replace'));
         $term = $replace || $notice === CartAdmission::QUOTE_CHANGED ? TermSupport::parse($request->input('term')) : null;
-        return redirect()->route('domains.domains.search', ['name' => $input, ...array_filter(['replace' => $replace['id'] ?? null, 'term' => $term])])
+        [$page, $query] = !$replace && $request->input('action') === 'transfer' ? ['transfer', []]
+            : ['search', array_filter(['replace' => $replace['id'] ?? null, 'term' => $term])];
+        return redirect()->route('domains.domains.'.$page, ['name' => $input, ...$query])
             ->with('domains_notice', $notice)->with('domains_refused', true);
     }
 
@@ -233,9 +255,8 @@ final class StorefrontController extends Controller
         if($cart->exists && $cart->user_id!==null && (int)$cart->user_id!==(int)\Illuminate\Support\Facades\Auth::id()){
             request()->cookies->remove('cart');
         }
-        $config = $action === 'register'
-            ? Storefront::registrationConfig($name, is_string($quotedTotal) ? $quotedTotal : '')
-            : ['domain' => $name];
+        // Admission refuses the line when the price the customer was shown has changed.
+        $config = ['domain' => $name, CartAdmission::QUOTED_TOTAL => is_string($quotedTotal) ? $quotedTotal : ''];
         return \App\Classes\Cart::add($offer['product'], $offer['plan'], [], $config, 1, $replace);
     }
 
@@ -285,11 +306,17 @@ final class StorefrontController extends Controller
             return ['sld' => null, 'ending' => null, 'error' => 'Use only letters a–z, numbers and hyphens, without a hyphen at the start or end.'];
         }
         if ($ending !== null && !preg_match('/\A[a-z0-9]+(?:\.[a-z0-9]+)*\z/', $ending)) {
-            return ['sld' => $sld, 'ending' => null, 'error' => 'Enter a domain like '.$sld.'.com.'];
+            return ['sld' => $sld, 'ending' => null, 'error' => self::endingMissing($sld)];
         }
 
         return ['sld' => $sld, 'ending' => $ending, 'error' => null];
     }
+
+    public static function endingMissing(string $sld): string { return 'Enter a domain like '.$sld.'.com.'; }
+
+    /** A name typed with a subdomain of an ending we offer, such as blog.example.com: what to enter instead. */
+    public static function subdomain(string $ending, array $names): ?string
+    { return self::endsWithAny($ending, $names) ? 'Enter the name without a subdomain, for example '.$ending.'.' : null; }
 
     private static function endsWithAny(string $ending, array $names): bool
     {

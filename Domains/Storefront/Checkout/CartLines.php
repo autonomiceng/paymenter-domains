@@ -38,8 +38,10 @@ final class CartLines
         return $line ? ['id' => (int) $id, ...$line] : null;
     }
 
-    public function contains(string $name): bool
+    /** The id of this cart's line for a name. */
+    public function named(string $name): ?int
     {
-        return in_array($name, array_column($this->current(), 'name'), true);
+        $id = array_search($name, array_map(static fn (array $line) => $line['name'], $this->current()), true);
+        return $id === false ? null : $id;
     }
 }

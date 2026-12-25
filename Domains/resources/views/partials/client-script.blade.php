@@ -46,7 +46,7 @@
         // Until the new fields are here, typing would be lost and a second choice could save.
         box.inert = true;
         try {
-            const response = await fetch(form.action, {method: 'POST', credentials: 'same-origin', body});
+            const response = await fetch(form.getAttribute('action'), {method: 'POST', credentials: 'same-origin', body});
             const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-dns-record]');
             next.querySelector('[autofocus]')?.removeAttribute('autofocus');
             box.replaceWith(next); next.querySelector('select').focus(); next.querySelectorAll('[data-grow]').forEach(grow);
@@ -276,38 +276,6 @@
         const unchecked = () => [...list.querySelectorAll('[data-domains-result]')].filter(row => ['error', 'busy'].includes(row.dataset.state));
         const expiredNote = 'This page expired. Reload to try again.';
         let suggestionsExpired = false;
-        let selectedOrder = null;
-        const selectOrder = button => {
-            if (!button || button === selectedOrder) return;
-            selectedOrder?.classList.replace('domains-btn--primary', 'domains-btn--secondary');
-            selectedOrder = button;
-            selectedOrder.classList.replace('domains-btn--secondary', 'domains-btn--primary');
-        };
-        const showSaving = (row, years) => row.querySelectorAll('[data-term-saving]').forEach(badge => badge.hidden = badge.dataset.termSaving !== years);
-        // Every replacement quotes the same term. A name without that term cannot submit another one silently.
-        // The chosen term returns when a later result offers it.
-        const term = list.querySelector('[data-replace-term]');
-        let wantedTerm = term?.value;
-        const compare = () => {
-            if (!term) return;
-            const years = new Set([...list.querySelectorAll('[data-replace-quote]')].map(quote => quote.dataset.replaceQuote));
-            term.parentElement.hidden = !years.size;
-            if (!years.size) return;
-            for (const option of term.options) option.hidden = option.disabled = !years.has(option.value);
-            term.value = years.has(wantedTerm) ? wantedTerm : [...term.options].find(option => !option.disabled).value;
-            list.querySelectorAll('.domains-replacement').forEach(row => {
-                const form = row.querySelector('form');
-                const offer = row.querySelector('[data-replace-quote="' + term.value + '"]');
-                row.querySelectorAll('[data-replace-quote]').forEach(quote => quote.hidden = quote !== offer);
-                row.querySelector('[data-replace-unavailable]').hidden = !!offer;
-                row.querySelectorAll('[data-renewal]').forEach(line => line.hidden = !offer);
-                showSaving(row, term.value);
-                form.querySelector('button').disabled = !offer;
-                form.elements.namedItem('term').value = offer ? term.value : '';
-                form.elements.namedItem('quoted_total').value = offer?.dataset.cents ?? '';
-            });
-        };
-        term?.addEventListener('change', () => { wantedTerm = term.value; compare(); });
         const summary = () => {
             const states = [...list.querySelectorAll('[data-domains-result]')].map(row => row.dataset.state);
             if (none) none.hidden = !states.length || !states.every(state => ['taken', 'premium', 'held'].includes(state));
@@ -356,24 +324,24 @@
             retry.className = 'domains-btn domains-btn--secondary'; retry.dataset.domainsRetry = ''; actions.append(retry);
         };
         const show = (row, data) => {
-            // A suggestion tile shows only when available; any other result, failures included, hides it.
-            if (row.dataset.registerTile !== undefined && data.status !== 'available') { row.dataset.state = data.status; row.hidden = true; return; }
+            // A tile that has nothing to say, failures included, leaves the grid.
+            const tile = row.dataset.registerTile !== undefined;
+            if (tile && !['available', 'taken', 'in_cart'].includes(data.status)) { row.dataset.state = data.status; row.hidden = true; return; }
             const template = document.createElement('template'); template.innerHTML = data.html.trim();
             const next = template.content.firstElementChild;
-            if (!registration) next.classList.toggle('is-first', row.classList.contains('is-first'));
-            else if (data.status === 'in_cart') next.querySelector('.domains-result__name').replaceWith(row.querySelector('.domains-result__name'));
-            row.replaceWith(next);
-            if (registration && !selectedOrder) selectOrder(next.querySelector('[data-register-order]'));
+            if (registration && !tile && data.status === 'in_cart') next.querySelector('.domains-result__name').replaceWith(row.querySelector('.domains-result__name'));
+            // The name offered for a taken one leaves the grid for the card, under the name that was typed.
+            if (data.offer) { row.remove(); list.querySelector('[data-register-found]').append(next); } else row.replaceWith(next);
         };
         const tooMany = 'Too many searches. Wait a minute, then retry.';
         // One request checks every given row; each row then shows its own answer.
-        const check = async rows => {
+        const check = async (rows, quiet = false) => {
             rows = rows.filter(row => !row.dataset.busy);
             if (!rows.length) return;
             rows.forEach(row => {
                 row.dataset.busy = '1'; row.setAttribute('aria-busy', 'true');
                 row.dataset.state = 'idle';
-                if (row.dataset.registerTile !== undefined) return;
+                if (quiet || row.dataset.registerTile !== undefined) return;
                 row.querySelector('.domains-result__status').innerHTML = '<span class="domains-checking">Checking</span>';
                 row.querySelector('.domains-result__price').replaceChildren();
                 row.querySelector('.domains-result__note').textContent = '';
@@ -403,8 +371,6 @@
                 if (answers[index]?.html) show(row, answers[index]); else fail(row, answers[index]?.message === tooMany ? tooMany : note);
                 delete row.dataset.busy; row.removeAttribute('aria-busy');
             });
-            // A retry can reveal a payable row while another request is still pending.
-            compare();
             summary();
         };
         list.addEventListener('click', e => {
@@ -413,16 +379,50 @@
             failed.hidden = true;
             check(unchecked());
         });
+        // Add to cart keeps the search open: the same form goes to the same address, then the name's row is read again and
+        // says it is in the cart. A refusal opens the page that explains it; without an answer the page starts over.
+        const leave = to => {
+            addEventListener('pageshow', () => location.reload()); // Back starts over too, with every button free again.
+            if (to) location.assign(to); else location.reload();
+            return new Promise(() => {}); // The page is going, so no other add starts.
+        };
+        const add = async (form, body) => {
+            const row = form.closest('[data-domains-result]');
+            let answer = null;
+            try {
+                const response = await fetch(form.getAttribute('action'), {method: 'POST', credentials: 'same-origin', headers: {'Accept': 'application/json'}, body});
+                if (response.ok) answer = await response.json();
+            } catch {}
+            if (!answer?.added) return leave(answer?.to);
+            const domain = row.dataset.domain;
+            window.Livewire?.dispatch('cartUpdated'); // the cart count of a Paymenter theme
+            await check([row], true);
+            const next = list.querySelector('[data-domain="' + CSS.escape(domain) + '"]');
+            if (next.dataset.state !== 'in_cart') return leave(answer.to); // The cart itself says what the row can't.
+            next.tabIndex = -1; if ([document.body, null].includes(document.activeElement)) next.focus({preventScroll: true}); // Its button went with the old row.
+            if (live) live.textContent = domain + ' is in your cart.';
+        };
+        // One add at a time: a new guest's cart comes with the first answer, and two at once would start two carts.
+        let adding = Promise.resolve();
         if (registration) {
+            list.addEventListener('submit', event => {
+                if (list.dataset.replace || event.target.elements.namedItem('action')?.value !== 'register') return;
+                event.preventDefault();
+                const form = event.target, button = form.querySelector('[type="submit"]');
+                if (button.ariaDisabled) return;
+                button.ariaDisabled = 'true';
+                const body = new URLSearchParams(new FormData(form)); // What was chosen when it was pressed.
+                adding = adding.then(() => add(form, body));
+            });
             list.addEventListener('change', event => {
                 const select = event.target;
                 if (!select.matches('[data-register-term]')) return;
                 const row = select.closest('[data-domains-result]');
-                const quote = select.selectedOptions[0].dataset;
-                select.form.elements.namedItem('quoted_total').value = quote.cents;
-                row.querySelector('[data-register-total]').textContent = quote.total;
-                showSaving(row, select.value);
-                selectOrder(select.form.querySelector('[data-register-order]'));
+                select.form.elements.namedItem('quoted_total').value = select.selectedOptions[0].dataset.cents;
+                row.querySelectorAll('[data-term-line]').forEach(line => {
+                    line.hidden = line.dataset.termLine !== select.value;
+                    line.querySelector('strong').toggleAttribute('data-register-total', !line.hidden);
+                });
             });
         }
         // One human-origin request for the whole search; no automatic retry.

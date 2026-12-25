@@ -33,7 +33,7 @@ $eligibility = activeFixtureEligibility($transferBindings, $clock, $offers, new 
 $store = activeFixtureStorefront($offers, $native, $transferBindings, $eligibility, $clock);
 $controller = new StorefrontController($store);
 $server = App\Models\Server::findOrFail($tlds[0]->server_id);
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.transfer'=>true]);
+enomTestSite();
 $enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
 $transfers=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class;
 $switch=$server->settings()->create(['key'=>$transfers::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$enom->fingerprint,...$transfers::protocol($enom)])]);
@@ -48,13 +48,15 @@ $assertRefusal = static function (array $result, string $reason) : void {
     expect(!str_contains($result['html'], 'name="action"'), 'Refused transfer has no purchase action');
     expect(!str_contains($result['html'], '>Taken<'), 'Transfer refusal does not say Taken');
 };
-$assertRefusal($check(), 'Unlock this domain at your current registrar, then try again.');
+$assertRefusal($locked = $check(), 'Unlock this domain at your current registrar, then try again.');
+expect(str_contains($locked['html'], 'data-locked'), 'A locked answer marks itself, so the page leaves out the unlock step');
 same('transfer_refused', $store->transferForRegistered('transfer-placeholder.com')['status'], 'A hosting choice does not bypass the transfer lock');
 $taken=$check(false); same('taken', $taken['status'], 'Registration search keeps its Taken result');
 // Someone who owns the name gets a way forward from Register: the transfer search for that name.
 expect(str_contains($taken['html'],'href="'.e(route('domains.domains.transfer',['name'=>'transfer-placeholder','tld'=>'com'])).'"')&&str_contains($taken['html'],'Transfer it here'),'A taken name on Register links to the transfer search');
 $public->states = ['active']; $public->created = $now->modify('-30 days')->format(DATE_ATOM);
-$assertRefusal($check(), 'registered less than 60 days ago');
+$assertRefusal($recent = $check(), 'registered less than 60 days ago');
+expect(!str_contains($recent['html'], 'data-locked'), 'A domain without a registrar lock keeps the unlock step');
 $public->created = '2020-01-01T00:00:00Z'; $public->transferred = $now->modify('-30 days')->format(DATE_ATOM);
 $assertRefusal($check(), 'transferred less than 60 days ago');
 $public->transferred = null; $public->status = 404;

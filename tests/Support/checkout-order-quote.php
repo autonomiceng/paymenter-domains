@@ -52,8 +52,7 @@ $bindings = new AccountBindings($registry);
 // Exercise the actual installed permission and feature callbacks, with synthetic provider I/O only.
 app()->instance(AccountBindings::class, $bindings);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue::class, $native);
-config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true,
-    'domains.enom_writes.registration' => true, 'domains.enom_writes.renewal' => true, 'domains.enom_writes.transfer' => true]);
+enomTestSite();
 $binding = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
 foreach ([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class, \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class] as $feature) {
     App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key' => $feature::KEY],

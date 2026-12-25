@@ -149,7 +149,7 @@ same(['info',null,null], [$notice['tone']??null,$notice['link']??null,$notice['a
     'An unfinished renewal check is waiting for a retry without staff intervention');
 $state->duringCommand = null;
 $clock->instant = new DateTimeImmutable('2027-10-18T12:00:00Z');
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);
+enomTestSite();
 $server=App\Models\Server::findOrFail($binding->serverId);
 $server->settings()->updateOrCreate(['key'=>EnomTestRenewal::KEY],['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...EnomTestRenewal::protocol($binding)])]);
 fixtureRules($server, ['late_renewal'=>true]);

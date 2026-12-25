@@ -24,7 +24,7 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferNotification
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 $staff=commerceUser();$staff->update(['role_id'=>Role::create(['name'=>'Complimentary recovery','permissions'=>['admin.domains.view','admin.domains.manage','admin.domains.fund','admin.domains.operations.release']])->id]);
 ComplimentaryAccounts::set($user->id,$staff,true,'Audited recovery account',$clock);
-config(['domains.enom_writes.registration'=>true,'domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true]);
+enomTestSite();
 $ports=new OwnerPorts(fn($b)=>new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,fn()=>throw new RuntimeException('Recovery must not call the registrar')));
 $setup=new OwnerSetup($clock,$ports);$staffWrites=new StaffOperations($clock);$failures=[];
 $check=static function(string $name,Closure $call)use(&$failures):void {

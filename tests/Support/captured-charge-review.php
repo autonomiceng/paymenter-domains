@@ -39,7 +39,7 @@ $review = static function ($d) use ($ports, $clock): void {
     same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::total($choices['lines'][1]['total'], 2), $choices['lines'][2]['total'], 'Panel charges twice annual sell price');
 };
 
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);
+enomTestSite();
 $rights=['admin.domains.view','admin.domains.costs','admin.domains.manage','admin.domains.fund','admin.invoices.update','admin.domains.operations.resume_reads','admin.domains.operations.recheck','admin.domains.operations.approve_charge'];
 $staff = staffUser($rights);
 $role = $staff->role;

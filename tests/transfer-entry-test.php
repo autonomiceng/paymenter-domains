@@ -8,8 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 // Exercise the installed customer adapter with independent local TEST deployment and transfer review premises.
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
-    'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_writes.transfer'=>true]);
+enomTestSite();
 $binding=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
 foreach([\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class] as $type){
 App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>$type::KEY],
@@ -44,6 +43,11 @@ $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($bi
     $ports->readOffers($query,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
 $transfer=function(array $query)use($store){$r=Request::create('/domains/transfer','GET',$query);$r->setLaravelSession(app('request')->session());
     return (new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store))->show($r)->getData();};
+$show = static function (?string $name = null, ?string $tld = null) use ($store): string {
+    $request = Request::create('/domains/transfer', 'GET', array_filter(['name' => $name, 'tld' => $tld]));
+    $request->setLaravelSession(app('request')->session());
+    return (new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store))->show($request)->render();
+};
 $lower=$transfer(['name'=>'example','tld'=>'com']);
 same(null,$lower['error'],'Lowercase TLD link reaches a transfer check');
 same('example.com',$lower['results'][0]['domain']??null,'Lowercase TLD link checks the named domain');
@@ -58,22 +62,25 @@ foreach(['NET'=>'We don’t offer transfers for .net domains.','net'=>'We don’
     same([],$data['results'],'Unsold TLD link checks no other name: '.$tld);
 }
 $data=$transfer(['name'=>'example','tld'=>['COM']]);
-same(['com',null],[$data['preferred'],$data['error']],'Non-string TLD input is ignored, not read as an ending');
+same('Enter a domain like example.com.',$data['error'],'Non-string TLD input is ignored, not read as an ending');
+$data=$transfer(['name'=>'example']);
+same(['Enter a domain like example.com.','example',[]],[$data['error'],$data['name'],$data['results']],'A name without its TLD is never checked as .com');
+$data=$transfer(['name'=>'blog.example.com']);
+same([true,[]],[str_contains((string)$data['error'],' example.com.'),$data['results']],'A subdomain of an offered TLD names the domain to enter and checks nothing');
+$linked=storefrontDom($show('example','com'));
+same(['example.com',1],[$linked->evaluate('string(//form[@role="search"]//input[@name="name"]/@value)'),$linked->query('//form[@role="search"]//*[@name]')->length],'One field holds the whole name of an older link');
 // Remove only the online price. Staff still accept the ending, so this is a quote request.
 $product = $native->product($tlds[0], 'transfer');
 $nativePrice = $product->plans()->sole()->prices()->sole()->getRawOriginal();
 DB::table('prices')->where('id', $nativePrice['id'])->delete();
 Cache::flush();
 config(['settings.tickets_disabled' => true, 'domains.support_url' => 'mailto:support@example.net']);
-$show = static function (?string $name = null) use ($store): string {
-    $request = Request::create('/domains/transfer', 'GET', $name === null ? [] : ['name' => $name]);
-    $request->setLaravelSession(app('request')->session());
-    return (new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store))->show($request)->render();
-};
 same(null, $store->endings()[0]['transfer'], 'The native transfer price is no longer an online offer');
 $pricing = storefrontDom(view('domains::pricing', ['rows' => $store->endings(), 'guest' => false, 'testEnvironment' => false])->render());
 same(1, $pricing->query('//tr[@data-tld="com"]/td[@data-label="Transfer"]//a[@href="'.route('domains.domains.transfer', ['tld' => 'com']).'"]')->length,
     'The price list leads to the same ending-specific transfer request');
+$data = $transfer(['name' => 'example']);
+same(['Enter a domain like example.com.', false], [$data['error'], $data['quote']], 'A quote request never fills in a missing TLD');
 $quote = $show('quote-placeholder.com');
 $refused = $show('example.net');
 same(1, storefrontDom($quote)->query('//a[@href="mailto:support@example.net"]')->length, 'An unpriced transfer uses the configured support destination');

@@ -194,7 +194,7 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
                 $retryFailures[$case] = 'approved unsent claim was not readmitted';
             }
         } else {
-            config(['domains.enom_writes.registration' => true, 'domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true]);
+            enomTestSite();
             $held->refresh();
             $stamp = StaffOperationReview::stamp($held, $held->domain);
             $ticket = StaffOperationReview::ticket($staff->id, $held->domain_id, $held->id, 'release', $stamp, $clock);

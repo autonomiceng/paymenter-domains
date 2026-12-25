@@ -17,8 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit;
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
-    'domains.enom_identity.verify'=>true,'domains.enom_identity.daily_call_cap'=>1000]);
+enomTestSite();config(['domains.enom_identity.verify'=>true,'domains.enom_identity.daily_call_cap'=>1000]);
 Runtime::register();app(Installation::class)->install();
 $staff=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::permissions()));Auth::setUser($staff);
 $clock=new class implements Paymenter\Extensions\Servers\Domains\Contracts\Clock {

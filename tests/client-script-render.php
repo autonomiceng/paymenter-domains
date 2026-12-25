@@ -31,22 +31,30 @@ foreach ([$typed, ...$suggested] as $offer) {
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
     $answers['tile:'.$offer['domain']] = ['status' => $offer['status'], 'html' => view('domains::partials.result', ['result' => $offer, 'tile' => true])->render()];
 }
+// Two of them once they are in the cart.
+$answers['cart:example.net'] = ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => [...$typed, 'status' => 'in_cart', 'term' => 3]])->render()];
+$answers['cart:example.org'] = ['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => [...$suggested[0], 'status' => 'in_cart'], 'tile' => true])->render()];
 foreach (['com', 'test'] as $ending) {
     $offer = [...$typed, 'domain' => 'example.'.$ending, 'tld' => $ending];
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
     $answers['tile:'.$offer['domain']] = ['status' => 'available', 'html' => view('domains::partials.result', ['result' => $offer, 'tile' => true])->render()];
 }
-$replace = ['name' => 'example.com', 'id' => 41, 'term' => 1, 'price' => '$10.99', 'compare' => 1099,
+$replace = ['name' => 'example.com', 'id' => 41, 'term' => 1, 'price' => '$10.99',
     'facts' => storefrontTermFacts([1 => '10.99'])];
 $offers = [[...$typed, 'facts' => storefrontTermFacts([1 => '1.99', 2 => '12.98', 3 => '23.97'])], $suggested[0]];
-$replacement = [...$registration, 'replace' => $replace, 'results' => array_slice($registration['results'], 0, 2)];
-writeRenderArtifact($out.'/replace.html', view('domains::search', $replacement)->render());
-writeRenderArtifact($out.'/replace-retry.html', view('domains::search', [...$replacement, 'replacementTerm' => 3])->render());
+writeRenderArtifact($out.'/replace.html', view('domains::search', [...$registration, 'replace' => $replace, 'results' => array_slice($registration['results'], 0, 2)])->render());
 foreach ($offers as $index => $offer) {
     $answers['replace:'.$offer['domain']] = view('domains::partials.result', ['replace' => $replace, 'result' => $offer, 'tile' => $index > 0])->render();
 }
+// The typed name is taken: the one available suggestion is offered in its card.
+$taken = [...$typed, 'status' => 'taken'];
+$gone = [...$suggested[1], 'domain' => 'taken.test', 'tld' => 'test'];
+writeRenderArtifact($out.'/taken.html', view('domains::search', [...$registration, 'results' => array_map(static fn (array $row) => [...$row, 'status' => 'idle'], [$taken, $suggested[0], $gone])])->render());
+$answers['taken:example.net'] = ['status' => 'taken', 'html' => view('domains::partials.result', ['result' => $taken, 'asked' => true])->render()];
+$answers['taken:example.org'] = ['status' => 'available', 'offer' => true, 'html' => view('domains::partials.result', ['result' => $suggested[0], 'instead' => true])->render()];
+$answers['taken:taken.test'] = ['status' => 'taken', 'html' => view('domains::partials.result', ['result' => $gone, 'tile' => true])->render()];
 $transfer = storefrontData();
-$checked = [...$transfer['results'][1], 'domain' => 'example.com', 'sld' => 'example', 'transferPage' => true, 'price' => '$11.00'];
+$checked = [...$transfer['results'][1], 'domain' => 'example.com', 'sld' => 'example', 'transferPage' => true, 'price' => '$11.00', 'cents' => 1100];
 $answers['transfer:example.com'] = ['status' => $checked['status'], 'html' => view('domains::partials.result', ['result' => $checked])->render()];
 writeRenderArtifact($out.'/registration-results.json', json_encode($answers, JSON_THROW_ON_ERROR));
 $ended = new DomainSummary('ended.example', null, 'managed', 'domain.registration.unknown', [], [], null, null, null, null,
@@ -59,7 +67,7 @@ $cases = [
     'setup' => ['domain' => $domain],
     'dns' => ['page'=>new DnsPage(new OwnedDomain(...[...get_object_vars($domain),'management'=>['dns'=>['url'=>'/domains/1/dns']]]),[],[],'',['A','SRV'],true,true,null,false,null),'form'=>['key'=>null,'row'=>DnsRecord::blank('A')],'keys'=>['dns'=>str_repeat('a',64)],'storeMode'=>false],
     'search' => $registration,
-    'transfer' => [...$transfer, 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
+    'transfer' => [...$transfer, 'name' => 'example.com', 'sld' => 'example', 'results' => [[...$checked, 'status' => 'idle']]],
     'pricing' => ['rows' => storefrontData()['endings'], 'guest' => true, 'testEnvironment' => false],
 ];
 $recordManagement=['nameservers'=>['label'=>'Nameservers','max'=>12,'letterEnding'=>false,'current'=>['ns1.example.com','ns2.example.com'],

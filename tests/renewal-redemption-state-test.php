@@ -31,7 +31,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions, StaffH
 $clock->instant=new DateTimeImmutable('2027-10-18T12:00:01Z');
 $cycles->expireUnpaid($d->id);
 app()->instance(Clock::class,$clock);
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);
+enomTestSite();
 $product->server->settings()->create(['key'=>EnomTestRenewal::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol($b)])]);
 fixtureRules($product->server, ['late_renewal'=>true]);
 // What the customer's Domains list and domain page (one shared projection) and the staff page show, read days after expiry.

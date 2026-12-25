@@ -29,7 +29,7 @@ if(is_file($receipt.'.enom-sales-fixture')){$resumeEnomFixture=json_decode(file_
 require __DIR__.'/enom-test-registration-fixture.php';
 if(isset($resumeEnomFixture['at'])){$clock->at=new DateTimeImmutable($resumeEnomFixture['at']);}
 require_once __DIR__.'/installed-offer-evidence.php';
-config(['domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true]);
+enomTestSite();
 if(!isset($resumeEnomFixture)){
 saveDefaultRule(['mode'=>'markup_percent','markup'=>'30.00','round_up'=>'none']);
 $tld=installedOfferEvidence($binding,$clock);

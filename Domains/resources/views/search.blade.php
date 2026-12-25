@@ -1,4 +1,3 @@
-@use('Paymenter\Extensions\Servers\Domains\Presentation\TermChoice')
 @use('Paymenter\Extensions\Servers\Domains\Storefront\Storefront')
 @php
     $replace ??= null;
@@ -20,7 +19,6 @@
         <x-domains::customer.head :title="$title" :crumbs="$crumbs" :test="Storefront::tagged($cartEnding, $testEnvironment)" />
         @if ($replace)
             <div class="domains-lede">
-                @if (isset($replace['price']))@if (!isset($replace['compare']))List price @endif{{ $replace['price'] }} for {{ TermChoice::years($replace['term']) }}.@endif
                 @if (view()->exists('components.domain-replacement-note'))
                     <x-dynamic-component component="domain-replacement-note" :domain="$replace['name']" />
                 @endif
@@ -32,7 +30,7 @@
     @include('domains::partials.notices', ['fieldKeys' => ['domain'], 'summary' => false])
     @include('domains::partials.order-closed')
     @if (!$endings)
-        <div class="domains-notice domains-notice--warn" role="status"><span class="domains-status domains-tone-warn" aria-hidden="true"></span><div>Domain registration isn’t available right now. Please check back later.</div></div>
+        <x-domains::customer.notice tone="warn">Domain registration isn’t available right now. Please check back later.</x-domains::customer.notice>
     @else
         <form method="GET" action="{{ route('domains.domains.search') }}" role="search" id="domains-register-search" data-register-search>
             @if ($replace)<input type="hidden" name="replace" value="{{ $replace['id'] }}">@endif
@@ -46,7 +44,7 @@
         </form>
 
         @if ($notice)
-            <div class="domains-notice domains-notice--warn" role="status"><span class="domains-status domains-tone-warn" aria-hidden="true"></span><div>{{ $notice }}</div></div>
+            <x-domains::customer.notice tone="warn">{{ $notice }}</x-domains::customer.notice>
         @endif
 
         @if ($replace && count($results) === 1 && $results[0]['domain'] === $replace['name'])
@@ -58,34 +56,17 @@
                 <div tabindex="-1" autofocus aria-labelledby="domains-results-heading" data-register-results
                     data-support-url="{{ \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() }}" data-domains-results="{{ route('domains.domains.check') }}"
                     data-request-key="{{ $checkKey }}" @if ($replace) data-replace="{{ $replace['id'] }}" @endif @if ($notice) data-instead="1" @endif>
-                    @if ($replace)
-                        <label class="domains-replace-term" hidden>Registration term
-                            <select class="domains-input" data-replace-term form="domains-register-search" name="term">
-                                @foreach (\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::years() as $year)
-                                    <option value="{{ $year }}" @selected($year === ($replacementTerm ?? $replace['term']))>{{ TermChoice::years($year) }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <ul class="domains-results domains-replacements">
-                            <li class="domains-replace-columns" aria-hidden="true"><span>Domain</span><span>{{ isset($replace['compare']) ? 'Total' : 'List price' }}</span></li>
-                            @foreach ($results as $result)
-                                @if ($result['domain'] !== $replace['name'])
-                                    @include('domains::partials.result', ['tile' => !$loop->first])
-                                @endif
+                    @php([$typed, $others] = [$results[0]['domain'] === ($replace['name'] ?? null) ? null : $results[0], array_slice($results, 1)])
+                    @php($others = array_filter($others, fn ($result) => $result['domain'] !== ($replace['name'] ?? null)))
+                    @if ($typed)
+                        <ul class="domains-results" data-register-found>@include('domains::partials.result', ['result' => $typed])</ul>
+                    @endif
+                    @if ($others)
+                        <ul class="domains-register-tiles" aria-label="Other TLDs">
+                            @foreach ($others as $result)
+                                @include('domains::partials.result', ['tile' => true])
                             @endforeach
                         </ul>
-                    @else
-                        <ul class="domains-results domains-register-results">
-                            <li class="domains-register-columns" aria-hidden="true"><span>Domain</span><span>Term</span><span class="domains-end">Total</span></li>
-                            @include('domains::partials.result', ['result' => $results[0]])
-                        </ul>
-                        @if (count($results) > 1)
-                            <ul class="domains-register-tiles" aria-label="Other endings">
-                                @foreach (array_slice($results, 1) as $result)
-                                    @include('domains::partials.result', ['tile' => true])
-                                @endforeach
-                            </ul>
-                        @endif
                     @endif
                     @if (count($results) > 1)
                         <div role="status"><p class="domains-register-failed domains-small" data-register-failed hidden><span data-register-failed-count></span>
