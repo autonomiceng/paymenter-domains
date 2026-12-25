@@ -25,9 +25,8 @@ $clock = new class($now) implements Clock {
     public function now(): DateTimeImmutable { return $this->base->modify('+'.($this->offset + intdiv(($GLOBALS['checkout_fake_tick'] ?? hrtime(true)) - $this->started, 1000)).' microseconds'); }
     public function advance(int $seconds): void { $this->offset += $seconds * 1000000; }
 };
-$wire = new class($clock) implements DeadlineTransport {
+$wire = new class implements DeadlineTransport {
     public array $calls = [];
-    public function __construct(private Clock $clock) {}
     public function send($environment, $context, RegistrarRequest $request, string $apiKey): TransportResponse { throw new LogicException('Use deadline transport'); }
     public function sendWithin($environment, $context, RegistrarRequest $request, string $apiKey, int $timeoutMs): TransportResponse {
         same(0, DB::transactionLevel(), 'Every physical read runs outside database locks');
