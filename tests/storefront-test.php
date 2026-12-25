@@ -55,7 +55,11 @@ same('com',$longerOnly['results'][0]['tld'],'Longer-term-only ending remains sea
 $tlds[0]->update(['catalogue_facts'=>$originalFacts]);
 Illuminate\Support\Facades\Cache::flush();
 $key = FormKeys::issue($req(), 'search');
-$check = static fn ($name) => $controller->check($req(['domain' => $name, '_request_key' => $key]));
+// Reads live each time: the checks below change what the registrar says about one name.
+$check = static function ($name) use ($controller, $store, $req, $key) {
+    if (is_string($name)) { $store->forgetAnswer(rtrim(strtolower($name), '.')); }
+    return $controller->check($req(['domain' => $name, '_request_key' => $key]));
+};
 same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller ending is published');
 // A TLD that sorts before .com must not take the default, and a forged tld is never searched.
 (static function () use ($controller, $store, $req, $bindings, $prices, $native, $now, $fixturePorts, $fixtureClock): void {
@@ -189,7 +193,7 @@ same('transferable', $transfer['status'], 'Controller requires independent ordin
 expect(str_contains($transfer['html'], $store->offer('com', 'transfer', 1)['price']), 'Transfer result renders the admitted transfer price');
 same(2, $transferState->calls, 'One register plus one transfer synthetic read');
 expect(str_contains($transfer['html'], 'value="transfer"'), 'Verified transfer action offered');
-$transferState->fail = true;
+$transferState->fail = true; $store->forgetAnswer('transfer-placeholder.com');
 $failure = $transferController->check($req(['domain' => 'transfer-placeholder.com', '_request_key' => $key]));
 same(503, $failure->getStatusCode(), 'Provider exception becomes neutral failure');
 same(['status' => 'error', 'message' => 'Couldn’t check this name.'], $failure->getData(true), 'No captured vendor/account exception detail');

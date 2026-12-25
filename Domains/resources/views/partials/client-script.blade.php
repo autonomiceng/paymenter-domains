@@ -17,6 +17,8 @@
     addEventListener('load', () => {
         document.querySelectorAll('[data-grow]').forEach(grow); // The fonts are in by now, so a long text is measured again.
         if (document.activeElement === document.body) document.querySelector('[data-dns-saved], [data-dns-record] > form [autofocus]')?.focus();
+        // A search's results take it without a scroll, so Back keeps the place on the page.
+        if (document.activeElement === document.body) document.querySelector('[data-register-results]')?.focus({preventScroll: true});
     });
     // A long text shows whole in a box that grows with it, and Enter saves as in any other field.
     const grow = box => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 2 + 'px'; };

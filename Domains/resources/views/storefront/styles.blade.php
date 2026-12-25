@@ -15,7 +15,8 @@
 .domains .domains-result__name { font-size: clamp(1.375rem, 4.5cqi, 2.5rem); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .domains .domains-result:is([data-state="taken"], [data-state="premium"], [data-state="held"]) .domains-result__name { color: var(--e-muted); }
 .domains .domains-result__status:not(:empty) { margin-top: .5rem; }
-.domains .domains-result .domains-checking { font-size: inherit; }
+.domains .domains-result .domains-checking { font-size: inherit; animation: domains-late .1s .4s backwards; }
+@keyframes domains-late { from { opacity: 0; } } /* an answer that comes at once never says Checking */
 .domains .domains-result__note { max-width: 64ch; margin: .5rem 0 0; line-height: 1.5; }
 .domains .domains-result__note:empty { display: none; }
 .domains .domains-result__buy { display: grid; gap: .75rem; }
@@ -124,7 +125,7 @@
 }
 .domains .domains-register-failed:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0 0; }
 @media (prefers-reduced-motion: no-preference) {
-    .domains .domains-tile:not(:has(> *)) { animation: domains-tile-wait 1.4s ease-in-out infinite alternate; }
+    .domains .domains-tile:not(:has(> *)) { animation: domains-tile-wait 1.4s .4s ease-in-out infinite alternate; }
     @keyframes domains-tile-wait { to { opacity: .45; } }
 }
 

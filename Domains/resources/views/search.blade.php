@@ -46,7 +46,7 @@
             <section aria-labelledby="domains-results-heading">
                 <h2 id="domains-results-heading" class="domains-sr">Results for {{ $sld }}</h2>
                 {{-- The requested domain and all suggestions share a single availability check. --}}
-                <div tabindex="-1" autofocus aria-labelledby="domains-results-heading" data-register-results
+                <div tabindex="-1" aria-labelledby="domains-results-heading" data-register-results
                     data-support-url="{{ \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() }}" data-domains-results="{{ route('domains.domains.check') }}"
                     data-request-key="{{ $checkKey }}" @if ($replace) data-replace="{{ $replace['id'] }}" @endif @if ($notice) data-instead="1" @endif>
                     @if (!$own)
