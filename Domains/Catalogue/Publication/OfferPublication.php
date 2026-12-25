@@ -91,7 +91,7 @@ final class OfferPublication
         if (!$changed) { return $revision; }
         $policy = $this->select($command, $target, $policy, $revision, $now, $seller);
         foreach ($seller ? $offers : [$target] as $offer) {
-            if (!$this->publish($command, $offer, $servers, $accounts, $policy, $native, $preserveRetained, $now, $basis)) { return $revision; }
+            if (!$this->publish($command, $offer, $servers, $accounts, $policy, $native, $preserveRetained, $now, $basis, $rows)) { return $revision; }
         }
         $result = OfferState::revision($target, $defaults, $policy);
         if (!$reviewed) { $this->audit($servers[$binding->serverId], $command, $revision, $result, $now, $targetPrices); }
@@ -179,13 +179,15 @@ final class OfferPublication
     }
 
     /** Publish one offer's prices and native projection, then persist its checked revisions. Returns false for a published
-     * offer whose price read ($basis is what it held before) moved only ages: those are saved and nothing else is written. */
-    private function publish(Command $command, Tld $offer, array $servers, array $accounts, ?object $policy, ?array $native, bool $preserveRetained, \DateTimeImmutable $now, ?array $basis): bool
+     * offer whose price read ($basis is what it held before) moved only ages: those are saved and nothing else is written.
+     * $locked holds the group's cost rows as the write locked them. Only a feed observation has saved costs since. */
+    private function publish(Command $command, Tld $offer, array $servers, array $accounts, ?object $policy, ?array $native, bool $preserveRetained, \DateTimeImmutable $now, ?array $basis, Collection $locked): bool
     {
         $id = (int) $offer->server_id; $account = $accounts[$id]; $b = AccountBindings::binding($account);
         $defaults = OfferState::decode($account->catalogue_defaults); $freshness = $this->once('freshness', static fn () => CatalogueFreshness::current());
         // A damaged saved cost stays out of the quotes and the snapshot, so only its own offer stays closed until a price sync replaces it.
-        $prices = OfferState::prices()->where('server_id', $id)->where('tld', $command->tld())->orderBy('id')->get()
+        $prices = ($command instanceof FeedObserved ? OfferState::prices()->where('server_id', $id)->where('tld', $command->tld())->orderBy('id')->get()
+            : $locked->where('server_id', $id)->whereIn('action', Tld::ACTIONS)->values())
             ->filter(static fn ($p) => OfferState::savedCost($p) !== null);
         $repeats = $basis !== null && OfferState::isPublished($offer, $defaults, $policy) && OfferState::equivalent($basis, self::basis($offer, $prices));
         $offer->catalogue_revision = (int) $offer->catalogue_revision + 1;
