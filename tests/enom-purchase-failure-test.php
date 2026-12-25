@@ -61,7 +61,7 @@ $release=static function($op)use($releaser,$clock):void {
 // Our send switch refuses a sealed Purchase: nothing is sent or counted, its message is not stored, and the request sends once later.
 $op=$new(placeholderComFixtureName('guard-held-placeholder.com'));$used=$sends();
 config(['domains.provider_send_guard'=>static function():void{throw new RuntimeException('PRIVATE-DEPLOYMENT-REASON');}]);
-$logged=[];\Illuminate\Support\Facades\Log::listen(static function($event)use(&$logged):void{$logged[]=[$event->message,$event->context];});
+$logged=[];\Illuminate\Support\Facades\Log::listen(static function($event)use(&$logged):void{$logged[]=[$event->message,array_map(static fn($value)=>$value instanceof Throwable?(string)$value:$value,$event->context)];});
 resetWire();$result=$runRegistration($op)->fresh();
 same([[],$used,'held'],[$GLOBALS['enomWire']['forms'],$sends(),$result->state],'A refused Purchase sends nothing, uses no allowance and is held');
 $stored=json_encode([array_map(static fn($name)=>$result->getAttribute($name),array_keys($result->getAttributes())),
