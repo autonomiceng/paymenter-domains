@@ -53,10 +53,10 @@ final class TermChoice
         return new HtmlString(trim(preg_replace('/<!--.*?-->/s', '', view('domains::storefront.saving', ['saving' => $saving, 'first' => $first])->render())));
     }
 
-    /** The renewal price beside a registration, "$82.99 / year"; null unless TermFacts::higherRenewal() has one. */
+    /** The renewal price beside a registration, "$82.99 / year"; null unless TermFacts::changedRenewal() has one. */
     public static function renewal(?TermFacts $facts): ?string
     {
-        $cents = $facts?->higherRenewal();
+        $cents = $facts?->changedRenewal();
         return $cents === null ? null : MoneyDisplay::perYear(MoneyDisplay::charge($cents, $facts->currency));
     }
 

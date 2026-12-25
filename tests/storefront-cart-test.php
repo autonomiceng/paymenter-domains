@@ -355,12 +355,12 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     foreach ([
         'a higher renewal' => [8299, [[1 => '7.99', 2 => '90.98'], '82.99']],
         'an equal renewal' => [null, [[1 => '12.00', 2 => '24.00'], '12.00']],
-        'a lower renewal' => [null, [[1 => '12.00'], '9.00']],
+        'a lower renewal' => [900, [[1 => '12.00'], '9.00']],
         'a transfer' => [null, [[1 => '7.99'], '82.99', 'transfer']],
         'two years only, below the renewal' => [1500, [[2 => '29.99'], '15.00']],
         'two years only, at the renewal' => [null, [[2 => '30.00'], '15.00']],
     ] as $case => [$shown, $terms]) {
-        same($shown, storefrontTermFacts(...$terms)->higherRenewal(), 'The renewal price to show for '.$case);
+        same($shown, storefrontTermFacts(...$terms)->changedRenewal(), 'The renewal price to show for '.$case);
     }
     // The badge's percent, on the first year only: nearest whole number, an exact half down, none below 1%.
     foreach ([
@@ -583,9 +583,9 @@ $cases['replace'] = static function () use (&$clock, &$now, &$eligibility, &$bin
     Illuminate\Support\Facades\Auth::login($user);
     DB::table('domains_complimentary_accounts')->insert(['user_id' => $user->id, 'revision' => 1, 'enabled' => true, 'actor_id' => $user->id,
         'reason' => 'Synthetic grant', 'changed_at' => $clock->now()->getTimestamp()]);
-    same(null, storefrontTermFacts([1 => '7.99'], '82.99')->higherRenewal(), 'A complimentary account renews free');
+    same(null, storefrontTermFacts([1 => '7.99'], '82.99')->changedRenewal(), 'A complimentary account renews free');
     DB::table('domains_complimentary_accounts')->where('user_id', $user->id)->delete();
-    same(8299, storefrontTermFacts([1 => '7.99'], '82.99')->higherRenewal(), 'A signed-in customer without a grant sees the renewal price');
+    same(8299, storefrontTermFacts([1 => '7.99'], '82.99')->changedRenewal(), 'A signed-in customer without a grant sees the renewal price');
     echo "Storefront in-cart and replace checks passed.\n";
     Illuminate\Support\Carbon::setTestNow();
 };

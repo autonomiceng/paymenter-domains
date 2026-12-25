@@ -101,8 +101,7 @@
 .domains .domains-tile .domains-years__line strong { font-size: 1.375rem; line-height: 1.875rem; }
 .domains .domains-tile .domains-years__for, .domains .domains-tile .domains-years__after { font-size: .875rem; line-height: 1.25rem; }
 /* The line under the price runs on under the button instead of making the price's column wider. */
-.domains .domains-tile .domains-years__after { display: flex; align-items: center; gap: .5rem; width: 0; white-space: nowrap; }
-.domains .domains-tile .domains-years__after i { display: none; }
+.domains .domains-tile .domains-years__after { width: 0; white-space: nowrap; }
 .domains .domains-tile .domains-years select { inset: 0 0 auto; height: 2.75rem; }
 @media (min-width: 640px) { /* side by side, a card with no later price is as high as one with it */
     .domains .domains-tile__box, .domains .domains-tile:not(:has(> *)) { min-height: 7.75rem; }

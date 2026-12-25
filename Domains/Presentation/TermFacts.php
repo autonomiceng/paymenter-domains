@@ -52,13 +52,13 @@ final class TermFacts implements \JsonSerializable
     }
 
     /**
-     * The yearly renewal price to show beside a registration: only when it costs more than the first year (or, with
-     * no one-year term on sale, than a year of the shortest one). Complimentary accounts renew free.
+     * The yearly renewal price to show beside a registration: only when it differs from the first year's (or, with
+     * no one-year term on sale, from a year of the shortest one). Complimentary accounts renew free.
      */
-    public function higherRenewal(): ?int
+    public function changedRenewal(): ?int
     {
         $years = array_key_first($this->totals);
-        if (!$this->register || $this->renewal * $years <= $this->totals[$years]) { return null; }
+        if (!$this->register || $this->renewal * $years === $this->totals[$years]) { return null; }
         $user = (int) auth()->id();
         return $user && ComplimentaryAccounts::authorization($user) ? null : $this->renewal;
     }
