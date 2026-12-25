@@ -63,13 +63,13 @@
     $p = $section['progress'] ?? [];
     $unknown = $p['unknown'] ?? false;
     $waiting = !$unknown && ($p['pending'] ?? false);
-    $unread = $section['unread'] ?? false;
     $ticket = ($unknown || ($p['refused'] ?? false)) ? \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl() : null;
 @endphp
 <span class="domains-row__v" @if ($unknown) role="status" data-management-pending="forwarding" data-operation="{{ $p['id'] }}" data-unknown @endif>
-@if ($unknown && $state !== true)<span class="domains-panel-st" data-domains-tone="warn">Status unknown</span><span class="domains-sub">Domain changes are paused while we check forwarding.</span>
-@elseif ($state === null && !$unread)<a class="domains-a" href="{{ $domain->management['dns']['url'] }}">{{ $section['value'] }}</a>
-@else{{ $waiting && !$unread ? 'Last confirmed · ' : '' }}{{ $section['value'] }}@endif
+@if ($unknown && $state !== true)<span class="domains-panel-st" data-domains-tone="warn">Status unknown</span><span class="domains-sub">{{ $p['pending'] ? 'Domain changes are paused while we check forwarding.' : 'Change unconfirmed. Check your settings before retrying.' }}</span>
+@elseif ($section['unread'] ?? false)@include('domains::management.record-family-status', ['family' => ['kind' => $cap, 'state' => 'unknown'] + ($recordFamilies ?? [])])
+@elseif ($state === null)<a class="domains-a" href="{{ $domain->management['dns']['url'] }}">{{ $section['value'] }}</a>
+@else{{ $waiting ? 'Last confirmed · ' : '' }}{{ $section['value'] }}@endif
 @if ($p['refused'] ?? false)<span class="domains-sub"><span class="domains-tone-text-err">The registrar refused the change.</span>@if ($ticket) <a class="domains-a domains-nowrap" href="{{ $ticket }}">Open a ticket</a>@endif</span>
 @elseif ($state === false && $section['unavailable'])<span class="domains-sub">Setup unavailable with these DNS records.@if ($section['redirecting']) Visitors may still be redirected for up to 72 hours.@endif</span>
 @elseif (!$unknown && !$waiting && $p)<span class="domains-sub">{{ $p['text'] }}</span>@endif
@@ -79,12 +79,12 @@
 @elseif ($action && !$unknown)
 <span class="domains-row__a"><a class="domains-a" data-dialog-open href="{{ $editUrl }}" aria-label="{{ $state ? 'Edit' : 'Set up' }} forwarding">{{ $state ? 'Edit' : 'Set up' }}</a></span>
 @component('domains::management.owner-edit', ['id' => $cap, 'title' => 'Forwarding', 'open' => $editOpen, 'cancel' => $show, 'buttons' => true, 'headerClose' => true])
-@php $target = is_string($state) ? $state : ''; @endphp
+@php $target = is_string($state) ? $state : ''; $wrong = $failed === $section['url'] ? $errors->first('target') : ''; @endphp
 <form method="POST" action="{{ $section['url'] }}" class="domains-stack">
 @include('domains::partials.form-key', ['action' => $cap])
 <input type="hidden" name="digest" value="{{ $section['digest'] }}">
 <dl class="domains-confirm__facts"><div><dt>From</dt><dd>@foreach ([$domain->name, 'www.'.$domain->name] as $source)<span class="domains-record-value">{{ $source }}</span>@endforeach</dd></div></dl>
-<div><label class="domains-label" for="destination">Forward to</label><input type="url" name="target" id="destination" class="domains-input" required pattern="https?://.+" maxlength="2048" value="{{ $failed === $section['url'] ? old('target', $target) : $target }}" placeholder="https://example.org"></div>
+<div><label class="domains-label" for="destination">Forward to</label><input type="url" name="target" id="destination" class="domains-input" required pattern="https?://.+" maxlength="2048" value="{{ $failed === $section['url'] ? old('target', $target) : $target }}" placeholder="https://example.org" @if ($wrong) aria-invalid="true" aria-describedby="destination-error" @endif>@if ($wrong)<p id="destination-error" class="domains-error">{{ $wrong }}</p>@endif</div>
 @include('domains::management.edit-buttons', ['open' => $editOpen, 'cancel' => $show, 'label' => 'Save', 'remove' => $state ? ['form'=>'stop-forwarding','label'=>'Stop forwarding','tone'=>'outline-danger'] : null])
 </form>
 @if ($state)

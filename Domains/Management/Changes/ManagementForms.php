@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Management\Records\{OwnerRecordInput, OwnerRecords};
+use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord, OwnerRecordInput, OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 /** The one path from a change form to the request queue, for owner and staff alike. */
 final readonly class ManagementForms
@@ -40,6 +40,7 @@ final readonly class ManagementForms
         if ($action==='forwarding') {
             $row=OwnerRecords::forwarding($d,OwnerRecords::forDomain($d));
             if (empty($row['show']) || !isset($row['state']) || $row['digest']!==($p['digest']??null)) { throw new \DomainException(self::RECORDS_REQUIRED); }
+            if (($p['stop']??null)!=='1') { try { DnsRecord::value('URL',$p['target']??null); } catch (\DomainException) { throw new OwnerFormValidation(['target'],refusals:['target'=>DnsRecord::WEB_ADDRESS]); } }
         }
         $payload=match($action) {
             'forwarding'=>['before'=>$row['state'],'target'=>($p['stop']??null)==='1'?false:($p['target']??null)],
