@@ -13,7 +13,7 @@
 .domains .domains-list th { height: 2.25rem; padding-block: 0; font-size: .78125rem; font-weight: 500; color: var(--fg-3, var(--e-muted)); }
 /* Every column but the last has its share, so a tab, a search or one row leaves each where Current has it. */
 .domains .domains-list th:first-child { width: 42%; }
-.domains .domains-list th:nth-child(2) { width: 23.1%; }
+.domains .domains-list th:nth-child(2):not(:last-child) { width: 23.1%; }
 .domains .domains-list th:nth-child(3) { width: 18.4%; }
 @media (min-width: 640px) { .domains .domains-list :is(th, td):first-child { padding-left: 1.25rem; } }
 /* A tab or search without rows: the heads stay and the one row is the empty line, its link quiet as in the host's lists. */
@@ -41,10 +41,16 @@
     .domains .domains-stackable .domains-end { text-align: left; }
     .domains .domains-head-actions { flex-wrap: nowrap; gap: .5rem; }
     .domains .domains-head-actions .domains-btn { min-width: 0; padding-inline: .625rem; font-size: .8125rem; }
-    .domains .domains-list td[data-label] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: .5rem; }
-    .domains .domains-list td[data-label]::before { grid-column: 1; grid-row: 1 / span 2; }
-    .domains .domains-list td[data-label] > * { grid-column: 2; min-width: 0; text-align: right; }
-    .domains .domains-list td[data-label] > :is(.domains-status, .domains-btn) { justify-self: end; }
-    .domains .domains-list td[data-label] > .domains-panel-val { justify-items: end; }
+    /* The host's phone row: the name, then the status opposite its dates. */
+    .domains .domains-list tr { grid-template-columns: minmax(min-content, 1fr) auto; gap: .25rem .5rem; padding-block: .75rem; }
+    .domains .domains-list .domains-name-cell { grid-column: 1 / -1; }
+    .domains .domains-list td[data-label] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 .375rem; grid-column: 2; text-align: right; }
+    .domains .domains-list td[data-label="Status"] { display: block; grid-column: 1; grid-row: 2 / span 2; text-align: left; }
+    .domains .domains-list td[data-label="Status"]::before { content: none; }
+    .domains .domains-list .domains-panel-st { white-space: nowrap; }
+    .domains .domains-list td[data-label]:not([data-label="Status"]) > .domains-panel-val { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 .375rem; }
+    .domains .domains-list td[data-label] :is(.domains-panel-sub, .domains-cell-sub) { margin: 0; font-size: .8125rem; }
+    .domains .domains-list td[data-label="Status"] :is(.domains-panel-sub, .domains-cell-sub) { margin-top: .1875rem; }
+    .domains .domains-list td[data-label]::before { font-size: .8125rem; }
     .domains .domains-list td[data-label]:not(:has(*)) { display: none; }
 }
