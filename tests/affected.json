@@ -266,10 +266,12 @@
     "Domains/Registration/Execution/ProfileContactOperations.php": ["tests/namesilo-live-contact-readback-test.php"],
     "Domains/Holding/Observation/HoldingObservationWork.php": ["tests/departure-quota-recheck-test.php"],
     "Domains/Staff/Settings/AccountChecklist.php": ["tests/registrars-feature-readiness-test.php"],
-    "Domains/Holding/Observation/ObservationProjection.php": ["tests/observation-history-overflow-test.php"]
+    "Domains/Holding/Observation/ObservationProjection.php": ["tests/observation-history-overflow-test.php"],
+    "Domains/Operations/Reconciliation/OperationReconciliation.php": ["tests/transfer-watch-progress-test.php"]
   },
   "no_tests": ["*.md", "LICENSE", "scripts/check-row-labels.cjs", "*.png", "*.svg", "tests/Support/registrar-transfer-render.php", "tests/Support/dns-template-render.php", "tests/Support/request-order-unproven-render.php", "tests/Support/owner-record-render.php", "tests/observation-records-render.php", "tests/Support/departure-render.php", "tests/Support/departure-alerts-render.php", "tests/Support/departure-departed-render.php", "tests/Support/departure-email-render.php", "tests/departure-email.php"],
   "nightly": [
+    "tests/acquisition-retirement-cancel-page-test.php",
     "tests/closed-renewal-margin-alert-test.php",
     "tests/departure-quota-recheck-test.php",
     "tests/doh-reader-test.php",
@@ -280,6 +282,7 @@
     "tests/namesilo-dns-long-history-test.php",
     "tests/namesilo-live-contact-readback-test.php",
     "tests/observation-history-overflow-test.php",
+    "tests/rdap-quota-test.php",
     "tests/registrars-feature-readiness-test.php",
     "tests/reminder-required-states-test.php",
     "tests/reminder-review-test.php",
@@ -287,6 +290,7 @@
     "tests/self-heal-retry-test.php",
     "tests/staff-dialog-errors-test.php",
     "tests/staff-domain-account-renewals-test.php",
+    "tests/storefront-slow-check-test.php",
     "tests/tld-stop-keeps-transfers-test.php"
   ]
 }
