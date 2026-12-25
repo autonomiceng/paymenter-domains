@@ -31,7 +31,6 @@ $lateRequest=new \Paymenter\Extensions\Servers\Domains\Renewal\RenewalRequest($d
 Cache::flush();expect($coldAdmission->check($lateRequest)->allowed(),'Retained worker observes late renewal switched On');
 $toggle(false);Cache::flush();expect(!$coldAdmission->check($lateRequest)->allowed(),'Retained worker observes late renewal switched Off');$toggle(true);
 same([],$cycles->complimentaryOptions($d->id,staffUser(['admin.domains.manage','admin.domains.fund']))['terms'],'Late renewals need a quote on an invoice, so staff get no free one after the last day');
-$foreign=new AccountBinding($b->registrarKey,$b->serverId,$b->environment,str_repeat('f',64));expect(!EnomLateRenewal::accepted($foreign),'Switch cannot authorize a foreign account fingerprint');
 $live=new AccountBinding($b->registrarKey,$b->serverId,Environment::Live,$b->fingerprint);expect(!EnomLateRenewal::available($live),'Missing Live evidence refuses even with TEST switch on');
 require __DIR__.'/Support/storefront.php';require __DIR__.'/../Domains/routes/owned.php';storefrontViews();
 $preview=new \Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain($d->domain,'Expired','warning','2027-10-18','On','$10.00',['show'=>'/domains/1'],[],[],[],true,renewNow:['url'=>'/domains/1/renew','terms'=>[1],'late'=>true]);

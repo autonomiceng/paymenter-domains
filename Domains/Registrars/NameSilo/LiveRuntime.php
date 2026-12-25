@@ -30,19 +30,19 @@ final class LiveRuntime
     {
         if(!self::enabled($binding)){throw new \DomainException('Live NameSilo runtime unavailable.');}
         $bindings=app(AccountBindings::class);$clock=app(Clock::class);
-        $revision=$bindings->credentialRevision($binding);$deployment=self::deployment($binding);$settings=NameSiloFeatureSettings::stamp($binding);
+        $revision=$bindings->credentialRevision($binding);$deployment=self::deployment($binding);
         $evidence=new ActivationEvidence;$activation=new LiveActivation($evidence);
-        return static function(AccountBinding $requested)use($binding,$bindings,$clock,$revision,$deployment,$settings,$evidence,$activation):array {
+        return static function(AccountBinding $requested)use($binding,$bindings,$clock,$revision,$deployment,$evidence,$activation):array {
             $binding->requireMatch($requested);$bindings->requireCredentialRevision($binding,$revision);
-            if(!self::enabled($binding)||$deployment!==self::deployment($binding)||$settings!==NameSiloFeatureSettings::stamp($binding)){
+            if(!self::enabled($binding)||$deployment!==self::deployment($binding)){
                 throw new \DomainException('Live NameSilo runtime changed.');
             }
-            $current=static function(AccountBinding $b,?string $feature=null)use($binding,$bindings,$revision,$deployment,$settings,$evidence,$activation):bool {
+            $current=static function(AccountBinding $b,?string $feature=null)use($binding,$bindings,$revision,$deployment,$evidence,$activation):bool {
                 try {
                     $binding->requireMatch($b);$bindings->requireCredentialRevision($b,$revision);
-                    if(!$evidence->enabled($b,$feature??'catalogue')||$deployment!==self::deployment($b)||$settings!==NameSiloFeatureSettings::stamp($b)){return false;}
-                    // Every feature needs the approval, read after the credential revision, and a transfer its own gate, so one withdrawn during the check still stops the send. A renewal also needs its saved choice.
-                    return $activation->accepts($b,(string)$feature)&&($feature!=='renewal'||NameSiloFeatureSettings::stored($b,'renewal'));
+                    if(!$evidence->enabled($b,$feature??'catalogue')||$deployment!==self::deployment($b)){return false;}
+                    // Every feature needs the approval, read after the credential revision, and a transfer its own gate, so one withdrawn during the check still stops the send.
+                    return $activation->accepts($b,(string)$feature);
                 }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
             };
             $credentials=static function(bool $write)use($binding,$bindings,$revision,$deployment,$current):array {

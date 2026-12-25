@@ -34,10 +34,10 @@ $d->refresh(); same('active', $s->fresh()->status, 'Confirmed registration activ
 same(['expiry' => '2027-10-18', 'issue' => '2027-09-27', 'due' => '2027-10-11'], BillingCalendar::dates($d->provider_expires_at), '21/7 calendar uses confirmed expiry');
 commerceReject(fn () => BillingCalendar::dates($d->provider_expires_at, 7, 7));
 $server = $product->server; $setting = static fn ($key, $value) => fixtureRules($server, [$key => $value]);
-$setting('scheduled_invoices', true); $setting('early_renewal', false);
+$setting('early_renewal', false);
 commerceReject(fn () => $billing->invoice($d->id)); // too early for scheduled issue
 commerceReject(fn () => $billing->invoice($d->id, $user)); // independent manual gate
-$setting('scheduled_invoices', false); $setting('early_renewal', true);
+$setting('early_renewal', true);
 commerceReject(fn () => $billing->invoice($d->id, commerceUser()));
 // Seller and sales flags do not change holder retail; emergency spending pauses block new debt.
 activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
@@ -107,7 +107,7 @@ $otherInvoice = Invoice::create(['user_id' => $user->id, 'currency_code' => 'USD
 $otherItem = $otherInvoice->items()->create($adjustment);
 commerceReject(fn () => $otherItem->update(['invoice_id' => $renewal->id]));
 same(1, $renewal->items()->count(), 'Renewal invoice membership remains frozen');
-$setting('early_renewal', false); $setting('scheduled_invoices', false);
+$setting('early_renewal', false);
 $clock->instant = new DateTimeImmutable('2027-10-17T12:00:00Z');
 same($renewal->id, $billing->invoice($d->id, $user)->id, 'Existing invoice survives gate, due-date and price changes before expiry');
 $clock->instant = new DateTimeImmutable('2027-10-18T00:00:00Z');

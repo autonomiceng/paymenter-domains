@@ -10,9 +10,10 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalBillingSettings, RenewalCycles, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalCycles, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
 use Paymenter\Extensions\Servers\Domains\Money\{InvoiceMoney, MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck;
@@ -159,8 +160,8 @@ final class DomainStateInputs
     /** Whether renewal invoices go out by themselves on this domain's registrar account. */
     public function invoicesScheduled(Domain $d): bool
     {
-        $server = $this->servers->get($d->server_id); $account = $this->account($d);
-        try { return $this->sends[(int) $d->server_id] ??= $server && $account && DomainBilling::sendsInvoices(RenewalBillingSettings::enabled($server->settings->pluck('value', 'key')), $account); }
+        $account = $this->account($d);
+        try { return $this->sends[(int) $d->server_id] ??= $account && Accounts::billsRenewals($account); }
         catch (\DomainException) { return $this->sends[(int) $d->server_id] = false; }
     }
     /** The renewal price the page shows (HolderPricing::shown). */

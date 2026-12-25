@@ -43,6 +43,12 @@ try{
         same([$late,null],[$row['invoiceMissing'],$slot],"A late invoice shows on the list, and the page has no slot without one: $day $move");
     }
     same('expired',$s->statusState,'After expiry the list shows Expired');
+    // While we send no renewal invoices a late one is paused, as the page says, and nobody is sent to support for it.
+    $bindings->setProcessing($server->id,false);
+    [$s,$row]=$facts((new DateTimeImmutable($dates['issue']))->modify('+1 day')->format('Y-m-d'));$cells=Paymenter\Extensions\Servers\Domains\Presentation\DomainListRow::cells($s);
+    same([false,null,null],[$row['invoiceMissing'],$cells['invoice'],$cells['invoiceFix']],'A paused renewal invoice is not a missing one');
+    same([Paymenter\Extensions\Servers\Domains\Presentation\State::Paused,Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::PAUSED],[$cells['renew']->state,$cells['renew']->sub],'The list says what the domain page says');
+    $bindings->setProcessing($server->id,true,syntheticActivation());
 }finally{$clock->instant=$at;}
 foreach([false,true] as $complimentary){
     if($complimentary){ComplimentaryAccounts::set($user->id,$staff,true,'Synthetic funding authorization',$clock);}

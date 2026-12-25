@@ -46,12 +46,19 @@ same([0,[null,true,false]],[$counted(),$plan()],'A renewal billing will not issu
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');same(null,$billing->invoice($d->id),'Billing issues none on its day');
 $rate->update($onSale);
 // While we hold renewal invoices for the registrar account, the notice promises none and says what the domain page says.
-[$d]=$make(placeholderComFixtureName('held-invoices-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
+[$d]=$make(placeholderComFixtureName('held-invoices-placeholder.com'),false);$held=$d;$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
 config(['domains.enom_identity.environment'=>'live']);
 same(true,\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::holdsRenewalInvoices(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole())),'Fixture: the account holds renewal invoices');
 expect($reminders->remind($d->id),'The required notice still goes out');
 $heldMail=Mail::queued(DomainNotice::class)->last();same([$d->domain,null,true],[$heldMail->data['domain'],$heldMail->data['invoice_on'],$heldMail->data['paused']??false],'Held renewal invoices are not promised');
 expect(str_contains($heldMail->render(),\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::PAUSED),'The mail says what the domain page says');
+config(['domains.enom_identity.environment'=>null]);
+// Registrar requests off holds them too, and the notice says the same.
+[$d]=$make(placeholderComFixtureName('requests-off-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>false]);
+expect($reminders->remind($d->id),'The required notice still goes out');$offMail=Mail::queued(DomainNotice::class)->last();
+same([$d->domain,null,true],[$offMail->data['domain'],$offMail->data['invoice_on'],$offMail->data['paused']??false],'Requests off promises no invoice either');
+DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>true]);
+config(['domains.enom_identity.environment'=>'live']);$d=$held;
 // Staff get the missing invoice alert from the day it would have been issued, and it stays open.
 $missing=static function(string $day)use($clock,$reminders,$d):int {$clock->instant=new DateTimeImmutable($day.'T12:00:00Z');$reminders->remind($d->id);
     return DB::table('domains_obligation_alerts')->where(['domain_id'=>$d->id,'code'=>'missing_obligation'])->whereNull('resolved_at')->count();};

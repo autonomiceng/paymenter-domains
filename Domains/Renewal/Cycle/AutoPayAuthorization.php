@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationClaims, 
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Support\{FreshTransaction, UnexpectedError};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use App\Models\{BillingAgreement, Gateway, Invoice, InvoiceItem, InvoiceTransaction, Service, ServiceCancellation};
@@ -108,7 +109,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
 
     private function context(Operation $op,array $l,bool $lock): ?array
     {
-        if(!self::granted($op)||!DomainBilling::sendsInvoices(RenewalBillingSettings::scheduled((int)$op->server_id,$lock),$l['account'])
+        if(!self::granted($op)||Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))
             ||($l['domain']->renewal_policy['automatic_spend_paused']??false)){return null;}
         app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account'],!$lock);
         RenewalFunding::requireAuthority($op,$l);

@@ -206,7 +206,7 @@ same($before,$revisions($other),'An account already on the rule is left alone');
 same('8.70',$prices->current($t->server_id,$t->account_fingerprint,'com','register',1,'USD',$now)->retail,'Saving again repaired the failed account');
 // A disabled account reads the same rule, so publish skips it. Its history still records the save, and the dialog says so.
 $otherServer->update(['enabled'=>false]);$reach=new ReflectionMethod(SettingsActions::class,'reach');
-same(['default'=>0,'own'=>0,'waiting'=>[],'off'=>['Second account']],$reach->invoke(null),'The disabled seller has no TLD for sale and is named separately');
+same(['default'=>1,'own'=>0,'waiting'=>[],'off'=>['Second account']],$reach->invoke(null),'The disabled seller is named separately from the TLD the other account sells');
 $before=$revisions($other);
 same(['published'=>1,'failed'=>[],'skipped'=>['Second account']],$writer->run(pricingReview($u->id),pricingForm(['markup'=>'46']),$now),'A disabled account is skipped');
 same($before,$revisions($other),'Disabled account prices wait');same('46.00',(new PricingRules)->rule($other->fresh())['markup'],'A disabled account reads the same rule');

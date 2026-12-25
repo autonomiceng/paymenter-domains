@@ -18,7 +18,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Edit, 
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 
 extract(commerceFixture(true));
 staffSalesFixture();
@@ -152,7 +151,6 @@ same($initialKeys + 1, $reviewCount(), 'The confirmed review is used once');
 $setup->assertDontSeeHtml('wire:click="reviewChanges"')->assertDontSeeHtml('wire:click="save"');
 // Use a real Enom terms refusal and keep the other account's working sale.
 Auth::setUser($staff);
-DB::transaction(static fn() => RenewalBillingSettings::setSwitch((int) $other->server_id, true));
 $otherBinding = AccountBindings::binding(Account::where('server_id', $other->server_id)->sole());
 $ports = CallerPorts::routed();
 $otherOffer = new Query($otherBinding, ['com'], 'register');

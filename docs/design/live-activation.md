@@ -35,7 +35,7 @@ A Live account outside that runtime never sends, whatever was saved. A saved On 
 off can be turned on again or off.
 
 Registration and changes to DNS, nameservers and contacts have no answer of their own at send
-time: the switch stops them. Renewals need the approval and their own switch. Transfers and late
+time: the switch stops them. Renewals and their scheduled invoices follow it too. Transfers and late
 renewal are also checked against their own dated answer every time, so a missing transfer
 answer stops transfers only. A change to the site's Live settings stops executors built under
 the old ones and needs no new approval.

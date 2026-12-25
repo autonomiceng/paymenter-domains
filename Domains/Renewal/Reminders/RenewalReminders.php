@@ -2,10 +2,11 @@
 // Adapted from Enom 444f31c Services/Reminders.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, NoInvoice, OwnerAutoRenew, RenewalBillingSettings};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, NoInvoice, OwnerAutoRenew};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFunding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\{Catalogue\OfferState, Presentation\StaffTime, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -83,11 +84,10 @@ final class RenewalReminders
         if(isset($l['offer']) ? $l['offer']['cost'] === null : (!$rate||$rate->wholesale===null||!$rate->fresh_until||!$rate->observed_at||$rate->observed_at>$now)){$alert('unknown_cost');}
         if($op&&in_array($op->state,['held','uncertain'],true)){$alert('held_obligation',(int)$op->id);}
         if($days<0||($op&&in_array($op->state,['held','uncertain','queued','pending','succeeded'],true))){return null;}
-        $settings=$l['settings']->pluck('value','key');
         // Billing refuses an unproven import, so the missing invoice is expected: staff see why instead.
         $unproven=AdoptionRenewalEligibility::unproven($d);
         if(!$op&&$renewOn){
-            try{$next=DomainBilling::nextInvoice($l,false,DomainBilling::sendsInvoices(RenewalBillingSettings::enabled($settings),$l['account']),BillingCalendar::timing(),$now,$bindings);}
+            try{$next=DomainBilling::nextInvoice($l,false,Accounts::billsRenewals($l['account']),BillingCalendar::timing(),$now,$bindings);}
             catch(\Throwable){$alert('reminder_failed');return null;}
             if(BillingCalendar::reached($next->dates[$complimentary?'due':'issue'],$utc)){if(!$retired){$alert($unproven?'imported_renewal_unproven':($complimentary?'missing_execution':'missing_obligation'));}return null;}}
         if($unproven&&$complimentary){return null;}

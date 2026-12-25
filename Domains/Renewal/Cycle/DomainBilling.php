@@ -14,8 +14,9 @@ use Paymenter\Extensions\Servers\Domains\Money\Complimentary\{AccountComplimenta
 use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceDescription, MoneyOutcome, MoneyRequest};
 use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, RuntimeReason};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, Posting};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
@@ -206,7 +207,7 @@ final class DomainBilling
 
     /** The next scheduled renewal invoice, or why there is none. Read-only: invoice() proves the same again under its locks.
      * $l: HoldingLocks' rows, or the ones a batch read. $owned: a renewal for this expiry exists that billing won't replace (DomainStateInputs::ownedCycles for a batch).
-     * $sends: sendsInvoices(). $timing: the site's invoice days, null when they can't be read. $now: billing's clock, in its own time zone. $bindings: as in refuses(). */
+     * $sends: Accounts::billsRenewals(). $timing: the site's invoice days, null when they can't be read. $now: billing's clock, in its own time zone. $bindings: as in refuses(). */
     public static function nextInvoice(array $l, bool $owned, bool $sends, ?array $timing, \DateTimeImmutable $now, ?AccountBindings $bindings = null): NextInvoice
     {
         $d = $l['domain'];
@@ -228,13 +229,9 @@ final class DomainBilling
             }
             // An expired name keeps its own answer, Late.
             return RenewalOwnership::blocked($l['domain']) || !(self::renewalTerms($l, $now, self::expired($l['domain'], $now))[1]['available'] ?? false);
+        } catch (RuntimeIneligible $stop) { return $stop->reason !== RuntimeReason::ProcessingOff; // Requests off pauses the invoice. It is no refusal of this renewal.
         } catch (\Throwable) { return true; }
     }
-
-    /** Whether new renewal invoices go out on this registrar account. $switch: its Renewals switch, or the site's rule for an owner's early one.
-     * No new invoice for a renewal that can't go out, site gate and the other environment included. Issued invoices stay payable; paid renewals wait with their reason. */
-    public static function sendsInvoices(bool $switch, Account $account): bool
-    { return $switch && !Accounts::holdsRenewalInvoices(AccountBindings::binding($account)); }
 
     /** Validate retained debt without changing the invoice or operation. Writers pass their locked rows. */
     public static function existingInvoice(Operation $op, array $l, ?int $years = null, bool $allowCancelled = false): Invoice
@@ -322,8 +319,10 @@ final class DomainBilling
         $timing = BillingCalendar::timing();
         $expiry = $l['domain']->provider_expires_at ?? throw new RuntimeIneligible(RuntimeReason::MissingAnchor);
         $calendar = BillingCalendar::dates($expiry, ...$timing);
-        $settings = $l['settings']->pluck('value', 'key');
-        if (!self::sendsInvoices(RenewalBillingSettings::enabled($settings, $manual), $l['account'])) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
+        // Scheduled invoices follow Registrar requests, checked with the authority above. An owner's early one follows the site's rule.
+        if ($manual && BusinessSetting::value(SettingsInventory::EARLY_RENEWAL) !== true) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
+        // No new invoice for a renewal that can't go out, site gate and the other environment included. Issued invoices stay payable; paid renewals wait with their reason.
+        if (Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
         $now = $this->clock->now();
         $today = $now->format('Y-m-d');
         if (!$late && ($today > BillingCalendar::lastDay($l['domain'], $now->getTimezone()) || !$manual && ($today < $calendar['issue'] || $today >= $calendar['due']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }

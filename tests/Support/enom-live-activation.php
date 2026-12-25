@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{EnomLiveActivation
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview as Review;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestRenewal,EnomTestTransfer};
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalBillingSettings;
 $on=['enabled'=>true,'confirmed'=>true];$off=['enabled'=>false,'confirmed'=>true];
 $beforeWire=count($GLOBALS['enomWire']['forms']);
 $sends=static fn():bool=>Account::where('server_id',$server->id)->sole()->processing_enabled;
@@ -66,14 +65,13 @@ expect(EnomLiveActivation::current($binding)&&$sends(),'The switch saves the app
 config(['domains.enom_live.accounts'=>[]]);$unlisted=$sends();config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 same([false,true],[$unlisted,$sends()],'An account taken off the site’s Live list reads off until it is listed again');
 same(60,HistoryAcceptances::load($binding,Action::Register)->lagSeconds,'Turning on saves the registration history rule from the dated answer');
-// Changes follow the switch. Renewals have their own switch. Transfers stay off without their own dated answer.
+// Changes and renewals follow the switch. Transfers stay off without their own dated answer.
 expect(EnomTestManagement::accepted($binding),'With Registrar requests on, changes are sent with nothing else asked');
-$write('live_renewal',['accept'=>true]);
-same([true,true,false],[EnomTestRenewal::accepted($binding),RenewalBillingSettings::scheduled($server->id),EnomTestTransfer::accepted($binding)],
-    'Renewals turn on with their invoices, transfers stay off');
-$write('live_renewal',['accept'=>false]);
-expect(!EnomTestRenewal::accepted($binding)&&!RenewalBillingSettings::scheduled($server->id)&&EnomTestManagement::accepted($binding),'Renewals Off clears both renewal halves and keeps changes');
-$write('live_renewal',['accept'=>true]);
+$account=static fn()=>Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole();
+same([true,true,false],[EnomTestRenewal::accepted($binding),Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::billsRenewals($account()),EnomTestTransfer::accepted($binding)],
+    'Renewals and their invoices turn on with requests, transfers stay off');
+same(60,HistoryAcceptances::load($binding,Action::Renew)->lagSeconds,'Turning on saves the renewal history rule from the dated answer');
+same(0,$server->settings()->whereIn('key',['domains_enom_live_renewal','domains_billing_enabled'])->count(),'Nothing else is saved for renewals');
 $late=Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLateRenewal::class;
 expect(!$late::available($binding),'Turning requests on cannot replace late-renewal evidence');
 fixtureRules($server,['late_renewal'=>true]);expect(!$late::accepted($binding),'The site switch never replaces the account evidence');fixtureRules($server,['late_renewal'=>false]);

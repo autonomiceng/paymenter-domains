@@ -406,10 +406,6 @@ $renewalFacts=(new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??n
 same($completed->domain->domain,$renewalFacts[1],'Transfer anchor admitted by execution consumer');
 // The renewal billing consumer creates one native annual renewal debt from the transfer anchor.
 
-$renewals=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
-$renewalKey=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLive::key($binding,$renewals::KEY);
-App\Models\Server::findOrFail($completed->server_id)->settings()->updateOrCreate(['key'=>$renewalKey],['type'=>'string','encrypted'=>true,
-    'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...$renewals::protocol($binding)],JSON_THROW_ON_ERROR)]);
 fixtureRules($completed->server_id, ['early_renewal'=>true]);
 $billing=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
 $invoice=$billing->invoice($completed->domain_id,$user); $renew=Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$invoice->id)->sole();

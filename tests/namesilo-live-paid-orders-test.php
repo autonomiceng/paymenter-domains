@@ -28,7 +28,7 @@ DB::connection()->beforeExecuting(static function(string $sql)use(&$broken):void
 $forward=static function(int $seconds)use($clock):void {$clock->instant=$clock->now()->modify('+'.$seconds.' seconds');
     \Carbon\Carbon::setTestNow($clock->instant);\Carbon\CarbonImmutable::setTestNow($clock->instant);};
 foreach(['register receipt'=>[['LiveActivation','WriteAcceptance'],null],'register contact send'=>[['ProfileContactOperations','AdmittedTransport'],null],
-    'register contact read'=>[['ProfileContactOperations','AdmittedTransport'],'contactAdd'],'transfer switch'=>[['NameSiloFeatureSettings','AdmittedTransport'],null],
+    'register contact read'=>[['ProfileContactOperations','AdmittedTransport'],'contactAdd'],'transfer approval'=>[['LiveActivation','AdmittedTransport'],null],
     'transfer contact send'=>[['ProfileContactOperations','AdmittedTransport'],null]] as $case=>$fault){
     [$action]=explode(' ',$case);$op=Operation::findOrFail($orders[$action]['allowed']);
     DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);

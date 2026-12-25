@@ -86,7 +86,6 @@ $ownerDocument = static function (string $html): DOMXPath {
     return new DOMXPath($document);
 };
 $action = static fn (string $key): string => match ($key) {
-    'renewal' => ($live ? 'live_' : 'test_').$key,
     'sync' => 'sync_now', 'answer' => 'enom_answer', default => $key,
 };
 $settings = static function (string $key, array $fields = []) use ($staffPage, $panel, $action, $server): void {
@@ -120,9 +119,7 @@ if ($live) {
     ]]]]);
     $staffPage($panel['tlds'])->callAction('sync_now')->assertHasNoActionErrors();
 } else {
-    foreach (['processing', 'renewal'] as $key) {
-        $settings($key);
-    }
+    $settings('processing');
 }
 $tick();
 $tick();
@@ -139,10 +136,7 @@ $publish = static function () use ($staffPage, $panel, $tld, $server, $live, $ti
 };
 $publish();
 if ($live) {
-    // Registrar requests first: at a Live account that switch is the approval Renewals needs.
-    foreach (['processing', 'renewal'] as $key) {
-        $settings($key);
-    }
+    $settings('processing');
 }
 $product = Product::where('slug', 'domains-enom-s'.$server->id.'-com-registration')->sole();
 

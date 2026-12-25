@@ -22,7 +22,8 @@ $states=[
     'cancelled'=>[false,fn($d)=>$table('services',$d->service_id,['status'=>'cancelled']),$required],
     'held'=>[true,fn($d,$bill,$op)=>$op->update(['state'=>'held']),$required],
     'unknown-price'=>[false,fn()=>$price(null),$required],
-    'missing-invoice'=>[false,fn()=>null,$required],
+    // No invoice, and none on its way: Registrar requests are off. One that is on its way is named in reminder-safety-test.
+    'missing-invoice'=>[false,fn()=>$orders(false),$required],
     'invalid-invoice'=>[true,fn($d,$bill)=>$table('invoice_items',(int)$bill->items()->sole()->id,['price'=>'99.00']),$required],
     'renewal-paused'=>[true,fn($d)=>$policy($d,['automatic_spend_paused'=>true]),$required],
     'payment-processing'=>[true,fn($d,$bill,$op)=>InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'processing']),$required],

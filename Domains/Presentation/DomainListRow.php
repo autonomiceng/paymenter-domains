@@ -68,7 +68,8 @@ final class DomainListRow
         return [...$cells, 'expiresLabel' => DomainPage::expiryLabel($day === null ? null : $s->daysLeft), 'expiresText' => $expires['value'] ?? null, 'invoice' => $invoice,
             'expires' => match (true) { $expires['missing'] => CustomerValues::unread($expires['cause'], $expires['calm'] ?? false), isset($expires['value']) || $day === null => null, default => Value::fact($day, $expires['note']) },
             'fix' => $expires['missing'] ? ($expires['fix'] ?? null) : null,
-            'renew' => $renewal['value'] === '' ? null : Value::plain($renewal['value'] === 'Off' ? Plain::Off : Plain::On, $invoice === null && $renewal['note'] && !($renewal['at'] ?? null) ? $renewal['note'] : null),
+            // A paused renewal reads as on the domain page. It is no missing invoice, so it asks for nothing.
+            'renew' => $s->renewalInvoicePaused ? Value::state(State::Paused, Reader::Customer, RenewalPayment::PAUSED) : ($renewal['value'] === '' ? null : Value::plain($renewal['value'] === 'Off' ? Plain::Off : Plain::On, $invoice === null && $renewal['note'] && !($renewal['at'] ?? null) ? $renewal['note'] : null)),
             'invoiceFix' => $invoice && $renewal['invoiceMissing'] && ($renewal['invoiceFix']['url'] ?? null) ? $renewal['invoiceFix'] : null,
             'renewAt' => $invoice === null && ($renewal['at'] ?? null) ? ['note' => $renewal['note'], 'at' => $renewal['at']] : null];
     }
