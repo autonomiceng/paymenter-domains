@@ -4,10 +4,11 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Accounts;
 use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Renewal\BillingCalendar};
 use App\Models\{Invoice,ServiceCancellation};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\DomainStateInputs;
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price,Tld};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalReplacements;
-use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling,NoInvoice,RenewalCycles,RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling,NoInvoice,RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{PriceCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeCancellation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
@@ -21,13 +22,14 @@ final class BalanceForecast
         try{$binding=$catalogue?AccountBindings::binding($account):null;}catch(\Throwable){$binding=null;}
         Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
             ->whereIn('status',Domain::REGISTERED)->with(['service','operations'=>fn($q)=>$q->where('action','renew')
-                ->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->with('item')])->chunkById(500,function($domains)use($now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
+                ->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->with('item')])->chunkById(500,function($domains)use($account,$catalogue,$now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
             $serviceIds=$domains->pluck('service_id')->all();
             $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$serviceIds)->get(),$serviceIds,true)->groupBy('service_id');
             $invoices=Invoice::whereKey($domains->flatMap(fn($d)=>$d->operations->pluck('invoice_id'))->filter()->unique())->get()->keyBy('id');
             // The chunk's renewal seals, replies and observations come from two reads; no read per renewal.
             // A renewal whose evidence no longer decrypts is left out: it is never proved unsent, so it isn't open below.
             $attempts = RenewalAttempt::loaded($domains->flatMap->operations);
+            $unissued=[];$cycles=collect();
             foreach($domains as $d){
                 if(!$d->billing_managed||!$d->service||$d->service->status!=='active'){continue;}
                 $policy=RenewalStop::policy($d);if($policy===null){$unknown++;$count++;$unreadable++;continue;}
@@ -50,18 +52,25 @@ final class BalanceForecast
                     }
                     continue;
                 }
-                if(RenewalStop::stopped($stop)){continue;}
                 $expiry=$d->provider_expires_at?->format('Y-m-d');
-                $cycle=$ops->filter(fn($o)=>$o->base_expires_at?->format('Y-m-d')===$expiry);
-                $owned=$cycle->contains(fn($o)=>rescue(fn()=>!RenewalCycles::replacementCandidate($o,$d),true,false));
+                $within=self::withinWindow($timing&&$expiry?BillingCalendar::dates($d->provider_expires_at,...$timing)['due']:null,$expiry,$now);
+                if($within===false){continue;}
+                $unissued[$d->id]=[$d,$stop,$within];
+                if($cycle=$ops->filter(fn($o)=>$o->base_expires_at?->format('Y-m-d')===$expiry)->sortBy('id')->last()){$cycles[$d->id]=$cycle;}
+            }
+            $held=array_map(fn($row)=>$row[0],$unissued);
+            $unissued=array_diff_key($unissued,DomainStateInputs::ownedCycles($held,array_column(array_column($held,'service'),null,'id'),$cycles));
+            if(!$unissued){return;}
+            // The rows billing's own checks need for the rest, read once for the chunk.
+            $endings=array_values(array_unique(array_map(fn($row)=>$row[0]->tld,$unissued)));$terms=$catalogue?->batch();
+            $tlds=Tld::where('server_id',$account->server_id)->whereIn('tld',$endings)->get()->keyBy('tld');
+            $prices=Price::where(['server_id'=>$account->server_id,'action'=>'renew'])->whereIn('tld',$endings)->get()->groupBy('tld');
+            foreach($unissued as $id=>[$d,$stop,$within]){
                 // A paused account still needs the balance once its invoices resume, so it counts as sending.
-                $next=DomainBilling::nextInvoice($d,$owned,false,true,$timing,$now);
+                $next=DomainBilling::nextInvoice([...$stop,'account'=>$account,'catalogue'=>$terms,'tld'=>$tlds->get($d->tld),'prices'=>$prices->get($d->tld,[])],false,true,$timing,$now);
                 // From its due day billing replaces no closed renewal. One never issued may still be ordered, so it counts as due now.
-                if($next->none===NoInvoice::Owned||$next->none===NoInvoice::Late&&$cycle->isNotEmpty()){continue;}
-                $within=self::withinWindow($next->dates['due']??null,$expiry,$now);
-                if($within===null){$unknown++;$count++;continue;}
-                if(!$within){continue;}
-                $count++;$priced[]=[$d->tld,1];
+                if(in_array($next->none,[NoInvoice::Off,NoInvoice::Refused],true)||$next->none===NoInvoice::Late&&isset($cycles[$id])){continue;}
+                $count++;if($within===null){$unknown++;}else{$priced[]=[$d->tld,1];}
             }
         });
         // Only the endings of due renewals need a cost; the account may offer hundreds more.

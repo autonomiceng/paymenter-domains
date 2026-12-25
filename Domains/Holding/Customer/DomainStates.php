@@ -73,7 +73,7 @@ final class DomainStates
         $status = $policy === null ? ['needs_review', null] : OwnedDomains::orderStatus(self::managed($d, $op, $daysLeft), $d, $order);
         $renewal = $policy !== null && $d->status === 'active' ? ($off ? 'Off' : 'On') : '';
         $cycle = self::readCycle($d, $in, $now);
-        $next = DomainBilling::nextInvoice($d, isset($cycle['current']), $off, self::invoicesScheduled($d), $in->timing(), $now);
+        $next = DomainBilling::nextInvoice($stops, $in->owned($d), self::invoicesScheduled($d), $in->timing(), $now);
         $imported = $d->provenance === 'adopted' && $renewal === 'On' && $d->provider_expires_at !== null && in_array($next->none, [NoInvoice::Undated, NoInvoice::Late], true);
         return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $next, $imported, $daysLeft, self::renewalInvoice($d, $in, $now, $cycle));
     }
@@ -137,9 +137,9 @@ final class DomainStates
         $check = $in->check($cycle);
         $review = ['status' => 'review', ...(($check['tone'] ?? null) === 'prog' ? ['check' => $check] : [])];
         $receiptRetired = RenewalCycles::receiptRetired($cycle);
-        if (RenewalCycles::replacementCandidate($cycle, $d) && (!$receiptRetired || !$in->unproven($d))) {
+        if (RenewalCycles::replacementCandidate($cycle, $d) && (!$receiptRetired || !$in->owned($d))) {
             // A retired or refunded invoice permits a replacement only when billing's proof holds.
-            if ($in->unproven($d)) { return ['current' => ['status' => 'review']]; }
+            if ($in->owned($d)) { return ['current' => ['status' => 'review']]; }
             if ($cycle->safe_code === 'renewal_cancelled_unpaid') { return ['retained' => RenewalCycles::closedEarly($cycle) ? null : ['status' => 'cancelled']]; }
             $returned = RenewalCycles::lateNote($cycle, settled: true, moneyFor: $in->money());
             return ['retained' => $returned !== null ? ['status' => 'returned', 'note' => $returned] : ($receiptRetired ? null : ['status' => 'review'])];

@@ -28,6 +28,23 @@ same(true,\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::rec
 $clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');expect($reminders->remind($d->id),'The month-out notice goes out');
 same([$d->domain,\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-09-27')],[($mail=Mail::queued(DomainNotice::class)->last())->data['domain'],$mail->data['invoice_on']],'It names the replacement invoice day');
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->whereIn('code',['invalid_invoice','held_obligation','missing_obligation'])->count(),'No staff alert for a renewal billing replaces');
+// The registrar turned the one-year renewal off: billing issues nothing, so the notice names no day and the forecast leaves it out.
+[$d]=$make(placeholderComFixtureName('annual-disabled-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
+$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole();$rate=DB::table('domains_prices')->where(['server_id'=>$d->server_id,'tld'=>$d->tld,'action'=>'renew','term'=>1]);$onSale=(array)$rate->first(['cost_enabled','wholesale']);
+$counted=static fn():int=>array_sum(array_map(static function(bool $managed)use($account,$clock,$caps,$d):int {
+    DB::table('domains_domains')->where('id',$d->id)->update(['billing_managed'=>$managed]);
+    return ($managed?1:-1)*\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceForecast::for($account,$clock->now(),$caps)['count'];
+},[false,true]));
+$plan=static function()use($d,$caps,$clock,$bindings):array {
+    $alerts=[];$notice=DB::transaction(function()use($d,$caps,$clock,$bindings,&$alerts):?array {
+        return \Paymenter\Extensions\Servers\Domains\Renewal\Reminders\RenewalReminders::plan(\Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks::take($d->fresh(),catalogue:$caps),ReminderSchedules::read(),$clock->now(),$alerts,$bindings);});
+    return [$notice['data']['invoice_on'],$notice['data']['plain']??false,$notice['data']['paused']??false];
+};
+same([1,[\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-09-27'),false,false]],[$counted(),$plan()],'Fixture: a renewal on sale is forecast and its invoice day promised');
+$rate->update(['cost_enabled'=>false,'wholesale'=>null]);
+same([0,[null,true,false]],[$counted(),$plan()],'A renewal billing will not issue is neither forecast nor promised');
+$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');same(null,$billing->invoice($d->id),'Billing issues none on its day');
+$rate->update($onSale);
 // While we hold renewal invoices for the registrar account, the notice promises none and says what the domain page says.
 [$d]=$make(placeholderComFixtureName('held-invoices-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
 config(['domains.enom_identity.environment'=>'live']);
@@ -35,6 +52,10 @@ same(true,\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::ho
 expect($reminders->remind($d->id),'The required notice still goes out');
 $heldMail=Mail::queued(DomainNotice::class)->last();same([$d->domain,null,true],[$heldMail->data['domain'],$heldMail->data['invoice_on'],$heldMail->data['paused']??false],'Held renewal invoices are not promised');
 expect(str_contains($heldMail->render(),\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::PAUSED),'The mail says what the domain page says');
+// Staff get the missing invoice alert from the day it would have been issued, and it stays open.
+$missing=static function(string $day)use($clock,$reminders,$d):int {$clock->instant=new DateTimeImmutable($day.'T12:00:00Z');$reminders->remind($d->id);
+    return DB::table('domains_obligation_alerts')->where(['domain_id'=>$d->id,'code'=>'missing_obligation'])->whereNull('resolved_at')->count();};
+same([0,0,1,1],array_map($missing,['2027-09-18','2027-09-21','2027-09-27','2027-10-01']),'The alert opens on the issue day and stays open');
 config(['domains.enom_identity.environment'=>null]);
 [$d]=$make(placeholderComFixtureName('renewal-off-placeholder.com'),false);ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Synthetic request']);
 $cancelCounts=[App\Models\Invoice::count(),Paymenter\Extensions\Servers\Domains\Models\Operation::count()];

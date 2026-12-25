@@ -119,6 +119,6 @@ same([true,null],[str_contains((string)$statusOf(placeholderComFixtureName('canc
 $shown=static fn(DOMXPath $list)=>array_map(static fn($row)=>[$norm($list->query('td[1]/a',$row)->item(0)),$norm($list->query('td[@data-label="Status"]',$row)->item(0))],iterator_to_array($list->query('//tbody/tr')));
 $whole=$shown($orders);$damaged=$d->fresh();
 $clone('domains_operations',$op->id,['operation_key'=>RenewalCycles::key($damaged),'invoice_id'=>null,'invoice_item_id'=>null,'action'=>'renew','state'=>'rejected','safe_code'=>FundsWaits::RENEWAL_CLOSED,'policy'=>'unreadable']);
-$inputs=DomainStateInputs::one($damaged);same([true,'review'],[$inputs->unproven($damaged),DomainStates::project($damaged,$inputs,$clock->now())->cycle['status']??null],'Its renewal is under review');
+$inputs=DomainStateInputs::one($damaged);same([true,'review'],[$inputs->owned($damaged),DomainStates::project($damaged,$inputs,$clock->now())->cycle['status']??null],'Its renewal is under review');
 same($whole,$shown($render()[0]),'Every domain still shows');
 echo "Client Domains list: Renewal on every state and a fixed query count passed.\n";$nativeSuccessful=true;

@@ -112,6 +112,8 @@ final class Capabilities
             });
         return $out;
     }
+    /** The same view for many holdings in one pass. The active catalogue is checked once, here. */
+    public function batch(): self { ($this->authorize)(); return new self($this->ports, $this->clock, static fn () => null); }
     /** Already locked holding/adoption snapshot. No policy/account/TLD query is allowed here. */
     public function holding(AccountBinding $b, Tld $t, iterable $prices): array
     {

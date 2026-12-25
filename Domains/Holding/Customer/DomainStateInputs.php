@@ -26,8 +26,8 @@ final class DomainStateInputs
 {
     private Collection $acquisitions, $cycles, $invoices, $items, $transactions, $cancel, $servers, $accounts;
     private ?array $timing = null;
-    /** Domain ids whose retired renewal cycle fails billing's replacement proof. */
-    private array $unproven = [];
+    /** @var array<int,true> ownedCycles() of these domains. */
+    private array $owned = [];
     /** Invoice IDs with a recorded or processing payment. */
     private array $paying = [], $latestAttempts = [];
     /** @var array<int,RenewalAttempt> The current cycles' attempt facts by operation id, read once. */
@@ -91,35 +91,37 @@ final class DomainStateInputs
         // One read of the current cycles' attempt facts serves every registrar check line on the page.
         $in->renewals = RenewalAttempt::loaded($in->cycles);
         $in->accounts = Account::whereIn('server_id', $in->servers->keys())->get()->groupBy('server_id');
-        $in->prove();
+        $in->owned = self::ownedCycles($domains, $services, $in->cycles);
         return $in;
     }
-    /** A retired or refunded cycle permits a replacement only when billing's proof holds over every request in the generation. */
-    private function prove(): void
+    /** Domain ids whose renewal for this expiry billing won't replace. A retired or refunded one permits a replacement only when billing's proof holds over every request in the generation.
+     * @param array<int,Domain> $domains id => domain  @param array<int,\App\Models\Service> $services id => service  @param Collection<int,Operation> $cycles domain id => newest renewal for this expiry  @return array<int,true> */
+    public static function ownedCycles(array $domains, array $services, Collection $cycles): array
     {
-        $retired = $this->cycles->filter(function ($op): bool {
-            if (!isset($this->domains[$op->domain_id])) { return false; }
+        $owned = [];
+        $retired = $cycles->filter(function ($op, $id) use ($domains, &$owned): bool {
             // One request that can't be read puts only its own domain under review, never the whole list.
-            try { return RenewalCycles::replacementCandidate($op, $this->domains[$op->domain_id]); }
-            catch (DecryptException) { $this->unproven[$op->domain_id] = true; return false; }
+            try { if (RenewalCycles::replacementCandidate($op, $domains[$id])) { return true; } } catch (DecryptException) {}
+            $owned[$id] = true; return false;
         });
-        if ($retired->isEmpty()) { return; }
-        $credits = Credit::whereIn('user_id', array_map(fn ($d) => $d->user_id, $this->domains))->where('currency_code', 'USD')->get()->keyBy('user_id');
+        if ($retired->isEmpty()) { return $owned; }
+        $credits = Credit::whereIn('user_id', array_map(fn ($d) => $d->user_id, $domains))->where('currency_code', 'USD')->get()->keyBy('user_id');
         $ids = $retired->keys()->all();
         try {
             // Keep date validation in the shared proof; the writer computes the replacement number under locks.
-            Operation::where('action', 'renew')->whereIn('domain_id', $ids)->chunkById(100, function ($ops) use ($credits): void {
+            Operation::where('action', 'renew')->whereIn('domain_id', $ids)->chunkById(100, function ($ops) use ($credits, $domains, $services, &$owned): void {
                 $invoices = $ops->pluck('invoice_id')->filter()->all();
                 $chunk = ['invoices' => Invoice::whereIn('id', $invoices)->get()->keyBy('id'), 'items' => InvoiceItem::whereIn('invoice_id', $invoices)->get(),
                     'transactions' => InvoiceTransaction::whereIn('invoice_id', $invoices)->get()];
                 foreach ($ops->groupBy('domain_id') as $id => $group) {
-                    $d = $this->domains[$id]; $group = $group->filter(fn ($op) => (int) $op->authority_generation === (int) $d->authority_generation)->values();
-                    if ($group->isEmpty() || isset($this->unproven[$id])) { continue; }
-                    try { RenewalCycles::next(self::slice($d, $this->service($d), $group, $chunk) + ['credit' => $credits->get($d->user_id)]); }
-                    catch (\Throwable) { $this->unproven[$id] = true; }
+                    $d = $domains[$id]; $group = $group->filter(fn ($op) => (int) $op->authority_generation === (int) $d->authority_generation)->values();
+                    if ($group->isEmpty() || isset($owned[$id])) { continue; }
+                    try { RenewalCycles::next(self::slice($d, $services[$d->service_id] ?? null, $group, $chunk) + ['credit' => $credits->get($d->user_id)]); }
+                    catch (\Throwable) { $owned[$id] = true; }
                 }
             });
-        } catch (\Throwable) { $this->unproven += array_fill_keys($ids, true); }
+        } catch (\Throwable) { $owned += array_fill_keys($ids, true); }
+        return $owned;
     }
     public function acquisition(Domain $d): ?Operation
     { return OwnedDomains::acquisition(collect(array_filter([$this->acquisitions->get($d->id)])), $d); }
@@ -171,7 +173,7 @@ final class DomainStateInputs
     }
     public function service(Domain $d): ?\App\Models\Service { return $this->services[$d->service_id] ?? null; }
     public function cycle(Domain $d): ?Operation { return $this->cycles->get($d->id); }
-    public function unproven(Domain $d): bool { return isset($this->unproven[$d->id]); }
+    public function owned(Domain $d): bool { return isset($this->owned[$d->id]); }
     /** A cancellation or native intent stops the service. */
     public function stopped(Domain $d): bool { return $this->cancel->contains('service_id', $d->service_id); }
     /** The RenewalStop read ledger. */

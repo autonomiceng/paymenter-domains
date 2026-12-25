@@ -77,9 +77,9 @@ final class RenewalReminders
         if($retired){$alert('renewal_unpaid');}
         $ops=self::renewals($l);$op=$ops->last();$renewOn=!RenewalStop::stopped($l);
         $rate=$l['prices']->where('term',1)->where('currency','USD')->where('account_fingerprint',$d->account_fingerprint)->first();
-        $unknown=false;$complimentary=$d->price_mode==='complimentary';
+        $complimentary=$d->price_mode==='complimentary';
         $retail = isset($l['offer']) ? $l['offer']['retail']?->retail : OfferState::money($l['tld']->catalogue_retained_annual_retail, 2);
-        if($retail===null||PricingRule::minor($retail)<=0){$alert('unknown_price');$unknown=true;}
+        if($retail===null||PricingRule::minor($retail)<=0){$alert('unknown_price');}
         if(isset($l['offer']) ? $l['offer']['cost'] === null : (!$rate||$rate->wholesale===null||!$rate->fresh_until||!$rate->observed_at||$rate->observed_at>$now)){$alert('unknown_cost');}
         if($op&&in_array($op->state,['held','uncertain'],true)){$alert('held_obligation',(int)$op->id);}
         if($days<0||($op&&in_array($op->state,['held','uncertain','queued','pending','succeeded'],true))){return null;}
@@ -87,11 +87,10 @@ final class RenewalReminders
         // Billing refuses an unproven import, so the missing invoice is expected: staff see why instead.
         $unproven=AdoptionRenewalEligibility::unproven($d);
         if(!$op&&$renewOn){
-            try{$next=DomainBilling::nextInvoice($d,false,false,DomainBilling::sendsInvoices(RenewalBillingSettings::enabled($settings),$l['account']),BillingCalendar::timing(),$now);}
+            try{$next=DomainBilling::nextInvoice($l,false,DomainBilling::sendsInvoices(RenewalBillingSettings::enabled($settings),$l['account']),BillingCalendar::timing(),$now,$bindings);}
             catch(\Throwable){$alert('reminder_failed');return null;}
             if(BillingCalendar::reached($next->dates[$complimentary?'due':'issue'],$utc)){if(!$retired){$alert($unproven?'imported_renewal_unproven':($complimentary?'missing_execution':'missing_obligation'));}return null;}}
         if($unproven&&$complimentary){return null;}
-        if($unknown&&!$op&&$renewOn&&!$complimentary){return null;}
         if(($offset=self::offset($schedule,$days))===null){return null;}
         $data=['complimentary'=>$complimentary&&$renewOn,'can_turn_on'=>RenewalStop::offReason($l)==='owner'&&OwnerAutoRenew::available($l)];
         if($op){
@@ -107,11 +106,9 @@ final class RenewalReminders
                 'due'=>StaffTime::day($invoice->due_at),'overdue'=>BillingCalendar::passed($invoice->due_at->format('Y-m-d'),$utc),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif($renewOn&&!$complimentary){
             if($offset!==30){return null;}
-            // Billing must be able to issue it: the saved billing anchor, the account and holding, and a cycle a new invoice may own.
-            try{if(($d->renewal_policy['billing_anchor']['expiry']??null)!==$expiry){throw new \DomainException('Billing anchor changed.');}
-                DomainBilling::requireAuthority($l,$bindings);RenewalCycles::next($l);
-            }catch(\Throwable){$alert($unproven?'imported_renewal_unproven':'missing_obligation');return null;}
-            if($next->none===NoInvoice::Paused){$alert('missing_obligation');$data=['plain'=>true,'paused'=>true];}
+            // Without an invoice to promise, the plain notice goes out. Staff get the alert once its issue day is here.
+            if($next->none===NoInvoice::Paused){$data=['plain'=>true,'paused'=>true];}
+            elseif($next->none!==null){return null;}
             else{$data['invoice_on']=StaffTime::day($next->dates['issue']);}
         }
         if($complimentary&&$renewOn&&$offset!==30){return null;}

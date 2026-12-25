@@ -11,6 +11,8 @@ enum NoInvoice
     case Off;
     /** The expiry or the site's invoice days can't be read. */
     case Undated;
+    /** One of billing's own checks refuses it (DomainBilling::refuses). */
+    case Refused;
     /** The day the invoice would be due is here. Scheduled billing issues none from then on. */
     case Late;
     /** Renewal invoices don't go out on this registrar account now. */

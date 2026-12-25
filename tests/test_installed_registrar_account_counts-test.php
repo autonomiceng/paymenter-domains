@@ -152,7 +152,7 @@ foreach(['unobserved','stale','disabled'] as $case){
     if($case==='disabled'){$cost['enabled']=false;$cost['total']=null;}
     $renewPrice->update([...costColumns($case==='unobserved'?null:json_encode($cost))]);
     $forecast=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\BalanceForecast::for($account,$now,$caps);
-    same(1,$forecast['unpriced'],'Each observation case leaves one dated renewal unpriced');
+    same($case==='disabled'?0:1,$forecast['unpriced'],'A dated renewal without a current cost is unpriced; one the registrar turned off is no renewal');
     $missing=$case==='unobserved'?['com'=>1]:[];
     same($missing,$forecast['unobserved']??[],'Forecast distinguishes '.$case.' annual renewal observations');
     $gap=RegistrarFacts::readGap('1 renewal',['state'=>'ready','succeeded_at'=>$now->getTimestamp(),'remaining'=>0],$now->getTimestamp(),$missing);

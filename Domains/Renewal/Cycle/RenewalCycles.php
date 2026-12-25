@@ -325,7 +325,7 @@ final readonly class RenewalCycles
                 return $existing;
             }
             if(RenewalStop::stopped($l)){throw new \DomainException('Future renewals are stopped for this domain.');}
-            $terms = DomainBilling::renewalTerms($l, $this->clock);
+            $terms = DomainBilling::renewalTerms($l, $this->clock->now());
             TermSupport::cap($terms, $years);
             $term = $terms[$years]['rule'];
             if ($term !== null) {
@@ -354,7 +354,7 @@ final readonly class RenewalCycles
         if (!$staff || !$staff->hasPermission('admin.domains.manage') || !$staff->hasPermission('admin.domains.fund')) { throw new \DomainException('Audited complimentary funding required.'); }
         if (!$l['domain']->provider_expires_at) { throw new \DomainException('Complimentary lifecycle unavailable.'); }
         $offered = array_map(static fn (array $t) => array_intersect_key($t, ['years' => 1, 'expiry' => 1, 'cost' => 1]),
-            array_filter(DomainBilling::renewalTerms($l, $this->clock), static fn (array $t) => $t['available']));
+            array_filter(DomainBilling::renewalTerms($l, $this->clock->now()), static fn (array $t) => $t['available']));
         return ['terms' => $offered, 'max_years' => $offered === [] ? 0 : max(array_keys($offered)),
             'horizon' => TermSupport::horizon($this->clock->now())->format('Y-m-d')];
     }

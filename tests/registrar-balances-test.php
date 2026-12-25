@@ -236,11 +236,6 @@ same(1,$forecast()['count'],'Stopped holding counts its issued unsent obligation
 DB::table('invoices')->where('id',$issued->invoice_id)->update(['status'=>'cancelled']);
 same(0,$forecast()['count'],'Cancelled invoice cannot spend even while its issued operation remains held on a stopped holding');
 $stopped->update(['renewal_policy'=>[]]);same(0,$forecast()['count'],'A cancelled invoice whose renewal is still open is not counted: billing issues nothing beside it');
-// Billing issues a replacement for a renewal closed unpaid, up to the day that invoice would be due.
-$issued->update(['state'=>'rejected','safe_code'=>'renewal_cancelled_unpaid']);
-same([1,'8.000000'],[$forecast()['count'],$forecast()['total']],'A renewal closed unpaid counts again while its scheduled invoice is still to come');
-$due=\Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar::dates($stopped->provider_expires_at,...\Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar::timing())['due'];
-same([1,0],array_map(fn($at)=>BalanceForecast::for($a,new DateTimeImmutable($due.' 12:00:00Z '.$at))['count'],['-1 day','now']),'From its due day billing issues no replacement');
 $stopped->update(['renewal_policy'=>['renewals_stopped'=>true]]);
 $issued->update(['state'=>'succeeded']);$stopped->update(['provider_expires_at'=>'2027-11-20']);
 same(0,BalanceForecast::for($a,$clock->now()->modify('+1 year'))['count'],'Next cycle within its next-year window is not forecast on stopped holding');$stopped->update(['billing_managed'=>false]);

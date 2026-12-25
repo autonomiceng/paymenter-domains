@@ -74,7 +74,7 @@ final class DomainBilling
             // Scheduled renewals stay annual; longer terms are owner requests only.
             if ($actor === null && $years !== 1) { throw new \DomainException('Scheduled renewals are annual.'); }
             $calendar = $this->requireRequest($l, $actor !== null, $years, $late !== null);
-            $terms = self::renewalTerms($l, $this->clock, $late !== null);
+            $terms = self::renewalTerms($l, $this->clock->now(), $late !== null);
             if (!$actor && !($terms[$years]['available'] ?? false)) { return null; }
             $cap = TermSupport::cap($terms, $years);
             $term = $terms[$years]['rule'];
@@ -205,13 +205,30 @@ final class DomainBilling
     }
 
     /** The next scheduled renewal invoice, or why there is none. Read-only: invoice() proves the same again under its locks.
-     * $owned: a renewal for this expiry exists that billing won't replace (RenewalCycles::replacementCandidate). $off: renewals are stopped.
-     * $sends: sendsInvoices(). $timing: the site's invoice days, null when they can't be read. $now: billing's clock, in its own time zone. */
-    public static function nextInvoice(Domain $d, bool $owned, bool $off, bool $sends, ?array $timing, \DateTimeImmutable $now): NextInvoice
+     * $l: HoldingLocks' rows, or the ones a batch read. $owned: a renewal for this expiry exists that billing won't replace (DomainStateInputs::ownedCycles for a batch).
+     * $sends: sendsInvoices(). $timing: the site's invoice days, null when they can't be read. $now: billing's clock, in its own time zone. $bindings: as in refuses(). */
+    public static function nextInvoice(array $l, bool $owned, bool $sends, ?array $timing, \DateTimeImmutable $now, ?AccountBindings $bindings = null): NextInvoice
     {
+        $d = $l['domain'];
         $dates = $timing && $d->provider_expires_at ? BillingCalendar::dates($d->provider_expires_at, ...$timing) : null;
-        return new NextInvoice($dates, match (true) { $owned => NoInvoice::Owned, $off => NoInvoice::Off, $dates === null => NoInvoice::Undated,
+        return new NextInvoice($dates, match (true) { $owned => NoInvoice::Owned,
+            RenewalStop::stopped($l) || AdoptionRenewalEligibility::unproven($d) => NoInvoice::Off, $dates === null => NoInvoice::Undated, self::refuses($l, $now, $bindings) => NoInvoice::Refused,
             BillingCalendar::reached($dates['due'], $now) => NoInvoice::Late, !$sends => NoInvoice::Paused, default => null });
+    }
+
+    /** invoice()'s own checks for a new annual renewal, on the rows the caller read. Without the catalogue rows none is asked.
+     * $bindings: $l is the whole locked holding, so its authority, its closed renewals and its price are asked too. */
+    private static function refuses(array $l, \DateTimeImmutable $now, ?AccountBindings $bindings): bool
+    {
+        if (!array_key_exists('catalogue', $l)) { return false; }
+        try {
+            if ($bindings) {
+                self::requireAuthority($l, $bindings); RenewalCycles::next($l);
+                if ($l['domain']->price_mode === 'standard') { app(NativeDomainGuard::class)->quote($l); }
+            }
+            // An expired name keeps its own answer, Late.
+            return RenewalOwnership::blocked($l['domain']) || !(self::renewalTerms($l, $now, self::expired($l['domain'], $now))[1]['available'] ?? false);
+        } catch (\Throwable) { return true; }
     }
 
     /** Whether new renewal invoices go out on this registrar account. $switch: its Renewals switch, or the site's rule for an owner's early one.
@@ -272,7 +289,7 @@ final class DomainBilling
         RenewalCycles::next($l);
         $late = self::late($l, $this->clock);
         $this->requireRequest($l, true, $late ? 1 : null, $late);
-        $support = self::renewalTerms($l, $this->clock, $late);
+        $support = self::renewalTerms($l, $this->clock->now(), $late);
         if ($late) { return ['terms' => ($support[1]['available'] ?? false) ? [1] : [], 'order_by' => null, 'late' => true]; }
         $annual = $l['domain']->price_mode==='complimentary'?'0.00':$this->native->quote($l)['annual_gross'];
         $terms = array_keys(array_filter($support, static fn (array $term) => $term['available']));
@@ -287,14 +304,14 @@ final class DomainBilling
     }
 
     /** Renewal years for the locked holding, none after its last day unless the caller holds a late quote. Without a catalogue offer, only annual renewal is supported. */
-    public static function renewalTerms(array $l, Clock $clock, bool $late = false): array
+    public static function renewalTerms(array $l, \DateTimeImmutable $now, bool $late = false): array
     {
         $d = $l['domain'];
         if (RenewalRedemption::current($d)) { throw new RenewalRefused(RenewalCode::Restore); }
-        if (!TermSupport::annualBilling($d->tld) || BillingCalendar::passed(BillingCalendar::lastDay($d, $clock->now()->getTimezone()), $clock->now()) && !$late) { return []; }
+        if (!TermSupport::annualBilling($d->tld) || BillingCalendar::passed(BillingCalendar::lastDay($d, $now->getTimezone()), $now) && !$late) { return []; }
         if (AdoptionRenewalEligibility::unproven($d)) { return []; }
         $terms = $l['catalogue']?->renewalTerms(AccountBindings::binding($l['account']), $l['tld'], $l['prices'], $d->provider_expires_at)
-            ?? TermSupport::renewal(null, null, $d->provider_expires_at, $clock->now());
+            ?? TermSupport::renewal(null, null, $d->provider_expires_at, $now);
         return AdoptionRenewalEligibility::annualOnly($d) ? array_intersect_key($terms, [1=>true]) : $terms;
     }
 

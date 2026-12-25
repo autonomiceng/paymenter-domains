@@ -11,5 +11,5 @@ final readonly class NextInvoice
     public function __construct(public ?array $dates, public ?NoInvoice $none) {}
     /** Its issue day passed and it was not issued, though renewals are on. */
     public function missing(\DateTimeImmutable $now): bool
-    { return in_array($this->none, [null, NoInvoice::Paused, NoInvoice::Late], true) && BillingCalendar::passed($this->dates['issue'], $now); }
+    { return !in_array($this->none, [NoInvoice::Owned, NoInvoice::Off, NoInvoice::Undated], true) && BillingCalendar::passed($this->dates['issue'], $now); }
 }
