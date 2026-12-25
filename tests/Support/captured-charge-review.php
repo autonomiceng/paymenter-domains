@@ -45,7 +45,7 @@ $staff = staffUser($rights);
 $role = $staff->role;
 $chargeCases = ['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['16.00', 'actual_cost_overrun']];
 $cases = [];
-foreach ($capturedCase === 'captured' ? $chargeCases : [] as $case => [$limit, $reason]) {
+foreach ($chargeCases as $case => [$limit, $reason]) {
     $cases[$case] = static function () use ($case, $limit, $reason, $bindings, $clock, $makeRenewal, $cycles, $review,
         $staff, $state, $compose, $renewBindings, $renewalRuntime, $role, $rights): void {
         app()->instance(AccountBindings::class, $bindings);
@@ -285,7 +285,6 @@ foreach ($capturedCase === 'captured' ? $chargeCases : [] as $case => [$limit, $
     };
 }
 $accept=static fn($binding)=>HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,9*86400,'enom_renewal_v1'));
-if ($capturedCase === 'history') {
 $cases['current-history'] = static function () use ($bindings, $clock, $makeRenewal, $cycles, $review, $staff, $state,
     $compose, $renewBindings, $renewalRuntime, $accept): void {
 // Accepted renewal history can prove a captured charge after a lost reply. Eligibility and approval accept it alike, with no other send.
@@ -340,12 +339,8 @@ Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->asse
 same([$rawProof,'uncertain',true],[[renewalRecord($fresh),$fresh->getRawOriginal('cost')],$fresh->state,$d->fresh()->renewal_policy['automatic_spend_paused']],'Expired history keeps the frozen proof, cost, hold and spending pause');
 same($writes,$state->writes,'Expired history sends nothing');DB::transaction(fn()=>HistoryAcceptances::revokeLocked($b,Action::Renew));$clock->instant=$clockBefore;
 };
-}
-if ($cases) {
-    nativeFixtureCases($cases, compact('bindings', 'clock', 'state', 'cycles', 'staff', 'role'));
-}
-
-if($capturedCase==='controls'){
+$cases['controls'] = static function () use ($bindings, $clock, $makeRenewal, $cycles, $review, $staff, $state,
+    $compose, $renewBindings): void {
 // Ordinary exact-charge paid completion still uses its frozen two-year total and no staff approval.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
 [$paid,$d,$b,$invoice]=$makeRenewal(placeholderComFixtureName('captured-paid-control-placeholder.com'),true,2,beforeBill:$review);
@@ -379,5 +374,6 @@ DB::listen(static function($query)use(&$armed,$lagged):void{
 $completion->run($lagged->id);
 same(['succeeded','checked'],[$lagged->fresh()->state,$lagged->fresh()->policy['status_check']['outcome']],'A late renewal check keeps the completed result');
 DB::transaction(fn()=>HistoryAcceptances::revokeLocked($b,Action::Renew));
-}
+};
+nativeFixtureCases($cases, compact('bindings', 'clock', 'state', 'cycles', 'staff', 'role'));
 echo "Native captured-charge observation and audited approval passed\n";$nativeSuccessful=true;
