@@ -26,7 +26,7 @@ use Paymenter\Extensions\Servers\Domains\{Staff\Access\Staff, Holding\Identity\H
 use Paymenter\Extensions\Servers\Domains\Data\ResultReason;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
-    CapturedChargeReview, OperationTerminalProof, RegistrarAnswers, RegistrarCheck,
+    CapturedChargeReview, OperationTerminalProof, RegistrarAnswers, RegistrarCheck, SavedCheck, SavedReconciliation,
 };
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalDecision, RenewalRepeatWait, RenewalReplacements, RenewalRetries};
@@ -178,7 +178,7 @@ final class RequestFacts
                 $out['refund_sub']='Nothing left to return.';
             }
             if ($op->action==='transfer' && $closed
-                && ($op->safe_code==='transfer_provider_rejected' || ($p['reconciliation']['transfer_status']??null)==='rejected')) {
+                && ($op->safe_code==='transfer_provider_rejected' || SavedReconciliation::transferStatus($op)==='rejected')) {
                 $out['registrar_refund']='If '.($who=PaidUncertainty::registrar($op)).' charged for this transfer, ask '.$who.' support for a refund.';
             }
             // Completed, Failed and Cancelled requests are final, so a lost send response no longer leaves the result unconfirmed.
@@ -462,9 +462,8 @@ final class RequestFacts
     {
         if($op->action!=='register' || $op->state!=='succeeded' || $op->safe_code!=='registration_correction_required'){return false;}
         try{
-            $reconciliation=$op->policy['reconciliation']??[];
-            return ($reconciliation['staff_alert']??null)===false && ($reconciliation['reason']??null)==='correction_required'
-                && RegistrationDns::corrections($op,$reconciliation['observed_corrections']??[])===['nameservers'] && $op->domain!==null;
+            return SavedReconciliation::alertCleared($op) && SavedReconciliation::reason($op)==='correction_required'
+                && RegistrationDns::corrections($op,SavedReconciliation::observedCorrections($op))===['nameservers'] && $op->domain!==null;
         }catch(\Exception){return false;}
     }
     /** History records the final result. The head and the invoice already show a payment wait. */
@@ -499,9 +498,8 @@ final class RequestFacts
                 'fallback'=>$cause.', so '.($fix??'ask billing staff to review payments and confirm the domain or cancel and refund the order').'.',
                 'action'=>RequestOffers::relevant('release',$op)?'release':null];
         }
-        $savedCheck = $op->policy['status_check'] ?? [];
-        if ((($savedCheck['reason'] ?? null) === RegistrarCheck::ADOPTION_REFUSED
-                || (($savedCheck['outcome'] ?? null) === 'awaiting_answer' && in_array($op->action, ['register', 'transfer'], true)))
+        if ((SavedCheck::adoptionRefused($op)
+                || (SavedCheck::outcome($op) === 'awaiting_answer' && in_array($op->action, ['register', 'transfer'], true)))
             && (($check = RegistrarCheck::status($op))['reason'] ?? null) === RegistrarCheck::ADOPTION_REFUSED) {
             return ['title' => 'Paymenter could not verify the saved attempt, so check the original order with the registrar.', 'tone' => 'warning'];
         }
@@ -524,7 +522,7 @@ final class RequestFacts
         }
         $correction=RegistrarAnswers::correction($op);
         if ($op->action==='transfer' && ($correction || $op->safe_code==='transfer_provider_rejected' && $op->state==='rejected'
-            || ($op->policy['reconciliation']['reason']??null)==='transfer_rejection_unreconciled')) {
+            || SavedReconciliation::reason($op)==='transfer_rejection_unreconciled')) {
             $who=PaidUncertainty::registrar($op);
             return ['primary'=>'enom_answer','title'=>'Ask '.$who.' to confirm its reported rejection is final and give the '.($correction?'updated ':'').'charge and refund.','tone'=>'warning','link'=>'registrars',
                 'fallback'=>TransferRejections::eligible($op)
@@ -551,11 +549,11 @@ final class RequestFacts
         if (isset($facts['cutoff'])) { return $op->funding_basis==='complimentary'?['title'=>$op->action==='renew'?'It’s too late to send this renewal, so it closes automatically.':'The auth code deadline passed, so the order closes automatically.','tone'=>'warning']
             :['title'=>$facts['cutoff'],'tone'=>'warning','action'=>'refund','fallback'=>$op->action==='renew'?'It’s too late to send this renewal, so ask billing staff to cancel and refund.':'The auth code deadline passed, so ask billing staff to cancel and refund the order.']; }
         if ($op->action==='transfer' && TransferPolling::applies($op)) {
-            $r=$op->policy['reconciliation']??[]; $delayed=TransferChecks::delayedTransfer($op);
-            $expected=TransferPolling::expected($op); $alert=($r['staff_alert']??false)&&!$expected;
-            if ($delayed || $alert || $expected || ($r['manual_check']??false) || ($r['reason']??null)==='transfer_read_deferred') {
+            $delayed=TransferChecks::delayedTransfer($op);
+            $expected=TransferPolling::expected($op); $alert=SavedReconciliation::alertsStaff($op)&&!$expected;
+            if ($delayed || $alert || $expected || SavedReconciliation::manualCheck($op) || SavedReconciliation::reason($op)==='transfer_read_deferred') {
                 return ['transfer'=>true,'action'=>$delayed||$alert?(RequestOffers::readLimit($op)?'resume_reads':'recheck'):null,
-                    'title'=>$alert&&!$delayed&&($r['reason']??null)!=='transfer_deadline_passed'?\Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::title($r['reason']??null):null];
+                    'title'=>$alert&&!$delayed&&SavedReconciliation::reason($op)!=='transfer_deadline_passed'?\Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::title(SavedReconciliation::reason($op)):null];
             }
         }
         if (isset($facts['outcome']) || isset($facts['auto_renew'])) { return PaidUncertainty::notice($op,$facts); }

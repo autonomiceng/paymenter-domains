@@ -7,6 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
  * It is the check as saved, for whichever attempt it named; RegistrarCheck::status() is the check of the current attempt. */
 final class SavedCheck
 {
+    /** A check of this request was saved, for any attempt. */
+    public static function exists(Operation $op): bool { return self::saved($op) !== null; }
+
     public static function outcome(Operation $op): ?string { return self::saved($op)['outcome'] ?? null; }
 
     /** The check could not tie the saved attempt to this request. */
