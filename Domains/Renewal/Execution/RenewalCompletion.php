@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffReviewRefused;
@@ -39,36 +39,7 @@ final readonly class RenewalCompletion
     private function runEntered(int $id, \DateTimeImmutable $deadline, RegistrarCheck $check, bool $staff): Operation
     {
         OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
-        $capture = $this->decide($seed, function (MoneyLockContext $locks) use ($id, $check, $staff, $deadline) {
-            $op = $locks->operation($id);
-            if (!$op || !self::eligible($op,$this->clock) || self::capturedChargeHeld($op)) { return null; }
-            // One registrar check at a time per attempt: another check (staff, cron or retry) waits while this one runs.
-            if (RenewalProof::running($op, $this->clock->now())) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return null; }
-            $l = $locks->facts();
-            $check->capture($op);
-            $financial=CapturedChargeReview::hasProof($op);
-            $policy = $op->policy; $policy['renewal_execution'] = ['staff_alert' => true, 'reason' => self::autoRenewReason($op) ?? (($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved'), 'refundable_later' => false];
-            if(!$financial){Operations::apply($op, Operations::worker($op) !== null ? OperationEvent::Review : OperationEvent::Note, ['policy' => $policy]);}
-            try {
-                $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true);
-                $attempt = ReconciliationEvidence::attempt($op, $l['domain'], AccountBindings::binding($l['account']));
-                HistoryResumption::apply($op, $attempt, $this->clock->now());
-                if ($check->deferHistory($op, $attempt)) { return null; }
-                if (RegistrarCheck::lostReply($op, $attempt, $this->clock->now())) {
-                    $check->answer = RegistrarCheck::answerFacts($attempt, $attempt->windowStart);
-                    // No read can find a captured charge that history no longer covers: the audited read is used up as unavailable.
-                    if ($financial) { CapturedChargeReview::retain($op, CapturedChargeReview::reserve($op, $this->clock), null, $this->clock); return null; }
-                    // Enom can still read the domain before staff ask for a case; NameSilo waits for its answer.
-                    if (!RegistrarCheck::readBeforeAnswer($attempt->binding->registrarKey)) { return null; }
-                }
-                // Checks stop at the read limit.
-                if (($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT) { return null; }
-                $read=$financial?CapturedChargeReview::reserve($op,$this->clock):null;
-            } catch (\PDOException|RenewalBusy $e) { throw $e; } catch (\Exception) { return null; }
-            $readProof = RenewalProof::open($op, $attempt, $deadline, $this->clock);
-            $check->book($op); $op->refresh();
-            return [$attempt, $l['stampForHeldRows'](), $read, $readProof];
-        }, $staff);
+        $capture = $this->claimCheck($seed, $id, $check, $staff, $deadline);
         if (!$capture) { return Operation::findOrFail($id); }
         [$attempt, $stamp,$financialRead,$saved] = $capture; $proof = null; $matchedCharge = null; $covered = false; $autoRenewConfirmed = false; $autoRenewUnconfirmed = $needsOff = Profiles::of($attempt->binding->registrarKey)?->settlesWithAutoRenewOff === true; $scan = null; $sample = null;
         try {
@@ -156,6 +127,41 @@ final readonly class RenewalCompletion
                 if ($sample) { EnomBillZones::record($attempt->binding, $sample); }
             }
         }
+    }
+    /** Under the money locks: whether this check may run now, one at a time per attempt. It notes the hold, opens the read proof
+     * and books the check, then returns what the read needs, or null. */
+    private function claimCheck(Domain $seed, int $id, RegistrarCheck $check, bool $staff, \DateTimeImmutable $deadline): ?array
+    {
+        return $this->decide($seed, function (MoneyLockContext $locks) use ($id, $check, $staff, $deadline) {
+            $op = $locks->operation($id);
+            if (!$op || !self::eligible($op,$this->clock) || self::capturedChargeHeld($op)) { return null; }
+            // One registrar check at a time per attempt: another check (staff, cron or retry) waits while this one runs.
+            if (RenewalProof::running($op, $this->clock->now())) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return null; }
+            $l = $locks->facts();
+            $check->capture($op);
+            $financial=CapturedChargeReview::hasProof($op);
+            $policy = $op->policy; $policy['renewal_execution'] = ['staff_alert' => true, 'reason' => self::autoRenewReason($op) ?? (($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved'), 'refundable_later' => false];
+            if(!$financial){Operations::apply($op, Operations::worker($op) !== null ? OperationEvent::Review : OperationEvent::Note, ['policy' => $policy]);}
+            try {
+                $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true);
+                $attempt = ReconciliationEvidence::attempt($op, $l['domain'], AccountBindings::binding($l['account']));
+                HistoryResumption::apply($op, $attempt, $this->clock->now());
+                if ($check->deferHistory($op, $attempt)) { return null; }
+                if (RegistrarCheck::lostReply($op, $attempt, $this->clock->now())) {
+                    $check->answer = RegistrarCheck::answerFacts($attempt, $attempt->windowStart);
+                    // No read can find a captured charge that history no longer covers: the audited read is used up as unavailable.
+                    if ($financial) { CapturedChargeReview::retain($op, CapturedChargeReview::reserve($op, $this->clock), null, $this->clock); return null; }
+                    // Enom can still read the domain before staff ask for a case; NameSilo waits for its answer.
+                    if (!RegistrarCheck::readBeforeAnswer($attempt->binding->registrarKey)) { return null; }
+                }
+                // Checks stop at the read limit.
+                if (($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT) { return null; }
+                $read=$financial?CapturedChargeReview::reserve($op,$this->clock):null;
+            } catch (\PDOException|RenewalBusy $e) { throw $e; } catch (\Exception) { return null; }
+            $readProof = RenewalProof::open($op, $attempt, $deadline, $this->clock);
+            $check->book($op); $op->refresh();
+            return [$attempt, $l['stampForHeldRows'](), $read, $readProof];
+        }, $staff);
     }
     /** Contention leaves automatic work eligible for the next scan; interactive checks refuse so staff never see an unsaved read as finished. */
     private function decide($seed, \Closure $step, bool $staff): mixed
