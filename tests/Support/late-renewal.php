@@ -14,8 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewa
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalAutoPay};
 set_exception_handler(static function(Throwable $e):never{fwrite(STDERR,$e::class.': '.$e->getMessage()."\n".$e->getTraceAsString()."\n");exit(1);});
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);Mail::fake();
-$server=$product->server;$checkout=['domains.enom_identity.environment'=>null,'domains.enom_catalogue.enabled'=>false,'domains.enom_writes.renewal'=>false];
-$on=['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_test_sends_per_day'=>10000,'domains.enom_test_sends_per_minute'=>10000];
+$server=$product->server;$checkout=['domains.enom_identity.environment'=>null];
+$on=['domains.enom_identity.environment'=>'test','domains.enom_test_sends_per_day'=>10000,'domains.enom_test_sends_per_minute'=>10000];
 $lateBilling=new DomainBilling($renewBindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
 $holder=static function(string $suffix)use($makeRenewal,$checkout,$on,$clock,$cycles,$server):array{
     config($checkout);[$old,$d,$b]=$makeRenewal(placeholderComFixtureName('late-'.$suffix.'-placeholder.com'),false);

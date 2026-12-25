@@ -1,12 +1,10 @@
 # Enom TEST owner management
 
-Before extension boot, set `domains.enom_identity.environment=test`,
-`domains.enom_catalogue.enabled=true` and `domains.enom_writes.management=true`
-with strict boolean flags. Restart web and queue workers. Registration and renewal
-remain independent. The Registrars page requires the positively verified TEST account,
+Before extension boot, set `domains.enom_identity.environment=test`. Restart web
+and queue workers. The Registrars page requires the positively verified TEST account,
 processing and an audited, encrypted fingerprint/protocol-bound management review.
 Revoking that review stops new changes; retained attempts can still reconcile while
-the deployment opt-in remains on.
+the site stays in TEST identity mode.
 
 Only nameservers, registrar lock, DNS, SRV, DS and glue are composed. Complete,
 current initial inventory authorizes whole-list editors; dispatch independently

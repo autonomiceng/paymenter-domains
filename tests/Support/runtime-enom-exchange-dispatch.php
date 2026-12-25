@@ -26,7 +26,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 foreach(['register','transfer','register'] as $i=>$action){
     $clock->at=$clock->at->modify('+61 seconds');Cache::flush();
     $op=$new(placeholderComFixtureName('authenticated-'.$i.'-placeholder.com'),$action);
-    config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true]);resetWire(['reply'=>$reply]);
+    enomTestSite();resetWire(['reply'=>$reply]);
     // Reentrant workers model an overlapping delivery after sealing, before the reply. The transport turns anything thrown
     // here into a failed send, so the hook only records what it saw and the checks run after the worker returns.
     $duplicate=[];$GLOBALS['enomWire']['during']=static function(array $form)use(&$duplicate,$op,$worker,$binding,$clock,$limiter){
@@ -46,7 +46,7 @@ foreach(['register','transfer','register'] as $i=>$action){
     same(1,count($monetaryForms),'One authenticated monetary send: '.json_encode([
         'state'=>$op->fresh()->state,'safe_code'=>$op->fresh()->safe_code,'attempt'=>$op->fresh()->acquisitionAttempt()?->attempt(),
         'commands'=>array_column($GLOBALS['enomWire']['forms'],'Command'),
-        'config'=>[config('domains.enom_identity.environment'),config('domains.enom_catalogue.enabled'),config('domains.enom_writes.registration')],
+        'config'=>[config('domains.enom_identity.environment')],
     ]));
     $formsAfterDispatch = count($GLOBALS['enomWire']['forms']);
     same('pending',$op->fresh()->state,'Acknowledgement never completes acquisition');same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Actual paid operation sealed');if($action==='register'){$registered=$op->fresh();}

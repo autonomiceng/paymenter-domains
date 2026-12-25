@@ -57,9 +57,9 @@ same(true,ManagementEvidence::idle($op),'No write grant means Not sent is true')
 // The change was never sent. When the site lets changes through and the account's DNS switch is off, the request names that switch and links to Registrars.
 $acting=Illuminate\Support\Facades\Auth::user();Illuminate\Support\Facades\Auth::login(staffUser([\Paymenter\Extensions\Servers\Domains\Staff\Access\Staff::VIEW]));
 $said=static fn()=>\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::notice($op->fresh());$names=static fn(?array $notice)=>str_contains((string)($notice['title']??''),\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::SWITCHES['dns']);
-$site=['domains.enom_writes.management'=>true,'domains.enom_catalogue.enabled'=>true,'domains.enom_identity.environment'=>'test'];$was=array_map(static fn($value)=>null,$site);foreach($was as $key=>$none){$was[$key]=config($key);}
+$site=['domains.enom_identity.environment'=>'test'];$was=array_map(static fn($value)=>null,$site);foreach($was as $key=>$none){$was[$key]=config($key);}
 DB::beginTransaction();App\Models\Server::findOrFail($d->server_id)->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\EnomTestManagement::KEY)->delete();
-config(['domains.enom_writes.management'=>false]);$bySite=$said();config($site);$bySwitch=$said();config($was);DB::rollBack();$acting===null?Illuminate\Support\Facades\Auth::logout():Illuminate\Support\Facades\Auth::login($acting);
+config(['domains.enom_identity.environment'=>null]);$bySite=$said();config($site);$bySwitch=$said();config($was);DB::rollBack();$acting===null?Illuminate\Support\Facades\Auth::logout():Illuminate\Support\Facades\Auth::login($acting);
 same(['warning','registrars',true,false],[$bySwitch['tone']??null,$bySwitch['link']??null,$names($bySwitch),$names($bySite)],'An unsent change names the switch only when that switch is what stopped it');
 expect(ManagementProgress::for($d)['lock']['pending'],'Customer is promised an automatic retry');
 $before=count($state->calls);$clock->instant=$clock->now()->modify('+15 minutes');$state->fault='';

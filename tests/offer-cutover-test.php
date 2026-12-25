@@ -38,7 +38,7 @@ same([],app(Storefront::class)->endings(),'Unknown facts withdraw all installed 
 same('10.40',$prices->renewal($binding->serverId,$binding->fingerprint,'com','USD',$now)->retail,'Installed holder route keeps retained annual retail with unknown facts');
 commerceReject(fn()=>$caps->requireRenewal($binding,'com'));
 // Explicit synthetic TEST deployment gates; protocol proof is independent of new offer facts.
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true]);
+enomTestSite();
 App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key'=>EnomTestRenewal::KEY],['type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$binding->fingerprint,...EnomTestRenewal::protocol($binding)])]);
 $q=new Query($binding,['com'],'register');$revision=fn()=>$ports->readOffers($q,Context::Staff)[0]->revision;
 
@@ -127,9 +127,9 @@ same($before,$reads->calls,'Locked checkout creates no second provider read');
 // Active workers use deployed protocol policy, independent of the retired ending list.
 same(false,App\Models\Server::findOrFail($binding->serverId)->settings()->where('key','domains_catalogue_acceptance')->exists(),'B8 removes current legacy acceptance');
 same(null,Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration::localHoldReason($binding,$op),'Active worker accepts evidenced order without legacy catalogue acceptance');
-config(['domains.enom_writes.registration'=>false]);
-expect(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration::localHoldReason($binding,$op)!==null,'Removing write opt-in still holds active order');
-config(['domains.enom_writes.registration'=>true]);
+config(['domains.enom_identity.environment'=>null]);
+expect(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRegistration::localHoldReason($binding,$op)!==null,'A site outside Test mode still holds an active order');
+config(['domains.enom_identity.environment'=>'test']);
 
 $cost=DB::transaction(fn()=>$prices->current($binding->serverId,$binding->fingerprint,'com','register',3,'USD',$now,true,$tlds[0]->fresh()));same([3,'23.40','18.0000'],[$cost->term,$cost->retail,$cost->wholesale],'Locked normalized cost path preserves exact term-total evidence');
 commerceReject(fn()=>DB::transaction(fn()=>$prices->current($binding->serverId,str_repeat('f',64),'com','register',3,'USD',$now,true,$tlds[0]->fresh())));

@@ -35,13 +35,12 @@ $billingOff = static function (?App\Models\User $owner = null) use ($billing, $n
     try { $billing->invoice($next->domain_id, $owner); throw new LogicException('New invoice must refuse'); }
     catch (\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e) { same(\Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff, $e->reason, 'Site account that cannot send gets no new invoice'); }
 };
-config(['domains.enom_identity.environment' => 'test', 'domains.enom_writes.renewal' => false, 'domains.enom_catalogue.enabled' => true]); $billingOff();
-config(['domains.enom_writes.renewal' => true]); $billingOff();
+config(['domains.enom_identity.environment' => 'test']); $billingOff();
 // A TEST holding on a Live site never sends, so neither billing path may start a new invoice.
 config(['domains.enom_identity.environment' => 'live']); $setting('early_renewal', true); $billingOff(); $billingOff($user); $setting('early_renewal', false);
-config(['domains.enom_identity.environment' => null, 'domains.enom_writes.renewal' => false, 'domains.enom_catalogue.enabled' => false]);
+config(['domains.enom_identity.environment' => null]);
 $bill = $billing->invoice($next->domain_id);
-config(['domains.enom_identity.environment' => 'test']); same($bill->id, $billing->invoice($next->domain_id)->id, 'An issued invoice stays payable with the site flag off'); config(['domains.enom_identity.environment' => null]);
+config(['domains.enom_identity.environment' => 'test']); same($bill->id, $billing->invoice($next->domain_id)->id, 'An issued invoice stays payable while the account cannot send'); config(['domains.enom_identity.environment' => null]);
 $low = Operation::where('invoice_id', $bill->id)->sole();
 same('Domain renewal: billing-below-placeholder.com (1 year, Oct 18, 2027 to Oct 18, 2028)', $bill->items->sole()->description, 'Annual renewal dates');
 same('1.00', $low->amount, 'Below-cost renewal invoices without floor, subsidy or hold: '.$low->amount);

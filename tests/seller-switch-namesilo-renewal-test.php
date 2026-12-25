@@ -64,10 +64,10 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
     $observeRenewal();
     scenarioRetained($holding, static fn () => scenarioSwitch($fixturePorts, $tlds[0]->server_id));
     if ($case === 'paid') {
-        config(['domains.namesilo_test.renewal' => false]);
-        try { $billing->invoice($holding->id, $user); throw new LogicException('Renewals off must refuse a new invoice'); }
+        config(['domains.namesilo_account.environment' => 'live']);
+        try { $billing->invoice($holding->id, $user); throw new LogicException('A Test account on a Live site must refuse a new invoice'); }
         catch (Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible $e) { same(Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeReason::BillingOff, $e->reason, 'An account that cannot send renewals gets no new invoice'); }
-        config(['domains.namesilo_test.renewal' => true]);
+        config(['domains.namesilo_account.environment' => 'test']);
         // NameSilo stops at 17:00 on 16 October in Los Angeles, so nobody can order one that day: not the owner, the schedule or staff.
         $day = static fn (string $at) => new DateTimeImmutable($at, new DateTimeZone('America/Los_Angeles'));
         fixtureRules($holding->service->product->server, ['issue_days' => BillingCalendar::MIN_DUE + 1, 'due_days' => BillingCalendar::MIN_DUE]);

@@ -2,19 +2,16 @@
 
 ## Deployment settings
 
-The registration key is deployment configuration only; it has no staff toggle. The following values illustrate the
+The identity environment is deployment configuration only; it has no staff toggle. The following values illustrate the
 Laravel config shape for one isolated TEST deployment:
 
 ```yaml
 domains.enom_identity.environment: test
-domains.enom_catalogue.enabled: true
-domains.enom_writes.registration: true
 domains.enom_test_sends_per_day: 1000
 domains.enom_test_sends_per_minute: 60
 ```
 
-`domains.enom_writes.registration` must be boolean `true`, and registration stays closed unless the identity
-environment is `test` and the TEST catalogue is enabled. Set the send limits as integers (defaults `1000` in any
+Registration stays closed unless the identity environment is `test`. Set the send limits as integers (defaults `1000` in any
 24 hours and `60` per minute; `0` refuses every Enom TEST request); if a source setting is a string, cast it to an
 integer when creating Laravel config. An invalid value or unreadable count refuses requests. Each TEST login has its
 own count, which includes failed or timed-out requests as well as successful ones. This configuration never enables live registration.
@@ -36,8 +33,7 @@ endpoint. The fixture covers:
 
 - The preview-only checkout refusal while the deployment registration key is absent, including no order, invoice,
   payment or Enom request.
-- Strict boolean opt-in, TEST identity and enabled TEST catalogue requirements; live, unset,
-  other-registrar and non-boolean configurations cannot compose registration.
+- TEST identity requirement; live, unset and other-registrar configurations cannot compose registration.
 - Pure registration-only runtime construction, unchanged processing default, separate staff
   processing approval, transfer/renewal/management refusal, and zero-call page projections.
 - Counted identity, balance, catalogue, search, preflight, Purchase and captured-OrderID reads; the existing staff

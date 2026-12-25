@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
 final class EnomTestRegistration
 {
     public static function enabled(AccountBinding $binding): bool
-    { return EnomLive::enabled($binding,'registration') || (self::deploymentEnabled() && TestCatalogue::testDeployment($binding) && TestCatalogue::enabled($binding)); }
+    { return EnomLive::enabled($binding,'registration') || TestCatalogue::testDeployment($binding); }
     public static function runtimeEnabled(AccountBinding $binding): bool
     {
         return $binding->registrarKey === 'enom' && (self::enabled($binding) || EnomTestRenewal::enabled($binding)
@@ -41,7 +41,7 @@ final class EnomTestRegistration
         return false;
     }
     public static function deploymentEnabled(): bool
-    { return config('domains.enom_writes.registration')===true && config('domains.enom_identity.environment')==='test' && config('domains.enom_catalogue.enabled')===true || config('domains.enom_identity.environment')==='live' && config('domains.enom_live.registration')===true; }
+    { return config('domains.enom_identity.environment')==='test' || config('domains.enom_identity.environment')==='live' && config('domains.enom_live.registration')===true; }
     public static function applies(Operation $operation): bool
     {
         return $operation->registrar_key === 'enom' && match ($operation->action) {
@@ -49,13 +49,6 @@ final class EnomTestRegistration
             'transfer' => EnomTestTransfer::deploymentEnabled() && in_array($operation->state, OperationEvent::CLAIMABLE, true),
             default => false,
         };
-    }
-    public static function reason(): string
-    {
-        return config('domains.enom_writes.registration')!==true?'TEST registration is off in deployment configuration.'
-            :(config('domains.enom_identity.environment')!=='test'?'TEST registration refused: the deployment identity environment is not test. Live and unset environments cannot use TEST registration.'
-                :(config('domains.enom_catalogue.enabled')!==true?'TEST registration refused: the deployment TEST catalogue is off.'
-                    :'Deployment allows TEST registration. The account needs at least one TLD for sale, processing on, and enough registrar funds. The worker checks the balance before sending.'));
     }
     /** Local predicates are checked before the worker claim; provider availability still uses the normal preflight. */
     public static function localHoldReason(AccountBinding $binding, Operation $op): ?string
@@ -83,7 +76,7 @@ final class EnomTestRegistration
     /** Build account-bound ports without decrypting credentials or sending provider requests. */
     public static function factory(AccountBinding $binding): \Closure
     {
-        if (!self::runtimeEnabled($binding)) { throw new \DomainException(self::reason()); }
+        if (!self::runtimeEnabled($binding)) { throw new \DomainException('TEST registration refused: the deployment identity environment is not test. Live and unset environments cannot use TEST registration.'); }
         // Preflight reads and validates USD funds immediately before the seal.
         // Acceptance uses this environment's endpoint and the shared worker request interval.
         $protocolAcceptance=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::registrationAcceptance($binding);

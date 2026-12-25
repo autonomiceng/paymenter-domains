@@ -109,10 +109,10 @@ $dead=static fn(string $command):bool=>$command==='GetTLDList';$at('+31 minutes'
 same('GetTLDList',array_slice($sent('prices'),-1)[0]??null,'The feed gets its prices and then a 502');
 $dead=$every;$bellsBefore=$bells();DB::table('domains_observation_work')->update(['due_at'=>$clock->now()->getTimestamp()-60,'lease_until'=>0]);
 same([['read_failed',1],false],[$read(),$down()],'A failed refresh after that feed costs its try and starts nothing');
-// From here the account only reads its catalogue, as a TEST account does during setup: every kind of request is off and
+// From here the account only reads its catalogue, as a TEST account does during setup: Registrar requests are off and
 // none is open. The next failed call in a row starts the wait: a feed with no reply at all. With no refresh due, the
 // balance read is the test a minute after the test time, also on this account.
-config(['domains.enom_writes.registration'=>false,'domains.enom_writes.renewal'=>false,'domains.enom_writes.management'=>false,'domains.enom_writes.transfer'=>false]);
+DB::table('domains_accounts')->where('server_id',$server->id)->update(['processing_enabled'=>false]);
 DB::table('domains_operations')->where('server_id',$server->id)->update(['state'=>'succeeded']);
 DB::table('domains_observation_work')->update(['due_at'=>$clock->now()->getTimestamp()+30*86400]);
 $at('+31 minutes');same([1,true],[count($sent('prices')),$down()],'Two failed reads in a row start the wait');

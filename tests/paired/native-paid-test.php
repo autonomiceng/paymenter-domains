@@ -50,7 +50,7 @@ $line=PricingRule::minor($op->amount);$waiver=$line-intdiv(2000*$line,9000);$mon
 same([$waiver,2000+$waiver],[MoneyFacts::waiver($op->fresh())['minor'],array_sum(InvoiceMoney::heldFor($money,$bill->transactions()->where('amount','>',0)->sole()->id))],'After hold clears, adjusted retained invoice debt still caps the share');
 echo "paired case: outstanding outside return and residual share\n";
 
-$deployment=config()->getMany(['domains.enom_writes.registration','domains.enom_identity.environment','domains.enom_catalogue.enabled']);config(['domains.enom_writes.registration'=>true,'domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true]);
+$deployment=config()->getMany(['domains.enom_identity.environment']);config(['domains.enom_identity.environment'=>'test']);
 [$op,$bill,$id]=$prepareMoneyCase('price-hold-return-placeholder');
 $op->update(['state'=>'held','safe_code'=>'registrar_price_increased']);
 auth()->login($staff);

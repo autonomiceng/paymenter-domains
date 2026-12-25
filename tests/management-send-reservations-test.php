@@ -21,8 +21,8 @@ use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck;
 
 app()->instance(Clock::class, $clock);
 
-$nativePolicy = ['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true,
-    'domains.enom_writes.management' => true, 'domains.enom_test_sends_per_day' => 1000, 'domains.enom_test_sends_per_minute' => 100000];
+$nativePolicy = ['domains.enom_identity.environment' => 'test',
+    'domains.enom_test_sends_per_day' => 1000, 'domains.enom_test_sends_per_minute' => 100000];
 $previousPolicy = array_map(static fn ($key) => config($key), array_combine(array_keys($nativePolicy), array_keys($nativePolicy)));
 // One case per provider operation, each on its own holding: the lock mutation and the nameserver mutation.
 $reservation = static function (string $action, array $payload) use ($holding, $nativePolicy, $previousPolicy, $product, $bindings, $clock, $exchange, $state, $user): void {

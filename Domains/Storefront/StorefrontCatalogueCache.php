@@ -77,11 +77,8 @@ final class StorefrontCatalogueCache
     {
         // Hash the complete variant/fence tuple so the database key stays bounded after its store prefix.
         return $scope.':'.$revision.':'.hash('sha256', json_encode([
-            config('domains.enom_catalogue.enabled'), config('domains.enom_identity.environment'), config('domains.enom_live'),
-            config('domains.enom_writes.registration'), config('domains.enom_writes.renewal'), config('domains.enom_writes.transfer'),
-            config('domains.namesilo_account.environment'), config('domains.namesilo_test.catalogue', true),
-            config('domains.namesilo_test.registration', true), config('domains.namesilo_test.renewal', true),
-            config('domains.namesilo_test.transfer', true), config('domains.namesilo_live'), $fence,
+            config('domains.enom_identity.environment'), config('domains.enom_live'),
+            config('domains.namesilo_account.environment'), config('domains.namesilo_live'), $fence,
         ], JSON_THROW_ON_ERROR));
     }
 

@@ -28,15 +28,12 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCalls
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-registration-fixture.php';
 require_once __DIR__.'/installed-offer-evidence.php';
-config(['domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true]);
 $protocol=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::registrationAcceptance($binding);
 expect(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::acceptsRegistrationProtocol($binding,$protocol),'Compiled TEST Purchase route and interval');
 // Protocol evidence does not come from the staff sales form; covered by enom-protocol-test.php and offer-staff-policy-test.
 saveDefaultRule(['mode'=>'markup_percent','markup'=>'30.00','round_up'=>'none']);
 $tld=installedOfferEvidence($binding,$clock);
-$write('test_renewal',['accept'=>true,'verified'=>true]);
-// Keep the independent renewal writer off during its negative composition cases.
-config(['domains.enom_writes.renewal'=>false]);
+// The Renewals switch goes on after the negative composition cases below.
 $write('tld_settings',['enabled'=>true,'register'=>true,'transfer'=>false,'renew'=>true,'min_years'=>1,'max_years'=>1,'verified'=>true],$tld->id);
 $write('publish',[],$tld->id);$write('seller',['seller'=>(string)$server->id,'register'=>true,'transfer'=>false],$tld->id);
 $catalogueUsed=enomTestSendCount();same(2,$catalogueUsed,'Only real configure and probe consume setup sends; independent evidence is local');
@@ -82,10 +79,6 @@ foreach([[ExecutionRecord::Absent,DispatchSeal::Absent,SendState::DefinitelyUnse
     catch(DomainException $error){same('Captured TEST Purchase OrderID is required.',$error->getMessage(),'Uncovered history cannot substitute for a captured order');}
     same($beforeHistory,count($GLOBALS['enomWire']['forms']),'Uncovered history on an unsent attempt sends no registrar request');
 }
-$closedQuery=new Paymenter\Extensions\Servers\Domains\Data\Query('closed-poll.example',Action::Register,1);$beforeClosed=count($GLOBALS['enomWire']['forms']);
-foreach([fn()=>$generalReader->quote($closedQuery,$readContext),fn()=>$generalReader->readDomain('closed-poll.example',$readContext),
-    fn()=>$generalReader->renewalAssessment($closedQuery,$readContext)] as $closedRead){try{$closedRead();throw new LogicException('General TEST reader exposed a reconciliation-only method.');}catch(DomainException){}}
-same($beforeClosed,count($GLOBALS['enomWire']['forms']),'General TEST reader blocks domain and renewal polling before Enom');
 $GLOBALS['enomWire']['execFail']=true;$beforeFailedSend=count($GLOBALS['enomWire']['forms']);$beforeFailedReservation=enomTestSendCount();$reader->balance($readContext);$GLOBALS['enomWire']['execFail']=false;
 same($beforeFailedSend+1,count($GLOBALS['enomWire']['forms']),'Failed synthetic send entered the transport once');same($beforeFailedReservation+1,enomTestSendCount(),'Failed send stays counted');
 $limitUsed=enomTestSendCount();config(['domains.enom_test_sends_per_day'=>$limitUsed]);
@@ -101,25 +94,14 @@ same([],app(Storefront::class)->endings(),'A catalogue review cannot open paused
 same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Closed active display makes no provider request');
 $corrupt=clone $a;$corrupt->stable_identity='changed-identity';expect(!$ports->registered($corrupt),'Mismatched identity reports unregistered instead of throwing');
 $deny=static function(callable $work):void {try{$work();throw new LogicException('Expected refusal');}catch(DomainException) {}};
-foreach([false,'true'] as $off){config(['domains.enom_writes.registration'=>$off]);expect(!$ports->accepted($a),'Only boolean true enables composition');}
-config(['domains.enom_writes.registration'=>true]);
 foreach([null,'live'] as $environment){config(['domains.enom_identity.environment'=>$environment]);expect(!$ports->accepted($a),'Live/unset refuses composition');$deny(fn()=>EnomTestRegistration::factory($binding));}
-config(['domains.enom_writes.registration'=>true,'domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>false]);expect(!$ports->accepted($a),'Catalogue opt-in mandatory');
-same('TEST registration refused: the deployment TEST catalogue is off.',EnomTestRegistration::reason(),'Staff can identify a disabled TEST catalogue');config(['domains.enom_catalogue.enabled'=>true]);
-config(['domains.enom_identity.environment'=>null]);same('TEST registration refused: the deployment identity environment is not test. Live and unset environments cannot use TEST registration.',EnomTestRegistration::reason(),'Staff can identify a missing TEST identity environment');config(['domains.enom_identity.environment'=>'test']);
-same('Deployment allows TEST registration. The account needs at least one TLD for sale, processing on, and enough registrar funds. The worker checks the balance before sending.',EnomTestRegistration::reason(),'Staff copy describes deployment and evidence prerequisites');
+config(['domains.enom_identity.environment'=>'test']);
 same('Not sent: Orders off for this account',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('processing'),'Processing-off hold directs staff recovery');
 same('Not sent: registrar account not set up',\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason('enom_test_setup_required'),'Setup hold directs staff to actionable checks');
 expect(!EnomTestRegistration::enabled(new AccountBinding('enom',999,Environment::Live,'test-uid')),'LIVE fingerprint refuses');
 expect(!EnomTestRegistration::enabled(new AccountBinding('namesilo',999,Environment::Test,'test-uid')),'Other registrar refuses');
 DB::enableQueryLog();DB::flushQueryLog();$composition=EnomTestRegistration::factory($binding)();same([],DB::getQueryLog(),'Pure factory performs no DB reads');DB::disableQueryLog();
-same(['register'=>true,'transfer'=>false],$composition['acquisition']->gates(),'Registration only');
-$features=(new ReflectionProperty($composition['management'],'features'))->getValue($composition['management']);
-expect(!$features->renewal&&!$features->management,'Renewal and management remain closed');
-foreach([Action::Transfer,Action::Renew] as $action){$deny(fn()=>$features->requireEnabled($action));}
-$deny(fn()=>$features->requireManagement());
-$renewalFeatures=(new ReflectionProperty($composition['renewal'],'features'))->getValue($composition['renewal']);
-expect(!$renewalFeatures->renewal,'Renewal composition keeps its independent write gate off');
+same(['register'=>true,'transfer'=>true],$composition['acquisition']->gates(),'A Test site composes both purchases');
 expect(!$a->fresh()->processing_enabled,'Composing does not enable processing');
 // Existing audited processing surface with real database cache, shared-worker configuration checks.
 Illuminate\Support\Facades\Schema::create('cache',static function($t):void {$t->string('key')->primary();$t->mediumText('value');$t->integer('expiration')->index();});
@@ -135,7 +117,7 @@ same($before+1,count($GLOBALS['enomWire']['forms']),'Staff Refresh now makes one
 same('GetBalance',$GLOBALS['enomWire']['forms'][array_key_last($GLOBALS['enomWire']['forms'])]['Command'],'Existing staff Refresh now reads the opted-in TEST balance');
 $manualBalance=fixtureBalance((int) $server->id);
 same(['manual','USD',null],[$manualBalance->source,$manualBalance->currency,$manualBalance->last_error_code],'Staff balance action records fresh USD evidence');
-config(['domains.enom_writes.renewal'=>true]);
+$write('test_renewal',['accept'=>true,'verified'=>true]);
 $write('processing',['enabled'=>true,'confirmed'=>true]);$write('publish',[],$tld->id);
 $product=app(NativeCatalogue::class)->product($tld,'register');expect($product!==null,'Real active publication follows deliberate processing activation');
 same('available',$front->check('paid-test-placeholder.com')['status'],'Explicit search');

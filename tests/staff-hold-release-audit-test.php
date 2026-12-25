@@ -21,9 +21,7 @@ $actionSet=static function(Testable $page): array {
     return ['header'=>$names($view->getCachedHeaderActions()),'content'=>$names($view->getSchema('content')->getFlatComponents())];
 };
 // An automatic balance hold offers no release or Check status outside More, and only Cancel and refund in More.
-$writes=config('domains.enom_writes.registration');config(['domains.enom_writes.registration'=>false]);
 $balanceHeld=$claims->holdUnclaimed($new(placeholderComFixtureName('staff-hold-balance-placeholder.com'))->id,'usd_balance_required');
-config(['domains.enom_writes.registration'=>$writes]);
 same(['held','usd_balance_required'],[$balanceHeld->state,$balanceHeld->safe_code],'Native automatic balance hold');
 // Both pages also offer the sheet's Open domain and Open invoice links (ViewOperation::linked names them by label and row).
 $sheetLinks=['open_205a37a2','open_ee0167ae'];

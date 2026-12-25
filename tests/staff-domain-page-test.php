@@ -500,7 +500,7 @@ same([null,'Fills in by itself when sync resumes'],[$value($demo,'Registrar auto
 same([null,'Fills in by itself when sync resumes',false],[$value($demo,'Nameservers'),$sub($demo,'Nameservers'),DomainDecisions::for($demo->fresh())['Nameservers']['demo']],'Demo without stored nameservers names the paused sync, with no Demo tag on Missing');
 $storeNs($demo,['ns1.demo.test','ns2.demo.test']);
 same([['ns1.demo.test','ns2.demo.test'],true],[$value($demo,'Nameservers'),DomainDecisions::for($demo->fresh())['Nameservers']['demo']],'Demo nameservers keep the Demo tag');
-config(['domains.enom_identity.environment'=>'live','domains.enom_writes.registration'=>false,'domains.enom_writes.renewal'=>false]);
+config(['domains.enom_identity.environment'=>'live']);
 same(null,$value($demo,'Last sync'),'Demo registrar runs when Enom Test mode is off');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$demo->id])->assertSee('Demo');
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('demo-held.test')->assertCanSeeTableRecords([$demo])->assertSeeHtml('domains-demo-tag');

@@ -75,9 +75,6 @@ foreach([
         $view->assertActionHidden('seller')->assertDontSeeHtml($link);
     }
 }
-config(['domains.namesilo_test.catalogue'=>false]);
-$open($actor)->assertDontSeeHtml($link);
-config(['domains.namesilo_test.catalogue'=>true]);
 $feed(['feed_due'=>$now->getTimestamp()]);
 $open($actor)->assertDontSeeHtml($link);
 $feed(['tries'=>1],['offer_feed_failure'=>'read_deadline','offer_feed_failed_at'=>$now->getTimestamp()]);

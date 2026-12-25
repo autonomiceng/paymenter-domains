@@ -18,14 +18,11 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementInput;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 $nativeSuccessful=false;$d=Domain::where('domain','paid-test-placeholder.com')->sole();$clock->at=new DateTimeImmutable('2026-10-22T01:00:00Z');
-config(['domains.enom_writes.registration'=>false,'domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
+config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
 $recentSends=static fn():int=>EnomTestSendLimit::usage('test-uid')['day'];
-$offPorts=new RuntimePorts;expect($offPorts->accepted($a),'Catalogue retains sent-attempt recovery with writes off');same(['register'=>false,'transfer'=>false],$offPorts->acquisitionGates($a),'Recovery composition permits no acquisition writes');config(['domains.enom_writes.registration'=>true]);$offEngine=$offPorts->managementEngine($binding);$offDriver=$offPorts->management($binding);Auth::setUser($user);same([],app(OwnedDomains::class)->present($d)->management,'Registration alone offers no owner management');try{$offEngine->request($user,$d->id,'lock',['locked'=>false],hash('sha256','off'),$offDriver);throw new LogicException('Management off must refuse owner requests');}catch(DomainException){}config(['domains.enom_writes.registration'=>false]);
-foreach([false,'true',1,null] as $off){config(['domains.enom_writes.management'=>$off]);expect(!Policy::enabled($binding),'Management needs strict boolean true');}
-try{$write('test_management',['accept'=>true,'verified'=>true]);throw new LogicException('Off acceptance refused');}catch(DomainException){}
-config(['domains.enom_writes.management'=>true]);
+$offPorts=new RuntimePorts;$offEngine=$offPorts->managementEngine($binding);$offDriver=$offPorts->management($binding);Auth::setUser($user);same([],app(OwnedDomains::class)->present($d)->management,'Registration alone offers no owner management');try{$offEngine->request($user,$d->id,'lock',['locked'=>false],hash('sha256','off'),$offDriver);throw new LogicException('Management off must refuse owner requests');}catch(DomainException){}
 foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!Policy::enabled($binding),'TEST management refuses live/unset identity');}
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>false]);expect(!Policy::enabled($binding),'Catalogue required');config(['domains.enom_catalogue.enabled'=>true]);
+config(['domains.enom_identity.environment'=>'test']);
 expect(!Policy::accepted($binding),'Management acceptance defaults closed');
 try{$write('test_management',['accept'=>true]);throw new LogicException('Independent review required');}catch(DomainException){}
 $managementAction=setupAction('test_management',$server->id);
@@ -40,7 +37,7 @@ $reset=static function()use($clock,$server,$manageReply):void {Cache::flush();DB
 $ask=static fn(string $action,array $payload)=>$engine->request($user,$d->id,$action,$payload,bin2hex(random_bytes(32)),$driver);
 $run=static function($op)use($clock):void{(new RuntimeWork($clock,new RuntimePorts))->operation($op->id);};
 $money=static fn()=>array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->map(static fn($v)=>(array)$v)->all(),['invoices','invoice_items','invoice_transactions','credits']);$beforeMoney=$money();
-foreach(['domains.enom_writes.management'=>false,'domains.enom_catalogue.enabled'=>false,'domains.enom_identity.environment'=>'live'] as $key=>$disabled){
+foreach(['domains.enom_identity.environment'=>'live'] as $key=>$disabled){
     $prior=config($key);config([$key=>$disabled]);try{$ask('lock',['locked'=>false]);throw new LogicException('Cached engine must recheck current TEST gates');}catch(DomainException){}config([$key=>$prior]);
 }
 $write('test_management',['accept'=>false]);$write('test_management',['accept'=>true,'verified'=>true]);try{$ask('auto_renew_off',[]);throw new LogicException('Uncomposed action remains closed');}catch(DomainException){}$write('test_management',['accept'=>true,'verified'=>true]);

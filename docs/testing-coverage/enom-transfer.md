@@ -1,6 +1,6 @@
 # Enom inbound transfer coverage
 
-The deployment must set strict boolean `domains.enom_writes.transfer=true`, TEST identity mode and the TEST catalogue before boot. Registration, renewal and management remain independent. This composes the existing bounded transfer protocol, explicit TransferPrecheck/RDAP, accepted annual ending and registry policy, processing and fresh preflight USD balance checks. The factory performs no queries or transport work.
+The deployment must set TEST identity mode before boot. This composes the existing bounded transfer protocol, explicit TransferPrecheck/RDAP, accepted annual ending and registry policy, processing and fresh preflight USD balance checks. The factory performs no queries or transport work.
 
 TEST accounts also need the **Transfers (experimental)** switch (`domains_enom_test_transfer`), which only gates new sends and new orders: work already sent keeps reconciling. TLDs & pricing decides which TLDs transfer. Catalogue acceptance reuses the audited encrypted route/interval record and annual transfer terms. Enabled deployments name TP_CreateOrder in that review. The owner signs in through native checkout, pays the native invoice and enters the code on the existing authenticated domain page before or after payment. No anonymous code storage is added. Code bytes remain encrypted, excluded from serialization and scrubbed from requests and session input.
 

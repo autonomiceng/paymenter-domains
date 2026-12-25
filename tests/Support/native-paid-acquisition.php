@@ -30,10 +30,8 @@ $paidExchange=static function($origin,$command,$params,$timeout)use($writer):nev
     same(0,Illuminate\Support\Facades\DB::transactionLevel(),'Native payment exchange outside locks');
     expect(in_array($command,['Purchase','TP_CreateOrder'],true),'Only the intended acquisition command');
     // A response can be lost only after the simulated registrar received the order.
-    if ($command==='TP_CreateOrder') {
-        $binding=$writer->binding;
-        EnomTestCalls::authorizeSend($binding,true,EnomTestCalls::prepareSend($binding,true));
-    }
+    $binding=$writer->binding;
+    EnomTestCalls::authorizeSend($binding,true,EnomTestCalls::prepareSend($binding,true));
     expect($timeout>0&&$timeout<=25000,'Native payment bounded acquisition');$writer->calls++;
     throw new RuntimeException('Synthetic response lost after send');
 };

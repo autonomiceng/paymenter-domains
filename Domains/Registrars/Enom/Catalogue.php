@@ -13,7 +13,7 @@ final class Catalogue
     { return EnomLive::enabled($binding, 'catalogue') || (self::expected($binding) && self::testDeployment($binding)); }
 
     public static function expected(AccountBinding $binding): bool
-    { return config($binding->environment === Environment::Live ? 'domains.enom_live.catalogue' : 'domains.enom_catalogue.enabled') === true; }
+    { return $binding->environment !== Environment::Live || config('domains.enom_live.catalogue') === true; }
 
     public static function testDeployment(AccountBinding $binding): bool
     {

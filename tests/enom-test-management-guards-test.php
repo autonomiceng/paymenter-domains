@@ -11,9 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 app()->instance(Clock::class,$clock);
 [$d,$driver]=$holding(placeholderComFixtureName('management-test-policy-placeholder.com'));$b=$driver->capabilities()->binding;
 $driver=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,$exchange,testManagement:true);
-config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true,'domains.enom_test_sends_per_day'=>1000]);
+enomTestSite();config(['domains.enom_test_sends_per_day'=>1000]);
 $setting=$product->server->settings()->firstOrNew(['key'=>Policy::KEY]);$setting->encrypted=true;$setting->type='string';
-foreach([false,'true',1,null] as $off){config(['domains.enom_writes.management'=>$off]);expect(!Policy::enabled($b),'Strict boolean opt-in');}config(['domains.enom_writes.management'=>true]);
 $consent=['fingerprint'=>$b->fingerprint,'feature'=>'management','version'=>1];
 $setting->value=json_encode($consent);$setting->save();expect(Policy::accepted($b),'Account-level management consent accepted');
 Policy::requireAction($b,'lock');Policy::requireAction($b,'contacts');Policy::requireAction($b,'auth_code_email');commerceReject(fn()=>Policy::requireAction($b,'auto_renew_off'));
@@ -36,7 +35,7 @@ $liveSetting->encrypted=true;$liveSetting->type='string';
 $liveSetting->value=json_encode(['fingerprint'=>$live->fingerprint,'feature'=>'management','version'=>1]);$liveSetting->save();
 expect(Policy::stored($live)&&!Policy::accepted($live),'Live consent still requires deployment and activation');
 $engine=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
-foreach(['domains.enom_writes.management'=>false,'domains.enom_catalogue.enabled'=>false,'domains.enom_identity.environment'=>'live'] as $key=>$value){$old=config($key);config([$key=>$value]);commerceReject(fn()=>$engine->request($user,$d->id,'lock',['locked'=>false],hash('sha256',$key),$driver));config([$key=>$old]);}
+foreach(['domains.enom_identity.environment'=>'live'] as $key=>$value){$old=config($key);config([$key=>$value]);commerceReject(fn()=>$engine->request($user,$d->id,'lock',['locked'=>false],hash('sha256',$key),$driver));config([$key=>$old]);}
 // Glue changes are allowed at Enom under the same consent.
 $op=$engine->request($user,$d->id,'glue_add',['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8'],hash('sha256','glue'),$driver);
 same('succeeded',$engine->run($op->id,$driver)->state,'A glue record is added at Enom');

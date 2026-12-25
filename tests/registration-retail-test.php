@@ -67,8 +67,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         // Installation may run while deployment sends are off. Publishing retail must still project
         // retained plans; sale admission remains independently closed until acceptance returns.
         $deployment = config('domains');
-        config(['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true,
-            'domains.enom_writes.registration' => false, 'domains.enom_writes.renewal' => false]);
+        config(['domains.enom_identity.environment' => null]);
         $renewal = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestRenewal::class;
         App\Models\Server::findOrFail($binding->serverId)->settings()->updateOrCreate(['key' => $renewal::KEY],
             ['type' => 'string', 'encrypted' => true, 'value' => json_encode(['fingerprint' => $binding->fingerprint, ...$renewal::protocol($binding)])]);
@@ -105,7 +104,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
         Illuminate\Support\Once::flush();
         same($expected, $nativeTotals(), 'Upgrade retry projects every native amount');
-        config(['domains.enom_writes.registration' => true, 'domains.enom_writes.renewal' => true]);
+        enomTestSite();
         $installedStore = new \Paymenter\Extensions\Servers\Domains\Storefront\Storefront($native, $bindings, $eligibility, $clock);
         Cache::flush();
         // This native component fixture installs Domains without booting the extension's runtime.

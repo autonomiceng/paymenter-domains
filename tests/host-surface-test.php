@@ -44,7 +44,7 @@ $found = $store->check($open, false, true);
 same('available', $found['status'], 'An open name is available');
 $has('check()', $found, 'term', 'terms', 'facts', 'transferEnding');
 $has('check() facts', $found['facts'], 'currency', 'totals', 'plans');
-$beforeTransfer=config()->getMany(['domains.enom_identity.environment','domains.enom_catalogue.enabled','domains.enom_writes.transfer']);
+$beforeTransfer=config()->getMany(['domains.enom_identity.environment']);
 fixtureTestTransfers($tlds[0]->server_id);
 $transfer = $store->transferForRegistered($open);
 same('transferable', $transfer['status'], 'A registered name can transfer');

@@ -125,7 +125,7 @@ function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions
 /** The checkout and its payment worker run on the same test deployment. */
 function fixtureTransferSite(): void
 {
-    config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.transfer'=>true]);
+    enomTestSite();
 }
 
 /** Approve the synthetic Enom Test account for transfers using its own binding and protocol. */

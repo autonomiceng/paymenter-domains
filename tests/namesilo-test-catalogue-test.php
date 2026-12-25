@@ -167,17 +167,14 @@ $releaseOffer = [RequestOffers::relevant('release', $op), RequestHoldReasons::re
 same([true, null], $releaseOffer, 'The offered Release hold is enabled '.json_encode($releaseOffer, JSON_THROW_ON_ERROR));
 $reviewOrder('release');
 same('queued', $op->fresh()->state, 'Staff Release authorizes the retired purchase');
-$config = 'domains.namesilo_test.registration';
-config([$config => false]);
-$runtime = app(RuntimePorts::class);
-same([true, false, true], [$runtime->accepted($account->fresh()), $runtime->acquisitionGates($account->fresh())['register'],
-    $account->fresh()->processing_enabled], 'Registration closes while runtime and Orders stay enabled');
+// Orders off holds the released purchase before any call.
+DB::table('domains_accounts')->where('id', $account->id)->update(['processing_enabled' => false]);
 $beforeGate = $GLOBALS['nsCatalogueCalls'];
 $runOrder();
 $op->refresh();
 $held = [$op->state, $op->safe_code, $op->acquisitionAttemptFacts()->token == $refused,
     RequestOffers::relevant('refund', $op), $GLOBALS['nsCatalogueCalls'] === $beforeGate];
-same(['held', 'write_acceptance_required', true, true, true], $held,
+same(['held', 'processing', true, true, true], $held,
     'The pre-claim gate retains the refusal and offers a refund without provider calls '.json_encode($held, JSON_THROW_ON_ERROR));
 $credit = static fn (): int => PricingRule::minor((string) (\App\Models\Credit::where('user_id', $user->id)
     ->where('currency_code', 'USD')->value('amount') ?? '0.00'));
@@ -201,7 +198,7 @@ $op->refresh();
 same(['rejected', $creditActor->id, true, PricingRule::minor($op->amount), $beforeGate], [$op->state,
     \MoneyFacts::actorOf($op), OperationTerminalProof::safe($op, $op->domain),
     $credit() - $beforeCredit, $GLOBALS['nsCatalogueCalls']], 'The reviewed cancel and credit retry return payment once');
-config([$config => true]);
+DB::table('domains_accounts')->where('id', $account->id)->update(['processing_enabled' => true]);
 
 // Real writer/projection proves an unusable feed retracts saved costs, including holder estimates.
 auth()->login($staff);
@@ -228,9 +225,9 @@ unset($GLOBALS['nsCatalogueRow']);$applyFeed();
 same('$13.00',$storefront->offer('com','register',1)['price'],'A usable row restores registration');
 same('12.0000',$capabilities->cost($binding,'com')->total,'A usable row restores the holder cost estimate');
 $before=count($GLOBALS['nsCatalogueCalls']);auth()->login($staff);
-config(['domains.namesilo_test.registration'=>false]);
+config(['domains.namesilo_account.environment'=>null]);
 $refuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']])));
-config(['domains.namesilo_test.registration'=>true]);
+config(['domains.namesilo_account.environment'=>'test']);
 $refuses(fn()=>$storefront->offer('com','transfer',2));
 $refuses(fn()=>$storefront->offer('net','register',1));
 $clock->instant=$clock->now()->modify('+2 days +1 second');

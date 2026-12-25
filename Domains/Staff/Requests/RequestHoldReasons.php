@@ -68,9 +68,8 @@ final class RequestHoldReasons
             $fix=$orders+['blocked'=>$fix['blocked']??self::ORDERS_FIRST];
         }
         if (isset($fix['feature']) && $account) {
-            $test=$account->environment==='test';
-            $key=$op->registrar_key==='namesilo'?'domains.namesilo_'.($test?'test':'live').'.'.$feature:'domains.'.($test?'enom_writes':'enom_live').'.'.$feature;
-            if(config($key,$op->registrar_key==='namesilo'&&$test)!==true){
+            // A Test site offers every feature. Only a Live site can leave one off.
+            if($account->environment==='live'&&config('domains.'.$op->registrar_key.'_live.'.$feature)!==true){
                 $fix['blocked']='Ask the site administrator to turn on '.($feature==='management'?$switch:lcfirst($switch)).' for this site.';
             } elseif (!isset($fix['blocked']) && $op->safe_code==='write_disabled' && $feature==='registration'
                 && $op->registrar_key==='namesilo' && $account->environment==='live' && Accounts::nameSiloLiveContactCreationDisabled($feature)) {

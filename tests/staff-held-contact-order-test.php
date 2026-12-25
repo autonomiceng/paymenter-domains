@@ -40,22 +40,6 @@ Auth::login($costStaff);
 $costFacts=RequestFacts::for($op);
 same('Not charged yet',$costFacts['cost'],'A proved unsent contact hold has no missing registrar charge');
 
-// A release cannot enable the contact-creation deployment capability; both page and locked writer must refuse it.
-$managementConfig=config('domains.namesilo_test.management',true);config(['domains.namesilo_test.management'=>false]);
-$blocked='Contact creation is off on this site; the site administrator must enable NameSilo contact creation before this order can retry.';
-foreach(['contact_profile_proof_required','write_rate_limited','processing'] as $reason){
-    DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>$reason]);$op->refresh();
-    $before=[$nativeMoney(),$op->getRawOriginal(),$sent->contactAdd,$sent->registerDomain];
-    expect(!HeldRelease::offered($op,$clock->now()),'Contact creation off prevents release for '.$reason);
-    if($reason===ContactProfileHold::CODE){Livewire::actingAs($costStaff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('release');}
-    else{same(false,$actions($op,$costStaff)['release']->isVisible(),'The page hides Release with contact creation off for '.$reason);}
-    Auth::login($staff);$refused(fn()=>$run($op,'release'),'The writer refuses disabled contact creation',$blocked);
-    $retryClock=clone $clock;$retryClock->instant=$clock->now()->modify('+1 day');
-    expect(!ContactStepRetries::readmit($op->id,$retryClock),'Automatic contact release also waits for contact creation');
-    same($before,[$nativeMoney(),$op->fresh()->getRawOriginal(),$sent->contactAdd,$sent->registerDomain],'Blocked contact retry changes no money, history or sends');
-}
-DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>'contact_profile_proof_required']);$op->refresh();
-config(['domains.namesilo_test.management'=>$managementConfig]);
 
 // Prior holdings may keep held orders, but their controls do not belong on the current domain.
 foreach(['authority_generation'=>$op->authority_generation+1,'account_fingerprint'=>str_repeat('e',64)] as $field=>$other){

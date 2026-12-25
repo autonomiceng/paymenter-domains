@@ -9,7 +9,6 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-registration-fixture.php';
 require_once __DIR__.'/synthetic-invoice-attachment.php';
 require_once __DIR__.'/installed-offer-evidence.php';
-config(['domains.enom_writes.renewal'=>true]);
 $write('test_renewal',['accept'=>true,'verified'=>true]);
 saveDefaultRule(['mode'=>'markup_percent','markup'=>'30.00','round_up'=>'none']);
 installedOfferEvidence($binding,$clock);

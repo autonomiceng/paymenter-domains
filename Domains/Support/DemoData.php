@@ -50,11 +50,10 @@ final class DemoData
         return $account !== null && self::paused($account);
     }
     /** The one demo-paused rule, for client and staff pages: the demo runtime skips the demo Enom account while Enom runs
-     * in Test mode or real Enom writes are on. */
+     * in Test mode. */
     public static function paused(Account $account): bool
     {
-        return self::is($account) && $account->registrar_key === 'enom' && (config('domains.enom_identity.environment') === 'test'
-            || config('domains.enom_writes.registration') === true || config('domains.enom_writes.renewal') === true);
+        return self::is($account) && $account->registrar_key === 'enom' && config('domains.enom_identity.environment') === 'test';
     }
     /** The Test tag's words. Invoices read as real unless the site says its payments are test payments, so the tag never
      * says nothing is charged where a real charge can happen. A site with its own Test mode tag sets domains.test_payments

@@ -51,14 +51,8 @@ if($renewalGroup||$registrationGroup||$transferGroup||in_array($packagePhase,[
     'enom-test-transfer','enom-test-transfer-restart','enom-test-management',
     'enom-test-management-restart','enom-test-registration','enom-test-renewal','enom-test-renewal-restart',
     'enom-test-renewal-race-issue','enom-test-renewal-race-admit','enom-test-renewal-race-verify'],true)){
-    $registration=$renewalGroup||$registrationGroup||$transferGroup||in_array($packagePhase,[
-        'enom-test-transfer','enom-test-management','enom-test-registration','enom-test-renewal'],true);
-    $transfer=$transferGroup||in_array($packagePhase,['enom-test-transfer','enom-test-transfer-restart'],true);
     $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,
-        static fn()=>config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
-            'domains.enom_writes.registration'=>$registration,'domains.enom_writes.transfer'=>$transfer,
-            'domains.enom_writes.management'=>$packagePhase==='enom-test-management-restart',
-            'domains.enom_writes.renewal'=>str_starts_with($packagePhase,'enom-test-renewal-')]));
+        static fn()=>enomTestSite());
 }
 if($transferGroup){
     $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,static function()use($app):void {
@@ -71,7 +65,7 @@ if($transferGroup){
 }
 if(in_array($packagePhase,['catalogue','catalogue-retained'],true)){
     $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,
-        static fn()=>config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true]));
+        static fn()=>enomTestSite());
 }
 if(getenv('PACKAGE_PHASE')==='enom-live'){
     $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,static fn()=>config(['domains.enom_identity.environment'=>'live','app.url'=>'https://billing.example.com']));

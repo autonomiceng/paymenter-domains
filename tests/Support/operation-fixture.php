@@ -52,7 +52,7 @@ $new = static function (string $name, bool $paid = true, bool $setup = true, str
     try {
     Carbon\Carbon::setTestNow($clock->now()); Carbon\CarbonImmutable::setTestNow($clock->now());
     if ($action === 'transfer') {
-        $previous=config()->getMany(['domains.enom_identity.environment','domains.enom_catalogue.enabled','domains.enom_writes.transfer']);
+        $previous=config()->getMany(['domains.enom_identity.environment']);
         fixtureTestTransfers($tlds[0]->server_id);
     }
     $cart = commerceCart($user); commerceAdd($cart, $action === 'register' ? $product : $native->product($tlds[0], $action), $name, $term);
