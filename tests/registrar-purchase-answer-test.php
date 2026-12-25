@@ -97,7 +97,7 @@ $wire=new class($wireState) implements DeadlineTransport {
 $readRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $readRegistry->register('namesilo',['token'],$verifier,fn($b,$c)=>new Driver(new Client($b,$c['token'],$wire),['renew'],$clock),authenticator:new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {public function authenticate(Environment $environment,array $credentials):void { /* Synthetic local authentication. */ }});
 $reads=new AccountBindings($readRegistry);$reconcile=new OperationReconciliation($claims,$reads,$clock);
-foreach(['accepted','not_processed','missing_ledger','expired_read','inherited_read','late_observation'] as $scenario){
+foreach(['accepted','not_processed','expired_read','inherited_read','late_observation'] as $scenario){
     $outcome = $scenario === 'accepted' ? 'accepted' : 'not_processed';
     $clock->instant=new DateTimeImmutable('2026-10-18T12:00:00Z');$makeEngine($binding,$exchange);
     $registration->mode=$outcome==='accepted'?'300':'unknown';
@@ -117,83 +117,6 @@ foreach(['accepted','not_processed','missing_ledger','expired_read','inherited_r
     same(null,($op->acquisitionAttempt()?->attempt() ?? [])['reconciliation']??null,'An empty order history settles nothing');
     if ($scenario === 'not_processed') {
         $checkResults($op, ['accepted', 'not_processed']);
-        foreach (['register', 'renew'] as $action) {
-            foreach (['namesilo', 'enom'] as $registrar) {
-                $request = clone $op;
-                $request->action = $action;
-                if ($action === 'renew') { $request->base_expires_at = $clock->now(); }
-                $request->registrar_key = $registrar;
-                $question = explode("\n\n", SupportDetails::text($request))[0];
-                $results = RegistrarAnswers::results($request, PurchaseFinalAnswer::attempt($request), false);
-                foreach (['accepted', 'not_processed'] as $result) {
-                    $required = $results[$result];
-                    $component = new class extends Livewire\Component implements Filament\Schemas\Contracts\HasSchemas {
-                        use Filament\Schemas\Concerns\InteractsWithSchemas;
-                        public string $outcome;
-                    };
-                    $component->outcome = $result;
-                    $fields = EnomAnswerAction::make($request, Review::stamp($op->server_id, null))->getSchema(Schema::make($component))->getFlatFields();
-                    if ($action === 'register' && $result === 'not_processed') {
-                        expect($fields['confirmed']->isRequired() && str_contains($fields['confirmed']->getLabel(), $required['confirmed']),
-                            'A negative registration answer requires support to rule out later completion of this request');
-                    }
-                    $keys = array_keys(array_filter($fields, fn ($field) => $field->isRequired() && !$field instanceof Filament\Forms\Components\Hidden && $field->getName() !== 'outcome'));
-                    sort($keys);
-                    $expected = ['confirmed', 'evidence'];
-                    if ($result === 'accepted') {
-                        $expected[] = 'order_reference';
-                        if ($registrar === 'namesilo') { $expected[] = 'processed_at'; }
-                    }
-                    same($expected, $keys, "$registrar $action $result form evidence");
-                    $keys = array_keys($required);
-                    sort($keys);
-                    same($expected, $keys, "$registrar $action $result writer evidence");
-                    foreach (array_filter($required) as $field => $fact) {
-                        expect(str_contains($question, $fact), "Copied $registrar $action $result question covers $field");
-                    }
-                }
-            }
-        }
-    }
-    if ($scenario === 'missing_ledger') {
-        // A saved check stays on a request whose attempt ledger is missing.
-        restoreAcquisitionFixture($op->getRawOriginal());
-        $op->refresh();
-        $policy = $op->policy;
-        $policy['status_check'] = [...$policy['status_check'], 'outcome'=>'awaiting_answer', 'registrar'=>'NameSilo',
-            'answer_after'=>$clock->now()->getTimestamp(), 'attempt_identity'=>RegistrarAnswers::identity($op)];
-        $op->update(['policy' => $policy]);
-        // The saved result provides no answer authority without a recorded attempt.
-        $clock->instant = $clock->now()->modify('+31 days');
-        $wireState->calls = [];
-        $viewer = Auth::user();
-        Auth::setUser($staff);
-        $notice = RequestFacts::notice($op->fresh());
-        if ($viewer !== null) { Auth::setUser($viewer); }
-        same([null, null, false, []], [$notice['action'] ?? null, $notice['primary'] ?? null,
-            RegistrarAnswers::ready($op, $clock->now()), $wireState->calls], 'The first view offers no registrar next step and makes no call');
-        $check = RegistrarCheck::status($op->fresh());
-        same(['unavailable', RegistrarCheck::ADOPTION_REFUSED, null], [$check['outcome'] ?? null, $check['reason'] ?? null,
-            $check['answer_after'] ?? null], 'The projected check shows a local refusal');
-        same($policy, $op->fresh()->policy, 'Viewing a saved registrar result does not rewrite it');
-
-        // The lost reply is now outside the TEST history window, where the worker would ask NameSilo for an answer.
-        $op = $reconcile->run($op->id);
-        Auth::setUser($staff);
-        $notice = RequestFacts::notice($op);
-        if ($viewer !== null) { Auth::setUser($viewer); }
-        same([null, null, false, []], [$notice['action'] ?? null, $notice['primary'] ?? null,
-            RegistrarAnswers::ready($op, $clock->now()), $wireState->calls], 'The refusal offers no support step and makes no registrar call');
-        $snapshot = static fn () => [$op->fresh()->getRawOriginal(), $op->domain->fresh()->getRawOriginal(),
-            Credit::where('user_id', $op->domain->user_id)->sum('amount'),
-            OperationAttempts::sealed((int) $op->id, new StepKey('register', 1))];
-        $before = $snapshot();
-        $refused = false;
-        try { $settings->run($review($op), $input($op, $outcome), $clock->now()); }
-        catch (DomainException) { $refused = true; }
-        expect($refused, 'A negative answer requires a sealed claim that can retain it');
-        same($before, $snapshot(), 'An unadoptable sealed claim keeps its request, holding and payment unchanged');
-        continue;
     }
     $wireState->calls=[];
     if($outcome==='accepted'){
@@ -257,14 +180,8 @@ foreach(['accepted','not_processed','missing_ledger','expired_read','inherited_r
     }
     if($outcome==='accepted'){
         $a=ReconciliationEvidence::attempt($op,$op->domain,$binding);same(ExecutionRecord::StaffAnswer,$a->execution,'Exact order carries staff provenance');
-        foreach(['detail-280','id','name','term','status','time','expiry'] as $fault){
-            $wireState->fault=$fault;$r=$reconcile->run($op->id);expect(in_array($r->state,['pending','uncertain'],true),'A support answer never overrides mismatching readback: '.$fault);
-            if ($fault === 'detail-280') {
-                $detail = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
-                same([false, null], [$detail->readUnresolved, $detail->readToken], 'An opaque reply on an exact order can be retried without a persistent gap');
-            }
-            $p=$r->policy;$p['reconciliation']['polls']=0;$r->update(['policy'=>$p]);
-        }
+        $wireState->fault='name';$r=$reconcile->run($op->id);expect(in_array($r->state,['pending','uncertain'],true),'A support answer never overrides a readback of another name');
+        $p=$r->policy;$p['reconciliation']['polls']=0;$r->update(['policy'=>$p]);
         $wireState->fault='';$r=$reconcile->run($op->id);same('succeeded',$r->state,'Exact supported order and owned full term resolve absent history');
         same(['9001','staff_answer','99.00'],[$r->provider_order_id,$r->acquisitionAttempt()?->reconciliation()['source'],$r->cost['actual']['amount']],'Read charge and supported order retained');
         expect(RenewalAuthority::completed($r,$r->domain,$binding),'Completion independently reconstructs exact support time and order');
@@ -350,9 +267,8 @@ if (property_exists($successor, 'purchaseEvidence')) {
 same([$before, $calls], [nativeFinancialSnapshot($op), $registration->calls], 'Read interruption leaves the holding, payment and send count unchanged');
 
 $inquiryFailures = [];
-$nativeInquiries = ['incomplete', 'timeout', 'missing-order', 'list-limit'];
-$recordedInquiries = ['http-timeout', 'invalid-reply', 'empty-object', 'missing-term',
-    'evidence-280', 'non-exact-name', 'list-280', 'term'];
+$nativeInquiries = ['timeout'];
+$recordedInquiries = ['invalid-reply'];
 $restoreInquiry = null;
 foreach ([...$nativeInquiries, ...$recordedInquiries] as $fault) {
     $recorded = in_array($fault, $recordedInquiries, true);

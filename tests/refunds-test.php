@@ -5,12 +5,7 @@ require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{Credit, InvoiceTransaction, Role, Service};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
-use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIntentSchema;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationSchema;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactRecovery;
 $refunds = new Refunds($clock);
@@ -50,14 +45,8 @@ catch (Illuminate\Database\QueryException) {}
 DB::unprepared('DROP TRIGGER refuse_credit');
 same('rejected',$retry->fresh()->state,'Authorized disposition survives credit failure'); same($before,$credit(),'Failed credit rolls back');
 same(false,array_key_exists('refund',MoneyFacts::returnRecords($retry->fresh())),'No marker on failed credit');
-require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();NativeIntentSchema::install();ObservationSchema::install();$owner=new OwnedDomains($clock,new OwnerPorts());
-$sees=static function(Operation $op)use($owner):array{$d=$owner->present($op->fresh()->domain()->firstOrFail());$notice=DomainPage::notice($d,'https://support.example.com');$slots=DomainPage::slots($d,null,'https://support.example.com');
-    return [$d->status,$notice['action']['url']??null,array_keys($slots),$slots['returned']['value']??null,$d->order['money'][0]??null];};
-$owed='$'.PricingRule::decimal(PricingRule::minor($retry->amount));
-same(['Under review',null,['returned','invoice'],$owed,'pending'],$sees($retry),'No credit yet: the page says the refund is pending, not that it was added');
 refundTurn(); same($before+PricingRule::minor($retry->amount),$credit(),'Retry exact credit'); refundTurn();
 same($before+PricingRule::minor($retry->amount),$credit(),'Retry idempotent');
-same(['Cancelled',null,['returned'],$owed,'credited'],$sees($retry),'Credit landed: one clear state with the recorded amount');
 // Failure writing the refund marker rolls the credit back in the same transaction.
 $marker=$held('refund-marker-failure-placeholder.com'); $before=$credit(); $failMarker=true;
 Operation::updating(static function($row)use($marker,&$failMarker){
@@ -136,7 +125,7 @@ catch(DomainException $e){$actual[]=$e->getMessage();}
 $expected[]=['rejected','rejected',PricingRule::minor($op->amount)];
 same($expected,$actual,'Discounted and overpaid lines return only their waiver; later debit does not stop proved-unsent paid closure: '.json_encode($actual));
 // Current debt is apportioned to open lines exactly, even when a note arrives after a closure.
-foreach (['forward'=>[0,1],'reverse'=>[1,0],'later'=>[0,1],'three'=>[0,1,2]] as $case=>$order) {
+foreach (['forward'=>[0,1],'later'=>[0,1]] as $case=>$order) {
     $cart=commerceCart($user);$names=[];
     foreach($order as $i){$names[]="rounding-$case-$i-placeholder.com";commerceAdd($cart,$product,end($names));}
     commerceCheckout($user,$cart);

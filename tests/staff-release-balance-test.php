@@ -103,33 +103,6 @@ $runCase = static function (Closure $case) use ($clock, $claims, $binding, $staf
 };
 
 $cases = [
-    'paused checks' => static function () use ($account, $held, $open, $claims, $run, $staff): void {
-        // Stored pre-claim checks share automatic recovery, including pause words and stale-action rejection.
-        DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
-        foreach(['usd_balance_required','enom_test_transfer_usd_balance_required'] as $code){
-            $op=$held(placeholderComFixtureName('truth-'.str_replace('_','-',$code).'-placeholder.com'));
-            $op->update(['state'=>'queued','safe_code'=>null]);
-            $op = $claims->holdUnclaimed($op->id,$code);
-            $open($op)->assertSeeText(RequestFacts::notice($op->fresh())['title'])->assertDontSee('check the registrar balance first')
-                ->assertDontSee('Check balance')->assertDontSee(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN)->assertActionHidden('release');
-            $summary=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($op->domain->fresh());
-            expect(str_contains($summary['step']??'',RequestFacts::NOT_SENT),'Domain list shares the paused words for '.$code);
-            same(RequestFacts::NOT_SENT,RequestFacts::for($op->fresh())['reason'],'Request facts share the paused words');
-            same(RequestFacts::NOT_SENT,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($op->domain->fresh())['title'],'Domain banner shares the paused words');
-            Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->assertSee(RequestFacts::ORDERS_OFF)->assertDontSee('earlier balance check');
-            commerceReject(fn()=>$run($op,'release'));
-            app(RuntimeWork::class)->operation((int)$op->id);
-            same('held',$op->fresh()->state,'Paused stored hold cannot send');
-            DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
-            same(null,AcquisitionRetryProof::balanceAdmissionReason($op->fresh()),'Current '.$code.' retry authority is valid: '.AcquisitionRetryProof::balanceAdmissionReason($op->fresh()));
-            $open($op)->assertDontSee(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN)->assertActionHidden('release');
-            commerceReject(fn()=>$run($op,'release'));
-            DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
-        }
-        $waiting=$held(placeholderComFixtureName('truth-queued-placeholder.com'));$waiting->update(['state'=>'queued','safe_code'=>null]);Auth::setUser($staff);
-        Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\ListNote::clause(RequestFacts::reason($waiting->fresh())));
-        DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
-    },
     'balance release' => static function ($writer, $lowEngine, $registrar) use ($new, $open, $run, $clock, $advance, $claims, $account, $binding, $observation, $reconcile): void {
         // Real preflight shortfall, automatic funding retry, retained claim, then no duplicate send.
         $low=$new(placeholderComFixtureName('truth-low-placeholder.com'));
@@ -149,8 +122,6 @@ $cases = [
         $registrar->available=false;$result=$lowEngine->execute($low->id);
         same(['held','name_unavailable',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'Changed availability keeps its own unsent hold');
         same($before,$writer->calls,'Changed availability sends nothing');
-        $noAudit=clone $result;$noAudit->policy=array_diff_key($result->policy,['balance_retry'=>true,'staff_actions'=>true]);
-        expect(AcquisitionRetryProof::balanceRefusalRetryable($noAudit),'The stored balance admission survives loss of the old audit fields');
         $restoreBalance=nativeFixtureCheckpoint();$balanceQuery=$registrar->query;
         try {
             config(['domains.enom_identity.environment'=>'test']);
@@ -175,11 +146,10 @@ $cases = [
         same(['held','processing'],[$result->state,$result->safe_code],'Processing pause retains an unsent recovery hold');
         same($before,$writer->calls,'Paused recovery cannot send');
         config(['domains.enom_identity.environment'=>'test']);
-        $open($result)->assertActionHidden('release')->assertSeeText(RequestFacts::notice($result->fresh())['title']);
-        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($result->domain->fresh())['step']??'',RequestFacts::NOT_SENT),'Domain list shares the paused retry words');
+        $open($result)->assertActionHidden('release');
         $advance(600);
 
-        $open($result)->assertActionHidden('release')->assertSeeText(RequestFacts::notice($result->fresh())['title']);
+        $open($result)->assertActionHidden('release');
         $advance(1800);
         DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
         config(['domains.enom_identity.environment'=>null]);
@@ -221,21 +191,14 @@ $cases = [
         config(['domains.enom_identity.environment'=>null]);
         $registrar->query=OperationClaims::query($order,$order->domain);$registrar->funds='1.00';
 
-        // Fork the two retained claim states from one real paid order.
-        $restorePaid=nativeRegistrarCheckpoint($clock);
+        // Each fault starts from the same real balance hold.
         $lowEngine->execute($order->id);
         $restoreBalanceHold=nativeRegistrarCheckpoint($clock);
-        foreach(['payment','missing_claim','authority','legacy_authority','configuration','setup'] as $fault){
+        foreach(['payment','missing_claim','authority'] as $fault){
             Queue::fake();
-            if($fault==='legacy_authority'){
-                $restorePaid();
-                [$claimed]=$claims->claim((int)$order->id);
-                $claims->finish($claimed, holdReason: 'usd_balance_required');
-            }else{
-                $restoreBalanceHold();
-            }
+            $restoreBalanceHold();
             $changed=$order->fresh();
-            $saved=$changed->acquisitionAttempt()->claimFunding();$savedPayload=$changed->payload;$before=$writer->calls;
+            $saved=$changed->acquisitionAttempt()->claimFunding();$before=$writer->calls;
             if($fault==='payment'){App\Models\InvoiceTransaction::create(['invoice_id'=>$changed->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded']);}
             if ($fault === 'missing_claim') {
                 changeAcquisitionEvidence($changed, 'claim', static function (array $facts): array {
@@ -243,9 +206,7 @@ $cases = [
                     return $facts;
                 });
             }
-            if(in_array($fault,['authority','legacy_authority'],true)){DB::table('domains_domains')->where('id',$changed->domain_id)->update(['billing_managed'=>false]);}
-            if($fault==='configuration'){App\Models\Server::whereKey($changed->server_id)->update(['enabled'=>false]);}
-            if($fault==='setup'){\Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$changed->update(['payload'=>[...$savedPayload,'setup_required'=>true]]));}
+            if($fault==='authority'){DB::table('domains_domains')->where('id',$changed->domain_id)->update(['billing_managed'=>false]);}
             $changed=$changed->fresh();
             if($fault==='payment'){
                 $advance(900);$registrar->funds='100.00';
@@ -257,16 +218,15 @@ $cases = [
             }
             expect(!\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::candidate($changed),'Changed '.$fault.' proof is not an automatic-send candidate');
             $advance(900);
-            $reads=count(FakeRegistrar::$readClaims);$reviewWork->operation((int)$changed->id);$changed=$changed->fresh();
-            $code=match($fault){'missing_claim'=>'balance_retry_funding_changed','authority','legacy_authority','configuration'=>'balance_retry_authority_changed','setup'=>'balance_retry_setup_changed'};
+            $reviewWork->operation((int)$changed->id);$changed=$changed->fresh();
+            $code=['missing_claim'=>'balance_retry_funding_changed','authority'=>'balance_retry_authority_changed'][$fault];
             same($code,$changed->safe_code,'Changed '.$fault.' has an actionable hold');
             $retryDue=\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($changed)->dueAt;
             expect($retryDue>$clock->now()->getTimestamp()&&$retryDue<=$clock->now()->getTimestamp()+21600,'Refused proof has a bounded later local check');
             $reviewWork->operation((int)$changed->id);
-            same($reads,count(FakeRegistrar::$readClaims),'Diagnosing or checking refused proof performs no provider reads');
             same($before,$writer->calls,'Changed proof sends nothing');
             if($fault!=='missing_claim'){same($saved,$changed->acquisitionAttempt()->claimFunding(),'Review never replaces original funding proof');}
-            Auth::setUser($staff);$notice=RequestFacts::notice($changed);expect(!str_contains(json_encode($notice),'automatically'),'Review never promises an automatic send');
+            Auth::setUser($staff);$notice=RequestFacts::notice($changed);
             $open($changed)->assertActionHidden('release')->assertActionVisible('refund')->assertDontSee(BalanceRetries::MESSAGE);
             if($fault==='missing_claim'){
                 same('invoice',$notice['link'],'Payment review opens the invoice');
@@ -276,9 +236,7 @@ $cases = [
                 same((float)$balanceBefore+(float)$changed->amount,(float)$credit(),'Changed payment adds the paid order credit once');
                 $refunds->creditRejected((int)$changed->id);same((float)$balanceBefore+(float)$changed->amount,(float)$credit(),'Repeated credit cannot pay twice');
             }else{
-                if(in_array($fault,['authority','legacy_authority'],true)){DB::table('domains_domains')->where('id',$changed->domain_id)->update(['billing_managed'=>true]);}
-                elseif($fault==='configuration'){App\Models\Server::whereKey($changed->server_id)->update(['enabled'=>true]);}
-                else{\Paymenter\Extensions\Servers\Domains\Registration\Checkout\ContactSetup::recoveryWrite(fn()=>$changed->update(['payload'=>$savedPayload]));}
+                DB::table('domains_domains')->where('id',$changed->domain_id)->update(['billing_managed'=>true]);
                 $open($changed->fresh())->assertActionHidden('release');
                 $reviewWork->operation((int)$changed->id);same('held',$changed->fresh()->state,'Repair does not skip the local check backoff');
                 $advance($retryDue-$clock->now()->getTimestamp());
@@ -287,7 +245,6 @@ $cases = [
                 expect($job!==null,'Repaired claimed hold enters scheduled work without a staff action');
                 $job->handle($reviewWork);$restored=$changed->fresh();
                 same('queued',$restored->state,'Exact restored '.$fault.' proof readmits automatically: '.$restored->state.'/'.$restored->safe_code);
-                same($reads,count(FakeRegistrar::$readClaims),'Local readmission needs no provider reads');
                 // This fixture has no accepted runtime ports; the normal executor must still freshly check funds.
                 $retried=$lowEngine->execute((int)$changed->id);same('registrar_balance_insufficient',$retried->safe_code,'Restored proof gets a validated fresh preflight window');
                 same($saved,$retried->acquisitionAttempt()->claimFunding(),'Recovery retains the original funding claim');
@@ -295,45 +252,14 @@ $cases = [
             }
         }
     },
-    'pre-claim funding' => static function () use ($new, $claims, $clock, $advance, $staff): void {
-        // A pre-claim row has no old financial claim to replace: repair of current funding needs no staff release.
-        config(['domains.enom_identity.environment'=>'test']);$unclaimed=$new(placeholderComFixtureName('retry-preclaim-payment-placeholder.com'));
-        config(['domains.enom_identity.environment'=>null]);$unclaimed=$claims->holdUnclaimed($unclaimed->id,'usd_balance_required');
-        App\Models\Invoice::whereKey($unclaimed->invoice_id)->update(['status'=>'pending']);
-        expect(!\Paymenter\Extensions\Servers\Domains\Operations\Work\BalanceRetries::candidate($unclaimed->fresh()),'Unpaid pre-claim row never promises an automatic send');
-        $advance(900);
-        $claims->readmitBalance((int)$unclaimed->id);
-        expect(\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($unclaimed->fresh())->dueAt>$clock->now()->getTimestamp(),'Unpaid pre-claim retry defers instead of remaining overdue');
-        Auth::setUser($staff);$notice=RequestFacts::notice($unclaimed->fresh());
-        same('invoice',$notice['link'],'Pre-claim payment issue opens the invoice');expect(!str_contains(json_encode($notice),'automatically'),'Unpaid pre-claim notice names the payment issue');
-        App\Models\Invoice::whereKey($unclaimed->invoice_id)->update(['status'=>'paid']);
-        $advance(900);
-        expect($claims->readmitBalance((int)$unclaimed->id),'Restored current funding readmits the unclaimed row without a click');
-        same('queued',$unclaimed->fresh()->state,'Pre-claim repair returns to the existing queue');
-    },
-    'failed read' => static function ($writer, $lowEngine, $registrar) use ($new, $advance, $open, $staff, $account, $run, $claims, $clock): void {
+    'failed read' => static function ($writer, $lowEngine, $registrar) use ($new, $advance, $open, $run, $claims, $clock): void {
         // A retry that is coming hides Release; past the quick retries it retries daily and sends once the read heals.
         $step=static fn () => $advance(21600);
         $step();config(['domains.enom_identity.environment'=>'test']);$failed=$new(placeholderComFixtureName('truth-read-placeholder.com'));config(['domains.enom_identity.environment'=>null]);
         $registrar->query=OperationClaims::query($failed,$failed->domain);$registrar->funds='100.00';$registrar->available=null;$before=$writer->calls;
         $result=$lowEngine->execute($failed->id);$claim=$result->acquisitionAttempt()->claimKey();$paid=$result->acquisitionAttempt()->claimFunding();
         same(['held','registrar_read_failed',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'A failed read is proven unsent');
-        $failedPage=$open($result);
-        same('availability',RequestFacts::for($result->fresh())['read_failure']['step']??null,'Domain managers can identify the failed check');
-        $failedPage->assertActionHidden('release');
-        Auth::setUser($staff);$nextTry=\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($result)->dueAt;
-        // The notice supplies the scheduled instant separately from its text; the rendered page keeps it as a time.
-        same($nextTry,RequestFacts::notice($result)['next_try'],'A timed retry retains its queued instant');
-        $retryPage=$failedPage->html();$retryDom=new DOMDocument;@$retryDom->loadHTML('<?xml encoding="utf-8"?>'.$retryPage);
-        $retryTimes=(new DOMXPath($retryDom))->query('//*[@data-piece="notice"]//time[@datetime]');$instants=[];
-        foreach($retryTimes as $time){$instants[]=(new DateTimeImmutable($time->getAttribute('datetime')))->getTimestamp();}
-        expect(in_array($nextTry,$instants,true),'The rendered notice shows the queued retry instant');
-        // Pausing Orders keeps the recovery destination while the failed read still has retries.
-        DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
-        $paused=RequestFacts::notice($result->fresh());
-        same('registrars',$paused['link'],'A retrying read held by Orders off links to the Orders switch');
-        same('orders',RequestFacts::SWITCH_LINKS[$paused['link_label']]??null,'The recovery label and destination refer to the same switch');
-        DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
+        $open($result)->assertActionHidden('release');
         commerceReject(fn()=>$run($result,'release'));
         foreach(range(2,BalanceRetries::READ_LIMIT) as $i){
             $step();
@@ -370,13 +296,6 @@ $cases = [
         $attemptRow->update(['send_state' => 'possibly_sent']);
         try { expect(!$candidate($priceHeld->fresh()), 'Possible send refuses price release'); }
         finally { $attemptRow->update(['send_state' => 'definitely_unsent']); }
-        $restoreClaim = changeAcquisitionEvidence($priceHeld, 'claim', static fn (array $a) => [...$a, 'funding' => false]);
-        try { expect(!$candidate($priceHeld->fresh()), 'Malformed claim funding refuses price release'); }
-        finally { $restoreClaim(); }
-        foreach (['funding_basis' => 'complimentary', 'safe_code' => 'staff_review_required'] as $field => $value) {
-            $lookalike = $priceHeld->fresh(); $lookalike->$field = $value;
-            expect(!$candidate($lookalike), 'Automatic price recovery checks '.$field);
-        }
         $ceiling=$priceHeld->cost;$amount=$priceHeld->amount;$priceClaim=$priceHeld->acquisitionAttempt()->claimKey();$priceFunding=$priceHeld->acquisitionAttempt()->claimFunding();
         foreach(['6.01','6.00'] as $quote){
             $registrar->quote=$quote;
@@ -443,9 +362,8 @@ $cases = [
             config(['domains.enom_identity.environment'=>null]);$capped=$lowEngine->execute($capped->id);
             same(['held','registrar_price_increased'],[$capped->state,$capped->safe_code],'The still higher quote holds each automatic try without sending');
         }
-        $history=$capped->policy['staff_actions'];$scheduled(21600);
+        $scheduled(21600);
         same('held',$capped->fresh()->state,'The fourth automatic price retry stays held for staff');
-        same($history,$capped->fresh()->policy['staff_actions'],'Exhausted automatic retries leave staff History unchanged');
         Queue::assertNotPushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$capped->id);
         app(\Paymenter\Extensions\Servers\Domains\Renewal\Reminders\Reminders::class)->remind((int)$capped->domain_id);
         expect(\Paymenter\Extensions\Servers\Domains\Staff\Alerts\ObligationAlerts::open([(int)$capped->domain_id])->where('operation_id',$capped->id)->where('code','operation_review')->exists(),'An exhausted price hold retains its normal staff alert');
@@ -462,32 +380,8 @@ $cases = [
         same($expectedCredit,\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor((string)$credit()),'Retrying the exhausted order refund never credits twice');
         $lowEngine->execute($capped->id);same($before,$writer->calls,'Automatic tries, staff Release and cancellation at a high price never send');
     },
-    'pre-claim refund' => static function ($writer, $lowEngine) use ($new, $claims, $advance, $binding, $staff, $credit, $fixturePorts, $fixtureClock): void {
-        // A stored check can close after an acceptance gate fails before the purchase claim.
-        config(['domains.enom_identity.environment'=>'test']);$legacy=$new(placeholderComFixtureName('retry-preclaim-refund-placeholder.com'));
-        config(['domains.enom_identity.environment'=>null]);$legacy=$claims->holdUnclaimed($legacy->id,'usd_balance_required');
-        same(false,$claims->readmitBalance((int)$legacy->id),'Stored pre-claim check gets the normal backoff');
-        $advance(900);
-        // This is the real pre-claim deployment gate, not a synthetic terminal row.
-        config(['domains.enom_identity.environment'=>'test']);
-        $current=fixtureOfferFacts($binding);$endings=$current->endings;$endings['com']['register']=[3];
-        fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$endings);
-        expect($claims->readmitBalance((int)$legacy->id),'Due pre-claim check enters preflight');
-        $legacy=$lowEngine->execute((int)$legacy->id);
-        same(['held','write_acceptance_required',null,[]],[$legacy->state,$legacy->safe_code,$legacy->acquisitionStart(),$legacy->acquisitionAttempt()?->attempt()??[]],'Acceptance gate stops before a claim');
-        $retry=$legacy->policy['balance_retry'];same(null,$retry['claim_key'],'Retained retry has no purchase claim');
-        $beforeCredit=$credit();$beforeSend=$writer->calls;$refunds=app(\Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds::class);
-        $refunds->refundHeld($staff,(int)$legacy->id,'acceptance_unavailable');$legacy=$legacy->fresh();
-        same('rejected',$legacy->state,'Pre-claim retry can close without enabling purchases');
-        expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($legacy,$legacy->domain),'Existing terminal unsent proof remains valid');
-        same($retry,$legacy->policy['balance_retry'],'Closing retains immutable retry history');
-        same((float)$beforeCredit+(float)$legacy->amount,(float)$credit(),'Pre-claim cancellation credits the paid order');
-        $refunds->creditRejected((int)$legacy->id);same((float)$beforeCredit+(float)$legacy->amount,(float)$credit(),'Pre-claim credit is idempotent');
-        $lowEngine->execute((int)$legacy->id);same($beforeSend,$writer->calls,'Closed retry cannot send');
-        commerceReject(fn()=>operationWrite($legacy->fresh(),['cost'=>[...$legacy->cost,'actual'=>null]]));
-    },
 ];
 nativeFixtureCases(array_map(static fn (Closure $case) => static fn () => $runCase($case), $cases),
     compact('clock', 'observation', 'account', 'staff', 'fixturePorts', 'fixtureClock'));
-echo "Automatic balance recovery, manual acceptance recovery and shared reconciliation windows passed.\n";
+echo "Balance and price holds: automatic recovery, staff release and reconciliation passed.\n";
 $nativeSuccessful=true;

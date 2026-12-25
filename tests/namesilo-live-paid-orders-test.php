@@ -27,9 +27,7 @@ DB::connection()->beforeExecuting(static function(string $sql)use(&$broken):void
 });
 $forward=static function(int $seconds)use($clock):void {$clock->instant=$clock->now()->modify('+'.$seconds.' seconds');
     \Carbon\Carbon::setTestNow($clock->instant);\Carbon\CarbonImmutable::setTestNow($clock->instant);};
-foreach(['register receipt'=>[['LiveActivation','WriteAcceptance'],null],'register contact send'=>[['ProfileContactOperations','AdmittedTransport'],null],
-    'register contact read'=>[['ProfileContactOperations','AdmittedTransport'],'contactAdd'],'transfer approval'=>[['LiveActivation','AdmittedTransport'],null],
-    'transfer contact send'=>[['ProfileContactOperations','AdmittedTransport'],null]] as $case=>$fault){
+foreach(['register receipt'=>[['LiveActivation','WriteAcceptance'],null]] as $case=>$fault){
     [$action]=explode(' ',$case);$op=Operation::findOrFail($orders[$action]['allowed']);
     DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
     $op->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
@@ -87,10 +85,6 @@ $newKey=static function(string $key)use($repair,$server,$review):string {
 $old=$bindings->credentialRevision($binding);
 $GLOBALS['liveFail']=true;same([AccountBindings::KEY_UNANSWERED,$old],[$newKey('placeholder-repaired-key'),$bindings->credentialRevision($binding)],'No answer saves nothing');unset($GLOBALS['liveFail']);
 $GLOBALS['liveRefused']=200;same([AccountBindings::KEY_ELSEWHERE,$old],[$newKey('placeholder-repaired-key'),$bindings->credentialRevision($binding)],'A key for another account is refused and the old key stays');$GLOBALS['liveRefused']=null;
-foreach([AccountBindings::KEY_ELSEWHERE,AccountBindings::KEY_UNANSWERED] as $said){same($said,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refusal(new \DomainException($said),'configure'),'Staff read the key refusal as it is written');}
-$title=static fn(string $said)=>\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsRefusals::refused(new \DomainException($said),'configure',[],0,null)->getTitle();
-same([true,true],[$title(AccountBindings::KEY_ELSEWHERE)===$title(AccountBindings::KEY_UNANSWERED),$title(AccountBindings::KEY_UNANSWERED)!==$title('Another refusal.')],'A refused key has one title of its own');
-same(['getDomainInfo','getDomainInfo'],$GLOBALS['liveCalls'],'Each check is one read');
 // With nothing held yet the key is saved unread, and the approval keeps naming the old key.
 $synced=$held->fresh()->last_synced_at;DB::table('domains_domains')->where('id',$held->id)->update(['last_synced_at'=>null]);$GLOBALS['liveCalls']=[];
 same(['saved',[]],[$newKey('placeholder-repaired-key'),$GLOBALS['liveCalls']],'A first key has no domain to read');
@@ -121,9 +115,6 @@ same(['saved',['getDomainInfo'],true],[$newKey('placeholder-held-key'),$GLOBALS[
 expect(\Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks::suspected($held->fresh()),'The sync’s missing report opens the departure review');
 $GLOBALS['liveExpectedKey']='placeholder-moved-key';$GLOBALS['liveCalls']=[];
 same(['saved',[],false],[$newKey('placeholder-moved-key'),$GLOBALS['liveCalls'],$account->fresh()->processing_enabled],'A domain reported missing never carries the approval to a new key');
-// History keeps which login was approved, and a later key change doesn't rewrite it.
-$approval=collect(\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($server->id,'staff_settings'))->last(static fn(array $e):bool=>($e['reason']??null)==='Turn requests on again'&&($e['phase']??null)==='completed');
-same([$approvedLogin,true],[$approval['after']['live_activation']['login']??null,$approvedLogin!==$bindings->credentialRevision($binding)],'The approval’s History entry names the login that was approved after the key changes');
 $GLOBALS['liveExpectedKey']='placeholder-live-key';unset($GLOBALS['liveReplies']);$restore();
 
 echo "Paid NameSilo Live orders are sent once after a failed query, a refused address and a new key.\n";

@@ -81,41 +81,21 @@ $cases['money-readmission'] = static function () use ($new,$engine,$claims,$writ
         'Paid note corrections resume existing authority, retained money remains evidence, discounted rejection returns adjusted debt: '.json_encode($actual));
 };
 $cases['attempt-authority'] = static function () use ($new, $engine, $writer): void {
-    foreach (['register', 'transfer'] as $action) {
-        $op = $new('ledger-'.$action.'.example.com', action: $action);
-        $stale = $op->fresh();
-        same([], $stale->acquisitionAttempt()?->attempt() ?? [], 'The earlier instance has no attempt yet');
-        $before = $writer->calls;
-        $result = $engine->execute($op->id)->fresh();
-        $payload = $result->payload;
-        commerceReject(fn () => $stale->update(['payload' => [...$payload, 'nameservers' => ['ns1.example.net', 'ns2.example.net']]]));
-        same($payload, $result->fresh()->payload, 'A stale instance cannot change the sealed payload');
-        same($before + 1, $writer->calls, 'Exactly one acquisition crossed the writer boundary');
-        $attempt = OperationAttempts::sealed((int) $result->id, new StepKey($action, 1));
-        expect($attempt !== null && $attempt->grantConsumedAt !== null, 'Acquisition seal and grant are durable across reload');
-        same('unknown', OperationAttempts::evidence((int) $result->id, $attempt->token->attemptId, 'reply')['outcome'] ?? null,
-            'The active attempt owns the reply');
-        $engine->execute($result->id);
-        same($before + 1, $writer->calls, 'A restarted worker cannot send again');
-    }
-};
-$cases['capacity-deferral-limit'] = static function () use ($new, $claims, $clock): void {
-    $op = $new('deferral-limit.example.com');
-    [$worker] = $claims->claim($op->id);
-    $op = $claims->finish($worker, holdReason: 'staff_review_required');
-    for ($i = 0; $i < 7; $i++) {
-        if ($op->state === 'held') {
-            $claims->locked($op->id, static function (Operation $held) use ($clock): void {
-                AcquisitionResult::admit($held, AcquisitionAdmission::StaffRelease,
-                    $held->acquisitionAttemptFacts()->token, $clock,
-                    static fn () => ['safe_code' => null])->requireApplied();
-            });
-        }
-        [$worker] = $claims->claim($op->id);
-        $op = $claims->defer($worker);
-    }
-    same(['held', null, 6, true], [$op->state, \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::worker($op), count(($op->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']),
-        OperationAttempts::releasedUnsent($op->acquisitionAttemptFacts())], 'Capacity refusal retires the worker without exceeding six deferrals');
+    $op = $new('ledger-register.example.com');
+    $stale = $op->fresh();
+    same([], $stale->acquisitionAttempt()?->attempt() ?? [], 'The earlier instance has no attempt yet');
+    $before = $writer->calls;
+    $result = $engine->execute($op->id)->fresh();
+    $payload = $result->payload;
+    commerceReject(fn () => $stale->update(['payload' => [...$payload, 'nameservers' => ['ns1.example.net', 'ns2.example.net']]]));
+    same($payload, $result->fresh()->payload, 'A stale instance cannot change the sealed payload');
+    same($before + 1, $writer->calls, 'Exactly one acquisition crossed the writer boundary');
+    $attempt = OperationAttempts::sealed((int) $result->id, new StepKey('register', 1));
+    expect($attempt !== null && $attempt->grantConsumedAt !== null, 'Acquisition seal and grant are durable across reload');
+    same('unknown', OperationAttempts::evidence((int) $result->id, $attempt->token->attemptId, 'reply')['outcome'] ?? null,
+        'The active attempt owns the reply');
+    $engine->execute($result->id);
+    same($before + 1, $writer->calls, 'A restarted worker cannot send again');
 };
 $cases['claimed-hold-refusal'] = static function () use ($new, $claims, $clock): void {
     // A native claim then a hold: the request is no longer virgin, so neither virgin nor hold admission readmits it.

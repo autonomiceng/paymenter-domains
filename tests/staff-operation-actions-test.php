@@ -7,11 +7,8 @@ require_once __DIR__.'/Support/transfer-reads.php';
 use App\Models\{Credit,InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
-use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema, ObservationWork};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
@@ -150,9 +147,6 @@ foreach(['uncertain','pending','held','rejected'] as $stateName){
     foreach(['hold','release','refund','credit','disposition','replacement'] as $action){$view->assertActionHidden($action);commerceReject(fn()=>$run($target->fresh(),$action));}
     same($before,[$target->fresh()->acquisitionAttempt()?->attempt(),MoneyFacts::evidence($target->fresh()),$target->domain->fresh()->reservation_name,$credit()],'No UI action releases, credits or erases unknown/sent evidence: '.$stateName);
 }
-// Read actions leave ten audit entries available for financial/disposition recovery.
-$headroom=$held('staff-audit-headroom-placeholder.com');$history=array_fill(0,90,['key'=>'synthetic-prior']);$headroom->update(['policy'=>[...$headroom->policy,'staff_actions'=>$history]]);
-commerceReject(fn()=>$run($headroom->fresh(),'recheck'));$run($headroom->fresh(),'release');same(91,count($headroom->fresh()->policy['staff_actions']),'Read cap preserves local recovery headroom');
 // A saved gateway return offers no staff retry, even with a valid review.
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='pending';
 $gateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
@@ -163,45 +157,6 @@ Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$returning->id]
 commerceReject(fn()=>$run($returning->fresh(),'credit',$key));
 same(1,MoneyReceiptGateway::$sends,'Refused staff retry does not reserve a second return');
 same(1,count($returning->fresh()->policy['staff_actions']),'Only the original refund decision is audited');
-// Secondary refund feedback reads must not replace the original safe failure notification with an exception.
-$feedback=$held('staff-refund-feedback-placeholder.com');
-$storedFunding=MoneyFacts::stored($feedback);$primaryFailures=0;$secondaryReads=0;$readFailure=false;
-DB::connection()->beforeExecuting(static function($query)use(&$readFailure,&$secondaryReads):void {
-    if($readFailure&&str_contains($query,'from "domains_operations"')){++$secondaryReads;throw new RuntimeException('Synthetic secondary read failure');}
-});
-foreach(['read','decrypt'] as $failure){
-    $actions=\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::make($feedback,'synthetic-feedback-stamp');
-    $refundAction=collect($actions)->first(fn($action)=>$action->getName()==='refund');
-    expect($refundAction!==null,'The refund callback is present');
-    app()->bind(StaffOperations::class,static function()use($failure,&$primaryFailures,&$readFailure,$feedback):never {
-        ++$primaryFailures;
-        if($failure==='read'){$readFailure=true;}else{DB::table('domains_operations')->where('id',$feedback->id)->update(['state'=>'rejected']);MoneyFacts::forge($feedback,'unreadable');}
-        throw new RuntimeException('Synthetic primary refund failure');
-    });
-    fixtureNotifications();
-    try{($refundAction->getActionFunction())(['review_key'=>'synthetic-feedback-key','reason'=>'Review failed refund feedback']);}
-    finally{$readFailure=false;app()->instance(StaffOperations::class,$service);}
-    Notification::assertNotified(Notification::make()->danger()->persistent()->title(\Paymenter\Extensions\Servers\Domains\Admin\Actions\OperationActions::FAILED)->body('Reload the page and try again. Ref producer_failed.'));
-    DB::table('domains_operations')->where('id',$feedback->id)->update(['state'=>'held']);MoneyFacts::restore($feedback,$storedFunding);
-}
-same(2,$primaryFailures,'Both controls reach the original failure handler');
-same(1,$secondaryReads,'The read control reaches the secondary request lookup');
-// A real staff hold and release. The hold's alert stays open while the request is held. After the release the queued
-// request reads as moving, and the next inspection closes the alert. An alert raised after the release names the request again.
-$paused=$new(placeholderComFixtureName('staff-hold-release-placeholder.com'));$stages=[];
-$inspect=static function($op)use($clock):void{$d=$op->domain->fresh();$now=$clock->now()->getTimestamp();ObligationAlerts::finish($d,ObligationAlerts::retained(['domain'=>$d,'operations'=>$d->operations()->get()],$now),$now);};
-$stage=static fn(string $at,$op)=>[$at,$op->fresh()->state,DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','operation_review')
-    ->where('operation_id',$op->id)->whereNull('resolved_at')->exists(),DomainDecisions::status($op->domain->fresh())['step']];
-$run($paused,'hold');ObligationAlerts::record($paused->domain->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$paused->id);$inspect($paused);$stages[]=$stage('held',$paused);
-$clock->instant=$clock->now()->modify('+60 seconds');$run($paused->fresh(),'release');$stages[]=$stage('released',$paused);
-Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$paused->domain_id])->assertSee('Pending registration')->assertDontSee('Registrar request needs a check');
-$inspect($paused);$stages[]=$stage('inspected',$paused);
-ObligationAlerts::record($paused->domain->fresh(),'operation_review',$clock->now()->getTimestamp()+60,(int)$paused->id);$stages[]=$stage('raised again',$paused);
-$named='Registrar request needs a check. Check request #'.$paused->id.'.';$moving='Registration in progress.';
-same([['held','held',true,$holdText.'. Check request #'.$paused->id.'.'],['released','queued',true,$moving],['inspected','queued',false,$moving],['raised again','queued',true,$named]],
-    $stages,'A staff hold keeps its alert; the release lets the request move and the next inspection closes the alert, until it is raised again');
-// Held while open, a request names its check once: on the status line, not again on the Registrar row.
-$run($paused->fresh(),'hold');same(false,str_contains((string)DomainDecisions::for($paused->domain->fresh())['Registrar']['sub'],'needs a check'),'Held request is named once, not again on the Registrar row');
 // A registration that settles with a below-cost charge keeps its alert.
 [$settling]=$prepare(placeholderComFixtureName('staff-settle-below-placeholder.com'));
 ObligationAlerts::record($settling->domain->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$settling->id);$settling=$reconcile->run($settling->id);

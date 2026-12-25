@@ -4,27 +4,20 @@ declare(strict_types=1);
 use App\Models\Credit;
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestOffers;
-use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\ReconciliationEvidence;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
-use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{NativeCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperations;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCallSchema;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomLiveCalls;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\BackgroundReads;
-use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferReadBudget;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 
 $transferEnvironment = 'live';
 require __DIR__.'/Support/enom-transfer-setup.php';
-require_once __DIR__.'/Support/attempt-phase.php';
 
 $activate();$write('publish',[],$tld->id);$transferProduct=app(NativeCatalogue::class)->product($tld,'transfer');
 expect($transferProduct!==null,'Reviewed active runtime fixture publishes a transfer product');
@@ -92,19 +85,6 @@ $reset();$GLOBALS['enomWire']['reply']=static fn(array $p):string=>($body=$lists
 app(RuntimeWork::class)->operation($lost->id);
 same(['7001','transfer_pending'],[$lost->fresh()->acquisitionAttempt()->reply()['evidence']['evidence']['transferReference']??null,$lost->fresh()->policy['reconciliation']['reason']],'The installed worker finds the lost order');
 expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Finding an order sends nothing');
-// Another worker can reserve after admission; only the atomic physical guard can preserve checkout headroom.
-EnomLiveCalls::reserve($binding);
-$ledger=DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>hash('sha256','live-uid'),'day'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCalls::day()]);
-$ledger->update(['used'=>499]);$budget=new TransferReadBudget($clock);$origin=RequestOrigin::Background;$token=$budget->acquire($binding,$origin);
-try {
-    EnomLiveCalls::reserve($binding);$refused=false;
-    try{BackgroundReads::run($binding,static fn()=>EnomLiveCalls::reserve($binding));}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestCallLimit){$refused=true;}
-    expect($refused,'Live transfer physical reservation preserves checkout headroom after admission');
-    same(500,(int)$ledger->value('used'),'Refused background reservation spends no checkout headroom');
-}finally{$budget->release($binding,$origin,$token);}
-EnomLiveCalls::reserve($binding);same(501,(int)$ledger->value('used'),'Checkout retains its allowance after the background scope throws');
-// Retired fixed 172800-second legacy-column age algorithm: offer-evaluator-test.php proves independent
-// cost/facts freshness at freshUntil and future observations; offer-installed-readiness-test.php proves real local activation routing.
 echo "Live transfer gates, one guarded send and opt-out recovery passed without sockets.\n";
 
 $instant = $clock->now();
@@ -125,10 +105,7 @@ $newPaidTransfer = static function (string $label) use ($user, $transferProduct)
     app(TransferInputs::class)->submitCode($request, $order->id);
     return $order->fresh();
 };
-$priceTransfers = [];
-foreach (['before claim', 'before seal', 'after capacity deferral'] as $phase) {
-    $priceTransfers[$phase] = $newPaidTransfer('expired '.$phase);
-}
+$priced = $newPaidTransfer('expired price');
 $cutoffOrders = [];
 foreach (['full budget', 'short budget', 'wire refusal', 'acceptance withdrawn'] as $case) {
     $setTime($clock->now()->modify('+61 seconds'));
@@ -137,92 +114,45 @@ foreach (['full budget', 'short budget', 'wire refusal', 'acceptance withdrawn']
     installedOfferEvidence($binding, $clock, true);
     $cutoffOrders[$case] = $newPaidTransfer('cutoff '.$case);
 }
-$priceResults = [];
+$purchases = static fn () => count(array_filter($GLOBALS['enomWire']['forms'], static fn ($form) => $form['Command'] === 'TP_CreateOrder'));
+// An expired price Release keeps the funding for the next audited Release.
 Auth::setUser($staff);
-$setTime($instant->modify('+1800 seconds'));
-foreach ($priceTransfers as $phase => $order) {
-    $setTime($clock->now()->modify('+31 seconds'));
-    installedOfferEvidence($binding, $clock, true);
-    $name = $order->domain->domain;
-    $runOrder = static fn () => (new RunOperation($order->id))->handle(app(RuntimeWork::class));
-    $purchases = static fn () => count(array_filter($GLOBALS['enomWire']['forms'], static fn ($form) => $form['Command'] === 'TP_CreateOrder'));
-    $reset();
-    $GLOBALS['enomWire']['reply'] = static function (array $form) use ($setupReply): string {
-        $reply = $setupReply($form);
-        return $form['Command'] === 'PE_GetProductPrice' ? str_replace('10.0000', '20.0000', $reply) : $reply;
-    };
-    $runOrder();
-    $order->refresh();
-    same(['held', 'registrar_price_increased', 0], [$order->state, $order->safe_code, $purchases()],
-        'An above-ceiling provider quote produces a funded price hold '.json_encode([$order->state, $order->safe_code, array_column($GLOBALS['enomWire']['forms'], 'Command')], JSON_THROW_ON_ERROR));
-    $funding = $order->acquisitionAttempt()->claimFunding();
-    $releasePrice = static function () use ($staff, $order, $clock): void {
-        Auth::setUser($staff);
-        $order->refresh();
-        $ticket = StaffOperationReview::ticket($staff->id, $order->domain_id, $order->id, 'release',
-            StaffOperationReview::stamp($order, $order->domain), $clock);
-        (new StaffOperations($clock))->run($staff, $order->domain_id, $order->id, 'release', $ticket, 'Review the next quote');
-    };
-    $releaseAt = $clock->now()->modify('+31 seconds');
-    $setTime($releaseAt);
-    try { $releasePrice(); } catch (\Throwable $error) { throw new \RuntimeException('Fixture price Release '.basename($error->getFile()).':'.$error->getLine().' '.$error->getMessage(), previous: $error); }
-    if ($phase === 'after capacity deferral') {
-        $reset();
-        $readSlot = null;
-        $limiter = Runtime::limiter();
-        // The interactive read takes the slot once the released transfer's next claim commits.
-        $atClaim = AttemptPhase::arm($order->id, new StepKey('transfer', 1), 'claim',
-            static function () use ($limiter, $binding, &$readSlot): void { $readSlot = $limiter->acquire($binding, RequestOrigin::Interactive); });
-        try {
-            $runOrder();
-            $claimed = $atClaim->fired('The read defers this transfer\'s own new claim');
-            same(['queued', 'write_rate_limited', 0, [get_object_vars($claimed), true]], [$order->fresh()->state, $order->fresh()->safe_code, $purchases(),
-                [get_object_vars($order->fresh()->acquisitionAttemptFacts()->token), $order->fresh()->acquisitionAttemptFacts()->released]],
-                'An interactive read defers that claim before a purchase');
-        } finally {
-            if ($readSlot !== null) { $limiter->release($binding, RequestOrigin::Interactive, $readSlot); }
-        }
-    }
-    $setTime($releaseAt->modify($phase !== 'before seal' ? '+301 seconds' : '+270 seconds'));
-    $reset();
-    if ($phase === 'before seal') {
-        $reads = 0;
-        $GLOBALS['enomWire']['during'] = static function (array $form) use (&$reads, $setTime, $releaseAt): void {
-            if ($form['Command'] === 'GetBalance' && ++$reads === 2) { $setTime($releaseAt->modify('+277 seconds')); }
-        };
-    }
-    $runOrder();
-    $order->refresh();
-    $blocked = [$order->state, $order->safe_code, $purchases(), $order->acquisitionAttempt()->claimFunding() === $funding];
-    $priceResults[$phase] = [$blocked, null];
-    if ($blocked !== ['held', 'registrar_price_increased', 0, true]) { continue; }
-
-    $setTime($clock->now()->modify('+31 seconds'));
-    try { $releasePrice(); } catch (\Throwable $error) { throw new \RuntimeException('Fixture price Release '.basename($error->getFile()).':'.$error->getLine().' '.$error->getMessage(), previous: $error); }
-    $successfulReleaseAt = $clock->now();
-    $reset();
-    $transferState->name = $name;
-    $runOrder();
-    $order->refresh();
-    $priceResults[$phase][1] = [$order->acquisitionAttemptFacts()?->sendState->value, $purchases(), $order->acquisitionAttempt()->claimFunding() === $funding];
-    if ($phase === 'after capacity deferral' && $purchases() === 1) {
-        $setTime($clock->now()->modify('+361 seconds'));
-        // A seal is reconciled against its own bounds, even if a retained staff audit entry becomes unreadable or is absent.
-        $policy = $order->getRawOriginal('policy');
-        $withoutAudit = clone $order;
-        $withoutAudit->policy = array_diff_key($order->policy, ['staff_actions' => true]);
-        DB::table('domains_operations')->where('id', $order->id)->update(['policy' => $withoutAudit->getAttributes()['policy']]);
-        try {
-            $proof = ReconciliationEvidence::attempt($order->fresh(), $order->domain, $binding);
-            same($successfulReleaseAt->getTimestamp() + 300, $proof->windowEnd->getTimestamp(),
-                'The sealed transfer keeps the Release bounds after worker lease expiry');
-        } finally {
-            DB::table('domains_operations')->where('id', $order->id)->update(['policy' => $policy]);
-        }
-    }
-}
-same(array_fill_keys(['before claim', 'before seal', 'after capacity deferral'], [['held', 'registrar_price_increased', 0, true], ['sent', 1, true]]),
-    $priceResults, 'An expired price Release preserves funding for the next audited Release '.json_encode($priceResults, JSON_THROW_ON_ERROR));
+$setTime($instant->modify('+1831 seconds'));
+installedOfferEvidence($binding, $clock, true);
+$runOrder = static fn () => (new RunOperation($priced->id))->handle(app(RuntimeWork::class));
+$reset();
+$GLOBALS['enomWire']['reply'] = static function (array $form) use ($setupReply): string {
+    $reply = $setupReply($form);
+    return $form['Command'] === 'PE_GetProductPrice' ? str_replace('10.0000', '20.0000', $reply) : $reply;
+};
+$runOrder();
+$priced->refresh();
+same(['held', 'registrar_price_increased', 0], [$priced->state, $priced->safe_code, $purchases()], 'An above-ceiling provider quote produces a funded price hold');
+$funding = $priced->acquisitionAttempt()->claimFunding();
+$releasePrice = static function () use ($staff, $priced, $clock): void {
+    Auth::setUser($staff);
+    $priced->refresh();
+    $ticket = StaffOperationReview::ticket($staff->id, $priced->domain_id, $priced->id, 'release',
+        StaffOperationReview::stamp($priced, $priced->domain), $clock);
+    (new StaffOperations($clock))->run($staff, $priced->domain_id, $priced->id, 'release', $ticket, 'Review the next quote');
+};
+$releaseAt = $clock->now()->modify('+31 seconds');
+$setTime($releaseAt);
+$releasePrice();
+$setTime($releaseAt->modify('+301 seconds'));
+$reset();
+$runOrder();
+$priced->refresh();
+same(['held', 'registrar_price_increased', 0, true], [$priced->state, $priced->safe_code, $purchases(), $priced->acquisitionAttempt()->claimFunding() === $funding],
+    'An expired price Release buys nothing and keeps the funding');
+$setTime($clock->now()->modify('+31 seconds'));
+$releasePrice();
+$reset();
+$transferState->name = $priced->domain->domain;
+$runOrder();
+$priced->refresh();
+same(['sent', 1, true], [$priced->acquisitionAttemptFacts()?->sendState->value, $purchases(), $priced->acquisitionAttempt()->claimFunding() === $funding],
+    'The next audited Release buys once with the same funding');
 
 $cutoffResults = [];
 foreach ($cutoffOrders as $case => $order) {

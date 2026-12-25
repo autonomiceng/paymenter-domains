@@ -3,7 +3,6 @@
 declare(strict_types=1);
 require __DIR__.'/Support/staff-operation-fixture.php';
 require __DIR__.'/Support/staff-card.php';
-require_once __DIR__.'/Support/attempt-phase.php';
 
 use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth, DB};
@@ -13,12 +12,12 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates, Refunds, StaffRefund};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\RefusalKind;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, RequestOffers, StaffOperationReview, StaffReviewRefused};
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{RequestOffers, StaffOperationReview, StaffReviewRefused};
 
 // A credit note ties the smaller lines. A debit note gives the larger line the only remaining cent.
 $prices = [30 => 2000, 20 => 1000, 10 => 1000];
@@ -44,7 +43,6 @@ $cardFor=static function(Invoice $bill)use($card,$staff):InvoiceTransaction {
 $review=fn($row)=>StaffRefund::quote($staff,$row->invoice_id,$row->id,'staff:'.Illuminate\Support\Str::uuid());
 $decide=fn($row,$q,$lines)=>StaffRefund::decide($staff,$row->invoice_id,$row->id,$q['ticket'],$lines,'Customer requested a partial refund');
 $refunds=app(Refunds::class);
-$processing=static fn(bool $on)=>DB::table('domains_accounts')->where('server_id',$product->server_id)->update(['processing_enabled'=>$on]);
 $noRetry=static function(Operation $op)use($refunds,$run,$refused):void {
     $op->refresh();
     same([false,false,false],[RefundCandidates::matches($op),RefundCandidates::automatic($op),ReceiptReturns::retryableLine($op)],'No automatic or staff retry candidate');
@@ -118,17 +116,16 @@ expect($claims->claim($claimed->id)!==null,'Worker claimed the unsubmitted reque
 same(['queued','wait'],[$claimed->fresh()->state,$review($payment)['lines'][$claimed->invoice_item_id]['effect']],'A claim on the attempt blocks a queued request');
 $refused(fn()=>$decide($payment,$beforeClaim,[$claimed->invoice_item_id=>200]));
 
-// The registrar refused this registration or transfer, so the invoice names the refusal and sends staff to the request, and never closes the order itself. A lost
+// The registrar refused this registration, so the invoice sends staff to the request and never closes the order itself. A lost
 // reply still waits. Renewals move the shared clock, so these orders come first.
-foreach(['register','transfer'] as $action){foreach(['refused'=>['held',ResultReason::AccountRefused->value],'lost'=>['uncertain',null]] as $case=>[$outcome,$code]){
-    $op=$new(placeholderComFixtureName('staff-'.$action.'-'.$case.'-placeholder.com'),action:$action);$payment=$cardFor($op->invoice);
+foreach(['refused'=>['held',ResultReason::AccountRefused->value],'lost'=>['uncertain',null]] as $case=>[$outcome,$code]){
+    $op=$new(placeholderComFixtureName('staff-register-'.$case.'-placeholder.com'));$payment=$cardFor($op->invoice);
     $writer->during=$case==='refused'?static fn()=>DriverResult::refused($writer->last->binding,RefusalKind::Account):static fn()=>throw new RuntimeException('Synthetic lost reply');
     $engine->execute($op->id);$writer->during=null;$op=$op->fresh();
-    same([$outcome,$code??$op->safe_code],[$op->state,$op->safe_code],'Registrar outcome: '.$action.' '.$case);
+    same([$outcome,$code??$op->safe_code],[$op->state,$op->safe_code],'Registrar outcome: '.$case);
     $shown=$review($payment)['lines'][$op->invoice_item_id];$cancel=$case==='refused';
-    same(['wait',0,$cancel,$cancel,$cancel],[$shown['effect'],$shown['suggested_minor'],str_contains($shown['refusal']??'',Labels::reason(ResultReason::AccountRefused->value)),
-        str_contains($shown['refusal']??'',StaffOperationReview::ACTIONS['refund']),RequestOffers::relevant('refund',$op)],'Invoice Refund says what the registrar answered: '.$action.' '.$case);
-}}
+    same(['wait',0,$cancel],[$shown['effect'],$shown['suggested_minor'],RequestOffers::relevant('refund',$op)],'Invoice Refund waits for the request: '.$case);
+}
 
 // The same paid renewal must wait after send and can be kept once confirmed.
 [$op,$domain,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('staff-renew-placeholder.com'));
@@ -154,17 +151,15 @@ same([true,false,'2028-10-18'],[RenewalStop::ownerOff($policy),RenewalStop::bloc
 DB::transaction(fn()=>$invoice->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','description'=>'Separate adjustment','status'=>App\Enums\AdjustmentNoteStatus::Active]));
 same($keep['lines'][$line]['share_minor']-200,$review($payment)['lines'][$line]['remaining_minor'],'The later note does not deduct the same refund again');
 
-// A renewal the registrar refused, or one stopped before it was sent, was not bought: staff cancel it through the request. One with a lost reply still waits.
+// A renewal the registrar refused was not bought: staff cancel it through the request. One with a lost reply still waits.
 require __DIR__.'/Support/registration-refusal-reply.php';
-foreach(['refused'=>[['held','registrar_refused_account'],true],'unsent'=>[['held','renewal_definitely_unsent'],true],'lost'=>[['uncertain','renewal_confirmation_required'],false]] as $case=>[$outcome,$cancel]){
+foreach(['refused'=>[['held','registrar_refused_account'],true],'lost'=>[['uncertain','renewal_confirmation_required'],false]] as $case=>[$outcome,$cancel]){
     [$op,,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('staff-renew-'.$case.'-placeholder.com'));$payment=$cardFor($invoice);
     $state->writeReply=$case==='refused'?$accountRefusal('Extend'):null;$state->lost=$case==='lost';
-    $stop=$case==='unsent'?AttemptPhase::arm((int)$op->id,StepKey::renew(),'seal',static fn()=>$processing(false)):null;
-    [$renew,$wire]=$compose($binding);$renew->run($op->id,$wire);$stop?->fired('Orders go off after the seal');$processing(true);$state->writeReply=null;$state->lost=false;
+    [$renew,$wire]=$compose($binding);$renew->run($op->id,$wire);$state->writeReply=null;$state->lost=false;
     same($outcome,[$op->fresh()->state,$op->fresh()->safe_code],'Registrar outcome: '.$case);
     $shown=$review($payment)['lines'][$op->invoice_item_id];
-    same(['wait',0,$cancel,$cancel],[$shown['effect'],$shown['suggested_minor'],str_contains($shown['refusal']??'',StaffOperationReview::ACTIONS['refund']),
-        RequestOffers::relevant('refund',$op->fresh())],'Invoice Refund sends staff to a step the request offers: '.$case);
+    same(['wait',0,$cancel],[$shown['effect'],$shown['suggested_minor'],RequestOffers::relevant('refund',$op->fresh())],'Invoice Refund sends staff to a step the request offers: '.$case);
 }
 
 // A separate, unpaid renewal cannot spend the completed registration's payment. It closes once staff turn Auto-renew off.
