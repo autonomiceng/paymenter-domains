@@ -68,7 +68,8 @@ The site rule `price_age_hours` (**Domains → Settings**, **Maximum age of sync
 range 24–168) covers every account. No environment override exists. `Catalogue/CatalogueFreshness` reads it; feeds and normalized bulk-price checks apply
 the same policy to the original observation time. Enom metadata retains its independent lifetime.
 The account feed remains daily, leaving room for one missed run at the default age. A failed feed retries after
-2, 10, 60 and then 360 minutes (`Catalogue/Feed/FeedTurn::backoff`); a feed of more than 5,000 endings is refused.
+2, 10, 60 and then 360 minutes (`Catalogue/Feed/FeedTurn::backoff`); a feed of more than 5,000 endings, or whose stored list
+with withdrawals passes 8 MiB, is refused (`FeedTurn`).
 Staff can record selling intent while metadata is unknown or expired; the offer stays closed.
 Selected, enabled staff sales request facts after a staff edit and when the bounded account
 rotation finds unknown/expired metadata. Discovery alone never queues the whole catalogue.

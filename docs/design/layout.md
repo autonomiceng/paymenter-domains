@@ -54,6 +54,11 @@ its callers, and keep this list and that test together.
 | `Storefront/Checkout/CartNotice` | `priceMissing`, `clear` |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
 
+`invoiceOutcome` serves the Paid mail: it reads the owner's USD invoice after commit, before any return is recorded, and
+calls no registrar or gateway and writes nothing. Its `lines` are only that owner's Domains lines closed unsent; null means
+none, or the payment covered only the invoice's other lines. `money` stays `pending` while a return is unrecorded,
+unfinished or unreadable, and `amount` is the recorded return, null until there is one: neither is a refund promise.
+
 ## Feature folders
 
 | Folder | Owns |
