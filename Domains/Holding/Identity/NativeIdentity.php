@@ -46,6 +46,7 @@ final class NativeIdentity
             if($event!=='deleting'&&$s->exists&&!self::dirty($s,['id','key','value','settingable_id','settingable_type','type','encrypted'])){return;}
             foreach(self::rows($s) as $r){
                 if(($r['settingable_type']??null)!==(new Product)->getMorphClass()||!in_array($r['key']??null,self::MARKERS,true)){continue;}
+                if(\Paymenter\Extensions\Servers\Domains\Catalogue\Projection::publishing($s)){continue;}
                 // New catalogue markers may describe an already dedicated product, never convert hosting.
                 if(!$s->exists&&Product::whereKey($r['settingable_id'])->whereHas('server',fn($q)=>$q->where('extension','Domains'))->exists()
                     &&!Service::where('product_id',$r['settingable_id'])->exists()
