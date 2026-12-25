@@ -130,6 +130,22 @@ expect(!$mixedCart->items()->whereKey($mixedCom->id)->exists() && $mixedCart->it
     'Mixed checkout removes only the off-sale line');
 same('mixed-checkout-placeholder.com is no longer for sale, so we removed it from your cart. Search again to find another domain.',
     $notice($mixedPage), 'A paused line cannot swallow the checkout removal notice');
+// A theme that includes the notice strikes the old line price beside the new one.
+$views = getenv('PAYMENTER_TEST_FIXTURE').'/resources/views/cart-notice-harness'; if (!is_dir($views)) { mkdir($views, 0700, true); }
+// Same branching as the Landing cart: the notice shows above the lines and above an empty cart.
+file_put_contents($views.'/cart.blade.php', '<div>@includeIf(\'domains::cart-notice\')@if (\App\Classes\Cart::items()->count() === 0)<p class="empty">Empty</p>@else '
+    .'@foreach (\App\Classes\Cart::items() as $item)<div class="line">@includeIf(\'domains::cart-was\', [\'item\' => $item])'
+    .'{{ $item->price->format($item->price->total * $item->quantity) }}</div>@endforeach @endif</div>');
+Illuminate\Support\Facades\View::getFinder()->prependLocation($views); Illuminate\Support\Facades\View::getFinder()->flush();
+Illuminate\Support\Facades\View::addNamespace('domains', dirname(__DIR__).'/Domains/resources/views');
+$ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true), [...PricingRule::DEFAULT, 'markup' => '50.00']), $rev());
+$cart = commerceCart($user); commerceAdd($cart, $com, 'themed-notice-placeholder.com', 3);
+$page = $open($cart); same('33.00', $total($page), 'Themed page shows the held total');
+$ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true), [...PricingRule::DEFAULT, 'markup' => '70.00']), $rev());
+$checkout($page, $cart); $dom = storefrontDom($page->html());
+same(['Was $33.00', true], [trim($dom->query('//*[@class="line"]/s')->item(0)?->textContent ?? ''),
+    str_contains($dom->query('//*[@class="line"]')->item(0)->textContent, '$'.$total($page))], 'See the old and the new price when a price in the cart changed.');
+
 // Invoke the registered extension mount listener with native cart totals, gateway lookup and notification storage.
 // A stub admission supplies the already-covered removal result without calling unrelated native mount hooks.
 $noticeCart = commerceCart($user); commerceAdd($noticeCart, $replacement, 'unused.example');

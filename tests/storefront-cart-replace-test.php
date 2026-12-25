@@ -119,6 +119,11 @@ same('$21.00', TermChoice::cartTotal($line, $two), 'The cart prices the new term
 same(300, TermChoice::cartSaving($line, $plans), 'The cart uses the same registration calculation on its selectable totals');
 $discounted = (clone $line)->setRelation('cart', (clone $cart)->forceFill(['coupon_id' => 1]));
 same(null, TermChoice::cartSaving($discounted, $plans), 'Coupon savings stay separate from registration comparisons');
+$renewalResult = ['domain' => $second, 'sld' => 'second', 'tld' => 'com', 'status' => 'available', 'term' => 1, 'key' => 'synthetic',
+    'facts' => storefrontTermFacts([1 => '7.99', 2 => '90.98'], '82.99')];
+same(['$82.99'], array_map(static fn ($line) => preg_match('/\$[\d.]+/', $line->textContent, $amount) ? $amount[0] : null,
+    iterator_to_array(storefrontDom(view('domains::partials.result', ['result' => $renewalResult])->render())->query('//*[@data-renewal][not(ancestor::*[@hidden])]'))),
+    'See the yearly renewal price when it is higher than the first year.');
 $sent = json_decode(json_encode($facts, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
 same(['USD', [1, 3]], [$sent['currency'], array_column($sent['terms'], 'years')], 'The projection exposes the currency and only the years on sale');
 same($three, $sent['terms'][1], 'The term total and its split are exposed as integers');
