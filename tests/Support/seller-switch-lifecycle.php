@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/stored-waits.php';
 require_once __DIR__.'/reserved-fixtures.php';
-require __DIR__.'/paired-driver.php';
+require_once __DIR__.'/paired-driver.php';
 use App\Models\{Invoice, Order, Service};
 use Illuminate\Support\Facades\{DB, Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, SalesPolicy};
