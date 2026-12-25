@@ -9,7 +9,7 @@
 {{-- The typed name can't be registered and another name has the card below, so its answer is one plain line. --}}
 <li class="domains-asked" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $result['status'] }}">
     {{ $result['domain'] }} {{ ['premium' => 'is a premium name we don’t sell.', 'held' => 'can’t be registered.'][$result['status']] ?? 'is already registered.' }}
-    @if ($result['status'] === 'transferable' || ($result['status'] === 'taken' && ($result['transferEnding'] ?? false)))@include('domains::storefront.yours')@endif
+    @if (in_array($result['status'], ['taken', 'transferable'], true) && isset($result['transfer']))@include('domains::storefront.yours')@endif
 </li>
 @else
 {{-- The card a search answers with. `instead`: it holds a name we offer in place of the typed one. --}}
@@ -53,7 +53,7 @@
             @endif
         </div>
         <div class="domains-result__status">@if ($label !== '')<span class="{{ $statusClass }}">{{ $label }}</span>@endif</div>
-        <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? match (true) { $state === 'premium' => 'Not sold here', $state === 'busy' && !$registration => 'Couldn’t check whether this domain can be transferred. Try again shortly.', default => '' } }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && ($result['transferEnding'] ?? false)) @include('domains::storefront.yours')@endif
+        <p class="domains-result__note domains-small domains-muted">{{ $result['message'] ?? match (true) { $state === 'premium' => 'Not sold here', $state === 'busy' && !$registration => 'Couldn’t check whether this domain can be transferred. Try again shortly.', default => '' } }}@if ($result['register'] ?? false) <a class="domains-a" href="{{ route('domains.domains.search', ['name' => $result['domain']]) }}">Register this domain</a>@endif@if ($state === 'taken' && isset($result['transfer'])) @include('domains::storefront.yours')@endif
 @if ($result['support'] ?? false)@php($support = \Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl())@if ($support) <a class="domains-a" href="{{ $support }}">Contact support</a>@endif @endif</p>
     </div>
     <div class="domains-result__buy">

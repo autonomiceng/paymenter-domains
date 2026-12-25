@@ -249,8 +249,9 @@ class Storefront
         // A failed read is thrown, so the row says it couldn't check, never that we don't take the TLD.
         $display = $this->catalogue()?->display([$ending], $transferOpen)[$ending] ?? [];
         $transfer = isset($transferOpen[$ending]) ? ($display['transfer:1'] ?? null) : null;
-        // A taken name on Register links to the transfer search when we transfer the ending. It depends on the ending
-        // only, so a local reservation still gets the same response.
+        // A taken name on Register links to the transfer search when we transfer the ending, with the price it shows there.
+        // Both depend on the ending only, so a local reservation still gets the same response.
+        if (!$transferOnly && isset($transferOpen[$ending])) { $base['transfer'] = ['price' => $transfer['price'] ?? null]; }
         if (!$transferOnly && $transfer !== null) { $base['transferEnding'] = true; }
         if (DomainReservations::held($name)) { return $transferOnly ? $this->transferRefusal($base, 'local_unavailable') : $base; }
         if ($transferOnly && $transfer === null) {
