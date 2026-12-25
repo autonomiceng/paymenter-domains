@@ -346,9 +346,6 @@ final class TldFacts
             default=>ucfirst($status['state']),
         };
     }
-    /** Latest saved price time for an account, the time of its last good sync. */
-    public static function lastPrices(int $serverId): ?\Carbon\CarbonImmutable
-    { $at=self::catalogue()->progress($serverId)['succeeded_at']??null;return $at===null?null:\Carbon\CarbonImmutable::createFromTimestamp((int)$at); }
     /** The current price sync failure: an active hold, or a retained failure newer than the latest saved prices.
      * Returns the plain cause and the failure time (null when the stored failure has no time). */
     public static function syncFailure(int $serverId, ?\Carbon\CarbonImmutable $lastPrices=null): ?array

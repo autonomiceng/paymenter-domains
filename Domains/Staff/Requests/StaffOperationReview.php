@@ -167,6 +167,6 @@ final class StaffOperationReview
         }
     }
     private static function state(Operation $op,Domain $d): array
-    { return ['state'=>$op->state,'reason'=>$op->safe_code,'domain_status'=>$d->status,'credit_marker'=>$op->returnMarked(),
+    { return ['state'=>$op->state,'reason'=>$op->safe_code,'domain_status'=>$d->status,'credit_marker'=>$op->returnDecided(),
         'polls'=>$op->policy['reconciliation']['polls']??null,'observation'=>hash('sha256',json_encode($d->observation,JSON_THROW_ON_ERROR))]; }
 }

@@ -165,7 +165,7 @@ final class AcquisitionRetryProof
     public static function virgin(Operation $op): bool
     {
         return OperationAttempts::purchaseSend($op)->state === PurchaseSendState::NeverClaimed
-            && !$op->returnMarked();
+            && !$op->returnDecided();
     }
     public static function testCallHistory(mixed $history): bool
     {

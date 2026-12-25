@@ -26,6 +26,5 @@ class Tld extends Model
     ];
 
     public function server() { return $this->belongsTo(Server::class); }
-    public function getDisplayNameAttribute(): string { return '.'.$this->tld; }
 
 }

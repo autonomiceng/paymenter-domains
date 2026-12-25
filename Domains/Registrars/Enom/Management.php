@@ -121,6 +121,8 @@ final class Management extends ManagementProtocol
     private function preflight(ManagementRequest $r, RequestContext $c, bool $billing): array
     {
         $this->owned($r,$c); $p=$r->payload(); $a=$r->action;
+        // The domain can move after the last sync, so the list read here decides whether its DNS host can sign.
+        if ($a==='ds_add' && Profile::facts()->unsigned(ManagementRead::nameservers($this->get($r,$c,R::Nameservers)))) { throw new ManagementStopped('ds_unsigned'); }
         if ($a==='forwarding') {
             $rows=ManagementInput::canonical('dns',ManagementRead::records($this->get($r,$c,R::Hosts),'dns'));
             if (!Profile::facts()->hostsDns(ManagementRead::nameservers($this->get($r,$c,R::Nameservers))) || OwnerRecords::pair($rows)!==$p['before']

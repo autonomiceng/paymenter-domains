@@ -585,5 +585,12 @@ DB::table('domains_observation_work')->where('id',$unreadWork)->update(['safe_co
 same(['couldnt_read',['checking'],true],[$state,$said,in_array($timestamp+3600,$dates,true)],'A retrying read is Checking, with its next check on the notice, over a row we could not read');
 DB::table('domains_observation_work')->where('id',$unreadWork)->update(['tries'=>HoldingReadRetry::LIMIT]);
 same(['failed'],$nameservers()[1],'A read past its quick retries is Failed');
+// A contact change failed with nothing saved yet, and the first read is on its way: the row keeps what failed beside Checking.
+DB::table('domains_observation_work')->where('id',$unreadWork)->update(['safe_code'=>null,'tries'=>0,'due_at'=>$timestamp+60]);
+$unreadDomain->operations()->create(['server_id'=>$unreadDomain->server_id,'registrar_key'=>$unreadDomain->registrar_key,'account_fingerprint'=>$unreadDomain->account_fingerprint,'service_id'=>$unreadDomain->service_id,
+    'authority_generation'=>$unreadDomain->authority_generation,'operation_key'=>'failed-contacts-ui','action'=>'contacts','state'=>'rejected','safe_code'=>'management_definitely_unsent','policy'=>['management'=>['action'=>'contacts']],...MoneyFacts::blank(),'cost'=>[]]);
+$contacts=domainPage(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$unreadDomain->id])->html())['contacts'];
+$failed=DomainDecisions::progress(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::for($unreadDomain->fresh()),'contacts');
+expect($failed!==null&&str_contains($contacts['text'],$failed['text']),'A failed contact change stays on its row while the first read runs');
 
 echo "Staff domain page and list passed.\n";$nativeSuccessful=true;

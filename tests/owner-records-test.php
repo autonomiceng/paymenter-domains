@@ -43,6 +43,13 @@ $cases=[
 $offers=static fn()=>array_keys($owners->present($d->fresh())->management['ds']['actions']??[]);$addsDs=static fn()=>storefrontDom($page())->query('//form[contains(@action,"/manage/ds_add")]|//a[contains(@href,"#edit-ds")]')->length;
 $before=Operation::count();$controller->manage($post('ds_add',$cases['ds_add']),$d->id,'ds_add');same([['ds_delete'],0,$before,\Paymenter\Extensions\Servers\Domains\Presentation\DsState::UNSIGNED],[$offers(),$addsDs(),Operation::count(),$session->get('errors')?->first('owner_action')],'No DS record on DNS nobody signs');
 $ours=$state->ns;$answers(['ns1.customer.example','ns2.customer.example']);same(['ds_add','ds_delete'],$offers(),'Another DNS host can sign');
+$answers([$ours[0],'ns1.customer.example']);same(['ds_delete'],$offers(),'One nameserver nobody signs stops a new DS record');$answers(['ns1.customer.example','ns2.customer.example']);
+// The domain can move after the last sync. The read before the send decides, and it ends the request with nothing sent.
+$calls=static fn(string $command,int $from=0)=>count(array_filter(array_slice($state->calls,$from),static fn($call)=>$call[0]===$command));
+$state->ns=[$ours[0],'ns1.customer.example'];Cache::flush();$op=$management->run($submit($d,$driver,'ds_add',$cases['ds_add'])->id,$driver);
+same(['rejected','ds_unsigned',0],[$op->state,$op->safe_code,$calls('AddDnsSec')],'No DS record goes to a domain that moved to DNS nobody signs');
+expect(str_contains(domainPage($page())['ds']['text'],DsState::UNSIGNED),'Its row says why');
+$state->ns=['ns1.customer.example','ns2.customer.example'];$fresh=[];
 // A DS record names the keys of the DNS host in use, so no switch to other nameservers while it is there or for the day after.
 $move=static fn(string $host)=>['nameservers'=>"ns1.$host\nns2.$host"];
 $refused=static function(string $words,string $when,array $inputs)use($controller,$post,&$d,$session):void{
@@ -64,6 +71,8 @@ foreach($cases as$action=>$payload){
         same([null,[]],[$pending['opens'],$pending['forms']],'Pending glue has no second change control');
     }
     same('succeeded',$management->run($op->id,$driver)->state,$action.' uses existing grant and typed readback');
+    // Only a new DS record costs the nameserver read. Removing one stays possible on DNS nobody signs.
+    if(str_starts_with($action,'ds_')){$fresh[$action]=$calls('GetDNS',$io);$state->ns=$ours;}
     if($action==='ds_add'){same(1,count($owners->present($d->fresh())->management['ds']['records']),'Single DS tuple renders');}
     if($action==='ds_add'){
         $refused(DsState::REMOVE,'while a DS record exists',[$move('other.example'),['set'=>'registrar']]);
@@ -74,6 +83,7 @@ foreach($cases as$action=>$payload){
     }
     if($action==='glue_update'){$writes=array_values(array_filter($state->calls,fn($c)=>$c[0]==='UpdateNameServer'));same('2606:4700:4700::1111',end($writes)[1]['OldIP'],'Old IP comes from fresh preflight');}
 }
+same(['ds_add'=>1,'ds_delete'=>0],$fresh,'Only the add reads the nameservers again');
 // With no host on file there is one way to add one, also right after the last one went or the first one was refused.
 $addsGlue=static function(string $when)use($page):void{$dom=storefrontDom($page());
     same([1,1],[$dom->query('//a[@data-dialog-open][contains(@href,"edit=glue-add")]')->length,$dom->query('//form[contains(@action,"/manage/glue_add")]')->length],$when);};

@@ -40,4 +40,10 @@ final class RegistrationDns
         $uses=array_unique(array_map(fn($host)=>Profiles::of($d->registrar_key)?->hostsDns([$host])??false,$actual->nameservers));
         return count($uses)===1?reset($uses):null;
     }
+    /** Whether a new DS record would break the domain: the nameservers last read include one nobody signs. */
+    public static function unsigned(Domain $d): bool
+    {
+        $actual=ObservationProjection::nameservers($d);
+        return $actual?->state==='observed'&&(Profiles::of($d->registrar_key)?->unsigned($actual->nameservers)??false);
+    }
 }

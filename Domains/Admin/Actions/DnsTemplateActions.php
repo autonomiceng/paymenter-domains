@@ -17,8 +17,6 @@ use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Staff actions bind the DNS template revision loaded by the page. */
 final class DnsTemplateActions
 {
-    /** The DNS template form says this once, for every box. */
-    public const ONE_PER_LINE='Enter one value per line.';
     public static function action(int $id,int $revision,string $action,string $label,array $fields=[],?int $defaultId=null): Action
     {
         $a=Action::make($action)->label($label)->visible(fn()=>Staff::can(Writes::VIEW)&&Staff::can(Writes::MANAGE));

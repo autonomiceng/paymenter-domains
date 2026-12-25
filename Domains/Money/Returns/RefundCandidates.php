@@ -54,7 +54,7 @@ final class RefundCandidates
             || ($op->action === 'register' && $op->safe_code === RegistrationRefusals::CODE)
             || !in_array($op->safe_code, self::STAFF_CREDIT_CODES, true)) { return false; }
         try {
-            return !self::staffClosed($op) && !$op->returnMarked()
+            return !self::staffClosed($op) && !$op->returnDecided()
                 && (in_array($op->safe_code, self::SENT_REFUSALS, true) || (($attempt = $op->acquisitionAttemptFacts()) && PurchaseFinalAnswer::hasHistory($attempt)));
         } catch (\Illuminate\Contracts\Encryption\DecryptException | \DomainException) {
             return true;

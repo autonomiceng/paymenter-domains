@@ -11,8 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 
 final class PriceCatalogue
 {
-    /** Daily sync plus one missed run. This is our sales policy, never a registrar price lock. */
-    public const MAX_COST_AGE_SECONDS = 172800;
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts
     { return $this->reads ?? CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts::class); }
 

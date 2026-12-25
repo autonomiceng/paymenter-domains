@@ -249,7 +249,7 @@ final class ContactRecovery
     private static function unsent(Operation $op): void
     {
         if (AcquisitionAttempt::key($op->action)) {
-            if ($op->completed_at !== null || $op->returnMarked()
+            if ($op->completed_at !== null || $op->returnDecided()
                 || OperationAttempts::purchaseSend($op)->state !== PurchaseSendState::NeverClaimed) {
                 throw new \DomainException(self::MAYBE_SENT);
             }
@@ -260,7 +260,7 @@ final class ContactRecovery
             || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
             || array_key_exists('execution', $op->cost ?? []) || array_key_exists('actual', $op->cost ?? [])
             || array_key_exists('dispatch_attempted_at', $op->policy ?? [])
-            || $op->returnMarked()
+            || $op->returnDecided()
             || $op->managementAttempt()?->recorded()) {
             throw new \DomainException(self::MAYBE_SENT);
         }

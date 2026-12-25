@@ -131,6 +131,8 @@ class Management extends ManagementProtocol
         if ($r->providerId !== null || CanonicalName::normalize($r->name) !== $r->name) { throw new \DomainException('Domain identity unavailable.'); }
         $request = RegistrarRequest::domainInfo($r->name);
         $info ??= (new ResponseParser)->parse($this->read($r, $c, 'getDomainInfo', $request->parameters()), $request, '');
+        // A reply nobody could read says nothing about the domain, and the next one may be fine.
+        if ($info->outcome === Outcome::Unknown) { throw new \RuntimeException(self::RESPONSE_UNAVAILABLE); }
         $status=$info->value('status');
         $verification=Profile::verification($info);
         if ($info->outcome !== Outcome::Success || ($status!=='Active' && (!$verification['suspension'] || !in_array($r->action,Profile::WHILE_SUSPENDED,true)))) {
@@ -375,7 +377,7 @@ class Management extends ManagementProtocol
         // The domain may have moved since the last sync. Its current host must be able to sign the zone.
         if ($r->action === 'ds_add') {
             $hosts = ManagementPayload::nameservers(array_map(fn ($row) => $row['nameserver'] ?? null, $current['nameservers'] ?? []), $r->binding->registrarKey);
-            if (Profiles::of($r->binding->registrarKey)->hostsDns($hosts)) { throw new ManagementStopped('ds_unsigned'); }
+            if (Profiles::of($r->binding->registrarKey)->unsigned($hosts)) { throw new ManagementStopped('ds_unsigned'); }
         }
         if (Ds::records($r->sequence()['preimage']) !== Ds::records(Ds::inventory($this->dsBody($r, $c)))) {
             throw new \DomainException('DS inventory changed.');

@@ -36,7 +36,7 @@ final class OperationTerminalProof
     public static function requireClosable(Operation $op, Domain $domain, iterable $all, \DateTimeImmutable $at): ?AttemptFacts
     {
         if (!AcquisitionAttempt::key($op->action) || $domain->status !== ($op->action === 'transfer' ? 'transfer_pending' : 'registration_pending')
-            || $op->returnMarked() || $op->completed_at !== null
+            || $op->returnDecided() || $op->completed_at !== null
             || ($op->action === 'transfer' && !RefundProof::transferDispositionAvailable($op, $at))
             || collect($all)->contains(static fn ($other) => $other->id !== $op->id && !self::safe($other, $domain))) {
             throw new \DomainException('No definitely-unsent terminal proof.');

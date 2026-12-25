@@ -132,9 +132,9 @@ trait ManagementRequests
             $r=new ManagementRequest($binding,'manage:'.$seed->id.':'.$nonce,$seed->domain,$action,$input,$seed->provider_domain_id,domainId:(int)$seed->id,
                 sequence:$confirmed?['confirmed'=>$confirmed]:null);
             try { $plan=$driver->plan($r,new RequestContext($binding,RequestOrigin::Interactive,$deadline,new RequestBudget(10),$this->clock,Runtime::limiter())); }
-            // The plan only reads. A read the registrar did not answer (SendFailure) sent nothing and passes by itself: the form asks for another try, and the log keeps the kind.
+            // The plan only reads. A read the registrar did not answer (SendFailure), or answered with a reply nobody could read, sent nothing and passes by itself: the form asks for another try, and the log keeps the kind.
             catch (\RuntimeException $error) {
-                if (!$error->getPrevious() instanceof SendFailure) { throw $error; }
+                if (!$error->getPrevious() instanceof SendFailure && $error->getMessage()!==ManagementProtocol::RESPONSE_UNAVAILABLE) { throw $error; }
                 UnexpectedError::log($error,'request plan',(int)$seed->id); throw new ReadDeferred('Registrar read unanswered.');
             }
             $plan['configuration']=$configuration;

@@ -37,7 +37,7 @@ final class TransferRejections
                 &&in_array($op->policy['reconciliation']['reason']??null,['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed','transfer_rejection_contradiction'],true))
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&$attempt->facts->purchaseEvidence->ownership==='none'
             &&$attempt->reconciliation()===null&&$attempt->answer()===null
-            &&!$op->returnMarked()&&$op->closeAuthority()===null&&!array_key_exists('actual',$op->cost??[]);
+            &&!$op->returnDecided()&&$op->closeAuthority()===null&&!array_key_exists('actual',$op->cost??[]);
     }
     /** Caller holds the staff, account, holding and invoice locks used by RegistrarAnswers. */
     public static function evidence(Operation $op,array $l,array $input,array $required,?array $money=null): array

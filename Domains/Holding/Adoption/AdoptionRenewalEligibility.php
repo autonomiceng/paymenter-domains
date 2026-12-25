@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop;
 
 /** Ownership alone does not prove a standard renewal price. */
@@ -16,7 +16,7 @@ final class AdoptionRenewalEligibility
     }
     public static function forRegistrar(string $registrar): array
     {
-        return RegistrarRegistry::pricesImports($registrar) ? ['eligible'=>true,'reason'=>null]
+        return Profiles::of($registrar)?->pricesImports ? ['eligible'=>true,'reason'=>null]
             : ['eligible'=>false,'reason'=>'imported_renewal_unproven'];
     }
     public static function needsStaff(Domain $d): bool

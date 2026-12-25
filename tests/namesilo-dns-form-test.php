@@ -107,6 +107,8 @@ same([[],$clock->now()->getTimestamp()],[$lines,(int)HoldingObservationWork::cur
 same([422,ManagementForms::REGISTRAR_BUSY],$told(function()use($ms){$ms->during=fn()=>throw new RuntimeException('Synthetic unanswered read',0,new SendFailure('http 502',25000));}),'A registrar that does not answer the plan asks for another try');
 same([['warning','Domains request plan failed.',['record'=>$d->id,'exception_class'=>RuntimeException::class,'file'=>'Contracts/ManagementProtocol.php','kind'=>'http 502']]],
     array_map(fn($line)=>[$line[0],$line[1],array_diff_key($line[2],['line'=>true])],$lines),'The failed read is logged with its kind');
+// The registrar answers the plan with a reply nobody can read. That says nothing about the domain, so it also asks for another try.
+same([422,ManagementForms::REGISTRAR_BUSY],$told(function()use($ms){$ms->fault='getDomainInfo';}),'A reply nobody can read asks for another try');
 // Nobody can confirm the first of two steps. Staff end it: both steps close, nothing more is sent, and the customer can save again.
 $restore();$d=$d->fresh();$wire->answer=fn()=>throw new RuntimeException('Synthetic lost DNS response');$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>$text]);$last=$drive();$wire->answer=null;
 $step=$d->operations()->where('action','dns')->where('state','uncertain')->sole();$staffRole=$staff->role;$staffRole->update(['permissions'=>[...$staffRole->permissions,StaffOperationReview::permission('mark_failed')]]);
