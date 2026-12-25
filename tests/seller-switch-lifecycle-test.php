@@ -2,7 +2,6 @@
 // Seller switch lifecycle: one send without replay, Enom registration and NameSilo transfer; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
-require __DIR__.'/Support/paired-driver.php';
 require __DIR__.'/Support/seller-switch-lifecycle.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\Invoice;
