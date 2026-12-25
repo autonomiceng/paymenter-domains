@@ -161,6 +161,10 @@ $opens=$clock->now()->modify('+1 day')->getTimestamp();$clock->instant=$clock->n
 $clock->instant=$clock->now()->modify('+61 minutes');same(1,storefrontDom($dnsOpen(['switch'=>'1'])->getContent())->query('//form[input[@name="do"][@value="switch"]]//dialog[@open]//button[@name="confirmed"]')->length,'After a day the question opens');
 same([route('domains.domains.dns',$d->id).'?switch=1#confirm-nameservers'],domainPage($dnsOpen()->getContent())['notice']['links'],'The notice opens the question');
 $refused($dnsSend(['do'=>'switch','digest'=>str_repeat('a',64)]),'Another list than the one asked about');
+// Another change holds the registrar: the page has no Add record, and says once what it waits for.
+$lock=$submit($d,$driver,'lock',['locked'=>false]);$state->apply=false;Cache::flush();same('uncertain',$management->run($lock->id,$driver)->state,'The lock change has no answer yet');$dom=storefrontDom($dnsOpen()->getContent());
+same([false,1],[$dnsOpen()->getOriginalContent()->getData()['page']->editable,$dom->query('//*[@data-management-waiting]')->length],'The saved list says why it is closed');
+$state->apply=true;$state->locked=false;Cache::flush();same('succeeded',$management->reconcile($lock->id,$driver)->state,'The lock change finishes');Cache::flush();same(0,storefrontDom($dnsOpen()->getContent())->query('//*[@data-management-waiting]')->length,'Then nothing waits');
 $later=$dnsOpen()->getOriginalContent()->getData()['page'];
 $response=$dnsSend(['do'=>'switch']);$op=$last();same(['nameservers',302],[$op->action,$response->getStatusCode()],'The switch is sent');
 // Once it may have been sent, nobody knows which nameservers answer: the page has only the words of the domain page.
