@@ -46,7 +46,6 @@
 .domains .domains-dns-form > .domains-error { margin: 0 0 .875rem; }
 .domains .domains-dns-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .875rem 1rem; align-items: start; }
 .domains .domains-dns-grid > div { grid-column: span var(--w); }
-.domains .domains-dns-grid .domains-label { font-weight: 400; color: var(--e-muted); }
 .domains .domains-dns-form .domains-error { font-size: .8125rem; line-height: 1.1875rem; font-weight: 400; }
 .domains .domains-dns-name { min-height: 1.125rem; color: var(--e-fg); overflow-wrap: anywhere; } /* Its place is kept while empty, so the form does not jump. */
 .domains .domains-dns-grid:has(option[value=iodef]:checked) [data-caa-hint=issue], .domains .domains-dns-grid:not(:has(option[value=iodef]:checked)) [data-caa-hint=iodef] { display: none; }

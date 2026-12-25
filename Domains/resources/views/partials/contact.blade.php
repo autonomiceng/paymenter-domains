@@ -98,7 +98,7 @@ window.domainsPhone ??= (() => {
                 && !preg_match($callingCode === '1' ? '/^(\+|00|011|1)/' : '/^(\+|00)/', preg_replace('/[\s().-]/', '', $current));
         @endphp
         <div class="{{ $span }}@if ($field === 'phone') domains-phone @endif" data-field>
-            <label for="{{ $id }}" class="domains-label">{{ $label }}@if (!$isRequired && $field !== 'state_province') <span class="domains-opt">(optional)</span>@endif</label>
+            <label for="{{ $id }}" class="domains-label">{{ $label }}@if (!$isRequired && $field !== 'state_province') (optional)@endif</label>
             {{-- Checkout keeps the edited phone on refusal. Its prefix follows that draft through a Livewire redraw. --}}
             @if ($field === 'phone')<span id="{{ $id }}-code" class="domains-phone__code" data-phone-code @unless ($showCode) hidden @endunless
                 @isset($modelPrefix) wire:ignore x-effect="window.domainsPhone?.sync($el, {{ $modelPrefix }}.country, {{ $modelPrefix }}.phone)" @endisset>{{ $showCode ? '+'.$callingCode : '' }}</span>@endif
