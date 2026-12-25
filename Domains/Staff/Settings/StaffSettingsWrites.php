@@ -121,10 +121,7 @@ class StaffSettingsWrites
                 $credentials=$data['credentials']??$this->bindings->credentialInput($registrar,$data);
                 $this->bindings->configure($r->serverId,$registrar,Environment::from((string)($data['environment']??'')),$credentials,$r);return null;
             }
-            $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->firstOrFail());
-            $this->afterBalanceRead($r,$clock,$now,'connection',self::NOT_VERIFIED,function(bool $read)use($r,$binding):void {
-                if($read){AccountReadBudget::saveLoginRefused($binding,null);}
-                $r->record($read?'connection_verified':'connection_unverified');});
+            $this->afterBalanceRead($r,$clock,$now,'connection',self::NOT_VERIFIED,fn(bool $read)=>$r->record($read?'connection_verified':'connection_unverified'));
             return null;
         }
         $r->local(function()use($r,$data,$now):void{
@@ -139,7 +136,7 @@ class StaffSettingsWrites
         return null;
     }
 
-    /** One balance read outside the locks, between a recorded request and its locked review of the same ticket. */
+    /** One balance read outside the locks, between a recorded request and its locked review of the same ticket. A read that passes ends a refused login's pause. */
     private function afterBalanceRead(StaffSettingsReview $r,Clock $clock,\DateTimeImmutable $now,string $name,string $refusal,\Closure $locked): void
     {
         $r->local(fn()=>null,$name.'_requested');$phase=$name.'_refused';
@@ -148,7 +145,7 @@ class StaffSettingsWrites
             $driver=RegistrarRegistry::settings($binding)->balanceReader($this->bindings);
             $result=BalanceReads::read($driver,new RequestContext($binding,RequestOrigin::Interactive,$now->modify('+10 seconds'),new RequestBudget(1),$clock,AccountReadBudget::loginCheck(Runtime::limiter())),'manual');
             $read=$result->disposition===\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted;
-            \Illuminate\Support\Facades\DB::transaction(function()use($r,$read,$locked){$r->lockActor();$r->lockAccounts();$r->check(true);$locked($read);});
+            \Illuminate\Support\Facades\DB::transaction(function()use($r,$read,$locked,$binding){$r->lockActor();$r->lockAccounts();$r->check(true);if($read){AccountReadBudget::saveLoginRefused($binding,null);}$locked($read);});
             if(!$read){throw new \DomainException($refusal);}$phase=$name.'_finished';
         }finally{$r->finish($phase);}
     }
