@@ -26,7 +26,7 @@
 .domains .domains-pricelist td { padding-block: .75rem; }
 .domains .domains-pricelist thead th { padding-block: .5rem; }
 .domains .domains-pricelist thead th:first-child { padding-left: 1.25rem; }
-.domains .domains-pricelist .domains-filter:not([hidden]) { display: block; width: 11rem; margin: 0 0 0 -.625rem; }
+.domains .domains-pricelist .domains-filter:not([hidden]) { display: block; width: 11rem; margin: 0; }
 .domains .domains-pricelist .domains-filter .domains-input { font-size: .8125rem; font-weight: 400; }
 .domains .domains-pricelist .domains-saving { margin-right: .5rem; }
 .domains .domains-price-more { display: none; }
