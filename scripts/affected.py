@@ -252,7 +252,8 @@ def nightly(spec):
 
 
 def select(files, spec, all_tests, suite_tests, cap):
-    """The capped affected plan plus `every_change` tests, which run for any change but a docs-only one.
+    """The capped affected plan plus `every_change` tests, which run for any change but a docs-only one,
+    and the planned tests that cover the change directly rather than by widening.
     A `nightly` test is picked only when it changed itself or `explicit` names it for a changed file;
     a reference, `core` or `every_change` never picks it."""
     named = {t for path in files if reaches_tests(path, spec) for t in explicit(path, spec)}
@@ -260,7 +261,8 @@ def select(files, spec, all_tests, suite_tests, cap):
     ranked, affected, notes = pick(files, spec, all_tests, suite_tests)
     tests, note = capped(ranked, affected, cap)
     every = [] if all(is_doc(path) for path in files) else spec.get('every_change', [])
-    return sorted(set(tests).union(t for t in every if t in suite_tests)), notes + ([note] if note else [])
+    direct = sorted(set(ranked[:affected]) & set(tests))
+    return sorted(set(tests).union(t for t in every if t in suite_tests)), notes + ([note] if note else []), direct
 
 
 def shards(tests, size, limit, slow_names=()):
@@ -299,23 +301,26 @@ def main():
     runner = load_runner()
     listed = runner.manifest()
     if args.suite not in listed:
-        parser.error(f'unknown suite {args.suite}')
+        parser.error(f'unknown suite {args.suite}; use one of: {", ".join(sorted(listed))}')
     suite_tests = set(listed[args.suite])
     all_tests = {t for paths in listed.values() for t in paths}
     spec = read_map()
     if args.all:
         nightly(spec)
-        files, tests, notes = [], sorted(suite_tests), ['every test in the suite']
+        files, tests, notes, direct = [], sorted(suite_tests), ['every test in the suite'], []
     else:
         if args.files is not None:
             files = sorted(set(args.files))
         else:
             files = push_changes(args.push) if args.push is not None else changed_files(args.base)
-        tests, notes = select(files, spec, all_tests, suite_tests, args.cap)
+        tests, notes, direct = select(files, spec, all_tests, suite_tests, args.cap)
     plan = shards(tests, args.shard_size, args.max_shards, runner.test_scheduling.SLOW_NATIVE)
     summary = (f'{args.suite}: {len(files)} changed file(s) -> {len(tests)} test(s) in {len(plan)} shard(s)'
                + ''.join(f'\n- {note}' for note in notes))
     print(summary)
+    if len(direct) < len(tests):
+        for test in direct:
+            print(f'direct: {test}')
     for number, part in enumerate(plan, 1):
         print(f'shard {number}: ' + ' '.join(part))
     if args.github_output:
