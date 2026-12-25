@@ -14,6 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{AccountBindings, A
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\PayCheck;
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalRedemption};
+use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
+use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeWork;
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\{Labels, StaffOperationReview, StaffOperations};
@@ -149,9 +151,21 @@ fixtureReminders(['enabled'=>true,'before_days'=>'[30,7]']);
 $clock->instant=new DateTimeImmutable('2028-10-11T12:00:00Z');(new Reminders($clock,$bindings))->remind((int)$d->id);
 $mail=Mail::queued(DomainNotice::class)->last()?->data;same([$d->domain,StaffTime::day('2028-10-18'),7,true],[$mail['domain']??null,$mail['expires']??null,$mail['days']??null,$mail['invoice']??null],'Next year\'s reminder gives the restored date and its invoice');
 // An open renewal invoice refuses the restore until it is closed.
+$waits=array_map(static fn(string $name)=>$makeRenewal(placeholderComFixtureName($name),false)[1],['renew-registry-first-placeholder.com','renew-registry-second-placeholder.com']);
 [$owed,$bound]=$makeRenewal(placeholderComFixtureName('renew-restore-owed-placeholder.com'),false);
 $clock->instant=new DateTimeImmutable('2027-10-25T12:00:00Z');$observation->expiryYears=2;
 (new DomainObservation($readBindings,$clock,new AccountReadBudget($clock)))->run($bound->id);
 same([StaffHoldingReview::RESTORE_OWED,'2027-10-18'],[restoreRefusal($bound,$staff,$clock),$bound->fresh()->provider_expires_at->format('Y-m-d')],'An open renewal invoice refuses the restore');
 $cycles->retireUnpaid($owed->id);same(null,restoreRefusal($bound,$staff,$clock),'Once the invoice is cancelled staff can confirm it');
+// A slow registry never stands before billing: its reads come after every renewal invoice and stop at the first timeout.
+app()->instance(DomainBilling::class,$billing);$asks=[];
+$slow=static function(string $url)use(&$asks,$clock,$bound,$registry):array{
+    if(!str_contains($url,'/dns.json')){$asks[]=[basename($url),Operation::where('domain_id',$bound->id)->whereDate('base_expires_at','2028-10-18')->exists()];$clock->instant=$clock->now()->modify('+8 seconds');throw new RuntimeException('Synthetic timeout');}
+    return (new ReflectionProperty(Rdap::class,'transport'))->getValue($registry('active',static fn()=>null))($url,8000);
+};
+app()->bind(Rdap::class,static fn()=>new Rdap($slow));
+$clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'));$turns=[];
+for($i=0;$i<3;$i++){$asks=[];fixtureScan('domain',(int)$d->server_id,(int)$d->id);(new RuntimeWork($clock,app(RuntimePorts::class)))->tick();$turns[]=$asks;$clock->instant=$clock->now()->modify('+61 seconds');}
+[$first,$second]=array_map(static fn($wait)=>[$wait->domain,true],$waits);
+same([[$first],[$second],[]],$turns,'Every invoice comes before the first registry read. A timeout ends the reads, and a domain not asked is asked in the next sweep');
 echo "Redemption reads show the restore step until a renewable read or a restore\n";$nativeSuccessful=true;
