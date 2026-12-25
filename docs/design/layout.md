@@ -54,6 +54,9 @@ its callers, and keep this list and that test together.
 | `Storefront/Checkout/CartNotice` | `priceMissing`, `clear` |
 | `Catalogue/Publication/PolicyEndings` | `parse` |
 
+A theme can also draw the domain search with `@include('domains::storefront.search-field')`: once per page, with no
+arguments, where the `domains.domains.search` route is registered. It is empty while nothing is for sale.
+
 `invoiceOutcome` serves the Paid mail: it reads the owner's USD invoice after commit, before any return is recorded, and
 calls no registrar or gateway and writes nothing. Its `lines` are only that owner's Domains lines closed unsent; null means
 none, or the payment covered only the invoice's other lines. `money` stays `pending` while a return is unrecorded,

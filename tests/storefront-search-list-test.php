@@ -99,4 +99,11 @@ $three = [['domain' => 'example.com'], ['domain' => 'example.net', 'tile' => 1],
 same(['available', 'taken', 'taken'], array_column($search($three), 'status'), 'One free name of three keeps every answer');
 $wire->reply = ['available' => ['domain' => ['domain' => 'example.com', 'price' => 6.99, 'renew' => 8.99, 'premium' => 0, 'duration' => 1]], 'invalid' => ['example.net', 'example.org']];
 same('available', $search($three)[0]['status'], 'Two invalid names leave the free one readable');
+// A second account sells .io live, so the store is mixed and a test .com says so in its one-line answer too.
+SalesPolicy::where('tld', 'io')->toBase()->update(['server_id' => $tlds[0]->server_id]);
+Account::where('server_id', $tlds[0]->server_id)->toBase()->update(['environment' => 'live']);
+same('some', $store->testMode(), 'The store sells through a test and a live account');
+$wire->reply = ['unavailable' => ['example.com'], 'available' => $free('org', 'net')];
+$asked = $search([['domain' => 'example.com'], ...$tiles('org', 'net')])[0]['html'];
+same([1, 1], [storefrontDom($asked)->query('//li[@class="domains-asked"]')->length, storefrontDom($asked)->query('//li//span[contains(@class,"domains-demo-tag--test")]')->length], 'The typed name keeps its Test mark');
 $nativeSuccessful = true; echo "One search request and the NameSilo list call passed.\n";

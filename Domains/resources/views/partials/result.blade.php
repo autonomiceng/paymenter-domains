@@ -8,7 +8,8 @@
 @elseif ($asked ?? false)
 {{-- The typed name can't be registered and another name has the card below, so its answer is one plain line. --}}
 <li class="domains-asked" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $result['status'] }}">
-    {{ $result['domain'] }} {{ ['premium' => 'is a premium name we don’t sell.', 'held' => 'can’t be registered.'][$result['status']] ?? 'is already registered.' }}
+    {{ $result['domain'] }}{{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, \Paymenter\Extensions\Servers\Domains\Storefront\Storefront::tagged($result, $testEnvironment ?? false)) }}
+    {{ ['premium' => 'is a premium name we don’t sell.', 'held' => 'can’t be registered.'][$result['status']] ?? 'is already registered.' }}
     @if (in_array($result['status'], ['taken', 'transferable'], true) && isset($result['transfer']))@include('domains::storefront.yours')@endif
 </li>
 @else
