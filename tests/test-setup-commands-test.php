@@ -208,17 +208,14 @@ same([1, 'queued', 2, 'problem'], $feedCheck([]), 'Readiness refuses a price syn
 foreach ($ages as $age) { DB::table('domains_prices')->where('id', $age->id)->update((array) $age); }
 DB::table('domains_accounts')->where('server_id', $fresh->id)->update($saved);
 
-// Selling the full catalogue turns TEST transfers back on and widens the ending NameSilo already sells, from registration
+// Selling the full catalogue widens the ending NameSilo already sells, from registration
 // at one year to registration and transfer at every term, with no registrar reads. A rerun changes nothing, and an
 // account whose transfers this site cannot turn on refuses with the reason and changes nothing.
 $sale = static function (Server $server, string $ending): array {
     $tld = Tld::where(['server_id' => $server->id, 'tld' => $ending])->sole(); $catalogue = StaffCatalogue::routed();
     return [$catalogue->setting($tld, 'register'), $catalogue->setting($tld, 'transfer'), $catalogue->setting($tld, 'max_years')];
 };
-$transfers = static fn (Account $account): bool => RegistrarRegistry::settings(AccountBindings::binding($account->fresh()))->purchaseAccepted('transfer');
-(new StaffSettingsWrites($bindings))->run(new StaffSettingsReview((int) $staff->id, (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::ticket((int) $staff->id,
-    (int) $fresh->id, null, 'test_transfer', StaffSettingsReview::stamp((int) $fresh->id, null)), 'Synthetic transfers off'), ['accept' => false]);
-same([[true, false, 1], false], [$sale($fresh, 'net'), $transfers($ote)], 'Prepare sold .net for one-year registration and transfers are off');
+same([true, false, 1], $sale($fresh, 'net'), 'Prepare sold .net for one-year registration');
 // A live account on the server refuses before anything else reads it.
 $live = Server::withoutEvents(static fn () => Server::create(['name' => 'Synthetic live', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]));
 Account::withVerifiedBindingWrite(static fn () => Account::create(['server_id' => $live->id, 'registrar_key' => 'enom', 'environment' => 'live', 'stable_identity' => 'synthetic-live', 'processing_enabled' => false]));
@@ -231,7 +228,7 @@ foreach ([TestRules::class => ['--staff' => $staff->email], TestPrepare::class =
     same($prior, $unchanged(), 'A Live account protects site rules and history');
 }
 
-// A retained site with TEST transfers off, where a live account also offers every TEST ending: .net, which NameSilo TEST
+// A retained site where a live account also offers every TEST ending: .net, which NameSilo TEST
 // sells, and .org, which the live account sells. Nothing is sold, so prices, settings and staff history stay as they are,
 // and both endings give the live reason, not "sold by another account".
 $liveAccount = Account::where('server_id', $live->id)->sole();
@@ -243,11 +240,11 @@ $copyRow = static fn (string $table, array $fill): int => DB::table($table)->ins
     ->where(['server_id' => $fresh->id, 'tld' => 'net'])->orderBy('id')->first(), ['id' => 0]), ...$fill]);
 $livePolicy = $copyRow('domains_sales_policies', ['tld' => 'org'] + $liveOffer);
 $livePrice = $copyRow('domains_prices', $liveOffer);
-$untouched = static fn (): array => [$sale($fresh, 'net'), $transfers($ote), DB::table('domains_prices')->where('id', $livePrice)->value('revision'),
+$untouched = static fn (): array => [$sale($fresh, 'net'), DB::table('domains_prices')->where('id', $livePrice)->value('revision'),
     $liveNet->fresh()->catalogue_revision, $state(), DB::table(Audit::TABLE)->count()];
 $before = $untouched();
 [$code, $out] = $run(TestCatalogue::class, $enroll);
-same($before, $untouched(), 'TEST transfers, settings, staff history and both .net offers stay as they were');
+same($before, $untouched(), 'Settings, staff history and both .net offers stay as they were');
 same([0, 0, 0, ['net' => TestSetup::LIVE_OFFER, 'org' => TestSetup::LIVE_OFFER]],
     [$code, ...array_values(array_intersect_key(json_decode($out, true, flags: JSON_THROW_ON_ERROR), array_flip(['saved', 'other_seller', 'refused'])))],
     'The full catalogue refuses .net and .org because a live account also offers them: '.$out);
@@ -257,7 +254,7 @@ foreach ($overlap as $row) { $row->delete(); }
 [$code, $out] = $run(TestCatalogue::class, $enroll);
 same([0, ['server_id' => (int) $fresh->id, 'registrar' => 'namesilo', 'saved' => 1, 'unchanged' => 0, 'other_seller' => 0, 'refused' => []]],
     [$code, json_decode($out, true, flags: JSON_THROW_ON_ERROR)], 'The full catalogue saves .net: '.$out);
-same([[true, true, 10], true], [$sale($fresh, 'net'), $transfers($ote)], '.net sells registration at every term and transfers, with TEST transfers on');
+same([true, true, 10], $sale($fresh, 'net'), '.net sells registration at every term and transfers');
 $before = $state();
 $rerun = json_decode($run(TestCatalogue::class, $enroll)[1], true, flags: JSON_THROW_ON_ERROR);
 same([0, 1, $before], [$rerun['saved'], $rerun['unchanged'], $state()], 'A rerun finds .net unchanged and changes nothing');

@@ -39,16 +39,14 @@ expect(!str_contains($tester->getDisplay(), 'net register 1y'), 'A native price 
 same($before, DB::table('prices')->orderBy('id')->get()->toJson(), 'Command does not repair prices');
 same($calls, $reads->calls, 'Command makes no provider reads');
 Log::shouldNotHaveReceived('warning');
-same([], $offers->display(['net']), 'Storefront hides the setup fee term and the term below cost');
+same([], array_values(array_filter(array_keys($offers->display(['net'])['net'] ?? []), fn ($term) => !str_starts_with($term, 'transfer'))), 'Storefront hides the setup fee term and the term below cost');
 $offers->display(['net']);
 Log::shouldHaveReceived('warning')->once();
-registrarFeaturesOn($b->serverId,'transfer');
 $transferPrice=$native->product($tlds[0],'transfer')->plans()->where('billing_period',1)->sole()->prices()->where('currency_code','USD')->sole();
 DB::table('prices')->where('id',$transferPrice->id)->update(['price'=>'0.01']);
 same([], $offers->display(['net']), 'A native transfer price below cost closes the transfer');
 Log::shouldNotHaveReceived('warning',['Domain acquisition price mismatch; term hidden.',Mockery::on(fn($r)=>$r['action']==='transfer')]);
 DB::table('prices')->where('id',$transferPrice->id)->update(['price'=>$transferPrice->price]);
-App\Models\Server::findOrFail($b->serverId)->settings()->where('key',Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::KEY)->delete();
 $clock->instant = $now->modify('+13 hours');
 $offers->display(['net']);
 Log::shouldHaveReceived('warning')->times(2);
@@ -71,7 +69,7 @@ foreach (['cache', 'logger'] as $failure) {
     Log::swap($diagnosticLog);
     try {
         $display = $offers->display(['net']);
-        same(['register:1'], array_keys($display['net']), $failure.' failure preserves the healthy term and hides drift');
+        same(['register:1', 'transfer:1'], array_keys($display['net']), $failure.' failure preserves the healthy terms and hides drift');
         same(1, $tester->execute([]), $failure.' failure does not change the command mismatch exit');
     } finally { Cache::swap($cache); Log::swap($log); }
     $diagnosticCache->shouldHaveReceived('add')->once();

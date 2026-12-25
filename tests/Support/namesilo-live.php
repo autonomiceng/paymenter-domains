@@ -60,7 +60,6 @@ $profileReply=$exchange;$registration->mode='300';
 // The fixture's approved account gets this Live site's entry and limits before the paid requests.
 config(['domains.namesilo_account.environment'=>'live','domains.namesilo_live'=>[
     'accounts'=>[['fingerprint'=>$binding->fingerprint,'daily_call_cap'=>100,'daily_spend_limit_usd'=>'40.00']]]]);
-registrarFeaturesOn($binding->serverId,'transfer');
 $orders=[];
 foreach(['register','transfer'] as $action){
     foreach($action==='register'?['allowed','withdrawn','lost']:['allowed','withdrawn'] as $scenario){
@@ -78,7 +77,7 @@ foreach(['register','transfer'] as $action){
     }
 }
 // Turned off again: everything below starts from an account nobody has turned on with the saved key.
-Server::findOrFail($binding->serverId)->settings()->whereIn('key',[LiveActivation::KEY,'domains_namesilo_transfer'])->delete();
+Server::findOrFail($binding->serverId)->settings()->where('key',LiveActivation::KEY)->delete();
 config(['domains.namesilo_account.environment'=>'live','domains.namesilo_sandbox_enrollment.enabled'=>false]);
 $registry=new RegistrarRegistry;expect(RegistrarFactories::bootstrap($registry),'Built-in local enrollment registered');
 $bindings=new AccountBindings($registry);app()->instance(AccountBindings::class,$bindings);
@@ -110,9 +109,11 @@ $context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clo
 $composition=static fn()=>(new \ReflectionMethod(RuntimePorts::class,'composition'))->invoke($ports,$account);
 $engine=new LiveActivation(new ActivationEvidence);
 $receipt=static function(bool $approved=true)use($save,$engine,$binding,$server):void {$approved?$save(LiveActivation::KEY,$engine->receiptFor($binding)):$server->settings()->where('key',LiveActivation::KEY)->delete();};
-$toggleFeature=static fn(string $feature)=>static fn(bool $on)=>$save('domains_namesilo_'.$feature,['fingerprint'=>$binding->fingerprint,'enabled'=>$on]);
-// Staff turned requests on with this key, and every feature is on.
-$turnOn=static function()use($receipt,$toggleFeature):void {$receipt();foreach(['renewal','transfer'] as $feature){$toggleFeature($feature)(true);}};
+// Staff turned requests on with this key: that saves the transfer History too.
+$turnOn=static function()use($receipt,$engine,$save,$binding):void {
+    $receipt();\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save($engine->history($binding,$engine->evidence($binding),'transfer'));
+    $save('domains_namesilo_renewal',['fingerprint'=>$binding->fingerprint,'enabled'=>true]);
+};
 // The account's price list, .com for up to ten years and the nameservers a new domain gets.
 $publishPrices=static function()use($user,$native,$clock,$bindings,$binding,$context):CallerPorts {
     $template=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Synthetic defaults','enabled'=>true,

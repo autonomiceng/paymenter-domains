@@ -14,7 +14,7 @@ function installedModuleRouting($bindings,$precheck): array
     app()->instance(\Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck::class,$precheck);
     enomTestSite();
     // Explicit local fixture premise; never inferred from the read reply or staff sales intent.
-    foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){registrarFeaturesOn((int)$account->server_id,'renewal','transfer');}
+    foreach(\Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key','enom')->get() as $account){registrarFeaturesOn((int)$account->server_id,'renewal');}
     installedFixtureRenewalReviews();
     foreach([
         \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class,

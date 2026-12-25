@@ -52,11 +52,9 @@ if (isset($tlds[0]) && ($transferEnvironment??Environment::Test)===Environment::
             ['type'=>'string','encrypted'=>true,'value'=>json_encode($activation->receiptFor($live),JSON_THROW_ON_ERROR)]);
     };
     $approveLiveHistory(1);
-    registrarFeaturesOn($tlds[0]->server,'transfer');
-    // A NameSilo seller sits inside the same Live site: listed, approved, with Transfers and DNS on.
+    // A NameSilo seller sits inside the same Live site: listed and approved.
     if (isset($tlds[1])) {
         approvedNameSiloLiveFixture($tlds[1]->server_id);
-        registrarFeaturesOn($tlds[1]->server,'transfer');
     }
 }
 $rdap = new Rdap(static function ($url) use ($state): array {

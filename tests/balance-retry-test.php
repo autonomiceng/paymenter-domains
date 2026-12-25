@@ -79,7 +79,6 @@ $transfer=new Transfer($binding,static function($origin,$command,$p,$timeout)use
     same(0,DB::transactionLevel(),'Transfer outside locks');$state->sends++;
     return '<interface-response><Command>TP_CreateOrder</Command><ErrCount>0</ErrCount><Done>true</Done><transferorder><transferorderid>7001</transferorderid><statusid>5</statusid></transferorder></interface-response>';
 });
-registrarFeaturesOn($binding->serverId,'transfer');
 $features=new WriteFeatures(registration:true,transfer:true);$accepted=new WriteAcceptance($binding,true,true,25,catalogue: $GLOBALS['caps']??null);
 $offerPorts=$ports;$ports=new RuntimePorts;
 $ports->register($binding->fingerprint,static fn()=>RuntimeComposition::make($binding,$freshBindings,$clock,$features,$accepted,

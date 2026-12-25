@@ -194,7 +194,7 @@ expect(filled($help?->getAttribute('x-tooltip')),'Dialog help renders as a butto
 expect(!$help->hasAttribute('wire:click'),'Help button runs nothing');
 unset($dialog,$html,$help);gc_collect_cycles();gc_mem_caches();
 
-foreach(['Account','API connection','OK','Test connection','Sales','TLDs for sale','TLD prices','Transfers (Experimental)','Renewals',
+foreach(['Account','API connection','OK','Test connection','Sales','TLDs for sale','TLD prices','Renewals',
     'Registrar requests','API user','History',
     'System checks','Background worker','Payment events'] as $needle){$page->assertSee($needle);}
 $page->assertSeeHtml('href="'.e(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::getUrl()).'"');
@@ -417,9 +417,9 @@ Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->serv
 // No row names an internal setting, except Transfers, which names the deployment setting its switch needs.
 $checklist=fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup(Account::findOrFail($enom->id),['label'=>'Active','reason'=>null]),null,'label');
 $noKeys=function()use($checklist,$enom){foreach([...array_values($checklist()),...array_merge(...array_values(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::system())),\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::runtime(Account::findOrFail($enom->id))] as $row){
-    expect($row['label']==='Transfers (Experimental)'||!preg_match('/domains\.|_[a-z]+_|site config/',($row['cause']??'').' '.($row['help']??'')),'No setting name in '.$row['label'].': '.($row['cause']??'').' '.($row['help']??''));}};
+    expect(!preg_match('/domains\.|_[a-z]+_|site config/',($row['cause']??'').' '.($row['help']??'')),'No setting name in '.$row['label'].': '.($row['cause']??'').' '.($row['help']??''));}};
 $site='https://billing.example.com';config(['app.url'=>$site,'domains.enom_live.accounts'=>[]]);
-same(['Not available yet',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'Live with no opt-in shows no switch');same(['Not available yet',null],[$checklist()['Transfers (Experimental)']['value'],$checklist()['Transfers (Experimental)']['action']],'Live transfers with no deployment approval or saved opt-in show no switch');$noKeys();
+same(['Not available yet',null],[$checklist()['Renewals']['value'],$checklist()['Renewals']['action']],'Live with no opt-in shows no switch');$noKeys();
 $noKeys();
 config(['domains.enom_live.accounts'=>[$enom->stable_identity=>['fingerprint'=>$liveBinding->fingerprint]]]);DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'processing_enabled'=>false]);
 // Verified Live credentials and a saved site do not replace current activation.
@@ -503,7 +503,7 @@ DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>'http
 expect(str_contains($copy['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($setup,'first.example.invalid'),'On a copy the switch row and Site setup name the first site');
 config(['domains.enom_live.accounts'=>[]]);[$bare,$bareSetup]=$rowParts();config(['domains.enom_live.accounts'=>$listed]);
 expect(str_contains($bare['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($bareSetup,'first.example.invalid'),'A copy that lists no Live account still names the first site in both rows');unset($bare);
-same([],array_values(array_filter(['sheet.account.row-api-connection','sheet.account.row-api-calls','sheet.sales.row-transfers-experimental','sheet.renewal.row-renewals','sheet.usage.balance'],
+same([],array_values(array_filter(['sheet.account.row-api-connection','sheet.account.row-api-calls','sheet.renewal.row-renewals','sheet.usage.balance'],
     static fn(string $key)=>!isset($copy[$key])||str_contains($copy[$key],'<button')||($key!=='sheet.usage.balance'&&$line($copy,$key)!==null))),'On a copy each stopped row shows its word alone, with nothing to press');
 expect($line($copy,'sheet.usage.balance')!==null&&$line($copy,'sheet.usage.balance')!==$line($own,'sheet.usage.balance')&&str_ends_with((string)$line($own,'sheet.usage.balance'),(string)$line($copy,'sheet.usage.balance')),
     'On a copy Balance keeps the time of its last attempt and drops the step');
@@ -513,9 +513,7 @@ DB::table('domains_accounts')->where('id',$enom->id)->update(['environment'=>'te
     'identity_fingerprint'=>hash('sha256',json_encode(['enom','test',$enom->stable_identity],JSON_THROW_ON_ERROR))]);
 $bindings->configure((int)$enom->server_id,'enom',Environment::Test,['token'=>$enom->stable_identity]);
 config(['domains.enom_identity.environment'=>null]);$noKeys();
-same('Not available yet',$checklist()['Transfers (Experimental)']['value'],'A site outside Test mode shows no switch');
 config(['domains.enom_identity.environment'=>'test']);$noKeys();
-same(['Off','test_transfer'],[$checklist()['Transfers (Experimental)']['value'],$checklist()['Transfers (Experimental)']['action']],'TEST transfers get a real switch once the site allows them');
 // Registrations can't be off by site config: a site that still carries the old settings shows the same page and keeps the same gate.
 $plain=$checklist();config(['domains.enom_writes.registration'=>false,'domains.enom_catalogue.enabled'=>false]);
 same(json_encode($plain),json_encode($checklist()),'On a Test site the old site settings change nothing on the page');

@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane, 
 use Paymenter\Extensions\Servers\Domains\Installation\FreshInstallation;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\FundsWaits;
-use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Accounts\RegistrarBalances, Dispatch\Profiles};
+use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Accounts\RegistrarBalances, Dispatch\Accounts, Dispatch\Profiles};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\AcquisitionRetirement;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, RefundCandidates, Refunds};
@@ -95,6 +95,7 @@ final readonly class RuntimeWork
     }
     private function operations(Account $a): void
     {
+        Accounts::saveTransferHistory($a);
         $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
                 ->where(fn($q)=>$q->whereIn('state',[...OperationEvent::CLAIMABLE, ...OperationEvent::UNCONFIRMED])
             ->orWhere(fn($held)=>$held->where('state','held')->whereIn('retry_lane',[AcquisitionLane::BalanceWait->value, AcquisitionLane::PriceWait->value, AcquisitionLane::ContactWait->value]))

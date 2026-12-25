@@ -25,7 +25,7 @@ $registry->register('namesilo',['api_key'],new NameSilo\AccountVerifier,
         public function authenticate(Environment $environment,#[SensitiveParameter] array $credentials): void {}
     });
 $bindings=new AccountBindings($registry);app()->instance(AccountBindings::class,$bindings);
-$staff=staffUser(['admin.domains.view','admin.domains.manage-policy',Review::permission('configure'),Review::permission('live_transfer')]);
+$staff=staffUser(['admin.domains.view','admin.domains.manage-policy',Review::permission('configure')]);
 $server=Server::create(['name'=>'Synthetic activation','type'=>'server','extension'=>'Domains','enabled'=>true]);
 config(['app.url'=>'https://billing.example.com','domains.namesilo_account.environment'=>'live']);
 $configure=static fn()=>new Review($staff->id,$server->id,null,'configure',
@@ -41,7 +41,7 @@ $row=['fingerprint'=>$binding->fingerprint,
 config(['domains.namesilo_live'=>['accounts'=>[$a->stable_identity=>$row]]]);
 $engine=new LiveActivation(new NameSilo\ActivationEvidence);
 expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,
-    'A connected account has neither a transfer approval nor requests on');
+    'A connected account takes no transfers and has requests off');
 $denied=static function(callable $work,string $message):void {
     try{$work();throw new LogicException($message);}catch(DomainException){}
 };
@@ -80,6 +80,12 @@ $approve=static function()use($engine,$binding,$server):void {
 };
 $approve();
 expect($engine->current($binding),'The approval names this account, mode, key and site');
+// The approval, the dated transfer answer and the History saved from it are all a transfer needs: no saved choice of its own.
+same(0,$server->settings()->where('key','like','domains_namesilo_%')->count(),'Nothing is saved per feature');
+expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding),'No transfer before its History is saved');
+Paymenter\Extensions\Servers\Domains\Registrars\Accounts\HistoryAcceptances::save($engine->history($binding,$engine->evidence($binding),'transfer'));
+expect(Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding),'An approved account with the dated answer and its saved History takes transfers');
+$setEvidence($withoutTransfer);expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding),'Without the dated transfer answer it takes none');$setEvidence($evidence);
 expect(!$a->fresh()->processing_enabled,'Reading readiness or saving an approval turns nothing on');
 $setEvidence([...$evidence,'reference'=>'OFFLINE changed answer']);expect($engine->current($binding),'The proof hash is kept for audit and never compared');$setEvidence($evidence);
 config(['app.url'=>'https://copied.example.com']);expect(!$engine->current($binding),'A copied site reads off');config(['app.url'=>'https://billing.example.com']);

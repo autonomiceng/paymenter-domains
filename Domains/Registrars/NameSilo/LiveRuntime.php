@@ -41,8 +41,8 @@ final class LiveRuntime
                 try {
                     $binding->requireMatch($b);$bindings->requireCredentialRevision($b,$revision);
                     if(!$evidence->enabled($b,$feature??'catalogue')||$deployment!==self::deployment($b)||$settings!==NameSiloFeatureSettings::stamp($b)){return false;}
-                    // Every feature needs the approval, read after verifying the credential revision. Registration and changes have no choice of their own.
-                    return $activation->current($b)&&(in_array($feature,[null,'registration','management'],true)||NameSiloFeatureSettings::stored($b,$feature));
+                    // Every feature needs the approval, read after the credential revision, and a transfer its own gate, so one withdrawn during the check still stops the send. A renewal also needs its saved choice.
+                    return $activation->accepts($b,(string)$feature)&&($feature!=='renewal'||NameSiloFeatureSettings::stored($b,'renewal'));
                 }catch(\PDOException $error){throw $error;}catch(\Exception){return false;}
             };
             $credentials=static function(bool $write)use($binding,$bindings,$revision,$deployment,$current):array {

@@ -145,8 +145,7 @@
  "Staff/Settings/StaffSettingsReview.php": [
   "Registrars\\Accounts\\EnomLiveActivation",
   "Registrars\\Enom\\Accounts\\ApiCallLimits",
-  "Registrars\\Enom\\Accounts\\EnomTestRenewal",
-  "Registrars\\Enom\\Accounts\\EnomTestTransfer"
+  "Registrars\\Enom\\Accounts\\EnomTestRenewal"
  ],
  "Staff/Settings/StaffSettingsWrites.php": [
   "Registrars\\Accounts\\EnomLiveActivation",

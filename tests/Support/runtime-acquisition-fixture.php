@@ -124,7 +124,6 @@ Illuminate\Support\Facades\Auth::setUser(App\Models\User::where('email','fixture
 app()->instance(RuntimePorts::class,$closed);$rows=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist::setup($account,['label'=>'Active','reason'=>null]),null,'label');
 // Registrations have no row of their own: the one switch covers them, and it has nothing to say about a site that leaves them off.
 same([false,null],[isset($rows['Registrations']),$rows['Registrar requests']['cause']],'With registrations off for the site the switch row stands alone and gives no cause');
-same('On',$rows['Transfers (Experimental)']['value'],'System checks describes the exact per-action gates');
 app()->instance(RuntimePorts::class,$ports);
 $inputs=new TransferInputs($clock,new Refunds($clock));
 $new=static function(string $name,string $action)use($user,$native,$tlds,$clock,$state,$inputs):Operation{

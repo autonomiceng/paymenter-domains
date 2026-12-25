@@ -86,7 +86,7 @@ $ownerDocument = static function (string $html): DOMXPath {
     return new DOMXPath($document);
 };
 $action = static fn (string $key): string => match ($key) {
-    'renewal', 'transfer' => ($live ? 'live_' : 'test_').$key,
+    'renewal' => ($live ? 'live_' : 'test_').$key,
     'sync' => 'sync_now', 'answer' => 'enom_answer', default => $key,
 };
 $settings = static function (string $key, array $fields = []) use ($staffPage, $panel, $action, $server): void {
@@ -139,8 +139,8 @@ $publish = static function () use ($staffPage, $panel, $tld, $server, $live, $ti
 };
 $publish();
 if ($live) {
-    // Registrar requests first: at a Live account that switch is the approval the other two need.
-    foreach (['processing', 'renewal', 'transfer'] as $key) {
+    // Registrar requests first: at a Live account that switch is the approval Renewals needs.
+    foreach (['processing', 'renewal'] as $key) {
         $settings($key);
     }
 }

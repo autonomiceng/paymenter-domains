@@ -28,15 +28,12 @@ nativeFixtureCases([
     'revoked' => static function () use ($pin, $prepare, $reconcile, $observe, &$binding): void {
         $pin();
         $op=$prepare('revoked');
-        $transferServer=App\Models\Server::findOrFail($binding->serverId);
-        $transferServer->settings()->updateOrCreate(['key'=>'domains_namesilo_transfer'],['encrypted'=>true,'type'=>'string',
-            'value'=>json_encode(['fingerprint'=>$binding->fingerprint,'enabled'=>false],JSON_THROW_ON_ERROR)]);
-        expect(!Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::accepted($binding),'Revoked NameSilo transfer permission refuses new work');
+        Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['processing_enabled'=>false]);
         $r=$reconcile->run($op->id);
-        same('succeeded',$r->state,'A sent NameSilo transfer reconciles after account revocation');
-        $calls=$observe->calls;$reconcile->run($op->id);same($calls,$observe->calls,'Revoked completed transfer never replays');
+        same('succeeded',$r->state,'A sent NameSilo transfer reconciles with Registrar requests off');
+        $calls=$observe->calls;$reconcile->run($op->id);same($calls,$observe->calls,'A completed transfer never replays');
     },
 // The transfer RDAP client keeps the bootstrap it read; the reset returns it to the prepared value.
 ], compact('clock', 'state', 'observe', 'claims', 'reconcile', 'readBindings', 'registry', 'rdap'));
-echo "NameSilo transfer refusal and revoked reconciliation evidence passed\n";
+echo "NameSilo transfer refusal and requests-off reconciliation evidence passed\n";
 $nativeSuccessful = true;

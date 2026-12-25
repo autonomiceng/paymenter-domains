@@ -35,8 +35,6 @@ $controller = new StorefrontController($store);
 $server = App\Models\Server::findOrFail($tlds[0]->server_id);
 enomTestSite();
 $enom=\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
-$transfers=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestTransfer::class;
-$switch=$server->settings()->create(['key'=>$transfers::KEY,'type'=>'string','encrypted'=>true,'value'=>json_encode(['fingerprint'=>$enom->fingerprint,...$transfers::protocol($enom)])]);
 $req = static function (array $input = [], string $method = 'POST') use ($session): Request {
     $r = Request::create('/domains/check', $method, $input, server: ['REMOTE_ADDR' => '192.0.2.77']);
     $r->setLaravelSession($session); return $r;
@@ -63,7 +61,7 @@ $public->transferred = null; $public->status = 404;
 $flags=$store->check('transfer-placeholder.com',true);same([true,false],[$flags['register'],$flags['support']],'Only an unregistered refusal offers registration');
 $unregistered=$check();$assertRefusal($unregistered, 'isn’t registered.');
 expect(str_contains($unregistered['html'],'href="'.e(route('domains.domains.search',['name'=>'transfer-placeholder.com'])).'"')&&str_contains($unregistered['html'],'Register this domain'),'Unregistered transfer offers the real safe registration search link');
-$public->status = 200; $switch->delete();
+$public->status = 200; config(['domains.enom_identity.environment'=>null]); // The site leaves Test mode: its Test account takes no transfers.
 config(['settings.tickets_disabled'=>true,'domains.support_url'=>'https://support.example.test/domains']);
 $flags=$store->check('transfer-placeholder.com',true);same([false,true],[$flags['register'],$flags['support']],'Unsupported ending offers support, never registration');
 $unsupported=$check();$assertRefusal($unsupported, 'We don’t offer transfers for .com domains.');

@@ -16,10 +16,11 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\StaffSettingsReview;
 final class HistoryAcceptances
 {
     public const KEY = SettingsInventory::HISTORY;
-    /** $loaded: this server with its settings already read, used only outside transactions (a writer reads it under lock). */
-    public static function load(AccountBinding $binding, Action $action = Action::Register, ?Server $loaded = null): ?HistoryAcceptance
+    /** $loaded: this server with its settings already read, used only outside transactions (a writer reads it under lock).
+     * $lock false: a gate that saves nothing asks without the lock. */
+    public static function load(AccountBinding $binding, Action $action = Action::Register, ?Server $loaded = null, bool $lock = true): ?HistoryAcceptance
     {
-        $setting = self::setting($binding, $action, $loaded);
+        $setting = self::setting($binding, $action, $loaded, $lock);
         if (!$setting) { return TestOrderHistory::acceptance($binding, $action) ?? EnomTestOrderHistory::acceptance($binding, $action); }
         try {
             if (!$setting->encrypted) { throw new \DomainException; }
@@ -32,14 +33,14 @@ final class HistoryAcceptances
     /** No saved setting: the values in use are the registrar's built-in TEST values. */
     public static function builtIn(AccountBinding $binding, Action $action): bool
     { return self::setting($binding, $action, null) === null && (TestOrderHistory::acceptance($binding, $action) ?? EnomTestOrderHistory::acceptance($binding, $action)) !== null; }
-    private static function setting(AccountBinding $binding, Action $action, ?Server $loaded): mixed
+    private static function setting(AccountBinding $binding, Action $action, ?Server $loaded, bool $lock = true): mixed
     {
         $key = match ($action) { Action::Renew => SettingsInventory::HISTORY_RENEWAL, Action::Transfer => SettingsInventory::HISTORY_TRANSFER, default => self::KEY };
         if ($loaded !== null && (int) $loaded->id === $binding->serverId && $loaded->relationLoaded('settings') && DB::transactionLevel() === 0) {
             return $loaded->settings->firstWhere('key', $key);
         }
         $query = Server::findOrFail($binding->serverId)->settings()->where('key', $key);
-        if (DB::transactionLevel() > 0) { $query->lockForUpdate(); }
+        if ($lock && DB::transactionLevel() > 0) { $query->lockForUpdate(); }
         return $query->first();
     }
     public static function save(HistoryAcceptance $acceptance, ?StaffSettingsReview $review = null): void
