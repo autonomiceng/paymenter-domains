@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts;
-use Illuminate\Cache\MemcachedStore;
 use Illuminate\Support\Facades\RateLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -64,13 +63,7 @@ final class EnomTestSendLimit
     private static function key(string $uid): string { return 'domains.enom_test.'.self::account($uid).':'; }
     private static function count(string $key): int
     {
-        $store=app('cache')->store(config('cache.limiter'))->getStore();
-        // MemcachedStore returns null even on transport errors; only a genuine miss means zero.
-        if($store instanceof MemcachedStore){
-            $count=$store->get($key);$code=$store->getMemcached()->getResultCode();
-            if($code===\Memcached::RES_NOTFOUND){return 0;}
-            if($code!==\Memcached::RES_SUCCESS){throw new EnomTestCallLimit('unreadable');}
-        }else{$count=RateLimiter::attempts($key);}
+        $count=RateLimiter::attempts($key);
         if((!is_int($count)&&!(is_string($count)&&ctype_digit($count)))||$count<0){throw new EnomTestCallLimit('unreadable');}
         return (int)$count;
     }
