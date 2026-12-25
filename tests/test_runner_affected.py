@@ -108,7 +108,8 @@ class InstalledSelection(unittest.TestCase):
 
     def test_class_references_never_takes_a_capped_plan_slot(self):
         (tests, notes), spec, all_tests, manifest = self.select('Domains/Operations/Work/RuntimeWork.php')
-        ranked, count, _ = affected.pick(['Domains/Operations/Work/RuntimeWork.php'], spec, all_tests, set(manifest['native']))
+        pool = set(manifest['native']) - set(spec['nightly'])
+        ranked, count, _ = affected.pick(['Domains/Operations/Work/RuntimeWork.php'], spec, all_tests, pool)
         self.assertGreater(len(ranked), 120)
         self.assertIn('capped at 120', notes[-1])
         self.assertEqual(len(tests), 121)
