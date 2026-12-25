@@ -109,7 +109,6 @@
       "tests/staff-operation-lease-test.php"
     ],
     "tests/Support/staff-operation-fixture.php": ["tests/walk3-invoice-state-test.php"],
-    "tests/staff-request-invoice-test.php": ["tests/walk3-invoice-state-test.php"],
     "tests/Support/staff-domain-slots-render.php": ["tests/staff-domain-page-test.php"],
     "tests/reminders-render.php": ["tests/reminders-test.php"],
     "tests/Support/observation-records-ready.php": ["tests/transfer-out-not-found-test.php"],
