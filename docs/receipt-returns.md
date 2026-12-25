@@ -36,7 +36,7 @@ existing return, and leaves fallback money and customer notices with the gateway
 A void shows no send, refund ID or recheck. It certifies that the gateway never sent that key and a recorded reversal blocks it, not that all other reversals are known.
 After the account and receipt holds clear, the refund sweep credits at most the remaining undisputed share once. The
 credit and its write-once `void_release` evidence row (allocation key and credited minor, possibly zero) commit
-under the same locks. Each recorded loss requires the existing staff hold release.
+under the same locks. Each recorded loss requires the staff hold release.
 
 A renewal closed because its domain left returns the same way: `HoldingDeparture` posts the account credit and reserves the
 card shares in its one decision, and money that arrives later follows `ReceiptReturns::close`. So does a payment on the
@@ -53,7 +53,7 @@ The first actual registrar funds shortage starts a frozen three-day acquisition 
 not start that timer. Readmission, claim and final seal all refuse elapsed waits. The bounded sweep closes
 only requests whose complete current no-send proof and funding still hold. Changed or possibly sent work
 gets `funds_wait_review`, without a return. Renewals immediately record `renewal_funds` and retain the ordinary
-provider-safe boundary from admission (the exact Enom expiry, or NameSilo's existing ordinary margin).
+provider-safe boundary from admission (the exact Enom expiry, or NameSilo's ordinary margin).
 They may retry until that boundary, regardless of elapsed days. At the boundary a paid, definitely-unsent
 funds-short renewal closes, cancels its invoice to fence collection, and uses the same once-only return path.
 Unknown attempts or missing retained deadline evidence stay in review. This does not authorize a replacement

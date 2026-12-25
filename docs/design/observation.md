@@ -1,8 +1,8 @@
 # Account observation
 
 Provider vocabulary stays in each adapter.
-Observation runs on the existing runtime schedule; it installs no new schedule, sender, routes or default
-processing activation.
+Observation runs on the runtime schedule, with no schedule, sender or routes of its own, and turns no
+processing on.
 
 `ObservationWork` scans immutable accounts directly. Durable turns rotate even when
 an account has a backlog or fails. Each account turn discovers at most 25 holdings and

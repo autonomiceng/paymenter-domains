@@ -47,6 +47,3 @@ reservation of a request stopped before transport. Timeouts are capped at the ti
 That bounds our wait, not NameSilo's processing: a timed-out write stays consumed and unresolved.
 Timeouts, redirects, oversized bodies and malformed replies stay unresolved. Diagnostics expose no key,
 URL, contact, response or chained error.
-
-Offline tests replace every cURL function and use real encrypted account rows and SQL counters.
-They do not establish provider acceptance.

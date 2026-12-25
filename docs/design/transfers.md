@@ -116,8 +116,8 @@ returns the payment as above. Five covered observations and audited bounded resu
 
 ### Operational gates
 
-Normal matching Pending currently consumes the inherited five-covered-poll cap and raises an unresolved staff
-alert; twenty audited resumes bound lifetime observation.
+A normal matching Pending uses up the five-poll cap (`OperationReconciliation::POLL_LIMIT`) and raises an unresolved
+staff alert; twenty audited resumes bound lifetime observation.
 
 A sent Enom transfer without its TransferOrderID is looked up by name (`TP_GetOrdersByDomain`) in its normal checks,
 if it was let out at all (`grant_consumed_at`). `TransferState::sentOrder` takes an order only when it is the one row

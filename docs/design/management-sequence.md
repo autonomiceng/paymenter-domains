@@ -21,14 +21,13 @@ saved DNS list and makes no earlier evidence out of date. NameSilo's rule for a 
 [refused records](api-contract.md#refused-records).
 
 Unknown or possibly sent deltas are reconciled by reads and never replayed. A failed
-unsealed preparation or retained, exact unconsumed-reservation proof permits the existing
+unsealed preparation or retained, exact unconsumed-reservation proof permits the
 save/retirement boundary to close remaining unsent work. So does a changed configuration once the next delta
 is still queued: it can never run, so it doesn't hold the setting (`ManagementSequence::unsent`). Completed deltas and all original
 seals remain intact. Unknown active work continues to own the setting. Shared progress
 reports verified counts and gives a save-again or contact-support next step when blocked.
 
-The existing contact-profile prerequisite remains supported. Enom does not opt in and
-keeps its current whole-list behavior. Provider wire mapping stays outside the sequence
+Enom does not use sequences: it writes the whole list. Provider wire mapping stays outside the sequence
 engine.
 
 The NameSilo runtime's `Management` plans DNS records as a sequence. It plans updates, deletions and additions from a complete `Dns` inventory using the
@@ -37,5 +36,5 @@ must show exactly its delta while retaining every unrelated row. Add/update reco
 requires a unique new ID and the original acknowledged ID when available; deletion
 requires the old ID absent from a complete inventory, including explicit empty inventory.
 Opaque unsupported rows are preserved. Missing or partial inventory never proves absence.
-The admitted transport recognizes these commands but still requires existing feature,
+The admitted transport recognizes these commands but still requires the feature,
 account, reservation and physical-send checks.

@@ -2,14 +2,14 @@
 
 NameSilo can use explicit local enrollment instead of a provider identity verifier. Set
 `domains.namesilo_account.environment` to `test` or `live` in deployment configuration, then use
-the existing reviewed Connect action. The old OTE-only enrollment switch and this composition
-are mutually exclusive. The same setting installs the account's readers and, once
+the reviewed **Connect** action. The balance-only OTE enrollment switch
+(`domains.namesilo_sandbox_enrollment.enabled`) and this composition are mutually exclusive. The same setting installs the account's readers and, once
 accepted, its [runtime](namesilo-admitted-transport.md).
 
 One bounded interactive `getAccountBalance` read authenticates the submitted API key. No default
 contact email, account ownership or provider account ID is inferred. The stored identity is a
-random local identifier; a credential hash never supplies identity. Enom retains its existing
-provider verification path.
+random local identifier; a credential hash never supplies identity. Enom verifies identity at the
+provider.
 
 The account, registrar and environment remain immutable. Credentials, enrollment metadata and
 audit are encrypted. Rotation keeps the local identity, account fingerprint, holdings, budget
@@ -34,4 +34,4 @@ revision. Credential-bound work must recheck it with `requireCredentialRevision`
 sending; rotation, direct credential edits and a changed live site invalidate stale work. Enrollment
 enables no feature. Local enrolled accounts
 use configuration checks instead of default-contact-email acceptance; per-owner contact/profile
-proof remains required by the existing operation engine.
+proof is still required by the operation engine.
