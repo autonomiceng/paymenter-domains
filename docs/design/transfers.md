@@ -1,9 +1,5 @@
 # Transfers
 
-Adapted from Enom `444f31ce0bfd07216e5200544bffe863119d0e7d` TransferOrders,
-CartOrdering and Rdap, retaining `d2c55e2`'s narrow unclean-close 404 fix.
-Reference checkout tip `f7175ff` was inspected; frozen 444f31c supplies imported bytes.
-
 Transfer availability uses the neutral reader's `availability(Action::Transfer)`: `available=true` means
 transferable, with independent explicit `premium=false`. Enom requires registered 211 plus positive
 Transferable, with premium/platinum/EAP exclusions.
@@ -148,7 +144,7 @@ commit `5afe3fa4657e9c6d28235f73035eaff7b4ebc53b`, TransferSync.
 Facts only, no code copied. NameSilo has not confirmed the final status list.
 
 The NameSilo transfer status list (account popup) supplies 28 exact
-strings, retained alone in the test fixture: 9 pending, 1 completion candidate, 5 needs-action,
+strings (`Registrars/NameSilo/TransferState`): 9 pending, 1 completion candidate, 5 needs-action,
 10 rejected and 3 deliberately unknown. `Transfer Completed` remains only a candidate.
 `Wait Authorization Code` requires the owner to supply an authorization code;
 `Domain is Private` requires disabling privacy or WHOIS masking at the current registrar.

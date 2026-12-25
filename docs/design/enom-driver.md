@@ -1,11 +1,6 @@
 # Enom read driver
 
-MIT adaptation from [autonomiceng/paymenter-enom](https://github.com/autonomiceng/paymenter-enom),
-frozen commit `444f31ce0bfd07216e5200544bffe863119d0e7d`. Original copyright:
-2026 Autonomic Engineering; license retained in `Domains/LICENSE`.
-
-`Enom/Api/` holds the bounded protocol files adapted from the source `RegistrarClient.php` and
-`RegistrarResult.php`. A closed `ReadCommand` enum excludes every mutation. `Client` checks
+`Enom/Api/` holds the bounded protocol files. A closed `ReadCommand` enum excludes every mutation. `Client` checks
 its Enom UID against the supplied account binding and claims the neutral context before each
 request. Acceptance and live-site guards belong to `AccountBindings::reader`; the internal constructor
 does not verify ownership.
@@ -48,8 +43,6 @@ establishes registration completion.
 
 ## Price and order evidence
 
-Adapted from the same frozen revision's `Services/Catalogue.php::productCost`,
-`RegistrarMoney.php`, `RenewalAdmission.php` and `Api/EnomApi.php` price/order reads.
 `catalogueRate` retains selected-term annual registration rates and annual renewal/transfer,
 using source USD semantics. `quote` exposes exact term totals, advisory for acquisition:
 ordinary/premium/availability acceptance remains separate. A failed neutral quote never means

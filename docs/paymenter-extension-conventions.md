@@ -52,4 +52,4 @@ Use extension-owned tables and identifiers, with a reviewed schema. Preserve reg
 
 ## Attribution
 
-New extension material is MIT-licensed to Autonomic Engineering. Source adapted from Enom must retain its original MIT notices, with source revision and contribution provenance recorded. The API foundation adapts Enom client/result/domain patterns; source files and revision are recorded in the implementation commits.
+New extension material is MIT-licensed to Autonomic Engineering. Code adapted from [autonomiceng/paymenter-enom](https://github.com/autonomiceng/paymenter-enom) at commit `444f31ce0bfd07216e5200544bffe863119d0e7d` has the same copyright holder, so `Domains/LICENSE` covers it. Code adapted from any other source keeps its original notice. Name the source file and revision in the commit that adapts it.

@@ -1,7 +1,6 @@
 # Account observation
 
-Read-only Enom source provenance: `444f31ce0bfd07216e5200544bffe863119d0e7d`,
-DomainObservation/details refresh semantics. Provider vocabulary remains in each adapter.
+Provider vocabulary stays in each adapter.
 Observation runs on the existing runtime schedule; it installs no new schedule, sender, routes or default
 processing activation.
 
@@ -68,7 +67,7 @@ retain timestamp/ID ordering.
 The optional `OwnerPorts` on `DomainObservation` injects the accepted named discovery port; absent composition
 does not produce a record inventory. Existing account-fair work and 25-wire/250-second contexts budget all
 domain and record reads together; the runtime schedule (`Installation/Runtime/Runtime`) runs that work. Enom uses existing GetDomainInfo identity, GetHosts, GetDomainSRVHosts, GetDnsSec and
-CheckNSStatus parsers from frozen 444f31c. NameSilo (`Registrars/NameSilo/ObservationReader::discover`) reads
+CheckNSStatus parsers. NameSilo (`Registrars/NameSilo/ObservationReader::discover`) reads
 nameservers, flags, contacts and its complete registered nameserver list (`listRegisteredNameServers`); it reads
 DNS records (`dnsListRecords`) and DS records (`dnsSecListRecords`) on any nameservers, since NameSilo keeps both
 while others answer (measured on OTE). At both registrars one family's answer says nothing about another: an
@@ -106,13 +105,7 @@ ordered locking protocol and read the whole history. Above 50 known child hosts,
 discovery/publication and holds only the record stage for explicit resume. Healthy domain
 observations keep their schedule even after the existing 20-resume budget is exhausted. It never
 advances a record watermark past omitted child-host evidence. Record quota deferral saves
-successful domain facts and leaves inventory unchanged. SQLite checks prove lock-free query construction, not MariaDB concurrency.
-
-Frozen MIT provenance: Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`,
-`DomainOperations::refreshDomain`, `EnomApi::snapshot` and `currentHostIp`; source
-`tests/Enom/glue-records.php`, `provider-contracts.php`, `capability-readbacks.php`
-and `automatic-refresh.php`. Existing strict parsers are reused; native initial-inventory
-cases cover empty/unknown, identity races, partial glue retention and sequence ordering.
+successful domain facts and leaves inventory unchanged.
 
 A wholly failed primary observation leaves the saved inventory and successful fact timestamps intact.
 Separate identity-bound `record_failure` evidence blocks DNS/SRV whole-list forms and owner POSTs;

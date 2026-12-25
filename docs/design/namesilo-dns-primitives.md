@@ -47,7 +47,3 @@ content under distinct IDs. The [sequence](management-sequence.md) establishes u
 rechecks ownership/configuration/preimage, and pauses ambiguous steps without
 rollback or replay. An empty inventory proves final-record deletion;
 an unread one cannot.
-
-Evidence: synthetic `namesilo-dns-{inventory,mapping,readback}-test.php` fixtures,
-based on saved dnsList/Add/Update/DeleteRecord schemas. They establish no
-provider acceptance.

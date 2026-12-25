@@ -174,5 +174,4 @@ Reviewed catalogue publication (`Catalogue/Publication/ReviewedPublication::lock
 4. Sales policies by ending, offers (`domains_tlds`), Domains prices, then the settings of every Domains server.
 
 Server settings come before offers and prices in the first sequence (without step 2) and after them in the second.
-Both sequences lock the server row first, so they wait on it rather than cross. `tests/offer-reader-batch-test.php`
-checks that `OfferReader` locks offers and prices before settings; no test runs the two sequences against each other.
+Both sequences lock the server row first, so they wait on it rather than cross.

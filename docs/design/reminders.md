@@ -1,7 +1,5 @@
 # Customer notices and staff alerts
 
-Source: MIT Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`,
-`Services/Reminders.php`, `Services/TransferNotifications.php` and reminder scenarios.
 Customer copy and data are registrar-neutral. Native notification templates remain
 staff-editable and use Paymenter's template audit and customer channel preferences.
 Installation creates missing keys only; it never resets a customized template.

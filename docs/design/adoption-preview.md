@@ -25,11 +25,8 @@ most 25 seconds per exchange and the remaining deadline. It never retries or cal
 full readDomain (which also reads privacy and lock). No inventory, order, price,
 availability, contact, DNS, email or mutation command is admitted.
 
-The shared Identity and Expiry parsers retain the MIT Enom 444f31c provenance.
-Later upstream DNS-read fixes do not change these parsers. Unknown UID/provider ID,
-contradictory or unproved expiry, renewal on/unknown, hold/redemption/unknown state,
-expired names and expiry beyond ten years refuse. Synthetic fixtures establish local
-interpretation only; production provider acceptance remains a separate gate.
+Unknown UID/provider ID, contradictory or unproved expiry, renewal on/unknown, hold/redemption/unknown state,
+expired names and expiry beyond ten years refuse.
 
 Expiry reconciliation reuses the renewal parser: a scalar US date from extend info
 may confirm the Pacific calendar day of the exact authenticated timestamp. It never

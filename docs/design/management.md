@@ -1,7 +1,6 @@
 # Domain management
 
 The engine and provider ports behind owner and staff domain changes.
-Adapted from MIT Enom `444f31ce0bfd07216e5200544bffe863119d0e7d`, copyright Autonomic Engineering.
 
 `DomainManagement::request` authorizes the current native owner or freshly locked
 `admin.domains.manage` staff. It freezes actor/reason/input/account/generation and an idempotency

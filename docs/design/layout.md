@@ -14,7 +14,7 @@ go in `Data/`.
 
 ## Rules
 
-- A directory holds at most 40 PHP files of its own (`tests/test_directory_sizes.py`, no exceptions). Split a full
+- A directory holds at most 40 PHP files of its own (a test enforces it, no exceptions). Split a full
   folder by job, not by class kind.
 - `Registrars/<Provider>/Api/` is wire protocol code. It names only its own namespace, global PHP names such as
   `\InvalidArgumentException` and the shared contract types listed in `tests/test_registrar_api_imports.py`.
@@ -31,7 +31,7 @@ go in `Data/`.
 
 - Queued jobs in `Jobs/` and models in `Models/` keep their names: queued jobs and saved rows hold them.
 - `Catalogue/CallerRouting` hashes the short names of the classes it wires. Installed sites store that hash, so these
-  classes may move but not change name. `tests/offer-contract-admission-test.php` checks it.
+  classes may move but not change name.
 - `scripts/build.py` packs a top folder only when `Domains.php`, `Admin/` or a folder they reach names it.
 - A host panel or theme uses `Domains`, `Registrars/Accounts/ProviderSendGuard`, `Installation/FreshInstallation`,
   `Support/DemoData`, parts of `Admin/Support/`, `Presentation/`, `Contracts/` and `Data/`, and the methods in the next section.
