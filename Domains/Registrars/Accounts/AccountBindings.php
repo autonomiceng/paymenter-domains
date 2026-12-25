@@ -63,7 +63,9 @@ final class AccountBindings
             $enroll=false;
             try {
                 $saved = DB::transaction(function () use ($serverId, $binding, $identity, $credentials, $review,&$enroll): AccountBinding {
-                    $review?->lockActor(); $review?->lockAccounts(); $review?->check(true);
+                    $review?->lockActor();
+                    $review?->lockAccounts();
+                    $review?->check(true);
                     $this->server($serverId, true);
                     $account = Account::where('server_id', $serverId)->lockForUpdate()->first();
                     if ($account) { if (!$binding->matches($this->binding($account))) { throw new IdentityRefused(IdentityRefused::ACCOUNT_CHANGED); } }
@@ -123,12 +125,15 @@ final class AccountBindings
             $enroll = false;
             try {
                 DB::transaction(function () use ($review, $serverId, $binding, $identity, $credentials, $facts, $follows, &$enroll): void {
-                    $review->lockActor(); $review->lockAccounts(); $review->check(true);
+                    $review->lockActor();
+                    $review->lockAccounts();
+                    $review->check(true);
                     $this->uniqueLocalKey($credentials, $serverId, $binding->registrarKey, $binding->environment, true);
                     $account = Account::where('server_id', $serverId)->lockForUpdate()->first();
                     if ($account) { $binding->requireMatch($this->binding($account)); }
                     else {
-                        $this->freshEnrollment($serverId, true); $enroll = true;
+                        $this->freshEnrollment($serverId, true);
+                        $enroll = true;
                         $account = Account::withVerifiedBindingWrite(static fn () => Account::create(['server_id' => $serverId,
                             'registrar_key' => $binding->registrarKey, 'environment' => $binding->environment->value, 'stable_identity' => $identity]));
                     }
@@ -220,26 +225,35 @@ final class AccountBindings
         #[\SensitiveParameter] array $credentials, StaffSettingsReview $review): AccountBinding
     {
         if(DB::transactionLevel()!==0||$review->action!=='enroll_sandbox'||$review->serverId!==$serverId){throw new \DomainException(self::SANDBOX_MISMATCH);}
-        $review->local(fn()=>null,'sandbox_enrollment_requested');$phase='sandbox_enrollment_refused';
+        $review->local(fn()=>null,'sandbox_enrollment_requested');
+        $phase='sandbox_enrollment_refused';
         try {
             NameSiloSandbox::requireTest($environment);
             $facts=NameSiloSandbox::facts($serverId,$label,$credentials);
-            $this->freshEnrollment($serverId);$this->uniqueSandboxKey($facts);
+            $this->freshEnrollment($serverId);
+            $this->uniqueSandboxKey($facts);
             NameSiloSandbox::checkKey($credentials);
             try {
                 $saved=DB::transaction(function()use($serverId,$environment,$credentials,$facts,$review):AccountBinding {
-                    $review->lockActor();$review->lockAccounts();$review->check(true);
-                    NameSiloSandbox::requireTest($environment);$this->freshEnrollment($serverId,true);$this->uniqueSandboxKey($facts,true);
-                    $identity=NameSiloSandbox::identity($facts);$binding=new AccountBinding('namesilo',$serverId,$environment,$identity);
+                    $review->lockActor();
+                    $review->lockAccounts();
+                    $review->check(true);
+                    NameSiloSandbox::requireTest($environment);
+                    $this->freshEnrollment($serverId,true);
+                    $this->uniqueSandboxKey($facts,true);
+                    $identity=NameSiloSandbox::identity($facts);
+                    $binding=new AccountBinding('namesilo',$serverId,$environment,$identity);
                     Account::withVerifiedBindingWrite(static fn()=>Account::create(['server_id'=>$serverId,'registrar_key'=>'namesilo',
                         'environment'=>$environment->value,'stable_identity'=>$identity,'processing_enabled'=>false]));
                     $this->saveSecret($serverId,NameSiloSandbox::KEY,json_encode($facts,JSON_THROW_ON_ERROR));
                     $this->saveVerifiedCredentials($binding, $credentials);
-                    $review->record('sandbox_enrollment_saved');return $binding;
+                    $review->record('sandbox_enrollment_saved');
+                    return $binding;
                 });
             }catch(\Throwable){throw new \DomainException(self::ENROLLMENT_UNSAVED);}
             $this->scheduleReads($saved);
-            $phase='sandbox_enrollment_finished';return $saved;
+            $phase='sandbox_enrollment_finished';
+            return $saved;
         }finally{$review->finish($phase);}
     }
 
@@ -253,20 +267,25 @@ final class AccountBindings
             $table=$prefix===''?$listed:substr($listed,strlen($prefix));
             if(!str_starts_with($table,'domains_')
                 ||!Schema::hasColumn($table,'server_id')){continue;}
-            $q=DB::table($table)->where('server_id',$serverId);if($lock){$q->lockForUpdate();}
+            $q=DB::table($table)->where('server_id',$serverId);
+            if($lock){$q->lockForUpdate();}
             if($q->exists()){throw new \DomainException(self::FRESH_SERVER);}
         }
         $q=$server->settings()->whereRaw("`key` LIKE ? ESCAPE '!'",['domains!_%'])->whereNotIn('key',SettingsInventory::freshServerKeys());
-        if($lock){$q->lockForUpdate();}if($q->exists()){throw new \DomainException(self::FRESH_SERVER);}
+        if($lock){$q->lockForUpdate();}
+        if($q->exists()){throw new \DomainException(self::FRESH_SERVER);}
     }
 
     private function uniqueSandboxKey(#[\SensitiveParameter] array $candidate,bool $lock=false): void
     {
-        $q=Account::where('registrar_key','namesilo')->orderBy('server_id');if($lock){$q->lockForUpdate();}
+        $q=Account::where('registrar_key','namesilo')->orderBy('server_id');
+        if($lock){$q->lockForUpdate();}
         foreach($q->get() as $account){
             $enrolled=NameSiloSandbox::enrolled($account);
             try {
-                $sq=Server::whereKey($account->server_id);if($lock){$sq->lockForUpdate();}$server=$sq->first();
+                $sq=Server::whereKey($account->server_id);
+                if($lock){$sq->lockForUpdate();}
+                $server=$sq->first();
                 $marked=$server?->settings()->where('key',NameSiloSandbox::KEY)->exists()??false;
             }catch(\Throwable){throw new \DomainException(self::ENROLLMENT_UNREADABLE);}
             // The encrypted facts row is a durable enrollment marker even when the account identity
@@ -291,11 +310,13 @@ final class AccountBindings
             if ($enabled) {
                 // Turning on binds a Live account to this site. A copy from another site keeps its binding and is refused.
                 if ($account->environment === Environment::Live->value) { $account->live_site ??= self::site(); }
-                $acceptance?->__invoke($server,$account);$this->configuration($account, true,$server);
+                $acceptance?->__invoke($server,$account);
+                $this->configuration($account, true,$server);
             }
             // Orders on or off changes only whether orders are taken. Published prices stay current, so what the
             // account sold before a pause is on sale again as soon as Orders resume (requireOfferAccount refuses meanwhile).
-            $account->processing_enabled = $enabled; Account::withVerifiedBindingWrite(static fn () => $account->save());
+            $account->processing_enabled = $enabled;
+            Account::withVerifiedBindingWrite(static fn () => $account->save());
         });
     }
 
@@ -305,7 +326,8 @@ final class AccountBindings
         DB::transaction(function () use ($serverId, $enabled): void {
             $this->server($serverId, true);
             $account = Account::where('server_id', $serverId)->lockForUpdate()->firstOrFail();
-            $account->sales_enabled = $enabled; Account::withVerifiedBindingWrite(static fn () => $account->save());
+            $account->sales_enabled = $enabled;
+            Account::withVerifiedBindingWrite(static fn () => $account->save());
         });
     }
 
@@ -321,7 +343,8 @@ final class AccountBindings
     {
         if (!RegistrarRegistry::settings($expected)->targetedAcquisitionReads($action)) { return $this->boundReader($expected, $reader); }
         if (DB::transactionLevel() !== 0) { throw new \DomainException('TEST registration preflight is unavailable.'); }
-        $this->server($expected->serverId); $account = Account::where('server_id', $expected->serverId)->sole();
+        $this->server($expected->serverId);
+        $account = Account::where('server_id', $expected->serverId)->sole();
         $expected->requireMatch($this->binding($account));
         return $this->registry->registrationPreflightReader($expected, $this->configuration($account, true));
     }
@@ -339,7 +362,8 @@ final class AccountBindings
     {
         return \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ReadRuntime::factory($expected,$clock,
             function(string $revision)use($expected):array {
-                OperationClaims::outside();$this->server($expected->serverId);
+                OperationClaims::outside();
+                $this->server($expected->serverId);
                 $account=Account::where('server_id',$expected->serverId)->sole();
                 $expected->requireMatch($this->binding($account));
                 $credentials=$this->configuration($account,true);
@@ -355,7 +379,8 @@ final class AccountBindings
     {
         return \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::make($expected,$this,$clock,$features,$accepted,
             $renewalAccepted,$precheck,function(bool $write)use($expected):array {
-                OperationClaims::outside();$this->server($expected->serverId);
+                OperationClaims::outside();
+                $this->server($expected->serverId);
                 $account=Account::where('server_id',$expected->serverId)->sole();
                 $expected->requireMatch($this->binding($account));
                 if ($write&&!$account->processing_enabled) { throw new RuntimeIneligible(RuntimeReason::ProcessingOff); }
@@ -519,7 +544,8 @@ final class AccountBindings
     {
         if (DB::transactionLevel() === 0 || !$server->enabled || $server->extension !== 'Domains'
             || (int) $account->server_id !== (int) $server->id) { throw new \DomainException(self::CATALOGUE_ACCOUNT_OFF); }
-        $this->binding($account); $this->configuration($account, true, $server);
+        $this->binding($account);
+        $this->configuration($account, true, $server);
     }
 
     private function server(int $id, bool $lock = false, ?Server $loaded = null): Server
@@ -615,7 +641,10 @@ final class AccountBindings
         $server = $this->server($serverId);
         $setting = $server->settings()->firstOrNew(['key' => $key]);
         // Native Setting encrypts during save and needs the flag before value assignment.
-        $setting->encrypted = true; $setting->type = 'string'; $setting->value = $value; $setting->save();
+        $setting->encrypted = true;
+        $setting->type = 'string';
+        $setting->value = $value;
+        $setting->save();
     }
 
     private function secret(int $serverId, string $key, ?Server $lockedServer = null, bool $advisory = false): string
