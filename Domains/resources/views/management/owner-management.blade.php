@@ -27,7 +27,7 @@
     $lastRead = $section['family']['hosts'] ?? [];
     $servers = $cap === 'nameservers' ? (($section['current'] ?? []) ?: $lastRead) : [];
     // The owner we saved can be older than the registrar's, so a paused row names only the registrant last read.
-    $registrant = ($section['family_only'] ?? false) ? $section['family']['owner'] ?? null : $domain->owner;
+    $registrant = $departurePaused || ($section['family_only'] ?? false) ? $section['family']['owner'] ?? null : $domain->owner;
     // Glue with its addresses: the saved list, else what the last registrar read confirmed.
     $glue = $cap === 'glue' ? array_column($records ?? [], 'ip', 'host') ?: (($section['family']['known_glue'] ?? []) ?: array_fill_keys($lastRead, null)) : [];
     $state = $section['state'] ?? null;
@@ -112,7 +112,7 @@
 </span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-label="Edit {{ $label }}" aria-disabled="true" aria-describedby="departure-dns-stopped">Edit</button></span>
 @elseif ($departurePaused)
-<span class="domains-row__v">@if ($cap === 'nameservers' && !$servers){{ $value::state($st::CouldntRead, $customer) }}@elseif ($cap === 'nameservers')@include('domains::management.nameserver-list', ['servers' => $servers])@elseif ($cap === 'contacts'){{ $domain->owner['name'] ?? 'Not read yet' }}@if ($domain->owner)<span class="domains-sub">{{ $domain->owner['email'] }}</span>@endif @elseif ($cap === 'glue')@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue])@elseif ($cap === 'auth_code_email')@include('domains::management.auth-code-route')@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif</span>
+<span class="domains-row__v">@if ($cap === 'nameservers' && !$servers){{ $value::state($st::CouldntRead, $customer) }}@elseif ($cap === 'nameservers')@include('domains::management.nameserver-list', ['servers' => $servers])@elseif ($cap === 'contacts'){{ $registrant['name'] ?? 'Not read yet' }}@if ($registrant)<span class="domains-sub">{{ $registrant['email'] }}</span>@endif @elseif ($cap === 'glue')@include('domains::management.nameserver-list', ['servers' => array_keys($glue), 'addresses' => $glue])@elseif ($cap === 'auth_code_email')@include('domains::management.auth-code-route')@else{{ $pausedState === null ? $value::state($st::NotReadYet, $customer) : $value::plain($pausedState ? $plain::On : $plain::Off) }}@endif</span>
 <span class="domains-row__a"><button class="domains-btn domains-btn--secondary domains-btn--sm" type="button" aria-disabled="true" aria-describedby="departure-pause">{{ match($cap) { 'lock' => $state === true ? 'Turn off' : 'Turn on', 'auth_code_email' => 'Email code', 'ds' => 'Add DS record', default => 'Edit' } }}</button></span>
 @elseif ($cap === 'dns' && ($section['family']['moving'] ?? false))
 {{-- A nameserver change on its way: nobody knows yet who answers, and the row opens nothing (DomainPage::sheet). --}}
