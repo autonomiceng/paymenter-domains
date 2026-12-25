@@ -180,8 +180,11 @@ foreach(['accepted','not_processed','expired_read','inherited_read','late_observ
     }
     if($outcome==='accepted'){
         $a=ReconciliationEvidence::attempt($op,$op->domain,$binding);same(ExecutionRecord::StaffAnswer,$a->execution,'Exact order carries staff provenance');
-        $wireState->fault='name';$r=$reconcile->run($op->id);expect(in_array($r->state,['pending','uncertain'],true),'A support answer never overrides a readback of another name');
-        $p=$r->policy;$p['reconciliation']['polls']=0;$r->update(['policy'=>$p]);
+        // Another name, a support time that differs and an expiry shorter than the term bought.
+        foreach(['name','time','expiry'] as $fault){
+            $wireState->fault=$fault;$r=$reconcile->run($op->id);expect(in_array($r->state,['pending','uncertain'],true),'A support answer never overrides mismatching readback: '.$fault);
+            $p=$r->policy;$p['reconciliation']['polls']=0;$r->update(['policy'=>$p]);
+        }
         $wireState->fault='';$r=$reconcile->run($op->id);same('succeeded',$r->state,'Exact supported order and owned full term resolve absent history');
         same(['9001','staff_answer','99.00'],[$r->provider_order_id,$r->acquisitionAttempt()?->reconciliation()['source'],$r->cost['actual']['amount']],'Read charge and supported order retained');
         expect(RenewalAuthority::completed($r,$r->domain,$binding),'Completion independently reconstructs exact support time and order');
@@ -267,7 +270,7 @@ if (property_exists($successor, 'purchaseEvidence')) {
 same([$before, $calls], [nativeFinancialSnapshot($op), $registration->calls], 'Read interruption leaves the holding, payment and send count unchanged');
 
 $inquiryFailures = [];
-$nativeInquiries = ['timeout'];
+$nativeInquiries = ['incomplete', 'timeout', 'missing-order', 'list-limit'];
 $recordedInquiries = ['invalid-reply'];
 $restoreInquiry = null;
 foreach ([...$nativeInquiries, ...$recordedInquiries] as $fault) {

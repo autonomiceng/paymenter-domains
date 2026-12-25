@@ -109,8 +109,9 @@ $checkHandoff($op, [...$transferKeys, 'transfer_status']);
 $enom = clone $op;
 $enom->registrar_key = 'enom';
 $checkHandoff($enom, $transferKeys);
-foreach(['stale','permission','amount','refund','not_processed'] as $fault){
+foreach(['pending','stale','permission','amount','refund','not_processed'] as $fault){
     $input=$answer($op);
+    if($fault==='pending'){$input['transfer_status']='Pending at Registry';}
     if($fault==='stale'){$input['attempt_hash']=str_repeat('0',64);}
     if($fault==='permission'){$role->update(['permissions'=>array_values(array_diff($permissions,['admin.invoices.update']))]);}
     if($fault==='amount'){$input['charge']='99.001';}

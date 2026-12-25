@@ -1,11 +1,14 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+// The settings page adds a staff panel to the full fixture.
+ini_set('memory_limit','256M');
 require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 // Full fixture: expiry has to be proven on the real operations tick and the native invoice, service and credit rows.
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/acquisition-retirement.php';
+require_once __DIR__.'/Support/staff-tlds.php';
 require __DIR__.'/Support/reminder-mail.php';
 use App\Admin\Resources\InvoiceResource\Pages\EditInvoice;
 use App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager;
@@ -13,6 +16,9 @@ use App\Helpers\ExtensionHelper;
 use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{DB,Event,Mail,Queue};
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\{StaffSettingsReview, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CatalogueRate, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\PendingOrder;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeServiceRefusal;
@@ -56,7 +62,12 @@ same([['pending',StoredWait::seed('payment'),$sent->domain->domain],$sentToken->
 StoredWait::unpaid($young,'pending')->check('Inside the hold nothing changes');same($young->domain->domain,$young->domain->fresh()->reservation_name,'Inside the hold the name stays reserved');
 same(1,DB::table('domains_obligation_alerts')->where('domain_id',$sent->domain_id)->where('code','acquisition_retirement_review')->count(),'A refused close goes to staff');
 
-fixtureRules($serverId, ['unpaid_minutes'=>5]);
+// Staff shorten the hold on the settings page; the sweep then frees the name after the saved minutes.
+tldPanel();app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($bindings));
+$settings=staffUser([Staff::VIEW,Staff::POLICY,StaffSettingsReview::permission('unpaid_hold')]);
+Livewire::withQueryParams([])->actingAs($settings)->test(DomainSettings::class)
+    ->callAction(siteAction('unpaid_hold'),['minutes'=>'5','reason'=>'Shorten the hold after review'])->assertHasNoActionErrors();
+Livewire::actingAs($user);
 $short=$new(placeholderComFixtureName('hold-short-placeholder.com'),paid:false);$later(6);$tick();
 same('cancelled',Invoice::whereKey($short->invoice_id)->value('status'),'Set how long an unpaid order keeps its name');
 
