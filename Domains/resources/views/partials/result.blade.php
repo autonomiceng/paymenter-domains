@@ -2,6 +2,9 @@
 @use('Paymenter\Extensions\Servers\Domains\Presentation\TermChoice')
 @if ($tile ?? false)
 @include('domains::storefront.result-tile')
+@elseif (($instead ?? false) && in_array($result['status'], ['taken', 'transferable', 'premium', 'held'], true))
+{{-- The typed ending isn't sold, which the page says once. Nobody asked for this name, so it only counts as not available. --}}
+<li class="domains-asked" data-domains-result data-domain="{{ $result['domain'] }}" data-state="taken" hidden></li>
 @elseif ($asked ?? false)
 {{-- The typed name can't be registered and another name has the card below, so its answer is one plain line. --}}
 <li class="domains-asked" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $result['status'] }}">
@@ -80,9 +83,9 @@
             @elseif ($state === 'in_account')
                 <a class="domains-a domains-a--alone domains-tap" href="{{ $result['url'] }}">Go to domain</a>
             @elseif ($state === 'in_cart' && !$current)
+                <a class="domains-btn domains-btn--primary" href="{{ route('cart') }}">Go to cart</a>
                 {{-- A host theme may offer what goes with the domain here, such as its hosting plans. --}}
                 @if (view()->exists('components.domain-in-cart'))<x-dynamic-component component="domain-in-cart" :domain="$result['domain']" />@endif
-                <a class="domains-a domains-a--alone domains-tap" href="{{ route('cart') }}">Go to cart</a>
             @elseif (in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true))
                 <button type="button" class="domains-btn domains-btn--secondary" data-domains-retry aria-label="Retry {{ $result['domain'] }}">Retry</button>
             @endif
