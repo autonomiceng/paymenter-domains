@@ -15,9 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\StaffOperationReview;
 use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
-storefrontViews();
 // A save the registrar refuses, from the form to the registrar and back. The codes and texts are the TEST registrar's (measured 2026-12-23).
-$setup('dns-form-refused',[$a]);$shop=['name'=>'shop','type'=>'A','address'=>'192.0.2.8','mx_pref'=>10,'ttl'=>3600];
+$setup('dns-form-refused',[$a]);storefrontViews();$shop=['name'=>'shop','type'=>'A','address'=>'192.0.2.8','mx_pref'=>10,'ttl'=>3600];
 $seed=$submit($d,$driver,'dns',['records'=>[$a,$shop]]);Cache::flush();same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic records are saved');$wire->writes=[];
 $restore=nativeRegistrarCheckpoint($clock,$wire,$ms);
 $invalid=['code'=>210,'detail'=>'Invalid IPv4 address'];$missing=['code'=>280,'detail'=>'record_id missing or invalid'];
