@@ -75,13 +75,13 @@ require_once __DIR__.'/Support/staff-panel.php';
 // Completion queued this exact holding already; model its first automatic retry in place.
 $existing=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d)->sole();
 DB::table('domains_observation_work')->where('id',$existing->id)->update(['due_at'=>$clock->now()->getTimestamp()+60,'safe_code'=>'read_failed','tries'=>1]);
-same(null,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::recordHold($d->fresh()),'Scheduled recovery needs no staff warning before retries finish');
+same(null,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainSync::recordHold($d->fresh()),'Scheduled recovery needs no staff warning before retries finish');
 $partialJob=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::current($d)->sole();
 DB::table('domains_observation_work')->where('id',$partialJob->id)->update(['safe_code'=>'records_incomplete']);
-$held=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::recordHold($d->fresh());
+$held=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainSync::recordHold($d->fresh());
 expect($held!==null&&str_contains($held,'SRV'),'Recovery identifies the failed family');
 $unsafe=clone $d->fresh();$unsafeFacts=$unsafe->observation;$unsafeFacts['record_hold']['code']='PRIVATE-PROVIDER-PAYLOAD';$unsafe->observation=$unsafeFacts;
-same($held,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::recordHold($unsafe),'Arbitrary stored payload cannot become a displayed cause');
+same($held,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffDomainSync::recordHold($unsafe),'Arbitrary stored payload cannot become a displayed cause');
 \Illuminate\Support\Facades\Auth::login($user);
 $r=$d->fresh()->observation['records'];same('complete',$r['families']['dns']['state'],'Independent completed family remains proven');
 same('unknown',$r['families']['srv']['state'],'Failed family unknown');same('complete',$r['families']['ds']['state'],'Another family is still read');

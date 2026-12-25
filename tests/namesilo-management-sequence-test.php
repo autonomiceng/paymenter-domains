@@ -236,7 +236,7 @@ foreach (['queued','completed'] as $race) {
     $first=null;$before=null;$entered=false;
     $firstInput=['role'=>'all','contact'=>[...$raceOriginal->payload['contacts']['registrant'],'first_name'=>'First']];
     if ($race==='completed') {$first=$management->request($user,$raceDomain->id,'contacts',$firstInput,hash('sha256','first-'.$race),$raceDriver);}
-    $raceDigest=OwnedDomains::contactsFormDigest($raceDomain);
+    $raceDigest=SavedContacts::contactsFormDigest($raceDomain);
     $racePorts=new OwnerPorts(function($b)use(&$first,&$before,&$entered,$race,$raceDomain,$raceDriver,$firstInput,$management,$user):Management {
         if (!$entered) {
             $entered=true;
