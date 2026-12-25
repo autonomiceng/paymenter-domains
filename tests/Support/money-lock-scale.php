@@ -208,5 +208,24 @@ foreach ($moneyScaleCells as [$n,$customers]) { foreach ([false,true] as $closed
     }
     DB::table('domains_operations')->whereIn('id',array_column($ops,'id'))->update(['state'=>'succeeded']);
 }}
+// Two customers on one page, through both sweep paths: each exact receipt returns once to its owner and a replay changes
+// nothing. Each owner also has an older paid order outside the sweep; the exact credit per owner proves it stays untouched.
+foreach ([false,true] as $closed) {
+    $ops = []; $owners = [];
+    for ($c=0;$c<2;$c++) {
+        $owner = commerceUser(); $owners[] = $owner->id;
+        Credit::create(['user_id'=>$owner->id,'currency_code'=>'USD','amount'=>'0.00']);
+        $other = $make($owner->id,$closed ? 'closed_fresh' : 'refund_fresh');
+        DB::table('domains_operations')->where('id',$other->id)->update(['state'=>'succeeded']);
+        for ($j=0;$j<2;$j++) { $ops[] = $make($owner->id,$closed ? 'closed_fresh' : 'refund_fresh'); }
+    }
+    $funding = [];
+    foreach (['fresh','settled'] as $phase) {
+        [$done] = $pass($ops,$closed);
+        if ($closed) { same($phase === 'fresh' ? count($ops) : 0,$done,'Complete pass returns each fresh payment exactly once'); }
+        $funding = $checkMoney($ops,$owners,$closed,$funding);
+    }
+    DB::table('domains_operations')->whereIn('id',array_column($ops,'id'))->update(['state'=>'succeeded']);
+}
 expect($failures === [], 'Money scaling exceeded: '.implode(', ', $failures));
 same(0,$writer->calls,'No provider writes'); $nativeSuccessful = true;
