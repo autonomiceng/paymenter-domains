@@ -112,7 +112,6 @@ final class Renewal
         if (!$date || substr($date->value, 0, 10) !== substr($expiry->value, 0, 10)) { return RenewalStatus::Unknown; }
         if ($state === 'extended rgp') { return RenewalStatus::ExtendedRedemption; }
         if (in_array($state, ['rgp', 'redemption', 'redemptionperiod', 'restorable'], true)) { return RenewalStatus::Redemption; }
-        return $state === 'expired' && $date && substr($date->value, 0, 10) === substr($expiry->value, 0, 10)
-            ? RenewalStatus::Grace : RenewalStatus::Unknown;
+        return $state === 'expired' ? RenewalStatus::Grace : RenewalStatus::Unknown;
     }
 }
