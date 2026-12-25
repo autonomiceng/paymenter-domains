@@ -274,7 +274,10 @@ class ViewDomain extends RecordDetailPage
                     }
                     \Filament\Notifications\Notification::make()->success()->title('Sync queued')->send();
                 } catch (\DomainException $error) { \Filament\Notifications\Notification::make()->warning()->title($error->getMessage())->send(); }
-                catch (\Throwable $error) { UnexpectedError::log($error,'sync request',$this->getRecord()->id); \Filament\Notifications\Notification::make()->warning()->title("Couldn't queue sync. Ask your site admin to check the queue worker, then try again.")->send(); }
+                catch (\Throwable $error) {
+                    UnexpectedError::log($error,'sync request',$this->getRecord()->id);
+                    \Filament\Notifications\Notification::make()->warning()->title("Couldn't queue sync. Ask your site admin to check the queue worker, then try again.")->send();
+                }
             });
     }
     public function check_departureAction(): Action
