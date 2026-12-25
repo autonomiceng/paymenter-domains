@@ -27,7 +27,7 @@ class ListDomains extends RecordListPage
     protected ?array $orders = null;
     /** Renewal stops and sync state for the visible page, keyed by domain id: one batch of reads per page. */
     protected ?\WeakMap $rows = null;
-    /** The list's Needs attention filter and the menu count name the same domains; opening the list refreshes the count. */
+    /** The list's Open alerts filter and the menu count name the same domains; opening the list refreshes the count. */
     public function mount(): void { parent::mount(); NavigationCount::forget('domains'); }
     public function getBreadcrumbs(): array { return []; }
     public function getSubNavigation(): array { return StaffTabs::domains('All domains'); }
@@ -80,7 +80,7 @@ class ListDomains extends RecordListPage
                     ->whereDate('provider_expires_at', '<=', BillingCalendar::shift($today, $days));
             }),
             // The account page's Domain alerts row links here with this filter and the account.
-            Filter::toggle('alerts', 'Needs attention', fn (Builder $query): Builder => DomainQueries::alerting($query)),
+            Filter::toggle('alerts', 'Open alerts', fn (Builder $query): Builder => DomainQueries::alerting($query)),
         ];
     }
     protected function defaultSort(): ?array { return ['domain', 'asc']; }
