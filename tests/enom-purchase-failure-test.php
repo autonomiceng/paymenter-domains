@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
 use Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationClaims, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationClaims};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountReadBudget, BalanceReads, ProviderSendGuard, WriteAcceptance, WriteFeatures,
 };
@@ -64,8 +64,8 @@ config(['domains.provider_send_guard'=>static function():void{throw new RuntimeE
 $logged=[];\Illuminate\Support\Facades\Log::listen(static function($event)use(&$logged):void{$logged[]=[$event->message,array_map(static fn($value)=>$value instanceof Throwable?(string)$value:$value,$event->context)];});
 resetWire();$result=$runRegistration($op)->fresh();
 same([[],$used,'held'],[$GLOBALS['enomWire']['forms'],$sends(),$result->state],'A refused Purchase sends nothing, uses no allowance and is held');
-$stored=json_encode([array_map(static fn($name)=>$result->getAttribute($name),array_keys($result->getAttributes())),
-    DB::table(OperationSchema::EVIDENCE)->where('operation_id',$op->id)->pluck('evidence')->map(static fn($row)=>OperationAttempts::decodeEvidence($row))->all()],JSON_THROW_ON_ERROR);
+$ledger=retainedLedger($op->id);$ledger['evidence']=array_map(static fn(array $row)=>OperationAttempts::decodeEvidence($row['evidence']),$ledger['evidence']);
+$stored=json_encode([array_map(static fn($name)=>$result->getAttribute($name),array_keys($result->getAttributes())),$ledger],JSON_THROW_ON_ERROR);
 expect(!str_contains($stored,'PRIVATE-DEPLOYMENT-REASON'),'Nothing of the switch message is stored');
 $caught=[];foreach(['enom','namesilo'] as $registrar){try{ProviderSendGuard::beforeSend($registrar,'test','Purchase');}catch(Throwable $e){for(;$e!==null;$e=$e->getPrevious()){$caught[]=$e->getMessage();}}}
 expect(count($caught)>=2&&!str_contains(json_encode([$logged,$caught],JSON_THROW_ON_ERROR),'PRIVATE-DEPLOYMENT-REASON'),'The switch message reaches neither the log nor the refusal a caller gets');

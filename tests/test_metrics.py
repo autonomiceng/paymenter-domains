@@ -219,6 +219,7 @@ FROZEN_WAIT_CHECKPOINTS = {
 # listed here by file and count, with its meaning, and is added to that file's allowed wait literals.
 ORDINARY_WAITING = {
     'Support/demo-console.php': (1, 'the TEST purchase outcome for every unfinished registration without a staff stop'),
+    'observation-test.php': (2, 'unsent orders waiting as observation inputs'),
     'staff-domain-page-test.php': (5, 'the row progress flag'),
     'staff-domains-test.php': (1, 'a SellRule row decision word'),
     'tld-pricing-publish-test.php': (1, 'the pricing dialog list of accounts still to publish'),
