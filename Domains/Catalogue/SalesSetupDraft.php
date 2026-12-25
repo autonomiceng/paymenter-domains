@@ -37,7 +37,7 @@ final readonly class SalesSetupDraft
     public function __construct(public int $serverId, array $suffixes, array $options, private Clock $clock,
         private AccountBindings $bindings, private \Closure $feature, private bool $move = false)
     {
-        if (!array_is_list($suffixes) || !$suffixes || count($suffixes) > 25) {
+        if (!array_is_list($suffixes) || !$suffixes || count($suffixes) > ($move ? SalesMove::DRAFT : 25)) {
             throw new \InvalidArgumentException('Review 1 to 25 distinct TLDs.');
         }
         foreach ($suffixes as $name) {
