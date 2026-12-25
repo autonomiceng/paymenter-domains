@@ -74,7 +74,8 @@ final class OperationClaims
                 // Recheck local proof on backoff. Unresolved send evidence never enters this retry path.
                 AcquisitionResult::schedule($op, $review ? AcquisitionLane::BalanceWait : null,
                     $review ? $now->getTimestamp() + BalanceRetry::from($op)->delay() : null);
-                ObligationAlerts::record($domain,'operation_review',$now->getTimestamp(),(int)$op->id);return false;
+                ObligationAlerts::record($domain,'operation_review',$now->getTimestamp(),(int)$op->id);
+                return false;
             }
             if ($transferExpired) {
                 Operations::apply($op, OperationEvent::Note, ['safe_code' => 'transfer_setup_review_required']);
@@ -566,7 +567,8 @@ final class OperationClaims
     /** Disabled feature gates create no claim, seal or provider traffic. */
     public function holdUnclaimed(int $id, string $reason): Operation
     {
-        self::outside(); $route = Operation::findOrFail($id);
+        self::outside();
+        $route = Operation::findOrFail($id);
         $checkCutoff = AcquisitionResult::continuation($route)?->deadlineAt !== null;
         $hold = function (Operation $op, Domain $held) use ($reason, $checkCutoff): Operation {
             if ($held->adoptionPending()) { return $op; }
