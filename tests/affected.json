@@ -258,11 +258,13 @@
     "Domains/Catalogue/Publication/OfferMutation.php": ["tests/tld-stop-keeps-transfers-test.php"],
     "tests/Support/required-notices.php": ["tests/reminder-required-states-test.php", "tests/reminder-review-test.php"],
     "Domains/Registrars/NameSilo/AdmittedTransport.php": ["tests/namesilo-live-contact-readback-test.php"],
-    "Domains/Registration/Execution/ProfileContactOperations.php": ["tests/namesilo-live-contact-readback-test.php"]
+    "Domains/Registration/Execution/ProfileContactOperations.php": ["tests/namesilo-live-contact-readback-test.php"],
+    "Domains/Holding/Observation/HoldingObservationWork.php": ["tests/departure-quota-recheck-test.php"]
   },
   "no_tests": ["*.md", "LICENSE", "scripts/check-row-labels.cjs", "*.png", "*.svg", "tests/Support/registrar-transfer-render.php", "tests/Support/dns-template-render.php", "tests/Support/request-order-unproven-render.php", "tests/Support/owner-record-render.php", "tests/observation-records-render.php", "tests/Support/departure-render.php", "tests/Support/departure-alerts-render.php", "tests/Support/departure-departed-render.php", "tests/Support/departure-email-render.php", "tests/departure-email.php"],
   "nightly": [
     "tests/closed-renewal-margin-alert-test.php",
+    "tests/departure-quota-recheck-test.php",
     "tests/doh-reader-test.php",
     "tests/management-glue-namesilo-test.php",
     "tests/management-staff-check-test.php",
