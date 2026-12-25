@@ -50,7 +50,7 @@
 .domains .domains-dns-form .domains-error { font-size: .8125rem; line-height: 1.1875rem; font-weight: 400; }
 .domains .domains-dns-name { min-height: 1.125rem; color: var(--e-fg); overflow-wrap: anywhere; } /* Its place is kept while empty, so the form does not jump. */
 .domains .domains-dns-grid:has(option[value=iodef]:checked) [data-caa-hint=issue], .domains .domains-dns-grid:not(:has(option[value=iodef]:checked)) [data-caa-hint=iodef] { display: none; }
-.domains .domains-dns-grid textarea { min-height: 2.625rem; resize: none; overflow-wrap: anywhere; }
+.domains .domains-dns-grid textarea { min-height: 2.5rem; line-height: 1.375rem; resize: none; overflow-wrap: anywhere; }
 .domains .domains-dns-form .domains-buttons { justify-content: flex-end; margin-top: 1.125rem; }
 .domains .domains-dns-delete { margin-inline-end: auto; }
 .domains .domains-dns-form .domains-dns-delete { color: var(--e-err); border-color: color-mix(in srgb, var(--e-err) 55%, transparent); }
