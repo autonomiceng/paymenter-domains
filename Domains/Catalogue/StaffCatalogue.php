@@ -59,7 +59,7 @@ final class StaffCatalogue
     public static function ruleOnce(Tld $t,array &$once): array
     {
         if(!array_key_exists('pricing',$once)){
-            try{$fee=CardFee::read();$once['pricing']=[(new PricingRules)->defaultRule(false,$fee),$fee];}catch(\Throwable){$once['pricing']=null;}
+            try{$fee=CardFee::read();$once['pricing']=[(new PricingRules)->defaultRule(false,$fee),$fee];}catch(\DomainException|\InvalidArgumentException){$once['pricing']=null;}
         }
         return $once['pricing']===null?Pricing::rule($t):Pricing::rule($t,...$once['pricing']);
     }
@@ -262,12 +262,10 @@ final class StaffCatalogue
         }
         $pairs=$pairs->filter(static fn($p)=>$current[$p->id]&&$current[$p->own_id]);
         $facts=TldFacts::bound(Tld::query()->whereIn('tld',$pairs->pluck('tld')->unique()))->get(['server_id','tld','catalogue_facts'])
-            ->mapWithKeys(fn(Tld $t)=>[$t->server_id.':'.$t->tld=>self::readFacts($t)]);
+            ->mapWithKeys(fn(Tld $t)=>[$t->server_id.':'.$t->tld=>OfferState::savedFacts($t->catalogue_facts)]);
         return $pairs->filter(fn($p)=>$facts->has($p->server_id.':'.$p->tld)&&self::open($bindings[$p->server_id]->registrarKey,$p->tld,$p->action)&&self::limit($p->tld,$facts[$p->server_id.':'.$p->tld],[],$p->action,$years)===null
             &&self::limit($p->tld,$facts[$p->seller_id.':'.$p->tld]??null,[],$p->action,$years)===null)->pluck('tld')->unique()->values()->all();
     }
-    private static function readFacts(Tld $t): ?Facts
-    { try{return OfferState::facts($t->catalogue_facts);}catch(\Throwable){return null;} }
     /** One sale's estimated profit after the card fee, and whether it loses money.
      * @return array{profit:?string,below_cost:bool,loses_money:bool} */
     public static function margin(?string $price,?string $cost,array $fee): array
