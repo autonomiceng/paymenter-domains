@@ -16,7 +16,6 @@ foreach([
     'request refusal'=>['code_108','synthetic-request-key','Registrar key could not be confirmed. Nothing was saved. Check the API details and try again.'],
     'no reply'=>['throw','synthetic-silent-key','Registrar key could not be confirmed. Nothing was saved. Check the API details and try again.'],
 ] as $case=>[$mode,$key,$words]){
-    if(!in_array($case,$refusalCases,true)){continue;}
     $GLOBALS['enrollmentMode']=$mode;$calls=$GLOBALS['enrollmentCalls'];
     $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id]);
     $page->mountAction(setupAction('configure',(int)$server->id))
