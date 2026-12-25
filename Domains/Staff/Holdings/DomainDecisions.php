@@ -238,7 +238,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
         }
         return self::alerts($d,$f,$notice,$shownAlert);
     }
-    public const ACCOUNT_RENEWALS_OFF='Renewals are off for this registrar account. No renewal invoice goes out.';
+    public const ACCOUNT_RENEWALS_OFF='Registrar requests are off. No renewal invoice goes out.';
     /** No renewal invoice goes out for a billed domain's account: the same rule as the account's Managed domains waiting row. */
     public static function accountRenewalsOff(Domain $d, ?Account $account=null): bool
     {
@@ -357,7 +357,7 @@ url:Facts::customerUrl($user)):Facts::row(null,sub:'Customer account not found. 
     public const ORDERS_OFF='Requests off';
     private const ORDERS_PAUSED='orders paused';
     /** Words a head uses for each (RequestFacts, DomainEditActions, Labels). */
-    private const ORDERS_WORDS=[self::ORDERS_OFF=>['orders are off','turn orders on','orders off','turn registrar requests on'],self::ORDERS_PAUSED=>[self::ORDERS_PAUSED]];
+    private const ORDERS_WORDS=[self::ORDERS_OFF=>['registrar requests are off','turn registrar requests on','requests off'],self::ORDERS_PAUSED=>[self::ORDERS_PAUSED]];
     /** What the head or its notice already says about orders, the Registrar row leaves out. $said: their plain text. */
     public static function besideHead(array $facts, ?string $said): array
     {

@@ -35,14 +35,14 @@ same(['success'],$notices(),'The new account is confirmed');
 $new=App\Models\Server::where('name','Enom live account')->sole();
 same(['Domains','server',true],[$new->extension,$new->type,(bool)$new->enabled],'The new account is a Domains server');
 $page->assertRedirect(RegistrarAccount::getUrl(['account'=>$new->id]));
-// Without connection checks, the Registrar row gives a recovery step instead of naming a hidden action.
+// Without connection checks, the page gives a recovery step instead of naming a hidden action.
 $admin=staffUser(array_keys(Staff::permissions()));$connect=setupAction('configure',(int)$new->id);
 $show=fn()=>Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$new->id]);
 $blocked=$show()->assertActionHidden($connect);
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites(app(AccountBindings::class),true));
 $ready=$show()->assertActionVisible($connect);
-$reason=panelRowText($blocked->html(),'Registrar');
-expect($reason && $reason!==panelRowText($ready->html(),'Registrar') && !str_contains($reason,$ready->instance()->getAction($connect)->getLabel()),'The blocked Registrar row explains the missing action without directing staff to it');
+$reason=panelNoticeText($blocked->html());
+expect($reason && $reason!==panelNoticeText($ready->html()) && !str_contains($reason,$ready->instance()->getAction($connect)->getLabel()),'The blocked page explains the missing action without directing staff to it');
 app()->forgetInstance(StaffSettingsWrites::class);
 // A failed enabled hook leaves the account available for repair, with no success notice.
 $receipt=Illuminate\Support\Facades\DB::table('migrations')->where('migration','2026_11_23_000001_create_domains_schema')->sole();

@@ -85,7 +85,7 @@ $refuse=static function(callable $work):void {
 $input=['registrar'=>'namesilo','environment'=>'test','api_key'=>$credentials['api_key'],'reason'=>'Authenticate retained TEST account'];
 // Exercise the existing staff action: before the fix it catches the immutable-binding refusal and saves nothing.
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])
-    ->callAction('configure_'.$server->id,data:$input)->assertHasNoActionErrors()->assertNotified('Saved');
+    ->callAction(setupAction('configure',(int)$server->id),data:$input)->assertHasNoActionErrors()->assertNotified('Saved');
 same(2,$GLOBALS['enrollmentCalls'],'Existing staff action re-authenticates the same key once');
 same('matched',$bindings->configurationStatus($server->id),'Upgraded account has a verified authenticated TEST connection');
 $after=$account->fresh()->getRawOriginal();unset($after['updated_at'],$retained[0]['updated_at']);

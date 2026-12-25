@@ -45,7 +45,7 @@ final class TldRegistrar
                 $unsupported!==null=>$unsupported,
                 $prices===SellerAvailability::UNREADABLE=>self::unreadablePrice($account->registrar_key,$ending),
                 $priceIssue=>self::NO_PRICES,
-                !$account->processing_enabled=>'Orders are off on this account.',
+                !$account->processing_enabled=>'Registrar requests are off for this account.',
                 default=>null,
             };
             $out[(int)$account->server_id]=['label'=>(string)$server->name,'reason'=>$reason,'disabled'=>$off||$unsupported!==null||$priceIssue,'price_issue'=>$priceIssue];

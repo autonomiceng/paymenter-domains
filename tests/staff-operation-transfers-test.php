@@ -16,7 +16,7 @@ $ready=$newTransfer(placeholderComFixtureName('staff-ready-namesilo-placeholder.
 Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$ready->server_id)->update(['processing_enabled'=>false]);
 (new \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims($bindings,$clock))->claim((int)$ready->id);
 $ready=$ready->fresh();same('processing',$ready->safe_code,'Orders off holds the paid saved-code transfer');
-same('Ready to send. Orders are off for this account.',RequestFacts::readyMessage($ready),'Ready NameSilo transfer names only the Orders switch');
+$message=(string)RequestFacts::readyMessage($ready);expect(str_contains($message,RequestFacts::ORDERS_OFF)&&!str_contains($message,RequestFacts::NOT_SENT),'Ready NameSilo transfer names only the Orders switch');
 $payload=$ready->getRawOriginal('payload');
 \Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$ready->id)->update(['payload'=>'unreadable']);
 \Illuminate\Support\Facades\Auth::setUser($staff);

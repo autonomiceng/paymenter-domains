@@ -35,7 +35,7 @@ final class DomainEditActions
     private const FAILURES=[
         HoldingNativeLocks::OPEN_LIMIT=>HoldingNativeLocks::OPEN_LIMIT,
         DomainManagement::PRIOR_UNRESOLVED=>'Another change is still running. Check History, then try again.',
-        DomainManagement::LIFECYCLE_HELD=>'This domain or its service is not active, or Orders are off. Fix that, then try again.',
+        DomainManagement::LIFECYCLE_HELD=>'This domain or its service is not active, or Registrar requests are off. Fix that, then try again.',
         DomainManagement::PERMISSION_REQUIRED=>"You don't have permission to change domains.",
         ManagementForms::RECORDS_REQUIRED=>OwnerFormStale::AGAIN,
         OwnerRecords::FULL=>OwnerRecords::FULL,
@@ -82,7 +82,7 @@ final class DomainEditActions
         $plain=static fn(string $held,?int $request=null,?string $first=null)=>['held'=>$held,'note'=>$held,'request'=>$request,'first'=>$first];
         return match(true) {
             \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalStop::policy($d)===null=>$plain(DomainDecisions::UNREADABLE),
-            !is_int($refused)&&!Account::page((int)$d->server_id)?->processing_enabled=>[...$plain('Orders are off for this registrar account. Turn Orders on in Registrars to make changes.',first:'Orders are off. Turn them on in Registrars'),'note'=>null,'paused'=>'Turn Registrar requests on to make changes.'],
+            !is_int($refused)&&!Account::page((int)$d->server_id)?->processing_enabled=>[...$plain('Registrar requests are off for this account. Turn them on in Registrars.',first:'Registrar requests are off. Turn them on in Registrars'),'note'=>null,'paused'=>'Turn Registrar requests on to make changes.'],
             (bool)($d->renewal_policy['automatic_spend_paused']??false)=>$plain('Changes are on hold: orders are paused for this domain. Check the alerts on this page.'),
             $refused===DomainManagement::SWITCH_OFF=>$plain(ucfirst(AccountChecklist::SITE_PAUSES['setup'][0]).'. '.ucfirst(AccountChecklist::SITE_PAUSES['setup'][1]).'.'),
             is_int($refused)=>$plain('On hold until request #'.$refused.' is checked.',$refused,'Wait until request #'.$refused.' is checked'),

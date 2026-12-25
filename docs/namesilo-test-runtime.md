@@ -1,7 +1,7 @@
 # Installed NameSilo TEST runtime
 
 Set `domains.namesilo_account.environment` to `test`, connect a key through the existing reviewed account action,
-and turn Orders on. The local enrollment must match the current encrypted credentials. Shared queue/cache/session
+and turn Registrar requests on. The local enrollment must match the current encrypted credentials. Shared queue/cache/session
 requirements still apply. This installs the shared acquisition, reconciliation, renewal and baseline management
 ports without a provider call. Orders starts Off; turning it Off preserves readers and reconciliation.
 

@@ -20,8 +20,8 @@ final class LiveActivation
     public const FEATURES=['registration','renewal','management','transfer'];
     /** The site lists this account without a daily call or spend limit. */
     public const LIMITS='Ask your site admin to set this account’s daily limits.';
-    public static function loginRefused(string $registrar): string
-    {return $registrar==='namesilo'?'NameSilo refused the API key. Choose More → Edit API credentials.':'The registrar refused the saved login. Edit the API user.';}
+    public const LOGIN_REFUSED='API credentials rejected.';
+    public const LOGIN_MISSING='No API credentials saved.';
     /** The site's list has no row for this Live account. The page and a refused write say the same. */
     public const UNLISTED='Ask your site admin to add this Live account and set its daily limits.';
     /** The registrar's dated reply is missing or says nothing about what is asked. The page and a refused write say the same.
@@ -134,7 +134,7 @@ final class LiveActivation
         $b=AccountBindings::binding($a);$now=app(Clock::class)->now();
         $check(function()use($b):void {$this->limits($b);});
         $check(function()use($b):void {$this->provider->login($b);});
-        if($status!=='matched'){$missing[]=self::loginRefused($b->registrarKey);}
+        if($status!=='matched'){$missing[]=$status==='credentials_missing'?self::LOGIN_MISSING:self::LOGIN_REFUSED;}
         $check(function()use($a,$b):void {
             // An account the site's list doesn't hold is already named by its limits above.
             if($this->provider->enabled($b,'catalogue')&&!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Your site admin must finish Site setup.');}

@@ -158,11 +158,14 @@ unset($list,$rows,$cell);gc_collect_cycles();gc_mem_caches();
 if ($registrarsPart === 'account') {
 // Account page.
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful();
-foreach(['Enom test account','Not for sale','Check balance','Account','Registrar','Enom','Mode','Test','Balance','$7.99','Low balance','Add funds','$8.00',
-    'Domains','0 of 1,000'] as $needle){$page->assertSee($needle);}
+foreach(['Enom test account','Not for sale','$7.99','Low balance','$8.00','0 of 1,000'] as $needle){$page->assertSee($needle);}
 $html=$page->html();
 foreach(['https://cp.enom.com/','Registrars'] as $needle){expect(str_contains($html,$needle),'Account page: '.$needle);}
 foreach(['Server #','Unknown','Enom TEST daily calls','Verified user ID','Retained domains','Environment',"\u{2014}"] as $needle){expect(!str_contains($html,$needle),'Account page never shows: '.$needle);}
+// An account that is off keeps its chosen TLDs: none sell now, and the row never says none were chosen.
+App\Models\Server::whereKey($enom->server_id)->update(['enabled'=>false]);
+same(\Paymenter\Extensions\Servers\Domains\Presentation\Plain::None->label(),panelRowValue(Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->html(),'TLDs for sale'),'An account that is not connected sells none of its chosen TLDs');
+App\Models\Server::whereKey($enom->server_id)->update(['enabled'=>true]);
 // System checks, renewal section and header actions for staff who can change settings.
 $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::class,'permission'],array_keys(StaffSettingsReview::ACTIONS))]);
 // Setup buttons show only when they can run: bind a writer that can reach the registrar.
@@ -179,10 +182,9 @@ foreach(['Time','Change','Detail','By','Sales settings changed','Reviewed &lt;st
     expect(str_contains($history->html(),$needle),'History tab renders readable escaped rows: '.$needle);
 }
 $history->searchTable('no such change')->assertDontSee('Sales settings changed')->assertSee('No changes match');
-// The setup actions are the same on both tabs, so a change can start from History.
+// A connected account edits its credentials on their own row, so neither tab's head holds an action.
 $headerNames=static fn(string $page)=>array_keys(Livewire::actingAs($admin)->test($page,['account'=>$silo->server_id])->instance()->getCachedHeaderActions());
-expect($headerNames(RegistrarAccount::class)!==[],'The account has setup actions');
-same($headerNames(RegistrarAccount::class),$headerNames(RegistrarHistory::class),'History keeps the account\'s setup actions');
+same([[],[]],[$headerNames(RegistrarAccount::class),$headerNames(RegistrarHistory::class)],'A connected account has no head actions on either tab');
 $detail=$history->instance()->getTable()->getColumn('reason');same([true,2],[$detail->canWrap(),$detail->getLineClamp()],'History Detail wraps to 2 lines');
 Livewire::actingAs($admin)->test(RegistrarHistory::class,['account'=>$empty->id])->assertSee('No changes yet');
 unset($history,$detail);gc_collect_cycles();gc_mem_caches();
@@ -195,7 +197,7 @@ expect(!$help->hasAttribute('wire:click'),'Help button runs nothing');
 unset($dialog,$html,$help);gc_collect_cycles();gc_mem_caches();
 
 foreach(['Account','API connection','OK','Test connection','Sales','TLDs for sale','TLD prices',
-    'Registrar requests','API user','History',
+    'Registrar requests','API credentials','History',
     'System checks','Background worker','Payment events'] as $needle){$page->assertSee($needle);}
 $page->assertSeeHtml('href="'.e(\Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings::getUrl()).'"');
 foreach(['Connected','Working','View price history'] as $needle){$page->assertDontSee($needle);}
@@ -293,7 +295,7 @@ $liveCapServer=App\Models\Server::create(['name'=>'Synthetic Live count','extens
 $liveCap=Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$liveCapServer->id,'registrar_key'=>'enom','environment'=>'live','stable_identity'=>'live-count-uid']));
 $identityEnvironment=config('domains.enom_identity.environment');config(['domains.enom_identity.environment'=>'test']);
 $liveCapFacts=$capFacts::calls($liveCap);
-same(null,$liveCapFacts['value'],'Unconfigured Live account never reports the TEST count or cap');
+same($capFacts::CALLS_UNREAD,$liveCapFacts['value'],'Unconfigured Live account never reports the TEST count or cap');
 expect(str_contains($liveCapFacts['sub'],'Live account setup'),'Missing Live count or cap says what to fix');
 config(['domains.enom_identity.environment'=>$identityEnvironment]);
 
@@ -328,9 +330,9 @@ Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$demo->serv
 DB::table('domains_accounts')->where('server_id',$silo->server_id)->update(['processing_enabled'=>false]);
 $ordersOff=Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused->label();
 // The head says Orders off, so the Orders row (Off) gives only the actual setup step, the same one the refusal toast names.
-$savedCache=config('cache.default');config(['cache.default'=>'array']);$cacheStep='Use a shared cache (database, Redis or Memcached), then try Orders again.';
+$savedCache=config('cache.default');config(['cache.default'=>'array']);$cacheStep='Use a shared cache (database, Redis or Memcached), then try again.';
 $pausedHtml=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee($ordersOff)->assertSee($cacheStep)->html();
-same(1,substr_count($pausedHtml,$ordersOff)+substr_count($pausedHtml,'Orders are off'),'Orders off shows once on the account page');unset($pausedHtml);
+same(1,substr_count($pausedHtml,$ordersOff)+substr_count($pausedHtml,rtrim(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::ORDERS_OFF,'.')),'Orders off shows once on the account page');unset($pausedHtml);
 same($cacheStep,\Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$silo->server_id),
     'The Orders refusal names the same setup step as the row');
 config(['cache.default'=>$savedCache]);
@@ -498,11 +500,11 @@ DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>'http
 expect(str_contains($copy['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($setup,'first.example.invalid'),'On a copy the switch row and Site setup name the first site');
 config(['domains.enom_live.accounts'=>[]]);[$bare,$bareSetup]=$rowParts();config(['domains.enom_live.accounts'=>$listed]);
 expect(str_contains($bare['sheet.account.switch-orders']??'','first.example.invalid')&&str_contains($bareSetup,'first.example.invalid'),'A copy that lists no Live account still names the first site in both rows');unset($bare);
-same([],array_values(array_filter(['sheet.account.row-api-connection','sheet.account.row-api-calls','sheet.usage.balance'],
+same([],array_values(array_filter(['sheet.api.row-api-connection','sheet.api.row-api-calls','sheet.usage.balance'],
     static fn(string $key)=>!isset($copy[$key])||str_contains($copy[$key],'<button')||($key!=='sheet.usage.balance'&&$line($copy,$key)!==null))),'On a copy each stopped row shows its word alone, with nothing to press');
 expect($line($copy,'sheet.usage.balance')!==null&&$line($copy,'sheet.usage.balance')!==$line($own,'sheet.usage.balance')&&str_ends_with((string)$line($own,'sheet.usage.balance'),(string)$line($copy,'sheet.usage.balance')),
     'On a copy Balance keeps the time of its last attempt and drops the step');
-expect(!str_contains($copy['sheet.account.row-api-user']??'<button','<button'),'On a copy the API user has no Edit');
+expect(!str_contains($copy['sheet.api.row-api-credentials']??'<button','<button'),'On a copy the API credentials have no Edit');
 DB::table('domains_accounts')->where('id',$enom->id)->update(['live_site'=>$site,'balance_observation'=>null]);unset($own,$copy);gc_collect_cycles();gc_mem_caches();
 DB::table('domains_accounts')->where('id',$enom->id)->update(['environment'=>'test','live_site'=>null,'account_fingerprint'=>(new AccountBinding('enom',(int)$enom->server_id,Environment::Test,$enom->stable_identity))->fingerprint,
     'identity_fingerprint'=>hash('sha256',json_encode(['enom','test',$enom->stable_identity],JSON_THROW_ON_ERROR))]);

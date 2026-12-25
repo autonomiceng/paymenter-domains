@@ -73,9 +73,6 @@ final class Labels
         if ($op->safe_code==='refund_approved'&&(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($op)[0]??null)==='refunded') { return 'Refunded'; }
         $reason=self::reason($op->safe_code,$op->funding_basis==='complimentary');
         if ($op->state==='queued'&&$op->safe_code==='renewal_binding_changed') { return $reason.', so another check is queued.'; }
-        if ($reason===self::FEATURE_OFF) {
-            return 'Not sent: '.(['renew'=>'Renewals','transfer'=>'Transfers','register'=>'Registrations'][$op->action]??'Changes').' off for this account';
-        }
         if($op->registrar_key==='enom'&&$reason===self::reason('enom_test_call_cap')){
             $cache=app('request')->attributes;$key='domains.account.environment.'.$op->server_id;
             if(!$cache->has($key)){$cache->set($key,\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->value('environment'));}
@@ -108,7 +105,7 @@ final class Labels
         return implode(', ',array_values(array_unique(array_filter(array_map(fn($kind)=>is_string($kind)?($names[$kind]??null):null,$kinds))))) ?: 'registrar details';
     }
     public const NOT_SENT_TO_ENOM='Not sent to Enom';
-    private const FEATURE_OFF='Not sent: feature off for this account';
+    private const FEATURE_OFF='Not sent. Check registrar account.';
     /** One short reason line: the cause, then the next step when staff have one. Held requests start "Not sent:". Null means an internal code with no line.
      * Unknown codes read Missing (see unknownReason). */
     public static function reason(?string $value, bool $complimentary=false, bool $refundAction=false): ?string
@@ -138,10 +135,10 @@ final class Labels
             'awaiting_unique_charge'=>'Registrar has not confirmed the charge','refund_approved'=>'Refund approved',
             'authority'=>'Not sent: registrar account changed',
             'reads'=>'Status check failed','cost'=>'Not sent: cost missing','funding'=>'Not sent: low registrar balance','renewal_invoice_unpaid'=>'Not sent: renewal invoice not paid. Check the invoice.','renewal_spend_paused'=>'Not sent: orders paused for this domain',
-            'processing'=>'Not sent: Orders off for this account','state'=>'Not sent: domain status changed','owner'=>'Not sent: domain not in registrar account',
+            'processing'=>'Not sent: Registrar requests off','state'=>'Not sent: domain status changed','owner'=>'Not sent: domain not in registrar account',
             'renewal_admitted'=>null,'renewal_authority_invalid'=>'Not sent: registrar account changed',
             'renewal_anchor_changed'=>'Not sent: expiry date changed','renewal_prior_outcome_unresolved'=>RequestStatus::UNCONFIRMED,
-            'automatic_spend_paused'=>'Not sent: orders paused for this domain','renewal_acceptance_required'=>'Not sent: Renewals off for this account',
+            'automatic_spend_paused'=>'Not sent: orders paused for this domain','renewal_acceptance_required'=>self::FEATURE_OFF,
             'renewal_rate_limited'=>'Not sent: our request limit reached. Try later.','renewal_repeat_wait'=>\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::STAFF,'renewal_binding_changed'=>'The renewal check didn’t finish',
             'renewal_reads_unavailable'=>'Status check failed','provider_membership_unconfirmed'=>'Not sent: domain not in registrar account',
             'provider_auto_renew_unconfirmed'=>'Not sent: registrar auto-renew may be on','renewal_restore_refused'=>'Not sent: domain in redemption',
@@ -196,7 +193,7 @@ final class Labels
             'resumed'=>'Status checks resumed','transfer_rejection_contradiction'=>'Registrar says rejected, our records disagree.',
             'transfer_status_contradiction'=>'Registrar status differs from our records.','transfer_rejection_unreconciled'=>'Transfer rejection not confirmed',
             'late_retired_payment'=>'Paid after the order closed.','terminal_unsent'=>'Request closed without sending',
-            'processing_off'=>'Orders off for this account','billing_off'=>'Renewals off for this account','missing_anchor'=>'Expiry missing. Check the domain.',
+            'processing_off'=>'Registrar requests off','billing_off'=>'No renewal invoice. Check registrar account.','missing_anchor'=>'Expiry missing. Check the domain.',
             'offline_provenance'=>'Demo order, no real invoice.','no_invoice_authority'=>'No invoice linked to this request.',
             'outside_billing_calendar'=>'Outside the renewal invoice dates','lifecycle_not_ready'=>'Domain not ready for renewal. Check the domain.',
             'database_failure'=>'Database error. Try again.','native_record_missing'=>'Paymenter record missing. Check the order.',

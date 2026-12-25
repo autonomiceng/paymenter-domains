@@ -42,7 +42,7 @@ $a=Account::where('server_id',$server->id)->sole();same('secret-uid',$a->stable_
 expect(!str_contains($a->getRawOriginal('stable_identity'),'secret-uid'),'UID encrypted at rest');
 foreach($server->settings()->whereIn('key',['domains_credentials','domains_verified_credentials'])->get() as $s){expect($s->encrypted,'Secrets encrypted before first save');expect(!str_contains($s->getRawOriginal('value'),'secret-token'),'No plaintext token');}
 if (in_array($identityStaffGroup,['all','balance'],true)) {
-$page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSee('API user')->assertSee('secret-uid')->assertSee('Test')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused->label())->assertDontSee('secret-token');
+$page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSee('API credentials')->assertSee('secret-uid')->assertSee('Test')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::OrdersPaused->label())->assertDontSee('secret-token');
 $calls=count($GLOBALS['identityCalls']);$page->mountAction($action('probe'))->setActionData(['reason'=>'Read synthetic account balance'])->callMountedAction()->assertNotified('Connection works');same($calls+1,count($GLOBALS['identityCalls']),'Separate balance probe exactly one call');
 same('9876.54',fixtureBalance((int) $server->id)->amount,'Balance read works before catalogue acceptance');
 $GLOBALS['identityMode']='html';$calls=count($GLOBALS['identityCalls']);

@@ -11,20 +11,19 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\{ContactProfileH
 /** Local recovery guidance shared by the notice and its release button. No registrar reads or write authority. */
 final class RequestHoldReasons
 {
-    public const ORDERS_FIRST='Turn Orders on for this registrar first.';
+    public const ORDERS_FIRST='Turn Registrar requests on first.';
     /** The hold's destination and its prerequisite. */
     public static function for(Operation $op): array
     {
         $account=RequestReads::account($op)['account'];
         $staff=['step'=>'review the saved order'];
         $registrar=['link'=>'registrars','link_label'=>\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN];
-        $orders=['link'=>'registrars','link_label'=>'Go to Orders switch'];
+        $orders=['link'=>'registrars','link_label'=>'Registrar requests'];
         $domain=['link'=>'domain'];
         $outcome=$domain+['step'=>'check the original result at the registrar','blocked'=>'Check the original registrar result before retrying.'];
         $connection=$registrar+['step'=>'check the registrar account connection'];
         $settings=$domain+['step'=>'check the domain settings'];
         $profile=ContactProfileHold::CODE===$op->safe_code?ContactProfileHold::releaseBlocked($op):null;
-        $switch=match($op->action){'register'=>'Registrations','transfer'=>'Transfers','renew'=>'Renewals',default=>'DNS, nameservers and contacts'};
         $fix=match($op->safe_code){
             'staff_review_required'=>$account?->processing_enabled&&RequestOffers::relevant('release',$op)?self::staffHold($op):$staff+['cause'=>''],
             'new_account_review_required'=>['blocked'=>NewAccountLimits::read()===null?NewAccountLimits::UNREADABLE:null],
@@ -32,8 +31,7 @@ final class RequestHoldReasons
             'processing','processing_off'=>$account?->processing_enabled?$staff:$orders,
             'funding','balance','registrar_balance_insufficient_or_unknown','registrar_balance_insufficient'=>['link'=>'registrars','link_label'=>'Go to balance','line'=>BalanceRetries::MESSAGE,'fallback'=>'The registrar balance is too low, so ask billing staff to add funds and release the hold.'],
             'awaiting_acceptance','write_disabled','write_acceptance_required','renewal_acceptance_required','late_renewal_paused','grace_capability_unaccepted'=>
-                ['feature'=>true,'link'=>'registrars','link_label'=>'Go to System checks','line'=>'Ask the site administrator to '
-                    .(in_array($op->safe_code,['late_renewal_paused','grace_capability_unaccepted'],true)?'check Late renewal':'turn on '.$switch).' for this account.'],
+                ['feature'=>true,'link'=>'registrars','link_label'=>'Go to System checks','line'=>in_array($op->safe_code,['late_renewal_paused','grace_capability_unaccepted'],true)?'Ask the site administrator to check Late renewal for this account.':'Ask your admin to review System checks.'],
             'authority','renewal_authority_invalid','renewal_binding_changed','claim_authority_invalid','seal_authority_invalid',
             'configuration_unavailable','configuration_unverified','transfer_setup_review_required','enom_test_transfer_setup_required','enom_test_setup_required',
             'binding_mismatch','account_unavailable'=>$connection,

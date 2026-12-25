@@ -4,7 +4,7 @@
     $labels = [
         'selling' => 'Starts or stays for sale',
         'checking' => 'Checking first',
-        'paused' => 'Saves, Orders off',
+        'paused' => 'Saves, requests off',
         'ready' => 'Ready to save',
         'unchanged' => 'Unchanged',
         'blocked' => 'Refused',

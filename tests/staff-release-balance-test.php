@@ -113,10 +113,10 @@ $cases = [
             $open($op)->assertSeeText(RequestFacts::notice($op->fresh())['title'])->assertDontSee('check the registrar balance first')
                 ->assertDontSee('Check balance')->assertDontSee(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN)->assertActionHidden('release');
             $summary=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($op->domain->fresh());
-            expect(str_contains($summary['step']??'','Not sent. Orders are off for this account.'),'Domain list shares the paused words for '.$code);
-            same('Not sent. Orders are off for this account.',RequestFacts::for($op->fresh())['reason'],'Request facts share the paused words');
-            same('Not sent. Orders are off for this account.',\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($op->domain->fresh())['title'],'Domain banner shares the paused words');
-            Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->assertSee('Orders are off for this account')->assertDontSee('earlier balance check');
+            expect(str_contains($summary['step']??'',RequestFacts::NOT_SENT),'Domain list shares the paused words for '.$code);
+            same(RequestFacts::NOT_SENT,RequestFacts::for($op->fresh())['reason'],'Request facts share the paused words');
+            same(RequestFacts::NOT_SENT,\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::notice($op->domain->fresh())['title'],'Domain banner shares the paused words');
+            Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->assertSee(RequestFacts::ORDERS_OFF)->assertDontSee('earlier balance check');
             commerceReject(fn()=>$run($op,'release'));
             app(RuntimeWork::class)->operation((int)$op->id);
             same('held',$op->fresh()->state,'Paused stored hold cannot send');
@@ -176,7 +176,7 @@ $cases = [
         same($before,$writer->calls,'Paused recovery cannot send');
         config(['domains.enom_identity.environment'=>'test']);
         $open($result)->assertActionHidden('release')->assertSeeText(RequestFacts::notice($result->fresh())['title']);
-        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($result->domain->fresh())['step']??'','Not sent. Orders are off for this account.'),'Domain list shares the paused retry words');
+        expect(str_contains(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($result->domain->fresh())['step']??'',RequestFacts::NOT_SENT),'Domain list shares the paused retry words');
         $advance(600);
 
         $open($result)->assertActionHidden('release')->assertSeeText(RequestFacts::notice($result->fresh())['title']);

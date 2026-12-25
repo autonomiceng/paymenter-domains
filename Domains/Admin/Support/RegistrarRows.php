@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Plain, Rea
 final class RegistrarRows
 {
     /** Settings staff choose here: empty means Not set, never Couldn't read. */
-    private const SETTINGS = ['Registrar', 'API user', 'TLDs for sale'];
+    private const SETTINGS = ['Registrar', 'API credentials', 'TLDs for sale'];
     private const NOT_YET = 'Not available yet';
 
     /** A checklist row's value. 'quiet' drops a state's mark; 'fact' is a value with its own format. @param array{label:string,value:?string,tone:?string,cause:mixed,help?:?string,mono?:bool,money?:bool,quiet?:bool} $r */
@@ -48,7 +48,7 @@ final class RegistrarRows
         $link = null;
         if ($html !== null && preg_match('~<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>~si', $html, $m)) {
             $label = trim(html_entity_decode(strip_tags($m[2]), ENT_QUOTES));
-            $link = Sheet::link($name.'_'.substr(md5($label), 0, 6), $label, html_entity_decode($m[1], ENT_QUOTES));
+            $link = Sheet::go($name.'_'.substr(md5($label), 0, 6), $label, html_entity_decode($m[1], ENT_QUOTES));
             $html = str_replace($m[0], '', $html);
             // The link was the line's last step; what is left still reads as sentences, with one full stop, also inside a status mark's closing tags.
             $end = '((?:\s*<\/[a-z]+>)*)$/i';

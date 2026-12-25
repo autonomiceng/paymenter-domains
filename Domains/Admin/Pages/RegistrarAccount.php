@@ -10,7 +10,6 @@ use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Panel;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
@@ -28,7 +27,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
-use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Plain,Reader,StaffTime,State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,StaffTime,State};
 /** One registrar account (a Domains server): its own state in the head, then Account, Balance and Sales,
  * with System checks on the rail. The rules every account shares are in Domains > Settings. Reached from the Registrars list. Each switch sits with
  * what it controls; a link that came for a switch lands on it. A cause the head used to say opens the section it concerns. */
@@ -89,33 +88,37 @@ class RegistrarAccount extends DetailPage
         $toast->send();
     }
     public function checkBalanceAction(): Action
-    { return Sheet::button(Action::make('checkBalance')->label('Check balance')->visible(fn () => RegistrarFacts::connected($this->record(), $this->status()))->action(fn () => $this->checkBalance())); }
+    { return self::short(Action::make('checkBalance')->label('Check balance')->visible(fn () => RegistrarFacts::connected($this->record(), $this->status()))->action(fn () => $this->checkBalance()), 'Check'); }
 
     protected function sections(): array
     {
         Staff::requireView();$s = $this->server();$a = $this->record();
         if (!$a) {
-            $checks = app(StaffSettingsWrites::class)->connectionAvailable();
-            $cause = $checks ? null : 'Ask your site admin to enable registrar connection checks.';
-            return [Section::make('Account', [...$this->notice('account'), Row::make('Registrar', Value::plain(Plain::None, $cause)),
-                Row::make('Domains', Value::fact(Fact::count(Domain::where('server_id', $s->id)->count())))], null, 'account')];
+            // A new server has nothing to show yet: the head's Connect account is the page. What stops connecting is a notice.
+            $cause = app(StaffSettingsWrites::class)->connectionAvailable() ? []
+                : [Row::notice('connection-checks', Value::state(State::NotConnected, Reader::Staff, 'Ask your site admin to enable registrar connection checks.'))];
+            return array_map(Section::notice(...), [...$this->notice('account'), ...$cause]);
         }
         $this->pause = ($this->status()['paused'] ?? false) ? $this->pauseNotice() : null;
         $rows = [...$this->checklist($a), 'WHOIS privacy' => self::whois($a)];
-        $rows[AccountChecklist::REQUESTS]['also'] = [$this->openRequests()];
+        $rows[AccountChecklist::REQUESTS]['also'] = array_filter([$this->openRequests()]);
         $pick = fn (string ...$labels) => array_values(array_filter(array_map(fn (string $label) => empty($rows[$label]['check']) ? $rows[$label] ?? null : null, $labels)));
-        $balance = RegistrarFacts::connected($a, $this->status())
+        $balance = $this->loginMissing() || RegistrarFacts::connected($a, $this->status())
             ? Section::make('Balance', $this->rows($this->balanceRows($a)), null, 'usage')
             : null;
-        if ($balance !== null && ($funds = $this->balance($a)['funds'])) { $balance = $balance->link(Sheet::link('add_funds', 'Add funds', $funds, external: true)); }
+        if ($balance !== null && ($funds = $this->balance($a)['funds'])) { $balance = $balance->link(Sheet::go('add_funds', 'Add funds', $funds, external: true)); }
         return [
             ...array_map(Section::notice(...), [...($this->pause === null ? [] : [$this->pause]), ...$this->notice('paid-orders')]),
-            Section::make('Account', [...$this->notice('account'), ...$this->rows([...array_slice($account = $this->accountRows($a), 0, 2), ...$pick(AccountChecklist::REQUESTS), ...array_slice($account, 2), ...$pick('API connection'), ...$this->activityRows($s, $a), $this->sharedSettings()])], null, 'account'),
-            ...($balance === null ? [] : [$balance]),
+            Section::make('Account', [...$this->notice('account'), ...$this->rows($this->accountRows($s, $a, $pick(AccountChecklist::REQUESTS)))], null, 'account'),
+            Section::make('API', $this->rows([$this->credentials($a), ...$pick('API connection'), ...$this->calls($a)]), null, 'api'),
+            // WHOIS privacy and Late renewal are set once for every account, so the section links to where.
             Section::make('Sales', [...$this->notice('sales'), ...$this->rows($pick('TLDs for sale', 'TLD prices')), ...$this->rows($this->restoreCost($a)),
-                ...$this->rows($pick('Late renewal', 'WHOIS privacy'))], null, 'sales'),
+                ...$this->rows($pick('Late renewal', 'WHOIS privacy'))], null, 'sales')->link(Sheet::go('shared_settings', 'Shared rules', DomainSettings::canAccess() ? DomainSettings::getUrl() : null)),
+            ...($balance === null ? [] : [$balance]),
         ];
     }
+    /** No login is saved and nothing else is wrong: the credentials row asks for one, and what waits for it only says it was not read. */
+    private function loginMissing(): bool { return app(AccountBindings::class)->configurationStatus($this->account) === 'credentials_missing'; }
     protected function rail(): array
     {
         $checks = $this->checks();
@@ -126,7 +129,7 @@ class RegistrarAccount extends DetailPage
     {
         $failing = count($this->checks()['failing']);
         return $failing === 0 ? $this->accountHead()
-            : $this->accountHead()->link($failing.' '.($failing === 1 ? 'check needs' : 'checks need').' attention', '#content.system_checks', phone: true);
+            : $this->accountHead()->link('Review '.$failing.' '.($failing === 1 ? 'check' : 'checks'), '#content.system_checks', phone: true);
     }
     /** System checks for this account, failing first, without what the page's connection notice already says. @return array{failing:list<array>,passing:list<array>} */
     public function checks(): array
@@ -139,12 +142,14 @@ class RegistrarAccount extends DetailPage
             array_push($system['failing'], ...array_values(array_filter($this->checklist($a), static fn (array $row): bool => $row['check'] ?? false)));
             if (($terms = AccountChecklist::terms($a)) !== null) { $system['failing'][] = $terms; }
             $runtime = AccountChecklist::runtime($a);
-            if ($runtime['value'] !== null || !$paused) { $system[$runtime['value'] === null ? 'failing' : 'passing'][] = $runtime; }
+            // A server that is off, or an account with no login, can't be set up either: its own row says so.
+            $waits = $this->status()['label'] === AccountStatus::SET['not_connected'][0] && !AccountChecklist::unlisted($a);
+            if ($runtime['value'] !== null || !$paused && !$waits) { $system[$runtime['value'] === null ? 'failing' : 'passing'][] = $runtime; }
             $alerts = AccountChecklist::alerts($a);$system[$alerts['tone'] === 'success' ? 'passing' : 'failing'][] = $alerts;
         }
         return $this->checks = $system;
     }
-    /** Cause and effect in one line, with the one fix staff have here. */
+    /** What the registrar refused. The switch row says requests are paused, and the fix staff have here is Edit on the API credentials row. */
     private function pauseNotice(): Row
     {
         $status = $this->status();
@@ -152,10 +157,7 @@ class RegistrarAccount extends DetailPage
         if (($next = $status['next'] ?? null) !== null) {
             return Row::noticeText('connection', Value::fact(Fact::names(['Sending is paused until '.TldFacts::registrar($this->record()->registrar_key).' responds.']), 'Next automatic check', Fact::date($next, Reader::Staff)));
         }
-        $url = RegistrarFacts::requestsUrl($this->account, RegistrarFacts::OPEN_REQUESTS);
-        $requests = $url === null ? 'Registrar requests' : '<a class="domains-panel-link" href="'.e($url).'">Registrar requests</a>';
-        return Row::noticeText('connection', Value::fact(Fact::names([$status['reason']]), $status['step'])->tagged(new HtmlString($requests.' are paused.')),
-            $status['act'] && $status['step'] === null ? Sheet::button($this->setup('configure')) : null);
+        return Row::noticeText('connection', Value::fact(Fact::names([$status['reason']]), $status['step']));
     }
     /** The section's one notice: the account's cause for the section it concerns, the site-wide sales gap, or the hold on
      * paid orders. Two causes in one section read as one notice with the first one's word and action. @return list<Row> */
@@ -178,7 +180,7 @@ class RegistrarAccount extends DetailPage
         }
         if ($section === 'paid-orders') {
             foreach (PaidUncertainty::holds($this->account) as $h) {
-                $items[] = [$h['state'], PaidUncertainty::line($h), $h['url'] ? Sheet::link('paid_request_'.$h['server_id'], $h['label'], $h['url']) : null];
+                $items[] = [$h['state'], PaidUncertainty::line($h), $h['url'] ? Sheet::go('paid_request_'.$h['server_id'], $h['label'], $h['url']) : null];
             }
         }
         if ($items === []) { return []; }
@@ -192,7 +194,7 @@ class RegistrarAccount extends DetailPage
         $out = [];$copy = ($a = $this->record()) !== null && LiveActivation::copyOf($a) !== null;
         foreach ($rows as $r) {
             // On a copy of another site the switch row says whose copy it is and Site setup where to go. A row the copy stops keeps its word and its time, with nothing to press.
-            if ($copy && in_array(RegistrarRows::value($r)->state, [State::CouldntRead, State::Failed, State::Paused, State::ConnectionFailed], true)) {
+            if ($copy && ($r['value'] === RegistrarFacts::CALLS_UNREAD || in_array(RegistrarRows::value($r)->state, [State::CouldntRead, State::Failed, State::Paused, State::ConnectionFailed], true))) {
                 $r = [...$r, 'cause' => $r['when'] ?? null, 'help' => null, 'action' => null, 'buttons' => []];
             }
             $isSwitch = in_array($r['value'], ['On', 'Off'], true) && (!empty($r['buttons']) || $r['action'] || $r['cause']);
@@ -200,8 +202,8 @@ class RegistrarAccount extends DetailPage
             [, $link] = RegistrarRows::line($r['cause'] ?? null, 'row');
             $row = RegistrarRows::row($r, $isSwitch ? $r['also'] ?? [] : [...$this->side($r), $link], $control !== null && $control->isVisible() ? $control : null);
             // Checking the balance or syncing prices calls the registrar, so the notice blocks both.
-            if ($this->pause !== null && in_array($r['label'], ['Balance', 'TLD prices'], true) && $r['buttons'][0]->isVisible()) { $row->blockedBy($this->pause); }
-            if ($r['label'] === 'Balance') { $row->key('balance')->target(request()->query('review') === 'balance'); }
+            if ($this->pause !== null && in_array($r['label'], [self::AVAILABLE, 'TLD prices'], true) && $r['buttons'][0]->isVisible()) { $row->blockedBy($this->pause); }
+            if ($r['label'] === self::AVAILABLE) { $row->key('balance')->target(request()->query('review') === 'balance'); }
             $name = array_search($r['label'], RegistrarFacts::SWITCHES, true);
             $out[] = $name === false ? $row : $row->key('switch-'.$name)->target($name === $this->switch);
         }
@@ -213,77 +215,86 @@ class RegistrarAccount extends DetailPage
         $edit = $r['edit'] ?? false;
         if (!empty($r['buttons'])) { return $edit ? [Sheet::edit($r['buttons'][0], $r['label'])] : $r['buttons']; }
         if (!$r['action']) { return []; }
-        return [$edit || !in_array($r['action'], ['probe', 'configure'], true) ? Sheet::edit($this->setup($r['action']), $r['label']) : Sheet::button($this->setup($r['action']))];
+        return [$edit || !in_array($r['action'], ['probe', 'configure'], true) ? Sheet::edit($this->setup($r['action']), $r['label'])
+            : self::short($this->setup($r['action']), $r['action'] === 'probe' ? 'Test' : null)];
     }
     private function setup(string $name): Action { return SettingsActions::setup($this->account, $this->reviewStamp, $name); }
+    /** A row's button says one word, since its row names the rest. Screen readers hear the action's own label. */
+    private static function short(Action $action, ?string $word): Action
+    { return $word === null ? Sheet::button($action) : Sheet::button($action->extraAttributes(['aria-label' => $action->getLabel()], merge: true)->label($word)); }
+    /** The balance row, under the Balance heading. */
+    private const AVAILABLE = 'Available';
     /** A value with no fix of its own. */
     private static function fact(string $label, ?string $value, string|Htmlable|null $cause = null, ?string $help = null): array
     { return ['label' => $label, 'value' => $value, 'tone' => null, 'cause' => $cause, 'action' => null, 'help' => $help]; }
-    /** Where the rules every account shares are kept. */
-    private function sharedSettings(): array
-    { return [...self::fact('Shared rules', 'Prices, orders, privacy, renewals and DNS'), 'buttons' => [Sheet::link('shared_settings', 'View rules', DomainSettings::canAccess() ? DomainSettings::getUrl() : null)]]; }
     private static function whois(Account $a): array
     {
         return self::fact('WHOIS privacy',SiteRules::PRIVACY[SiteRules::privacy($a->registrar_key)]);
     }
-    private function accountRows(Account $a): array
+    /** Enom names its API user. NameSilo has none, and no part of a key is ever shown. */
+    private function credentials(Account $a): array
     {
-        $rows = [self::fact('Registrar', TldFacts::registrar($a->registrar_key)), self::fact('Mode', RegistrarFacts::mode($a), null, RegistrarFacts::MODE_HELP)];
-        if (Accounts::usesApiUser($a->registrar_key)) {
-            $user = RegistrarFacts::apiUser($a);
-            // A user we can't read keeps Edit beside it, unless this site is off.
-            $rows[] = [...self::fact('API user', $user, $user === null && $this->pause === null ? 'Identity not verified yet.' : null), 'mono' => true, 'edit' => true,
-                'action' => $this->editsLogin() || $user === null && ($this->status()['act'] ?? false) ? 'configure' : null,
-                ...($this->pause === null ? [] : ['state' => $user === null ? State::CouldntRead : null, 'quiet' => true])];
-        }
+        // Not set only with none saved. A saved login that was refused, or whose user we can't name, still reads as saved.
+        $value = match (true) {
+            !app(AccountBindings::class)->credentialsSaved($this->account) => null,
+            Accounts::usesApiUser($a->registrar_key) => RegistrarFacts::apiUser($a) ?? 'Identity unverified',
+            default => 'Key saved',
+        };
+        // Edit stays beside them in every state, unless this site is off or a copy of another.
+        return [...self::fact('API credentials', $value), 'edit' => true, 'action' => $this->editsLogin() ? 'configure' : null];
+    }
+    private function accountRows(Server $s, Account $a, array $requests): array
+    {
+        $rows = [];
         if ($a->environment === 'live') {
             try { $fingerprint = AccountBindings::binding($a)->fingerprint; } catch (\Throwable) { $fingerprint = null; }
             // The site admin copies it into the site's list of Live accounts.
-            $copy = $fingerprint === null ? [] : [Action::make('copy_live_account_id')->label('Copy')->link()->size('sm')
+            $copy = $fingerprint === null ? [] : [Sheet::button(Action::make('copy_live_account_id')->label('Copy'))
                 ->extraAttributes(['data-copy' => e($fingerprint)])
                 ->alpineClickHandler('window.navigator.clipboard.writeText($el.dataset.copy)')];
             $rows[] = [...self::fact('Live account ID', $fingerprint), 'mono' => true, 'buttons' => $copy];
         }
-        return $rows;
+        try { $domains = DomainResource::getUrl('index', ['filters' => ['server_id' => ['value' => (string) $s->id]]]); } catch (\Throwable) { $domains = null; }
+        $count = Domain::where('server_id', $s->id)->count();
+        return [...$rows, [...self::fact('Domains', (string) $count), 'buttons' => $count === 0 ? [] : [self::named(Sheet::go('view_domains', 'View', $domains), 'View domains')]], ...$requests];
     }
     private function balanceRows(Account $a): array
     {
         $b = $this->balance($a);
+        if ($this->loginMissing()) { $b = [...$b, 'value' => null, 'cause' => null, 'attempted' => null, 'missing' => State::NotReadYet]; }
         $attempt = $b['value'] === null && $b['attempted'] && $this->pause === null ? 'Last attempt '.StaffTime::at($b['attempted']).'.' : null;
-        $cause = $b['cause'] === RegistrarBalances::RECHECK ? null : $b['cause'];
+        $cause = $b['cause'] === RegistrarBalances::FAILED ? null : $b['cause'];
         $checked = $b['value'] === null ? (trim($cause.' '.$attempt) ?: null) : 'Checked '.StaffTime::at($b['checked']).'.';
         return [
-            [...self::fact('Balance', $b['value'], $checked), 'when' => $attempt, 'state' => $b['low'] ? State::LowBalance : $b['missing'], 'quiet' => $this->pause !== null && !$b['low'], 'buttons' => [$this->checkBalanceAction()]],
-            self::fact('Renewal costs', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)) ?? 'Next 30 days and all unsent renewal requests'),
+            [...self::fact(self::AVAILABLE, $b['value'], $checked), 'when' => $attempt, 'state' => $b['low'] ? State::LowBalance : $b['missing'], 'quiet' => $this->pause !== null && !$b['low'], 'buttons' => [$this->checkBalanceAction()]],
+            self::fact('Renewal costs', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)) ?? 'Next 30 days plus unsent renewals'),
         ];
     }
-    private function activityRows(Server $s, Account $a): array
+    /** NameSilo's calls open as a breakdown; Enom's daily limits are edited here. @return list<array> */
+    private function calls(Account $a): array
     {
-        $rows = [];
-        $calls = RegistrarFacts::calls($a);
+        if (!($calls = RegistrarFacts::calls($a))) { return []; }
+        if ($calls['value'] === RegistrarFacts::CALLS_UNREAD && $this->loginMissing()) { return [[...self::fact('API calls', null), 'state' => State::NotReadYet]]; }
         // An unlisted Live account has no limits to read, and Site setup says so.
-        if ($calls && $calls['value'] === null && AccountChecklist::unlisted($a)) { $calls['sub'] = null; }
-        if ($calls && $a->registrar_key === 'namesilo') {
-            $breakdown = Sheet::button(Action::make('api_calls')->label('View calls')->modalWidth('md')
-                ->modalHeading('API calls, today (UTC)')
-                ->modalContent(function () {
-                    Staff::requireView();
-                    return view('domains::admin.api-calls', ['calls'=>RegistrarFacts::nameSiloCalls($this->record())]);
-                })
-                ->modalSubmitAction(false)->modalCancelActionLabel('Close'));
-            $rows[] = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone'=>$calls['tone'], 'state'=>$calls['state'], 'buttons'=>[$breakdown]];
-        } elseif ($calls) { $rows[] = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'state' => $calls['state'], 'edit' => true, 'buttons' => [$this->setup('call_limits')]]; }
-        try { $domains = DomainResource::getUrl('index', ['filters' => ['server_id' => ['value' => (string) $s->id]]]); } catch (\Throwable) { $domains = null; }
-        $rows[] = [...self::fact('Domains', (string) Domain::where('server_id', $s->id)->count()), 'buttons' => [Sheet::link('view_domains', 'View domains', $domains)]];
-        return $rows;
+        if ($calls['value'] === RegistrarFacts::CALLS_UNREAD && AccountChecklist::unlisted($a)) { $calls['sub'] = null; }
+        $row = [...self::fact('API calls', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'state' => $calls['state']];
+        if ($a->registrar_key !== 'namesilo') { return [[...$row, 'edit' => true, 'buttons' => [$this->setup('call_limits')]]]; }
+        return [[...$row, 'buttons' => [self::short(Action::make('api_calls')->label('View calls')->modalWidth('md')
+            ->modalHeading('API calls, today (UTC)')
+            ->modalContent(function () {
+                Staff::requireView();
+                return view('domains::admin.api-calls', ['calls'=>RegistrarFacts::nameSiloCalls($this->record())]);
+            })
+            ->modalSubmitAction(false)->modalCancelActionLabel('Close'), 'View')]]];
     }
-    /** The switch row's count of open requests, linked to exactly those rows of the list. */
-    private function openRequests(): Action
+    /** The switch row's count of open requests, a button to exactly those rows of the list. Null with none open. */
+    private function openRequests(): ?Action
     {
         $open = RegistrarFacts::requests($this->account)['open'];
-        return Sheet::link('view_requests', $open.' open', RegistrarFacts::requestsUrl($this->account, RegistrarFacts::OPEN_REQUESTS))
-            ->extraAttributes(['aria-label' => $open.' open registrar '.($open === 1 ? 'request' : 'requests')]);
+        return $open === 0 ? null : self::named(Sheet::go('view_requests', $open.' open', RegistrarFacts::requestsUrl($this->account, RegistrarFacts::OPEN_REQUESTS)),
+            $open.' open registrar '.($open === 1 ? 'request' : 'requests'));
     }
+    private static function named(Action $action, string $name): Action { return $action->extraAttributes(['aria-label' => $name], merge: true); }
     /** Only for staff who can see costs. @return list<array> */
     private function restoreCost(Account $a): array
     {

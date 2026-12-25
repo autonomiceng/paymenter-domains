@@ -64,7 +64,7 @@ foreach([$first,$second] as $server){
     serverSettingsReject(fn()=>$bindings->requireProcessing($binding));serverSettingsReject(fn()=>$bindings->reader($server->id));
     DB::transaction(function()use($bindings,$server,$a):void {serverSettingsReject(fn()=>$bindings->requireProcessingLocked(Server::whereKey($server->id)->lockForUpdate()->sole(),$a->fresh()));});
     same($readerCalls,$io->readers,'Changed credentials refuse before reader or spending transport composition');
-    $facts=RegistrarBalances::facts($a,$clock->now());same(null,$facts['balance'],'Wrong account never displays original account balance');same("Couldn't load the account's settings. Use Edit API credentials.",$facts['cause'],'Changed credentials give safe balance status');
+    $facts=RegistrarBalances::facts($a,$clock->now());same(null,$facts['balance'],'Wrong account never displays original account balance');same("Couldn't load the account's settings. Edit the API credentials.",$facts['cause'],'Changed credentials give safe balance status');
     same('42.17',fixtureBalance((int) $server->id)->amount,'Held display retains original balance history');
     $pause=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertActionEnabled($processingAction($server));
     DB::table('domains_accounts')->where('id',$a->id)->update(['processing_enabled'=>false]);

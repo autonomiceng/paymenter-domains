@@ -21,7 +21,7 @@ final class Sheet
     public static function split(array $sheet,array $rail,?string $key=null): Group
     {
         return Group::make([
-            Group::make($sheet)->key($key)->columnSpan(['default'=>1,'xl'=>2])->extraAttributes(['class'=>'domains-sheet','data-piece'=>'sheet']),
+            ...($sheet ? [Group::make($sheet)->key($key)->columnSpan(['default'=>1,'xl'=>2])->extraAttributes(['class'=>'domains-sheet','data-piece'=>'sheet'])] : []),
             Group::make($rail)->columnSpan(1)->extraAttributes(['class'=>'domains-rail','data-piece'=>'rail']),
         ])->columns(['default'=>1,'xl'=>3])->columnSpanFull()->extraAttributes(['class'=>'domains-split','data-piece'=>'split']);
     }
@@ -58,6 +58,9 @@ final class Sheet
         $link=Action::make($name)->label($label)->link()->size('sm')->url($url)->visible($url!==null);
         return $external?$link->openUrlInNewTab()->icon('heroicon-m-arrow-top-right-on-square')->iconPosition('after'):$link;
     }
+    /** A link drawn as a button, where a row or a section heading holds it: every action there has one look. */
+    public static function go(string $name,string $label,?string $url,bool $external=false): Action
+    { return self::button(self::link($name,$label,$url,$external)); }
     /** "Synced Nov 1, 2026, 2:13 AM PST": the viewer's time zone, UTC on hover. Without script it reads in the site's staff zone, named. */
     public static function moment(int|string $at,string $before=''): HtmlString
     {

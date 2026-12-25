@@ -7,7 +7,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\HelpHint;
-use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
+use Paymenter\Extensions\Servers\Domains\Staff\Settings\AccountChecklist;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$t=$tlds[0];
 $u=staffUser([Staff::VIEW,Staff::COSTS]);Auth::setUser($u);
@@ -22,7 +22,7 @@ $help=static function(string $html,string $tip,string $where,bool $each=false):v
 };
 // Help on an entry on a real staff page.
 $page=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$t->server_id])->assertSuccessful();
-$help($page->html(),RegistrarFacts::MODE_HELP,'Entry hint');
+$help($page->html(),AccountChecklist::REQUESTS_HELP,'Entry hint');
 // Help on the prices table, the one place that drew its own grey "?".
 $page=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$t->id])->assertSuccessful();
 $help($page->html(),'Registrations and transfers below cost are held.','TLD prices table',true);

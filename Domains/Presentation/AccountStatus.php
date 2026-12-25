@@ -8,12 +8,13 @@ final class AccountStatus
     public const DEMO_PAUSED = 'Demo registrar off while Enom Test mode is on';
     /** key => [label, tone] */
     public const SET = [
-        'active' => ['Active', 'success'], 'orders_paused' => ['Orders off', 'warning'], 'not_selling' => ['Not for sale', 'warning'],
+        'active' => ['Active', 'success'], 'orders_paused' => ['Requests off', 'warning'], 'not_selling' => ['Not for sale', 'warning'],
         'not_connected' => ['Not connected', 'gray'], 'connection_failed' => ['Connection failed', 'danger'],
     ];
     /** AccountBindings::configurationStatus() => [status key, default reason line] */
     public const STATES = [
         'matched' => ['active', null], 'not_configured' => ['not_connected', null], 'server_disabled' => ['not_connected', 'Off in Paymenter'],
+        'credentials_missing' => ['not_connected', null],
         'server_unavailable' => ['connection_failed', 'Registrar account not found'], 'site_invalid' => ['connection_failed', 'Site address must use HTTPS'],
         'site_mismatch' => ['connection_failed', 'Site address changed'],
         'configuration_unavailable' => ['connection_failed', 'Could not load account settings'],

@@ -22,7 +22,7 @@ expect(isset(domainPage($view()->html())['auth_code_email']),'The page has the a
 // Same refusals as the owner, and the page says what to do.
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);same([],DomainEditActions::for($d->fresh())['rows'],'View-only staff get no edits');Auth::setUser($actor);
 $processing=static fn(bool $on)=>DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['processing_enabled'=>$on]);$processing(false);
-$off=DomainEditActions::for($d->fresh());same([],$off['rows'],'Processing off hides edits, as it does for the owner');expect(str_contains((string)$off['held'],'Orders are off'),'Processing off says what to do');
+$off=DomainEditActions::for($d->fresh());same([],$off['rows'],'Processing off hides edits, as it does for the owner');expect(str_contains((string)$off['held'],rtrim(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts::ORDERS_OFF,'.')),'Processing off says what to do');
 same(null,$off['request'],'An active domain has no held request');
 same(null,$off['note'],'Orders off disables edit controls without inventing a current hold');
 $blockedRow=$view();

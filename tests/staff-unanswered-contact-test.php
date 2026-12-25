@@ -164,7 +164,7 @@ $clock->instant=$clock->now()->modify('+'.(BalanceRetries::DAILY_WAIT+3600).' se
 $waits=RequestFacts::notice($gone->fresh());
 same([ContactProfileHold::RETRY_WAITS_FOR_ORDERS,null,null,'registrars',null,'refund'],[$waits['title']??null,$waits['next_check']??null,$waits['next_try']??null,
     $waits['link']??null,$waits['action']??null,$waits['payment_action']??null],'A pause past the saved check shows no expired time: '.json_encode($waits));
-same('Not sent. Orders are off for this account.',RequestFacts::reason($gone->fresh()),'The request reason says Orders are off');
+same(RequestFacts::NOT_SENT,RequestFacts::reason($gone->fresh()),'The request reason says Orders are off');
 expect(ContactStepRetries::candidate($gone->fresh())&&$actions($gone,$staff)['refund']->isVisible(),'The retry stays due and Cancel and refund stays available');
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 // Staff cancel during the wait: the cancelled request no longer promises the retry.
