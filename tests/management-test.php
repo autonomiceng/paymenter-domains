@@ -53,4 +53,9 @@ same('succeeded',$management->run($management->request($staff->fresh(),$named->i
 $told=static fn(Reader $reader)=>json_encode($history($named,$reader),JSON_THROW_ON_ERROR);
 expect(str_contains($told(Reader::Staff),'Alex Admin')&&!str_contains($told(Reader::Customer),'Alex')&&array_filter(array_column($history($named,Reader::Customer),'request'))===[],'A customer never sees a staff name.');
 [$d,$driver]=$holding(placeholderComFixtureName('manage-race-placeholder.com'));$op=$submit($d,$driver,'lock',['locked'=>false]);$state->during=static fn()=> $d->service->update(['status'=>'suspended']);same('held',$management->run($op->id,$driver)->state,'Native drift during preflight refuses seal');same(['GetDomainInfo'],array_column($state->calls,0),'Changed authority no send');
+// A refused contact keeps the customer's details out of the error's trace, even where traces keep arguments.
+$ignore=ini_set('zend.exception_ignore_args','0');$sensitive=[...$original->payload['contacts']['registrant'],'email_address'=>'CONTACT-TRACE-SENTINEL'];
+try{\Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementInput::validate('contacts',['contact'=>$sensitive],$d->domain);throw new \RuntimeException('Expected validation refusal.');}
+catch(\Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactValidation $e){expect(!str_contains(print_r($e->getTrace(),true),'CONTACT-TRACE-SENTINEL'),'A refused contact is not in its trace');}
+finally{ini_set('zend.exception_ignore_args',$ignore);}
 $nativeSuccessful=true;echo "Native management scenario passed\n";
