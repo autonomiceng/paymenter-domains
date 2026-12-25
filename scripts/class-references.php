@@ -119,7 +119,8 @@ foreach (array_diff_key($names->references, $names->definitions) as $name => $lo
         continue;
     }
     foreach ($locations as [$path, $line]) {
-        if (isset($names->testDefinitions[$name]) && str_starts_with($path, 'tests/')) {
+        // The native image has no Memcached extension; EnomTestSendLimit reads its result codes when it is the store.
+        if ((isset($names->testDefinitions[$name]) && str_starts_with($path, 'tests/')) || $name === 'Memcached') {
             continue;
         }
         fwrite(STDERR, "$path:$line: $name does not resolve. Fix the import or the caller.\n");
