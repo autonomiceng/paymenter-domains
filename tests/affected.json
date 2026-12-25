@@ -276,7 +276,12 @@
     "Domains/Transfer/Input/TransferPreflight.php": ["tests/owner-actions-test.php"],
     "Domains/Transfer/Input/TransferPrecheck.php": ["tests/owner-actions-test.php"],
     "Domains/Money/Complimentary/ComplimentaryCosts.php": ["tests/complimentary-approval-view-test.php"],
-    "Domains/Registrars/NameSilo/AdmittedTransport.php": ["tests/namesilo-live-contact-readback-test.php"]
+    "Domains/Registrars/NameSilo/AdmittedTransport.php": ["tests/namesilo-live-contact-readback-test.php"],
+    "Domains/resources/views/storefront/transfer-support.blade.php": ["tests/storefront-transfer-test.php"],
+    "Domains/resources/views/partials/store-head.blade.php": ["tests/storefront-transfer-test.php"],
+    "Domains/resources/views/partials/test-banner.blade.php": ["tests/storefront-transfer-test.php"],
+    "Domains/resources/views/partials/form-key.blade.php": ["tests/storefront-transfer-test.php"],
+    "Domains/resources/views/partials/notices.blade.php": ["tests/owner-management-test.php"]
   },
   "no_tests": ["*.md", "LICENSE", "scripts/check-row-labels.cjs", "*.png", "*.svg", "tests/Support/registrar-transfer-render.php", "tests/Support/dns-template-render.php", "tests/Support/request-order-unproven-render.php", "tests/Support/owner-record-render.php", "tests/observation-records-render.php", "tests/Support/departure-render.php", "tests/Support/departure-alerts-render.php", "tests/Support/departure-departed-render.php", "tests/Support/departure-email-render.php", "tests/departure-email.php"],
   "nightly": [
