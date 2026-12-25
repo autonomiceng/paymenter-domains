@@ -53,7 +53,7 @@ $page->callAction('check_departure');
 Illuminate\Support\Facades\Queue::assertPushed(\Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords::class,function($job)use($observer){expect($job->departure,'Check again requests RDAP too');$job->handle($observer);return true;});
 same(false,HoldingReadRetry::absent($d->fresh()),'Staff Check again runs the registrar read');same(2,$wire,'Check again also refreshes RDAP');
 $clock->instant=$clock->now()->modify('+61 seconds');$observation->fault='absent';$observer->run($d->id,readRecords:true);
-foreach(['lock'=>['locked'=>false],'auth_code_email'=>[],'contacts'=>[],'ds_add'=>[],'ds_delete'=>[],'nameservers'=>['nameservers'=>['ns1.example.com','ns2.example.com']]] as $action=>$input){
+foreach(['lock'=>['locked'=>false],'auth_code_email'=>[],'contacts'=>[],'ds_add'=>[],'ds_delete'=>[],'nameservers'=>['nameservers'=>['ns1.example.com','ns2.example.com']],'glue_add'=>['host'=>'ns1.'.$d->domain,'ip'=>'8.8.8.8']] as $action=>$input){
     $count=\Paymenter\Extensions\Servers\Domains\Models\Operation::count();$refused=false;
     try{$management->request($user,$d->id,$action,$input,hash('sha256','suspected-'.$action),$driver);}catch(DomainException $error){same(DepartureChecks::PAUSED,$error->getMessage(),'Refusal names the departure pause');$refused=true;}
     expect($refused,'Suspected departure refuses '.$action);same($count,\Paymenter\Extensions\Servers\Domains\Models\Operation::count(),'Refusal writes no request');
@@ -62,5 +62,14 @@ $allowed=$management->available($user,$d->fresh(),$driver,['dns','lock','nameser
 same(['dns'],$allowed,'DNS stays available while registrar changes pause');
 $dnsOp=$management->request($user,$d->id,'dns',['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.8.8']],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest(\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::forDomain($d->fresh())['dns'],'dns')],hash('sha256','suspected-dns'),$driver);
 same('queued',$dnsOp->state,'DNS request is admitted while suspected');
+// DNS editors opened before the registry's answer queue nothing once it lists another registrar: no save, removal or request.
+$digest=$dnsOpen()->getOriginalContent()->getData()['page']->digest;$row=$dnsKey('A');
+same('departure_recheck',$worker->turn($queue,$guard),'The new absence asks the public registry');
+expect(DepartureChecks::dnsStopped($d->fresh())!==null,'The registry lists another registrar, so its DNS is stopped');
+$count=\Paymenter\Extensions\Servers\Domains\Models\Operation::count();$refused=null;
+try{$management->request($user,$d->id,'dns',['records'=>[['name'=>'@','type'=>'A','address'=>'8.8.4.4']],'preimage_digest'=>\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPayload::digest(\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::forDomain($d->fresh())['dns'],'dns')],hash('sha256','transferred-dns'),$driver);}
+catch(DomainException $error){$refused=$error->getMessage();}
+foreach([['record'=>['type'=>'A','name'=>'','value'=>'8.8.4.4']],['do'=>'delete','key'=>$row]] as $draft){$dnsSend($draft+['digest'=>$digest]);}
+same([DepartureChecks::dnsStopped($d->fresh()),$count],[$refused,\Paymenter\Extensions\Servers\Domains\Models\Operation::count()],'After another registrar is listed, no DNS save or removal queues a request');
 same($money,$nativeMoney(),'Departure checks make no money changes');same($originalBefore,$original->fresh()->getAttributes(),'Original purchase stays intact');
 $nativeSuccessful=true;echo "Departure state, automatic false-absence recovery, staff recheck and management guard passed.\n";
