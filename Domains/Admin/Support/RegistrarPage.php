@@ -17,7 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Staff\Settings\{RegistrarFacts, StaffSe
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\PaidUncertainty;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, Staff};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** What a registrar account's tabs share: the head with the account's own state, the setup actions, the tabs, and the
  * notices that say why the account is not simply Active. Data only; the page types draw it. */
 trait RegistrarPage

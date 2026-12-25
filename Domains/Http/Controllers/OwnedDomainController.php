@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow,DomainStatus};
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainStateInputs, DomainSummaries, OwnedDomains};
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 /** Owner pages; creation and writes have distinct controllers. */
 final readonly class OwnedDomainController

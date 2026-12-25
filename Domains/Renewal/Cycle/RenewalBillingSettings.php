@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\{BusinessSetting, SettingsInventory};
 /** Which renewal invoices may go out: scheduled ones follow the account's Renewals switch, an owner's early one the site's rule. Issued debts keep their own calendar. */
 final class RenewalBillingSettings

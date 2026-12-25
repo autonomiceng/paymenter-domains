@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\{NativeCancellation, NativeUserDeletion};
 

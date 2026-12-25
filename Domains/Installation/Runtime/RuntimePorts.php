@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Installation\Runtime;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, DomainManagement};
@@ -63,7 +63,7 @@ final class RuntimePorts
     }
     private function boundComposition(AccountBinding $expected): array
     {
-        $binding = AccountBindings::binding(Account::where('server_id', $expected->serverId)->firstOrFail());
+        $binding = AccountBindings::binding(Account::pageOrFail($expected->serverId));
         $expected->requireMatch($binding);
         return $this->composition($binding);
     }

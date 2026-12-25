@@ -61,7 +61,7 @@ final class HoldingObservationWork
      */
     public static function nextRead(Domain $d): ?array
     {
-        return self::nextReadFrom($d,Account::where('server_id',$d->server_id)->first(),
+        return self::nextReadFrom($d,Account::page((int)$d->server_id),
             fn():bool=>\App\Models\Server::whereKey($d->server_id)->where('enabled',true)->where('extension','Domains')->exists(),
             fn():?object=>self::current($d,true)->orderByDesc('id')->first());
     }

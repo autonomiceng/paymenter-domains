@@ -36,7 +36,7 @@ final class AfterExpiry
     public static function read(array $endings): array
     {
         $sellers = SalesPolicy::whereIn('tld', $endings)->pluck('server_id', 'tld')->filter();
-        $accepts = static fn (int $server): bool => rescue(static fn () => LateRenewal::accepted(AccountBindings::binding(Account::where('server_id', $server)->sole())), false, false);
+        $accepts = static fn (int $server): bool => rescue(static fn () => LateRenewal::accepted(AccountBindings::binding(Account::pageOrFail($server))), false, false);
         return ['late' => SiteRules::on('late_renewal') && $sellers->unique()->contains($accepts),
             'fees' => array_map(MoneyDisplay::charge(...), RestoreCost::totals($sellers)),
             'emails' => ReminderDelivery::emailsEveryone() ? self::days($sellers->isNotEmpty()) : null];

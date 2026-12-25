@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Pri
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, ProfileAttempt};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 
 /** Internal billing/save prefix, joining exactly one caller-owned transaction. Never performs I/O. */

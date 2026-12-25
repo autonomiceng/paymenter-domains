@@ -10,7 +10,7 @@ use Illuminate\Contracts\View\View;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** The part every page type shares: the head, the header actions and the frame. All of it is final, so a page can't
  * draw its own head, header, footer, widgets or view; it only answers head(), actions() and poll() with data. */
 trait RendersType

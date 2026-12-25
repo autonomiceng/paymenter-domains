@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** Trusted composition only; no default sender or installed factory. Never selects today's seller. */
 final readonly class OwnerPorts
 {
@@ -16,7 +16,7 @@ final readonly class OwnerPorts
     private function read(Domain $domain): ManagementProtocol
     {
         if (!Accounts::known($domain->registrar_key)) { throw new \DomainException('Unsupported owner setup.'); }
-        $account = Account::where('server_id', $domain->server_id)->firstOrFail();
+        $account = Account::pageOrFail((int) $domain->server_id);
         $binding = AccountBindings::binding($account);
         if ($binding->fingerprint !== $domain->account_fingerprint || $binding->registrarKey !== $domain->registrar_key) { throw new \DomainException('Holding changed.'); }
         $port = $this->factory ? ($this->factory)($binding) : null;

@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{
     AccountBindings, LiveReservations, WriteAcceptance, WriteFeatures,
 };
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{

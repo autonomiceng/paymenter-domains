@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 
 class Account extends Model
 {
@@ -32,6 +32,9 @@ class Account extends Model
     /** The account on this server, read once for the page being drawn. What saves or sends reads its own. */
     public static function page(int $server): ?self
     { return AccountPageReads::get(__METHOD__, $server, static fn () => self::where('server_id', $server)->first()); }
+    /** page() where the account must exist. */
+    public static function pageOrFail(int $server): self
+    { return self::page($server) ?? throw (new \Illuminate\Database\Eloquent\ModelNotFoundException)->setModel(self::class); }
 
     /** One account row per registrar, environment and canonical login. */
     public static function identity(string $registrar, string $environment, #[\SensitiveParameter] string $identity): string

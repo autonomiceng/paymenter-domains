@@ -30,7 +30,7 @@ class ViewTld extends RecordDetailPage
     protected function sections(): array
     {
         $grants=Staff::requireView();$t=$this->getRecord();$staff=Reader::Staff;$snapshot=$this->snap();
-        $sellerId=$snapshot['seller']??null;$seller=$sellerId===null?null:Account::where('server_id',$sellerId)->first();
+        $sellerId=$snapshot['seller']??null;$seller=$sellerId===null?null:Account::page((int)$sellerId);
         $reason=$snapshot['sales']['reason']===TldFacts::NO_SELLER?null:$this->saleReason();
         $choose=match(true){
             $seller!==null,$this->headFix()==='seller'=>null,

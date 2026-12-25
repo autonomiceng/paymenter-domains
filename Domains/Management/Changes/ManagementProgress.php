@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenc
 use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 /** Stored state only. Shared by both controls and the owner status endpoint. */
 final class ManagementProgress
 {

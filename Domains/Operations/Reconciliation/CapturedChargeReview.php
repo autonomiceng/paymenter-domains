@@ -70,7 +70,7 @@ final class CapturedChargeReview
         try{if(!self::hasProof($op)||$op->state!=='uncertain'||$op->completed_at!==null){return false;}
         $p=$op->policy;$reads=$p['captured_charge_reads']??[];$observations=$p['captured_charge_observations']??[];
         if(!is_array($reads)||!array_is_list($reads)||!$reads||!is_array($observations)||!array_is_list($observations)||!$observations){return false;}$read=end($reads);$seen=end($observations);
-        $attempt=ReconciliationEvidence::attempt($op,$op->domain()->firstOrFail(),AccountBindings::binding(Account::where('server_id',$op->server_id)->sole()));
+        $attempt=ReconciliationEvidence::attempt($op,$op->domain()->firstOrFail(),AccountBindings::binding(Account::pageOrFail((int)$op->server_id)));
         return $read['resume']===count($p['renewal_resumptions']??[])&&$seen['key']===$read['key']&&$seen['attempt_hash']===self::identity($op)
             &&self::sameProof($seen['proof'],RenewalAttempt::of($op)->readProof())&&self::supported($op,$attempt,app(Clock::class)->now())&&!isset($p['captured_charge_approval']);}
         catch(\PDOException $e){throw $e;} // A database error is an error for staff, never "read again".

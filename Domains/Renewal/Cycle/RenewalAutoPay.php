@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use App\Models\{BillingAgreement, Gateway, Service, User};
 
 /** Read-only consent display. */

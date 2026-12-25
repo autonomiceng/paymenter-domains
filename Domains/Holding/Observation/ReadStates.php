@@ -6,7 +6,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
+use Paymenter\Extensions\Servers\Domains\Support\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 /** The read state of a page of domains, in a fixed number of queries the first time a row asks. The status, Note, Needs attention filter and
  * alert cleanup all read this one snapshot, and a domain on its own is a page of one. Lasts one page draw. */

@@ -50,7 +50,7 @@ final class ContactStepRetries
     public static function waitsForOrders(Operation $op,?bool $ordersOn=null): bool
     {
         return self::candidate($op)&&self::blocked($op)===null
-            &&!($ordersOn??(bool)\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->first()?->processing_enabled);
+            &&!($ordersOn??(bool)\Paymenter\Extensions\Servers\Domains\Models\Account::page((int)$op->server_id)?->processing_enabled);
     }
     public static function readmit(int $id,Clock $clock): bool
     {

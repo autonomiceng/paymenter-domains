@@ -3,9 +3,12 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Access;
 use App\Models\User;
-/** Current locked staff/role only. */
+/** Pass the current locked staff and role before a write; a page passes its viewer. */
 final class StaffFinancialRights
 {
+    /** Who may approve a registrar cost that rose after a complimentary order. */
+    public static function approvesCosts(?User $staff): bool
+    { return $staff !== null && $staff->hasPermission('admin.domains.fund') && $staff->hasPermission('admin.domains.manage') && $staff->hasPermission(Staff::COSTS); }
     public static function require(array $l, string $reason): int
     {
         $staff = $l['staff'];
