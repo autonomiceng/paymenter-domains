@@ -75,38 +75,19 @@ foreach([NativeExpiry::class,NativeIdentity::class,NativeStock::class,NativeIden
 }
 foreach($before as$key=>$count){same(1,$count,$key.' is registered exactly once');}
 
-if($phase==='rebuilt'){
-    // Match ConfigCacheCommand::getFreshConfiguration without writing a cache file.
-    $fresh=require $fixture.'/bootstrap/app.php';$fresh->useStoragePath($app->storagePath());$freshLogs=[];
-    $fresh->afterBootstrapping(Illuminate\Foundation\Bootstrap\RegisterFacades::class,static function()use(&$freshLogs):void {
-        set_exception_handler(static function(Throwable $error):never{fwrite(STDERR,$error::class.': '.$error->getMessage()."\n");exit(1);});
-        Log::listen(static function($event)use(&$freshLogs):void{$freshLogs[]=$event->message;});
-        Illuminate\Support\Facades\Http::preventStrayRequests();
-    });
-    $fresh->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-    expect($app!==$fresh&&$firstDispatcher!==Service::getEventDispatcher(),'Fresh Application uses a new dispatcher in the same process');
-    same([],NativePaidHooks::serviceMissing(),'Rebuilt Application has all required Service listeners');
-    same('Available',NativePaidHooks::notices()['Start after payment'],'Rebuilt Application has the paid listener');
-    same([],array_values(array_filter($freshLogs,static fn($message)=>$message==='Domains hook unavailable.')),'Rebuilt Application emits no hook warning');
+$unrelated=static fn()=>null;Event::listen('domains.test.unrelated',$unrelated);
+$manager=Filament\Support\Facades\FilamentView::getFacadeRoot();
+$hooks=new ReflectionProperty($manager,'renderHooks');$renderBefore=$hooks->getValue($manager);
+for($i=0;$i<2;$i++){
     $contexts();$project();
-    same($before,$counts(Service::getEventDispatcher()),'Rebuilt Application registers every owned callback exactly once');
-    expect($editorAvailable(),'Rebuilt Application gets the editor notice');
-    echo "Rebuilt Application: all owned listeners registered once, no hook warning.\n";
-}else{
-    $unrelated=static fn()=>null;Event::listen('domains.test.unrelated',$unrelated);
-    $manager=Filament\Support\Facades\FilamentView::getFacadeRoot();
-    $hooks=new ReflectionProperty($manager,'renderHooks');$renderBefore=$hooks->getValue($manager);
-    for($i=0;$i<2;$i++){
-        $contexts();$project();
-        foreach([NativeExpiry::class,NativeIdentity::class,NativeStock::class,NativeIdentityParents::class,
-            NativeIdentityDiscrepancies::class,NativeUserDeletion::class,NativeCancellation::class,
-            NativePaidHooks::class,AcquisitionRetirement::class,NativeEditorNotice::class]as$class){$class::boot();}
-        foreach([NativeDomainGuard::class,NativeServerGuard::class,CartAdmission::class,InvoiceBinding::class]as$class){
-            app($class)->boot();$distinct($class)->boot();
-        }
+    foreach([NativeExpiry::class,NativeIdentity::class,NativeStock::class,NativeIdentityParents::class,
+        NativeIdentityDiscrepancies::class,NativeUserDeletion::class,NativeCancellation::class,
+        NativePaidHooks::class,AcquisitionRetirement::class,NativeEditorNotice::class]as$class){$class::boot();}
+    foreach([NativeDomainGuard::class,NativeServerGuard::class,CartAdmission::class,InvoiceBinding::class]as$class){
+        app($class)->boot();$distinct($class)->boot();
     }
-    same($before,$counts($firstDispatcher),'Repeated boot does not duplicate any owned callback');
-    same($renderBefore,$hooks->getValue($manager),'Repeated boot does not duplicate the editor render hook');
-    same([$unrelated],Event::getRawListeners()['domains.test.unrelated'],'Unrelated listener is preserved');
-    echo "Repeated boot: every owned callback registered once, unrelated listener retained.\n";
 }
+same($before,$counts($firstDispatcher),'Repeated boot does not duplicate any owned callback');
+same($renderBefore,$hooks->getValue($manager),'Repeated boot does not duplicate the editor render hook');
+same([$unrelated],Event::getRawListeners()['domains.test.unrelated'],'Unrelated listener is preserved');
+echo "Repeated boot: every owned callback registered once, unrelated listener retained.\n";

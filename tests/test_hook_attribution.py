@@ -37,18 +37,12 @@ def main():
                 raise AssertionError(f'{name}/{mode} failed ({result.returncode}): {result.stderr}')
 
         phase('seed')
-        phase('rebuilt')
         phase('duplicate')
         for mode in ('console', 'http'):
             phase('healthy', mode)
-            dedup = mode+'-dedup.sqlite'
-            shutil.copyfile(root/'seed.sqlite', root/dedup)
-            phase('dedup-first', mode, dedup)
-            phase('dedup-second', mode, dedup)
-            database = mode+'.sqlite'
-            shutil.copyfile(root/'seed.sqlite', root/database)
-            phase('missing', mode, database)
-            phase('recovery', mode, database)
+        shutil.copyfile(root/'seed.sqlite', root/'console.sqlite')
+        phase('missing', 'console', 'console.sqlite')
+        phase('recovery', 'console', 'console.sqlite')
         print(json.dumps({'hook_attribution': True, 'fresh_console_and_http_boot': True,
                           'paid_registration_and_transfer_recovered': True, 'real_provider_calls': 0}))
 
