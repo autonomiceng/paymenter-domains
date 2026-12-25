@@ -8,7 +8,7 @@ use App\Models\Invoice;
 use Illuminate\Support\Carbon;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainSummary, OwnedDomain, StatusPill};
-use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaryStrings, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\{DomainSummaryStrings, OwnedDomains, PendingOrder};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
 require __DIR__.'/Support/owner-pages.php';
@@ -19,26 +19,26 @@ $invoice=static function(string $status){$i=(new Invoice)->forceFill(['id'=>11,'
 
 // Which order state each case reaches.
 $waiting=$op(['state'=>'waiting']);
-$unpaid=OwnedDomains::order($d(),$waiting,$invoice('pending'));
+$unpaid=PendingOrder::order($d(),$waiting,$invoice('pending'));
 same('unpaid',$unpaid['state'],'An open invoice leaves the order unpaid');
 same(route('invoices.show',11),$unpaid['invoice'],'Unpaid order links straight to its invoice');
-same('paid',OwnedDomains::order($d(),$op(),$invoice('paid'))['state'],'Paid and queued');
-same('paid',OwnedDomains::order($d(),$op(['state'=>'held','safe_code'=>'processing']),$invoice('paid'))['state'],'Paid and held by us');
-same('paid',OwnedDomains::order($d(),$op(['state'=>'waiting']),$invoice('paid'))['state'],'Paid but not picked up yet');
-same('transfer',OwnedDomains::order($d(['status'=>'transfer_pending']),$op(['action'=>'transfer','payload'=>['epp'=>'Good-Code-123']]),$invoice('paid'))['kind'],'A transfer says transfer');
-same('cancelled',OwnedDomains::order($d(),$op(['state'=>'waiting']),$invoice('cancelled'))['state'],'A cancelled invoice cannot be paid');
-same('cancelled',OwnedDomains::order($d(),$op(['state'=>'waiting']),$invoice('pending'),true)['state'],'A cancelled service offers no payment');
-same('cancelled',OwnedDomains::order($d(),$op(),$invoice('paid'),true)['state'],'A cancelled service is never being finished');
+same('paid',PendingOrder::order($d(),$op(),$invoice('paid'))['state'],'Paid and queued');
+same('paid',PendingOrder::order($d(),$op(['state'=>'held','safe_code'=>'processing']),$invoice('paid'))['state'],'Paid and held by us');
+same('paid',PendingOrder::order($d(),$op(['state'=>'waiting']),$invoice('paid'))['state'],'Paid but not picked up yet');
+same('transfer',PendingOrder::order($d(['status'=>'transfer_pending']),$op(['action'=>'transfer','payload'=>['epp'=>'Good-Code-123']]),$invoice('paid'))['kind'],'A transfer says transfer');
+same('cancelled',PendingOrder::order($d(),$op(['state'=>'waiting']),$invoice('cancelled'))['state'],'A cancelled invoice cannot be paid');
+same('cancelled',PendingOrder::order($d(),$op(['state'=>'waiting']),$invoice('pending'),true)['state'],'A cancelled service offers no payment');
+same('cancelled',PendingOrder::order($d(),$op(),$invoice('paid'),true)['state'],'A cancelled service is never being finished');
 // A worker's live claim and its sealed send are still being finished, even once the service closes.
 $sending=$new('payment-sending-placeholder.com');$finishing=[];
 $finished=static function()use($sending,$clock,&$finishing):void{$fresh=$sending->fresh();$facts=$fresh->acquisitionAttemptFacts();
-    $finishing[]=[$facts?->claiming($clock->now()),$facts?->sealed(),OwnedDomains::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id),true)['state']??null];};
+    $finishing[]=[$facts?->claiming($clock->now()),$facts?->sealed(),PendingOrder::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id),true)['state']??null];};
 $preflight->during=$finished;$writer->during=$finished;
 try{$engine->execute($sending->id);}finally{$preflight->during=null;$writer->during=null;}
 same([[true,false,'paid'],[false,true,'paid']],$finishing,'A picked up and a sent order are still being finished');
 // A failed request reads Failed to customer and staff; a credited one reads Cancelled; an unpaid close is not a failure.
-$rejected=fn(string $code,string $action='transfer',array $money=[])=>OwnedDomains::order($d(['status'=>$action==='transfer'?'transfer_pending':'registration_pending']),$op(['action'=>$action,'state'=>'rejected','safe_code'=>$code,...$money]),$invoice('paid'));
-$pill=fn(array $order)=>StatusPill::of(...OwnedDomains::orderStatus(['transfer_pending',null],$d(['status'=>'transfer_pending']),$order));
+$rejected=fn(string $code,string $action='transfer',array $money=[])=>PendingOrder::order($d(['status'=>$action==='transfer'?'transfer_pending':'registration_pending']),$op(['action'=>$action,'state'=>'rejected','safe_code'=>$code,...$money]),$invoice('paid'));
+$pill=fn(array $order)=>StatusPill::of(...PendingOrder::orderStatus(['transfer_pending',null],$d(['status'=>'transfer_pending']),$order));
 same(['Failed','Transfer did not finish'],[$pill($rejected('transfer_provider_rejected'))['label'],$pill($rejected('transfer_provider_rejected'))['reason']],'Failed transfer says so');
 // A stored rejected order whose $12.00 account credit return is a native row on its paid invoice.
 $credited=static function(string $name,string $action,string $code,string $status)use($new):array{
@@ -46,11 +46,11 @@ $credited=static function(string $name,string $action,string $code,string $statu
     $paid=Illuminate\Support\Facades\DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$o->invoice_id,'amount'=>'12.00','fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
     $o->forceFill(['action'=>$action,'state'=>'rejected','safe_code'=>$code])->saveQuietly();$o->domain->forceFill(['status'=>$status])->saveQuietly();
     MoneyFacts::retain($o,MoneyFacts::credit(MoneyFacts::creditOf($o),[$paid=>1200]));
-    return OwnedDomains::order($o->domain->fresh(),$o->fresh(),Invoice::find($o->invoice_id));
+    return PendingOrder::order($o->domain->fresh(),$o->fresh(),Invoice::find($o->invoice_id));
 };
 same(['Cancelled',null],[$pill($order=$credited('payment-credit-transfer-placeholder.com','transfer','refund_approved','transfer_pending'))['label'],$pill($order)['reason']],'Credited order reads Cancelled');
 same(['Cancelled',null],[$pill($order=$credited('payment-credit-register-placeholder.com','register','refund_approved','registration_rejected'))['label'],$pill($order)['reason']],'Applying the credit keeps the order Cancelled');
-same([],OwnedDomains::order($d(['status'=>'registration_rejected']),$op(['state'=>'rejected','safe_code'=>'preflight_failed']),$invoice('paid')),'A failed domain stays Failed');
+same([],PendingOrder::order($d(['status'=>'registration_rejected']),$op(['state'=>'rejected','safe_code'=>'preflight_failed']),$invoice('paid')),'A failed domain stays Failed');
 same([],$rejected('acquisition_cancelled_unpaid'),'Unpaid close is not a failed order');
 // A completed gateway return cancels the order without calling it account credit.
 $returnGateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic return','type'=>'gateway','enabled'=>true]);
@@ -64,26 +64,26 @@ foreach(['refunded','credited','pending','reserved','review'] as $result){
     MoneyReceiptGateway::$returns[$key]=['state'=>$result,'key'=>'synthetic_reversal_'.$result,'amount_minor'=>$minor,'refund_id'=>null,'receipt'=>'synthetic_display_'.$result,'invoice_id'=>(int)$financial->invoice_id];
     if($result==='refunded'){MoneyReceiptGateway::complete(Invoice::find($financial->invoice_id),$key);}
     if($result==='credited'){MoneyReceiptGateway::$returns[$key]['state']='pending';MoneyReceiptGateway::credit(Invoice::find($financial->invoice_id),$key);}
-    $returned=OwnedDomains::order($financial->domain,$financial,Invoice::find($financial->invoice_id));
+    $returned=PendingOrder::order($financial->domain,$financial,Invoice::find($financial->invoice_id));
     same(in_array($result,['refunded','credited'],true)?'Cancelled':'Under review',$pill($returned)['label'],'Gateway return pill agrees with '.$result);
     same(['pending'=>$minor,'reserved'=>$minor][$result]??0,$returned['money'][3],'What is still on its way: '.$result);
 }
 // Paid stays true while the owner still has a step, and the status names the step, never the invoice.
 $next=static fn(array $order)=>[$order['state']??null,$order['next']??null];
-same(['paid','setup_required'],$next(OwnedDomains::order($d(),$op(['state'=>'held','safe_code'=>'contact_details_required']),$invoice('paid'))),'A hold only the owner can clear never says nothing to do');
-$noCode=OwnedDomains::order($d(['status'=>'transfer_pending']),$op(['action'=>'transfer','state'=>'waiting']),$invoice('paid'));
+same(['paid','setup_required'],$next(PendingOrder::order($d(),$op(['state'=>'held','safe_code'=>'contact_details_required']),$invoice('paid'))),'A hold only the owner can clear never says nothing to do');
+$noCode=PendingOrder::order($d(['status'=>'transfer_pending']),$op(['action'=>'transfer','state'=>'waiting']),$invoice('paid'));
 same(['paid','awaiting_code'],$next($noCode),'A paid transfer still needs its auth code');
-same('Auth code needed',StatusPill::of(...OwnedDomains::orderStatus(['awaiting_payment',null],$d(['status'=>'transfer_pending']),$noCode))['reason'],'Paid transfer never says Invoice not paid');
+same('Auth code needed',StatusPill::of(...PendingOrder::orderStatus(['awaiting_payment',null],$d(['status'=>'transfer_pending']),$noCode))['reason'],'Paid transfer never says Invoice not paid');
 $ownerSetup=$new('paid-setup-placeholder.com',paid:false);$ownerSetup->payload=['nameservers'=>[]]+$ownerSetup->payload;
 $setupDomain=$ownerSetup->domain;
-$noSetup=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
+$noSetup=PendingOrder::order($setupDomain,$ownerSetup,$invoice('paid'));
 same(['paid','setup_required'],$next($noSetup),'Paid, and setup is still the owner\'s');
-same('Finish setup',StatusPill::of(...OwnedDomains::orderStatus(['awaiting_payment',null],$d(),$noSetup))['reason'],'Paid setup never says Invoice not paid');
-same(['registration_pending',null],OwnedDomains::orderStatus(['awaiting_payment',null],$d(),['state'=>'paid','next'=>null]),'Paid with nothing left is pending');
-$unpaidStatus=OwnedDomains::orderStatus(['awaiting_payment',null],$d(),$unpaid);
+same('Finish setup',StatusPill::of(...PendingOrder::orderStatus(['awaiting_payment',null],$d(),$noSetup))['reason'],'Paid setup never says Invoice not paid');
+same(['registration_pending',null],PendingOrder::orderStatus(['awaiting_payment',null],$d(),['state'=>'paid','next'=>null]),'Paid with nothing left is pending');
+$unpaidStatus=PendingOrder::orderStatus(['awaiting_payment',null],$d(),$unpaid);
 same(['awaiting_payment',null],$unpaidStatus,'Unpaid stays unpaid');
-same([],OwnedDomains::order($d(['status'=>'active']),$op(),$invoice('paid')),'Only pending orders');
-same([],OwnedDomains::order($d(),null,null),'No order, no line');
+same([],PendingOrder::order($d(['status'=>'active']),$op(),$invoice('paid')),'Only pending orders');
+same([],PendingOrder::order($d(),null,null),'No order, no line');
 
 // Use the storefront layout after the commerce fixture has loaded the native theme.
 storefrontViews();app('view')->getFinder()->flush();
@@ -138,11 +138,11 @@ same(true,DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','n
 same(null,DomainPage::notice($owned(['state'=>'paid','kind'=>'registration','next'=>'setup_required']),'/tickets/create'),'Never says nothing to do while a step is left');
 // A paid NameSilo registration with default nameservers goes ahead by itself: choosing nameservers is optional, never Action required.
 $ownerSetup->state='queued';
-$needed=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
+$needed=PendingOrder::order($setupDomain,$ownerSetup,$invoice('paid'));
 $ownerSetup->payload=[...$ownerSetup->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example']];
-$optional=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
+$optional=PendingOrder::order($setupDomain,$ownerSetup,$invoice('paid'));
 same(['paid','setup_optional'],[$optional['state'],$optional['next']],'Default nameservers make setup optional');
-same('registration_pending',OwnedDomains::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$optional)[0],'Optional setup keeps Pending registration');
+same('registration_pending',PendingOrder::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$optional)[0],'Optional setup keeps Pending registration');
 expect(DomainListRow::orderExpires($optional)['cause']!==$required['cause'],'Optional and required setup have different explanations');
 // Nothing has failed while a paid registration runs, so neither surface shows a failed read.
 foreach([$optional,$needed,$paid,[...$optional,'complimentary'=>true]] as $running){
@@ -151,7 +151,7 @@ foreach([$optional,$needed,$paid,[...$optional,'complimentary'=>true]] as $runni
     }
 }
 same('Paid. We’re finishing the registration.',DomainPage::notice($owned($optional),'/tickets/create')['text'],'Without the setup link the paid notice shows');
-same('setup_required',OwnedDomains::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$needed)[0],'Without default nameservers the owner must still finish setup');
+same('setup_required',PendingOrder::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$needed)[0],'Without default nameservers the owner must still finish setup');
 $notice=DomainPage::notice($owned($paid),'/tickets/create');
 same('Paid. We’re finishing the registration.',$notice['text'],'Paid notice says it plainly');
 // slop-sweep: a complimentary order was never paid, so its notice says Complimentary, as staff and the invoice do.
@@ -179,7 +179,7 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
         foreach([1793451600,null] as $retry){
             $pending=$op(['action'=>$action,'state'=>'uncertain','payload'=>['epp'=>'Good-Code-123'],
                 'policy'=>['status_check'=>['outcome'=>$outcome,'next_at'=>$retry,'reason'=>'send_guard']]]);
-            $order=OwnedDomains::order($d(['status'=>$kind==='transfer'?'transfer_pending':'registration_pending']),$pending,$invoice('paid'));
+            $order=PendingOrder::order($d(['status'=>$kind==='transfer'?'transfer_pending':'registration_pending']),$pending,$invoice('paid'));
             $notice=DomainPage::notice($owned($order),'/tickets/create');
             if($retry!==null){
                 expect(!isset($order['check']),'Scheduled retry keeps check details out of the customer order');

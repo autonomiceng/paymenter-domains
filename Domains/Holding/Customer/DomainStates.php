@@ -67,9 +67,9 @@ final class DomainStates
         $daysLeft = BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now); $stops = $in->stops($d);
         if ($d->adoptionPending()) { return new DomainState(['adoption_pending', null], [], null, $stops, '', true, daysLeft: $daysLeft); }
         $op = $in->acquisition($d); $policy = $stops['policy']; $off = RenewalStop::stopped($stops) || AdoptionRenewalEligibility::unproven($d);
-        $order = $op ? OwnedDomains::order($d, $op, $in->invoice($op->invoice_id, $d), OwnedDomains::closed($in->service($d)?->status, $in->stopped($d)), $in->paying(), $in->money(), $now) : [];
+        $order = $op ? PendingOrder::order($d, $op, $in->invoice($op->invoice_id, $d), PendingOrder::closed($in->service($d)?->status, $in->stopped($d)), $in->paying(), $in->money(), $now) : [];
         if (($order['state'] ?? null) === 'unpaid') { $order['processing'] = $in->paymentProcessing($in->invoice($op->invoice_id, $d)); }
-        $status = $policy === null ? ['needs_review', null] : OwnedDomains::orderStatus(self::managed($d, $op, $daysLeft), $d, $order);
+        $status = $policy === null ? ['needs_review', null] : PendingOrder::orderStatus(self::managed($d, $op, $daysLeft), $d, $order);
         $renewal = $policy !== null && $d->status === 'active' ? ($off ? 'Off' : 'On') : '';
         $cycle = self::readCycle($d, $in, $now);
         $next = DomainBilling::nextInvoice($stops, $in->owned($d), $in->invoicesScheduled($d), $in->timing(), $now);

@@ -193,13 +193,13 @@ same(['rejected','refund_approved'],[$op->fresh()->state,$op->fresh()->safe_code
 same(App\Models\Service::STATUS_CANCELLED,$serviceStatus($op),'The service stays cancelled when the refund fails');
 same(null,MoneyFacts::returnOf($op->fresh()),'No refund was recorded');same($sends,MoneyReceiptGateway::$sends,'No refund was sent');
 same('staff_review',MoneyFacts::authorization($op->fresh()),'The paid held-order cancellation records its close authority');
-$order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
+$order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\PendingOrder::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
 same('pending',$order['money'][0]??null,'Only the marked held-order refund projects the pending customer step');
 $viaGateway($op,'receipt_held_contact_retry');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('refund')->assertActionHidden('release')
     ->assertActionVisible('credit')->callAction('credit',['reason'=>'Payment receipt fixed'])->assertHasNoActionErrors()->assertNotified('Refund checked');
 same(['original_payment',$sends+1],[MoneyFacts::returnOf($op->fresh())['to'],MoneyReceiptGateway::$sends],'Retry refund sends one refund');
-$order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
+$order=\Paymenter\Extensions\Servers\Domains\Holding\Customer\PendingOrder::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
 same(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::minor($op->amount),array_sum(array_slice($order['money'],1)),'A recorded return shows its own amounts');
 $retained=MoneyFacts::evidence($op->fresh());$auditBefore=$op->fresh()->policy['staff_actions'];$retryKey=$ticket($op->fresh(),'credit');
 $refused(fn()=>$run($op->fresh(),'credit',$retryKey),'A settled refund cannot be retried','This payment has already been returned.',true);

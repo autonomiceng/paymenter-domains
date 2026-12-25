@@ -26,5 +26,5 @@ $user=\App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Owner','
 $invoice=new \App\Models\Invoice(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'paid']);$invoice->send_create_email=false;$invoice->save();
 $id=\Illuminate\Support\Facades\DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$invoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_rejected']);
 $op=(new \Paymenter\Extensions\Servers\Domains\Models\Operation)->forceFill(['state'=>'rejected','action'=>'register','safe_code'=>'refund_approved','invoice_id'=>$invoice->id,...MoneyFacts::returned(MoneyFacts::credit(null,[$id=>100]))]);
-same('review',\Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$op,null)['money'][0]??null,'Missing plain ledger read leaves the refund under review');
+same('review',\Paymenter\Extensions\Servers\Domains\Holding\Customer\PendingOrder::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$op,null)['money'][0]??null,'Missing plain ledger read leaves the refund under review');
 $nativeSuccessful=true;echo "Rejected registration page checked.\n";

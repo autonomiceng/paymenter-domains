@@ -18,7 +18,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
  * syncPaused: a demo domain whose demo registrar is off while a real test registrar account is in use; its synced values are Missing.
  * testEnvironment: registered through a registrar account in test mode. demo: seeded demo data (DemoData::is); views show Demo over Test.
  * owner: the registrant's name and email as last stored (a confirmed contact change, else the registration request); null when none is on file or for list rows.
- * order: a pending order's payment (OwnedDomains::order): state unpaid, paid or cancelled, kind registration or transfer, invoice url when unpaid, reviewInvoice [name, url] for ended orders under review; empty otherwise.
+ * order: a pending order's payment (PendingOrder::order): state unpaid, paid or cancelled, kind registration or transfer, invoice url when unpaid, reviewInvoice [name, url] for ended orders under review; empty otherwise.
  * autoPay: this service's saved payment method can be charged, so a scheduled renewal invoice is charged to it.
  * autoPayAccount: the account's Auto Pay switch on Payment methods is On, even when this service is not linked.
  * restoreFee: the restore fee at the registrar that holds the domain, with one year of renewal; null when unknown or for list rows, whose history is empty too.

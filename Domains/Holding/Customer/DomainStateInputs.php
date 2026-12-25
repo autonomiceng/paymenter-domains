@@ -77,7 +77,7 @@ final class DomainStateInputs
             ->where('action', 'renew')->whereNotNull('invoice_id')->orderByDesc('domains_operations.updated_at')->orderByDesc('domains_operations.id')->groupLimit(100, 'domain_id');
         $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])
             ->orWhereIn('id', DB::query()->fromSub($renewals, 'renewals')->select('invoice_id'))->get()->keyBy('id');
-        $in->paid = $in->acquisitions->filter(OwnedDomains::readsOrderMoney(...))->concat($in->cycles->filter->moneyRecorded())->pluck('invoice_id');
+        $in->paid = $in->acquisitions->filter(PendingOrder::readsOrderMoney(...))->concat($in->cycles->filter->moneyRecorded())->pluck('invoice_id');
         // An unpaid order's payments too: a cancelled order says nothing was charged only when no payment came in or is on its way.
         $ordered = $in->acquisitions->filter(fn ($op) => Operations::waitsForPayment($op) || $op->safe_code === UnpaidAcquisitionProof::CODE)->pluck('invoice_id')->filter()->all();
         $bills = array_values(array_unique([...$cycleInvoices, ...$ordered]));
@@ -148,7 +148,7 @@ final class DomainStateInputs
         foreach (['items' => $this->items, 'transactions' => $this->transactions] as $name => $rows) { $invoice->setRelation($name, $rows->where('invoice_id', $invoice->id)->values()); }
         return MoneyDisplay::charge((string) $invoice->remaining, $invoice->currency_code);
     }
-    /** Invoice ids with a payment that succeeded or is processing, for OwnedDomains::order. */
+    /** Invoice ids with a payment that succeeded or is processing, for PendingOrder::order. */
     public function paying(): array { return $this->paying; }
     /** Whether an unpaid or closed order's invoice was paid or took a payment, from the batch. */
     public function paid(Operation $op): bool
