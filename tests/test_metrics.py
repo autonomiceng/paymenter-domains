@@ -150,7 +150,6 @@ FROZEN_WAIT_SITES = {
     'registration-enom-refusal-test.php': {'ledger read': 1},
     'registration-namesilo-test.php': {'unchecked execute': 1},
     'reminder-transfer-test.php': {'input write': 1},
-    'renewal-attempt-reader-test.php': {'ledger read': 2, 'ledger write': 4},
     'renewal-autopay-test.php': {
         'unchecked addPayment': 8, 'unchecked invoice': 31, 'unchecked retireUnpaid': 6, 'unchecked run': 1,
     },
@@ -223,7 +222,6 @@ FROZEN_WAIT_CHECKPOINTS = {
 # listed here by file and count, with its meaning, and is added to that file's allowed wait literals.
 ORDINARY_WAITING = {
     'Support/demo-console.php': (1, 'the TEST purchase outcome for every unfinished registration without a staff stop'),
-    'default-followers-preview-test.php': (2, 'the follower preview list of observations still to come'),
     'staff-domain-page-test.php': (5, 'the row progress flag'),
     'staff-domains-test.php': (1, 'a SellRule row decision word'),
     'tld-pricing-publish-test.php': (1, 'the pricing dialog list of accounts still to publish'),

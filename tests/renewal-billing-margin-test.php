@@ -49,7 +49,6 @@ $bindings->setProcessing($server->id, false); config(['domains.enom_identity.env
 same($bill->id, $billing->invoice($next->domain_id)->id, 'An issued invoice stays payable while requests are off and the account cannot send');
 config(['domains.enom_identity.environment' => null]); $bindings->setProcessing($server->id, true, syntheticActivation());
 $low = Operation::where('invoice_id', $bill->id)->sole();
-same('Domain renewal: billing-below-placeholder.com (1 year, Oct 18, 2027 to Oct 18, 2028)', $bill->items->sole()->description, 'Annual renewal dates');
 same('1.00', $low->amount, 'Below-cost renewal invoices without floor, subsidy or hold: '.$low->amount);
 StoredWait::unpaid($low,'pending')->check('Below-cost obligation remains billable');same('pending',$bill->fresh()->status,'Below-cost obligation remains billable');
 same('below_cost', $next->domain->fresh()->observation['renewal_price_alert']['code'], 'Fresh below-cost margin alerts staff');

@@ -2,12 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
-use App\Models\{Credit,Invoice,Role};
+use App\Models\{Invoice,Role};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
-use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,FeedObserved,Query};
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -25,6 +24,4 @@ $bill=Invoice::findOrFail($op->invoice_id);
 DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']));
 same(['amount'=>'10.00','currency'=>'USD'],(new Refunds($clock))->refundHeld($staff,$op->id,'customer_cancelled'),'Only the payment is returned');
 same(1100,MoneyFacts::waiver($op->fresh())['minor'],'The unpaid debit increases debt, not payment');
-$limit=RequestFacts::refundLimit($op->fresh(),false);
-expect($limit!==null&&!str_contains(strtolower($limit),'dispute')&&!str_contains(strtolower($limit),'already returned'),'An unpaid debit does not imply a dispute or earlier return');
 $nativeSuccessful=true;

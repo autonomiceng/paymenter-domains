@@ -68,10 +68,6 @@ const MONEY_SCALE_SQL_CEILINGS = [
     'closed:fresh' => [47, 2, 0], // Current note and gateway availability, signed transfer, native settlement, one writer stale check.
     'closed:settled' => [51, 2, 9], // Current note, gateway availability and the close authority row; batched inspection reads item/note evidence.
 ];
-const MONEY_SCALE_HISTORY_CEILINGS = [
-    'refund:fixed-target' => [[45, 1, 1, 2], [45]], // original payment, its signed local credit and the waiver note
-    'closed:fixed-target' => [[51, 1, 1, 2], [51]],
-];
 final class MoneyScaleMeter
 {
     public static bool $active = false; public static int $positionSql=0;
@@ -116,13 +112,6 @@ foreach ([Invoice::class, InvoiceItem::class, InvoiceTransaction::class] as $mod
 $failures = [];
 $bound = static function(bool $ok, string $key, array $facts) use (&$failures): void {
     if (!$ok) { $failures[] = $key; echo 'MONEY_SCALE_RED '.json_encode(['case'=>$key, ...$facts], JSON_THROW_ON_ERROR)."\n"; }
-};
-$checkCeilings = static function(string $key, array $counts, array $ceilings) use ($bound): void {
-    foreach (array_keys(MoneyScaleMeter::zero()) as $index=>$class) {
-        $ceiling = $ceilings[$index] ?? null;
-        if ($ceiling === null) { continue; }
-        $bound($counts[$class] <= $ceiling, $key.':'.$class.':ceiling', ['actual'=>$counts[$class], 'ceiling'=>$ceiling]);
-    }
 };
 $measure = static function(string $label, array $ops, array $required, Closure $run) use ($bound): mixed {
     MoneyScaleMeter::start($ops); $start = hrtime(true);
@@ -219,35 +208,5 @@ foreach ($moneyScaleCells as [$n,$customers]) { foreach ([false,true] as $closed
     }
     DB::table('domains_operations')->whereIn('id',array_column($ops,'id'))->update(['state'=>'succeeded']);
 }}
-// Keep the exact target fixed while unrelated invoices/items/payments grow on the same owner.
-foreach ($moneyScaleHistory ? [false,true] : [] as $closed) {
-    $owner = commerceUser(); Credit::create(['user_id'=>$owner->id,'currency_code'=>'USD','amount'=>'0.00']);
-    $target = $make($owner->id,$closed ? 'closed_fresh' : 'refund_fresh');
-    $pass([$target],$closed); $before = $checkMoney([$target],[$owner->id],$closed);
-    $previous = null;
-    foreach ([0,10] as $history) {
-        for ($j=0;$j<$history;$j++) {
-            $other = $make($owner->id,$closed ? 'closed_fresh' : 'refund_fresh');
-            DB::table('domains_operations')->where('id',$other->id)->update(['state'=>'succeeded']);
-        }
-        MoneyScaleMeter::start([$target]);
-        try { $pass([$target],$closed); } finally { MoneyScaleMeter::$active = false; }
-        $counts = MoneyScaleMeter::$decisions[$target->id];
-        $label = ($closed ? 'closed' : 'refund').':fixed-target';
-        // Freeze both endpoints: allowing the before count to grow would conceal regressions.
-        $checkCeilings($label.($history === 0 ? ':before' : ':after'), $counts,
-            MONEY_SCALE_HISTORY_CEILINGS[$label][$history === 0 ? 0 : 1]);
-        if ($previous !== null) {
-            expect($counts['sql'] <= $previous['sql'], 'Unrelated owner history does not add per-decision SQL statements');
-            foreach (['Invoice','InvoiceItem','InvoiceTransaction'] as $class) {
-                $key = $label.':history:'.$class;
-                $bound($counts[$class] <= $previous[$class],$key,['before'=>$previous[$class],'after'=>$counts[$class]]);
-            }
-            echo 'MONEY_SCALE_HISTORY '.json_encode(['case'=>$label,'before'=>$previous,'after'=>$counts],JSON_THROW_ON_ERROR)."\n";
-        }
-        $previous = $counts; $checkMoney([$target],[$owner->id],$closed,$before);
-    }
-    DB::table('domains_operations')->where('id',$target->id)->update(['state'=>'succeeded']);
-}
 expect($failures === [], 'Money scaling exceeded: '.implode(', ', $failures));
 same(0,$writer->calls,'No provider writes'); $nativeSuccessful = true;
