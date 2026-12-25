@@ -34,7 +34,8 @@ function fixtureHostnameLiterals(string $source): array
 {
     $names = []; $include = false;
     $identifiers = ['admin.domains.manage', 'admin.invoices.update', '_old_input.transfer_code',
-        'domains.domains.', 'domains.domains.show'];
+        'domains.domains.', 'domains.domains.show', 'admin.domains.view', 'app.key', 'app.url',
+        'domains.namesilo_account.environment', 'domains.namesilo_live.accounts'];
     foreach (token_get_all($source) as $token) {
         if (is_string($token)) { if ($token === ';') { $include = false; } continue; }
         if (in_array($token[0], [T_REQUIRE, T_REQUIRE_ONCE, T_INCLUDE, T_INCLUDE_ONCE], true)) { $include = true; }
@@ -109,8 +110,8 @@ foreach (["require '%s';", "\$url = '%s';"] as $statement) {
 expect(fixtureHostnameAllowed('ns1.owner-register-1-placeholder.com', 'owner-actions-test.php'), 'Exact self-nameserver fixture remains inside the purchased domain');
 expect(!fixtureHostnameAllowed('ns1.owner-register-1-placeholder.com'), 'Self-nameserver exception does not allow arbitrary descendants');
 
-// Scan domain literals in the commerce fixtures that also exercise presentation.
-foreach (['invoice-binding-test.php', 'management-privacy-test.php', 'owner-actions-test.php',
+// Scan domain literals in the commerce and import fixtures that also exercise presentation.
+foreach (['adoption-namesilo-commit-test.php', 'invoice-binding-test.php', 'management-privacy-test.php', 'owner-actions-test.php',
     'registration-nameservers-test.php', 'Support/invoice-descriptions.php'] as $fixture) {
     foreach (fixtureHostnameLiterals(file_get_contents(__DIR__.'/'.$fixture)) as $name) {
         expect(fixtureHostnameAllowed($name, $fixture), $fixture.' uses a reserved or explicit placeholder name: '.$name);
