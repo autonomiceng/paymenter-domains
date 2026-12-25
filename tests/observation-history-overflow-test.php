@@ -4,8 +4,20 @@ declare(strict_types=1);
 $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/observation-records.php';
 use Illuminate\Support\Facades\{Cache,DB};
+use Paymenter\Extensions\Servers\Domains\Data\{
+    AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin,
+};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{CorrectionWork, ManagementRequest};
+use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
+use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred;
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
-use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProjection, ObservationRecords};
+use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
+    DomainObservation, ObservationProjection, ObservationRecords, ObservationSchema, ObservationWork,
+};
 // History alone can overflow while partial child-host history stays below its separate cap.
 $observation->years=1;
 [$d,$driver]=$holding('history-placeholder.com');
@@ -62,6 +74,16 @@ foreach ([1,2] as $cycle) {
     catch (DomainException $error) { same(\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::RECORDS_REQUIRED,$error->getMessage(),'No list to save on'); }
     foreach (['nameservers','lock','privacy'] as $kind) { same($preserved[$kind],$sections[$kind],'Overflow keeps matched '.$kind); }
     same(['ns1.history-placeholder.com'=>'8.8.8.8'],$sections['known_glue'],'Overflow retains explicitly partial glue');
+    foreach (['name'=>'other.example.com','generation'=>2,'account_fingerprint'=>str_repeat('f',64),'legacy'=>null] as $field=>$value) {
+        $copy=clone $d->fresh();$saved=$copy->observation;
+        foreach (['nameservers','lock','privacy'] as $kind) {
+            if ($field==='legacy') { unset($saved['sections'][$kind]['name'],$saved['sections'][$kind]['generation'],$saved['sections'][$kind]['account_fingerprint']); }
+            else { $saved['sections'][$kind][$field]=$value; }
+        }
+        $copy->observation=$saved;$rejected=ObservationProjection::sections($copy);
+        same([],$rejected['nameservers'],'Overflow refuses '.$field.' nameservers');
+        foreach (['lock','privacy'] as $kind) { expect(!isset($rejected[$kind]),'Overflow refuses '.$field.' '.$kind); }
+    }
     $clock->instant=$clock->now()->modify('+1 day');
     same('refreshed',$observer->run($d->id,readRecords:false),'Core-only sync still refreshes facts during overflow cycle '.$cycle);
     same($inventory,$d->fresh()->observation['records'],'Overflow cannot advance inventory cycle '.$cycle);
@@ -110,5 +132,28 @@ same(8443,$freshRecords['srv'][0]['port'],'Fresh SRV inventory is visible after 
 same(2,count($freshRecords['ds']),'Fresh DS inventory is visible after overflow');
 same($clock->now()->format(DATE_ATOM),$d->fresh()->observation['records']['at'],'Fresh inventory advances its timestamp');
 same([$directHost=>'1.1.1.1'],array_column($freshRecords['glue'],'ip','host'),'Fresh discovery keeps the live direct host and cannot resurrect either delete');
+
+// Two DS changes are queued and the first is put off, so the lower id is confirmed last and holds the later list.
+$step=static function()use($clock):void{Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');};
+$ds=static fn(int $tag)=>['ds'=>['algorithm'=>13,'digest_type'=>2,'key_tag'=>$tag,'digest'=>str_repeat('C',64)]];
+$observation->nameservers=['ns1.customer.example','ns2.customer.example'];$step();same('refreshed',$observer->run($d->id,readRecords:false),'Its DNS is at a host that can sign');
+$step();$first=$submit($d,$driver,'ds_add',$ds(21));$second=$submit($d,$driver,'ds_add',$ds(22));
+$state->during=static fn()=>Cache::put('domains-write-slot:'.$first->account_fingerprint,true,25);
+same('queued',$management->run($first->id,$driver)->state,'The first DS change is put off before its send');
+foreach([$second,$first] as $change){$step();same('succeeded',$management->run($change->id,$driver)->state,'Both DS changes are confirmed');}
+$tags=static function()use($d):?array{$known=OwnerRecords::forDomain($d->fresh())['ds']??null;return $known===null?null:array_map(intval(...),array_column($known,'key_tag'));};
+same([12,13,21,22],$tags(),'The list read last is shown, whichever change was requested first');
+foreach([[$second,[12,13,21,22],'An unreadable change before the last confirmed one hides nothing'],[$first,null,'An unreadable last confirmed change closes the list']] as [$change,$want,$case]){
+    $kept=$change->fresh()->getRawOriginal('policy');DB::table('domains_operations')->where('id',$change->id)->update(['policy'=>'damaged']);
+    same($want,$tags(),$case);DB::table('domains_operations')->where('id',$change->id)->update(['policy'=>$kept]);
+}
+// Staff correct the contacts one role at a time, the registrant first, and the next read fails.
+[$d,$driver,$original]=$holding('corrected-placeholder.com');
+$original->update(['policy'=>[...$original->policy,'reconciliation'=>[...($original->policy['reconciliation']??[]),'observed_corrections'=>['contacts']]]]);
+for($step();$change=CorrectionWork::produce($d,$management,$driver);$step()){same('succeeded',$management->run($change->id,$driver)->state,'The '.$change->payload['role'].' contact is confirmed');}
+same(ContactDetails::ROLES,$d->operations()->where('action','contacts')->orderBy('id')->get()->map(fn($op)=>$op->payload['role'])->all(),'Each role is a change of its own');
+$state->fault='GetHosts';$observer->run($d->id,readRecords:true);$state->fault='';
+$row=array_column(RecordFamilies::read($d->fresh(),$clock->now())['rows'],null,'kind')['contacts'];
+same([true,OwnedDomains::owner($original->payload['contacts'])],[$row['read_failed'],$row['confirmed']['value']??null],'The last confirmed owner is still shown');
 
 $nativeSuccessful=true;echo "Exact operation-history boundary, matched sections, fresh glue and non-resurrecting deletes passed.\n";

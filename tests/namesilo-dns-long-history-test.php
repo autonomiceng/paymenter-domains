@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Identity\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation,ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
 use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
 $setup('dns-long-history',[$a]);storefrontViews();$shop=['name'=>'shop','type'=>'A','address'=>'192.0.2.8','mx_pref'=>10,'ttl'=>3600];
@@ -52,4 +53,6 @@ same('refreshed',$observer->run($d->id),'The next sync runs');$ms->route='api';s
 $clock->instant=$clock->now()->modify('+2 minutes');$wire->answer=$refusing('dnsAddRecord',$beside);$dnsSend(['key'=>$dnsKey('A','192.0.2.8'),'record'=>$alias]);$op=$drive();$wire->answer=null;
 same(['rejected',['','elsewhere','new'],$clock->now()->format(DATE_ATOM)],[$op->state,$names(),$d->fresh()->observation['records']['families']['dns']['at']],'A partial save leaves the page open on what is there now');
 same(302,$dnsSend(['record'=>['type'=>'A','name'=>'next','value'=>'192.0.2.10']])->getStatusCode(),'The next save goes through there too');
+$d->operations()->whereKey($d->operations()->where(['action'=>'dns','state'=>'succeeded'])->max('id'))->update(['policy'=>'damaged']);
+same(302,$dnsOpen()->getStatusCode(),'A later change nobody can read closes the list, since it may no longer be complete');
 $nativeSuccessful=true;echo "namesilo-dns-long-history-test.php passed\n";
