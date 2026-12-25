@@ -7,7 +7,132 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationSchema, ObservationWork};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
+use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
+use Paymenter\Extensions\Servers\Domains\Data\Environment;
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 ObservationSchema::install(); $budget=new AccountReadBudget($clock); $observer=new DomainObservation($readBindings,$clock,$budget);
+// Moved from the former observation-completion-test.php.
+ObservationSchema::install(); $budget=new AccountReadBudget($clock);
+[$d,$unused,$original]=$holding(placeholderComFixtureName('completion-holder-placeholder.com'));
+$before=$original->fresh()->getAttributes();
+$registry=new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+$registry->register('enom',['token'],new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
+    public function verify(Environment $e,array $c):string {return 'account-enom';}
+},fn($b,$c)=>new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(new Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b,'account-enom',$c['token'],$wire),['com']));
+$readBindings=new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings($registry);
+$work=observationFixtureScheduler(new DomainObservation($readBindings,$clock,$budget),$clock,$ports);
+$afterProjection=null; $projected=false;
+Domain::updated(static function(Domain $saved)use(&$afterProjection,&$projected,$d):void {
+    if($saved->id!==$d->id || !$saved->wasChanged('observation') || !$afterProjection){return;}
+    $hook=$afterProjection; $afterProjection=null;
+    DB::afterCommit(static function()use($hook,&$projected):void {$projected=true; $hook();});
+});
+foreach(['rotation','generation'] as $scenario){
+    DB::table('domains_observation_work')->where('domain_id',$d->id)->delete();
+    $projected=false;
+    $afterProjection=$scenario==='rotation'
+        ? static fn()=>$readBindings->configure($d->server_id,'enom',Environment::Test,['token'=>'synthetic-completion-rotation'])
+        : static fn()=>advanceOfferGeneration();
+    $outcome=$work->tick(2)[$d->server_id]['holding'];
+    same(true,$projected,'The competing change happens after a committed projection');
+    same('read_deferred',$outcome,$scenario.' after projection must refuse the completion outcome');
+    $job=DB::table('domains_observation_work')->where('domain_id',$d->id)->sole();
+    same(null,$job->safe_code,'A stale acknowledgement cannot record refreshed');
+    same(null,$job->claim,'A refused completion releases its owned claim');
+    same(0,(int)$job->lease_until,'A refused completion drains its lease');
+    expect((int)$job->due_at<$clock->now()->getTimestamp()+86400,'No stale daily success postponement');
+    same($before,$original->fresh()->getAttributes(),'Completion races preserve financial evidence');
+    $clock->instant=$clock->now()->modify('+1 minute');
+}
+// Manual Sync now and the scheduler share one lease: neither claims work the other holds.
+$work=observationFixtureScheduler(new DomainObservation($readBindings,$clock,$budget),$clock,$ports);
+DB::table('domains_observation_work')->where('domain_id',$d->id)->delete();
+$lease=\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::claimManual($d->fresh(),$clock->now(),300);
+expect(is_array($lease)&&$lease[0]>0&&strlen($lease[1])===32,'Manual sync queues and leases the holding read');
+same('idle',$work->tick(2)[$d->server_id]['holding'],'The scheduler does not claim work under a live manual lease');
+same(0,(int)DB::table('domains_observation_work')->where('id',$lease[0])->value('tries'),'A manual lease spends no scheduled try');
+same(null,\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::claimManual($d->fresh(),$clock->now(),300),'A second claim waits for the live lease');
+\Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork::releaseManual(...$lease);
+expect($work->tick(2)[$d->server_id]['holding']!=='idle','The scheduler claims once the manual lease is released');
+expect((int)DB::table('domains_observation_work')->where('id',$lease[0])->value('due_at')>$clock->now()->getTimestamp(),'The scheduled read finishes and sets its next due time');
+echo "Holding completion credential and generation boundaries passed.\n";
+// Moved from the former observation-acquisition-work-test.php.
+$useFundedRegistration = true;
+ObservationSchema::install();$budget=new AccountReadBudget($clock);$observer=new DomainObservation($readBindings,$clock,$budget);
+[$d,$driver,$original]=$holding(fundedRegistrationFixtureName());
+$work=observationFixtureScheduler($observer,$clock,$ports);$work->tick(2);
+$job=DB::table('domains_observation_work')->where('domain_id',$d->id)->sole();
+// The existing holding already had its scheduled read; only the new acquisition is due.
+DB::table('domains_observation_work')->where('id',$job->id)->update(['due_at'=>$clock->now()->getTimestamp()+86400]);
+// Exhausted pre-acquisition history cannot suppress a new completed-acquisition phase.
+$bindings->setProcessing($d->server_id, true, syntheticActivation());$clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'),$d->server_id,true,true);[$pending]=$prepare(placeholderComFixtureName('followup-after-exhaustion-placeholder.com'));$pendingDomain=$pending->domain()->firstOrFail();$work->tick(2);
+$pendingJob=DB::table('domains_observation_work')->where('domain_id',$pendingDomain->id)->sole();DB::table('domains_observation_work')->where('id',$pendingJob->id)->update(['safe_code'=>'budget_exhausted','tries'=>5]);
+same('succeeded',$reconcile->run($pending->id)->state,'Actual completion after pending work exhausted');
+for($i=0;$i<3;$i++){$clock->instant=$clock->now()->modify('+301 seconds');(observationFixtureScheduler($observer,$clock,$ports))->tick(2);}
+same('observed',$pendingDomain->fresh()->observation['followup']['state'],'New acquisition phase drains through restarted queue');
+same(2,DB::table('domains_observation_work')->where('domain_id',$pendingDomain->id)->count(),'Distinct acquisition work retains pending history');same(5,DB::table('domains_observation_work')->where('id',$pendingJob->id)->value('tries'),'Old exhausted history unchanged');
+// Account-level failures retain a safe cause and never consume provider capacity.
+$calls=count($observation->calls);$worker=new \Paymenter\Extensions\Servers\Domains\Holding\Observation\HoldingObservationWork($observer,$clock);
+commerceReject(fn()=>$worker->turn((object)['server_id'=>$d->server_id,'account_fingerprint'=>str_repeat('e',64)],static fn()=>null));
+same($calls,count($observation->calls),'Stale holding account hint never reads provider');
+// A broken catalogue audit cannot prevent an independent due domain read.
+$savedOfferWork=DB::table('domains_accounts')->where('server_id',$d->server_id)->value('offer_work');
+DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['offer_work'=>'invalid-json']);
+DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['safe_code'=>null,'due_at'=>0,'lease_until'=>0]);
+$calls=count($observation->calls);$isolated=observationFixtureScheduler($observer,$clock,$ports);$isolated->tick(2);
+expect(count($observation->calls)>$calls,'Catalogue diagnostic persistence cannot skip independent domain reads');
+// Unsent acquisitions have no holding to observe, including work retained by an older sweep.
+DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['offer_work'=>$savedOfferWork]);$clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);
+DB::table('domains_observation_work')->update(['due_at'=>$now->getTimestamp()+30*86400]);
+$unsent=[];
+foreach([['held','usd_balance_required'],['held','staff_review_required'],['held','usd_balance_required'],['waiting',null],['waiting','transfer_code_required']] as $i=>[$opState,$reason]){
+    $o=$new(placeholderComFixtureName('unsent-observation-'.$i.'-placeholder.com'),false,true,$i===4?'transfer':'register');
+    $o->update(['state'=>$opState,'safe_code'=>$reason]);$unsent[]=$o->domain()->firstOrFail();
+}
+$preseal=$new(placeholderComFixtureName('unsent-preseal-placeholder.com'));[$claimed]=$claims->claim($preseal->id);
+$claims->finish($claimed,null,'pre_send_interrupted');$unsent[]=$preseal->domain()->firstOrFail();
+$calls=count($observation->calls);$money=$nativeMoney();
+$work->tick(2);same($calls,count($observation->calls),'Unsent acquisitions consume no provider reads');
+same(0,DB::table('domains_observation_work')->whereIn('domain_id',array_map(fn($d)=>$d->id,$unsent))->count(),'Unsent acquisitions are not enrolled');
+foreach($unsent as $u){
+    DB::table('domains_observation_work')->insert(['server_id'=>$u->server_id,'account_fingerprint'=>$u->account_fingerprint,'domain_id'=>$u->id,'generation'=>$u->authority_generation,'due_at'=>0,'safe_code'=>'read_failed','tries'=>1]);
+    expect(!ObservationWork::stopped($u),'Old false failure is not a current sync stop');
+    try{$observer->run($u->id);expect(false,'Unsent direct read must defer');}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadDeferred){}
+}
+$reads=new Paymenter\Extensions\Servers\Domains\Holding\Observation\ReadStates($unsent);same([],array_filter($unsent,fn($u)=>$reads->of($u)->stopped),'Batched sync status also ignores old unsent failures');
+$work->tick(2);same($calls,count($observation->calls),'Retained unsent work and direct reads spend no provider reads');
+same(0,DB::table('domains_observation_work')->whereIn('domain_id',array_map(fn($d)=>$d->id,$unsent))->count(),'Old unsent queue diagnostics are removed, not permanently stopped');
+same($money,$nativeMoney(),'Exclusion changes no invoices, payments or jobs');
+// Dispatch may beat discovery after apply: an old false failure must not revive at seal.
+$send=$unsent[3]->operations()->sole();
+DB::table('domains_observation_work')->insert(['server_id'=>$send->server_id,'account_fingerprint'=>$send->account_fingerprint,
+    'domain_id'=>$send->domain_id,'generation'=>$send->authority_generation,'due_at'=>0,'safe_code'=>'read_failed','tries'=>1]);
+// A real stopped holding on the same account must remain stopped.
+DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['safe_code'=>'binding_mismatch']);
+$holdingWork=DB::table('domains_observation_work')->where('domain_id',$d->id)->get()->toJson();
+// Supply funding through the normal fixture before claiming this previously unpaid order.
+DB::table('invoices')->where('id',$send->invoice_id)->update(['status'=>'paid']);
+App\Models\InvoiceTransaction::create(['invoice_id'=>$send->invoice_id,'amount'=>$send->amount,'fee'=>'0.00','status'=>'succeeded']);
+[$claimed,$sending,$binding]=$claims->claim($send->id);
+$ctx=new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+300 seconds'),new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(10),$clock);
+$sealed=$claims->seal($claimed,$preflight->inspect($claimed,$sending,$ctx),$clock->now());expect($sealed!==null,'Previously unsent order sealed');$claims->finish($sealed,null);
+expect(!ObservationWork::stopped($sending->fresh()),'Dispatch before discovery must not revive an unsent sync failure');
+same($holdingWork,DB::table('domains_observation_work')->where('domain_id',$d->id)->get()->toJson(),'Dispatch preserves a real holding failure');
+expect(ObservationWork::stopped($d->fresh()),'Real holding still requires resume');
+$observation->name=$sending->domain;$calls=count($observation->calls);
+$work->tick(2);expect(count($observation->calls)>$calls,'Possibly sent acquisition is observed without a receipt');
+expect(DB::table('domains_observation_work')->where('domain_id',$sending->id)->exists(),'Submitted acquisition can enroll after exclusion');
+// A failure from after submission must remain stopped, including on later discovery turns.
+DB::table('domains_observation_work')->where('domain_id',$sending->id)->update(['safe_code'=>'read_failed']);
+$calls=count($observation->calls);$work->tick(2);
+same($calls,count($observation->calls),'Submitted acquisition failure is not retried before its due time');
+expect(!ObservationWork::stopped($sending->fresh()),'Possibly-sent read failure is retryable, never permission to resend the purchase');
+// A known registrar holding stays observable even when the pending order was not its source.
+$known=$unsent[0]->fresh();$known->update(['observation'=>['facts'=>['name'=>$known->domain,'generation'=>$known->authority_generation,'account_fingerprint'=>$known->account_fingerprint,'owned'=>true]]]);
+$observation->name=$known->domain;$calls=count($observation->calls);$work->tick(2);
+expect(count($observation->calls)>$calls,'Current owned registrar evidence remains eligible');
+// The moved holdings stay out of the scheduling cases below.
+DB::table('domains_observation_work')->update(['due_at'=>$clock->now()->modify('+10 years')->getTimestamp()]);
 [$d,$driver,$original]=$holding(placeholderComFixtureName('observed-old-holder-placeholder.com'));
 $original=$original->fresh(); $before=$original->getAttributes(); $anchor=$d->renewal_policy; $expiry=$d->provider_expires_at; $revision=$d->confirmed_revision;
 same('pending',$d->observation['followup']['state'],'Acquisition atomically seeds durable follow-up');
