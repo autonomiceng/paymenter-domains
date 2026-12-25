@@ -6,11 +6,12 @@ use Illuminate\Support\HtmlString;
 /** The Auto-renew row's line: how renewals are set to be paid. It never says what will be charged or when. */
 final class RenewalPayment
 {
+    public const PAUSED = 'Auto-renew resumes when we restart renewal invoices.';
     /** The owner's line. link: the words in it that open Payment methods, null for none.
      * @return array{text:string,link:?string} */
     public static function ownerLine(OwnedDomain $domain, bool $on): array
     {
-        if ($on && !$domain->invoicesScheduled) { return ['text' => 'Auto-renew resumes when we restart renewal invoices.', 'link' => null]; }
+        if ($on && !$domain->invoicesScheduled) { return ['text' => self::PAUSED, 'link' => null]; }
         // An issued invoice says in its own slots how it is paid.
         if (!$on || $domain->complimentary || DomainPage::invoiceState($domain) !== null) { return ['text' => '', 'link' => null]; }
         $pays = isset($domain->actions['autoPay']);

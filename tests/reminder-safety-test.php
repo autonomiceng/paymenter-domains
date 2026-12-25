@@ -19,6 +19,23 @@ same(false,$reminders->remind($d->id),'Paid queued renewal needs no reminder');
 fixtureRules($d->service->product->server, ['scheduled_invoices'=>true]);
 expect($reminders->remind($d->id),'Source month-out scheduled invoice reminder');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-09-27'),Mail::queued(DomainNotice::class)->last()->data['invoice_on'],'Known saved issue date');
+// An early renewal closed with its payment returned is replaced on the usual day, so the notice names that day and staff get no alert.
+[$d]=$make(placeholderComFixtureName('returned-early-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-08-01T12:00:00Z');
+$early=$billing->invoice($d->id,$d->service->user,1);$op=\Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$early->id)->sole();
+DB::transaction(fn()=>$early->update(['status'=>'cancelled']));App\Helpers\ExtensionHelper::addPayment($early->id,null,'1.00');
+(new \Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds($clock))->creditCancelledRenewal($op->id);
+same(true,\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalCycles::receiptRetired($op->fresh()),'Fixture: the early renewal closed with its payment');
+$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');expect($reminders->remind($d->id),'The month-out notice goes out');
+same([$d->domain,\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-09-27')],[($mail=Mail::queued(DomainNotice::class)->last())->data['domain'],$mail->data['invoice_on']],'It names the replacement invoice day');
+same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->whereIn('code',['invalid_invoice','held_obligation','missing_obligation'])->count(),'No staff alert for a renewal billing replaces');
+// While we hold renewal invoices for the registrar account, the notice promises none and says what the domain page says.
+[$d]=$make(placeholderComFixtureName('held-invoices-placeholder.com'),false);$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
+config(['domains.enom_identity.environment'=>'live']);
+same(true,\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::holdsRenewalInvoices(\Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$d->server_id)->sole())),'Fixture: the account holds renewal invoices');
+expect($reminders->remind($d->id),'The required notice still goes out');
+$heldMail=Mail::queued(DomainNotice::class)->last();same([$d->domain,null,true],[$heldMail->data['domain'],$heldMail->data['invoice_on'],$heldMail->data['paused']??false],'Held renewal invoices are not promised');
+expect(str_contains($heldMail->render(),\Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::PAUSED),'The mail says what the domain page says');
+config(['domains.enom_identity.environment'=>null]);
 [$d]=$make(placeholderComFixtureName('renewal-off-placeholder.com'),false);ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Synthetic request']);
 $cancelCounts=[App\Models\Invoice::count(),Paymenter\Extensions\Servers\Domains\Models\Operation::count()];
 same(null,$billing->invoice($d->id),'Scheduled billing quietly skips a native cancellation before the notice');

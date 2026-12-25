@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Reminders;
 use App\Enums\NotificationEnabledStatus;
 use App\Models\NotificationTemplate;
 use Illuminate\Support\Facades\{DB,Schema};
+use Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment;
 /** Notification templates a new install gets. Staff edits stay as they are. */
 final class ReminderTemplates
 {
@@ -39,8 +40,8 @@ final class ReminderTemplates
         $cutoff="Enter it by **{{ \$deadline }}**.\n\n".$button('domain_url','Enter auth code')."\n\n".self::RETURNED;
         $paid="@if(\$renewal['card'])We hadn't renewed the domain, so we started a {{ \$renewal['card'] }} refund to your original payment method.@if(\$renewal['credit']) We added {{ \$renewal['credit'] }} to your account credit.@endif @elseif(\$renewal['credit'])"
             ."We hadn't renewed yet, so the {{ \$renewal['amount'] }} you paid is now account credit.@endif ";
-        // True in every state without invoice or auto-renew facts, so it names neither.
-        $plain=static fn(string $line,string $end=''):string=>'@elseif($plain ?? false)'.$line."This domain hasn't been renewed yet. ".self::RENEW.$end;
+        // True in every state without invoice or auto-renew facts, so it names neither. While renewal invoices are paused it says so.
+        $plain=static fn(string $line,string $end=''):string=>'@elseif($plain ?? false)'.$line."This domain hasn't been renewed yet.@if(\$paused ?? false) ".RenewalPayment::PAUSED.'@endif '.self::RENEW.$end;
         return [
             // ICANN requires both expiry notices, so customers can't turn off their email.
             'domains_domain_expiring'=>array_replace($common,['mail_enabled'=>'force','name'=>'Domain expiring soon','subject'=>'{{ $domain }} expires on {{ $expires }}',
