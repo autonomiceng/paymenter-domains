@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Pages;
 use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Panel;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{RegistrarPage, RegistrarRows};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarPage;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Head;
@@ -28,7 +28,7 @@ class RegistrarHistory extends HistoryPage
             AccountStatus::SET['connection_failed'][0], AccountStatus::SET['not_connected'][0] => $status['reason'],
             AccountStatus::SET['orders_paused'][0] => $a !== null && DemoData::paused($a) ? $status['reason'] : null, default => null,
         };
-        return $why === null ? $this->accountHead() : $this->accountHead()->detail((string) RegistrarRows::sentence($why));
+        return $why === null ? $this->accountHead() : $this->accountHead()->detail(rtrim($why, '.').'.');
     }
     protected function events(): ?array { return TldFacts::accountHistory($this->account); }
 }
