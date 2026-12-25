@@ -126,29 +126,43 @@ foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['14.00'
 
 same([], $unreadable, 'Unreadable renewal attempt must not break staff action evaluation: '.implode(', ', $unreadable));
 same([], $unavailable, 'Captured holds need audited Check status below the poll limit: '.implode(', ', $unavailable));
-// An Extend that reached the registrar and then threw stays uncertain through the real exchange, and it is never sent again.
-config(['domains.enom_test_sends_per_day' => 1000, 'domains.enom_test_sends_per_minute' => 100000, 'domains.enom_identity.environment' => null]);
-[$sentOp, , $sentBinding] = $makeRenewal(placeholderComFixtureName('renew-sent-then-threw-placeholder.com'));
-config(['domains.enom_identity.environment' => 'test']);
-$accepted = new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($sentBinding, true, true, 25);
-$features = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(renewal: true);
-$factory = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::make($sentBinding, $bindings, $clock, $features,
-    new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($sentBinding, catalogue: $GLOBALS['caps'] ?? null), $accepted,
-    new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap(static fn () => null)),
-    static fn () => ['uid' => 'account-enom', 'token' => 'synthetic-offline-token']);
-$wire = (new ReflectionFunction($factory))->getStaticVariables()['wire'];
-$sentEngine = new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution($renewBindings, $authority,
-    new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority, $renewBindings, $accepted, $clock), $accepted, $features, $clock);
-$sentWriter = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter($sentBinding, $features, $accepted, fn () => $sentEngine,
-    (new ReflectionMethod($wire, 'exchange'))->invoke($wire, 'renewal'));
-$run = static function () use ($sentEngine, $sentWriter, $sentOp) {
-    app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class, new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime);
-    app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class, new WireLimit(1000));
-    try { Cache::flush(); return $sentEngine->run($sentOp->id, $sentWriter)->fresh(); }
-    finally { app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class); }
+// Renewals through the real exchange: a refusal before the Extend is proven unsent, and an Extend that reached the registrar is never sent again.
+config(['domains.enom_test_sends_per_day' => 1000, 'domains.enom_test_sends_per_minute' => 100000]);
+$renewal = static function (string $name) use ($makeRenewal, $bindings, $clock, $renewBindings, $authority): Closure {
+    config(['domains.enom_identity.environment' => null]);
+    [$op, , $binding] = $makeRenewal(placeholderComFixtureName($name));
+    config(['domains.enom_identity.environment' => 'test']);
+    $accepted = new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\RenewalAcceptance($binding, true, true, 25);
+    $features = new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteFeatures(renewal: true);
+    $factory = \Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::make($binding, $bindings, $clock, $features,
+        new \Paymenter\Extensions\Servers\Domains\Registrars\Accounts\WriteAcceptance($binding, catalogue: $GLOBALS['caps'] ?? null), $accepted,
+        new \Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Storefront\Search\Rdap(static fn () => null)),
+        static fn () => ['uid' => 'account-enom', 'token' => 'synthetic-offline-token']);
+    $wire = (new ReflectionFunction($factory))->getStaticVariables()['wire'];
+    $engine = new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution($renewBindings, $authority,
+        new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority, $renewBindings, $accepted, $clock), $accepted, $features, $clock);
+    $writer = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter($binding, $features, $accepted, fn () => $engine,
+        (new ReflectionMethod($wire, 'exchange'))->invoke($wire, 'renewal'));
+    return static function () use ($engine, $writer, $op) {
+        app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class, new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime);
+        app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class, new WireLimit(1000));
+        try { Cache::flush(); return $engine->run($op->id, $writer)->fresh(); }
+        finally { app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\Runtime::class); }
+    };
 };
 $extends = static fn (): array => array_values(array_filter(array_column($GLOBALS['enomWire']['forms'], 'Command'), static fn ($c) => $c === 'Extend'));
-\Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire(['reply' => static fn (array $p): string => '<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>9002</OrderID></interface-response>',
+$ack = static fn (array $p): string => '<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>9002</OrderID></interface-response>';
+$run = $renewal('renew-limit-write-placeholder.com');
+\Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire(['reply' => $ack]);
+config(['domains.enom_test_sends_per_day' => \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\EnomTestSendLimit::usage('account-enom')['day']]);
+$limitOp = $run();
+same([[], 'held', 'renewal_definitely_unsent', 'definitely_unsent'], [$extends(), $limitOp->state, $limitOp->safe_code, renewalAttempt($limitOp)?->sendState()?->value],
+    'An Extend the send limit refuses never reaches the registrar and is held as proven unsent');
+expect($limitOp->policy['renewal_execution']['refundable_later'] ?? false, 'The paid unsent renewal can be refunded');
+$run(); same([], $extends(), 'A held unsent renewal never sends on its own');
+config(['domains.enom_test_sends_per_day' => 1000]);
+$run = $renewal('renew-sent-then-threw-placeholder.com');
+\Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire(['reply' => $ack,
     'during' => static function (array $p): void { if ($p['Command'] === 'Extend') { throw new \Illuminate\Database\QueryException('sqlite', 'select 1', [], new PDOException('Synthetic lock timeout')); } }]);
 $sentOp = $run();
 same([['Extend'], 'uncertain', 'possibly_sent'], [$extends(), $sentOp->state, renewalAttempt($sentOp)?->sendState()?->value], 'An Extend that reached the registrar and then threw stays uncertain');
