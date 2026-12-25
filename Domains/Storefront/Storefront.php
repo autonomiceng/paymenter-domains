@@ -208,16 +208,25 @@ class Storefront
     {
         $deadline = $this->clock->now()->modify('+'.self::SEARCH_SECONDS.' seconds');
         $results = []; $groups = [];
-        foreach ($names as $key => [$input, $suggestion]) {
-            try {
-                $row = $this->prepare($input, $transferOnly, $suggestion && !$transferOnly);
-                if (!isset($row['read'])) { $results[$key] = $row; continue; }
-                $kept = $answers?->availability($row['read']['selection']->fingerprint, $row['read']['name']);
-                if ($kept === null) { $groups[$row['read']['selection']->serverId][$key] = $row['read']; continue; }
-                $this->catalogue()?->validate($row['read']['selection']);
-                $results[$key] = $this->answered($row['read'], $transferOnly, $kept, $answers);
-            } catch (\Throwable $error) { $results[$key] = $error; }
-        }
+        // Reads from here only, once for all names; a registrar request below reads its account again.
+        AccountPageReads::during(function () use ($names, $transferOnly, $answers, &$results, &$groups): void {
+            $asked = []; $shop = null;
+            foreach ($names as $key => [$input]) {
+                try { $asked[$key] = self::named($input); } catch (\Throwable $error) { $results[$key] = $error; }
+            }
+            foreach ($asked as $key => [$name, $ending]) {
+                $suggestion = $names[$key][1] && !$transferOnly;
+                try {
+                    $shop ??= $this->shop(array_values(array_unique(array_column($asked, 1))));
+                    $row = $this->prepare($name, $ending, $shop, $transferOnly, $suggestion);
+                    if (!isset($row['read'])) { $results[$key] = $row; continue; }
+                    $kept = $answers?->availability($row['read']['selection']->fingerprint, $name);
+                    if ($kept === null) { $groups[$row['read']['selection']->serverId][$key] = $row['read']; continue; }
+                    $this->catalogue()?->validate($row['read']['selection']);
+                    $results[$key] = $this->answered($row['read'], $transferOnly, $kept, $answers);
+                } catch (\Throwable $error) { $results[$key] = $error; }
+            }
+        });
         foreach ($groups as $serverId => $group) {
             try {
                 foreach ($this->read($serverId, $group, $deadline) as $key => $answer) {
@@ -270,20 +279,31 @@ class Storefront
     /** Follow a taken result with the independent transfer precheck, without repeating the registration lookup. */
     public function transferForRegistered(string $name): array
     {
-        return $this->prepare($name, true, false, registered: true);
+        [$name, $ending] = self::named($name);
+        return $this->prepare($name, $ending, $this->shop([$ending]), true, false, registered: true);
     }
 
-    /** The result decided before any registrar read, or ['read' => what the availability read needs]. */
-    private function prepare(string $input, bool $transferOnly, bool $suggestion, bool $registered = false): array
+    /** @return array{string, string} the name as we keep it, and its ending */
+    private static function named(string $input): array
+    { $name = CanonicalName::normalize($input); return [$name, PolicyEndings::parse($name)['tld']]; }
+
+    /** What the shop sells of these endings today, from one read. A failed read is thrown, so a row says it couldn't
+     * check, never that we don't take the TLD.
+     * @return array{offers: array<string, array>, transferOpen: array<string, true>, tests: list<string>} */
+    private function shop(array $endings): array
     {
-        $name = CanonicalName::normalize($input);
-        $ending = PolicyEndings::parse($name)['tld'];
-        $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
-            'testEnvironment' => $this->testEndings([['tld' => $ending]]) !== []];
-        if ($transferOnly) { $base['transferPage'] = true; }
         $transferOpen = [];
-        // A failed read is thrown, so the row says it couldn't check, never that we don't take the TLD.
-        $display = $this->catalogue()?->display([$ending], $transferOpen)[$ending] ?? [];
+        return ['offers' => $this->catalogue()?->display($endings, $transferOpen) ?? [], 'transferOpen' => $transferOpen,
+            'tests' => $this->testEndings(array_map(static fn ($ending) => ['tld' => $ending], $endings))];
+    }
+
+    /** The result decided before any registrar read, or ['read' => what the availability read needs]. $shop is shop() of its ending. */
+    private function prepare(string $name, string $ending, array $shop, bool $transferOnly, bool $suggestion, bool $registered = false): array
+    {
+        $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
+            'testEnvironment' => in_array($ending, $shop['tests'], true)];
+        if ($transferOnly) { $base['transferPage'] = true; }
+        $transferOpen = $shop['transferOpen']; $display = $shop['offers'][$ending] ?? [];
         $transfer = isset($transferOpen[$ending]) ? ($display['transfer:1'] ?? null) : null;
         // A taken name on Register links to the transfer search when we transfer the ending, with the price it shows there.
         // Both depend on the ending only, so a local reservation still gets the same response.
