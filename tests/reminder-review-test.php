@@ -38,6 +38,11 @@ DB::table('domains_operations')->where('id',$op->id)->update(['policy'=>encrypt(
 $reminders->remind($d->id);same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','renewal_unpaid')->count(),'A closed early renewal asks nobody to chase payment');
 [$d]=$make(placeholderComFixtureName('overdue-reminder-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');expect($reminders->remind($d->id),'Overdue invoice still has safe notice');
 expect(\Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last()->data['overdue'],'One-day notice never asks customer to meet a past due date');
+// The evening of the due day in the site's zone is already the next day in UTC: the mail goes by the site's day, as the pages do.
+[$d]=$make(placeholderComFixtureName('due-evening-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-12T03:00:00Z');config(['domains.time_zone'=>'America/Los_Angeles']);
+expect($reminders->remind($d->id),'The notice goes out on the due evening');
+$mail=\Illuminate\Support\Facades\Mail::queued(\Paymenter\Extensions\Servers\Domains\Mail\DomainNotice::class)->last();
+same([$d->domain,'Oct 11, 2027',false],[$mail->data['domain'],$mail->data['due'],$mail->data['overdue']],'Not past due before the site day ends');config(['domains.time_zone'=>null]);
 // Future-only stop preserves the existing invoice reminder and its original execution path.
 [$d]=$make(placeholderComFixtureName('issued-stop-reminder-placeholder.com'));ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Stop future cycles']);
 expect($reminders->remind($d->id),'Issued debt reminder continues under end-of-period stop');
