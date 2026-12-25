@@ -406,8 +406,8 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
             code, timed_out = 130 if isinstance(error, KeyboardInterrupt) else None, False
         seconds = time.monotonic() - started
         cancelled = interrupted is not None or index in processes.cancelled
-        if kind == 'mariadb' and shared_mariadb and not cancelled and (left := shared_mariadb()):
-            code, stderr = code or 1, stderr+f"\n{argv[-1]} left on the shared MariaDB server: {', '.join(left)}\n".encode()
+        if kind == 'mariadb' and shared_mariadb and not cancelled:
+            code, stderr, interrupted = shared_mariadb(argv[-1], code, stderr)
         result = {'kind': kind, 'argv': argv, 'worker': worker, 'exit': code, 'timed_out': timed_out,
                   'time_limit': test_limits['wall_seconds'] if case_budget else timeout, 'cancelled': cancelled, 'peak_rss_kib': None, 'command_error': str(interrupted) if interrupted else None,
                   'runtime_unchanged': False, 'runtime_error': 'Integrity verification did not finish.',

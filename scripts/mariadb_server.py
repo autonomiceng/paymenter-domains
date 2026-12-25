@@ -108,10 +108,10 @@ class Server:
 @contextmanager
 def shared(env, output):
     """One server for every file of a MariaDB run, when ENV admits a Docker daemon that holds the pinned image. Each
-    file creates and drops its own databases on it (see tests/test_schema_mariadb.py). Yields left(): after each file,
-    what the file left on the server, starting a fresh server for the next file when it left anything. Yields None
-    when there is no server to share, and each file starts its own or skips."""
-    # Every server started, the one in use last.
+    file creates and drops its own databases on it (see tests/test_schema_mariadb.py). Yields after(), which the runner
+    calls once a file has run. Yields None when there is no server to share, and each file starts its own or skips. A
+    server that Docker does not remove fails the run."""
+    # Every server started, the one in use last; each earlier one was stopped before the next started.
     directory, servers = output/'mariadb', []
     if not env.get('DOCKER_HOST') or not (docker := shutil.which('docker')):
         yield None
@@ -125,6 +125,10 @@ def shared(env, output):
         if check and result.returncode:
             raise RuntimeError('Shared MariaDB '+role+' failed: '+result.stderr.decode(errors='replace').strip())
         return result
+
+    def stop(server):
+        if server.stop() is False:
+            raise RuntimeError(f'Shared MariaDB container {server.name} was not removed; remove it: docker rm -f {server.name}')
 
     def start():
         servers.append(server := Server(command, docker, docker_env, directory/f'sock-{len(servers)}'))
@@ -140,15 +144,24 @@ def shared(env, output):
         image_id = json.loads(image.stdout)[0]['Id']
         found = start()
 
-        def left():
+        def after(test, code, stderr):
+            """TEST's exit CODE and STDERR as the run records them: failed and naming what it left on the server, which
+            is then replaced for the next file. Then the server's own failure or None: the runner keeps the file's
+            result with it and stops the run."""
             nonlocal found
-            if leftovers := servers[-1].inventory()-found:
-                servers[-1].stop()
-                found = start()
-            return sorted(leftovers.elements())
-        yield left
+            try:
+                if leftovers := sorted((servers[-1].inventory()-found).elements()):
+                    code, stderr = code or 1, stderr+f"\n{test} left on the shared MariaDB server: {', '.join(leftovers)}\n".encode()
+                    stop(servers[-1])
+                    found = start()
+            except Exception as error:
+                return code, stderr, error
+            return code, stderr, None
+        yield after
     finally:
         env.pop(SHARED, None)
-        for server in servers:
-            server.stop()
-        shutil.rmtree(directory)
+        try:
+            if servers:
+                stop(servers[-1])
+        finally:
+            shutil.rmtree(directory)
