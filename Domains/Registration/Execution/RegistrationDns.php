@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationProjection;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedReconciliation;
 /** A DNS correction cannot undo registration. Keep money and contact problems separate. */
 final class RegistrationDns
 {
@@ -24,7 +25,7 @@ final class RegistrationDns
     public static function pending(?Operation $op,Domain $d): bool
     {
         if(!$op || $op->action!=='register' || $op->state!=='succeeded'
-            || !in_array('nameservers',self::corrections($op,$op->policy['reconciliation']['observed_corrections']??[]),true)){return false;}
+            || !in_array('nameservers',self::corrections($op,SavedReconciliation::observedCorrections($op)),true)){return false;}
         try{
             $actual=ObservationProjection::nameservers($d);
             if($actual?->state!=='observed'||empty($op->payload['nameservers'])){return false;}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Requests;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RequestStatus, TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedReconciliation;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Facts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementEvidence;
@@ -95,7 +96,7 @@ final class Labels
     /** Details the registrar did not take as ordered, from the attempt and later reads. */
     public static function corrections(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): string
     {
-        try { $kinds=[...RegistrationDns::corrections($op),...($op->policy['reconciliation']['observed_corrections']??[])]; }
+        try { $kinds=[...RegistrationDns::corrections($op),...SavedReconciliation::observedCorrections($op)]; }
         catch (\Throwable) { $kinds=[]; }
         $names=['nameservers'=>'nameservers','contacts'=>'contact details','auto_renew'=>'auto-renew','privacy'=>'WHOIS privacy'];
         return implode(', ',array_values(array_unique(array_filter(array_map(fn($kind)=>is_string($kind)?($names[$kind]??null):null,$kinds))))) ?: 'registrar details';

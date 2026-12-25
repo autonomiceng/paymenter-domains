@@ -125,7 +125,7 @@ final class RegistrarCheck
         return SavedCheck::nextAt($op);
     }
     private static function exhausted(Operation $op): bool
-    { return ($op->action === 'renew' ? ($op->policy['renewal_polls'] ?? 0) : ($op->policy['reconciliation']['polls'] ?? 0)) >= OperationReconciliation::POLL_LIMIT; }
+    { return $op->action === 'renew' ? ($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT : SavedReconciliation::readsExhausted($op); }
     /** A stopped check can wake only when current history facts permit a useful read. */
     public static function due(Operation $op, \DateTimeImmutable $now): bool
     {

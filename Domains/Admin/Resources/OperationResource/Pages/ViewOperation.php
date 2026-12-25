@@ -8,7 +8,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, OperationResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Facts, ListNote, RequestRows, Sheet, SupportDetails};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\{EnomAnswerAction, HistoryRecovery, OperationActions};
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarAnswers;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{RegistrarAnswers, SavedReconciliation};
 use Paymenter\Extensions\Servers\Domains\Storefront\Storefront;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions;
@@ -321,7 +321,7 @@ class ViewOperation extends RecordDetailPage
         $check=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\RegistrarCheck::status($op)??[];
         $last=isset($check['read_at'])?\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$check['read_at']):null;
         return match (RequestFacts::answerState($op)) {
-            'unclear'=>RequestRows::text('No clear answer',self::checksMade((int)($op->action==='renew'?($op->policy['renewal_polls']??0):($op->policy['reconciliation']['polls']??0)),$last)),
+            'unclear'=>RequestRows::text('No clear answer',self::checksMade((int)($op->action==='renew'?($op->policy['renewal_polls']??0):(SavedReconciliation::polls($op)??0)),$last)),
             // A renewal can be acknowledged without an order number or a confirmed charge.
             default=>($check['outcome']??null)==='awaiting_answer'
                 ? RequestRows::text($acknowledged ? 'Acknowledged' : 'No confirmation')

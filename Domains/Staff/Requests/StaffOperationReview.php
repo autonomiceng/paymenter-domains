@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
 };
 use Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney;
 use Paymenter\Extensions\Servers\Domains\Operations\OperationFailure;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedCheck;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{SavedCheck, SavedReconciliation};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\StaffHoldingReview;
 use Paymenter\Extensions\Servers\Domains\Support\FreshTransaction;
@@ -169,5 +169,5 @@ final class StaffOperationReview
     }
     private static function state(Operation $op,Domain $d): array
     { return ['state'=>$op->state,'reason'=>$op->safe_code,'domain_status'=>$d->status,'credit_marker'=>$op->returnDecided(),
-        'polls'=>$op->policy['reconciliation']['polls']??null,'observation'=>hash('sha256',json_encode($d->observation,JSON_THROW_ON_ERROR))]; }
+        'polls'=>SavedReconciliation::polls($op),'observation'=>hash('sha256',json_encode($d->observation,JSON_THROW_ON_ERROR))]; }
 }

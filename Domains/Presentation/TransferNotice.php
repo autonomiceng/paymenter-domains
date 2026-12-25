@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\SavedReconciliation;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferPolling;
 /** Customer-safe reason and next step, shared with staff. Staff controls are added by the staff projection. */
 final class TransferNotice
@@ -38,26 +39,26 @@ final class TransferNotice
     public static function for(Operation $op,int $now): ?array
     {
         if(!TransferPolling::applies($op)){return null;}
-        $r=$op->policy['reconciliation']??[];$reason=$r['reason']??null;
+        $reason=SavedReconciliation::reason($op);
         if($reason==='transfer_rejection_unreconciled'){
             return ['title'=>'Registrar rejected the transfer.','body'=>'Final result and fee need a check. Contact support. Don’t start another transfer.','tone'=>'warning'];
         }
         if($reason==='transfer_deadline_passed'||TransferPolling::retryingFailedRead($op, $now)){
-            if (($r['transfer_status'] ?? null) === 'needs_action') {
-                $privacy = ($r['transfer_privacy_blocked'] ?? false) === true ? ' Turn off WHOIS privacy there.' : '';
+            if (SavedReconciliation::transferStatus($op) === 'needs_action') {
+                $privacy = SavedReconciliation::privacyBlocked($op) ? ' Turn off WHOIS privacy there.' : '';
                 return ['title'=>self::title('transfer_deadline_passed'),'body'=>'Check approval, the domain lock and auth code at your old registrar.'.$privacy,
                     'tone'=>'warning','contact'=>false];
             }
             return self::deadline($op, $now);
         }
-        if(TransferPolling::expected($op)&&($r['transfer_status']??null)==='needs_action'){
-            $privacy=($r['transfer_privacy_blocked']??false)===true?' Turn off WHOIS privacy there.':'';
+        if(TransferPolling::expected($op)&&SavedReconciliation::transferStatus($op)==='needs_action'){
+            $privacy=SavedReconciliation::privacyBlocked($op)?' Turn off WHOIS privacy there.':'';
             return ['title'=>self::title('transfer_needs_action'),'body'=>'Check approval, the domain lock and auth code at your old registrar.'.$privacy.' We keep checking.','tone'=>'warning'];
         }
-        if(($r['staff_alert']??false)===true&&!TransferPolling::expected($op)){
+        if(SavedReconciliation::alertsStaff($op)&&!TransferPolling::expected($op)){
             return ['title'=>self::title($reason),'body'=>'Contact support to check this transfer. Don’t start another transfer.','tone'=>'warning'];
         }
-        if(TransferPolling::expired($op,$now)&&($r['final_check']??null)!=='done'){
+        if(TransferPolling::expired($op,$now)&&!SavedReconciliation::finalCheckDone($op)){
             return self::deadline($op, $now);
         }
         if($reason==='transfer_read_deferred'||TransferPolling::expected($op)){

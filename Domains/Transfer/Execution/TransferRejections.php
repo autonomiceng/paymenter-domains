@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Transfer\Execution;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\{
-    OperationTerminalProof, ReconciliationEvidence, RegistrarAnswers,
+    OperationTerminalProof, ReconciliationEvidence, RegistrarAnswers, SavedReconciliation,
 };
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
@@ -33,8 +33,8 @@ final class TransferRejections
             &&$attempt?->sealed()&&PurchaseFinalAnswer::reviewable($attempt->facts)&&Operations::worker($op)===null
             &&(!self::numbered($op->registrar_key)||is_string($attempt->reply()['evidence']['evidence']['transferReference']??null))
             &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,OperationEvent::SENT,true)
-                &&($op->policy['reconciliation']['transfer_status']??null)==='rejected'
-                &&in_array($op->policy['reconciliation']['reason']??null,['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed','transfer_rejection_contradiction'],true))
+                &&SavedReconciliation::transferStatus($op)==='rejected'
+                &&in_array(SavedReconciliation::reason($op),['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed','transfer_rejection_contradiction'],true))
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&$attempt->facts->purchaseEvidence->ownership==='none'
             &&$attempt->reconciliation()===null&&$attempt->answer()===null
             &&!$op->returnDecided()&&$op->closeAuthority()===null&&!array_key_exists('actual',$op->cost??[]);
