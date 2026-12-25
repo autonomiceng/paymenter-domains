@@ -20,9 +20,10 @@ final class BalanceForecast
         try{$timing=BillingCalendar::timing();}catch(\DomainException){$timing=null;}
         $catalogue ??= \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
         try{$binding=$catalogue?AccountBindings::binding($account):null;}catch(\Throwable){$binding=null;}
+        $terms=$binding?$catalogue->batch():null;
         Domain::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
             ->whereIn('status',Domain::REGISTERED)->with(['service','operations'=>fn($q)=>$q->where('action','renew')
-                ->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->with('item')])->chunkById(500,function($domains)use($account,$catalogue,$binding,$now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
+                ->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->with('item')])->chunkById(500,function($domains)use($account,$catalogue,$terms,$now,$timing,&$priced,&$unknown,&$count,&$unreadable):void {
             $serviceIds=$domains->pluck('service_id')->all();
             $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$serviceIds)->get(),$serviceIds,true)->groupBy('service_id');
             $invoices=Invoice::whereKey($domains->flatMap(fn($d)=>$d->operations->pluck('invoice_id'))->filter()->unique())->get()->keyBy('id');
@@ -61,13 +62,13 @@ final class BalanceForecast
             $held=array_map(fn($row)=>$row[0],$unissued);
             $unissued=array_diff_key($unissued,DomainStateInputs::ownedCycles($held,array_column(array_column($held,'service'),null,'id'),$cycles));
             if(!$unissued){return;}
-            // The rows billing's own checks need for the rest, read once for the chunk. An account whose saved identity can't be read
-            // would fail every check, so none is asked and each renewal's cost counts as unknown.
-            $endings=array_values(array_unique(array_map(fn($row)=>$row[0]->tld,$unissued)));$terms=$catalogue?->batch();
+            // The rows billing's own checks need for the rest, read once for the chunk. Without a readable account identity, price age
+            // or catalogue row every check would fail, which says nothing about the renewal: it is not asked and still counts.
+            $endings=array_values(array_unique(array_map(fn($row)=>$row[0]->tld,$unissued)));
             $tlds=Tld::where('server_id',$account->server_id)->whereIn('tld',$endings)->get()->keyBy('tld');
             $prices=Price::where(['server_id'=>$account->server_id,'action'=>'renew'])->whereIn('tld',$endings)->get()->groupBy('tld');
             foreach($unissued as $id=>[$d,$stop,$within]){
-                $asked=$catalogue&&!$binding?[]:['account'=>$account,'catalogue'=>$terms,'tld'=>$tlds->get($d->tld),'prices'=>$prices->get($d->tld,[])];
+                $asked=$catalogue&&!($terms&&$tlds->has($d->tld))?[]:['account'=>$account,'catalogue'=>$terms,'tld'=>$tlds->get($d->tld),'prices'=>$prices->get($d->tld,[])];
                 // A paused account still needs the balance once its invoices resume, so it counts as sending.
                 $next=DomainBilling::nextInvoice([...$stop,...$asked],false,true,$timing,$now);
                 // From its due day billing replaces no closed renewal. One never issued may still be ordered, so it counts as due now.
@@ -77,7 +78,7 @@ final class BalanceForecast
         });
         // Only the endings of due renewals need a cost; the account may offer hundreds more.
         $endings=array_values(array_unique(array_column($priced,0)));
-        $rates=$catalogue ? ($binding?$catalogue->costs($binding,$endings):[]) : Price::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
+        $rates=$catalogue ? ($terms?$terms->costs($binding,$endings):[]) : Price::where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
             ->whereIn('tld',$endings)->where('action','renew')->where('currency','USD')->get();
         // Current costs omit stale/disabled observations. Preserve their existence separately from a missing read.
         $observed=$catalogue&&$binding?Price::where('server_id',$account->server_id)->where('registrar_key',$account->registrar_key)

@@ -15,11 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Models\Tld;
 final class Capabilities
 {
     public static function routed(): ?self { return CallerRouting::resolve(self::class); }
-    public function __construct(private readonly CallerPorts $ports, private readonly Clock $clock, private readonly \Closure $authorize, private readonly bool $batch = false) {}
-    private ?CatalogueFreshness $freshness = null;
-    /** One pass over many holdings reads the site's price age once. */
-    private function freshness(): CatalogueFreshness
-    { return $this->batch ? $this->freshness ??= CatalogueFreshness::current() : CatalogueFreshness::current(); }
+    public function __construct(private readonly CallerPorts $ports, private readonly Clock $clock, private readonly \Closure $authorize, private readonly ?CatalogueFreshness $age = null) {}
+    private function freshness(): CatalogueFreshness { return $this->age ?? CatalogueFreshness::current(); }
 
     public function facts(AccountBinding $b, string $name, ?Tld $locked = null): Facts
     {
@@ -116,8 +113,10 @@ final class Capabilities
             });
         return $out;
     }
-    /** The same view for many holdings in one pass. The active catalogue is checked once, here. */
-    public function batch(): self { ($this->authorize)(); return new self($this->ports, $this->clock, static fn () => null, true); }
+    /** The same view for many holdings in one pass. The active catalogue is checked and the site's price age read once, here.
+     * Null when that age can't be read, since no holding could be answered. */
+    public function batch(): ?self
+    { ($this->authorize)(); return ($age = CatalogueFreshness::readable()) ? new self($this->ports, $this->clock, static fn () => null, $age) : null; }
     /** Already locked holding/adoption snapshot. No policy/account/TLD query is allowed here. */
     public function holding(AccountBinding $b, Tld $t, iterable $prices): array
     {

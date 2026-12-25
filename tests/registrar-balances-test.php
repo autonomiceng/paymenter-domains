@@ -197,6 +197,11 @@ $rate=Price::where('server_id',$a->server_id)->where('action','renew')->sole();$
 // Missing current annual evidence, rather than the retired publication columns, drives the forecast.
 DB::table('domains_prices')->where('id',$rate->id)->update([...costColumns(null)]);same(1,$forecast()['unknown'],'Unknown cost is counted');
 same(1,RegistrarBalances::facts($a,$clock->now())['unknown'],'Facts count renewals without a cost');same(1,$forecast()['unpriced'],'A dated renewal without a cost waits on the price read');DB::table('domains_prices')->where('id',$rate->id)->update([...costColumns($saved)]);
+// A check billing can't make says nothing about the renewal, so the renewal still counts.
+foreach(['catalogue row'=>static fn()=>DB::table('domains_tlds')->where(['server_id'=>$a->server_id,'tld'=>'com'])->update(['tld'=>'gone']),
+    'price age'=>static fn()=>fixtureRules(App\Models\Server::find($a->server_id),['price_hours'=>'invalid'])] as $missing=>$break){
+    DB::beginTransaction();$break();same([1,1],[$forecast()['count'],$forecast()['unknown']],'A renewal counts with its cost unknown without a readable '.$missing);DB::rollBack();
+}
 $refreshForecastCost=static function()use($ports,$binding,$clock):void {
     $q=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');
     $cost=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost('renew',1,true,'8.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+3 days'));
