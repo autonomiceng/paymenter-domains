@@ -11,13 +11,12 @@ $seen = new DateTimeImmutable('2026-11-10T20:00:00Z');
 $facts = static fn (?bool $renewalSafe, ?bool $nameservers, ?bool $autoRenew): Facts =>
     new Facts(['register' => [1], 'renew' => [1]], [], $renewalSafe, $nameservers, $autoRenew, 'synthetic_terms', $seen, $seen->modify('+1 day'));
 $cases = [
-    'nameservers required' => [[true, true, false], TldFacts::UNSUPPORTED[1]],
-    'renews only automatically' => [[true, false, true], TldFacts::UNSUPPORTED[2]],
-    'renewals refused' => [[false, false, false], TldFacts::UNSUPPORTED[3]],
+    'renews only automatically' => [[true, false, true], TldFacts::UNSUPPORTED[1]],
+    'renewals refused' => [[false, false, false], TldFacts::UNSUPPORTED[2]],
     // eNom without dnsrequired: the registrar did not say it needs nameservers.
-    'nameserver flag missing' => [[true, null, false], TldFacts::UNSUPPORTED[4]],
+    'nameserver flag missing' => [[true, null, false], TldFacts::UNSUPPORTED[3]],
     // A missing autorenewonly leaves both auto-renew and renewal safety unknown: renewals are not confirmed.
-    'auto-renew flag missing' => [[null, false, null], TldFacts::UNSUPPORTED[3]],
+    'auto-renew flag missing' => [[null, false, null], TldFacts::UNSUPPORTED[2]],
 ];
 $actual = [];
 foreach ($cases as $name => [$flags, $words]) { $actual[$name] = OfferTerms::unsupportedCause($facts(...$flags), 'enom', 'com'); }

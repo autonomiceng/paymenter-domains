@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 /** Where a new registration's DNS starts, decided once and frozen with its order. Never creates a DNS zone.
- * With hosting for the name: the site's nameserver template, because the hosting's server holds the zone.
+ * With hosting for the name, on the same order or already active: the site's nameserver template, because the hosting's server holds the zone.
  * Without hosting, or without a template: the registrar's own nameservers, where the owner can edit records right away. */
 final class NewDomainDns
 {

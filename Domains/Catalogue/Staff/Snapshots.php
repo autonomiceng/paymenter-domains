@@ -125,9 +125,7 @@ final class Snapshots
         // Without a staff stop, a terms reason means the TLD is set to sell and its head offers Stop selling: say so.
         $stopped=in_array($reason,StaffCatalogue::STARTS,true);
         if(!$unreadable&&$stopped){
-            // The display batch read the site nameservers once; its register snapshot carries that fact.
-            $dns=($all['register:1']??null)?->siteNameservers()??false;
-            if(($block=StaffCatalogue::startFor($t,$raw,$d,$facts,$this->clock->now(),$policy,$dns)['block'])!==null){$reason=$block;}
+            if(($block=StaffCatalogue::startFor($t,$raw,$d,$facts,$this->clock->now(),$policy)['block'])!==null){$reason=$block;}
             elseif($reason==='staff_stopped'&&($raw['sell']??null)===null&&!($d['defaultSell']??true)&&($raw['stops']??[])===[]){$reason='not_sold_by_default';}
         }
         return [$chosen,$reason,$sold,$facts,$stopped];

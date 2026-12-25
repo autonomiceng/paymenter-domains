@@ -12,7 +12,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{SetUpSales,ViewTld};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{SalesSetupReview, TldFacts};
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Edit, OfferState, Query, StaffCatalogue};
@@ -167,16 +166,12 @@ same((int) $other->server_id, $planned['seller_before'], 'The alternate registra
 same('ready', $planned['status'], 'The same pricing proposal is initially eligible');
 
 $facts = OfferState::decode($target->fresh()->catalogue_facts);
-$facts['requiresNameservers'] = true;
+$facts['autoRenewOnly'] = true;
 DB::table('domains_tlds')->where('id', $target->id)->update(['catalogue_facts' => OfferState::json($facts)]);
 $refusal = $singlePage();
 $refusal->set('draft', [...$refusal->get('draft'), ...$draft])->call('reviewChanges')->assertHasNoErrors();
 $refused = $refusal->get('review.rows.com');
-same('blocked', $refused['status'], 'Known required nameservers refuse sales setup');
-$refusal->assertSee(SiteDnsDefault::NONE);
-$staff->role->update(['permissions' => array_values(array_diff($rights, [SiteDnsDefault::MANAGE]))]);
-$refusal->call('$refresh')->assertSee(SiteDnsDefault::ASK)->assertDontSee(SiteDnsDefault::NONE);
-$staff->role->update(['permissions' => $rights]);
+same('blocked', $refused['status'], 'Automatic-only renewals refuse sales setup');
 $term = $refused['prices']['register:1'];
 same($planned['prices']['register:1']['after'], $term['after'], 'Refusal does not hide the calculated draft');
 same(false, $term['available'], 'The blocked draft price cannot be purchased');

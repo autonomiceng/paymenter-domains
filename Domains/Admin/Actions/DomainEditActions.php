@@ -61,9 +61,13 @@ final class DomainEditActions
         if (is_bool($private) && isset($m['privacy']['actions'][$toggle=$private?'privacy_disable':'privacy_enable'])) {
             $rows['WHOIS privacy']=[self::edit($d,$toggle,self::lockLabel($private),$private?'Turn off WHOIS privacy?':'Turn on WHOIS privacy?',[],fn(array $data)=>[],$private?'The customer’s contact details may become public.':null,submit:self::lockLabel($private))];
         }
+        $records=[];
         foreach (['dns'=>'Edit','srv'=>'Edit SRV'] as $kind=>$label) {
-            if (empty($m[$kind]['blocked']) && isset($m[$kind]['records'],$m[$kind]['actions'][$kind])) { $rows['DNS records'][]=self::records($d,$kind,$label,$m[$kind]); }
+            if (empty($m[$kind]['blocked']) && isset($m[$kind]['records'],$m[$kind]['actions'][$kind])) { $records[]=self::records($d,$kind,$label,$m[$kind]); }
         }
+        // One button on the row: SRV records open from inside its dialog.
+        if (isset($records[1])) { $records[0]->extraModalFooterActions([array_pop($records)->cancelParentActions()]); }
+        if ($records) { $rows['DNS records']=$records; }
         if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],$m['auth_code_email']['route'],submit:'Email code')]; }
         $progress=ManagementProgress::for($d);
         foreach (DomainDecisions::CHANGES as $label=>$setting) {

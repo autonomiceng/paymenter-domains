@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\{AccountPageReads, StaffGrants};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\{CardFee, PricingRule, PricingRules};
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{NextSteps, PriceList, Snapshots, TldFacts, TldTerms};
@@ -110,8 +109,7 @@ final class StaffCatalogue
     {
         $facts=$this->page(collect([$t]))[$t->id]['facts'];
         $safe=$facts&&$facts->fresh($this->clock->now())&&$facts->safeRenewal()&&$facts->supports('renew',1);
-        $dns=$safe&&SiteDnsDefault::serves((string)$t->registrar_key);
-        $sells=fn(string $action):bool=>$safe&&$facts->saleInputs($t->registrar_key,$t->tld,$action,$dns);
+        $sells=fn(string $action):bool=>$safe&&$facts->saleInputs($t->registrar_key,$t->tld,$action);
         return ['register'=>$sells('register')?($facts->terms['register']??[]):[],'transfer'=>$sells('transfer')&&$facts->supports('transfer',1)];
     }
     /** Desired term limit stays saved, including inheritance. Current support only gates availability. */
@@ -119,17 +117,15 @@ final class StaffCatalogue
     {
         Staff::requireView();
         return self::startFor($t,OfferState::decode($t->catalogue_intent),OfferState::decode(Account::where('server_id',$t->server_id)->sole()->catalogue_defaults),
-            OfferState::facts($t->catalogue_facts),$this->clock->now(),DB::table('domains_sales_policies')->where('tld',$t->tld)->first(),
-            SiteDnsDefault::serves((string)$t->registrar_key));
+            OfferState::facts($t->catalogue_facts),$this->clock->now(),DB::table('domains_sales_policies')->where('tld',$t->tld)->first());
     }
-    /** $nameservers is SiteDnsDefault::serves for the TLD's registrar, read once per page. */
-    public static function startFor(Tld $t,array $raw,array $d,?Facts $facts,\DateTimeImmutable $now,?object $policy,bool $nameservers): array
+    public static function startFor(Tld $t,array $raw,array $d,?Facts $facts,\DateTimeImmutable $now,?object $policy): array
     {
         $years=(int)($raw['longest']??$d['defaultLongest']??1);
         $actions=self::startActions($t,$raw,$d,$policy);
         return ['years'=>$years,'actions'=>$actions,'checking'=>!$facts||!$facts->fresh($now),
             'block'=>$actions===[]?null:OfferTerms::termsBlock($facts,(string)$t->registrar_key,$t->tld,
-                in_array('register',$actions,true),$years,in_array('transfer',$actions,true),$now,$nameservers)];
+                in_array('register',$actions,true),$years,in_array('transfer',$actions,true),$now)];
     }
     /** Resume the selected seller's actions with its independent transfer restrictions. */
     public static function startActions(Tld $t,array $raw,array $d,?object $policy): array

@@ -43,9 +43,9 @@ final class Capabilities
     public function requireOrder(AccountBinding $b, string $name, string $action, int $years, ?Tld $locked = null, array $nameservers = []): array
     {
         $f = $this->requireRenewal($b, $name, $locked);
-        if (!$f->supports($action, $years) || !$f->saleInputs($b->registrarKey, $name, $action, true)) { throw new \DomainException('Order capability unavailable.'); }
+        if (!$f->supports($action, $years) || !$f->saleInputs($b->registrarKey, $name, $action)) { throw new \DomainException('Order capability unavailable.'); }
         // The owner can add nameservers to a held order, so this hold names the missing input instead of refusing the order.
-        if (!$f->saleInputs($b->registrarKey, $name, $action, $nameservers !== [])) { throw new WriteHeld('nameservers_required'); }
+        if ($f->requiresNameservers && $action === 'register' && $nameservers === []) { throw new WriteHeld('nameservers_required'); }
         return $f->terms[$action];
     }
     /** Bounded local scan, including unsold holdings. No acceptance-ending fallback or provider factory. */

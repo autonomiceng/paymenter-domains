@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistryInputs;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Edit, Facts, Intent, OfferState};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
@@ -48,30 +47,27 @@ final class OfferTerms
             : $sell && (!$selected || (bool) $policy->register_enabled);
         $facts = OfferState::facts($t->catalogue_facts);
         $registrar = $edit->binding()->registrarKey;
-        return self::termsBlock($facts, $registrar, $t->tld, $register, $longest, $transfer, $now, SiteDnsDefault::serves($registrar)) === null
+        return self::termsBlock($facts, $registrar, $t->tld, $register, $longest, $transfer, $now) === null
             ? null : self::WIDENING_REQUIRED;
     }
 
-    /** The registrar requirement behind 'unsupported_facts', in plain words: the first one that blocks the sale.
-     * A stated nameserver requirement blocks only while no site default can be sent, so it is named after the others. */
+    /** The registrar requirement behind 'unsupported_facts', in plain words: the first one that blocks the sale. */
     public static function unsupportedCause(?Facts $facts, string $registrarKey, string $tld): string
     {
         return match (true) {
-            $facts === null => TldFacts::UNSUPPORTED[4],
+            $facts === null => TldFacts::UNSUPPORTED[3],
             !RegistryInputs::supported($registrarKey, $tld, $facts->registryFields) => TldFacts::UNSUPPORTED[0],
-            $facts->autoRenewOnly === true => TldFacts::UNSUPPORTED[2],
-            $facts->renewalSafe !== true => TldFacts::UNSUPPORTED[3],
-            // Name a requirement only when the registrar stated it; an unknown flag falls to the general words.
-            $facts->requiresNameservers === true => TldFacts::UNSUPPORTED[1],
-            default => TldFacts::UNSUPPORTED[4],
+            $facts->autoRenewOnly === true => TldFacts::UNSUPPORTED[1],
+            $facts->renewalSafe !== true => TldFacts::UNSUPPORTED[2],
+            default => TldFacts::UNSUPPORTED[3],
         };
     }
 
-    /** Staff may record intent while terms await refresh. $nameservers is SiteDnsDefault::serves for this registrar. */
-    public static function termsBlock(?Facts $facts, string $registrarKey, string $tld, bool $register, int $longest, bool $transfer, \DateTimeImmutable $now, bool $nameservers): ?string
+    /** Staff may record intent while terms await refresh. */
+    public static function termsBlock(?Facts $facts, string $registrarKey, string $tld, bool $register, int $longest, bool $transfer, \DateTimeImmutable $now): ?string
     {
         if (!$facts || !$facts->fresh($now)) { return null; }
-        if (!$facts->safeRenewal() || !$facts->saleInputs($registrarKey, $tld, $register ? 'register' : 'transfer', $nameservers)) { return 'unsupported_facts'; }
+        if (!$facts->safeRenewal() || !$facts->saleInputs($registrarKey, $tld, $register ? 'register' : 'transfer')) { return 'unsupported_facts'; }
         if (!$facts->supports('renew', 1)
             || $register && !array_filter($facts->terms['register'] ?? [], static fn ($term) => $term <= $longest)
             || $transfer && !$facts->supports('transfer', 1)) { return 'unsupported_term'; }

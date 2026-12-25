@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueFreshness, Context, Decision, Evaluator, OfferState, Query, Retail, Revision, StaffCatalogue, TermSupport};
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\NativeCatalogue;
 
@@ -95,10 +94,7 @@ final class OfferReader
         }
         $retail = $tlds->map(static fn ($t) => $native[$t->id]);
         $freshness = $display ? CatalogueFreshness::readable() : CatalogueFreshness::current($lock);
-        // One site nameserver read per registrar, not per ending.
-        $dns = [];
-        foreach ($bindings as $binding) { $dns[$binding->registrarKey] ??= SiteDnsDefault::serves($binding->registrarKey); }
-        if ($display) { return $this->displayRows($queries, $servers, $accounts, $defaults, $policies, $tlds, $prices, $retail, $context, $freshness, $dns, $project); }
+        if ($display) { return $this->displayRows($queries, $servers, $accounts, $defaults, $policies, $tlds, $prices, $retail, $context, $freshness, $project); }
         $result = []; $evaluator = new Evaluator; $now = $this->clock->now();
         foreach ($queries as $i => $query) {
             $binding = $query->binding; $d = $defaults[$binding->serverId]; $batch = [];
@@ -115,7 +111,7 @@ final class OfferReader
                     $decision = new Decision($name, $query->action, $query->term, false, null,
                         new Revision(0, $d['_revision'] ?? 0, (int) ($policy?->revision ?? 0)), 'unavailable');
                 } else {
-                    $snapshot = OfferState::snapshot($binding, $tld, $d, $policy, $rows, $retail[$key], $readiness[$i], freshness: $freshness, nameservers: $dns[$binding->registrarKey]);
+                    $snapshot = OfferState::snapshot($binding, $tld, $d, $policy, $rows, $retail[$key], $readiness[$i], freshness: $freshness);
                     $decision = $evaluator->evaluate($snapshot, $query, $context, $now);
                 }
                 $price = $rows->first(static fn ($p) => $p->action === $query->action && (int) $p->term === $query->term && $p->currency === $query->currency);
@@ -126,7 +122,7 @@ final class OfferReader
         return $result;
     }
 
-    private function displayRows(array $queries, $servers, $accounts, array $defaults, $policies, $tlds, $prices, $retail, Context $context, ?CatalogueFreshness $freshness, array $dns, ?\Closure $project): array
+    private function displayRows(array $queries, $servers, $accounts, array $defaults, $policies, $tlds, $prices, $retail, Context $context, ?CatalogueFreshness $freshness, ?\Closure $project): array
     {
         $result = []; $ready = []; $evaluator = new Evaluator; $now = $this->clock->now();
         foreach ($queries as $query) {
@@ -145,7 +141,7 @@ final class OfferReader
                         $key = $id.':'.$action;
                         $ready[$key] ??= $servers[$id]->enabled && $servers[$id]->extension === 'Domains'
                             && ($this->ready)($b, $servers[$id], $accounts[$id], $seed, $context);
-                        $snapshot = $snapshots[(int) $ready[$key]] ??= OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $retail[$id.':'.$name], $ready[$key], freshness: $freshness, nameservers: $dns[$b->registrarKey]);
+                        $snapshot = $snapshots[(int) $ready[$key]] ??= OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $retail[$id.':'.$name], $ready[$key], freshness: $freshness);
                         foreach ($context === Context::Public ? TermSupport::saleYears($action) : TermSupport::publicYears($action) as $term) {
                             // load() authorized this query's binding and context once; per-term reads add no new grant.
                             $q = new Query($b, [$name], $action, $term);

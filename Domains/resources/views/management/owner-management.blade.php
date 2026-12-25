@@ -26,6 +26,8 @@
     // The names we know from reads (RecordFamilies::read). While changes are paused they are all this row has.
     $lastRead = $section['family']['hosts'] ?? [];
     $servers = $cap === 'nameservers' ? (($section['current'] ?? []) ?: $lastRead) : [];
+    // The owner we saved can be older than the registrar's, so a paused row names only the registrant last read.
+    $registrant = ($section['family_only'] ?? false) ? $section['family']['owner'] ?? null : $domain->owner;
     // Glue with its addresses: the saved list, else what the last registrar read confirmed.
     $glue = $cap === 'glue' ? array_column($records ?? [], 'ip', 'host') ?: (($section['family']['known_glue'] ?? []) ?: array_fill_keys($lastRead, null)) : [];
     $state = $section['state'] ?? null;
@@ -120,7 +122,7 @@
 @if (!$initial)<span class="domains-row__v"><span class="domains-panel-st" data-domains-tone="warn">Couldn’t read nameservers</span></span>
 <span class="domains-row__a">@include('domains::partials.contact-support', ['supportLabel' => \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('#')['label']])</span>
 @elseif ($familyState !== 'unknown')<span class="domains-row__v">{{ $value::state($st::Checking, $customer) }}</span>@endif
-@elseif (!$display && !$glue && !$servers && !($cap === 'contacts' && $domain->owner) && ($section['family_only'] ?? false) && !($section['progress']['pending'] ?? false))
+@elseif (!$display && !$glue && !$servers && !($cap === 'contacts' && $registrant) && ($section['family_only'] ?? false) && !($section['progress']['pending'] ?? false))
 <span class="domains-row__v">@include('domains::management.record-family-status',['family'=>$section['family'],'asValue'=>true])</span>
 @elseif ($section['progress']['pending'] ?? false)
 <span class="domains-row__v">
@@ -151,7 +153,7 @@
 @elseif ($cap === 'lock' || $cap === 'privacy')
 <span class="domains-row__v">@if ($state === null)@if ($initial){{ $value::state($st::Checking, $customer) }}@else <x-domains::customer.unread :cause="$waits" />@endif@else{{ $value::plain($state ? $plain::On : $plain::Off) }}@endif@if ($state === false && isset($section['transferOutDate'])) <span class="domains-sub">You can transfer out from {{ $section['transferOutDate'] }}.</span>@endif</span>
 @elseif ($cap === 'contacts')
-<span class="domains-row__v">@if ($domain->owner){{ $domain->owner['name'] }} <span class="domains-sub">{{ $domain->owner['email'] }}</span>@elseif ($initial){{ $value::state($st::Checking, $customer) }}@else {{ $value::state($st::NotSet, $customer) }}@endif</span>
+<span class="domains-row__v">@if ($registrant){{ $registrant['name'] }} <span class="domains-sub">{{ $registrant['email'] }}</span>@elseif ($initial){{ $value::state($st::Checking, $customer) }}@else {{ $value::state($st::NotSet, $customer) }}@endif</span>
 @elseif ($cap === 'auth_code_email')
 <span class="domains-row__v"><span class="domains-card__v">{{ $section['recipient'] }}</span>@if ($section['progress']['accepted'] ?? false) <span class="domains-sub" role="status">{{ $section['progress']['text'] }}</span>@endif @if (isset($section['progress']['again'])) <span class="domains-sub">{{ \Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress::EMAIL_AGAIN }}@include('domains::partials.moment', ['at' => $section['progress']['again']]).</span>@endif </span>
 @endif
@@ -166,7 +168,8 @@
     // The ready sets beside Custom: the site's, and this registrar's own when it has any. The set whose hosts the form holds is chosen, else the one in use.
     $sets = array_filter(['site' => $section['defaultServers'] ?? [], 'registrar' => $section['own'] ?? []]); $inUse = $section['inUse'] ?? null; $dns = $domain->management['dns'] ?? []; $idle = $dns['idle'] ?? null;
     $typed = $failed === $section['url'] && is_string(old('nameservers')) ? old('nameservers') : $nsValue;
-    $chosen = array_search(preg_split('/\R/', trim($typed), -1, PREG_SPLIT_NO_EMPTY), $sets) ?: ($typed === implode("\n", $currentServers) && isset($sets[$inUse]) ? $inUse : 'custom');
+    $asked = $failed === $section['url'] ? null : request()->query('set'); // the set a link asked for (dns-places)
+    $chosen = in_array($asked, array_keys($sets), true) ? $asked : (array_search(preg_split('/\R/', trim($typed), -1, PREG_SPLIT_NO_EMPTY), $sets) ?: ($typed === implode("\n", $currentServers) && isset($sets[$inUse]) ? $inUse : 'custom'));
 @endphp
 @component('domains::management.owner-edit', ['id' => $cap, 'title' => 'Edit nameservers', 'open' => $editOpen, 'cancel' => $show, 'buttons' => true, 'headerClose' => true])
 <form method="POST" action="{{ $section['url'] }}" class="domains-owner-form" data-confirm data-nameservers-max="{{ $section['max'] }}" @if ($section['letterEnding'] ?? false) data-nameservers-letter-ending="1" @endif data-sets="{{ json_encode($sets) }}" data-in-use="{{ $inUse }}">

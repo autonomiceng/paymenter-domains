@@ -8,10 +8,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\AccountPageReads;
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementNameservers,ManagementProgress};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementNameservers,ManagementProgress,OwnerNameservers};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsRecord,SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Profiles,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\DepartureChecks;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{
     ObservationProjection, ObservationRecords, ReadProjection,
@@ -38,6 +39,8 @@ final class RecordFamilies
         foreach($facts['rows'] as $family){$key=$family['kind'];
             $section=$management[$key]??['label'=>$family['label'],'actions'=>[],'url'=>null,'family_only'=>true];
             $section['family']=$family;$had[$key]=$section['actions'];
+            // Contacts that cannot change now show the registrant last read, whatever was asked before. A running change keeps its own line.
+            if ($key==='contacts'&&!$section['actions']&&!isset($section['waiting'])&&!($section['progress']['pending']??false)) { $section['family_only']=true; }
             if ($key==='dns'&&$idle) { $section['idle']=$idle; }
             if ($key==='dns'&&isset($section['records'])&&self::srvUnread($facts['registrar_key'],$management['srv']['records']??null)) { $section['partial']=true; }
             // A failed recheck can leave only the last confirmed DNS list for the owner to copy.
@@ -145,9 +148,9 @@ final class RecordFamilies
             ->whereIn('status',[Service::STATUS_ACTIVE,Service::STATUS_SUSPENDED])->orderBy('status')
             ->withExists(['product as has_server'=>fn($q)=>$q->whereNotNull('server_id')])->orderByDesc('has_server')->first());
     }
-    /** Whether the customer has hosting on a server for this name that has not ended, so new DNS starts with us (NewDomainDns). */
+    /** Whether the customer has active hosting on a server for this name, so new DNS starts with us (NewDomainDns). An unpaid order has no DNS zone yet and may never get one. */
     public static function hosted(int $user,string $domain): bool
-    { return self::services($user,$domain)->where('status','!=',Service::STATUS_CANCELLED)->whereHas('product',fn($q)=>$q->whereNotNull('server_id'))->exists(); }
+    { return self::services($user,$domain)->where('status',Service::STATUS_ACTIVE)->whereHas('product',fn($q)=>$q->whereNotNull('server_id'))->exists(); }
     private static function services(?int $user,string $domain): Builder
     {
         return Service::where('user_id',$user)->whereHas('product',fn($q)=>$q->whereNull('server_id')->orWhereNotIn('server_id',Account::select('server_id')))
@@ -172,6 +175,7 @@ final class RecordFamilies
         return array_map(static fn(array $place):array=>$place+['actions'=>$place['key']==='registrar','under'=>match($place['key']){'ours'=>($row['suspended']??false)?self::SUSPENDED:null,'registrar'=>$under??($place['in_use']?$row['counted']:null),default=>null}],$row['places']??[]);
     }
     /** Where the customer manages the hosting's DNS: the server's own button, named Control panel, or the service itself while it is suspended. Function buttons must run on the service page.
+     * A server that can open its panel signed in gives sign_in, where a form posts; url is then the panel's login page.
      * Staff who may open the service get the same button (ViewDomain), and their own page for the service where the customer gets it. */
     public static function panel(Service $hosting): ?array
     {
@@ -183,7 +187,7 @@ final class RecordFamilies
                 if (($action['type']??null)==='button'
                     && is_string($action['url']??null) && trim($action['url'])!==''
                     && is_string($action['label']??null) && trim($action['label'])!=='') {
-                    return ['label'=>'Control panel','external'=>true]+array_intersect_key($action,['url'=>true,'target'=>true]);
+                    return ['label'=>'Control panel','external'=>true]+(filled($action['sign_in']??null)?['sign_in'=>url()->query($action['sign_in'],['page'=>'dns'])]:[])+array_intersect_key($action,['url'=>true,'target'=>true]);
                 }
             }
         } catch (\Throwable $error) { UnexpectedError::log($error,'hosting actions',$hosting->id); }
@@ -252,11 +256,12 @@ final class RecordFamilies
                 $note=$kind==='dns'&&$outside&&in_array($host,[null,'registrar'],true)?'Ask your DNS host for these records.':'';
                 $rows[]=['read_stopped'=>$stopped,...array_intersect_key($status,array_flip(['next_read','read_checking','read_cause','records_paused'])),'initial_read_pending'=>$initial,'read_failed'=>$failed,'count'=>$count,'kind'=>$kind,'label'=>$label,'state'=>$state,'value'=>ucfirst($state),'at'=>$f['at'],'last_good_at'=>$f['last_good_at'],
                     'confirmed'=>$confirmed[$kind]??null,'counted'=>$counted,
-                    ...($kind==='dns'?['host'=>$host,'moving'=>$moving,'places'=>$moving?[]:self::places($host,self::serves($hosting),ManagementNameservers::registrar($d)),'hosting'=>$hosting?->id,'suspended'=>$hosting?->status===Service::STATUS_SUSPENDED,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),'note'=>$note];
+                    ...($kind==='dns'?['host'=>$host,'switch'=>$host==='registrar'&&self::serves($hosting)&&OwnerNameservers::takes($d,SiteDnsDefault::profile()?->nameservers??[]),'moving'=>$moving,'places'=>$moving?[]:self::places($host,self::serves($hosting),ManagementNameservers::registrar($d)),'hosting'=>$hosting?->id,'suspended'=>$hosting?->status===Service::STATUS_SUSPENDED,'srv'=>count($confirmed['srv']['value']??[]),'partial'=>self::srvUnread($d->registrar_key,$confirmed['srv']['value']??null)]:[]),'note'=>$note];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';}
                 // The names we can stand behind: the nameservers that answer, or a full read's.
                 if($kind==='glue'){ $rows[$index]['hosts']=$state==='complete'?array_keys($f['records']??[]):[]; }
+                if($kind==='contacts'){ $rows[$index]['owner']=$state==='complete'?OwnedDomains::owner($f['facts']['contacts']??[]):null; }
                 if($kind==='nameservers'){ $rows[$index]['hosts']=$observed||$state==='complete'?$f['facts']['nameservers']??[]:[]; }
                 if($limited){
                     $rows[$index]+=['limited'=>true,'known_glue'=>$f['records']];

@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Execution\{AcquisitionSetu
 $nativeSuccessful=false;
 $account=Account::where('server_id',$binding->serverId)->sole();
 $enom=$binding->registrarKey==='enom';
-$host=static fn(string $name,string $status='pending',?App\Models\User $owner=null):string=>commerceHostedName($owner??$user,$name,$status);
+$host=static fn(string $name,string $status='active',?App\Models\User $owner=null):string=>commerceHostedName($owner??$user,$name,$status);
 $place=static fn(string $name)=>$enom?$new($name):$nsNew($name);
 $template=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Registration nameservers','enabled'=>true,
     'nameservers'=>['ns1.provider.example','ns2.provider.example'],
@@ -45,10 +45,10 @@ $purchaseWire=[];$captureExchange=static function($origin,$command,$parameters,$
 };
 $makeEngine($binding,$captureExchange);
 $name=$binding->registrarKey==='enom'?'template-default.example.com':placeholderComFixtureName('template-default-placeholder.com');
-// A domain alone starts where its owner can edit records: the registrar's own nameservers. Hosting that ended, or another customer's, changes nothing.
+// A domain alone starts where its owner can edit records: the registrar's own nameservers. Hosting that was never paid for, is suspended or ended, or is another customer's, changes nothing.
 $own=$enom?[]:\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of('namesilo')->nameservers;$registrarOwn=['source'=>'registrar'];
 $fixtureName=static fn(string $case)=>$enom?$case.'.example.com':placeholderComFixtureName($case.'-placeholder.com');
-$alone=$place($host($host($fixtureName('template-alone'),'cancelled'),'active',commerceUser()));
+$alone=$place($host(array_reduce(['pending','suspended','cancelled'],$host,$fixtureName('template-alone')),'active',commerceUser()));
 same([$own,$registrarOwn],[$alone->payload['nameservers']??null,$alone->payload['nameservers_origin']??null],'A domain alone freezes the registrar\'s own nameservers');
 if($enom){$registration->mode='defaultdns';}
 $registration->query=\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($alone,$alone->domain);$engine->execute($alone->id);
@@ -61,7 +61,7 @@ $hosting=App\Models\Product::firstWhere('slug','hosting');$cart->items()->create
 readyCheckout($cart,$admission);
 same($template->nameservers,\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$both)->sole()->operations()->sole()->payload['nameservers'],'A domain with hosting on the same order freezes the site template');
 $op=$place($host($name));
-same($template->nameservers,$op->payload['nameservers'],'A domain the customer has hosting for freezes the site template');
+same($template->nameservers,$op->payload['nameservers'],'A domain the customer has active hosting for freezes the site template');
 $origin=['source'=>'site_default','profile_id'=>(int)$template->id,'profile_revision'=>(int)$template->fresh()->revision];
 same($origin,$op->payload['nameservers_origin']??null,'Checkout retains inherited nameserver provenance for both registrars');
 $registration->query=\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationClaims::query($op,$op->domain);

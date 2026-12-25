@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader};
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\SettingsActions;
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Accounts\AccountBindings, Dispatch\Accounts};
 use Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\{OfferPublication,OfferReader};
@@ -142,12 +141,9 @@ final class TldRegistrar
     private static function termsReason(Account $account,?Tld $row,?Facts $facts,\DateTimeImmutable $now,bool $register,bool $transfer): ?string
     {
         if(!$row||!$facts){return null;}
-        $ending=$row->tld;$registrar=(string)$account->registrar_key;$dns=SiteDnsDefault::serves($registrar);
-        $cause=static function()use($facts,$registrar,$ending):string {
-            $reason=TldFacts::unmet(OfferTerms::unsupportedCause($facts,$registrar,$ending));
-            return $reason.' for .'.$ending.'.'.(TldFacts::needsNameservers($reason)?' '.TldFacts::fixText($reason):'');
-        };
-        $base=OfferTerms::termsBlock($facts,$registrar,$ending,false,1,false,$now,$dns);
+        $ending=$row->tld;$registrar=(string)$account->registrar_key;
+        $cause=static fn():string=>TldFacts::unmet(OfferTerms::unsupportedCause($facts,$registrar,$ending)).' for .'.$ending.'.';
+        $base=OfferTerms::termsBlock($facts,$registrar,$ending,false,1,false,$now);
         if($base==='unsupported_facts'){return $cause();}
         if($base==='unsupported_term'){return 'This registrar does not offer annual renewals for .'.$ending.'.';}
         if(!$facts->fresh($now)){return null;}
@@ -156,10 +152,10 @@ final class TldRegistrar
             $defaults=OfferState::decode($account->catalogue_defaults);
         }catch(\Throwable){return "Saved sales settings can't be read for .".$ending.'.';}
         $longest=(int)($intent['longest']??$defaults['defaultLongest']??1);
-        if(($register||!$transfer)&&($block=OfferTerms::termsBlock($facts,$registrar,$ending,true,$longest,false,$now,$dns))!==null){
+        if(($register||!$transfer)&&($block=OfferTerms::termsBlock($facts,$registrar,$ending,true,$longest,false,$now))!==null){
             return $block==='unsupported_facts'?$cause():'This registrar has no registration term within the saved limit for .'.$ending.'.';
         }
-        if($transfer&&OfferTerms::termsBlock($facts,$registrar,$ending,false,$longest,true,$now,$dns)!==null){
+        if($transfer&&OfferTerms::termsBlock($facts,$registrar,$ending,false,$longest,true,$now)!==null){
             return self::transferRefusal($ending);
         }
         return null;

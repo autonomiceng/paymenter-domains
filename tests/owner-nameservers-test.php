@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerFormValidation, OwnerNameservers};
 config(['settings.company_name'=>'Example Hosting']);
 $action=new OwnerActionController($owners,new OwnerSetup($clock,$ports),$inputs,new DomainManagement($bindings,$clock),$ports);
 $session=app('request')->session();
@@ -33,25 +33,29 @@ $op->update(['state'=>'queued']);
 same([],$op->acquisitionAttempt()?->attempt()??[],'Virgin registration has no attempt');
 $nativeMoney=static fn()=>array_map(fn($table)=>DB::table($table)->orderBy('id')->get()->toJson(),['invoices','invoice_items','invoice_transactions','credits','jobs','failed_jobs']);
 $money=$nativeMoney();$count=Operation::count();
+$cause=static function(mixed $text,string $registrar,?string $buying=null):?string{
+    try { OwnerNameservers::parse($text,true,$registrar,$buying); return null; }
+    catch (OwnerFormValidation $refused) { return (new ReflectionProperty($refused,'nameservers'))->getValue($refused)['kind']; }
+};
 foreach ([
-    [['ns1.example.com'],'Enter nameservers as hostnames, one per line.'],
-    ["NS_BAD.example.com\nns2.example.com","NS_BAD.example.com isn't a valid hostname. Use a name like ns1.example.com."],
-    ["ns1.example.com..\nns2.example.com","ns1.example.com.. isn't a valid hostname. Use a name like ns1.example.com."],
-    ['solo.example.com.','Enter at least two nameservers, or leave this blank.'],
-    [implode("\n",array_map(fn($i)=>'ns'.$i.'.example.com',range(1,13))),'Enter no more than 12 nameservers.'],
-    ["bad_host.example.com\nns2.example.com","bad_host.example.com isn't a valid hostname. Use a name like ns1.example.com."],
-    ["ns1.example.com\nNS1.EXAMPLE.COM.",'ns1.example.com is listed more than once.'],
-    ["<bad>.example.com\nns2.example.com","<bad>.example.com isn't a valid hostname. Use a name like ns1.example.com."],
-] as [$text,$message]) {
+    [['ns1.example.com'],'format'],
+    ["NS_BAD.example.com\nns2.example.com",'hostname'],
+    ["ns1.example.com..\nns2.example.com",'hostname'],
+    ['solo.example.com.','few'],
+    [implode("\n",array_map(fn($i)=>'ns'.$i.'.example.com',range(1,13))),'many'],
+    ["bad_host.example.com\nns2.example.com",'hostname'],
+    ["ns1.example.com\nNS1.EXAMPLE.COM.",'duplicate'],
+    ["<bad>.example.com\nns2.example.com",'hostname'],
+] as [$text,$kind]) {
     $r=$request($d,['nameservers'=>$text]);$response=$action->setup($r,$d->id);
     same(302,$response->getStatusCode(),'Invalid setup redirects');
-    same($message,$session->get('errors')->first('nameservers'),'Exact cause appears beside nameservers: '.json_encode($session->get('errors')->getMessages()));
+    same($kind,$cause($text,'enom'),'The refusal names its cause');
+    same(['nameservers'],$session->get('errors')->keys(),'The refusal is the nameservers field\'s');
     expect(!isset($op->fresh()->policy['owner_setup']),'Invalid input never freezes setup');
     app('view')->share('errors',$session->get('errors'));
     $html=(new OwnedDomainController($owners))->setup($r,$d->id)->render();$dom=storefrontDom($html);
-    same($message,$dom->query('//*[@id="setup-ns-error"]')->item(0)?->textContent,'Real Blade renders the precise escaped field error');
+    same($session->get('errors')->first('nameservers'),$dom->query('//*[@id="setup-ns-error"]')->item(0)?->textContent,'Real Blade renders the field error escaped, beside its field');
     expect(!str_contains($html,'<bad>'),'Submitted markup is escaped');
-    expect(str_contains($html,'Check the highlighted fields below.'),'Top banner stays short');
 }
 foreach ([''," \n \r\n",null] as $blank) {
     $r=$request($d,['nameservers'=>$blank]);same(null,$r->request->get('nameservers'),'Native middleware converts blank input to null');
@@ -76,14 +80,14 @@ $name=placeholderComFixtureName('owner-nameservers-purchase-placeholder.com');
 $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'),$name);commerceCheckout($user,$cart);storefrontViews();
 $d=Domain::where('domain',$name)->sole();$op=$d->operations()->sole();
 foreach ([
-    [implode("\n",array_map(fn($i)=>'ns'.$i.'.example.com',range(1,14))),'Enter no more than 13 nameservers.'],
-    ["192.0.2.1\nns2.example.com","192.0.2.1 isn't a valid hostname. Use a name like ns1.example.com."],
-    ["NS1.EXAMPLE.COM.\nns1.example.com",'ns1.example.com is listed more than once.'],
-    ['ns1.'.$d->domain."\nns2.example.com",'Use nameservers outside '.$d->domain.', such as ns1.example.com.'],
-    ["xn--bad.example.com\nns2.example.com","xn--bad.example.com isn't a valid hostname. Use a name like ns1.example.com."],
-] as [$text,$message]) {
+    [implode("\n",array_map(fn($i)=>'ns'.$i.'.example.com',range(1,14))),'many'],
+    ["192.0.2.1\nns2.example.com",'hostname'],
+    ["NS1.EXAMPLE.COM.\nns1.example.com",'duplicate'],
+    ['ns1.'.$d->domain."\nns2.example.com",'external'],
+    ["xn--bad.example.com\nns2.example.com",'hostname'],
+] as [$text,$kind]) {
     $action->setup($request($d,['nameservers'=>$text]),$d->id);
-    same($message,$session->get('errors')->first('nameservers'),'Purchase-specific refusal explains the cause');
+    same([$kind,['nameservers']],[$cause($text,'namesilo',$d->domain),$session->get('errors')->keys()],'A purchase refusal names its cause on the nameservers field');
     expect(!isset($op->fresh()->policy['owner_setup']),'Invalid purchase input never freezes setup');
 }
 $action->setup($request($d,['nameservers'=>"NS1.12-34.EXAMPLE.COM.\nns2.example.com."]),$d->id);

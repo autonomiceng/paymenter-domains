@@ -96,11 +96,14 @@ $left=$render($g=$domain(['departureSuspected'=>true,'management'=>$management([
 expect(str_contains($glue['text'],'ns1.'.$name)&&str_contains($glue['text'],'192.0.2.10'),'The saved glue host and its address show while a departure is checked');
 same([[],null,true,false],[$glue['links'],$glue['opens'],$glue['blocked'],str_contains($left,'/manage/glue_')],'Nothing there can change it');
 // While changes are paused the last read is all the page has: it names what it knows, counts what it can only count, and leaves no row blank.
-$held=static fn(array $hosts,?array $owner):array=>$read(\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($domain(['registrar'=>'Enom','management'=>[],'changesUnavailable'=>true,'owner'=>$owner]),['registrar_key'=>'enom','notice'=>null,'last_complete_at'=>null,'current_read'=>true,'settings'=>[],'families'=>['glue'=>[]],
-    'rows'=>[['kind'=>'nameservers','label'=>'Nameservers','state'=>'complete','count'=>2,'counted'=>'2 nameservers','hosts'=>$hosts],['kind'=>'contacts','label'=>'Contacts','state'=>'complete','count'=>4,'counted'=>'4 contacts'],['kind'=>'glue','label'=>'Glue records','state'=>'complete','count'=>1,'counted'=>'1 record','hosts'=>['ns1.'.$name]]]]));
+// An old contact request keeps its section on the page and changes none of that.
+foreach(['no request'=>[],'an old contact request'=>['contacts'=>['label'=>'Contacts','actions'=>[],'url'=>'/domains/1/manage/contacts','progress'=>null]]]as$case=>$kept){
+$held=static fn(array $hosts,?array $registrant):array=>$read(\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::owner($domain(['registrar'=>'Enom','management'=>$kept,'changesUnavailable'=>true,'owner'=>['name'=>'Earlier Owner','email'=>'earlier@example.com']]),['registrar_key'=>'enom','notice'=>null,'last_complete_at'=>null,'current_read'=>true,'settings'=>[],'families'=>['glue'=>[]],
+    'rows'=>[['kind'=>'nameservers','label'=>'Nameservers','state'=>'complete','count'=>2,'counted'=>'2 nameservers','hosts'=>$hosts],['kind'=>'contacts','label'=>'Contacts','state'=>'complete','count'=>4,'counted'=>'4 contacts','owner'=>$registrant],['kind'=>'glue','label'=>'Glue records','state'=>'complete','count'=>1,'counted'=>'1 record','hosts'=>['ns1.'.$name]]]]));
 $rows=$held(['ns1.host.example','ns2.host.example'],['name'=>'Jane Doe','email'=>'jane@example.com']);
-same([true,true,true],[str_contains($rows['nameservers']['text'],'ns1.host.example ns2.host.example'),str_contains($rows['contacts']['text'],'Jane Doe'),str_contains($rows['glue']['text'],'ns1.'.$name)],'Paused changes: known names show');
-same([[2],[4]],[($rows=$held([],null))['nameservers']['counts'],$rows['contacts']['counts']],'Paused changes: a count shows when it is all we know');
+same([true,true,false,true],[str_contains($rows['nameservers']['text'],'ns1.host.example ns2.host.example'),str_contains($rows['contacts']['text'],'Jane Doe'),str_contains($rows['contacts']['text'],'Earlier'),str_contains($rows['glue']['text'],'ns1.'.$name)],'Paused changes, '.$case.': the names last read show, not the owner we saved before');
+same([[2],[4]],[($rows=$held([],null))['nameservers']['counts'],$rows['contacts']['counts']],'Paused changes, '.$case.': a count shows when it is all we know');
+}
 same(\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->value,$read($domain(['departureSuspected'=>true,'management'=>$management(['nameservers'=>['current'=>null]])]))['nameservers']['state'],'A departure check with no nameservers read says so');
 // An unread family can still have saved values. Hiding empty rows must retain those values, without granting edits.
 $unreadRow=static function(string $cap,array $values=[])use($domain):?array{
@@ -176,7 +179,7 @@ foreach([
     'another provider'=>[$elsewhere('other'),null,[['other',true,[]],$unused]],
     'another provider beside active hosting'=>[$elsewhere('other',true,$panel),null,[['other',true,[]],['ours',false,['/panel']],$unused]],
     'the registrar'=>[['family'=>['kind'=>'dns','state'=>'complete','host'=>'registrar','places'=>$families::places('registrar',false,'Enom')]],'dns',[['registrar',true,['/domains/1/manage/dns']]]],
-    'the registrar beside active hosting'=>[$panel+['family'=>['kind'=>'dns','state'=>'complete','host'=>'registrar','places'=>$families::places('registrar',true,'Enom')]],'dns',[['registrar',true,['/domains/1/manage/dns']],['ours',false,['/panel']]]],
+    'the registrar beside active hosting'=>[$panel+['family'=>['kind'=>'dns','state'=>'complete','host'=>'registrar','switch'=>true,'places'=>$families::places('registrar',true,'Enom')]],'dns',[['registrar',true,['/domains/1/manage/dns']],['ours',false,['/domains/1?edit=nameservers&set=site#edit-nameservers','/panel']]]],
     'a page without a registrar read'=>[[],'dns',[['registrar',true,['/domains/1/manage/dns']]]],
 ]as$case=>[$dns,$opens,$listed]){
     $have=$management();$have['dns']=isset($dns['label'])?$dns:$dns+$have['dns'];$have['ds']['actions']=[];$dnsRow=$read($domain(['registrar'=>'Enom','management'=>$have]))['dns'];
@@ -201,6 +204,13 @@ $have=$management();$have['dns']=$elsewhere('other');$have['ds']['actions']=[];
 foreach([$management(),$have,array_replace_recursive($have,['dns'=>['family_only'=>false]])] as $was){
     $dnsRow=$read($domain(['registrar'=>'Enom','management'=>array_replace_recursive([...$was,'dns'=>[...$was['dns'],'family'=>['places'=>[],'moving'=>true]+($was['dns']['family']??['kind'=>'dns','state'=>'complete'])]],['nameservers'=>['progress'=>['id'=>9,'pending'=>true,'text'=>'Sending']]])]))['dns'];
     same([null,\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->value,[],[]],[$dnsRow['opens'],$dnsRow['state'],$dnsRow['links'],$dnsRow['places']],'The DNS records row waits for a nameserver change');
+}
+// Hosting added later: our line offers the switch only while nameservers can change, and the editor opens with our set chosen.
+$have=$management(['nameservers'=>['inUse'=>'registrar','own'=>['dns1.registrar.example','dns2.registrar.example']]]);$have['dns']['family']=['kind'=>'dns','state'=>'complete','host'=>'registrar','switch'=>true,'places'=>$families::places('registrar',true,'Enom')];
+$fixed=$have;$fixed['nameservers']['actions']=[];same([['registrar',true,['/domains/1/manage/dns']],['ours',false,[]]],$read($domain(['registrar'=>'Enom','management'=>$fixed]))['dns']['places'],'No switch while nameservers cannot change');
+foreach(['site'=>'site','unknown'=>'registrar'] as $asked=>$chosen){
+    request()->query->replace(['edit'=>'nameservers','set'=>$asked]);$opened=storefrontDom($render($d=$domain(['registrar'=>'Enom','management'=>$have]),$summary($d)));request()->query->replace([]);
+    same([$chosen],array_map(static fn($set)=>$set->value,iterator_to_array($opened->query('//dialog[@id="edit-nameservers"][@open]//input[@name="set"][@checked]/@value'))),'The editor opens on the set asked for: '.$asked);
 }
 // The nameserver editor offers the site's set, this registrar's own and Custom, with the one in use chosen and no link that leaves it. A set that would replace the records in use says what the switch costs: the registrar's counts the records it keeps.
 $own=['dns1.registrar.example','dns2.registrar.example'];

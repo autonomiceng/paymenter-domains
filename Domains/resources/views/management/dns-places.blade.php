@@ -14,6 +14,8 @@
 <span class="domains-row__v">{{ $place['name'] }}
 @if ($staff)@isset($place['under'])<span class="domains-panel-sub" @if ($place['under'] === $families::SUSPENDED) data-domains-tone="warn" @endif>{{ $place['under'] }}</span>@endisset
 @elseif ($place['key'] === 'ours' && ($section['family']['suspended'] ?? false))<span class="domains-sub"><span class="domains-tone-text-warn">{{ $families::SUSPENDED }}</span></span>
+{{-- Hosting that came after the domain: the nameserver editor opens with our set chosen. Never switched for the customer, whose records may be at the registrar. --}}
+@elseif ($place['key'] === 'ours' && ($section['family']['switch'] ?? false) && $sheet->action('nameservers') === 'nameservers' && ($domain->management['nameservers']['defaultServers'] ?? []))<span class="domains-sub"><a class="domains-a" data-dialog-open href="{{ $show }}?edit=nameservers&amp;set=site#edit-nameservers">Use these nameservers</a></span>
 @elseif ($place['key'] === 'registrar' && !$used)@isset($idle['count'])<span class="domains-sub">{{ \Paymenter\Extensions\Servers\Domains\Presentation\DomainSheet::saved($idle['count']) }}</span>@endisset
 @elseif ($place['key'] === 'registrar' && $display)@include('domains::management.record-family-status', ['family' => $display])
 @elseif ($place['key'] === 'registrar' && $records === null && $familyState === 'unknown')
@@ -28,6 +30,7 @@
 @elseif ($place['key'] === 'registrar' && $used && $action === 'dns')<a class="domains-a" href="{{ $section['url'] }}" aria-label="Edit {{ $label }}">Edit</a>
 @elseif ($place['key'] === 'registrar' && !$used && $idle)<a class="domains-a" href="{{ $idle['url'] }}">{{ $idle['edit'] ? ($idle['count'] === 0 ? 'Add' : 'Edit').' at '.$place['name'] : 'View' }}</a>
 @elseif ($place['key'] === 'other')<span class="domains-muted">Edit with your provider</span>
+@elseif ($place['key'] === 'ours' && isset($panel['sign_in']) && ($action === 'hosting' || !$used))<form method="POST" action="{{ $panel['sign_in'] }}" target="_blank">@csrf<button class="domains-a domains-linkbtn">{{ $panel['label'] }}<x-ri-external-link-line class="domains-i" aria-hidden="true" /></button></form>
 @elseif ($place['key'] === 'ours' && $panel && ($action === 'hosting' || !$used))<a class="domains-a" href="{{ $panel['url'] }}" @if (!empty($panel['target'])) target="{{ $panel['target'] }}" @endif @if (($panel['target'] ?? null) === '_blank') rel="noopener noreferrer" @endif>{{ $panel['label'] }}@if ($panel['external'] ?? false)<x-ri-external-link-line class="domains-i" aria-hidden="true" />@endif</a>
 @elseif ($place['key'] === 'ours' && $action === 'support')@include('domains::partials.contact-support', ['supportLabel' => \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('#')['label']])
 @endif

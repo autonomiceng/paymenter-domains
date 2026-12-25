@@ -665,7 +665,7 @@ class ViewDomain extends RecordDetailPage
         }
         $row=DomainRows::row($label,$fact,$side,$label==='Open invoice'?DomainSlots::invoiceLabel($fact):(self::SHOWN[$label]??null))->named($name,$name===null?null:$this->sheet()->action($name));
         if ($this->departureSuspected()) { if (in_array($label,['Nameservers','Contacts'],true)) { return $row->blocked('Paused while we check this domain.'); }
-            // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit and Edit SRV are muted.
+            // Phase B: nothing serves registrar DNS once the registry lists another registrar, so Edit is muted.
             if ($stopped!==null) { return $row->blocked($stopped); } if ($label==='Renewal'&&($this->cachedActions['resume']??null)?->isVisible()) { return $row->blocked('Auto-renew can turn on once this domain is back in our registrar account.'); } }
         if (($this->blocked[$label]??false)) {
             if ($this->heldNotice!==null) { $row->blockedBy($this->heldNotice); } else { $row->blocked((string)$this->edits()['held']); }
@@ -678,7 +678,7 @@ class ViewDomain extends RecordDetailPage
         $hosting=$this->familyState()['hosting']??null;
         if ($hosting===null||($service=Facts::serviceUrl($hosting->id))===null) { return null; }
         $panel=RecordFamilies::panel($hosting);
-        return Sheet::button(($panel['external']??false)?Sheet::link('control_panel',$panel['label'],$panel['url'],true):Sheet::link('view_hosting','View hosting',$service));
+        return Sheet::button(($panel['external']??false)?Sheet::link('control_panel',$panel['label'],$panel['sign_in']??$panel['url'],true)->postToUrl(isset($panel['sign_in']))->extraAttributes(isset($panel['sign_in'])?['formtarget'=>'_blank']:[]):Sheet::link('view_hosting','View hosting',$service));
     }
     private static function complimentaryTerms(Domain $d): array
     {

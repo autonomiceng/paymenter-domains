@@ -201,11 +201,9 @@ final class OfferState
         return new Intent(...$intent);
     }
     /** $native is the published retail of each registration and transfer term, read from the native plan prices
-     * (NativeCatalogue::retail) or, while publishing, the prices about to be projected there.
-     * Batches pass $nameservers (SiteDnsDefault::serves) read once for the account's registrar. */
+     * (NativeCatalogue::retail) or, while publishing, the prices about to be projected there. */
     public static function snapshot(AccountBinding $binding, object $tld, array $defaults, ?object $policy,
-        iterable $prices, array $native, bool $ready, bool $publishing = false, ?\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness $freshness = null,
-        ?bool $nameservers = null): Snapshot
+        iterable $prices, array $native, bool $ready, bool $publishing = false, ?\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueFreshness $freshness = null): Snapshot
     {
         $intent=get_object_vars(self::intent($tld,$defaults));
         $costs = $retail = []; $annual = false;
@@ -232,7 +230,6 @@ final class OfferState
         $facts = self::facts($tld->catalogue_facts);
         return new Snapshot(new FeedObserved($binding, $tld->tld, $costs), $facts, new Intent(...$intent),
             $revision, $publishing ? $revision : $published, $retail, $selected ? $binding : null, $actions,
-            $ready, retainedAnnualRetail: $retained, publishedIntent: $publishedIntent,
-            siteNameservers: $nameservers ?? \Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::serves($binding->registrarKey));
+            $ready, retainedAnnualRetail: $retained, publishedIntent: $publishedIntent);
     }
 }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\{TldFacts, TldRegistrar};
-use Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,OfferState,Projection,Query,StaffCatalogue,StaffCommands,Writer};
@@ -70,27 +69,18 @@ same($other->server_id, $workingSeller['server_id'], 'The other registrar takes 
 same([false, false, null, [1, 1]], [$alternate['money'], $alternate['missing'], $alternate['cause'], $moveCounts()],
     'An unpublished alternate needs no price repair and each account shows the move once');
 same(true, $registrationState()['money'], 'Selecting the alternate publishes the registration price');
-$enomFacts['requiresNameservers'] = true; // No site default nameservers can be sent.
+$enomFacts['autoRenewOnly'] = true;
 DB::table('domains_tlds')->where('id', $t->id)->update(['catalogue_facts'=>OfferState::json($enomFacts)]);
 $disabled = TldRegistrar::choices($t->id, true, false)[$t->server_id]['disabled'];
 commerceReject(fn () => $commands->run($reviewSeller(), ['seller'=>$t->server_id, 'register'=>true, 'transfer'=>false]));
 same([1, 1], $moveCounts(), 'A refused move adds no history');
 same($workingSeller, (array) $policy->sole(), 'Refused change preserves the working registrar and actions');
 same(true, $disabled, 'The restricted registrar cannot be selected for registration');
-$refusal = new DomainException('Explicit verified widening required.');
-$selection = ['seller'=>$t->server_id, 'register'=>true, 'transfer'=>false];
-foreach ([true, false] as $canEditDns) {
-    $actor->role->update(['permissions'=>array_values(array_diff(array_keys(Staff::permissions()), $canEditDns ? [] : [SiteDnsDefault::MANAGE]))]); nextRequest();
-    $fix = SiteDnsDefault::fix($canEditDns);
-    expect(str_contains(TldRegistrar::choices($t->id, true, false)[$t->server_id]['reason'], $fix), 'Registrar choice names the available nameserver template fix');
-    expect(str_contains(TldRegistrar::refusal($refusal, $selection, $t->id), $fix), 'Refused seller change names the available nameserver template fix');
-}
-$actor->role->update(['permissions'=>array_keys(Staff::permissions())]);
 $plan->prices()->where('currency_code', 'USD')->delete();
 $missing = $registrationState();
 expect($missing['missing'] && $missing['cause'] !== null, 'The same gap on the selected registrar needs repair');
-// A newer observation lifts the nameserver hold and allows only transfers.
-$enomFacts['requiresNameservers'] = false;
+// A newer observation lifts the refusal and allows only transfers.
+$enomFacts['autoRenewOnly'] = false;
 $enomFacts['terms']['register'] = [];
 DB::table('domains_tlds')->where('id', $t->id)->update(['catalogue_facts'=>OfferState::json($enomFacts)]);
 $choice = TldRegistrar::choices($t->id, false, true)[$t->server_id];

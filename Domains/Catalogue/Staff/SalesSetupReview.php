@@ -17,8 +17,7 @@ final class SalesSetupReview
     public static function blocked(?string $reason, string $account = 'the registrar account'): string
     {
         if (in_array($reason, TldFacts::UNSUPPORTED, true)) {
-            $cause = TldFacts::unmet($reason);
-            return $cause.'.'.(TldFacts::needsNameservers($cause) ? ' '.TldFacts::fixText($cause) : '');
+            return TldFacts::unmet($reason).'.';
         }
         return match ($reason) {
             OfferPublication::ACCOUNT_OFF => 'This registrar account is off. Turn it on in Servers or choose another account.',

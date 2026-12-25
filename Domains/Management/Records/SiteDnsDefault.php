@@ -9,13 +9,12 @@ use App\Models\User;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Dns\{CompanyLabels, RoutingProfile};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
-/** The nameserver template selected for new registrations. */
+/** The nameserver template selected for new registrations with hosting. */
 final class SiteDnsDefault
 {
     public const KEY=SettingsInventory::SITE_DNS_TEMPLATE;
     public const MANAGE='admin.domains.settings.new_domain_dns';
-    public const NONE='New domains have no nameservers to use. Choose a nameserver template in Domains > Settings.';
-    public const MISSING='Choose a default nameserver template for new domains.';
+    public const MISSING='Choose a nameserver template for new domains with hosting.';
     public const REPLACE='Choose another template in Default nameservers first.';
     public const RETAINED='Can’t be used. Choose another template in Default nameservers.';
     public const ASK='Ask staff who can change the default nameservers.';
@@ -95,15 +94,6 @@ final class SiteDnsDefault
     {
         if($rule=self::rule($nameservers)){throw new \DomainException($rule.' Update this nameserver template or choose another one.');}
     }
-    /** Whether new registrations through this registrar can send the selected template's nameservers. Read once per batch. */
-    public static function serves(string $registrar): bool
-    {
-        $p=self::profile();
-        try{return $p!==null && Offers::purchaseNameservers($registrar,$p->nameservers)!==[];}catch(\InvalidArgumentException){return false;}
-    }
-    /** The staff fix when new registrations have no nameservers they can send. */
-    public static function fix(bool $canEdit): string
-    { return $canEdit?self::NONE:'New domains have no nameservers to use. '.self::ASK; }
     /** Whether every connected registrar accepts these nameservers, so a save would not refuse them. */
     public static function fits(array $nameservers): bool{return self::rule($nameservers)===null;}
     private static function rule(array $nameservers): ?string
