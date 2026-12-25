@@ -51,7 +51,10 @@ final class HistoryWords
         if ($kind === 'departed') { return $facts['reason'] === 'deleted' ? 'Domain deleted' : 'Domain transferred away'; }
         [$done, $doing, $not, $request] = self::TITLES[$kind] ?? [self::EVENTS[$kind], '', '', ''];
         $word = $facts['change'] ?? (isset($facts['on']) ? ($facts['on'] ? 'on' : 'off') : null);
-        if ($kind === 'dns') { $word = count($facts['records'] ?? []) === 1 ? self::edit($facts['records'][0]) : null; $done = $word === null ? 'DNS records changed' : $done; }
+        if ($kind === 'dns') {
+            if (self::partly($outcome, $facts)) { return 'DNS records partly changed'; }
+            $word = count($facts['records'] ?? []) === 1 ? self::edit($facts['records'][0]) : null; $done = $word === null ? 'DNS records changed' : $done;
+        }
         return match ($outcome) {
             'done' => sprintf($done, $word), 'found' => sprintf($done, $word).' at '.$this->registrar,
             // The answer proves how the transfer ended, not which registrar stopped it.
@@ -64,6 +67,9 @@ final class HistoryWords
      * @return list<string|HtmlString> what changed, then why it waits or did not happen */
     public function lines(string $kind, string $outcome, array $facts, bool $last): array
     {
+        if (self::partly($outcome, $facts)) {
+            return [self::counts($facts['records']), match ($outcome) { 'refused' => $this->registrar.' rejected the rest.', 'unsent' => 'The rest was not sent to '.$this->registrar.'.', default => $this->registrar.' did not confirm the rest.' }];
+        }
         $why = match ($outcome) {
             'sent' => $kind === 'transfer' ? 'Waiting for the current registrar to release it.' : 'Waiting for '.$this->registrar.' to confirm.',
             'review' => 'Support is checking with '.$this->registrar.'.',
@@ -103,10 +109,18 @@ final class HistoryWords
     }
     /** @param array{0:?array,1:?array} $change a record before and after */
     private static function edit(array $change): string { return $change[0] === null ? 'added' : ($change[1] === null ? 'deleted' : 'edited'); }
+    /** Some of the records in a change that did not finish were saved. */
+    private static function partly(string $outcome, array $facts): bool { return $outcome !== 'done' && ($facts['records'] ?? []) !== []; }
+    /** @param list<array{0:?array,1:?array}> $changes */
+    private static function counts(array $changes): string
+    {
+        $counts = array_count_values(array_map(self::edit(...), $changes));
+        return implode(', ', array_map(static fn (string $word, int $n) => $n.' '.$word, array_keys($counts), $counts));
+    }
     /** @param list<array{0:?array,1:?array}> $changes */
     private static function records(array $changes): array
     {
-        if (count($changes) !== 1) { $counts = array_count_values(array_map(self::edit(...), $changes)); return [implode(', ', array_map(static fn (string $word, int $n) => $n.' '.$word, array_keys($counts), $counts))]; }
+        if (count($changes) !== 1) { return [self::counts($changes)]; }
         [$old, $new] = $changes[0]; $row = $new ?? $old;
         $name = static fn (array $r) => $r['type'].' '.(DnsRecord::owner($r) ?: '@');
         $value = static fn (array $r) => Str::limit(implode(' ', array_filter([$r['flags'] ?? null, $r['tag'] ?? null, $r['priority'] ?? null, $r['weight'] ?? null, $r['port'] ?? null, $r['value']], static fn ($v) => $v !== null)), self::VALUE, '…');

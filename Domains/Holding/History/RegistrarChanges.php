@@ -24,9 +24,11 @@ final class RegistrarChanges
         // A reply without a usable nameserver list was not read in full either.
         if (!$read?->complete() || $read->nameservers?->state !== 'observed' || $d->provider_domain_id !== null && $read->providerReference !== $d->provider_domain_id) { return; }
         $servers = array_map(static fn (string $host) => strtolower(rtrim($host, '.')), $read->nameservers->nameservers); sort($servers);
-        $values = ['nameservers' => $servers, 'lock' => $read->locked, 'privacy' => $read->privacy, 'expiry' => substr($read->expiry->value, 0, 10)];
+        $same = ($last['holding'] ?? null) === $holding;
+        // A registrar can answer everything but the privacy. The last known one then stays to compare with.
+        $values = ['nameservers' => $servers, 'lock' => $read->locked, 'privacy' => $read->privacy ?? ($same ? $last['values']['privacy'] : null), 'expiry' => substr($read->expiry->value, 0, 10)];
         $d->update(['observation' => [...$saved, 'complete_read' => ['holding' => $holding, 'at' => $now->format(DATE_ATOM), 'values' => $values]]]);
-        if (($last['holding'] ?? null) !== $holding) { return; }
+        if (!$same) { return; }
         // A request of ours that was open at any time since the last complete read may have made the change.
         $since = strtotime($last['at']);
         $ours = $operations->filter(static fn (Operation $op) => !in_array($op->state, RequestStatus::FINISHED, true) || $op->completed_at?->getTimestamp() >= $since)
