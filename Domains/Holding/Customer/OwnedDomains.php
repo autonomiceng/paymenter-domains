@@ -37,11 +37,11 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationProject
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferRejections;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, OwnerAutoRenew, RenewalStop};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{RenewalAutoPay, RenewalCycles};
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferInputs, TransferNameservers};
 final readonly class OwnedDomains
 {
     /** Holds only the owner can clear. */
-    private const OWNER_HOLDS = ['contact_details_required','nameservers_required','transfer_setup_review_required'];
+    private const OWNER_HOLDS = ['contact_details_required','nameservers_required'];
     public function __construct(private Clock $clock, private OwnerPorts $ports, private ?DomainManagement $engine = null, private ?DomainBilling $billing = null) {}
     /** Always query current native AND ledger ownership; IDs are locators, never authority. */
     public function owned(User $user, int $id): Domain
@@ -60,7 +60,7 @@ final readonly class OwnedDomains
     }
     /** Where a pending order stands for its owner: unpaid with the invoice link, paid, cancelled (money: where the payment went, as ReceiptReturns::status, and what is still on its way), or failed. Empty otherwise. Paid says what's still the owner's in next: setup_required, awaiting_code, or null for nothing.
      * $closed: the service is cancelled, so payment can no longer start an order that hasn't been sent (InvoiceFunding::requireInitialFacts). */
-    public static function order(Domain $d, ?Operation $op, ?Invoice $invoice, bool $closed=false, ?array $paying=null, ?\Closure $moneyFor=null): array
+    public static function order(Domain $d, ?Operation $op, ?Invoice $invoice, bool $closed=false, ?array $paying=null, ?\Closure $moneyFor=null, ?\DateTimeImmutable $now=null): array
     {
         if (!$op) { return []; }
         $kind=$op->action==='transfer'?'transfer':'registration';
@@ -96,11 +96,12 @@ final readonly class OwnedDomains
         $next=match (true) {
             $op->state==='held'&&in_array($op->safe_code,self::OWNER_HOLDS,true) => 'setup_required',
             $op->action==='transfer'&&!TransferInputs::validCode($op->payload['epp']??null) => 'awaiting_code',
+            $op->action==='transfer' => TransferNameservers::setup($op,$now)==='required' ? 'setup_required' : null,
             // With default nameservers the registration goes ahead without the owner: choosing them is optional, never Action required.
             !Profiles::of($d->registrar_key)?->implicitNameservers&&!isset($op->policy['owner_setup'])&&in_array($op->state,OperationEvent::CLAIMABLE,true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
         };
-        return $invoice?->status==='paid'&&in_array($op->state,OperationEvent::OPEN,true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
+        return $invoice?->status==='paid'&&in_array($op->state,OperationEvent::OPEN,true)?['state'=>'paid','kind'=>$kind,'next'=>$next,...($next==='setup_required'&&$op->state!=='held'&&$op->action==='transfer'?['nameservers'=>true]:[]),'progress'=>$op->state,'retrying'=>$retrying,...($op->safe_code==='new_account_review_required'?['confirmation'=>true]:[]),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
     }
     /** Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal. */
     private static function creditUnsafe(Operation $op, array $money): bool
@@ -125,6 +126,7 @@ final readonly class OwnedDomains
         return match (true) {
             ($order['state']??null)==='cancelled' => ($order['unpaid']??false)||in_array($order['money'][0]??null,['refunded','credited','returned'],true)?['cancelled',null]:['needs_review','Order cancelled'],
             ($order['state']??null)==='failed' => [$order['kind']==='transfer'?'transfer_rejected':'registration_rejected',null],
+            $order['nameservers']??false => ['setup_required','Enter nameservers'],
             ($order['state']??null)==='paid'&&in_array($state[0],['awaiting_payment','awaiting_code'],true) => [in_array($order['next']??null,['setup_required','awaiting_code'],true)?$order['next']:$d->status,null],
             default => $state,
         };
@@ -194,7 +196,7 @@ final readonly class OwnedDomains
         $actions=['show'=>route('domains.domains.show',$d->id),'setupSave'=>route('domains.domains.setup-save',$d->id),'contactsSave'=>route('domains.domains.contacts-save',$d->id),'codeSave'=>route('domains.domains.code-save',$d->id)]; $management=[]; $caps=null;
         try { $caps=$this->ports->forDomain($d)->capabilities(); } catch (\Throwable) {}
         $profile=Profiles::of($d->registrar_key);
-        $setup=['contacts'=>false,'required'=>false,'nameservers'=>false,'defaults'=>$profile?->implicitNameservers??false,'defaultNameservers'=>NewDomainDns::label([])];
+        $setup=['contacts'=>false,'required'=>false,'defaults'=>$profile?->implicitNameservers??false,'defaultNameservers'=>NewDomainDns::label([])];
         if ($caps && $op && ($op->state!=='held'||in_array($op->safe_code,['contact_details_required','transfer_setup_review_required','nameservers_required'],true))
             && in_array($op->state,OperationEvent::UNSENT,true) && AcquisitionRetryProof::virgin($op)
             && $op->completed_at===null
@@ -202,8 +204,9 @@ final readonly class OwnedDomains
             && in_array($d->status,Domain::PENDING,true)) {
             try { $defaults=NewDomainDns::forOperation($op);$setup['defaultNameservers']=NewDomainDns::label($op->payload??[]); } catch (\Throwable) { $defaults=[]; }
             $setup['defaults']=AcquisitionSetup::ownerDefaults($d,$op,$defaults);
-            $setup['nameservers']=$op->action==='register'||$profile?->transferCustomNameservers;
-            $setup['required']=!isset($op->policy['owner_setup']) && $setup['nameservers'];
+            $names=TransferNameservers::setup($op,$this->clock->now());$setup['reason']=$names===null?null:TransferNameservers::reason($op);
+            $setup['checking']=$names==='checking';$setup['asksHost']=TransferNameservers::inside($op);
+            $setup['required']=$op->action==='transfer' ? $names!==null : !isset($op->policy['owner_setup']);
         }
         if ($caps && $op?->state==='held' && $op->safe_code==='contact_details_required' && ContactRecovery::provenUnsent($op)
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
@@ -275,6 +278,7 @@ final readonly class OwnedDomains
                 foreach (['lock'=>'locked','privacy'=>'privacy'] as $cap=>$fact) { if (isset($management[$cap])) { $management[$cap]['state']=self::storedFlag($d,$cap,$fact); } }
             }
             // The registrar keeps a list whatever the nameservers. While others answer it is only saved.
+            $forwards=isset($management['dns']);
             if ($inUse===null) { unset($management['dns'],$management['srv']); }
             elseif (isset($management['dns'])) { $management['dns']['saved']=!$inUse; }
             try {
@@ -289,9 +293,9 @@ final readonly class OwnedDomains
             }
             // The types the page offers, and the rows we can only show.
             if (isset($management['dns'])) { $management['dns']+=['fixed'=>$records['dns_fixed']??[],'types'=>$profile?->dnsTypes??array_keys(DnsRecord::TYPES)]; }
-            $forward=OwnerRecords::forwarding($d,$records,$progressBySetting['forwarding']['stopped']??false);
-            if ($forward && isset($management['dns'])) {
-                $management['dns']['blocked']=$forward['blocked'];
+            $forward=OwnerRecords::forwarding($d,$records,$progressBySetting['forwarding']??[]);
+            if ($forward && $forwards) {
+                if (isset($management['dns'])) { $management['dns']['blocked']=$forward['blocked']; }
                 if (isset($management['nameservers'])) { $management['nameservers']['risk']=$forward['risk']; }
                 if ($forward['show']) { $management['forwarding']=['label'=>'Forwarding','redirecting'=>$progressBySetting['forwarding']['redirecting']??false]+$forward; }
             }

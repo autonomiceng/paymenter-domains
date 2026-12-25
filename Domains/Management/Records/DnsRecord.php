@@ -13,6 +13,7 @@ final class DnsRecord
     public const TYPES = ['A' => ['A (IPv4)', 'IPv4 address', 'ipv4'], 'AAAA' => ['AAAA (IPv6)', 'IPv6 address', 'ipv6'], 'CNAME' => ['CNAME (alias)', 'Points to', 'host'],
         'MX' => ['MX (mail)', 'Mail server', 'host'], 'TXT' => ['TXT (text)', 'Value', 'text'], 'SRV' => ['SRV (service)', 'Target', 'host'],
         'CAA' => ['CAA (certificate authority)', 'Value', 'caa'], 'URL' => ['URL (redirect)', 'Web address', 'url'], 'FRAME' => ['FRAME (masked redirect)', 'Web address', 'url'], 'MXE' => ['MXE (mail IP)', 'IPv4 address', 'ipv4']];
+    public const WEB_ADDRESS = 'Enter a web address, such as https://example.com.';
     private const SERVICE = '/^[a-z0-9](?:[a-z0-9-]{0,12}[a-z0-9])?$/D';
     private const LABEL = '[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?';
 
@@ -105,7 +106,7 @@ final class DnsRecord
                     'ipv4' => 'Enter an IPv4 address, such as 203.0.113.10. To point to a name, choose '.($r['type'] === 'MXE' ? 'MX.' : 'CNAME.'),
                     'ipv6' => 'Enter an IPv6 address, such as 2001:db8::10. To point to a name, choose CNAME.',
                     'host' => 'Enter a name, such as mail.example.com, not an address.',
-                    'url' => 'Enter a web address, such as https://example.com.', 'text' => 'Enter the text for this record.',
+                    'url' => self::WEB_ADDRESS, 'text' => 'Enter the text for this record.',
                     'caa' => match (true) {
                         $r['tag'] === 'iodef' => 'Enter a full web address or mailto: followed by an email address.',
                         self::caa($r['tag'], trim((string) strstr($v, ';', true))) => 'This form doesn’t support CAA parameters.',
@@ -126,7 +127,7 @@ final class DnsRecord
     private static function caa(string $tag, string $v): bool
     {
         if ($tag !== 'iodef') { return $v === ';' || str_contains($v, '.') && filter_var($v, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false; }
-        return str_starts_with($v, 'mailto:') ? filter_var(substr($v, 7), FILTER_VALIDATE_EMAIL) !== false : rescue(fn () => self::value('URL', $v), report: false) !== null;
+        return stripos($v, 'mailto:') === 0 ? filter_var(substr($v, 7), FILTER_VALIDATE_EMAIL) !== false : rescue(fn () => self::value('URL', $v), report: false) !== null;
     }
     /** A checked row as the engine takes it. */
     public static function record(#[\SensitiveParameter] array $row): array

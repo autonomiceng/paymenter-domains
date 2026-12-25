@@ -162,7 +162,7 @@ final readonly class AcquisitionDispatch
                 || $this->attempts->consumeGrant($proof->token) !== Transition::Applied) {
                 throw new \DomainException('Acquisition grant changed.');
             }
-            return $op->payload;
+            return $ready->payload($op->payload);
         });
     }
 

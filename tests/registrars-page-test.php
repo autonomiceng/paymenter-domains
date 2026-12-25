@@ -40,4 +40,12 @@ expect(!$bindings->configurationAvailable((int)$server->id),'Missing saved crede
 $cause=RegistrarFacts::balance($enom)['cause'];$shown=$note();
 expect($matched['cause']!==$cause,'A saved failure and a current settings problem have different recovery steps');
 expect($cause!==null&&str_contains($shown,$cause),'A balance configuration failure keeps its recovery step without repeating the status reason');
+// The Note column shows only while some account has a note, and stays in the Columns menu's saved choices.
+$column=static function()use($staff):array {
+    $page=Livewire::actingAs($staff)->test(RegistrarSetup::class)->assertSuccessful()->instance();
+    return [$page->getTable()->getColumn('note')->isVisible(),in_array('note',array_column($page->tableColumns,'name'),true)];
+};
+same([true,true],$column(),'An account with a note shows the column');
+Illuminate\Support\Facades\DB::table('extensions')->where('extension','Domains')->where('id','!=',$empty->id)->update(['extension'=>'Other']);
+same([false,true],$column(),'No account has a note: no column, and the choice stays');
 $nativeSuccessful=true;

@@ -45,7 +45,7 @@
 @elseif ($sheet->head === 'renew')<a class="domains-btn domains-btn--secondary domains-btn--sm" data-domains-key="renew" data-dialog-open href="{{ $domain->actions['show'] }}?edit=renew#edit-renew">Renew now</a>@endif</x-slot:actions>
 </x-domains::customer.head>
 @if ($domain->departureSuspected)<p class="domains-hint" id="departure-pause">Renewal and changes are paused while we check whether this domain moved. @include('domains::partials.contact-support')</p>@endif
-@include('domains::partials.notices', ['fieldKeys'=>['nameservers','contact','dns','srv','ds','glue']])
+@include('domains::partials.notices', ['fieldKeys'=>['target','nameservers','contact','dns','srv','ds','glue']])
 @if ($notice)<x-domains::customer.notice :tone="$notice['tone']" :action="$notice['action']" :state="$notice['state'] ?? null">{{ $notice['text'] }}</x-domains::customer.notice>@endif
 <x-domains::customer.split>
 @if ($unpaid)

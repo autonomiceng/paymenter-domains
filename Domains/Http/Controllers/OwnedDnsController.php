@@ -57,9 +57,9 @@ final readonly class OwnedDnsController
             $op=(new ManagementForms($this->management,$this->ports))->submit($request->user(),$d,$action,$records+['confirmed'=>'1'],$nonce);
             return redirect()->route('domains.domains.dns',[$domain,'sent'=>$op->id]);
         } catch (OwnerFormValidation $error) {
-            // The reasons are about the record as it was read, so the form shows that reading: a pasted whole value in its parts.
+            // The reasons are about the record as it was read, so the form shows that reading: a pasted whole value in its parts. A text stays as typed, for its quotes keep the spaces inside.
             $wrong=[];foreach ($error->messages($d->domain,[],$d->registrar_key) as $field=>$text) { $wrong[substr(strrchr($field,'.'),1)]=$text; }
-            return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,DnsRecord::typed(['type'=>$type]+$row,$d->domain)),'errors'=>$wrong],422);
+            return $this->page($request,$d,$page,['key'=>$old['key']??null,'row'=>DnsRecord::blank($type,($type==='TXT'?array_intersect_key($row,['value'=>true]):[])+DnsRecord::typed(['type'=>$type]+$row,$d->domain)),'errors'=>$wrong],422);
         } catch (HttpExceptionInterface $error) { throw $error; } catch (\Throwable $error) {
             // A delete whose record left the list has no form to come back to.
             $back=$row?DnsRecord::blank($type,$row):$old['row']??null;$said=self::said($error,$delete,($in['live']??null)===($page->saved?'1':'0')?!$page->saved:null,$page->moving!==null);

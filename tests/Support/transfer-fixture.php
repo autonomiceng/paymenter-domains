@@ -69,8 +69,8 @@ $rdap = new Rdap(static function ($url) use ($state): array {
     same(0, DB::transactionLevel(), 'RDAP outside financial locks'); $state->rdap++;
     if ($state->rdapUnknown) { throw new RuntimeException('Synthetic offline failure'); }
     if ($state->rdap404 && !str_contains($url,'dns.json')) { return ['status'=>404,'body'=>'']; }
-    return ['status'=>200, 'body'=>json_encode(str_contains($url,'dns.json') ? ['services'=>[[['com'],['https://rdap.example.com/']]]]
-        : ['objectClassName'=>'domain','ldhName'=>$state->query?->name ?? 'example.com','status'=>['active'],'events'=>[
+    return ['status'=>200, 'body'=>json_encode(str_contains($url,'dns.json') ? ['services'=>[[['com','us','app'],['https://rdap.example.com/']]]]
+        : ['objectClassName'=>'domain','ldhName'=>$state->query?->name ?? 'example.com','status'=>['active'],'nameservers'=>array_map(fn($host)=>['ldhName'=>$host],$state->nameservers??['ns1.provider.example','ns2.provider.example']),'events'=>[
             ['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2027-01-01T00:00:00Z']]])];
 });
 $checkoutTransfer=new TransferPrecheck(new Rdap(fn()=>throw new RuntimeException('Synthetic checkout lookup')));
@@ -122,7 +122,7 @@ $prepareTransfer = static function (Operation $op, bool $paid = true, bool $code
     if ($code) { $r = Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>'SyntheticOnly']); $r->setUserResolver(fn()=>$user); $submit=static fn()=>$inputs->submitCode($r,$op->id);
         if ($paid || $complimentary) { checkedWait(StoredWait::codeQueued($op),$submit,$sends,'Saving the code for paid '.$name.' releases it with no attempt'); }
         else { checkedWait(StoredWait::codeBeforePayment($op),$submit,$sends,'Saving the code for unpaid '.$name.' claims nothing'); } }
-    if ($op->registrar_key === 'namesilo') { $op->refresh()->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]); }
+    if ($op->registrar_key === 'namesilo') { $op->refresh()->update(['payload'=>[...$op->payload,'privacy'=>false]]); }
     $state->query = OperationClaims::query($op,$op->domain); return $op->fresh();
 };
 $startsWithRetainedTransfer = $fixtureRetainedTransfer ?? false;
@@ -181,6 +181,7 @@ $exchange = static function ($origin,$command,$p,$timeout) use ($state,&$binding
         if ($command === 'TP_CreateOrder') {
             same($state->enomOrigin,$origin,'Fixed Enom route');
             same([1,0,1,0,'no'],[$p['DomainCount'],$p['PreConfig'],$p['Lock'],$p['Renew'],$p['UseCreditCard']],'Frozen external-transfer flags');
+            same([],preg_grep('/^NS/i',array_keys($p)),'Enom keeps the nameservers by itself and is sent none');
             expect(isset($p['AuthInfo1'],$p['RegistrantEmailAddress'],$p['AuxBillingEmailAddress']),'Frozen input and four roles mapped');
             // Documented nested ID, top-only compatibility, agreeing IDs and conflicting IDs.
             $id=['nested'=>'<transferorder><transferorderid>7001</transferorderid><statusid>5</statusid></transferorder>','top'=>'<TransferOrderID>7001</TransferOrderID>',
@@ -190,6 +191,7 @@ $exchange = static function ($origin,$command,$p,$timeout) use ($state,&$binding
         }
         same('transferDomain',$command,'Only monetary transfer command'); same('https://ote.namesilo.com/apibatch',$origin,'Fixed batch route');
         same(0,$p['auto_renew'],'No automatic registrar renewal'); same(0,$p['private'],'Frozen privacy'); expect(str_starts_with($p['auth'],'base64:'),'Encoded auth');
+        $state->sent=array_values(array_filter($p,fn($key)=>preg_match('/^ns\d+$/D',$key)===1,ARRAY_FILTER_USE_KEY));
         $reply += ['domain'=>$p['domain'],'order_amount'=>$state->quote??'7.00']; $reply['code']=in_array($state->mode,['301','302'],true)?(int)$state->mode:300;
     }
     return json_encode(['request'=>['operation'=>$command],'reply'=>$reply]);

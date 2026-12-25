@@ -33,6 +33,7 @@
 @elseif ($state === 'failed')<p><span class="domains-tone-text-err" role="alert">The nameservers weren’t changed. Try again{{ '' }}@include('domains::partials.contact-support', ['before' => ', or ', 'supportLabel' => 'open a ticket']).</span></p>
 @elseif ($state === 'unconfirmed')<p><span class="domains-tone-text-err" role="alert">{{ RequestStatus::NOT_CONFIRMED.ManagementProgress::CHECK_FIRST }}</span></p>
 @endif
+@if (!$form && !$busy && ($waits = collect($domain->management)->pluck('resumes')->filter()->first()))<p data-management-waiting="dns">{{ $waits }}</p>@endif
 @if ($sent)
 <dl class="domains-dns-servers">@foreach (array_filter(['Previous nameservers' => $moving['now'], $moving['free'] ? 'New nameservers, free' : 'New nameservers' => $moving['new']]) as $label => $names)<div><dt>{{ $label }}</dt><dd>@include('domains::management.nameserver-list', ['servers' => $names])</dd></div>@endforeach</dl>
 @endif

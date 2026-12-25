@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\{DB, Cache};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
 use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
 foreach([0,1]as$i){
@@ -41,8 +42,7 @@ foreach([0,1]as$i){
     $before=$op->fresh();$session->forget(['domains_status','errors']);
     $r=$req($d,'setup',['nameservers'=>$i?"ns1.example.com\nns2.example.com":'','confirmed'=>'1','privacy'=>'1']);
     storefrontViews();app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
-    $page=$i?'setup':'show';
-    $html=(new OwnedDomainController($owners))->$page($r,$d->id)->render();
+    $html=(new OwnedDomainController($owners))->show($r,$d->id)->render();
     same(0,storefrontDom($html)->query('//input[@name="privacy"]')->length,'Privacy is not a setup input');
     $action->setup($r,$d->id);$after=$op->fresh();expect(isset($after->policy['owner_setup']),'Setup without a privacy choice saves');
     same(false,$after->payload['privacy'],'A stray form value cannot override the stored choice');
@@ -90,6 +90,43 @@ $registry->domain=[...$registry->domain,'ldhName'=>strtoupper($d->domain),'names
 $action->setup($req($d,'setup',['nameservers'=>$chosen]),$d->id);
 same([false,true],[isset($op->fresh()->policy['owner_setup']),str_contains((string)$session->get('errors')?->first('nameservers'),'under '.$d->domain)],'One host under a signed domain refuses the setup with the reason');
 $registry->domain=null;
+// A transfer keeps the nameservers the registry lists. Nobody types them, and the list read last is the one sent and saved with the attempt.
+$nextStep=static fn($op)=>$owners->present($op->domain->fresh())->order['next']??null;
+$sendRound=static function($op,?array $listed)use($state,$makeTransfer,&$engine,$nextStep):array {
+    $state->rdapUnknown=$listed===null;$state->nameservers=$listed;$state->sent=null;$makeTransfer(1);$op=$engine->execute($op->id);
+    return [$state->sent,$op->acquisitionAttempt()?->transferAdmission()['nameservers']??null,$nextStep($op)];
+};
+$old=['ns1.old.example','ns2.old.example'];$now2=['ns2.new.example','ns1.new.example','ns3.new.example'];
+$state->nameservers=$old;$op=$newTransfer('owner-keeps-ns-placeholder.com',1);
+same([null,false],[$nextStep($op),isset($owners->present($op->domain)->actions['setup'])],'Setup asks for nothing');
+$state->during=static function(int $read)use($state,$now2):void{$state->nameservers=$now2;};
+same([$now2,$now2,null],$sendRound($op,$old),'A list that changed before the send goes as it is now');$state->during=null;
+// No list, too short a list or a host this registrar can't take: nothing is sent, and the customer is asked with the reason. An answer later sends it without them.
+// While we ask the registry again by ourselves the customer has no step.
+foreach(['unread'=>null,'none'=>[],'one'=>['ns1.old.example'],'inside'=>['ns1.%s','ns2.old.example'],'many'=>array_map(fn($n)=>"ns$n.old.example",range(1,14))]as$case=>$listed){
+    $op=$newTransfer('owner-ns-'.$case.'-placeholder.com',1);$listed=$listed===null?null:array_map(fn($host)=>sprintf($host,$op->domain->domain),$listed);
+    $waits=$case==='unread';same([null,null,$waits?null:'setup_required'],$sendRound($op,$listed),'Nothing is guessed or left out: '.$case);
+    expect(($asked=$owners->present($op->domain->fresh()))->setup['reason']!==null&&isset($asked->actions['setup']),'The setup page gives the reason: '.$case);
+    same($case==='inside',$asked->setup['asksHost'],'Only a host under the domain asks for others: '.$case);
+    same([$waits?'prog':'warn',$waits?'Pending transfer':'Action required',$waits],[DomainPage::notice($asked)['tone'],$asked->status,DomainPage::optionalSetup($asked)],'Only a list we can\'t read again is the customer\'s step: '.$case);
+    // Requests off change no word, and the cutoff ends the customer's step before a worker comes by.
+    $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id);$account->update(['processing_enabled'=>false]);
+    $off=$owners->present($op->domain->fresh());same([$asked->status,DomainPage::notice($asked),$asked->setup],[$off->status,DomainPage::notice($off),$off->setup],'Requests off read the same: '.$case);
+    $at=$clock->instant;$clock->instant=$at->modify('+31 days');$cut=$owners->present($op->domain->fresh());$clock->instant=$at;$account->update(['processing_enabled'=>true]);
+    same([false,null,'Pending transfer','prog'],[isset($cut->actions['setup']),$cut->order['next'],$cut->status,DomainPage::notice($cut)['tone']??null],'Nothing is asked after the cutoff: '.$case);
+    $reads=$state->rdap;$sendRound($op,$old);same($reads,$state->rdap,'The registry is not asked at every pass');
+    if($case==='inside'){$setup->save($user,$op->domain_id,['nameservers'=>['ns1.chosen.example','ns2.chosen.example']]);$expected=['ns1.chosen.example','ns2.chosen.example'];}
+    else{$clock->instant=$clock->instant->modify('+16 minutes');$expected=$old;}
+    same([$expected,$expected,null],$sendRound($op,$old),'The next list, or the customer\'s own choice, is sent: '.$case);
+}
+$state->nameservers=null;$state->rdapUnknown=false;
+$state->rdap404=true;$op=$newTransfer('owner-ns-gone-placeholder.com',1);$makeTransfer(1);$op=$engine->execute($op->id);$state->rdap404=false;
+same('transfer_not_registered',$op->safe_code,'A domain the registry no longer has is refused, not read again and again');
+// Reads end at the cutoff every transfer has, with the hold that tells staff.
+$op=$newTransfer('owner-ns-cutoff-placeholder.com',1);$sendRound($op,null);$clock->instant=$now->modify('+31 days');$reads=$state->rdap;$sendRound($op,$old);
+same([$reads,null,'held','transfer_setup_review_required'],[$state->rdap,$state->sent,$op->fresh()->state,$op->fresh()->safe_code],'No list by the cutoff is a staff hold');
+$cut=$owners->present($op->domain->fresh());same([false,null,'prog'],[isset($cut->actions['setup']),$cut->order['next'],DomainPage::notice($cut)['tone']],'The customer has no step then');
+$state->nameservers=null;$clock->instant=$now;
 // JSON reaches the same owned boundary with the same form key and secret scrubbing.
 $jsonOp=$newTransfer(placeholderComFixtureName('owner-json-code-placeholder.com'),0,true,false);$exactJson='  + % é雪  ';
 $base=$req($jsonOp->domain,'code');$data=['transfer_code'=>$exactJson,'_request_key'=>$base->input('_request_key')];

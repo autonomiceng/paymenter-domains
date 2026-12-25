@@ -47,7 +47,7 @@ final readonly class RenewalCompletion
             $l = $locks->facts();
             $check->capture($op);
             $financial=CapturedChargeReview::hasProof($op);
-            $policy = $op->policy; $policy['renewal_execution'] = ['staff_alert' => true, 'reason' => ($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved', 'refundable_later' => false];
+            $policy = $op->policy; $policy['renewal_execution'] = ['staff_alert' => true, 'reason' => self::autoRenewReason($op) ?? (($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved'), 'refundable_later' => false];
             if(!$financial){Operations::apply($op, Operations::worker($op) !== null ? OperationEvent::Review : OperationEvent::Note, ['policy' => $policy]);}
             try {
                 $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true);
@@ -86,7 +86,9 @@ final readonly class RenewalCompletion
                         || $facts->domain->name !== $attempt->query->name || $facts->domain->owned !== true
                         || $facts->domain->providerAutoRenew !== false);
                 $autoRenewConfirmed = $needsOff && !$autoRenewUnconfirmed;
-                $proof = $autoRenewUnconfirmed ? null : ReconciliationEvidence::completion($attempt, $facts, $this->clock->now(), $matchedCharge);
+                // The charge is matched on every read. Only completion waits for auto-renew to be off.
+                $completion = ReconciliationEvidence::completion($attempt, $facts, $this->clock->now(), $matchedCharge);
+                $proof = $autoRenewUnconfirmed ? null : $completion;
                 if ($facts->domain) { $saved->saw($facts->domain); }
                 $check->observe($attempt,$facts,$proof!==null);
             }
@@ -175,10 +177,13 @@ final readonly class RenewalCompletion
             ReconciliationEvidence::attempt($op,$l['domain'],AccountBindings::binding($l['account']));
             $policy=$op->policy;$history=$policy['renewal_resumptions']??[];
             $policy['renewal_resumptions']=[...$history,['prior_polls'=>$policy['renewal_polls']??0,'at'=>$this->clock->now()->format(DATE_ATOM)]];
-            $policy['renewal_polls']=0;$policy['renewal_execution']=['staff_alert'=>true,'reason'=>'resumed','refundable_later'=>false];
+            $policy['renewal_polls']=0;$policy['renewal_execution']=['staff_alert'=>true,'reason'=>self::autoRenewReason($op)??'resumed','refundable_later'=>false];
             Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);RegistrarCheck::resumed($op,$this->clock->now()->getTimestamp());$review->record($l);return $op;
         });
     }
+    /** Turning registrar auto-renew off follows this saved reason (CorrectionWork), so only a read that answered replaces it. */
+    private static function autoRenewReason(Operation $op): ?string
+    { return ($op->policy['renewal_execution']['reason'] ?? null) === 'provider_auto_renew_unconfirmed' ? 'provider_auto_renew_unconfirmed' : null; }
     /** Captured financial proof needs review; an audited resume permits one fresh bounded observation. */
     public static function capturedChargeHeld(Operation $op): bool
     {

@@ -21,7 +21,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{
     AcquisitionAuthority, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationClaims, OperationEvent, Operations,
 };
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
-use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPreflight;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\{TransferNameservers, TransferPreflight};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Accounts\{EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestTransfer};
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
@@ -68,7 +68,7 @@ final class DomainOperations
         OperationClaims::outside();
         $route = Operation::findOrFail($id);
         $expired = Operations::expiredClaim($route, $entry);
-        if (ExecutionWindow::pastTransferCutoff($route, $entry) && ($expired || AcquisitionRetryProof::interruptedHold($route,$entry))) {
+        if (ExecutionWindow::pastTransferCutoff($route, $entry) && ($expired || AcquisitionRetryProof::interruptedHold($route,$entry) || TransferNameservers::missing($route))) {
             return $this->claims->holdUnclaimed($id, 'transfer_setup_review_required');
         }
         if ($route->action === 'transfer' && !TransferInputs::validCode($route->payload['epp'] ?? null)) {
@@ -82,6 +82,7 @@ final class DomainOperations
             try {
                 $this->writer->requireEnabled(\Paymenter\Extensions\Servers\Domains\Data\Action::from($route->action));
                 // Missing/invalid owner setup is not an acquisition attempt or a rate reservation.
+                if ($this->preflight instanceof TransferPreflight) { $route = $this->preflight->readNameservers($route, $entry); }
                 if ($this->writer instanceof RegistrationBridge && !AcquisitionSetup::ready($route)) {
                     return $expired ? $this->claims->holdUnclaimed($id, 'claim_authority_invalid') : $route;
                 }

@@ -90,7 +90,7 @@ $add=$dnsSend(['shown'=>'A','record'=>['type'=>'CAA']])->getOriginalContent()->g
 same(['0','issue'],[$add['flags'],$add['tag']],'Default CAA choices');
 // Each tag takes only what it can carry, and a refused value goes back to its field with nothing queued.
 $count=$d->operations()->count();$caaErrors=fn(string $tag,string $value)=>Paymenter\Extensions\Servers\Domains\Management\Records\DnsRecord::errors(['type'=>'CAA','name'=>'','flags'=>'0','tag'=>$tag,'value'=>$value],$d->domain,[]);
-foreach(['issue'=>[['letsencrypt.org',';'],['not a certificate authority!','mailto:dns@example.com','','letsencrypt.org; validationmethods=dns-01']],'issuewild'=>[['ca.example.net',';'],['https://example.com/report','localhost']],'iodef'=>[['mailto:dns@example.com','https://example.com/report'],['letsencrypt.org','mailto:nobody',';']]] as $tag=>[$good,$bad]){
+foreach(['issue'=>[['letsencrypt.org',';'],['not a certificate authority!','mailto:dns@example.com','','letsencrypt.org; validationmethods=dns-01']],'issuewild'=>[['ca.example.net',';'],['https://example.com/report','localhost']],'iodef'=>[['mailto:dns@example.com','MailTo:DNS@example.com','https://example.com/report'],['letsencrypt.org','mailto:nobody',';']]] as $tag=>[$good,$bad]){
     foreach($good as $value){same([],$caaErrors($tag,$value),'A '.$tag.' value: '.$value);}
     foreach($bad as $value){same(['value'],array_keys($caaErrors($tag,$value)),'Not a '.$tag.' value: '.$value);}
 }

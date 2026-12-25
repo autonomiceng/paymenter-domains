@@ -54,6 +54,15 @@ foreach([[-1,true],[1,false]] as [$minutes,$unknown]){
     $hidden->fresh()->update(['observation'=>['sections'=>['privacy'=>ObservationProjection::section($hidden->fresh(),$read)]]+($hidden->fresh()->observation??[])]);
     same($unknown,ManagementProgress::for($hidden->fresh())['privacy']['unknown'],'Only a read after the staff outcome shows the setting again');
 }
+// So does a closed forwarding change, once the records are read again.
+[$hidden,$hiddenDriver]=$holding(placeholderComFixtureName('outcome-forwarding-placeholder.com'));$before=$state->ns;$state->ns=['dns1.name-services.com','dns2.name-services.com'];$state->fault='SetHosts';
+$op=$submit($hidden,$hiddenDriver,'forwarding',['before'=>false,'target'=>'https://example.org']);same('uncertain',$management->run($op->id,$hiddenDriver)->state,'The forwarding change is unconfirmed');$run($op);$at=$clock->instant;
+foreach([[-1,'complete',true],[1,'unknown',true],[2,'complete',false]] as [$minutes,$read,$unknown]){
+    $clock->instant=$op->fresh()->completed_at->toDateTimeImmutable()->modify($minutes.' minutes');
+    \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($hidden->fresh(),['dns'=>['state'=>$read,'records'=>[]]],$clock->now(),$hiddenDriver->observationCapabilities());
+    same($unknown,ManagementProgress::for($hidden->fresh())['forwarding']['unknown'],'Only a complete read after the staff outcome shows forwarding again');
+}
+$clock->instant=$at;$state->fault='';$state->ns=$before;
 // A closed nameserver change may still have been made, so the customer is told that nothing changed only after a refusal or an unsent change.
 $notice=static fn($op)=>DB::transaction(static fn()=>Notices::noticeFacts(\App\Models\Service::findOrFail($op->service_id),'nameservers',$op->id));
 $ends=[];foreach(['closed','refused','unsent'] as $case){

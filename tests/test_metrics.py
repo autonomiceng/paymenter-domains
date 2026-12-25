@@ -145,7 +145,7 @@ FROZEN_WAIT_SITES = {
     'observation-test.php': {'ledger write': 1},
     'offer-pay-check-test.php': {'unchecked commerceCheckout': 2, 'unchecked creditRetired': 2, 'unchecked stop': 9},
     'operation-writer-test.php': {'ledger read': 2, 'ledger write': 4},
-    'order-payment-test.php': {'wait literal': 15},
+    'order-payment-test.php': {'wait literal': 14},
     'owner-renewal-retained-test.php': {'wait literal': 3},
     'owner-renewal-test.php': {
         'unchecked addPayment': 1, 'unchecked invoice': 4, 'unchecked retireUnpaid': 1, 'unchecked run': 2,

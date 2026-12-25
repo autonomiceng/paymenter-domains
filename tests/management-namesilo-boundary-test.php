@@ -37,7 +37,7 @@ commerceReject(fn()=>$submit($d,$driver,'auto_renew_off'));
 commerceReject(fn()=>$management->request($user,$d->id,'nameservers',['nameservers'=>['ns3.example.com','ns4.example.com']],$key(),$driver,correction:$original->operation_key));
 commerceReject(fn()=>$management->request($user,$d->id,'privacy_disable',[],$key(),$driver,correction:$original->operation_key));
 foreach (['nameservers','auto_renew_off','contact_profile','contacts'] as $action) {
-    Cache::flush(); $input=match($action) {'nameservers'=>['nameservers'=>$original->payload['nameservers']],
+    Cache::flush(); $input=match($action) {'nameservers'=>['nameservers'=>\Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns::ordered($original)],
         'contact_profile','contacts'=>['role'=>'all','contact'=>$original->payload['contacts']['registrant']],default=>[]};
     $op=$management->request($user,$d->id,$action,$input,$key(),$driver,correction:$original->operation_key);
     same('succeeded',$management->run($op->id,$driver)->state,'Explicit frozen acquisition correction '.$action);

@@ -45,17 +45,17 @@ final class Rdap
                     if (is_string($candidate) && $this->safeUrl($candidate)) { $endpoint = rtrim($candidate, '/'); break; }
                 }
             }
-            if ($endpoint === null) { return $unknown; }
+            // A TLD without a public lookup lists no nameservers, and asking again can't change that.
+            if ($endpoint === null) { return $unknown + (($bootstrap['services'] ?? []) ? ['nameservers' => []] : []); }
             $data = $this->request($endpoint.'/domain/'.rawurlencode($domain), true);
             if ($data === null) { return ['allowed' => false, 'code' => 'transfer_not_registered', 'warning' => null, 'expires_at' => null]; }
             if (($data['objectClassName'] ?? null) !== 'domain' || !is_string($data['ldhName'] ?? null)
                 || strtolower($data['ldhName']) !== $domain) { return $unknown; }
-            // A signed domain only works with the nameservers that hold its keys. That fact stands when the rest of the answer can't be used,
-            // and without a whole list of them (none, or a name we can't read) the list is empty.
-            if (($data['secureDNS']['delegationSigned'] ?? null) === true) {
-                $hosts = array_map(static fn ($row) => is_string($host = $row['ldhName'] ?? null) && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) ? strtolower(rtrim($host, '.')) : null, (array) ($data['nameservers'] ?? []));
-                $unknown['signed_nameservers'] = in_array(null, $hosts, true) ? [] : array_values($hosts);
-            }
+            // The nameservers stand when the rest of the answer can't be used, but only as a whole list: null when we can't read a name.
+            $hosts = array_map(static fn ($row) => is_string($host = $row['ldhName'] ?? null) && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) ? strtolower(rtrim($host, '.')) : null, (array) ($data['nameservers'] ?? []));
+            $unknown['nameservers'] = in_array(null, $hosts, true) ? null : array_values($hosts);
+            // A signed domain only works with the nameservers that hold its keys. Without the list this is empty.
+            if (($data['secureDNS']['delegationSigned'] ?? null) === true) { $unknown['signed_nameservers'] = $unknown['nameservers'] ?? []; }
             if (!is_array($data['status'] ?? null) || !$data['status']) { return $unknown; }
             $statuses = [];
             foreach ($data['status'] as $status) {

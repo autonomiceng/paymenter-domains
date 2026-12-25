@@ -62,7 +62,7 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
 /* Filament draws each table text item as a line-clamp -webkit-box, which paints no "...". Ours are plain blocks. */
 /* Column::whole(): on a phone the name keeps its width cap but wraps there instead of being cut. */
 @media(max-width:39.99rem){a .domains-name-whole,a .domains-name-whole>.fi-ta-text-item,.domains-name-whole,.domains-name-whole>.fi-ta-text-item{white-space:normal;overflow:visible;text-overflow:clip}.domains-name-whole .domains-dn{display:inline-block;white-space:normal;overflow-wrap:break-word}.domains-name-whole .domains-dn-head{overflow:visible}}
-.fi-ta-text-item:is(.domains-cut,.domains-line,.domains-name-cell):not(.fi-bulleted li.fi-ta-text-item),:is(.domains-cut,.domains-line,.domains-name-cell)>.fi-ta-text-item:not(.fi-bulleted li.fi-ta-text-item){display:block}
+.fi-ta-text-item:is(.domains-cut,.domains-line,.domains-name-cell):not(.domains-note-two,.fi-bulleted li.fi-ta-text-item),:is(.domains-cut,.domains-line,.domains-name-cell)>.fi-ta-text-item:not(.fi-bulleted li.fi-ta-text-item){display:block}
 [data-domains-table] .fi-ta-table{table-layout:auto;width:100%}
 /* The pinned cells' background: the skin's card, else stock Filament's table surface. */
 [data-domains-table]{--domains-surface:var(--panel-card,#fff)}[data-domains-table]:where(.dark *){--domains-surface:var(--panel-card,var(--gray-900))}
@@ -84,6 +84,8 @@ a :is(.domains-name-cell,.domains-list-note),a :is(.domains-name-cell,.domains-l
 @media(min-width:1280px){[data-domains-table] td.domains-note-cell{width:100%;min-width:8rem}}
 @media(max-width:1279px){[data-domains-table] td.domains-note-cell>*{max-width:24rem}}
 [data-domains-table] .domains-list-note,[data-domains-table] .domains-list-note>.fi-ta-text-item{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The Domains list's Note takes a second line, so the time of the next check stays readable. */
+[data-domains-table] .fi-ta-row>td .domains-note-two.fi-ta-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;margin-block:12px 11px;padding-block:0}
 {{-- The shared admin CSS gives a clamped note margin instead of padding; a one-line note keeps the cell padding, so the row stays 44px. --}}
 [data-domains-table] .fi-ta-cell .domains-list-note{margin-block:0}
 td.domains-history-detail{min-width:20rem}
@@ -208,6 +210,10 @@ td.domains-history-detail{min-width:20rem}
 .domains-panel-row[data-domains-row=notice]>.domains-panel-row-a,.domains-panel-row[data-domains-row=notice]>.domains-panel-row-a .fi-ac{grid-column:1/-1;justify-content:flex-start;justify-self:start}
 .domains-panel-row[data-domains-row=notice]>.domains-panel-row-a .fi-ac>*{display:inline-flex;align-items:center;min-height:44px}
 :where(.domains-panel-row[data-domains-row=notice]:has(.domains-panel-st)>.domains-panel-row-a){padding-inline-start:21px}}
+/* The way to turn imports on stands beside "Paused", with the sentence under both. */
+@media(min-width:40rem){.domains-panel-row[data-domains-row=notice][id$=notice-import-off]{grid-template-columns:max-content minmax(0,1fr)}
+[id$=notice-import-off]>.domains-panel-row-v,[id$=notice-import-off] .domains-panel-val{display:contents}[id$=notice-import-off] .domains-panel-sub{grid-area:2/1/auto/-1}
+[id$=notice-import-off]>.domains-panel-row-a{grid-area:1/2;justify-content:flex-start}}
 /* A setting's switch sits right before its On or Off, and the line under them starts at the switch (Ilya, Nov 14, 2026).
    Real specificity: a skin that puts toggles in the action column must not pull it away from its word. */
 .domains-panel-row-v[data-domains-switch]{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:10px;row-gap:2px}
@@ -216,6 +222,8 @@ td.domains-history-detail{min-width:20rem}
 .domains-panel-row-v[data-domains-switch]>.domains-panel-val{display:contents}
 .domains-panel-row-v[data-domains-switch]>.domains-panel-val>*{grid-column:2}
 .domains-panel-row-v[data-domains-switch]>.domains-panel-val>.domains-panel-sub{grid-column:1/-1;margin-top:0}
+/* A settings sheet has no rail and stops at the width it has beside one, so Edit stands near its value. */
+.domains-page-settings .domains-sheet{max-width:792px}
 /* Helper lines keep a readable measure on wide sheets. */
 .domains-panel-row-v .domains-panel-sub{max-width:80ch}
 :where(.domains-panel-trace){display:grid;gap:12px;margin:0;padding:0;list-style:none}

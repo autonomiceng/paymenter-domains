@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactDetails;
 use Paymenter\Extensions\Servers\Domains\Money\Complimentary\ComplimentaryInvoices;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\RegistrationDns;
 /** Explicit nonfinancial correction authority; never acquisition completion, refund or replay. */
 final class ManagementCorrections
 {
@@ -39,7 +40,7 @@ final class ManagementCorrections
     {
         if (!self::pending($l, $action, $key)) { throw new \DomainException('Acquisition correction authority unavailable.'); }
         $d = $l['domain']; $op = $l['operations']->firstWhere('operation_key', $key); $desired = $op->payload;
-        if ($action === 'nameservers') { $same = ($input['nameservers'] ?? null) === ManagementPayload::nameservers($desired['nameservers'] ?? []); }
+        if ($action === 'nameservers') { $same = ($input['nameservers'] ?? null) === ManagementPayload::nameservers(RegistrationDns::ordered($op)); }
         elseif (in_array($action, ['contacts','contact_profile'], true)) {
             $contacts = ContactDetails::validate($d->registrar_key, $desired['contacts'] ?? []); $same = true;
             foreach (($input['role'] ?? null) === 'all' ? ContactDetails::ROLES : [$input['role'] ?? ''] as $role) {

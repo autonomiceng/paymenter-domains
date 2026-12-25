@@ -22,6 +22,18 @@ foreach (['ftp://example.org','https:///path','https://example.org/'.str_repeat(
     commerceReject(fn()=>$driver->validate('forwarding',['before'=>false,'target'=>$invalid],$d->domain));
 }
 $first='https://example.org';$next='http://example.org/shop?q=1';
+// A refused address comes back in the form it was typed in, and nothing else does.
+$session->forget(['_old_input','domains_failed_form']);$typed='ftp://typed.example.org';
+$controller->manage($r=$post('forwarding',['digest'=>$forward()['digest'],'target'=>$typed,'password'=>'PRIVATE']),$d->id,'forwarding');
+same(['target'=>$typed],$session->get('_old_input'),'Only the address is kept');
+same(['target'],$session->get('errors')->keys(),'The refusal is about the address');app('view')->share('errors',$session->get('errors'));
+$shown=static fn()=>(new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController($owners))->show($r,$d->id)->render();
+$field=static fn(string $of='value')=>storefrontDom($shown())->query('//input[@name="target"]')->item(0)?->getAttribute($of);
+same($typed,$field(),'The form keeps the address');same(1,storefrontDom($shown())->query('//dialog[@id="edit-forwarding"]//*[@id="'.$field('aria-describedby').'"]')->length,'Its reason is in the dialog');
+// Any other refusal of this form is said in the dialog too, where the customer can act on it.
+$controller->manage($r=$post('forwarding',['digest'=>'older','target'=>$first]),$d->id,'forwarding');app('view')->share('errors',$session->get('errors'));
+same([['owner_action'],1],[$session->get('errors')->keys(),storefrontDom($shown())->query('//dialog[@id="edit-forwarding"]//*[@role="alert"]')->length],'A stale form says so in the dialog');
+$session->put('domains_failed_form','another form');same('',$field(),'Another form\'s address stays out');$session->forget(['_old_input','domains_failed_form','errors']);app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
 // A nameserver form opened while forwarding was off, sent once the forward is queued.
 $open=$post('nameservers',['nameservers'=>"ns1.example.net\nns2.example.net"]);
 foreach ([[$first,'','succeeded'],[false,'refused','rejected'],[$next,'','succeeded'],[false,'','succeeded'],[$first,'SetHosts','uncertain']] as [$target,$fault,$expected]) {
@@ -31,6 +43,13 @@ foreach ([[$first,'','succeeded'],[false,'refused','rejected'],[$next,'','succee
     $op=$d->operations()->where('action','forwarding')->latest('id')->firstOrFail();
     $queued=$owners->present($d->fresh())->management;
     same([[],[]],[$queued['dns']['actions'],$queued['nameservers']['actions']],'A queued forward withholds competing editors');
+    // A failed read, of the records or of everything, leaves the running change on the page without its form.
+    $kept=$d->fresh()->observation;
+    foreach (['records'=>static fn()=>ObservationRecords::failPrimary($d->fresh(),$clock->now()),'all'=>static fn()=>$d->fresh()->update(['observation'=>null])] as $lost=>$lose) {
+        $lose();$left=$forward();same([null,true,[],$op->id],[$left['state'],$left['unread'],$left['actions'],$left['progress']['id']],'The running change stays: '.$lost);
+        same($lost==='records',domainPage($shown())['forwarding']['state']===Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->value,'Only a failed read says so: '.$lost);
+        $d->fresh()->update(['observation'=>$kept]);
+    }
     if ($open) {
         $had=$d->operations()->where('action','nameservers')->count();
         $controller->manage($open,$d->id,'nameservers');$open=null;
@@ -54,3 +73,12 @@ foreach ([[$first,'','succeeded'],[false,'refused','rejected'],[$next,'','succee
         $state->dns=[];$readZone();
     }
 }
+// Staff close the last change, still unconfirmed. Other changes work again, so its row stops saying they are paused.
+use Paymenter\Extensions\Servers\Domains\Staff\Requests\{StaffOperationReview, StaffOperations};
+$said=static fn()=>storefrontDom($shown())->query('//li[@id="forwarding"]//*[@data-unknown]/*[@class="domains-sub"]')->item(0)?->textContent;
+$paused=$said();
+$staff=commerceUser();$staff->update(['role_id'=>App\Models\Role::create(['name'=>'Closes changes','permissions'=>['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('mark_failed')]])->id]);
+$key=StaffOperationReview::ticket($staff->id,$d->id,$op->id,'mark_failed',StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock);
+(new StaffOperations($clock))->run($staff,$d->id,$op->id,'mark_failed',$key,'Synthetic outcome');
+same([true,false],[ManagementProgress::for($d->fresh())['forwarding']['unknown'],ManagementProgress::for($d->fresh())['forwarding']['pending']],'The closed change blocks nothing');
+expect($paused&&$said()&&$said()!==$paused,'The row says something else once nothing is paused');

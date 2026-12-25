@@ -147,6 +147,7 @@ final readonly class OwnerActionController
             if (is_string($p['role']??null) && in_array($p['role'],['all',...ContactDetails::ROLES],true)) { $input['role']=$p['role']; }
         }
         if (in_array($action,['nameservers','setup'],true) && is_string($p['nameservers']??null) && strlen($p['nameservers'])<=4096) { $input['nameservers']=$p['nameservers']; }
+        if ($action==='forwarding' && is_string($p['target']??null) && strlen($p['target'])<=2048) { $input['target']=$p['target']; }
 
         if ($action==='lock' && in_array($p['locked']??null,['0','1'],true)) { $input['locked']=$p['locked']; }
         $form=route($action==='setup'?'domains.domains.setup-save':'domains.domains.manage',$action==='setup'?[$domain]:[$domain,$action]);

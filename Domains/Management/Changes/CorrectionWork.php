@@ -30,14 +30,14 @@ final class CorrectionWork
                 // Unreadable renewal evidence contributes no observed corrections. The safe code can still require its own.
                 $observed=$original->action==='renew' ? (($renewals[$original->id]??null)?->readProof()['observed_corrections']??[])
                     : ($original->acquisitionAttempt()?->reconciliation()['observed_corrections']??[]);
-                $required=array_unique([...($original->safe_code==='provider_auto_renew_unconfirmed'?['auto_renew']:[]),
+                $required=array_unique([...(in_array('provider_auto_renew_unconfirmed',[$original->safe_code,$original->policy['renewal_execution']['reason']??null],true)?['auto_renew']:[]),
                     ...RegistrationDns::corrections($original),
                     ...($original->policy['reconciliation']['observed_corrections']??[]),
                     ...$observed]);
                 foreach($required as $section){
                     $inputs=match($section){
                         'auto_renew'=>[['auto_renew_off',[]]],
-                        'nameservers'=>[['nameservers',['nameservers'=>$original->payload['nameservers']??[]]]],
+                        'nameservers'=>[['nameservers',['nameservers'=>RegistrationDns::ordered($original)]]],
                         'contacts'=>array_merge(...array_map(fn($role)=>array_map(fn($action)=>[$action,['role'=>$role,'contact'=>$original->payload['contacts'][$role]??[]]],$driver->contactCorrectionActions()),ContactDetails::ROLES)),
                         // Never turn off protection on the customer's behalf.
                         'privacy'=>self::privacy($original,$d,$driver),

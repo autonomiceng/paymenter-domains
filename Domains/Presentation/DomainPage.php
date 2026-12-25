@@ -8,13 +8,14 @@ use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\RuntimeIneligible;
 use Paymenter\Extensions\Servers\Domains\Storefront\AfterExpiry;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferNameservers;
 /** The client domain page: its one notice and the slots under its title, from the page DTOs alone. */
 final class DomainPage
 {
     public const INITIAL_READ = 'Checking with the registrar. This usually takes a few minutes. Changes open when the check finishes.';
-    /** The setup step only lets the owner choose nameservers before a paid registration starts: it goes ahead without them. */
+    /** The setup step only lets the owner choose nameservers: a paid registration starts without them, and a transfer reads them again. */
     public static function optionalSetup(OwnedDomain $d): bool
-    { return isset($d->actions['setup']) && ($d->setup['defaults'] ?? false) && !($d->setup['contacts'] ?? false); }
+    { return isset($d->actions['setup']) && (($d->setup['defaults'] ?? false) || ($d->setup['checking'] ?? false)) && !($d->setup['contacts'] ?? false); }
     public static function initialRead(OwnedDomain $d): bool
     { return collect($d->management)->contains(fn ($section) => $section['family']['initial_read_pending'] ?? false); }
     /** Why changes wait while registrar orders are off. */
@@ -63,7 +64,9 @@ final class DomainPage
                 'text' => 'This order was cancelled. '.($money === 'review' ? 'We’re checking your refund.' : 'Ask us to check your payment before you order again.')],
             $order === 'failed' || $order === null && self::rejected($d) => ['state' => State::Failed, 'covers' => [$word.'_rejected'], 'tone' => 'err', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
             $setup && $phase === 'cutoff' && ($d->setup['contacts'] ?? false) => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => 'The auth code deadline passed. Update your details so we can finish the transfer.', 'action' => ['label' => 'Update details', 'url' => $setup]],
+            $setup && ($d->setup['checking'] ?? false) => ['tone' => 'prog', 'text' => (($d->order['complimentary'] ?? false) ? 'Complimentary. ' : 'Paid. ').'We’re checking your nameservers.', 'action' => ['label' => 'Enter nameservers now', 'url' => $setup]],
             $setup && self::optionalSetup($d) => ['covers' => ['setup_optional'], 'tone' => 'prog', 'text' => 'Choose nameservers before '.$word.' starts, or we use '.$d->setup['defaultNameservers'].'.', 'action' => ['label' => 'Choose nameservers', 'url' => $setup]],
+            $setup && ($d->order['nameservers'] ?? false) => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => TransferNameservers::ENTER, 'action' => ['label' => 'Enter nameservers', 'url' => $setup]],
             (bool) $setup => ['covers' => ['setup_required'], 'tone' => 'warn', 'text' => 'Finish setup to start '.$word.'.', 'action' => ['label' => 'Finish setup', 'url' => $setup]],
             isset($d->actions['code']) && ($d->transfer['open'] ?? false) && !($d->transfer['received'] ?? false) => ['covers' => ['awaiting_code'], 'tone' => 'warn', 'text' => 'Enter the auth code from your current registrar.', 'action' => ['label' => 'Enter auth code', 'url' => $d->actions['code']]],
             ($d->transfer['notice']['tone'] ?? null) === 'warning' => ['tone' => 'warn', 'text' => $d->transfer['notice']['title'].' '.$d->transfer['notice']['body'],

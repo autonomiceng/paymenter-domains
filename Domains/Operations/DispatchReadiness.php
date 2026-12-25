@@ -18,6 +18,10 @@ final readonly class DispatchReadiness
         return new self(...[...get_object_vars($this), 'transfer' => [...$this->transfer, ...array_intersect_key($earlier->transfer, ['base_expiry' => 0, 'rdap_unchecked' => 0])]]);
     }
 
+    /** What the order sends: its saved details, with the nameservers a transfer was read to have. */
+    public function payload(#[\SensitiveParameter] array $saved): array
+    { return [...$saved, ...array_intersect_key($this->transfer ?? [], ['nameservers' => true])]; }
+
     public function requireCurrent(AccountBinding $binding, Query $query, string $digest, \DateTimeImmutable $now): void
     {
         $binding->requireMatch($this->binding); $binding->requireMatch($this->capabilities->binding);
