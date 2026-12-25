@@ -1,7 +1,9 @@
 # Adapted from Enom tests/test_runner.py; MIT, Copyright (c) 2026 Autonomic Engineering.
+import argparse
 import contextlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -13,6 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'scripts'))
+import case_budget
 spec = importlib.util.spec_from_file_location('domains_runner', ROOT/'scripts/test.py')
 runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
 
@@ -42,6 +45,130 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual([row['exit'] for row in receipt['results']], [1, 0, 1, 0])
                 self.assertEqual(receipt['first_failure'], 0); self.assertEqual(receipt['failures'], [0, 2])
                 for index, path in enumerate(paths): self.assertEqual((output/f'{index:03d}.stdout.txt').read_text(), path)
+
+    def test_only_paths_run_every_requested_test(self):
+        suites = runner.manifest()
+        native = [path for path in suites['native'] if path.endswith('-test.php')][:7]
+        installed = [path for path in suites['native'] if Path(path).name.startswith('test_installed_package')][:1]
+        cases = [(['tests/test_package.py'], ['package'], 1), (['tests/test_schema_mariadb.py'], ['mariadb'], 1),
+                 (native[:1], ['native'], 1), (native[:1], ['native'], 2), (native, ['native'], 1),
+                 ([*installed, *native[:2]], ['native'], 2), ([native[0], 'tests/test_runner.py'], ['native', 'runner'], 1)]
+        for requested, selected, jobs in cases:
+            with self.subTest(requested=requested, jobs=jobs), tempfile.TemporaryDirectory() as temp, \
+                 mock.patch.dict(os.environ, {'PAYMENTER_TEST_APP': 'pristine'}), \
+                 mock.patch.object(runner, 'git_tree', return_value=(None, 'fixture')), \
+                 mock.patch.object(runner.tempfile, 'mkdtemp', return_value=temp), \
+                 mock.patch.object(runner.sys, 'argv', ['test.py', '--jobs', str(jobs), '--only', *requested]), \
+                 mock.patch.object(runner, 'available_memory_mib', return_value=4096), \
+                 mock.patch.object(runner.test_workers, 'environments', return_value=([], {})), \
+                 mock.patch.object(runner.native, 'prepare', return_value={'source': 'digest'}), \
+                 mock.patch.object(runner, 'prepare', return_value=(Path(temp)/'runtime', Path(temp)/'runtime/php', Path(temp)/'runtime/curl.so')), \
+                 mock.patch.object(runner, 'run', return_value=0) as run, contextlib.redirect_stdout(io.StringIO()):
+                (Path(temp)/'runtime').mkdir()
+                self.assertEqual(runner.main(), 0)
+                # A named test the runner drops would leave its failure unexecuted.
+                expected = [(kind, path) for kind, paths in suites.items() for path in paths if path in requested]
+                expected.sort(key=lambda item: (runner.ORDER.index(item[0]), not (item[0]=='native' and Path(item[1]).name.startswith(('test_installed_package','test_installed_namesilo_enrollment')))))
+                self.assertEqual([(kind, argv[-1]) for kind, argv in run.call_args.args[0]], expected)
+                self.assertEqual(run.call_args.args[3], selected)
+                self.assertEqual(run.call_args.kwargs['only'], requested)
+
+    def test_container_forwards_mounted_timing_receipt_and_requires_complete_output(self):
+        suite = runner.php_suite
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            group = root/'cgroup'/'scope'
+            group.mkdir(parents=True)
+            (group/'cgroup.subtree_control').write_text('memory')
+            repo = root/'repo'
+            repo.mkdir()
+            timing = root/'prior run.json'
+            timing.write_text('{"results": []}')
+            flags = ['--jobs', '1', '--suite', 'provider']
+            def no_receipt(bundle, rootfs, argv, cwd, env, mounts, **options):
+                parser = argparse.ArgumentParser()
+                parser.add_argument('--timings-from', action='append')
+                parsed, other = parser.parse_known_args(argv[2:])
+                self.assertEqual(other, flags)
+                path = parsed.timings_from[-1]
+                self.assertEqual(cwd, repo)
+                # Neither the checkout nor /tmp is writable; the runner's home lives in its own output.
+                self.assertEqual((options.get('temporary', ()), cwd in options['writable']), ((), False))
+                self.assertTrue(Path(env['HOME']).is_relative_to(options['writable'][0]))
+                self.assertEqual(mounts[cwd/path], timing)
+                self.assertNotIn(cwd/path, options['writable'])
+                self.assertEqual(runner.history(cwd/path), {})
+                self.assertEqual(parsed.timings_from, [str(timing)])
+                return 0
+            with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(suite, 'CGROUP', group.parent), \
+                 mock.patch.object(suite, 'grant_scope', return_value=group), \
+                 mock.patch.object(suite, 'membership', return_value=Path('/scope')), \
+                 mock.patch.object(tempfile, 'tempdir', directory), \
+                 mock.patch.object(suite, 'image_root', return_value=contextlib.nullcontext((root, 'image'))), \
+                 mock.patch.object(suite, 'run_bundle', side_effect=no_receipt) as launch, contextlib.redirect_stderr(io.StringIO()), \
+                 contextlib.chdir(root), mock.patch.object(runner, 'ROOT', repo), \
+                 mock.patch.object(runner, 'manifest', return_value={'provider': [], 'mariadb': []}), \
+                 mock.patch.object(suite, 'RUNTIME', root/'absent'), \
+                 mock.patch.object(sys, 'argv', ['test.py', '--timings-from', 'old', *flags, '--timings-from='+timing.name]):
+                with self.assertRaises(RuntimeError):
+                    runner.main(launch=True)
+                launch.assert_called_once()
+            receipt, = root.glob('domains-tests-*/receipt.json')
+            self.assertFalse(json.loads(receipt.read_text())['complete'])
+
+    def test_resources_are_recorded_only_after_the_cgroup_drains(self):
+        for drained, status, oom in [(True, 0, 0), (True, 124, 0), (True, 0, 1), (False, 0, 0)]:
+            with self.subTest(drained=drained, status=status, oom=oom), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                receipt = root/'case.json'
+                args = ['case_budget.py', '--name', 'probe', '--test-scope', '--wall', '10',
+                        '--memory', '1048576', '--receipt', str(receipt), '--', 'probe']
+                event_reads = []
+                read_text = Path.read_text
+
+                def execute(argv, *, grace_seconds, env, wall, preexec_fn):
+                    group, = root.glob('test-*')
+                    self.assertNotIn('DOMAINS_TEST_CGROUP', env)
+                    self.assertEqual((group/'memory.max').read_text(), '1048576')
+                    self.assertEqual((group/'memory.swap.max').read_text(), '0')
+                    self.assertEqual((group/'memory.oom.group').read_text(), '1')
+                    self.assertEqual((argv, wall), (['probe'], 10))
+                    subprocess.run(['/bin/true'], env=env, preexec_fn=preexec_fn, check=True)
+                    self.assertEqual((group/'cgroup.procs').read_text().strip(), '0')
+                    (group/'memory.peak').write_text('4096')
+                    (group/'memory.events').write_text(f'oom_kill {oom}\n')
+                    (group/'cpu.stat').write_text('usage_usec 25000\n')
+                    return status
+
+                def read(path, *args, **kwargs):
+                    if path.name == 'cgroup.events':
+                        self.assertEqual((path.parent/'cgroup.kill').read_text(), '1')
+                        event_reads.append(path)
+                        return 'populated 0\n' if drained and len(event_reads) > 1 else 'populated 1\n'
+                    if path.name == 'memory.peak':
+                        self.assertGreaterEqual(len(event_reads), 2)
+                    return read_text(path, *args, **kwargs)
+
+                def remove(group):
+                    self.assertTrue(drained)
+                    self.assertGreaterEqual(len(event_reads), 2)
+                    self.assertFalse(receipt.exists())
+
+                with mock.patch.object(sys, 'argv', args), mock.patch.dict(os.environ, DOMAINS_TEST_CGROUP=temp), \
+                     mock.patch.object(case_budget, 'time', mock.Mock(monotonic=itertools.count(step=0.25).__next__)), \
+                     mock.patch.object(case_budget, 'supervise', side_effect=execute), \
+                     mock.patch.object(case_budget.resource, 'getrusage', return_value=mock.Mock(ru_maxrss=8)), \
+                     mock.patch.object(Path, 'read_text', read), mock.patch.object(Path, 'rmdir', remove):
+                    if drained:
+                        self.assertEqual(case_budget.main(), status or oom)
+                    else:
+                        with self.assertRaises(TimeoutError):
+                            case_budget.main()
+                self.assertEqual(receipt.exists(), drained)
+                if drained:
+                    data = json.loads(receipt.read_text())
+                    self.assertEqual((data['process_exit'], data['oom_kill'], data['exit']), (status, oom, status or oom))
+                    self.assertEqual((data['wall_seconds'], data['memory_bytes'], data['cpu_seconds']), (0.25, 4096, 0.025))
 
     def test_mariadb_skip_is_not_acceptance(self):
         with tempfile.TemporaryDirectory() as temp:

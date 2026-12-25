@@ -47,6 +47,18 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(self.pick('Domains/Support/Billing.php'),
                          (['tests/other-0-test.php', 'tests/billing-test.php'], 2, []))
 
+    def test_shards_hold_each_test_once_and_spread_slow_tests(self):
+        tests = [f'tests/t{n}-test.php' for n in range(10)] + ['tests/test_installed_a.py', 'tests/slow-test.php']
+        plan = affected.shards(tests, 4, 3, {'slow-test.php'})
+        self.assertEqual(len(plan), 3)
+        self.assertEqual(sorted(t for part in plan for t in part), sorted(tests))
+        self.assertEqual([len(part) for part in plan], [4, 4, 4])
+        slow = [sum(t in ('tests/test_installed_a.py', 'tests/slow-test.php') for t in part) for part in plan]
+        self.assertEqual(sorted(slow), [0, 1, 1])
+        self.assertEqual(affected.shards(tests, 100, 3), [sorted(tests)])
+        self.assertEqual(affected.shards([], 4, 3), [])
+
+
 class StatusCheck(unittest.TestCase):
     """`Native / Status` is the one check a branch rule can require, whatever the shard count."""
 
