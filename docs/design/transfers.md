@@ -44,7 +44,7 @@ exists on a timeout.
 
 ## Dispatch and observation
 
-TransferProtocol marks the transfer action on the existing one-use transport. A
+TransferProtocol marks the transfer action on the one-use transport. A
 registration permission, descriptor, profile handle or saved seal grants no transfer
 send. The bound bridge requires the exact TransferPreflight/features/acceptance and
 NameSilo profile service. Both protocols send one transfer write, with no retries or
@@ -55,13 +55,13 @@ and auto_renew=0, required external nameservers and opaque encoded auth bytes.
 
 The nameservers are the registry's RDAP list. `TransferNameservers` saves it on the order before the first claim, and
 an order is claimed only with a list NameSilo takes. Until then we read again at most every 15 minutes and setup lets the
-customer name them; at the input cutoff the order gets the existing staff hold. After the claim a usable answer from a
+customer name them; at the input cutoff the order gets the staff hold. After the claim a usable answer from a
 later read replaces the saved list, and a failed one doesn't. The list sent is saved in the attempt's
 `transfer_admission`. The customer's own list is in the payload and wins. An ending without public RDAP always asks.
 Enom keeps the nameservers by itself and is sent none.
 
 Paid waiting transfers with complete inputs can be explicitly executed. The
-original verified paid_at must exist; existing saved codes remain usable after the
+original verified paid_at must exist; saved codes remain usable after the
 edit cutoff. Missing codes remain editable, without an attempt or account write-slot reservation. Two unlocked fresh
 provider/RDAP observations precede the seal; current funding, setup, transfer support and lock
 settings, acceptance, account and immutable desired state are rechecked under the
@@ -127,7 +127,7 @@ row stays, and every reader then sees the found one as the reply. No order found
 nothing: the usual alert stays, nothing is sent again and nothing is refunded. An order made by hand under the same
 login, for the same name and in those seconds can't be told from ours if ours never arrived.
 
-Twelve 25-second requests exhaust the 300-second execution budget; seal/send still require 25seconds of remaining execution time.
+A job's 300-second budget is ten 25-second requests plus 50 seconds (`RunOperation`); seal and send still need 25 seconds left.
 
 Sent rejections keep their reservation; the payment exit is the reviewed staff answer above. Rejected status
 combined with owned readback or any charge candidate remains uncertain with a contradiction alert, never terminal.
@@ -144,7 +144,7 @@ strings (`Registrars/NameSilo/TransferState`): 9 pending, 1 completion candidate
 10 rejected and 3 deliberately unknown. `Transfer Completed` remains only a candidate.
 `Wait Authorization Code` requires the owner to supply an authorization code;
 `Domain is Private` requires disabling privacy or WHOIS masking at the current registrar.
-Both reuse the existing `transfer_needs_action` wait (the sent transfer stays pending) and staff alert, alongside
+Both use the `transfer_needs_action` wait (the sent transfer stays pending) and staff alert, alongside
 missing/incorrect codes and locked domains. `Transfer Timed Out`, `Time Out` and
 `Transfer price changed` retain uncertainty and a staff alert because finality and charge
 outcomes are unconfirmed. Case/space variants, empty, null and other strings remain unknown.
@@ -157,17 +157,16 @@ Completion requires exact Active account readback, auto-renew off and frozen exp
 default off is frozen in transfer_admission), one accepted original-window USD transfer charge under the
 no-ID history completeness/lag/retention/timezone rules, and exactly one full calendar year from the immutable
 pre-send expiry. Optional status `expiration` must be a valid date agreeing with getDomainInfo; malformed or
-conflicting evidence stays unresolved with an alert. absent original sealed ordinary proof retains Cost, with
-no backfill.
+conflicting evidence stays unresolved with an alert. an attempt without its original sealed proof keeps Cost.
 
 
 Late contact correction preserves the code-entry cutoff. A paid, definitely-unsent contact hold
 may use audited owner/staff readmission after that cutoff only with a valid code and an
 owner-input `code_saved_at` stamp strictly before the original deadline. Missing/unverifiable
-stamps fail closed, including retained codes predating this evidence. The original payment,
+stamps fail closed. The original payment,
 registry, funding and attempt facts stay frozen. Readmission stays held for staff review;
-it never reopens code/setup entry, queues a transfer or changes the existing staff-release cutoff.
+it never reopens code/setup entry, queues a transfer or changes the staff-release cutoff.
 
-Late corrected transfers remain held under the existing staff-release cutoff. The
+Late corrected transfers remain held under the staff-release cutoff. The
 owner copy makes no continuation promise; staff see that release is unavailable
-and can review account credit using the unchanged funding and unsent proof.
+and can review account credit using the funding and unsent proof.
