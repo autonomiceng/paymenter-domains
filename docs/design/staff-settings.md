@@ -10,19 +10,18 @@ The first audit event of a reviewed action has a unique identity derived from it
 the event and write together. I/O request phases commit consumption before leaving the
 transaction; only the same verified review instance can perform its in-flight recheck.
 Tickets bind actor, account, TLD, action, expiry and current state. Reinstallation retains
-the events; retention outlasts every ticket. No legacy schema conversion runs.
+the events; retention outlasts every ticket.
 
 Each review appends one encrypted event (at most 64,000 bytes) to `domains_events`.
 Its subject and kind index separates the staff, catalogue and reminder history windows
 from native settings, which upstream loads in full. Replay lookups use the unique
 notice key and do not depend on the recent window or retained payload.
-Stamps and non-audit settings locks exclude legacy audit setting keys in SQL.
 Recent history displays at most 50 records per staff or catalogue window. TLD
 filtering applies within the account window; older events remain retained according
 to the retention policy. Corrupt current history is unreadable; corrupt older
 events cannot block a safe change or force a full-history scan.
 
-Narrowing terms or pausing existing sale flags requires no catalogue acceptance proof.
+Narrowing terms or pausing sale flags requires no catalogue acceptance proof.
 Widening bounds and restoring withdrawn sales still require explicit confirmation and
 current acceptance/import evidence. Disabling renewal support remains forbidden while
 retained holders depend on it.

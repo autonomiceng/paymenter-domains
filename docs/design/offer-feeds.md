@@ -64,10 +64,8 @@ require at least two years for .ai registration and renewal. The scheduler
 bills one year at a time. Both catalogues therefore exclude .ai, including its subdomains,
 and billing skips those holdings.
 
-The registrar account Overview shows “Prices stay current for”, in hours (default 48, range
-24–168), using the neighbouring account row and Edit dialog. The setting uses the existing
-configure permission, actor-bound revision ticket and encrypted audit. No environment override
-exists. `Catalogue/CatalogueFreshness` reads the setting; feeds and normalized bulk-price checks apply
+The site rule `price_age_hours` (**Domains → Settings**, **Maximum age of synced prices (hours)**, default 48,
+range 24–168) covers every account. No environment override exists. `Catalogue/CatalogueFreshness` reads it; feeds and normalized bulk-price checks apply
 the same policy to the original observation time. Enom metadata retains its independent lifetime.
 The account feed remains daily, leaving room for one missed run at the default age.
 Staff can record selling intent while metadata is unknown or expired; the offer stays closed.
@@ -80,20 +78,20 @@ Registration and one-year transfer checkout automatically re-quote stale daily p
 exact name, action, term and selected account. Customer reads use public catalogue authority;
 price observation ages decide which acquisition/annual renewal costs need a fresh quote. `AcquisitionOffers` applies the current staff pricing rule and rechecks the
 ordinary sale guards with temporary order evidence; neither daily nor native list prices change.
-An unchanged total continues on the same click. A changed total uses the existing cart review
+An unchanged total continues on the same click. A changed total uses the cart review
 notice and next-click confirmation. Unreadable, below-cost and over-ceiling quotes stay blocked.
 Pending invoices recheck expired order quotes without changing frozen amounts or cost ceilings.
 
 The account worker (`Catalogue/Feed/OfferWork`) owns queue start/generation, policy selection, daily allowance/headroom and context construction.
 `AccountReadBudget::reserve` atomically reserves a complete local group with one shared account
 lease; `FeedReadBudget` uses its slots without counting again and releases the lease in `finish()`.
-Choose the existing provider's background restriction via `restricted()`; pass any additional limiter
-for per-wire policy. Keep existing transport daily/spend reservations and account/key checks intact.
+Choose the provider's background restriction via `restricted()`; pass any additional limiter
+for per-wire policy. Keep the transport daily/spend reservations and account/key checks intact.
 Use a context budget of `priceReads()` and deadline no later than the group lease (calls * 25 + 5
 seconds, minimum 30). Always call `finish()` in `finally`; failed/unused attempts stay charged.
 
 `FeedRun::prices` buffers all commands and calls the queue's binding/generation guard before and
 after reads. An older overlapping run or rebound account must throw and expose no observations.
 This is not persistence authority: the writer repeats that guard with revision/binding checks under
-the writer's existing locks, then apply only newer observations. The account worker records withdrawals for missing terms
+the writer's locks, then applies only newer observations. The account worker records withdrawals for missing terms
 before it queues the complete feed. Partial updates leave unrelated terms alone.
