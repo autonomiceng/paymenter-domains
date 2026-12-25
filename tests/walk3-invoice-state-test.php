@@ -52,10 +52,10 @@ $assertRefundedInvoice($op);
 $cart=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id);
 expect(array_sum(array_column($cart['receipts'],'gross'))>MoneyFacts::returnOf($op->fresh())['minor'],'The cart payment is larger than this request\'s own return');
 $facts=RequestFacts::for($op->fresh());
-same(['Paid','Refund','Refunded'],[$facts['invoice_state'],$facts['refund_label']??null,$facts['refund']??null],'A cart refund of one domain keeps the invoice Paid and shows the refund on its own row');
+same(['Paid','Refund'],[$facts['invoice_state'],$facts['refund_label']??null],'A cart refund of one domain keeps the invoice Paid and shows the refund on its own row');
 $returned=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($op->fresh());
 same(['refunded',MoneyFacts::returnOf($op->fresh())['minor'],0],$returned,'The whole payment went back where it came from');
-expect(str_contains((string)($facts['refund_sub']??''),\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($returned[1])),'The Refund row names this request\'s own amount');
+expect(str_contains((string)($facts['refund']??''),\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($returned[1])),'The Refund row names this request\'s own amount');
 \Illuminate\Support\Facades\DB::transaction(function()use($second,$secondPaid){DB::table('invoice_transactions')->where('id',$secondPaid->id)->delete();$second->delete();});
 $invoice=App\Models\Invoice::findOrFail($op->invoice_id);
 App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'10.99','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-late-invoice']);
@@ -98,7 +98,7 @@ $observeLoss=static function($op,$receipt,int $amount):void {
 };
 $observeLoss($op,$a->transaction_id,500);
 $facts=$staffFacts($op);$limit=RequestFacts::refundLimit($op->fresh(),false);
-same('Refunded',$facts['refund']??null,'The refunded share settled to the original payment');
+same(['refunded',true],[(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($op->fresh())[0]??null),str_contains((string)($facts['refund']??''),\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($op->fresh())[1]))],'The refunded share settled to the original payment');
 $want('Paid'===$facts['invoice_state'],'A request with only part of its line returned stays Paid');
 $want($limit!==null&&str_contains($limit,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::decimal($gross-500)))
     &&str_contains((string)($facts['refund_sub']??''),$limit),'Staff see the smaller amount actually returned');

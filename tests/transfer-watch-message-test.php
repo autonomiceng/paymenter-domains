@@ -31,6 +31,6 @@ foreach([
 }
 $op->update(['state'=>'uncertain','safe_code'=>'reconciliation_required','policy'=>[...$op->policy,'reconciliation'=>['reason'=>'transfer_rejection_unreconciled','transfer_status'=>'rejected','staff_alert'=>true]]]);
 $dto=$owners->present($op->domain->fresh(),false);
-same(['tone'=>'warn','text'=>'Registrar rejected the transfer. Final result and fee need a check. Contact support. Don’t start another transfer.','action'=>['label'=>'Contact support','url'=>'/tickets/create']],
+same(['tone'=>'warn','text'=>'Registrar rejected the transfer. Final result and fee need a check. Contact support. Don’t start another transfer.','action'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ticket('/tickets/create')],
     \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($dto,'/tickets/create'),'The main domain page asks for support while a rejected transfer needs finality and fee review');
 echo "Transfer checks and customer steps agree on the transfer condition.\n";$nativeSuccessful=true;

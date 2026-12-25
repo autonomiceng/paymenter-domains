@@ -16,8 +16,8 @@ final class SiteDnsDefault
     public const MANAGE='admin.domains.settings.new_domain_dns';
     public const NONE='New domains have no nameservers to use. Choose a DNS template in Domains > Settings.';
     public const MISSING='Choose a default DNS template for new domains.';
-    public const REPLACE='Choose another template for new domains first.';
-    public const RETAINED='This template is saved for new domains but cannot be used. Choose another template for new domains first.';
+    public const REPLACE='Choose another template in Default nameservers first.';
+    public const RETAINED='This template can’t be used. Choose another in Default nameservers.';
     public const ASK='Ask staff who can change the default nameservers.';
     private static function row(bool $lock=false): ?object
     { return BusinessSetting::row(self::KEY,$lock); }

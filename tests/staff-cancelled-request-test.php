@@ -21,7 +21,7 @@ same(['rejected','acquisition_cancelled_unpaid'],[$op->fresh()->state,$op->fresh
 same(null,$op->domain->fresh()->reservation_name,'The name is released');
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$op->domain_id])->assertActionDoesNotExist('retire_unpaid');
 // The closed order reads Cancelled, with no money rows.
-$request()->assertSee('Cancelled')->assertSee('Order cancelled: not paid')->assertSee('Not charged')
+$request()->assertSee('Cancelled')->assertSee(\Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels::reason(\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE))->assertSee('Not charged')
     ->assertDontSee('Failed')->assertDontSee('No credit added')->assertDontSee('Missing')->assertActionHidden('credit');
 // A payment after closing changes the story, and staff are sent to its review.
 DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);

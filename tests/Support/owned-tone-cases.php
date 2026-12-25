@@ -8,13 +8,12 @@ require_once __DIR__.'/stored-waits.php';
     $quiet = new \Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains($clock, new \Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerPorts);
     // Persist only synthetic operation inputs. Domain variants stay in memory so no lifecycle runs.
     \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->update(['state' => 'succeeded']);
-    $late = \Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::LATE;
     $cases = [
         'active' => ['Active', 'ok', null], 'adoption_pending' => ['Under review', 'prog', 'Import not confirmed'],
         'registration_pending' => ['Pending registration', 'prog', null], 'transfer_pending' => ['Pending transfer', 'prog', null],
         'registration_rejected' => ['Failed', 'err', 'Registration did not finish'], 'transfer_rejected' => ['Failed', 'err', 'Transfer did not finish'],
-        'needs_review' => ['Under review', 'prog', null], 'expired' => ['Expired', 'err', $late], 'grace' => ['Expired', 'err', $late],
-        'redemption' => ['Redemption', 'err', \Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::RESTORE], 'cancelled' => ['Cancelled', 'off', null],
+        'needs_review' => ['Under review', 'prog', null], 'expired' => ['Expired', 'err', null], 'grace' => ['Expired', 'err', null],
+        'redemption' => ['Redemption', 'err', null], 'cancelled' => ['Cancelled', 'off', null],
         'unknown_status' => ['Under review', 'prog', null],
     ];
     foreach ($cases as $state => $expected) {

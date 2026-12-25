@@ -26,7 +26,7 @@ final class Labels
     {
         return ['register'=>'Registration','transfer'=>'Transfer','renew'=>'Renewal','nameservers'=>'Nameservers',
             'contacts'=>'Contacts','contact_profile'=>'Contacts','lock'=>'Transfer lock','auto_renew_off'=>'Turn off registrar auto-renew',
-            'auth_code_email'=>'Auth code email',
+            'auth_code_email'=>'Auth code',
             'forwarding'=>'Forwarding','privacy_enable'=>'WHOIS privacy on','privacy_disable'=>'WHOIS privacy off','dns'=>'DNS records','srv'=>'SRV record',
             'ds_add'=>'Add DNSSEC record','ds_delete'=>'Remove DNSSEC record','glue_add'=>'Add glue record',
             'glue_update'=>'Change glue record','glue_delete'=>'Remove glue record'][$value] ?? 'Other';
@@ -77,6 +77,8 @@ final class Labels
             if($guarded){return self::reason('enom_test_reconciliation_send_guard');}
         }
         if (($held=self::staffHold($op))!==null) { return $held; }
+        // The approval alone proves no return, so a finished card refund is named by its result.
+        if ($op->safe_code==='refund_approved'&&(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::status($op)[0]??null)==='refunded') { return 'Refunded'; }
         $reason=self::reason($op->safe_code,$op->funding_basis==='complimentary');
         if ($op->state==='queued'&&$op->safe_code==='renewal_binding_changed') { return $reason.', so another check is queued.'; }
         if ($reason===self::FEATURE_OFF) {
@@ -174,7 +176,7 @@ final class Labels
             'glue_host_exists'=>'Nothing changed. This host already exists. The customer can edit the record.',
             'glue_host_gone'=>'Nothing changed. The registrar no longer lists this host. The customer can add it.',
             'management_deferred'=>null,'readback_confirmed'=>null,
-            'auth_email_accepted'=>'Auth code email sent','actual_charge_changed'=>'Registrar charged a different amount',
+            'auth_email_accepted'=>null,'actual_charge_changed'=>'Registrar charged a different amount',
             'contact_profile_proof_required'=>"Not sent: couldn't confirm the order's contact at NameSilo. The customer's details passed our checks.",'write_disabled'=>self::FEATURE_OFF,
             'enom_test_transfer_call_cap'=>'Not sent: stopped by our test send check','enom_test_call_cap'=>'Not sent: stopped by our test send check','enom_test_management_call_cap'=>'Not sent: stopped by our test send check','enom_test_renewal_call_cap'=>'Not sent: stopped by our test send check',
             'enom_test_reconciliation_call_cap'=>RequestStatus::UNCONFIRMED,'enom_test_transfer_reconciliation_call_cap'=>RequestStatus::UNCONFIRMED,
@@ -189,7 +191,7 @@ final class Labels
             'registrar_balance_insufficient'=>'Not sent: registrar balance is too low. Add funds.','registry_details_unsupported'=>'Not sent: registry needs extra details',
             'renewal_funding_or_authority'=>'Not sent: renewal settings changed. Check the domain.','renewal_cost_overrun'=>'Not sent: cost above limit',
             'target_changed'=>'Not sent: domain status changed','term'=>'Not sent: term not supported','balance'=>'Not sent: low registrar balance',
-            'cancelled'=>'Cancelled','departed'=>'Domain no longer managed here','acquisition_cancelled_unpaid'=>'Order cancelled: not paid','registration_adopted'=>'Imported','imported_renewal_unproven'=>\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility::STAFF,
+            'cancelled'=>'Cancelled','departed'=>'Domain no longer managed here','acquisition_cancelled_unpaid'=>'Order was unpaid','registration_adopted'=>'Imported','imported_renewal_unproven'=>\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility::STAFF,
             'ready'=>null,
             'expiry_unknown'=>'Expiry missing at the registry','no_coverage'=>'No public registry for this TLD',
             'not_registered'=>'No registry record found','deadline'=>'Public check timed out',

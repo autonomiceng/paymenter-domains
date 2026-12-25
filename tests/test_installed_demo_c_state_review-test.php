@@ -49,11 +49,11 @@ foreach(['markup_percent','fixed','default'] as $kind){$case('invalid '.$kind.' 
     else{$intent=['pricing_rule'=>$rule];}
     DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_intent'=>OfferState::json($intent)]);
     $fact=TldFacts::snapshot($t->fresh());$cause=TldFacts::priceState($fact)['cause'];
-    $expected=match($kind){'fixed'=>'Invalid fixed price rule','default'=>'Invalid default pricing rule',default=>'Invalid markup rule'};
-    expect(str_contains($cause,$expected),'Correct rule kind: '.$cause);
-    if($kind!=='fixed'){expect(!str_contains($cause,'all three positive prices')&&!str_contains($fact['sales']['reason'],'Invalid fixed'),'Markup/default do not pretend to be fixed');}
+    $want=$kind==='markup_percent'?'markup':$kind;$fixed=TldFacts::ruleProblem(['invalid_rule_kind'=>'fixed']);
+    same([$want,true],[$fact['invalid_rule_kind']??null,str_starts_with($cause,TldFacts::ruleProblem(['invalid_rule_kind'=>$want]))],'Correct rule kind: '.$cause);
+    if($kind!=='fixed'){expect(!str_contains($cause,$fixed)&&!str_contains($fact['sales']['reason'],$fixed),'Markup/default do not pretend to be fixed');}
     $own=TldFacts::accounts($t->fresh(),Staff::requireView())[0];expect(($own['register']['value']??null)==='Missing'&&($own['fix']['url']??'')!==''&&($own['fix']['label']??null)===($kind==='default'?'Edit default pricing':'Edit prices'),'Invalid rule keeps a repair link');
     $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->mountAction('override')->call('$refresh');
-    $modal=$page->effects['partials']['action-modals.0']??'';expect(str_contains($modal,$expected),'Modal names its actual invalid rule');
+    $modal=$page->effects['partials']['action-modals.0']??'';expect(str_contains(html_entity_decode($modal,ENT_QUOTES|ENT_HTML5),TldFacts::ruleProblem(['invalid_rule_kind'=>$want],'override')),'Modal names its actual invalid rule');
 });DB::table('domains_tlds')->where('id',$t->id)->update($original);fixtureBusinessChoice(PricingRules::KEY,PricingRule::DEFAULT);}
 expect($failures===[],implode("\n",$failures));$nativeSuccessful=true;echo "Independent review state regressions passed.\n";

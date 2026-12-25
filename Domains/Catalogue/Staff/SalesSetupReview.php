@@ -40,7 +40,7 @@ final class SalesSetupReview
     {
         return match ($reason) {
             null => null,
-            'account_unavailable' => $ordersPaused ? 'Orders are off' : 'Check registrar account',
+            'account_unavailable' => $ordersPaused ? 'Orders are off' : TldFacts::CHECK_ACCOUNT,
             'native_price_mismatch' => 'Checkout price differs. '.self::priceRecovery(),
             'native_mapping_unavailable' => 'Ask a site admin to check the checkout product, its plan and its USD price.',
             'staff_stopped' => 'Sales are off',

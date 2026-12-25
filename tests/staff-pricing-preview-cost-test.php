@@ -32,10 +32,10 @@ $probe=new ReflectionProperty(CallerRouting::class,'probe');$probe->setValue(nul
 try{$html=(new ReflectionMethod(SettingsActions::class,'preview'))->invoke(null,$t->id,$rule)->toHtml();}finally{$probe->setValue(null,null);}
 $dom=new DOMDocument();$dom->loadHTML($html);
 $xpath=new DOMXPath($dom);
-$amount=static fn(string $row):string=>trim($xpath->evaluate('string(//tr[th="'.$row.'"]/td[last()])'));
-same('$8.99',$amount('Transfer, 1 year'),'Show the calculated price with transfers turned off');
-same('$29.97',$amount('Register, 3 years'),'Show the calculated price when the exact term cost is stale');
-same('$7.99',$amount('Register, 1 year'),'Show the price that saving will publish for the fresh term');
+$amount=static fn(string $action,int $term):string=>trim($xpath->evaluate('string(//tr[@data-price="'.$action.':'.$term.'"]/td[last()])'));
+same('$8.99',$amount('transfer',1),'Show the calculated price with transfers turned off');
+same('$29.97',$amount('register',3),'Show the calculated price when the exact term cost is stale');
+same('$7.99',$amount('register',1),'Show the price that saving will publish for the fresh term');
 
 $fixed=\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PricingRule::validate([
     'mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'5','renew'=>'10','transfer'=>'5'],

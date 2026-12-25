@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\{RuntimeIneligible, Run
 use Paymenter\Extensions\Servers\Domains\Renewal\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerFormStale;
-use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
+use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\{DomainBilling, RenewalRedemption};
 use Paymenter\Extensions\Servers\Domains\Support\UnexpectedError;
 /** Owner renewal request: creates or returns this cycle's renewal invoice; never sends a registrar request. */
@@ -44,7 +44,7 @@ final readonly class OwnerRenewalController
             RuntimeReason::OutsideCalendar=>'This domain is too close to its expiry date to renew online. Contact support to renew it.',
             default=>self::UNAVAILABLE}; }
         return $e instanceof \DomainException ? match($e->getMessage()) {
-            RenewalCode::Restore->value=>DomainStatus::RESTORE.'.',
+            RenewalCode::Restore->value=>'Contact support to '.DomainPage::RESTORE,
             OwnerFormStale::REFUSAL=>self::CHANGED,
             DomainBilling::RENEWAL_OFF=>'Auto-renew is off for this domain. Contact support if you want to renew it.',
             DomainBilling::HORIZON_EXCEEDED=>'Domains can be registered for at most 10 years ahead. Choose a shorter term.',

@@ -144,7 +144,7 @@ class ViewOperation extends RecordDetailPage
         // Support needs the request's facts for the ticket, so whoever can record the answer can copy them.
         $copy=$answers?SupportDetails::action($op)->label('Copy details')->extraAttributes(['aria-label'=>SupportDetails::LABEL],merge:true):null;
         $fail=$this->getAction('mark_failed',false); $fail=$fail?->isVisible()?Sheet::button($fail):null;
-        $accountLabel=($notice['link']??null)==='registrars'?($notice['link_label']??'Open account'):'Open account';
+        $accountLabel=($notice['link']??null)==='registrars'?($notice['link_label']??RegistrarFacts::OPEN):RegistrarFacts::OPEN;
         $action=isset($notice['action'])?$this->getAction($notice['action'],false):null;
         $delayed=$transferChecks && RequestFacts::delayedTransfer($op);
         $waiting=$transferChecks && in_array($notice['action']??null,['recheck','resume_reads'],true) && ($transferChecks['manual_queued'] || $transferChecks['checking']
@@ -161,7 +161,8 @@ class ViewOperation extends RecordDetailPage
         // Unreadable facts render their warning without another invoice lookup.
         $invoiceUrl=!($facts['unreadable']??false)&&isset($facts['invoice'])&&$op->invoice_id?Facts::invoiceUrl((int)$op->invoice_id):null;
         if (!$invoiceUrl && isset($notice['invoice_fallback'])) { $notice['title']=$notice['invoice_fallback']; }
-        $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$state,$status['reason']);
+        // The Refund row below already says what an approved refund became.
+        $review=$this->reviewRows($op,$notice,$transferChecks,$lead,$state,$op->safe_code==='refund_approved'&&$grants->costs&&isset($facts['refund'])?null:$status['reason']);
         if (!$review && $lead) { $check=$lead; }
         $account=RequestReads::account($op);
         $domain = $op->domain;
@@ -226,7 +227,7 @@ class ViewOperation extends RecordDetailPage
                         :RequestRows::text($words,($hold['state']??null)==='released'?'Account hold released '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($hold['at']).($hold['by']?', by '.$hold['by']:'').'.':null)));
                 $payment[]=self::linked($paymentRow,'Go to account hold',$holdUrl);
             }
-            if (array_key_exists('cost',$facts)) { $payment[]=Row::make('Cost',RequestRows::text($facts['cost'],$facts['cost_sub'])); }
+            if (array_key_exists('cost',$facts)) { $payment[]=Row::make('Registrar cost',RequestRows::text($facts['cost'],$facts['cost_sub'])); }
             if (array_key_exists('auth_code',$facts)) {
                 $row=Row::make('Auth code',RequestRows::text($facts['auth_code']??$facts['auth_code_sub']));
                 $request[]=is_string($email)&&filter_var($email,FILTER_VALIDATE_EMAIL)

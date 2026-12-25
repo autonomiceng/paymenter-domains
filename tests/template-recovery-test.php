@@ -18,7 +18,7 @@ $check('Unused unreadable template can be deleted from the real page',function()
 });
 $check('Unreadable saved site default cannot be deleted',function()use($make,$manager):void{
  $row=$make();siteDnsFixture($row->id);DB::table('domains_dns_templates')->where('id',$row->id)->update(['enabled'=>true,'nameservers'=>'["bad host"]']);
- $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id]);expect(str_contains($page->instance()->getAction('delete')->getTooltip()??'','new domains'),'Unreadable saved reference remains guarded');
+ $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id]);same(\Paymenter\Extensions\Servers\Domains\Management\Records\SiteDnsDefault::RETAINED,$page->instance()->getAction('delete')->getTooltip(),'Unreadable saved reference remains guarded');
  $page->callAction('delete')->assertNotNotified('DNS template deleted');expect(DnsTemplate::find($row->id)!==null,'Unreadable saved default is retained');siteDnsFixture(null);
 });
 $check('New registrations reflect the current site choice',function()use($manager,$profile):void{

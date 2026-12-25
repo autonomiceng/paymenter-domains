@@ -28,7 +28,7 @@ final class DnsTemplate extends Model
         if($this->exists && $this->isDirty('enabled') && !$this->enabled
             && ($refusal=SiteDnsDefault::usesRefusal((int)$this->id,true))){throw new \DomainException($refusal);}
         if($saved=SiteDnsDefault::usesRefusal((int)$this->id)){
-            if(!$this->enabled){throw new \DomainException($saved===SiteDnsDefault::REPLACE?'Choose another template for the default nameservers before turning this one off.':$saved);}
+            if(!$this->enabled){throw new \DomainException($saved);}
             SiteDnsDefault::validateRegistrars($profile->nameservers);
         }
         $this->nameservers = $profile->nameservers;
@@ -42,10 +42,7 @@ final class DnsTemplate extends Model
     protected static function booted(): void
     {
         static::deleting(static function(self $row):void {
-            // An unusable saved reference names its own recovery.
-            if($saved=SiteDnsDefault::usesRefusal((int)$row->id)){
-                throw new \DomainException($saved===SiteDnsDefault::REPLACE?'Choose another template for the default nameservers before deleting this one.':$saved);
-            }
+            if($saved=SiteDnsDefault::usesRefusal((int)$row->id)){throw new \DomainException($saved);}
             throw new \DomainException('Record history is retained.');
         });
         static::saving(static function (self $row): void {

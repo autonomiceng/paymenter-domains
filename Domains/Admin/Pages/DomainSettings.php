@@ -95,7 +95,7 @@ class DomainSettings extends SettingsPage
     {
         try{$value=Value::fact(Fact::words(PricingRule::describe((new PricingRules)->defaultRule(),true)),SettingsActions::usedBy(SettingsCatalogue::followers()).' Estimated card fee is '.CardFee::describe(CardFee::read()).' per payment.');}
         catch(\DomainException|\InvalidArgumentException){$value=Value::state(State::CouldntRead,Reader::Staff,'Edit it to save a new value.');}
-        return SettingsRow::make('Default pricing',$value)->help('A TLD can have its own pricing rule. Changing the fee also affects other rules that use it.')->actions(Sheet::edit(SettingsActions::defaultPricing(),'Default pricing'))->target($this->row===self::PRICING);
+        return SettingsRow::make('Default pricing',$value)->help('Some custom markups include the card fee.')->actions(Sheet::edit(SettingsActions::defaultPricing(),'Default pricing'))->target($this->row===self::PRICING);
     }
     private static function orderReview(): SettingsRow
     {
@@ -109,7 +109,7 @@ class DomainSettings extends SettingsPage
     {
         $saved=SiteRules::read('reminders');$label=SiteRules::LABELS['reminders'];$on=$saved['enabled']??false;
         $edit=Sheet::edit(SiteRuleActions::reminders(),'schedule for '.lcfirst($label))->label('Edit schedule');
-        $sub=($on?'':'Saved schedule: ').SiteRules::describe('reminders',$saved).($on&&ReminderDelivery::mailOff()?'. Mail is not set up. Set up and enable email in Settings → Mail.':'');
+        $sub=($on?'':'Saved schedule: ').SiteRules::describe('reminders',$saved).($on&&ReminderDelivery::mailOff()?'. Reminders can’t go out. Check Settings → Mail.':'');
         $row=$saved===null?SettingsRow::make($label,Value::state(State::CouldntRead,Reader::Staff,'No reminders go out until you save new days.'))->actions($edit)
             :SettingsRow::toggle($label,$on,SiteRuleActions::toggle('reminders'),$sub)->also($edit);
         return $row->help('We skip reminders while payment is in progress.');

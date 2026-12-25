@@ -140,9 +140,10 @@ final class RequestFacts
             if ($neverPaid) { /* No money moved, so no refund row. */ }
             elseif ($status=ReceiptReturns::status($op)) {
                 // A return to the card is a refund, not credit, so the row is named for what happened.
-                $returned=ReceiptReturns::words($status); $out['refund']=$returned[0]; $out['refund_label']=in_array($status[0],['credited','zero'],true)?'Credit':'Refund';
-                // The customer's words, with the recorded amounts; a return under review gets the staff step instead.
-                $out['refund_sub']=$status[0]==='review'?'Check the refund alert. Don’t refund it again.':$returned[1];
+                $returned=ReceiptReturns::words($status); $out['refund_label']=in_array($status[0],['credited','zero'],true)?'Credit':'Refund';
+                // The customer's words, with the recorded amounts. A finished card refund only says where the money went: its row is named Refund. A return under review gets the staff step.
+                [$out['refund'],$out['refund_sub']]=match($status[0]){'refunded'=>[MoneyDisplay::charge($status[1]).' to the original payment method',null],
+                    'review'=>[$returned[0],'Check the refund alert. Don’t refund it again.'],default=>$returned};
             }
             elseif ($op->moneyRecorded()) {
                 try{$money=\Paymenter\Extensions\Servers\Domains\Money\InvoiceMoney::project((int)$op->invoice_id);

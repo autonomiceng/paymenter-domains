@@ -60,7 +60,7 @@ class ViewTld extends RecordDetailPage
             $failed=Value::state(State::Failed,$staff,(string)$failure['cause']);
             $sync[]=Row::make('Last refresh failure',isset($failure['timestamp'])?$failed->when((int)$failure['timestamp']):$failed);
         }
-        return [Section::make('Sales',$sales),Section::make('Price sync',$sync),...TldRows::accounts(TldFacts::accounts($t,$grants),(bool)$grants->costs)];
+        return [Section::make('Sales',$sales),Section::make('Price sync',$sync),...TldRows::accounts(TldFacts::accounts($t,$grants),(bool)$grants->costs,$this->accountFix())];
     }
     protected function rail(): array {return [TldRows::activity($this->getRecord())];}
 }

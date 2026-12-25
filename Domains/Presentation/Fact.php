@@ -102,15 +102,6 @@ final class Fact
         $day = StaffTime::calendarDay($date);
         return $day === null ? null : new self('date', StaffTime::day($day), $day->format('Y-m-d'));
     }
-    /** Days around an expiry, as the reminder schedule reads: "60, 30, 7 and 1 day before, 3 days after". Null for no days.
-     * @param list<int> $before newest first @param list<int> $after */
-    public static function days(array $before, array $after): ?self
-    {
-        $list = static fn (array $days): string => count($days) > 1 ? implode(', ', array_slice($days, 0, -1)).' and '.end($days) : (string) $days[0];
-        $part = static fn (array $days, string $when): ?string => $days === [] ? null : $list($days).' '.(end($days) === 1 ? 'day' : 'days').' '.$when;
-        $text = implode(', ', array_filter([$part(array_map('intval', $before), 'before'), $part(array_map('intval', $after), 'after')]));
-        return $text === '' ? null : new self('text', $text);
-    }
     /** Waits in seconds, as a schedule reads: "15 minutes, 4 hours and 12 hours", "3 days". Null for no waits. @param list<int> $seconds */
     public static function waits(array $seconds): ?self
     {

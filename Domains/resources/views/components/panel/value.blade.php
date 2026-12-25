@@ -6,6 +6,6 @@
 @elseif ($value->fact)@if ($value->fact->kind === 'code')<div class="domains-panel-sub domains-panel-extra">@endif@include('domains::components.panel.fact', ['fact' => $value->fact])@if ($value->fact->kind === 'code')</div>@endif
 @else<span class="domains-panel-plain">{{ $value->word }}</span>@endif
 @if ($value->tag !== null) {{ $value->tag }}</div>@endif
-@if ($value->sub !== null)<div class="domains-panel-sub" data-piece="sub">{{ $value->sub }}@if ($value->subAt !== null && ($value->kind === 'fact' || $value->labelled)) @include('domains::components.panel.fact', ['fact' => $value->subAt])@elseif ($value->subAt !== null), @include('domains::components.panel.fact', ['fact' => $value->subAt]).@endif</div>@endif
+@if ($value->sub !== null)<div class="domains-panel-sub" data-piece="sub">{{ $value->sub }}@if ($value->subAt !== null && ($value->kind !== 'state' || $value->labelled)) @include('domains::components.panel.fact', ['fact' => $value->subAt])@elseif ($value->subAt !== null), @include('domains::components.panel.fact', ['fact' => $value->subAt]).@endif</div>@endif
 @if (($extra = $value->shownExtra()) || $value->shownNote() !== null)<div class="domains-panel-sub domains-panel-extra">@foreach ($extra as $fact)@if ($fact->label !== null)<div>@endif@include('domains::components.panel.fact', ['fact' => $fact])@if ($fact->label !== null)</div>@elseif (!$loop->last && $fact->items === null), @endif @endforeach{{ $value->shownNote() }}</div>@endif
 </div>

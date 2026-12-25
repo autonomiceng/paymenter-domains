@@ -30,12 +30,10 @@ final class StaffDomainStatus
     /** Steps that wait on the customer or on work already running. Every other step is a job for staff. */
     private const WAITING = [RequestFacts::AUTO_TRANSFER,self::UNPAID, self::NO_CODE, self::NO_SETUP, self::REGISTERING, self::TRANSFERRING];
     private const CHECK = 'Check the domain.';
-    /** Customers read DomainStatus::LATE or RESTORE, which send them to support. Staff are support, so they get this step instead. */
+    /** Customers are sent to support (DomainPage::LATE, RESTORE). Staff are support, so they get this step instead. */
     private const LATE = 'Check renewal options and status at the registrar.';
     /** Redemption has no renewal: the registrar restores it, for a fee, while the window lasts. */
     private const RESTORE = 'Check with the registrar whether the domain can still be restored.';
-    /** Reasons written for the customer. Staff read their step. */
-    private const CUSTOMER_ONLY = [DomainStatus::LATE, DomainStatus::RESTORE];
     /** Departure ends registrar and renewal work. Retained money, loss and delivery alerts still name a staff step. */
     private const DEPARTED_STEPS = ['operation_review', 'held_obligation', 'departure_review', 'observation_review',
         'unknown_expiry', 'unknown_price', 'renewal_funds', 'renewal_unpaid', 'missing_execution', 'missing_obligation', 'imported_renewal_unproven'];
@@ -86,7 +84,7 @@ final class StaffDomainStatus
             [$label,$tone]=RequestFacts::STATUSES['on_hold'];
             $shared=[...$shared,'key'=>'on_hold','label'=>$label,'tone'=>$tone];
         }
-        return [...self::forStaff($shared), 'step' => $step, 'request' => $request, 'act' => $act, 'alert' => $named, 'next' => $next];
+        return [...$shared, 'step' => $step, 'request' => $request, 'act' => $act, 'alert' => $named, 'next' => $next];
     }
     /** When the request's scheduled registrar check runs, while it is inside its normal time (RequestFacts::checkState).
      * A booked time already past means the check did not run, so staff keep their step. */
@@ -98,9 +96,7 @@ final class StaffDomainStatus
     }
     /** Late money is checked first by the caller, so it takes the step. */
     public static function late(array $shared): array
-    { return [...self::forStaff($shared), 'step' => DomainDecisions::alertCause('acquisition_late_money'), 'request' => null, 'act' => true, 'alert' => 'acquisition_late_money']; }
-    private static function forStaff(array $shared): array
-    { return in_array($shared['reason'], self::CUSTOMER_ONLY, true) ? [...$shared, 'reason' => null] : $shared; }
+    { return [...$shared, 'step' => DomainDecisions::alertCause('acquisition_late_money'), 'request' => null, 'act' => true, 'alert' => 'acquisition_late_money']; }
     /** @return array{0:?string,1:bool,2:?int} step, whether the step is already specific, and the request it names */
     private static function resolve(string $state, Domain $d, ?Operation $op, ?array $accounts, ?array $release=null): array
     {

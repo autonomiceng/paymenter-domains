@@ -113,7 +113,7 @@ $cases = [
             $op->update(['state'=>'queued','safe_code'=>null]);
             $op = $claims->holdUnclaimed($op->id,$code);
             $open($op)->assertSeeText(RequestFacts::notice($op->fresh())['title'])->assertDontSee('check the registrar balance first')
-                ->assertDontSee('Check balance')->assertDontSee('Open account')->assertActionHidden('release');
+                ->assertDontSee('Check balance')->assertDontSee(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN)->assertActionHidden('release');
             $summary=\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainDecisions::status($op->domain->fresh());
             expect(str_contains($summary['step']??'','Not sent. Orders are off for this account.'),'Domain list shares the paused words for '.$code);
             same('Not sent. Orders are off for this account.',RequestFacts::for($op->fresh())['reason'],'Request facts share the paused words');
@@ -124,7 +124,7 @@ $cases = [
             same('held',$op->fresh()->state,'Paused stored hold cannot send');
             DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
             same(null,AcquisitionRetryProof::balanceAdmissionReason($op->fresh()),'Current '.$code.' retry authority is valid: '.AcquisitionRetryProof::balanceAdmissionReason($op->fresh()));
-            $open($op)->assertDontSee('Open account')->assertActionHidden('release');
+            $open($op)->assertDontSee(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN)->assertActionHidden('release');
             commerceReject(fn()=>$run($op,'release'));
             DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
         }

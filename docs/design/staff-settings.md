@@ -87,7 +87,7 @@ publish permission.
 **Card fee** is part of Default pricing, one for the whole business. It starts at 2.9% + $0.30
 per payment. Saving needs the default rule, card-fee and publish permissions and keeps an
 audit row on every account.
-Only TLDs using **Add a percentage to cost and card fee** get new prices after a fee
+Only TLDs using **Markup on cost and card fee** get new prices after a fee
 change; other rules and published prices stay unchanged. Failed publications are named.
 
 The fee mode finds the smallest cent price covering `(cost + card fee on that price)`

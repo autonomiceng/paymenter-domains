@@ -13,17 +13,18 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts;
 final class TldRows
 {
     private const COST_HELP = 'Registrations and transfers below cost are held. Renewals are billed.';
-    /** Every account's Registration row carries the same cost help, so each section reads alone. @param list<array> $accounts TldFacts::accounts() @return list<Section> */
-    public static function accounts(array $accounts, bool $costs): array
+    /** Every account's Registration row carries the same cost help, so each section reads alone. An account the page head already links ($linked) gets no second link.
+     * @param list<array> $accounts TldFacts::accounts() @return list<Section> */
+    public static function accounts(array $accounts, bool $costs, ?string $linked = null): array
     {
-        return array_map(function (array $a) use ($costs): Section {
+        return array_map(function (array $a) use ($costs, $linked): Section {
             $fix = $a['fix'] === null ? null : Sheet::link('fix_'.md5($a['name']), $a['fix']['label'], $a['fix']['url']);
             $pricing = Row::make('Pricing', Value::fact(Fact::entered($a['pricing']) ?? Fact::count(0), $a['note'] === '' ? null : $a['note']));
             $registration = self::price('Registration', $a['register']);
             $rows = [$fix === null ? $pricing : $pricing->actions($fix), $costs ? $registration->help(self::COST_HELP) : $registration, self::price('Renewal', $a['renew']),
                 self::price('Transfer', $a['transfer']), Row::make('Domains', Value::fact(Fact::count($a['holders'])))];
             $section = Section::make($a['name'].($a['demo'] ? ' (demo data)' : ''), $rows, key: 'account-'.md5($a['name']));
-            return $a['url'] === null ? $section : $section->link(Sheet::link('open_'.md5($a['name']), 'Open account', $a['url']));
+            return $a['url'] === null || $a['url'] === $linked ? $section : $section->link(Sheet::link('open_'.md5($a['name']), \Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN, $a['url']));
         }, $accounts);
     }
     /** An unsold term can still have a registrar cost. Never present it as the retail price. */

@@ -186,12 +186,12 @@ final class SellTable
             });
         return $this->hiddenWarnings=['count'=>$count,'rows'=>$rows,'causes'=>array_keys($causes)];
     }
-    /** The shared setting that can't be read, when every cause is one, or null when a TLD's own pricing needs fixing.
+    /** The shared setting that can't be read and its fix, when every cause is one, or null when a TLD's own pricing needs fixing.
      * @param list<string> $causes */
     public static function sharedCause(array $causes): ?string
     {
         if($causes===[]||array_diff($causes,['card_fee','default_rule'])!==[]){return null;}
-        return match(true){count($causes)===2=>"Default pricing and the card fee can't be read.",$causes===['card_fee']=>"The card fee can't be read.",default=>"Default pricing can't be read."};
+        return match(true){count($causes)===2=>"Default pricing and the card fee can't be read. Edit default pricing in Domains > Settings.",$causes===['card_fee']=>"The card fee can't be read. Edit default pricing in Domains > Settings.",default=>TldFacts::DEFAULT_FIX};
     }
     /** @return list<string> why a price filter left rows out */
     public function leftOutCauses(string $filter): array {return array_values(array_unique(array_column($this->kept($filter)['skipped'],'cause')));}
@@ -272,7 +272,7 @@ final class SellTable
         $key=self::key($row);$facts=$this->facts()[$key]??[];
         // A TLD override cannot repair a shared setting.
         if(($facts['invalid_rule']??false)&&($facts['invalid_rule_kind']??null)==='default'){
-            return ['state'=>'missing','next'=>'Default pricing unavailable.','open'=>null];
+            return ['state'=>'missing','next'=>TldFacts::DEFAULT_FIX,'open'=>null];
         }
         if(in_array($facts['invalid_rule_kind']??null,['account_defaults','unreadable'],true)){return ['state'=>'missing','next'=>TldFacts::ruleProblem($facts),'open'=>null];}
         $this->steps[$action]??=$this->source()->nextSteps(collect($this->rowTlds),$this->facts(),$action,$this->years,$this->hintReads,$this->queueRecovery);

@@ -62,7 +62,8 @@ $case('D03 legacy TEST blocker',function()use($t){
 });
 $case('B06 invalid fixed rule page and modal',function()use($t,$actor){
     DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_intent'=>OfferState::json(['pricing_rule'=>['mode'=>'fixed','markup'=>'0.00','round_up'=>'none','fixed'=>['register'=>'0.00','renew'=>'0.00','transfer'=>'0.00']]])]);
-    $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id]);expect(str_contains($page->html(),'Invalid fixed price rule')&&str_contains($page->html(),'Not set'),'Invalid rule is explained with Edit prices');
-    $page->mountAction('override')->assertActionMounted('override')->call('$refresh');$modal=$page->effects['partials']['action-modals.0']??'';expect(str_contains($modal,'Invalid fixed price rule')&&str_contains($modal,'Missing'),'Invalid rule is explicitly explained inside the repair modal');
+    $problem=TldFacts::ruleProblem(['invalid_rule_kind'=>'fixed']);
+    $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id]);expect(str_contains($page->html(),$problem)&&str_contains($page->html(),\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label()),'Invalid rule is explained with Edit prices');
+    $page->mountAction('override')->assertActionMounted('override')->call('$refresh');$modal=$page->effects['partials']['action-modals.0']??'';expect(str_contains($modal,$problem),'Invalid rule is explicitly explained inside the repair modal');
 });
 expect($failures===[],implode("\n",$failures));$nativeSuccessful=true;echo "Saved TLD and account state reasons passed.\n";

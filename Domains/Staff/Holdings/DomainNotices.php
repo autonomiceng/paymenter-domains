@@ -101,7 +101,7 @@ final class DomainNotices
             return $withPayment(['title'=>'Domain is not in the registrar account.','tone'=>'warning',
                 'body'=>(is_string($name)&&trim($name)!==''?'Assigned account: '.trim($name).'. Register or transfer the domain there. ':'Register or transfer the domain into the assigned registrar account. ')
                     .(DomainDecisions::syncNow($d)?'Then use Sync now.':'Ask staff who can sync this domain.'),
-                'action'=>['label'=>'Open registrar account','url'=>Facts::url(fn()=>RegistrarFacts::accountUrl((int)$d->server_id))]]);
+                'action'=>['label'=>RegistrarFacts::OPEN,'url'=>Facts::url(fn()=>RegistrarFacts::accountUrl((int)$d->server_id))]]);
         }
         // Sync cannot run until a pending import is confirmed, so the import notice comes first.
         if ($d->adoptionPending()) {
@@ -141,7 +141,7 @@ final class DomainNotices
             // An order waiting only for Orders names the one fix, the registrar's Orders switch.
             try{$orders=\Paymenter\Extensions\Servers\Domains\Registration\Execution\ContactStepRetries::waitsForOrders($op);}catch(\Throwable){$orders=false;}
             return ['title'=>$title,'tone'=>'warning','action'=>$orders
-                ?['label'=>'Open registrar','url'=>Facts::url(fn()=>RegistrarFacts::accountUrl((int)$op->server_id,'orders'))]
+                ?['label'=>RegistrarFacts::OPEN,'url'=>Facts::url(fn()=>RegistrarFacts::accountUrl((int)$op->server_id,'orders'))]
                 :['label'=>'Check request #'.$op->id,'url'=>Facts::url(fn()=>OperationResource::getUrl('view',['record'=>$op->id]))]];
         }
         return null;

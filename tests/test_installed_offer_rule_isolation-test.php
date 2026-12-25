@@ -79,7 +79,7 @@ same(false,$ports->readOffers(new Query($binding,['invalid'],'register'),Context
 same(null,$broken->fresh()->catalogue_published_revision,'Feed observations cannot publish unreadable custom pricing');
 same($badIntent,$broken->fresh()->catalogue_intent,'The broken custom rule is not repaired or replaced');
 [$sales,$row]=$table('invalid');same('Left out',$sales->cell($row,'register','price')['text'],'Unreadable custom pricing keeps its existing state');
-same('Fix the pricing rule in Edit prices on .invalid.',$sales->status($row)['next'],'The repair points only to the broken TLD');
+same(\Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TldFacts::ruleProblem([]),$sales->status($row)['next'],'The repair points only to the broken TLD');
 $matrix=$source->matrix(collect([$broken->fresh()]),1);
 $html=view('domains::admin.sell-note',['warning'=>$matrix['warnings'][0]])->render();
 expect(str_contains($html,"custom pricing can’t be read")||str_contains($html,"custom pricing can't be read"),'The existing staff omission reason remains visible');

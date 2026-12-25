@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages;
 use Filament\Actions\Action;
+use Paymenter\Extensions\Servers\Domains\Admin\Pages\DomainSettings;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
@@ -13,6 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateWrites, SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 /** A DNS template: its nameservers and availability for new registrations. Edit and Delete are
  * the page's native header actions. */
 class ViewConfiguration extends RecordDetailPage
@@ -49,10 +51,8 @@ class ViewConfiguration extends RecordDetailPage
         $unreadable=Value::state(State::CouldntRead,$staff);
         $records=$profile===null?[Row::notice('template',Value::state(State::CouldntRead,$staff,DnsTemplateWrites::UNREADABLE)),
                 Row::make('Nameservers',$unreadable)] : [Row::make('Nameservers',self::list($profile->nameservers))];
-        $refusal = SiteDnsDefault::usesRefusal($r->id);
-        $reason = $r->enabled ? $refusal : null;
-        $enabled = Row::make('Enabled', Value::plain($r->enabled ? Plain::On : Plain::Off, $reason))
-            ->actions($this->enableAction(), $this->disableAction());
+        // A blocked switch or Delete gives its reason at the attempt.
+        $enabled = Row::make('Enabled', Value::plain($r->enabled ? Plain::On : Plain::Off))->actions($this->enableAction(), $this->disableAction());
         return [Section::make('Template', [...$records, $enabled])];
     }
     protected function rail(): array
@@ -60,10 +60,12 @@ class ViewConfiguration extends RecordDetailPage
         $r = $this->getRecord();
         $default = SiteDnsDefault::profile();
         $isDefault = $default?->id === $r->id;
-        $new = Row::make('New domains', Value::plain($isDefault ? Plain::Yes : Plain::No));
-        if ($default && !$isDefault) {
-            $new->actions(Sheet::link('default_template', $default->name.' is used', RoutingProfileResource::getUrl('view', ['record' => $default])));
-        }
+        // A saved choice that can't be used is still the choice, so it never reads No.
+        $saved = SiteDnsDefault::usesRefusal($r->id);
+        $new = Row::make('Default nameservers', Value::plain($saved !== null ? Plain::Yes : Plain::No, $isDefault ? null : $saved));
+        $new->actions($default && !$isDefault ? Sheet::link('default_template', $default->name.' is used', RoutingProfileResource::getUrl('view', ['record' => $default]))
+            // Change leads to the row's editor, so only staff who get that editor see it.
+            : Sheet::link('default_setting', 'Change', Staff::canEditDefaultDns() ? DomainSettings::at(DomainSettings::NAMESERVERS) : null));
         $trace = Trace::make(Reader::Staff);
         $events = Audit::rows('dns_profile',(int)$r->id,null,Sheet::RAIL_STEPS);
         foreach ($events as $event) {

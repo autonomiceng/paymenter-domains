@@ -64,7 +64,7 @@ final class DomainEditActions
         foreach (['dns'=>'Edit','srv'=>'Edit SRV'] as $kind=>$label) {
             if (empty($m[$kind]['blocked']) && isset($m[$kind]['records'],$m[$kind]['actions'][$kind])) { $rows['DNS records'][]=self::records($d,$kind,$label,$m[$kind]); }
         }
-        if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],$m['auth_code_email']['route'],submit:'Email auth code')]; }
+        if (isset($m['auth_code_email']) && $m['auth_code_email']['actions']) { $rows['Email auth code']=[self::edit($d,'auth_code_email','Email code','Email the auth code?',[],fn(array $data)=>[],$m['auth_code_email']['route'],submit:'Email code')]; }
         $progress=ManagementProgress::for($d);
         foreach (DomainDecisions::CHANGES as $label=>$setting) {
             if (($progress[$setting]['pending']??false)||$setting==='dns'&&($progress['nameservers']['pending']??false)) { unset($rows[$label]); }
@@ -94,7 +94,7 @@ final class DomainEditActions
         $url=$canEnable?RegistrarFacts::accountUrl((int)$d->server_id,'dns'):null;
         if ($url===null) { $held=$off.' Ask staff who can change registrar accounts.'; return ['held'=>$held,'note'=>$held,'request'=>null,'first'=>null]; }
         $held=$off.' Reload this page after turning them on.';
-        return ['held'=>$held,'note'=>new HtmlString(e($held).' '.DomainNotices::requestLink($url,'Open account')),'request'=>null,'first'=>null];
+        return ['held'=>$held,'note'=>new HtmlString(e($held).' '.DomainNotices::requestLink($url,RegistrarFacts::OPEN)),'request'=>null,'first'=>null];
     }
     private static function nameservers(Domain $d, array $m): Action
     {

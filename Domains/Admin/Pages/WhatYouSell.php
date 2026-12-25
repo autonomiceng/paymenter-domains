@@ -238,7 +238,7 @@ class WhatYouSell extends Page implements HasTable
         $saved=array_keys($summary['rows']??[]);
         if(($summary['failed']??[])===[]){
             Notification::make()->success()->title('Saved')->body(self::savedText($sell,$saved))
-                ->actions([Action::make('open_account')->label('Open registrar account')->link()->url(RegistrarAccount::getUrl(['account'=>$server]))])->send();
+                ->actions([Action::make('open_account')->label(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN)->link()->url(RegistrarAccount::getUrl(['account'=>$server]))])->send();
         }elseif($saved!==[]){
             Notification::make()->warning()->title('Partly saved')->body(self::savedText($sell,$saved).' Other TLDs were not saved. See the errors below.')->send();
         }
@@ -349,7 +349,7 @@ class WhatYouSell extends Page implements HasTable
                     ?Callout::make($name.' only reports the balance on this Test connection')->warning()->columnSpanFull()
                     :Callout::make("Can't read prices from ".$name)->warning()->columnSpanFull()
                         ->description($this->readerReason($server))
-                        ->footer($button('Open registrar account',RegistrarAccount::getUrl(['account'=>$server])));
+                        ->footer($button(\Paymenter\Extensions\Servers\Domains\Staff\Settings\RegistrarFacts::OPEN,RegistrarAccount::getUrl(['account'=>$server])));
             }
             if($progress['state']==='retrying'||!empty($progress['failure'])){
                 $cause=isset($progress['failure'])?TldFacts::currentCause($server,$progress['failure']).'. ':'';
@@ -362,6 +362,8 @@ class WhatYouSell extends Page implements HasTable
             }elseif(!$readerFailed&&isset($this->table)&&($feed=$this->reasons()['feeds'][$server]??null)){
                 $components[]=Html::make(StatusMark::line($feed['tone'],$name.' prices: '.State::from($feed['state'])->label(),'sell-feed-'.$server,$feed['next']));
             }
+            // The warning above already names an unreadable account's cause and fix.
+            if(!$readerFailed&&isset($this->table,$this->reasons()['setup'][$server])){$components[]=Html::make(StatusMark::act(new HtmlString(TldFacts::SETUP.\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainNotices::requestLink(RegistrarAccount::getUrl(['account'=>$server]),$name).'.')));}
         }
         // Account notices are available before Filament boots the table. Row notices need its columns and records.
         if(!isset($this->table)){return $schema->components($components);}
@@ -383,7 +385,7 @@ class WhatYouSell extends Page implements HasTable
             $said=$shared!==null&&array_diff($hidden['causes'],array_column($saved['warnings'],'cause'))===[];
             // With For sale or Show on, a left-out TLD may be off this list as well as on another page.
             $where=($one?'It is':'They are').($this->switchedOn('for_sale')||$this->show()!==null?' not shown on this page.':' on another page of this list.');
-            $fix=$shared===null?'Open '.($one?'it':'each one').' to fix the pricing.':($said?'':$shared.' Edit default pricing in Domains > Settings.');
+            $fix=$shared===null?'Open '.($one?'it':'each one').' to fix the pricing.':($said?'':$shared);
             $more=$count-count($hidden['rows']);
             $heading=$one?'Prices left out for '.$hidden['rows'][0]['tld']:'Prices left out for '.number_format($count).($saved['warnings']===[]?'':' more').' TLDs';
             $open=static fn(array $row)=>Sheet::link('open-omitted-'.$row['id'],'Open '.$row['tld'],TldResource::getUrl('view',['record'=>$row['id']]));
@@ -429,7 +431,7 @@ class WhatYouSell extends Page implements HasTable
             $repairable=array_values(array_diff($causes,['unreadable']));
             if($restore!==''&&$repairable===[]){return $restore;}
             $shared=SellTable::sharedCause($repairable);
-            return ($restore!==''?$restore.' ':'').($shared===null?($restore!==''?"For the other TLDs, clear filters, then open each one and use Edit prices.":"Their pricing can't be read. Clear filters, then open each one and use Edit prices."):$shared.' Edit default pricing in Domains > Settings.');
+            return ($restore!==''?$restore.' ':'').($shared===null?($restore!==''?"For the other TLDs, clear filters, then open each one and use Edit prices.":"Their pricing can't be read. Clear filters, then open each one and use Edit prices."):$shared);
         }
         if($this->emptyHeading()===self::NOT_FOR_SALE){return 'Matching TLDs are not for sale. Turn off For sale to see them.';}
         if($this->otherNarrowing()){return null;}
@@ -437,11 +439,11 @@ class WhatYouSell extends Page implements HasTable
         return $this->readerNeedsAttention()?'No prices have been read from this account.':'Prices appear after the first update.';
     }
     private ?array $reasons=null;
-    /** Show each step once per row, preferring Status, then visible prices, then costs. */
+    /** Show each step once per row, preferring Status, then visible prices, then costs. A wait on the price feed and an account's own setup show once per account. */
     private function reasons(): array
     {
         if($this->reasons!==null){return $this->reasons;}
-        $unique=$feeds=[];$visible=$this->getTable()->getVisibleColumns();
+        $unique=$feeds=$setup=[];$visible=$this->getTable()->getVisibleColumns();
         foreach($this->getTableRecords()->items() as $row){
             $seen=[];$cells=isset($visible['status'])?['status'=>$this->reads()->status($row)]:[];
             foreach(['price','cost'] as $field){
@@ -453,12 +455,13 @@ class WhatYouSell extends Page implements HasTable
             foreach($cells as $column=>$cell){
                 if(empty($cell['next'])||!empty($cell['sellerChoice'])||!empty($cell['accountFailure'])){continue;}
                 if(!empty($cell['feedWait'])){$feeds[$row->server_id]??=$cell;continue;}
+                if(!empty($cell['setup'])){$setup[$row->server_id]=true;continue;}
                 if(isset($seen[(string)$cell['next']])){continue;}
                 $seen[(string)$cell['next']]=true;
                 $unique[SellTable::key($row)][$column]=$cell['next'];
             }
         }
-        return $this->reasons=compact('unique','feeds');
+        return $this->reasons=compact('unique','feeds','setup');
     }
     /** A search or filter is why rows are gone, so the way back is to clear it, not to read prices again. */
     private function narrowed(): bool {return $this->otherNarrowing()||$this->switchedOn('for_sale');}

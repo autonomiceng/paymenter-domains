@@ -175,9 +175,9 @@ final class SettingsActions
         };
         // Remember the markup's unit while fixed pricing hides the input.
         $fields[]=Hidden::make('last_markup_unit')->default(fn()=>$markupUnit($rule()['mode']??null))->dehydrated(false);
-        $fields[]=Select::make('mode')->label($methodLabel)->options(['markup_percent'=>'Add a percentage to cost','markup_fee_percent'=>'Add a percentage to cost and card fee','markup_amount'=>'Add an amount to cost',
+        $fields[]=Select::make('mode')->label($methodLabel)->options(['markup_percent'=>'Percentage markup on cost','markup_fee_percent'=>'Markup on cost and card fee','markup_amount'=>'Dollar markup on cost',
             // One own price for every TLD ignores each TLD's cost, so own prices are set per TLD only.
-            ...($allowFixed?['fixed'=>'Set my own price']:[])])->required()->live()->default(fn()=>$rule()['mode']??null)->visible($own)
+            ...($allowFixed?['fixed'=>'Fixed price']:[])])->required()->live()->default(fn()=>$rule()['mode']??null)->visible($own)
             ->afterStateUpdated(static function (mixed $state, Get $get, Set $set) use ($markupUnit): void {
                 $unit = $markupUnit($state);
                 if ($unit === null) {
@@ -189,7 +189,7 @@ final class SettingsActions
                 }
                 $set('last_markup_unit', $unit);
             });
-        $fields[]=TextInput::make('markup')->label(fn($get)=>$get('mode')==='markup_amount'?'Amount to add (USD)':'Percentage to add')->default(fn()=>$rule()['markup']??null)->required()->maxLength(12)->live(debounce:500)
+        $fields[]=TextInput::make('markup')->label(fn($get)=>$get('mode')==='markup_amount'?'Markup (USD)':'Markup (%)')->default(fn()=>$rule()['markup']??null)->required()->maxLength(12)->live(debounce:500)
             ->rule(static fn($get):\Closure=>static function(string $attribute,mixed $value,\Closure $fail)use($rule,$get):void{if(($error=self::margin($value,$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null){$fail($error);}})
             ->visible(fn($get)=>$own($get)&&$get('mode')!=='fixed');
         $fields[]=Select::make('round_up')->label('Rounding')->options(PricingRule::ROUNDING_LABELS)->default(fn()=>$rule()['round_up']??null)->required()->live()
@@ -221,10 +221,10 @@ final class SettingsActions
                         if($t){$kind='pricing';$kind=SettingsCatalogue::ruleKind($t);}
                         $rule=SettingsCatalogue::savedRule($server,$t);
                         return ['rule'=>$rule,'error'=>null];
-                    }catch(\Throwable){return ['rule'=>null,'error'=>match($kind){'fixed'=>'Invalid fixed price rule','markup'=>'Invalid markup rule','default'=>'Invalid default pricing rule',default=>'Invalid pricing rule'}];}
+                    }catch(\Throwable){return ['rule'=>null,'error'=>TldFacts::ruleProblem(['invalid_rule_kind'=>$kind],$name)];}
                 });
                 $rule=static fn()=>$savedRule()['rule'];
-                $fields[]=\Filament\Schemas\Components\Text::make(fn()=>'Missing: '.$savedRule()['error'].'. Enter valid prices below or choose Default pricing.')
+                $fields[]=\Filament\Schemas\Components\Text::make(fn()=>$savedRule()['error'])
                     ->key('invalid_saved_rule')->visible(fn()=>$savedRule()['error']!==null);
                 $default=self::cached(static function(){try{return (new PricingRules)->defaultRule();}catch(\Exception){return null;}});
                 $own=static fn($get)=>$name!=='override'||$get('pricing')!=='default';
@@ -252,7 +252,7 @@ final class SettingsActions
                         ...($get('mode')==='markup_fee_percent'?['card_fee'=>$name==='override'?$saved():$newFee($get)]:[])]);}
                     catch(\Exception){return null;}
                 };
-                $pays=fn($get,string $before='')=>($r=$entered($get))!==null?$before.PricingRule::describe($r)
+                $pays=fn($get,string $before='')=>($r=$entered($get))!==null?$before.PricingRule::describe($r,true)
                     :($get('mode')!=='fixed'&&($bad=self::margin($get('markup'),$rule()['markup']??null,$get('mode'),$rule()['mode']??null))!==null?$bad:'Enter prices to see what customers pay.');
                 if($name==='override'){$fields[]=\Filament\Schemas\Components\Text::make(fn($get)=>$pays($get,'Customer pays: '))->key('formula');$fields[]=\Filament\Schemas\Components\Html::make(fn($get)=>self::preview($tld,$entered($get)))->key('preview');}
                 else{
@@ -455,9 +455,9 @@ final class SettingsActions
         $html.='</tr></thead><tbody>';
         $notices=$steps=[];
         foreach($rows as $row){
-            $note=self::previewNote($row,$registrarRequirement,$steps);
+            $note=self::previewNote($row,$t,$registrarRequirement,$steps);
             if($note!==null){$notices[$note][$row['action']][]=$row['term'];}
-            $html.='<tr><th scope="row">'.e(ucfirst($row['action']).', '.self::years([$row['term']])).'</th>'
+            $html.='<tr data-price="'.e($row['action'].':'.$row['term']).'"><th scope="row">'.e(self::PRICES[$row['action']].', '.self::years([$row['term']])).'</th>'
                 .($costs?$cell(e(MoneyDisplay::exact($row['cost'])??'None')):'').$cell(e($charge($row['current'])))
                 .$cell(e($charge($row['new']))).'</tr>';
         }
@@ -466,14 +466,15 @@ final class SettingsActions
         foreach($notices as $note=>$actions){
             $affected=[];
             foreach($actions as $action=>$terms){
-                $label=match($action){'register'=>'Registration','renew'=>'Renewal','transfer'=>'Transfer'};
-                $affected[]=$label.' ('.self::years($terms).')';
+                $affected[]=self::PRICES[$action].' ('.self::years($terms).')';
             }
             $summary.='<li><strong>'.e(implode(', ',$affected)).'</strong><br>'.e($note).'</li>';
         }
         return new \Illuminate\Support\HtmlString(($summary===''?'':'<ul class="domains-price-notices domains-warn">'.$summary.'</ul>').$html);
     }
-    private static function previewNote(array $row,\Closure $registrarRequirement,array &$steps): ?string
+    /** A price's name in the preview, the same in a table row and in the warning above it. */
+    private const PRICES=['register'=>'Registration','renew'=>'Renewal','transfer'=>'Transfer'];
+    private static function previewNote(array $row,Tld $t,\Closure $registrarRequirement,array &$steps): ?string
     {
         if($row['hold']===null&&$row['synced']&&$row['cost']===null){return TldFacts::NOT_OFFERED.' by this registrar for this term.';}
         if($row['hold']==='stale_price'||(!$row['synced']&&$row['action']==='renew')){
@@ -486,7 +487,7 @@ final class SettingsActions
             'staff_term_stopped'=>$steps['terms']??=State::NotForSale->label().'. '.WhatYouSell::editStep('Select the TLD in TLDs & pricing and use Edit selected.'),
             'renewal_stopped'=>'Renewals are off for this TLD. Check its sales settings.',
             'seller_changed'=>'This account is not set to sell this action.',
-            'account_unavailable'=>'Check setup on Registrar account.',
+            'account_unavailable'=>$steps['account']??=TldFacts::setupStep((int)$t->server_id),
             'unknown_facts'=>'Registrar terms are missing. Check them on the TLD page.',
             'stale_facts'=>'Registrar terms are out of date. Check them on the TLD page.',
             'unsupported_facts'=>$registrarRequirement(),
@@ -534,7 +535,7 @@ final class SettingsActions
         return self::usedBy($reach['default']).' Issued invoices keep their prices.'.($reach['waiting']===[]?'':' Prices stay unchanged for '.\Paymenter\Extensions\Servers\Domains\Presentation\TldNames::summary($reach['waiting']).' until costs are available.');
     }
     /** One count of the TLDs on Default pricing, in the Settings row and its form. */
-    public static function usedBy(int $count): string { return 'Used by '.number_format($count).' '.($count===1?'TLD':'TLDs').'.'; }
+    public static function usedBy(int $count): string { return 'Used by '.number_format($count).' '.($count===1?'TLD':'TLDs').' for sale.'; }
     /** Notification text after changing price freshness: the TLDs whose prices are not published yet. Publishing a
      * price does not take orders while Orders are paused, so the text speaks of prices, not sales. */
     public static function republished(?array $summary): ?string
@@ -673,7 +674,8 @@ final class SettingsActions
                 CardFee::INVALID=>'Enter a card fee from 0% to 99.99% and a fixed amount from $0 to $100,000, with up to two decimal places. Nothing was changed.',
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::NO_SELLER=>'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.',
                 \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::OTHER_SELLER=>'Another registrar account takes its new orders, so Sell here would do nothing. Use Change registrar on its TLD page to move it. Nothing was saved.',
-                Review::CHANGED=>$name==='enroll_sandbox'?'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.':($name==='probe'?'':'Nothing was saved. ').'Reload the page and try again.',
+                // The TLDs for sale list has already refreshed itself.
+                Review::CHANGED=>match($name){'enroll_sandbox'=>'This expired, or someone else changed this account. '.self::NO_KEY_CHECK.' Try again.','acceptance'=>'Review the refreshed list and try again.',default=>($name==='probe'?'':'Nothing was saved. ').'Reload the page and try again.'},
                 Review::STAFF_REQUIRED=>$name==='enroll_sandbox'?'Your permissions changed. '.self::NO_KEY_CHECK:'Your permissions changed. Nothing was saved.',
                 StaffSettingsWrites::WORKERS_REQUIRED=>($account=Account::where('server_id',$server)->first())?StaffSettingsWrites::processingBlocker($account)??'Orders setup changed. Reopen Orders and try again.':'This registrar account was removed. Choose another registrar.',
                 RegistrarFactories::TEST_CATALOGUE_OFF=>'Sync prices is off for this account on this site. '.self::NOT_SENT,
