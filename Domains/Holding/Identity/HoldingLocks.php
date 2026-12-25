@@ -25,7 +25,10 @@ final class HoldingLocks
     {
         $actor ??= Auth::id();
         $read = static fn (): array => self::take($seed, $actor, advisory: true, completeInvoices: true, catalogue: $catalogue);
-        return $catalogue === null ? AccountPageReads::get(__METHOD__, $seed->id.'|'.$actor, $read) : $read();
+        if ($catalogue !== null) { return $read(); }
+        // The holding is the same whoever looks: a page reads it once, and each viewer gets their own row.
+        $l = AccountPageReads::get(__METHOD__, $seed->id, $read);
+        return (int) $l['staff']?->id === (int) $actor ? $l : ['staff' => HoldingNativeLocks::viewer($actor)] + $l;
     }
     public static function take(Domain $seed, ?int $staffId = null, bool $advisory = false, array $additionalServices = [], bool $completeInvoices = false, bool $foreignInvoices = false, bool $released = false, ?\Closure $beforeCatalogue = null, ?Capabilities $catalogue = null, ?MoneyLockContext $money = null): array
     {
