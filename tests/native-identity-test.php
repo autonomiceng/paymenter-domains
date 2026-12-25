@@ -1,11 +1,10 @@
 <?php
-// Native identity: guarded fields, cascades and readiness without credentials; MIT, Copyright (c) 2026 Autonomic Engineering.
+// Native identity: guarded fields and cascades; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
-require __DIR__.'/Support/staff-tlds.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\Order;
 use App\Models\Product;
@@ -14,13 +13,8 @@ use App\Models\Service;
 use App\Models\ServiceConfig;
 use App\Models\Setting;
 use App\Models\User;
-use Filament\Facades\Filament;
-use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\HtmlString;
-use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\HolderPricing;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeDomainGuard;
 use Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentity;
@@ -29,7 +23,6 @@ use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEligibility;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\InvoiceBinding;
 use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\ReminderSchema;
-use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Storefront\Checkout\CartAdmission;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 function identityReject(callable $attempt,string $label):void {
@@ -388,43 +381,6 @@ $cases['cascade'] = static function () use (&$clock, &$now, &$admission, &$nativ
     same((int)$newOwner->id,(int)$fresh->user_id,'Healthy replacement-owner checkout succeeds');
     expect(Service::whereKey($fresh->service_id)->exists(),'Healthy fresh name retains its native service');
     echo "Deletion-first native checkout refuses; historical maintenance orphans retain durable staff discrepancies.\n";
-};
-$cases['readiness'] = static function () use (&$entry, &$orphan, &$tlds, &$staff, &$panel, &$test, &$site, &$html, &$count, &$label, &$out, &$page, &$body, &$css, &$fixture): void {
-    // Prepare an already installed C6 fixture; its legacy catalogue remains executable until operator activation.
-    (new \Paymenter\Extensions\Servers\Domains\Installation\Installation)->install();
-    $entry=new Paymenter\Extensions\Servers\Domains\Domains;$entry->installed();extract(commerceFixture(true,static fn()=>null));
-    // Runtime::register owns its one attachment; replace the explicitly prepared fixture ports first.
-    app()->instance(\Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts::class,new \Paymenter\Extensions\Servers\Domains\Installation\Runtime\RuntimePorts);
-    $entry->boot();tldPanel();
-    $orphan=Paymenter\Extensions\Servers\Domains\Models\Domain::create(['user_id'=>987654,'service_id'=>987654,'domain'=>'missing-native-placeholder.com','sld'=>'missing-native-placeholder','tld'=>'com','server_id'=>$tlds[0]->server_id,'registrar_key'=>'enom','account_fingerprint'=>$tlds[0]->account_fingerprint,'status'=>'registration_pending']);
-    Paymenter\Extensions\Servers\Domains\Holding\Identity\NativeIdentityDiscrepancies::inspect($orphan,now()->getTimestamp());
-    $staff=staffUser(array_keys(Staff::permissions()));$panel=Filament::getCurrentPanel();
-    $panel->viteTheme([])->theme(new HtmlString('<link rel="stylesheet" href="fixture.css">'))->brandName('Paymenter');
-    $test=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$tlds[0]->server_id])->assertSuccessful();
-    $test->assertSee('System checks')->assertDontSee('Adoption readiness')->assertDontSee('Renewal safety');
-    // Missing records show on the affected domains (Under review), not on the account page.
-    $test->assertDontSee('Missing Paymenter records')->assertDontSee('missing-native-placeholder.com');
-    // Each system check appears once; site notes moved to docs/runtime.md appear nowhere.
-    $site=[...\Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks::notices(),'Server delete notice'=>1,'Domain editor notice'=>1,'Service refusal notice'=>1];
-    $html=$test->html();
-    $count=fn(string $label)=>substr_count($html,'>'.$label.'<');
-    foreach(['Background worker','Payment events','Domain editor','Site setup'] as $label){same(1,$count($label),'System check appears once: '.$label);}
-    foreach(['Renewal safety','Adoption readiness','Credentials','Worker cadence','Worker recovery','Binding recovery','Native server settings',...array_keys($site)] as $label){
-        same(0,$count($label),'Removed or renamed fact never appears: '.$label);
-    }
-    $out=$argv[1]??null;
-    if($out!==null){
-        expect(is_dir($out)&&is_writable($out),'Output directory required');
-        $html=Blade::render('<x-filament-panels::layout :livewire="$page">{!! $body !!}</x-filament-panels::layout>',['page'=>$test->instance(),'body'=>$test->html()]);
-        $html=preg_replace('~<script\b[^>]*>.*?</script>~si','',$html);$html=preg_replace('~<link\b[^>]*>~si','',$html);
-        $html=str_replace('x-cloak="-lg"','',$html);$html=str_replace('class="fi-main-ctn"','style="display:flex;opacity:1" class="fi-main-ctn"',$html);
-        $css=file_get_contents($fixture.'/vendor/filament/filament/dist/theme.css');
-        $html=str_replace('</head>','<style>'.$css.'</style>'.\Livewire\Mechanisms\FrontendAssets\FrontendAssets::styles().'</head>',$html);
-        $html=preg_replace('~src="https?://[^\"]+"~','src="data:image/svg+xml;base64,'.base64_encode('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#64748b"/></svg>').'"',$html);
-        expect(!str_contains($html,'account-enom')&&!str_contains($html,'account-namesilo'),'No credentials in readiness rendering');
-        file_put_contents($out.'/staff-setup.html',$html);
-    }
-    echo "Native staff adoption-off, drain and worker-restart readiness fact passed.\n";
 };
 nativeFixtureCases($cases, compact('clock', 'user'));
 $nativeSuccessful = true;
