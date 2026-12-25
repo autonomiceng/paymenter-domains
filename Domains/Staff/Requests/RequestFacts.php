@@ -494,7 +494,7 @@ final class RequestFacts
             $op->state==='waiting' && $op->safe_code===Operations::CODE_WAIT=>'Ask the customer to enter the auth code on the order page.',
             $op->state==='waiting' || $reason===self::PAID_QUEUED || $reason===self::PAID_MOVING['pending']=>null,
             $op->safe_code==='registration_evidence_required'=>'Waiting for the registrar charge.',
-            $op->safe_code==='management_provider_refused'=>$op->action==='nameservers'?RequestStatus::NAMESERVERS_REFUSED:Labels::REFUSED,
+            $op->safe_code==='management_provider_refused'=>Labels::refused($op->action),
             $op->safe_code==='management_preparation_failed'=>'Setup failed before sending, so the customer can try again.',
             $op->safe_code==='registration_correction_required'=>null,
             in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true)=>Labels::reason($op->safe_code,refundAction:true),
