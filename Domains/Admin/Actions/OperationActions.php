@@ -64,11 +64,11 @@ final class OperationActions
                 // confirm button only as $action; any other name gets this action itself, whose button reopens the dialog.
                 if($name==='refund'){$action->modalCancelActionLabel('Keep order')->modalSubmitAction(fn(Action $action)=>$action->color('danger'));}
             }
-            $account=$name==='release'&&!$contactRecovery&&$op->state==='held'?RequestReads::account($op)['account']:null;
-            // A held complimentary cost comes back on release, so release sends nothing until the cost is approved.
-            $sends=!$confirmDomain&&EnomTestRegistration::releaseSends($op,$account)&&!ComplimentaryCosts::awaitingApproval($op)?self::sendWords($op,$account):null;
             // Every release starts paid work again, so each one asks first and says what it starts.
             if($name==='release'){
+                $account=!$contactRecovery&&$op->state==='held'?RequestReads::account($op)['account']:null;
+                // A held complimentary cost comes back on release, so release sends nothing until the cost is approved.
+                $sends=!$confirmDomain&&EnomTestRegistration::releaseSends($op,$account)&&!ComplimentaryCosts::awaitingApproval($op)?self::sendWords($op,$account):null;
                 $action->disabled(fn()=>RequestHoldReasons::releaseBlocked($op)!==null)->tooltip(fn()=>RequestHoldReasons::releaseBlocked($op));
                 [$heading,$submit,$description]=self::releaseConfirmation($op,$account,$sends,$contactRecovery);
                 if($retry){$submit=$label;$heading=$heading==='Release hold?'?$label.'?':$heading;}
