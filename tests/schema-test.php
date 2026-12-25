@@ -87,6 +87,11 @@ $rejectDuplicate('domains_operations', array_replace($operationRow, ['invoice_it
 $rejectDuplicate('domains_operations', array_replace($operationRow, ['operation_key' => 'different']));
 $priceRow = $price->getAttributes(); unset($priceRow['id']);
 $rejectDuplicate('domains_prices', $priceRow);
+$tldRow = $tld->getAttributes(); unset($tldRow['id']);
+$rejectDuplicate('domains_tlds', $tldRow);
+$rejectDuplicate('domains_tlds', array_replace($tldRow, ['registrar_key' => 'namesilo']));
+$accountRow = $account->getAttributes(); unset($accountRow['id']);
+$rejectDuplicate('domains_accounts', array_replace($accountRow, ['server_id' => 2, 'account_fingerprint' => str_repeat('c', 64)]));
 // Released history can coexist without weakening the non-null global identity.
 DB::table('domains_domains')->insert(array_replace($domain->getAttributes(), ['id' => 42, 'service_id' => 52, 'reservation_name' => null]));
 DB::table('domains_domains')->insert(array_replace($domain->getAttributes(), ['id' => 43, 'service_id' => 53, 'reservation_name' => null]));

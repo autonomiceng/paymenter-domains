@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Installation\Installation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\{LiveReservations,LocalAccountEnrollment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 expect(is_file(dirname(__DIR__).'/Domains/Registrars/NameSilo/AdmittedTransport.php'),'NameSilo must provide a budgeted, one-send admitted transport');
 // Namespaced cURL functions make accidental sockets impossible while exercising the physical boundary.
@@ -68,6 +69,7 @@ same('{}',$read()->body(),'Admitted read returns bounded evidence');same(['used'
 same($origin.'/getAccountBalance',strtok($GLOBALS['wire']['options'][CURLOPT_URL],'?'),'Fixed background route');
 $transport->send(Api\Environment::Live,Api\RequestContext::Interactive,Api\RegistrarRequest::balance(),$key);
 same('https://www.namesilo.com/api/getAccountBalance',strtok($GLOBALS['wire']['options'][CURLOPT_URL],'?'),'Interactive reads use api');
+$deny(fn()=>$transport->send(Api\Environment::Sandbox,Api\RequestContext::Background,Api\RegistrarRequest::balance(),$key));
 $deny(fn()=>$transport->send(Api\Environment::Live,Api\RequestContext::Background,Api\RegistrarRequest::balance(),'wrong-placeholder'));
 $deny(fn()=>$exchange('https://example.com/apibatch','getAccountBalance',[],1000));
 $deny(fn()=>$exchange($origin,'addAutoRenewal',['domain'=>'example.com'],1000));
@@ -87,7 +89,7 @@ $grant->run('renewal',41,function()use($grant,$params,$deny,$renew,$read,$used,$
 });
 same(['used'=>4,'spend_micros'=>10000000],$used(),'Purchase consumes reserved call once, with independently counted read');
 $deny(fn()=>$renew($params));
-foreach([[...$params,'payment_id'=>'1'],[...$params,'auto_renew'=>1],[...$params,'years'=>11]] as $unsafe){
+foreach([[...$params,'payment_id'=>'1'],[...$params,'auto_renew'=>1],[...$params,'years'=>0],[...$params,'years'=>11],[...$params,'years'=>'2'],[...$params,'private'=>0]] as $unsafe){
     $deny(fn()=>$grant->run('renewal',42,fn()=>$grant->reserve('renewDomain',$unsafe,new Money('1.00','USD'))));
 }
 $deny(fn()=>$grant->run('renewal',42,fn()=>$grant->reserve('renewDomain',$params,new Money('1.00','EUR'))));
@@ -96,8 +98,11 @@ $deny(fn()=>$grant->run('renewal',42,fn()=>$grant->reserve('renewDomain',$params
 $listed=config('domains.namesilo_live.accounts');config(['domains.namesilo_live.accounts'=>[]]);$deny(fn()=>$grant->run('renewal',42,fn()=>$renew($params)));config(['domains.namesilo_live.accounts'=>$listed]);
 Account::withVerifiedBindingWrite(fn()=>$account->update(['processing_enabled'=>false]));$deny(fn()=>$grant->run('renewal',42,fn()=>$renew($params)));$read();
 Account::withVerifiedBindingWrite(fn()=>$account->update(['processing_enabled'=>true]));
+config(['domains.namesilo_live.accounts.local-account-1'=>[...$settings,'fingerprint'=>'wrong']]);$deny($read);
+config(['domains.namesilo_live.accounts.local-account-1'=>$settings]);
 config(['app.url'=>'https://copied.example.com']);$deny($read);config(['app.url'=>'https://billing.example.com']);
-// Limits and the reserved day refuse before wire handoff.
+$key='bad key';$deny($read);$key='placeholder-api-key';
+// Limits, guards, deadlines and UTC rollover refuse before wire handoff.
 $before=$used();config(['domains.namesilo_live.accounts.local-account-1.daily_call_cap'=>$before['used']]);$deny($read);
 same($before,$used(),'Cap refusal creates no new capacity');config(['domains.namesilo_live.accounts.local-account-1'=>$settings]);
 config(['domains.namesilo_live.accounts.local-account-1.daily_spend_limit_usd'=>'10.00']);
@@ -107,7 +112,9 @@ $grant->run('renewal',44,function()use($grant,$params,$clock,$deny,$renew):void 
     $grant->reserve('renewDomain',$params,new Money('1.00','USD'));$clock->instant=$clock->instant->modify('+1 day');$deny(fn()=>$renew($params));
 });
 $clock->instant=$clock->instant->modify('-1 day');
-resetWire();
+$before=$used();config(['domains.provider_send_guard'=>static function():void {throw new \RuntimeException('placeholder-api-key');}]);$deny($read);
+config(['domains.provider_send_guard'=>null]);same($before,$used(),'An unsent guard refusal returns its reservation');
+config(['domains.provider_send_guard'=>static function():void {$GLOBALS['wire']['ns']=30000000000;}]);$deny($read);config(['domains.provider_send_guard'=>null]);resetWire();
 // A lost reply stays consumed; redacted evidence cannot turn it into another purchase.
 $grant->run('renewal',45,function()use($grant,$params,$renew,$deny):void {
     $grant->reserve('renewDomain',$params,new Money('1.00','USD'));$GLOBALS['wire']['timeout']=true;
@@ -120,6 +127,7 @@ foreach([500] as $status){
     resetWire(['status'=>$status]);$denyResponse=false;try{$read();}catch(\RuntimeException){$denyResponse=true;}
     expect($denyResponse,'Redirect or server error is unresolved');same(1,$GLOBALS['wire']['sends'],'HTTP error not retried');
 }
+resetWire(['chunks'=>[str_repeat('x',Api\CurlTransport::BODY_LIMIT),'x']]);$denyResponse=false;try{$read();}catch(\RuntimeException){$denyResponse=true;}expect($denyResponse,'Oversize body is unresolved');same(1,$GLOBALS['wire']['sends'],'Oversize body not retried');
 foreach([CURLOPT_FOLLOWLOCATION=>false,CURLOPT_MAXREDIRS=>0,CURLOPT_PROXY=>'',CURLOPT_NOPROXY=>'*',CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS] as $option=>$value){same($value,$GLOBALS['wire']['options'][$option],'Fixed TLS and routing options');}
 expect(in_array(true,$writeChecks,true)&&in_array(false,$writeChecks,true),'Credentials freshly checked for reads and writes');
 // Existing purchase mappings retain explicit privacy and auto-renew-off flags at the admitted boundary.
@@ -153,20 +161,40 @@ $grant->run('registration',51,function()use($grant,$exchange,$origin):void {
     }
     same(1,$GLOBALS['wire']['sends'],'Failed purchase is sent once');expect(!$grant->unconsumed(51),'Failed purchase consumes its grant');
 });
-// A paid renewal may already have gone through, so its lost reply keeps a fixed kind for staff.
+// A purchase that fails in cURL keeps its kind; a transfer keeps its HTTP status too.
+$kind=static function(string $feature,int $id,array $wire)use($grant,$exchange,$origin):?array {
+    resetWire($wire);$failure=null;
+    $grant->run($feature,$id,function()use($grant,$exchange,$origin,$feature,&$failure):void {
+        [$command,$parameters]=match($feature){
+            'transfer'=>[($m=Api\PurchaseMapping::transfer('example.com','placeholder-epp',true,'123',['ns1.example.net','ns2.example.net']))->command,$m->parameters()],
+            'renewal'=>['renewDomain',['domain'=>'example.com','years'=>1,'auto_renew'=>0]],
+            default=>[($m=Api\PurchaseMapping::register('example.com',1,false,'123',['ns1.example.net','ns2.example.net']))->command,$m->parameters()],
+        };
+        $grant->reserve($command,$parameters,new Money('1.00','USD'));
+        try{$exchange($origin,$command,$parameters,20000);}catch(\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error){$failure=$error;}
+    });
+    return $failure?->facts();
+};
+foreach([[28,'timeout'],[7,'connect'],[60,'tls'],[3,'other']] as $n=>[$errno,$category]){
+    same(['category'=>$category,'timeout_ms'=>20000],$kind('registration',52+$n,['errno'=>$errno]),'Purchase cURL error '.$errno.' keeps its kind');
+}
+same(['category'=>'http 503','timeout_ms'=>20000],$kind('transfer',56,['status'=>503]),'Transfer HTTP error keeps its status');
+// A paid renewal may already have gone through, so its lost reply keeps the same fixed kind for staff.
 // The purchases above spent most of the daily limit, so it rises for this renewal and the calls after it.
 $settings['daily_spend_limit_usd']='40.00';config(['domains.namesilo_live.accounts.local-account-1'=>$settings]);
-resetWire(['errno'=>28]);$failure=null;
-$grant->run('renewal',57,function()use($grant,$exchange,$origin,$params,&$failure):void {
-    $grant->reserve('renewDomain',$params,new Money('1.00','USD'));
-    try{$exchange($origin,'renewDomain',$params,20000);}catch(\Paymenter\Extensions\Servers\Domains\Registrars\SendFailure $error){$failure=$error;}
-});
-same(['category'=>'timeout','timeout_ms'=>20000],$failure?->facts(),'Renewal timeout keeps its kind');
+same(['category'=>'timeout','timeout_ms'=>20000],$kind('renewal',57,['errno'=>28]),'Renewal timeout keeps its kind');
 // A failed read stays a plain unresolved outcome for everyone who catches it, and carries its kind for staff.
 resetWire(['status'=>500]);$readFailure=null;
 try{$exchange($origin,'getDomainInfo',['domain'=>'example.com'],20000);}catch(\RuntimeException $error){$readFailure=$error;}
 same([\RuntimeException::class,'NameSilo transport outcome unresolved.',['category'=>'http 500','timeout_ms'=>20000]],[$readFailure===null?null:get_class($readFailure),$readFailure?->getMessage(),$readFailure?->getPrevious()?->facts()],'A failed read is a plain unresolved outcome with its kind');
 resetWire();
+// Existing management discovery lists glue through the read path and pays for exactly one call.
+resetWire();$before=$used();$listed=false;
+try{$listed=$exchange($origin,'listRegisteredNameServers',['domain'=>'example.com'],20000)==='{}';}catch(LiveReservationLimit){}
+expect($listed,'Existing glue inventory read reaches the admitted transport');
+same(['used'=>$before['used']+1,'spend_micros'=>$before['spend_micros']],$used(),'Glue list reserves one call and no spend');
+same(1,$GLOBALS['wire']['sends'],'Glue list sends once without a mutation grant');
+same($origin.'/listRegisteredNameServers',strtok($GLOBALS['wire']['options'][CURLOPT_URL],'?'),'Glue list keeps the fixed batch route');
 // A glue mutation needs its own management reservation and cannot replay that grant.
 resetWire();$before=$used();$glue=['domain'=>'example.com','new_host'=>'ns1','ip1'=>'192.0.2.1'];
 $sendGlue=fn()=>$exchange($origin,'addRegisteredNameServer',$glue,20000);
@@ -177,21 +205,56 @@ $grant->run('management',48,function()use($grant,$glue,$sendGlue,$deny):void {
 });
 same(['used'=>$before['used']+1,'spend_micros'=>$before['spend_micros']],$used(),'Glue mutation counts its reservation once without spend');
 same(1,$GLOBALS['wire']['sends'],'Glue mutation sends once and refuses replay');
-// DS list is a read; a DS add sends once on its own grant.
+// C1: DS list is a read; add/delete need the exact five keys and a canonical tuple before any reservation or send.
 same(['catalogue','management','management'],array_map([AdmittedTransport::class,'feature'],['dnsSecListRecords','dnsSecAddRecord','dnsSecDeleteRecord']),'DS list reads and DS writes manage');
 $ds=['domain'=>'example.com','digest'=>str_repeat('AB',32),'keyTag'=>123,'digestType'=>2,'alg'=>13];
-resetWire();$before=$used();
+resetWire();$before=$used();$id=60;
+foreach(['extra key'=>$ds+['ttl'=>3600],'case alias'=>array_diff_key($ds,['keyTag'=>1])+['keytag'=>123],'credential key'=>$ds+['key'=>'override'],
+    'lowercase digest'=>['digest'=>strtolower($ds['digest'])]+$ds,'short digest'=>['digest'=>'AB']+$ds,'string key tag'=>['keyTag'=>'123']+$ds,
+    'non-canonical domain'=>['domain'=>'Example.com']+$ds] as $label=>$p) {
+    $grant->run('management',$id++,function()use($grant,$p,$label):void {
+        $refused=false;try{$grant->reserve('dnsSecAddRecord',$p);}catch(LiveReservationLimit|\DomainException){$refused=true;}
+        expect($refused,'DS '.$label.' refused before the grant');
+    });
+}
+same([0,$before],[$GLOBALS['wire']['sends'],$used()],'Refused DS shapes reserve and send nothing');
 $sendDs=fn(string $command)=>$exchange($origin,$command,$ds,20000);
 $deny(fn()=>$sendDs('dnsSecAddRecord'));
-$grant->run('management',60,function()use($grant,$ds,$sendDs,$deny):void {
+$grant->run('management',$id++,function()use($grant,$ds,$sendDs,$deny):void {
     $grant->reserve('dnsSecAddRecord',$ds);$deny(fn()=>$sendDs('dnsSecDeleteRecord'));$sendDs('dnsSecAddRecord');$deny(fn()=>$sendDs('dnsSecAddRecord'));
 });
 same([1,$before['used']+1],[$GLOBALS['wire']['sends'],$used()['used']],'Exact DS add sends once on its own grant and never replays');
 same(['version','type','key','domain','digest','keyTag','digestType','alg'],array_keys(array_slice($GLOBALS['wire']['parameters'],-1)[0]),'DS add keeps its camel-case wire keys');
 resetWire();
 $exchange($origin,'dnsSecListRecords',['domain'=>'example.com'],20000);same(1,$GLOBALS['wire']['sends'],'DS list reads once without a mutation grant');
-// A reserved UTC day also bounds the physical timeout.
+// UTC reservation days also bound physical timeouts, including fractional milliseconds and shorter caller deadlines.
 $clock->instant=new \DateTimeImmutable('2026-11-02T15:59:59.123456-08:00');resetWire();
 $read();same(876,$GLOBALS['wire']['options'][CURLOPT_TIMEOUT_MS],'Read timeout stops before the reserved UTC day ends');
+same(876,$GLOBALS['wire']['options'][CURLOPT_CONNECTTIMEOUT_MS],'Connect timeout also fits the remaining UTC day');
+$transport->sendWithin(Api\Environment::Live,Api\RequestContext::Background,Api\RegistrarRequest::balance(),$key,100);
+same(100,$GLOBALS['wire']['options'][CURLOPT_TIMEOUT_MS],'Shorter caller timeout is preserved');
+$grant->run('management',49,function()use($grant,$exchange,$origin):void {
+    $grant->reserve('domainLock',['domain'=>'example.com']);$exchange($origin,'domainLock',['domain'=>'example.com'],20000);
+    same(876,$GLOBALS['wire']['options'][CURLOPT_TIMEOUT_MS],'Mutation timeout stays within its reserved UTC day');
+    expect(!$grant->unconsumed(49),'Day-bounded physical mutation consumes the original grant');
+});
+$bounded=$kind('registration',58,['errno'=>28]);
+same([876,['category'=>'timeout','timeout_ms'=>876]],[$GLOBALS['wire']['options'][CURLOPT_TIMEOUT_MS],$bounded],'A failed purchase names the time limit that applied');
+resetWire();
+$clock->instant=new \DateTimeImmutable('2026-11-02T23:59:59.999500Z');$before=$used();$deny($read);
+same($before,$used(),'A pre-send deadline refusal returns its reservation');
+$grant->run('management',50,function()use($grant,$exchange,$origin,$deny):void {
+    $grant->reserve('domainLock',['domain'=>'example.com']);$deny(fn()=>$exchange($origin,'domainLock',['domain'=>'example.com'],20000));
+    expect($grant->unconsumed(50),'No remaining whole millisecond refuses before consuming a mutation grant');
+});
+// Cross midnight after timeout calculation but before the final reserved-day check and physical handoff.
+$clock->instant=new \DateTimeImmutable('2026-11-02T23:59:59.500000Z');$reservedDay=LiveReservations::day();$before=$used();
+resetWire(['secondSetopt'=>static function()use($clock):void {$clock->instant=new \DateTimeImmutable('2026-11-03T00:00:00Z');}]);
+$rolloverRefused=false;try{$read();}catch(LiveReservationLimit){$rolloverRefused=true;}
+expect($rolloverRefused,'Read must refuse a reserved-day rollover during final cURL setup');
+same(2,$GLOBALS['wire']['setopts'],'Rollover occurs in the second cURL option update');
+same(0,$GLOBALS['wire']['sends'],'Read crossing its reserved day performs zero physical sends');
+$clock->instant=new \DateTimeImmutable($reservedDay.'T23:59:59.500000Z');
+same($before,$used(),'Rollover refusal returns the reservation to the original day');
 echo "NameSilo admitted transport enforces reservations, fixed routes, one send and redacted uncertain outcomes.\n";
 $nativeSuccessful=true;

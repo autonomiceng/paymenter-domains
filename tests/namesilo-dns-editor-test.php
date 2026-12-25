@@ -2,26 +2,55 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic shared DNS editor coverage.
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-dns-form.php';
+require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Filament\Actions\Testing\TestAction;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Auth,Cache};
+use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Actions\DomainEditActions;
 use Paymenter\Extensions\Servers\Domains\Staff\Access\Staff;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\Labels;
-use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
+use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsSequence;
+use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
+use Paymenter\Extensions\Servers\Domains\Holding\Customer\OwnedDomains;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{DomainObservation, ObservationProjection, ObservationSchema};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState, RecordFamilies};
 use Paymenter\Extensions\Servers\Domains\Registrars\Accounts\AccountReadBudget;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ObservationReader;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementProgress, OwnerFormValidation};
-// A saved DNS list with CAA, SRV and CNAME rows.
+use Paymenter\Extensions\Servers\Domains\Money\Returns\Refunds;
+use Paymenter\Extensions\Servers\Domains\Registration\Execution\OwnerSetup;
+use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferInputs;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress, OwnerFormValidation, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Presentation\Reader;
+// A middle change that used its five unsent tries keeps the editor after a settings change, and a fresh save finishes the rest.
 $caa['address']='1:future:ca.example.com';
-$setup('dns-form',[$a,$txt,$caa,$srv]);storefrontViews();
+$setup('dns-form',[$a,$txt,$caa,$srv]);
 $seed=$submit($d,$driver,'dns',['records'=>[$a,$txt,$cname,$savedSrv]]);Cache::flush();
 same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic seed save completes');
+$restoreSeed=nativeRegistrarCheckpoint($clock,$wire,$ms);
+$rows=$form();$rows[0]['value']='192.0.2.5';$rows[1]['value']='v=spf1 a -all';$rows[]=['type'=>'A','name'=>'mail','value'=>'192.0.2.6'];$post($rows);$op=$latest();
+$steps=$d->operations()->where('action','dns')->where('id','<=',$op->id)->orderByDesc('id')->limit(3)->get()->reverse()->values();
+Cache::flush();$management->run($op->id,$driver);same('succeeded',$steps[0]->fresh()->state,'The first change is confirmed');$wire->fault='missing';
+for($round=0;$round<8&&$steps[1]->fresh()->state!=='rejected';$round++){
+    $clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);
+    if ($round === 0) { expect((new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']['pending'], 'A recoverable DNS step keeps the editor pending during automatic retries'); }
+}
+same(['rejected','management_preparation_failed','queued'],[$steps[1]->fresh()->state,$steps[1]->fresh()->safe_code,$op->fresh()->state],'The middle change stops after five unsent tries');
+$wire->fault='';\App\Models\Server::findOrFail($d->server_id)->settings()->create(['key'=>'synthetic_revision','value'=>'changed']);Cache::flush();
+$told=ManagementProgress::for($d->fresh())['dns'];$want=$told['words'];preg_match_all('/\d+/',$told['text'],$numbers);same([(string)$op->id,'1','3'],array_slice($numbers[0],0,3),'Staff read the request number and counts');expect(!str_contains($want,(string)$op->id),'The customer reads what happened, without the number');
+$row=(new OwnedDomainController($owners))->status($request(),$d->id)->getData(true)['dns']??null;same([$want,false],[$row['text']??null,$row['pending']??null],'Owner polling says the rest was not sent and frees the row');
+$dom=$page();same($want,$text($dom->query('//li[@id="dns"]//*[@role="status"]')->item(0)),'The owner page says the same and how to retry');same(0,$dom->query('//li[@id="dns"]//*[@data-management-pending]')->length,'The unsent request does not hold the row');
+same(1,$dom->query('//li[@id="dns"]//a[@href="'.route('domains.domains.dns',$d->id).'"]')->length,'The owner can open the DNS records');
+$wire->writes=[];$rows=$form();$at=fn($type)=>array_search($type,array_column($rows,'type'),true);
+same('192.0.2.5',$rows[$at('A')]['value'],'The editor shows the confirmed change');$rows[$at('TXT')]['value']='v=spf1 a -all';$rows[]=['type'=>'A','name'=>'mail','value'=>'192.0.2.6'];$post($rows);$fresh=$latest();
+expect($fresh->id!==$op->id,'A fresh save replaces the unsent request');same('management_retired',$op->fresh()->safe_code,'The old request is closed');
+for($i=0;$i<3&&$fresh->fresh()->state!=='succeeded';$i++){Cache::flush();$management->run($fresh->id,$driver);}
+same('succeeded',$fresh->fresh()->state,'The fresh request completes');same(['dnsUpdateRecord','dnsAddRecord'],$wire->writes,'Only the remaining changes are sent');
 // A saved CAA outside the choices stays readable without a form.
-$d=$d->fresh();$wire->writes=[];
+$restoreSeed();$d=$d->fresh();$wire->writes=[];
 same([['A','','192.0.2.1'],['TXT','','v=spf1 -all'],['SRV','','sip.example.com'],['CNAME','www','example.net']],array_map(fn($row)=>[$row['type'],$row['name'],$row['value']],$form()),'Every record we write is on the form');
 $unusual=collect($dnsOpen()->getOriginalContent()->getData()['page']->list)->firstWhere('row.type','CAA');
 same([null,'1','future','ca.example.com'],[$unusual['action'],$unusual['row']['flags'],$unusual['row']['tag'],$unusual['row']['value']],'Unusual flags and tags are preserved');
@@ -41,6 +70,11 @@ $count=$d->operations()->count();$refused=static function(array $rows)use($post)
 $wire->records=array_map(fn($r)=>$r['type']==='TXT'?[...$r,'ttl'=>301]:$r,$wire->records);$rows=$edited('A','192.0.2.3');$refused($rows);
 same($count,$d->operations()->count(),'Records changed at the registrar since the last read are not overwritten');same(['dnsUpdateRecord'],$wire->writes,'A stale form sends nothing');
 $wire->records=array_map(fn($r)=>$r['type']==='TXT'?$txt:$r,$wire->records);
+// Partial progress: the same request number and counts on both pages.
+$rows=$edited('A','192.0.2.4');$post(array_filter($rows,fn($row)=>$row['type']!=='CNAME'));$op=$latest();Cache::flush();$management->run($op->id,$driver);
+$progress($op,[1,2]);
+Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'The second change completes');
+$progress($op,[2]);same(['dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],$wire->writes,'One write per change');
 // Staff save through the same editor and sequence.
 $rows=$edited('TXT','v=spf1 mx -all');
 $staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']])->assertNotified(Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms::REQUESTED);
@@ -56,8 +90,16 @@ $key=$dnsKey('CAA',$record['value']);$edit=$dnsOpen(['edit'=>$key])->getOriginal
 same($record,$edit,'The editor reopens the saved flags, tag and full value');
 $edit['value']='mailto:admin@example.com';$dnsSend(['key'=>$key,'record'=>$edit]);same('succeeded',$drive()->state,'CAA edited');
 expect(in_array('128:iodef:mailto:admin@example.com',array_column($wire->records,'address'),true),'Changing the value preserves 128');
-$dnsSend(['key'=>$dnsKey('CAA','mailto:admin@example.com'),'do'=>'delete']);same('succeeded',$drive()->state,'CAA deleted');
-same([['dnsAddRecord','dnsUpdateRecord','dnsDeleteRecord'],[$caa]],[$wire->writes,array_values(array_filter($wire->records,fn($r)=>$r['type']==='CAA'))],'Only the chosen CAA changed');
+$rows=$edited('CAA','mailto:staff@example.com');
+$staffPage()->callAction(TestAction::make('edit_dns')->schemaComponent('sheet','content'),['records'=>$rows,'preimage_digest'=>$section()['digest']]);
+same('succeeded',$drive()->state,'Staff can edit CAA');
+expect(in_array('128:iodef:mailto:staff@example.com',array_column($wire->records,'address'),true),'Staff preserve flags and tag');
+$dnsSend(['key'=>$dnsKey('CAA','mailto:staff@example.com'),'do'=>'delete']);same('succeeded',$drive()->state,'CAA deleted');
+same([['dnsAddRecord','dnsUpdateRecord','dnsUpdateRecord','dnsDeleteRecord'],[$caa]],[$wire->writes,array_values(array_filter($wire->records,fn($r)=>$r['type']==='CAA'))],'Only the chosen CAA changed');
+$told=array_slice(domainHistory($d,Reader::Customer,'dns'),0,4);
+$change=static fn($e)=>array_map(static fn($r)=>$r===null?null:[$r['type'],$r['flags'],$r['tag'],$r['value']],$e['facts']['records'][0]);$caaRow=static fn($to)=>['CAA','128','iodef',$to];
+same([[$caaRow('mailto:staff@example.com'),null],[$caaRow('mailto:admin@example.com'),$caaRow('mailto:staff@example.com')]],array_map(fn($e)=>array_map(fn($r)=>$r===null?null:array_map('strval',$r),$change($e)),array_slice($told,0,2)),'History has each record before and after, newest first');
+same([false,true],array_map(fn($e)=>$e['facts']['records'][0][0]===null,array_slice($told,2)),'The first save added a record');
 // A valid save that changes a saved row's type sends that row as new, with the registrar default TTL; other rows stay.
 $rows=$form();$i=array_search('TXT',array_column($rows,'type'),true);expect($i!==false,'A saved TXT row is on the form');
 $others=array_values(array_filter($wire->records,fn($r)=>$r['type']!=='TXT'));$sent=count($wire->writes);$count=$d->operations()->count();
@@ -93,6 +135,13 @@ foreach([[$bad],[$ds[0],$bad]] as $rows){
     $read($rows);same([false,true],[isset(ObservationProjection::sections($d->fresh())['ds']),DsState::nameserversWait($d->fresh())],'A partly read DS list: '.count($rows));}
 same($remove,(function()use($move,$user,$d){try{$move('other.example.net',$user);}catch(OwnerFormValidation $e){return $e->messages($d->domain,[],$d->registrar_key)['nameservers'];}})(),'So a partly read list blocks the switch');
 same([302,1],$switch([]),'A domain without DS records can switch');
+// The nameserver editor's registrar choice, without script, shows this registrar's own nameservers to confirm: the ones the switch above sent.
+$own=\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Profiles::of('namesilo')->nameservers;
+$choose=static function()use(&$d,$user,$session,$controller):array{
+    $r=Request::create('/domains/'.$d->id.'/manage/nameservers','POST',['set'=>'registrar','confirmed'=>'1']);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);$r->request->set('_request_key',FormKeys::issue($r,'owner:'.$d->id.':nameservers'));
+    return [$controller->manage($r,$d->id,'nameservers')->getStatusCode(),$r->input('nameservers'),$d->operations()->where('action','nameservers')->count()];
+};
+same([[422,implode("\n",$own),1],['nameservers'=>$own]],[$choose(),$d->operations()->where('action','nameservers')->sole()->payload],'The registrar choice asks first for this registrar\'s own nameservers');
 $read([$bad]);same(false,DsState::nameserversWait($d->fresh()),'After a whole list without records, an unread one proves nothing');
 $read([$ds[0],$bad]);same(true,DsState::nameserversWait($d->fresh()),'One valid record in a partly read list proves the domain is signed');$read([]);
 $op=$move('other.example.net',$staff);same('queued',$op->state,'So can it to any other nameservers');
