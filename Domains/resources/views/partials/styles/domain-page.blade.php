@@ -169,6 +169,9 @@
     .domains .domains-rows > .domains-row:has(> .domains-row__a) > .domains-row__l { grid-column: 1; }
     .domains .domains-rows > .domains-row > .domains-row__a { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
     .domains .domains-rows > .domains-row > .domains-row__l + .domains-row__a { grid-row: 1; align-self: center; }
+    /* An email address needs the whole width to stay on one line, so the button keeps the label's line. */
+    .domains .domains-rows > #auth_code_email > .domains-row__v { grid-column: 1 / -1; }
+    .domains .domains-rows > #auth_code_email > .domains-row__a { grid-row: 1; }
     .domains .domains-places { grid-column: 1 / -1; }
     .domains .domains-places > li { grid-template-columns: minmax(0, 1fr) auto; }
     .domains .domains-places > li > :nth-child(2) { grid-area: 2 / 1; }
